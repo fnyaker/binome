@@ -2,7 +2,7 @@
 
 L'humain parle, sans appuyer sur Entrée. Le bouton « Converser » du champ du fil
 garde le micro ouvert : quand l'humain se tait, sa demande part à l'agent, qui
-répond **en texte**. La dictée dans le champ ([voix.md](voix.md)) reste à part.
+répond **en texte**, lu à voix haute si on le veut ([lecture.md](lecture.md)). La dictée dans le champ ([voix.md](voix.md)) reste à part.
 
 ## 1. Le trajet d'une phrase
 
@@ -94,6 +94,7 @@ une idée gardée au plan ou au kanban, sans la réaliser.
 | Condenseur (`voiceCondenser`) | aucun | oui | `<serveur local>/<modèle>` |
 | Pendant le travail d'un agent (`voiceBusy`) | `wait` | oui | `wait`, `interrupt` |
 | Sensibilité (`voiceSensitivity`) | `normal` | oui | `low`, `normal`, `high` |
+| Lire les réponses à voix haute (`voiceReply`) | non | oui | `true`, `false` ; « Lire les réponses » le change pour la conversation ouverte |
 | Phrases qui commandent (`voiceWords`) | § 2 | non | `{ stop, wait, cancel }` |
 
 L'interface montre les deux délais en secondes ; le JSON les garde en
@@ -113,7 +114,8 @@ l'agent.
 
 La page dit d'abord `{ type: "bonjour", id, nom, canal, frequence, mode }`
 (`mode` : `demander` ou `noter`), puis envoie le son en trames binaires, et
-`{ type }` : `envoyer`, `annuler`, `mode`, `fin`. Le moteur répond `pret`,
+`{ type }` : `envoyer`, `annuler`, `mode`, `fin`, et `lecture` avec la phrase
+que la page lit (ou `null`), pour écarter son écho. Le moteur répond `pret`,
 `etat` (à chaque changement), `envoyee` ou `notee` (avec `etapes`, en ms depuis
 la fin de la phrase), `arret`, `avis`, `erreur` (puis ferme) et `fini`.
 

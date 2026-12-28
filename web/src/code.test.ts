@@ -36,7 +36,14 @@ import {
   lireCitation,
   nomDe,
   parJour,
+  bilanRecuperer,
+  demandeFusion,
+  diverge,
+  identiteDe,
+  PROJET_CHANGE,
+  PROJET_REGLE,
   pousserPossible,
+  recuperable,
   recentes,
   situation,
   taille,
@@ -52,6 +59,7 @@ const git = (g: Partial<EtatGit> = {}): EtatGit => ({
   branche: "main",
   branches: ["main"],
   distant: { nom: "origin", adresse: "https://exemple.fr/a.git" },
+  suivie: "origin/main",
   avance: 0,
   retard: 0,
   fichiers: [],
@@ -195,7 +203,10 @@ describe("auteurs et versions", () => {
 
   it("nomme l'auteur vu de l'humain", () => {
     expect(auteurDe(agent)).toBe("Assistant");
-    expect(auteurDe({ sorte: "humain", id: "h", nom: "Ada" })).toBe("Toi");
+    const humain = (nom: string) => auteurDe({ sorte: "humain", id: null, nom }, "Léa");
+    expect(["Léa", "Humain", ""].map(humain)).toEqual(["Toi", "Toi", "Toi"]);
+    // Quelqu'un d'autre sur le même projet.
+    expect(humain("Ada")).toBe("Ada");
     expect(auteurDe({ sorte: "dehors", id: null, nom: "" })).toBe("Hors de Binome");
     expect(auteurDe({ sorte: "agent", id: null, nom: "" })).toBe("Plusieurs agents");
   });
@@ -342,8 +353,8 @@ describe("Git en mots", () => {
   it("dit où en est la branche", () => {
     expect(situation(git())).toBe("À jour avec origin");
     expect(situation(git({ avance: 1 }))).toBe("1 commit à pousser");
-    expect(situation(git({ avance: 2, retard: 1 }))).toBe("2 commits à pousser · 1 commit de retard sur origin");
-    expect(situation(git({ retard: 3 }))).toBe("3 commits de retard sur origin");
+    expect(situation(git({ avance: 2, retard: 1 }))).toBe("2 commits à pousser · 1 commit à récupérer");
+    expect(situation(git({ retard: 3 }))).toBe("3 commits à récupérer");
     expect(situation(git({ distant: null }))).toBe("Pas d'adresse où pousser");
   });
 
@@ -355,6 +366,36 @@ describe("Git en mots", () => {
     expect(pousserPossible(git({ distant: null, commits: [commit] }))).toBe(true);
     expect(pousserPossible(git({ distant: null }))).toBe(false);
     expect(pousserPossible(git({ avance: 1, branche: null }))).toBe(false);
+  });
+
+  it("récupère quand le distant se lit, et confie une fusion", () => {
+    const commits = [{ id: "a", titre: "", auteur: "", quand: "", pousse: true }];
+    expect(recuperable(git({ commits }))).toBe(true);
+    expect(recuperable(git())).toBe(false);
+    expect(recuperable(git({ commits, distant: null }))).toBe(false);
+    expect(recuperable(git({ commits, branche: null }))).toBe(false);
+    expect([diverge(git({ avance: 1, retard: 1 })), diverge(git({ avance: 1 })), diverge(git({ retard: 1 }))]).toEqual([true, false, false]);
+    expect([bilanRecuperer(0), bilanRecuperer(1), bilanRecuperer(2)]).toEqual([
+      "Rien de neuf à récupérer.",
+      "1 commit récupéré.",
+      "2 commits récupérés.",
+    ]);
+    const demande = demandeFusion("Ada", git({ avance: 1, retard: 2 }));
+    expect(demande).toMatch(/^@Ada Fusionne « origin\/main » dans « main » : les deux ont avancé \(1 commit ici, 2 commits là-bas\)\. Le distant/);
+    expect(demande).toContain("Garde le travail des deux côtés");
+    expect(demande).toMatch(/Ne pousse pas\.$/);
+  });
+
+  it("annonce les réglages changés sous deux noms distincts", () => {
+    expect([PROJET_CHANGE, PROJET_REGLE]).toEqual(["binome:projet", "binome:projet-regle"]);
+  });
+
+  it("n'accepte un auteur que complet", () => {
+    expect(identiteDe(" ", "")).toBeNull();
+    expect(identiteDe("Ada", "")).toBeUndefined();
+    expect(identiteDe("", "a@b")).toBeUndefined();
+    expect(identiteDe("Ada", "a")).toBeUndefined();
+    expect(identiteDe(" Ada ", " a@b ")).toEqual({ name: "Ada", email: "a@b" });
   });
 
   it("dit ce qui manque pour commiter", () => {

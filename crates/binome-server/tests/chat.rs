@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/resume.rs"]
+mod resume;
 #[path = "chat/roles.rs"]
 mod roles;
 #[path = "chat/securite.rs"]
@@ -38,6 +40,8 @@ mod copies;
 
 #[path = "chat/acces.rs"]
 mod acces;
+#[path = "chat/apprentissage.rs"]
+mod apprentissage;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]
@@ -52,8 +56,12 @@ mod couts;
 mod croquis;
 #[path = "chat/depot.rs"]
 mod depot;
+#[path = "chat/diagnostic.rs"]
+mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
+#[path = "chat/entretien.rs"]
+mod entretien;
 #[path = "chat/epreuves.rs"]
 mod epreuves;
 #[path = "chat/essai.rs"]
@@ -62,14 +70,20 @@ mod essai;
 mod fichier;
 #[path = "chat/fichiers.rs"]
 mod fichiers;
+#[path = "chat/fil.rs"]
+mod fil;
 #[path = "chat/file.rs"]
 mod file;
 #[path = "chat/flux.rs"]
 mod flux;
+#[path = "chat/graphique.rs"]
+mod graphique;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]
 mod instantanes;
+#[path = "chat/langages.rs"]
+mod langages;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -80,16 +94,24 @@ mod navigateur;
 mod notifier;
 #[path = "chat/pannes.rs"]
 mod pannes;
+#[path = "chat/partage.rs"]
+mod partage;
 #[path = "chat/permissions.rs"]
 mod permissions;
+#[path = "chat/plusieurs.rs"]
+mod plusieurs;
 #[path = "chat/projets.rs"]
 mod projets;
 #[path = "chat/recettes.rs"]
 mod recettes;
 #[path = "chat/reserves.rs"]
 mod reserves;
+#[path = "chat/rust.rs"]
+mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/terminal.rs"]
+mod terminal;
 #[path = "chat/tournois.rs"]
 mod tournois;
 #[path = "chat/voix.rs"]
@@ -145,34 +167,58 @@ struct Env {
 /// se place dans le dossier monté sur `/projet`,
 /// ajoute le dossier du moteur au `PATH` (là où l'image aurait `binome-mcp`) et
 /// lance le faux `opencode` à la place du programme du conteneur, avec les
-/// arguments qui suivent.
+/// arguments qui suivent. `compose` et l'écran d'une application à fenêtre
+/// passent par les faux de `web/e2e/harnais`.
 fn install_engine(bin: &Path, name: &str) {
     let script = r#"#!/bin/sh
 d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
 case "$1" in
-  image) [ -e "$d/image" ]; exit $? ;;
+  images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
+  image)
+    # Une image de la liste `images` (« nom octets ») ; sinon, la seule du test.
+    if [ "$2" = rm ]; then
+      sed "\|^$3 |d" "$d/images" > "$d/images.reste"; mv "$d/images.reste" "$d/images"; exit 0
+    fi
+    [ "$3" != --format ] || { sed -n "s|^$5 ||p" "$d/images"; exit 0; }
+    [ -e "$d/image" ]; exit $? ;;
   build)
     if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
     sleep 0.3; touch "$d/image"; exit 0 ;;
   rm) exit 0 ;;
-  ps) cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
+  exec)
+    # Un programme de plus dans un conteneur lancé (docs/terminal.md).
+    shift
+    while [ $# -gt 0 ]; do case "$1" in -i|-t) shift ;; -w) shift 2 ;; *) break ;; esac; done
+    cd "$(cat "$d/hote.$1")" || exit 125
+    shift; exec "$@" ;;
+  ps) [ "$4" != "{{.Image}}" ] || { cat "$d/images-prises" 2>/dev/null; exit 0; }
+    [ "$2" = -a ] && { cat "$d/services" 2>/dev/null; exit 0; }
+    cat "$d/conteneurs" 2>/dev/null; exit 0 ;;
+  compose) shift; exec node "$d/faux-compose.mjs" "$d" "$@" ;;
+  logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
+  volume)
+    [ "$2" = rm ] && { rm -f "$d/volumes"; exit 0; }
+    cat "$d/volumes" 2>/dev/null; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init|--read-only) shift ;;
-    --name) echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
+    --rm|-i|-t|--init|--read-only) shift ;;
+    --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
-      [ -d "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
+      [ -e "$src" ] || { echo "Error: statfs $src: no such file or directory" >&2; exit 125; }
       case "$2" in
         *:/projet) host="${2%:/projet}" ;;
+        *:/projet:ro) host="${2%:/projet:ro}" ;;
+        *:/root) racine="${2%:/root}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
+        *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -181,6 +227,12 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+echo "$host" > "$d/hote.$nom"
+# Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
+case "$*" in
+  binome-recettes*" compiler "*)
+    export HOME="${racine:?}" BINOME_FAUX_WASM="$d/module.wasm" PATH="$d/rust:$PATH" ;;
+esac
 case "$1" in
   binome-documents*)
     # Un faux LibreOffice : son PDF est le document, derrière un en-tête.
@@ -193,8 +245,16 @@ case "$1" in
     # Une recette : le vrai relais, avec la seule entrée vers l'application.
     shift
     cd "$host$dedans" || exit 65
-    [ "$1" = binome-relais ] || exec "$@"
-    shift
+    relais=
+    [ "$1" != binome-relais ] || { relais=oui; shift; }
+    # Le programme d'un faux Cargo (rust/cargo) dit ce qu'il fait.
+    if [ "$1" = ./module ]; then grep -aq ': rend$' module && exec cat; exit 1; fi
+    if [ "$1" = binome-ecran ]; then
+      s="$ecran/$(basename "$2")"
+      shift 2
+      exec node "$d/faux-ecran.mjs" "$s" "$@"
+    fi
+    [ -n "$relais" ] || exec "$@"
     unset BINOME_RELAIS
     [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
     exec node "$d/binome-relais.js" "$@" ;;
@@ -210,6 +270,16 @@ exec "$d/opencode" "$@"
     let path = bin.join(name);
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let rust = bin.join("rust");
+    std::fs::create_dir_all(&rust).unwrap();
+    for (nom, texte) in [
+        ("cargo", include_str!("../../../web/e2e/harnais/rust/cargo")),
+        ("rustc", include_str!("../../../web/e2e/harnais/rust/rustc")),
+    ] {
+        std::fs::write(rust.join(nom), texte).unwrap();
+        std::fs::set_permissions(rust.join(nom), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::write(bin.join("module.wasm"), b"\0asm-faux").unwrap();
     // Le pont MCP de l'image : le vrai script, lancé par Node.
     std::fs::write(
         bin.join("binome-mcp.js"),
@@ -221,6 +291,19 @@ exec "$d/opencode" "$@"
         binome_agents::container::RELAY,
     )
     .unwrap();
+    // Les mêmes faux que pour le test navigateur.
+    for (nom, script) in [
+        (
+            "faux-ecran.mjs",
+            include_str!("../../../web/e2e/harnais/faux-ecran.mjs"),
+        ),
+        (
+            "faux-compose.mjs",
+            include_str!("../../../web/e2e/harnais/faux-compose.mjs"),
+        ),
+    ] {
+        std::fs::write(bin.join(nom), script).unwrap();
+    }
     let shim = bin.join("binome-mcp");
     std::fs::write(
         &shim,
@@ -596,9 +679,15 @@ fn is_state(agent: &'static str, state: &'static str) -> impl Fn(&Value) -> bool
     move |v| v["type"] == "agentState" && v["agentId"] == agent && v["state"] == state
 }
 
+/// L'index de la recherche s'annonce quand il a fini, à côté du tour.
+fn du_tour(f: &Value) -> bool {
+    f["type"] != "connaissances"
+}
+
 fn kinds(frames: &[Value]) -> Vec<String> {
     frames
         .iter()
+        .filter(|f| du_tour(f))
         .map(|f| match f["type"].as_str().unwrap() {
             "chunk" => format!("chunk:{}", f["kind"].as_str().unwrap()),
             "activity" => format!("activity:{}", f["activity"]["status"].as_str().unwrap()),
@@ -630,6 +719,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
 
     c.say("bonjour").await;
     let mut frames = c.until("réponse terminée", is_state("a1", "idle")).await;
+    frames.retain(du_tour);
     assert_eq!(
         kinds(&frames),
         [
@@ -2413,6 +2503,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -2423,6 +2514,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -2432,6 +2524,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -3170,7 +3264,12 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(done["message"]["text"], "Reçu : bonjour [modèle rapide]");
 
-    let tag = binome_agents::container::image_tag("opencode", &opencode_recipe());
+    let tag = binome_agents::container::image_tag(
+        "opencode",
+        &opencode_recipe(),
+        false,
+        &Default::default(),
+    );
     let calls = e.engine_calls();
     assert_eq!(calls.len(), 3, "{calls:#?}");
     assert_eq!(calls[0], format!("podman image inspect {tag}"));
@@ -3633,6 +3732,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "repondre_proposition",
             "reserver_fichier",
             "liberer_fichier",
+            "diagnostics",
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
@@ -3643,6 +3743,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "oublier",
             "commiter",
             "pousser",
+            "recuperer",
             "lister_flux",
             "lire_flux",
             "lancer_flux",
@@ -3652,6 +3753,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_flux",
             "lister_options",
             "appliquer_option",
+            "deployer",
+            "remettre_donnees",
             "creer_sous_agent",
             "tuer_sous_agent"
         ]
@@ -4732,6 +4835,7 @@ async fn the_tool_list_depends_on_the_role() {
         "repondre_proposition",
         "reserver_fichier",
         "liberer_fichier",
+        "diagnostics",
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
@@ -4742,6 +4846,7 @@ async fn the_tool_list_depends_on_the_role() {
         "oublier",
         "commiter",
         "pousser",
+        "recuperer",
         "lister_flux",
         "lire_flux",
         "lancer_flux",
@@ -4751,6 +4856,8 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_flux",
         "lister_options",
         "appliquer_option",
+        "deployer",
+        "remettre_donnees",
     ];
     let mut ordinary = common.to_vec();
     ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
@@ -5088,7 +5195,7 @@ async fn the_first_prompt_tells_each_agent_its_role() {
     let first = e.prompts_of("Assistant")[0][0].clone();
     assert!(
         first.contains(
-            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter et de pousser, qui demandent l'accord de l'humain, jamais de git commit ni de git push."
+            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter, de pousser et de recuperer (git pull), qui demandent l'accord de l'humain, jamais de git commit ni de git push."
         ),
         "{first}"
     );

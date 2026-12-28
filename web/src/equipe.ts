@@ -159,6 +159,12 @@ export const parAgent = (lignes: Ligne[]): Groupe[] =>
     (l) => l.agentNom,
   );
 
+// Stryker disable next-line ArrowFunction,StringLiteral: un seul groupe, dont la clé et le nom ne se voient pas.
+const ensemble = () => "";
+/** Tous ces tours ensemble. */
+export const total = (lignes: Ligne[]): Somme =>
+  regrouper(lignes, ensemble, ensemble)[0]?.somme ?? { tours: 0, entree: 0, sortie: 0, cache: 0, estimes: 0, cout: 0, sansCout: 0, dureeMs: 0 };
+
 export const parModele = (lignes: Ligne[], harness: (id: string) => string): Groupe[] =>
   regrouper(
     lignes,

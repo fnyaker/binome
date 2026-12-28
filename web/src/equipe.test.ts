@@ -15,6 +15,7 @@ import {
   nomLimite,
   parAgent,
   parModele,
+  total,
   partDuBudget,
   phraseBudget,
   quandRepart,
@@ -102,6 +103,12 @@ describe("les regroupements", () => {
     ]);
     expect(g[0].somme).toEqual(somme({ tours: 3, cout: 8, entree: 1, sortie: 2, cache: 7, dureeMs: 9 }));
   });
+  it("tous les tours ensemble", () => {
+    const l = [ligne("a", "x", { tours: 1, cout: 5, entree: 9 }), ligne("b", "", { tours: 2, cout: 6, entree: 1 })];
+    expect(total(l)).toMatchObject({ tours: 3, cout: 11, entree: 10 });
+    expect(total([])).toEqual({ tours: 0, entree: 0, sortie: 0, cache: 0, estimes: 0, cout: 0, sansCout: 0, dureeMs: 0 });
+  });
+
   it("par modèle et par harness ; un modèle sans nom porte celui du harness", () => {
     const g = parModele([...lignes, ligne("c", "", { cout: 0, entree: 9 }), ligne("c", "z", { cout: 0, entree: 10 })], (h) => h.toUpperCase());
     expect(g.map((l) => [l.nom, l.somme.cout])).toEqual([

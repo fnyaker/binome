@@ -24,6 +24,7 @@ use crate::bus::{Auteur, Refus};
 use crate::chat::canvas::{element_or_error, place};
 use crate::chat::flux::{Jetable, ModeleSeul, acteur, conclusion};
 use crate::fichiers::{Contenu, lire_contenu};
+use crate::recettes::avis::rien_ne_repond;
 use crate::room::Room;
 
 /// Durée d'une étape : au plus un jour.
@@ -109,12 +110,19 @@ async fn une_fois(
     let sortie = match n.sorte {
         Sorte::Agent => agent(room, e, n).await?,
         Sorte::Modele => modele(room, n).await?,
-        Sorte::Script => script(room, n, contexte).await?,
+        Sorte::Script => script(room, e, n, contexte).await?,
         Sorte::Afficher => afficher(room, e, n)?,
         Sorte::Lire => lire(room, n)?,
         Sorte::Publier => publier(room, e, n)?,
         Sorte::Saisie => json!(demander(room, e, n).await?),
         Sorte::Validation => {
+            let apercu = n.texte("apercu");
+            if !apercu.is_empty() {
+                if room.recette_montree(apercu).is_none() {
+                    return Err(rien_ne_repond(apercu));
+                }
+                room.montrer_carte(&acteur(&e.flux, &e.nom), None, apercu)?;
+            }
             let reponse = demander(room, e, n).await?;
             let oui = reponse.get("accepte") == Some(&json!(true));
             let mut precedent = json!({ "accepte": oui });
@@ -248,11 +256,24 @@ fn commande(langage: &str, code: &str) -> String {
 
 async fn script(
     room: &Arc<Room>,
+    e: &Arc<Execution>,
     n: &Noeud,
     contexte: &Map<String, Value>,
 ) -> Result<Value, String> {
-    if n.texte("langage") == binome_flux::recettes::LANGAGE {
-        return super::recettes::lancer(room, n).await;
+    match n.texte("langage") {
+        binome_flux::recettes::LANGAGE => return super::recettes::lancer(room, e, n).await,
+        binome_flux::recettes::IMAGE => return super::recettes::images(room, e, n).await,
+        binome_flux::recettes::SERVICES => return super::recettes::services(room, e, n).await,
+        _ => {}
+    }
+    let entree = match n.params.get("entree") {
+        None | Some(Value::Null) => Value::Object(contexte.clone()),
+        Some(Value::String(t)) if t.trim().is_empty() => Value::Object(contexte.clone()),
+        Some(Value::String(t)) => reponse::sortie_de_script(t),
+        Some(v) => v.clone(),
+    };
+    if n.texte("langage") == binome_flux::modele::RUST {
+        return rust(room, n, &entree).await;
     }
     let recettes = room
         .recettes()
@@ -270,28 +291,85 @@ async fn script(
     };
     let l = room
         .chat()
-        .preparer_recette(&recettes, &recette, None, None, |_| {})
+        .preparer_recette(
+            &recettes,
+            &recette,
+            None,
+            None,
+            &room.ports_des_services(),
+            |_| {},
+        )
         .await?;
-    let entree = match n.params.get("entree") {
-        None | Some(Value::Null) => Value::Object(contexte.clone()),
-        Some(Value::String(t)) if t.trim().is_empty() => Value::Object(contexte.clone()),
-        Some(Value::String(t)) => reponse::sortie_de_script(t),
-        Some(v) => v.clone(),
-    };
-    let mut enfant = Command::new(&l.programme.program)
+    let sortie = derouler("Le script", &l, entree.to_string()).await?;
+    Ok(reponse::sortie_de_script(&sortie))
+}
+
+/// Un programme Rust (docs/rust.md § 5), compilé une fois puis gardé. Il ne voit
+/// que son entrée : ni réseau, ni secrets, ni dossiers du projet.
+async fn rust(room: &Arc<Room>, n: &Noeud, entree: &Value) -> Result<Value, String> {
+    let crates: Vec<String> = (n.liste("crates").iter())
+        .filter_map(|c| c.as_str().map(String::from))
+        .collect();
+    let (chez, source) = (room.clone(), n.texte("code").to_string());
+    // Une étape arrêtée laisse finir la compilation : la prochaine fois, le
+    // programme est prêt.
+    let octets = tokio::spawn(async move { chez.programme_rust(&crates, &source).await })
+        .await
+        .map_err(|e| format!("La compilation s'est perdue : {e}."))??;
+    let rate = |e: std::io::Error| format!("Le programme Rust n'a pas pu être posé : {e}.");
+    // À côté de ce que garde Binome : /tmp interdit parfois d'exécuter.
+    let ici = tempfile::tempdir_in(room.chat().dossier_rust()).map_err(rate)?;
+    let (dossier, home) = (ici.path().join("programme"), ici.path().join("home"));
+    std::fs::create_dir(&dossier).map_err(rate)?;
+    std::fs::create_dir(&home).map_err(rate)?;
+    crate::rust::poser_programme(&dossier, &octets).map_err(rate)?;
+    let l = room
+        .chat()
+        .preparer_rust(&dossier, &home, vec!["./module".into()], false)
+        .await?;
+    let mut programme = Command::new(&l.commande.program);
+    programme.args(&l.commande.args);
+    let retirer = Some(l.retirer.clone());
+    let texte = entree.to_string();
+    let sortie = courir("Le script", programme, retirer, texte, str::to_string).await?;
+    Ok(reponse::sortie_de_script(&sortie))
+}
+
+/// Exécute un programme jusqu'au bout, avec `entree` sur son entrée standard ;
+/// rend ce qu'il écrit, sans secrets.
+pub(super) async fn derouler(
+    quoi: &str,
+    l: &crate::chat::recettes::Lancement,
+    entree: String,
+) -> Result<String, String> {
+    let mut programme = Command::new(&l.programme.program);
+    programme
         .args(&l.programme.args)
         .envs(l.programme.env.iter().map(|(k, v)| (k, v)))
-        .current_dir(&l.dossier)
+        .current_dir(&l.dossier);
+    let masquer = |t: &str| l.masque.mask(t);
+    courir(quoi, programme, l.retirer.clone(), entree, masquer).await
+}
+
+/// Lance ce programme, lui donne son entrée et lit ce qu'il écrit.
+async fn courir(
+    quoi: &str,
+    mut programme: Command,
+    retirer: Option<AcpCommand>,
+    entree: String,
+    masquer: impl Fn(&str) -> String,
+) -> Result<String, String> {
+    let mut enfant = programme
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("Le script n'a pas pu démarrer : {e}."))?;
+        .map_err(|e| format!("{quoi} n'a pas pu démarrer : {e}."))?;
     let _fin = Menage {
         pid: enfant.id(),
-        retirer: l.retirer.clone(),
+        retirer,
     };
     let mut stdin = enfant.stdin.take().expect("tube");
     let (stdout, stderr) = (
@@ -300,13 +378,13 @@ async fn script(
     );
     let donner = async move {
         // Un script qui ne lit pas son entrée la ferme : ce n'est pas une erreur.
-        let _ = stdin.write_all(entree.to_string().as_bytes()).await;
+        let _ = stdin.write_all(entree.as_bytes()).await;
     };
     let ((), sortie, erreurs, etat) =
         tokio::join!(donner, tout(stdout), tout(stderr), enfant.wait());
-    let etat = etat.map_err(|e| format!("Le script s'est perdu : {e}."))?;
+    let etat = etat.map_err(|e| format!("{quoi} ne répond plus : {e}."))?;
     if etat.success() {
-        return Ok(reponse::sortie_de_script(&l.masque.mask(&sortie)));
+        return Ok(masquer(&sortie));
     }
     let dit = [erreurs.trim(), sortie.trim()]
         .into_iter()
@@ -318,8 +396,8 @@ async fn script(
         .map_or("un signal".into(), |c| format!("le code {c}"));
     let debut = dit.ceil_char_boundary(dit.len().saturating_sub(ERREURS));
     Err(format!(
-        "Le script a fini avec {code}.\n{}",
-        l.masque.mask(&dit[debut..])
+        "{quoi} a fini avec {code}.\n{}",
+        masquer(&dit[debut..])
     ))
 }
 
@@ -473,21 +551,30 @@ async fn demander(
     e: &Arc<Execution>,
     n: &Noeud,
 ) -> Result<Map<String, Value>, String> {
+    let texte = n.params.get("texte").map(gabarit::en_texte);
+    questionner(room, e, n, texte.unwrap_or_default()).await
+}
+
+/// Comme [`demander`], avec ce texte : une étape qui n'est pas une question
+/// demande un accord avant d'agir.
+pub(super) async fn questionner(
+    room: &Arc<Room>,
+    e: &Arc<Execution>,
+    n: &Noeud,
+    texte: String,
+) -> Result<Map<String, Value>, String> {
     let saisie = n.sorte == Sorte::Saisie;
     let reponse = e.demander(Demande {
         etape: n.id.clone(),
         titre: n.nom.clone(),
         genre: if saisie { "saisie" } else { "validation" }.into(),
-        texte: n
-            .params
-            .get("texte")
-            .map(gabarit::en_texte)
-            .unwrap_or_default(),
+        texte,
         champs: if saisie {
             json!(n.champs())
         } else {
             Value::Null
         },
+        apercu: n.texte("apercu").to_string(),
         debut: crate::chat::now_rfc3339(),
     });
     let mut question = Question {

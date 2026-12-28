@@ -44,7 +44,7 @@ impl Env {
         self.recettes(json!({ "montrer": { "commande": "exec node appli.js", "serveur": true } }));
     }
 
-    async fn recettes_api(&self, methode: &str, reste: &str) -> (u16, String) {
+    pub(super) async fn recettes_api(&self, methode: &str, reste: &str) -> (u16, String) {
         let url = format!(
             "http://{}/api/projects/{}/recettes{reste}",
             self.host, self.project
@@ -58,7 +58,7 @@ impl Env {
         (r.status().as_u16(), r.text().await.unwrap())
     }
 
-    async fn tableau(&self) -> Value {
+    pub(super) async fn tableau(&self) -> Value {
         json_de(&self.recettes_api("GET", "").await.1)
     }
 
@@ -93,7 +93,7 @@ impl Env {
     }
 
     /// Demande une page de l'aperçu de `montrer`, comme un navigateur.
-    async fn page_apercu(&self, origine: &str, chemin: &str) -> reqwest::Response {
+    pub(super) async fn page_apercu(&self, origine: &str, chemin: &str) -> reqwest::Response {
         let adresse = self.tableau().await["adresses"]["montrer"]
             .as_str()
             .unwrap()
@@ -485,6 +485,11 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
 
     // Sur le PC, une commande que personne n'a acceptée ne part pas seule.
     e.recettes(json!({ "montrer": { "commande": "echo non > intrus", "serveur": true } }));
+    let liste = e.ok("a1", "lister_recettes", json!({})).await;
+    assert!(
+        liste.starts_with("- montrer (serveur) : echo non"),
+        "{liste}"
+    );
     e.ecrire_fichier("version.txt", "3");
     for _ in 0..100 {
         let journal = e.recettes_api("GET", "/montrer/journal").await.1;
@@ -821,7 +826,12 @@ async fn an_agent_waits_for_the_version_that_replaces_the_one_it_launched() {
 }
 
 impl Env {
-    async fn recettes_json(&self, methode: &str, reste: &str, corps: Value) -> (u16, String) {
+    pub(super) async fn recettes_json(
+        &self,
+        methode: &str,
+        reste: &str,
+        corps: Value,
+    ) -> (u16, String) {
         let url = format!(
             "http://{}/api/projects/{}/recettes{reste}",
             self.host, self.project

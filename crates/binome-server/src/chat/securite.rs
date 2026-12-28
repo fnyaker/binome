@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 40] = [
+pub(crate) const WRITE_TOOLS: [&str; 43] = [
     "retenir",
     "oublier",
     "ecrire",
@@ -53,6 +53,8 @@ pub(crate) const WRITE_TOOLS: [&str; 40] = [
     "publier_evenement",
     "appeler_carte",
     "lancer_recette",
+    "deployer",
+    "remettre_donnees",
     "demander_avis",
     "tester_version",
     "noter_bug",
@@ -64,6 +66,7 @@ pub(crate) const WRITE_TOOLS: [&str; 40] = [
     "dessiner_croquis",
     "commiter",
     "pousser",
+    "recuperer",
     "mettre_a_jour_copie",
     "rendre_copie",
     "creer_flux",
@@ -88,6 +91,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Delete => "Suppression",
         ApprovalKind::Commit => "Commit Git",
         ApprovalKind::Push => "Push Git",
+        ApprovalKind::Pull => "Récupération Git",
         ApprovalKind::Network => "Accès réseau nouveau",
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
@@ -126,11 +130,22 @@ impl Inner {
         let travail = match self.store.project(&self.project_id) {
             Ok(p) => {
                 let e = self.effective(&p, Some(&agent.overrides));
-                if e.preview_first {
-                    format!("{}\n\n{MONTRER_TOT}", e.agent_guidance.trim_end())
+                let mut texte = e.agent_guidance;
+                // Un sous-agent ou l'agent d'un flux répond à un agent, pas à
+                // quelqu'un qui apprend.
+                let apprendre = if agent.is_subagent() {
+                    String::new()
                 } else {
-                    e.agent_guidance
+                    e.apprentissage.consigne()
+                };
+                let ajouts = [
+                    if e.preview_first { MONTRER_TOT } else { "" },
+                    apprendre.as_str(),
+                ];
+                for ajout in ajouts.into_iter().filter(|a| !a.is_empty()) {
+                    texte = format!("{}\n\n{ajout}", texte.trim_end());
                 }
+                texte
             }
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
         };
@@ -392,6 +407,7 @@ mod tests {
                 "Suppression",
                 "Commit Git",
                 "Push Git",
+                "Récupération Git",
                 "Accès réseau nouveau",
                 "Flux créé par un agent",
                 "Écriture d'une carte",

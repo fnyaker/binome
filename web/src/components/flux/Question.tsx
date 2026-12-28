@@ -5,6 +5,7 @@
 import { type JSX, Show, createSignal } from "solid-js";
 
 import { api } from "../../api";
+import { carteApercu } from "../../apercu";
 import { champsDe, questionDe } from "../../flux/modele";
 import { type Question, questions } from "../../flux/recits";
 import type { ProjectSync } from "../../sync";
@@ -17,6 +18,8 @@ export default function QuestionFlux(props: {
   question: Question;
   /** Dans la conversation, les champs attendent qu'on veuille répondre. */
   repliee?: boolean;
+  /** Mène à la carte Aperçu de cette recette. */
+  onVoirApercu?: (carte: string) => void;
 }) {
   const q = () => props.question;
   const champs = () => champsDe({ params: { champs: q().champs } });
@@ -25,6 +28,7 @@ export default function QuestionFlux(props: {
   const [refus, setRefus] = createSignal(false);
   const [envoi, setEnvoi] = createSignal(false);
   const [erreur, setErreur] = createSignal<string | null>(null);
+  const carte = () => (q().apercu ? carteApercu(props.sync.state.elements, q().apercu!) : null);
   const repondre = async (valeur: unknown) => {
     setEnvoi(true);
     setErreur(null);
@@ -52,6 +56,15 @@ export default function QuestionFlux(props: {
       </span>
       <Show when={q().texte}>
         <p class="flux-question-texte">{q().texte}</p>
+      </Show>
+      <Show when={props.onVoirApercu && carte()}>
+        {(c) => (
+          <span class="flux-gestes">
+            <button class="small" onClick={() => props.onVoirApercu!(c())}>
+              Voir l'aperçu
+            </button>
+          </span>
+        )}
       </Show>
       <Show
         when={q().genre === "saisie"}

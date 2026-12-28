@@ -6,11 +6,21 @@ use binome_core::recettes::{DEPLOYER, est_nom};
 /// Le langage d'un script fait de recettes.
 pub const LANGAGE: &str = "recette";
 
+/// Fabriquer les images des services du projet, sans rien lancer.
+pub const IMAGE: &str = "image";
+
+/// Lancer les services du projet, et attendre qu'ils répondent.
+pub const SERVICES: &str = "services";
+
 /// Une recette à lancer ; `facultative` : passée si le projet ne l'a pas.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Voulue {
     pub nom: String,
     pub facultative: bool,
+}
+
+pub fn pas_deployer() -> String {
+    format!("« {DEPLOYER} » publie le projet : elle ne se lance pas depuis un flux.")
 }
 
 /// Lit une recette par ligne ; « tester? » : seulement si le projet l'a.
@@ -19,9 +29,7 @@ pub fn lire(code: &str) -> Result<Vec<Voulue>, String> {
     for l in code.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let nom = l.trim_end_matches('?').trim_end();
         if nom == DEPLOYER {
-            return Err(format!(
-                "« {DEPLOYER} » publie le projet : elle ne se lance pas depuis un flux."
-            ));
+            return Err(pas_deployer());
         }
         if !est_nom(nom) {
             return Err(format!(
@@ -34,6 +42,16 @@ pub fn lire(code: &str) -> Result<Vec<Voulue>, String> {
         });
     }
     Ok(out)
+}
+
+/// La recette d'une étape « image » ou « services » ; `None` : la première du
+/// projet qui lance un fichier Compose.
+pub fn une(code: &str) -> Result<Option<String>, String> {
+    let mut lues = lire(code)?;
+    if lues.len() > 1 {
+        return Err("Une seule recette de services à la fois.".into());
+    }
+    Ok(lues.pop().map(|v| v.nom))
 }
 
 #[cfg(test)]
@@ -60,5 +78,17 @@ mod tests {
         for d in ["deployer", "deployer?"] {
             assert!(lire(d).unwrap_err().starts_with("« deployer » publie"));
         }
+    }
+
+    #[test]
+    fn a_services_step_names_at_most_one_recipe() {
+        assert_eq!(une("  "), Ok(None));
+        assert_eq!(une(" boutique \n"), Ok(Some("boutique".into())));
+        assert_eq!(
+            une("a\nb").unwrap_err(),
+            "Une seule recette de services à la fois."
+        );
+        assert!(une("deployer").unwrap_err().contains("publie"));
+        assert!(une("docker compose up").is_err());
     }
 }

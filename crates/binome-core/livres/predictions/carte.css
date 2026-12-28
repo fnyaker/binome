@@ -1,0 +1,31 @@
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-12); overflow: auto; }
+p { margin: 0; overflow-wrap: anywhere; }
+section { display: grid; gap: var(--space-12); min-width: 0; }
+section:empty, #etat:empty, #refus:empty { display: none; }
+#etat, .aide { color: var(--text-dim); font-size: var(--size-12); }
+#refus { color: var(--danger); font-size: var(--size-12); }
+article { display: grid; gap: var(--space-8); min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-12); }
+.question { font-weight: 600; }
+.texte { white-space: pre-wrap; }
+.actions, .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.ligne label { flex: 1 1 200px; display: flex; align-items: center; gap: var(--space-8); font-size: var(--size-13); }
+input[type="range"] { flex: 1; min-width: 80px; padding: 0; border: 0; min-height: 28px; accent-color: var(--accent-ink); background: transparent; }
+output { font-family: var(--font-mono); min-width: 5ch; text-align: right; }
+textarea, #mienne { width: 100%; resize: vertical; }
+#ajout { display: grid; gap: var(--space-8); }
+#ajout > label { font-size: var(--size-13); font-weight: 600; }
+.puce { white-space: normal; text-align: left; }
+table { font-size: var(--size-12); }
+td, th { padding: var(--space-4); }
+td:not(:first-child), th:not(:first-child) { text-align: right; }
+td.barre { width: 40%; }
+.piste { position: relative; display: block; height: 10px; border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); }
+.piste i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent-surface); }
+.piste b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+svg { width: 100%; height: 48px; display: block; overflow: visible; border-bottom: 1px solid var(--line); }
+svg polyline { fill: none; stroke: var(--accent-ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#passees ul { list-style: none; margin: var(--space-8) 0 0; padding: 0; display: grid; gap: var(--space-8); }
+#passees li { display: grid; gap: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-8); }
+#passees .actions button { font-size: var(--size-12); padding: 0 var(--space-12); }
+summary { cursor: pointer; }

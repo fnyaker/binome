@@ -12,7 +12,7 @@ import type { ProjectSync } from "./sync";
 export type Groupe = "Partout" | "Canevas" | "Fil";
 /** Les raccourcis que l'humain règle lui-même. */
 export type ToucheReglee = "emergencyShortcut" | "voiceShortcut" | "captureShortcut";
-export type Regles = Pick<Settings, ToucheReglee>;
+export type Regles = Pick<Settings, ToucheReglee | "shortcuts">;
 
 export interface Action {
   id: string;
@@ -22,25 +22,28 @@ export interface Action {
   icone?: NomIcone;
   /** Les autres mots sous lesquels on la cherche. */
   mots?: string;
-  /** Son raccourci, ou le réglage qui le donne. */
-  touches?: string | { reglage: ToucheReglee };
+  /** Un geste fixe ; un raccourci d'origine, que l'humain peut changer (`aussi` :
+   * ses autres touches d'origine) ; ou le réglage à part qui le donne. */
+  touches?: string | { origine: string; aussi?: string[] } | { reglage: ToucheReglee };
 }
 
 // Stryker disable StringLiteral,ObjectLiteral: des libellés, des mots et des icônes ; ceux qui comptent sont vérifiés
 export const ACTIONS = [
-  { id: "palette", nom: "Chercher et agir", groupe: "Partout", touches: "Ctrl+K" },
-  { id: "raccourcis", nom: "Raccourcis clavier", groupe: "Partout", icone: "plan", mots: "touches aide", touches: "?" },
+  { id: "palette", nom: "Chercher et agir", groupe: "Partout", touches: { origine: "Ctrl+K" } },
+  { id: "raccourcis", nom: "Raccourcis clavier", groupe: "Partout", icone: "plan", mots: "touches aide", touches: { origine: "?" } },
   { id: "arret", nom: "Arrêt d'urgence", groupe: "Partout", icone: "arret", mots: "stop arrêter couper agents conteneurs", touches: { reglage: "emergencyShortcut" } },
   { id: "parler", nom: "Maintenir pour parler", groupe: "Partout", touches: { reglage: "voiceShortcut" } },
   { id: "capturer", nom: "Capturer l'écran partagé", groupe: "Partout", touches: { reglage: "captureShortcut" } },
-  { id: "annuler", nom: "Annuler", groupe: "Partout", icone: "annuler", mots: "défaire revenir", touches: "Ctrl+Z" },
-  { id: "retablir", nom: "Rétablir", groupe: "Partout", icone: "retablir", mots: "refaire", touches: "Ctrl+Maj+Z" },
+  { id: "annuler", nom: "Annuler", groupe: "Partout", icone: "annuler", mots: "défaire revenir", touches: { origine: "Ctrl+Z" } },
+  { id: "retablir", nom: "Rétablir", groupe: "Partout", icone: "retablir", mots: "refaire", touches: { origine: "Ctrl+Maj+Z", aussi: ["Ctrl+Y"] } },
   { id: "reglages", nom: "Réglages", groupe: "Partout", icone: "reglages", mots: "options préférences configurer" },
   { id: "reglagesProjet", nom: "Réglages du projet", groupe: "Partout", icone: "reglages", mots: "options agents configurer" },
+  { id: "nouvelles", nom: "Notifications", groupe: "Partout", icone: "cloche", mots: "nouveautés attente échec absence résumé statistiques" },
   { id: "audit", nom: "Journal d'audit", groupe: "Partout", icone: "journal", mots: "historique commandes agents" },
   { id: "projets", nom: "Revenir à la liste des projets", groupe: "Partout", icone: "retour", mots: "accueil quitter fermer" },
   { id: "nouveauProjet", nom: "Nouveau projet", groupe: "Partout", icone: "plus", mots: "créer ajouter" },
   { id: "projetModele", nom: "Nouveau projet d'après un modèle", groupe: "Partout", icone: "modele", mots: "créer logiciel jeu hardware apprentissage" },
+  { id: "importer", nom: "Importer un projet", groupe: "Partout", icone: "dossier", mots: "fichier ouvrir binome recevoir reprendre" },
   { id: "themeEncre", nom: "Thème Encre", groupe: "Partout", icone: "palette", mots: "sombre noir nuit apparence couleurs" },
   { id: "themePapier", nom: "Thème Papier", groupe: "Partout", icone: "palette", mots: "clair blanc jour apparence couleurs" },
   { id: "themeSysteme", nom: "Thème du système", groupe: "Partout", icone: "palette", mots: "automatique apparence couleurs" },
@@ -53,25 +56,26 @@ export const ACTIONS = [
   { id: "cadre", nom: "Nouveau cadre", groupe: "Canevas", icone: "cadre", mots: "créer grouper zone section" },
   { id: "ajouter", nom: "Ajouter au projet", groupe: "Canevas", icone: "plus", mots: "options modèle de projet" },
   { id: "code", nom: "Ouvrir le code du projet", groupe: "Canevas", icone: "code", mots: "fichiers git modifications" },
+  { id: "terminal", nom: "Ouvrir un terminal", groupe: "Canevas", icone: "terminal", mots: "shell console bash commande ligne" },
   { id: "connaissances", nom: "Ouvrir la recherche et la mémoire", groupe: "Canevas", icone: "livre", mots: "chercher trouver connaissances notes retenir" },
   { id: "equipe", nom: "Ouvrir l'équipe", groupe: "Canevas", icone: "equipe", mots: "agents coûts budget abonnements" },
   { id: "flux", nom: "Ouvrir les flux de travail", groupe: "Canevas", icone: "flux", mots: "automatiser étapes" },
   { id: "plusieurs", nom: "Choisir plusieurs éléments", groupe: "Canevas", touches: "Maj+glisser" },
   { id: "ajouterAuChoix", nom: "Ajouter au choix, ou en retirer", groupe: "Canevas", touches: "Maj+clic" },
-  { id: "toutChoisir", nom: "Tout choisir", groupe: "Canevas", icone: "plein", mots: "sélectionner", touches: "Ctrl+A" },
-  { id: "dupliquer", nom: "Dupliquer le choix", groupe: "Canevas", icone: "copier", mots: "copier", touches: "Ctrl+D" },
+  { id: "toutChoisir", nom: "Tout choisir", groupe: "Canevas", icone: "plein", mots: "sélectionner", touches: { origine: "Ctrl+A" } },
+  { id: "dupliquer", nom: "Dupliquer le choix", groupe: "Canevas", icone: "copier", mots: "copier", touches: { origine: "Ctrl+D" } },
   { id: "copier", nom: "Copier, couper, coller", groupe: "Canevas", touches: "Ctrl+C, X, V" },
-  { id: "grouper", nom: "Grouper le choix dans un cadre", groupe: "Canevas", icone: "cadre", mots: "encadrer ensemble", touches: "Ctrl+G" },
+  { id: "grouper", nom: "Grouper le choix dans un cadre", groupe: "Canevas", icone: "cadre", mots: "encadrer ensemble", touches: { origine: "Ctrl+G" } },
   { id: "ranger", nom: "Ranger le choix", groupe: "Canevas", icone: "tableau", mots: "aligner ordonner rangées" },
   { id: "toutRanger", nom: "Tout ranger", groupe: "Canevas", icone: "tableau", mots: "aligner ordonner rangées canevas" },
-  { id: "supprimer", nom: "Supprimer le choix", groupe: "Canevas", icone: "supprimer", mots: "effacer retirer", touches: "Suppr" },
+  { id: "supprimer", nom: "Supprimer le choix", groupe: "Canevas", icone: "supprimer", mots: "effacer retirer", touches: { origine: "Suppr", aussi: ["Retour arrière"] } },
   { id: "pousser", nom: "Pousser", groupe: "Canevas", touches: "Flèches" },
   { id: "suivant", nom: "Élément suivant, précédent", groupe: "Canevas", touches: "Tab, Maj+Tab" },
   { id: "entrer", nom: "Entrer dans l'élément, en ressortir", groupe: "Canevas", touches: "Entrée, Échap" },
-  { id: "toutVoir", nom: "Tout voir", groupe: "Canevas", icone: "plein", mots: "vue ensemble zoom dézoomer", touches: "Maj+1" },
-  { id: "zoomerChoix", nom: "Zoomer sur le choix", groupe: "Canevas", icone: "recherche", mots: "agrandir", touches: "Maj+2" },
+  { id: "toutVoir", nom: "Tout voir", groupe: "Canevas", icone: "plein", mots: "vue ensemble zoom dézoomer", touches: { origine: "Maj+1" } },
+  { id: "zoomerChoix", nom: "Zoomer sur le choix", groupe: "Canevas", icone: "recherche", mots: "agrandir", touches: { origine: "Maj+2" } },
   { id: "zoomerCarte", nom: "Zoomer sur une carte", groupe: "Canevas", touches: "Double-clic sur son en-tête" },
-  { id: "taille", nom: "Revenir à 100 %", groupe: "Canevas", icone: "ecran", mots: "zoom taille réelle", touches: "Ctrl+0" },
+  { id: "taille", nom: "Revenir à 100 %", groupe: "Canevas", icone: "ecran", mots: "zoom taille réelle", touches: { origine: "Ctrl+0" } },
   { id: "garderVue", nom: "Garder cette vue", groupe: "Canevas", icone: "signet", mots: "signet marque place retrouver" },
   { id: "minicarte", nom: "Montrer ou cacher la minicarte", groupe: "Canevas", icone: "minicarte", mots: "plan vue ensemble" },
   { id: "liens", nom: "Montrer ou cacher tous les liens", groupe: "Canevas", icone: "lien", mots: "échanges traits cartes" },
@@ -92,6 +96,7 @@ export type IdAction = (typeof ACTIONS)[number]["id"];
 /** Les touches d'une action ; `null` : elle n'en a pas, ou on ne les connaît pas encore. */
 export function touchesDe(a: Action, regles: Regles | null): string | null {
   if (typeof a.touches !== "object") return a.touches ?? null;
+  if ("origine" in a.touches) return regles?.shortcuts[a.id] ?? a.touches.origine;
   return regles?.[a.touches.reglage] || null;
 }
 

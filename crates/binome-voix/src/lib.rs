@@ -1,6 +1,7 @@
-//! Saisie vocale de Binome (voir `docs/voix.md`) : détection des outils de
-//! dictée du PC, catalogue et gestionnaire de modèles, préparation de l'audio,
-//! détection de la parole et transcription locale.
+//! La voix dans Binome, dans les deux sens (voir `docs/voix.md` et
+//! `docs/lecture.md`) : détection des outils de dictée du PC, catalogue et
+//! gestionnaire de modèles, préparation de l'audio, détection de la parole,
+//! transcription locale et lecture à voix haute.
 //!
 //! [`Voice`] réunit le tout pour le serveur : l'état montré à l'interface
 //! (outils, modèles, ce que fait le bouton micro) et la transcription.
@@ -12,20 +13,24 @@ pub mod ecoute;
 pub mod externes;
 pub mod gestionnaire;
 pub mod moteurs;
+pub mod nombres;
 pub mod outils;
 pub mod parole;
+pub mod supertonic;
+pub mod synthese;
 pub mod transcription;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use binome_store::VoiceEngine;
+use binome_store::{Speech, VoiceEngine};
 use serde::Serialize;
 
 use catalogue::{Engine, Usage};
 use gestionnaire::{Manager, State};
 use outils::{Tool, ToolSpec};
 use parole::{EnergyDetector, SpeechDetector};
+use synthese::{FauxSynthetiseur, KOKORO, Lecteur, LectureError, Phrase, Voix};
 use transcription::{FakeTranscriber, TranscribeError, Transcriber};
 
 /// Les réglages de la voix, effectifs pour un projet (ou l'application).
@@ -37,6 +42,9 @@ pub struct Prefs {
     pub language: String,
     pub auto_send: bool,
     pub shortcut: String,
+    pub speech: Speech,
+    /// La conversation vocale lit les réponses.
+    pub reply: bool,
 }
 
 /// Un modèle tel que l'interface le montre : du catalogue, ou trouvé chez un
@@ -95,6 +103,8 @@ pub struct Status {
     pub settings: Prefs,
     pub tools: Vec<Tool>,
     pub models: Vec<ModelEntry>,
+    /// Les voix qui peuvent lire les messages.
+    pub voices: Vec<Voix>,
     pub engines: Vec<String>,
     pub models_dir: PathBuf,
     pub action: Action,
@@ -180,6 +190,7 @@ pub struct Voice {
     fake: Option<FakeTranscriber>,
     engine: Loaded<dyn Transcriber>,
     detector: Loaded<dyn SpeechDetector>,
+    lecteur: Arc<Lecteur>,
 }
 
 impl Voice {
@@ -203,7 +214,13 @@ impl Voice {
         search: Search,
         fake: Option<FakeTranscriber>,
     ) -> Arc<Self> {
+        // Les tests n'ont que leurs voix, pas celles d'un serveur du PC.
+        let (kokoro, faux) = match &fake {
+            Some(_) => (None, Some(FauxSynthetiseur::default())),
+            None => (Some(KOKORO.to_string()), None),
+        };
         Arc::new(Self {
+            lecteur: Arc::new(Lecteur::new(search.clone(), kokoro, faux)),
             manager,
             tool_specs,
             search,
@@ -230,8 +247,19 @@ impl Voice {
         found
     }
 
+    /// Ce qui lit à voix haute.
+    pub fn lecteur(&self) -> &Arc<Lecteur> {
+        &self.lecteur
+    }
+
+    /// Lit une phrase avec une voix de ce PC : un WAV.
+    pub async fn lire(&self, p: &Phrase) -> Result<Vec<u8>, LectureError> {
+        self.lecteur.lire(&self.models(), p).await
+    }
+
     /// Relance la détection des outils.
     pub async fn rescan(&self) -> Vec<Tool> {
+        self.lecteur.oublier().await;
         self.tools.lock().await.take();
         self.tools().await
     }
@@ -244,7 +272,7 @@ impl Voice {
         }
     }
 
-    /// Les moteurs utilisables.
+    /// Les moteurs de la dictée utilisables.
     pub fn engines(&self) -> Vec<String> {
         if self.fake.is_some() {
             return vec!["faux".into()];
@@ -319,6 +347,7 @@ impl Voice {
         Status {
             action: action(&prefs, &models, &tools),
             settings: prefs,
+            voices: self.lecteur.voix(&models).await,
             tools,
             models,
             engines: self.engines(),

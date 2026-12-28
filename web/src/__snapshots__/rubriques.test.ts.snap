@@ -33,6 +33,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Suppression | permission autoriser demander
   Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
+  Approbation : Récupération Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
@@ -44,6 +45,8 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
+  Podman dans les conteneurs | docker imbriqué compose
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -60,6 +63,12 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+  Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
+  Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
+Code et terminal [code, code]
+  Auteur des commits | git identité nom adresse email user.name signature
+  Diagnostics du code | lsp erreurs avertissements serveur de langage rust-analyzer pyright pylsp typescript souligner
+  Terminal sur le PC, hors conteneur | shell console bash commande ligne
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -67,6 +76,10 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+Apprentissage [apprentissage, idee]
+  Explications des agents | expliquer justifier détail débutant pourquoi apprendre
+  Essaie d'abord | proposition prédiction chercher apprendre
+  Badge de confiance | incertitude sources fiable doute
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -90,6 +103,11 @@ Voix [voix, voix]
   Sensibilité du micro | conversation converser
   Si l'agent travaille quand tu parles | conversation interrompre converser
   Retirer les hésitations avec | conversation condenseur ollama converser
+  Lire les réponses à voix haute | conversation converser synthèse parler
+  Lire les messages | voix haute synthèse vocale parler écouter tts
+  Voix qui lit | lire voix haute synthèse vocale supertonic piper kokoro homme femme
+  Vitesse de lecture (%) | lire voix haute lent rapide
+  Langue lue | lire voix haute français anglais
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
@@ -106,11 +124,23 @@ Flux [flux, flux]
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
   Versions gardées par flux | historique modification revenir
+Raccourcis clavier [raccourcis, clavier]
+  Raccourcis partout | touche combinaison palette annuler rétablir aide changer conflit
+  Raccourcis du canevas | touche combinaison dupliquer grouper supprimer zoom changer conflit
+Entretien [entretien, entretien]
+  Mises à jour | version nouvelle récente update mettre installer harness npm github image
+  Chercher des mises à jour | vérifier internet automatique jamais version
+  Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
+Diagnostic [diagnostic, recherche]
+  Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
   Défilement sur le canevas | molette touchpad pavé tactile souris trackpad zoom pincer deux doigts
   Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
+  Résumé à mon retour | absence nouveautés notifications bilan pause
   Accès depuis un téléphone | tailscale certificat qr associer appareil https distant"
 `;
 
@@ -147,6 +177,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Suppression | permission autoriser demander
   Approbation : Commit Git | permission autoriser demander
   Approbation : Push Git | permission autoriser demander
+  Approbation : Récupération Git | permission autoriser demander
   Approbation : Accès réseau nouveau | permission autoriser demander
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
@@ -158,6 +189,8 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
+  Podman dans les conteneurs | docker imbriqué compose
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -174,6 +207,12 @@ Cartes [cartes, carte]
   Historique du code des cartes | versions
   Versions des fichiers : place gardée (Mo) | code historique annuler différences
   Événements par seconde et par carte | bus débit
+  Crates permises | rust wasm bibliothèque dépendance crates.io compiler module
+  Compilations Rust : place gardée (Mio) | wasm cache cargo compiler module disque
+Code et terminal [code, code]
+  Auteur des commits | git identité nom adresse email user.name signature
+  Diagnostics du code | lsp erreurs avertissements serveur de langage rust-analyzer pyright pylsp typescript souligner
+  Terminal sur le PC, hors conteneur | shell console bash commande ligne
 Connaissances [connaissances, livre]
   Recherche dans le projet | index chercher trouver éteindre
   Dossiers et motifs écartés de la recherche | exclure ignorer index
@@ -181,6 +220,10 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+Apprentissage [apprentissage, idee]
+  Explications des agents | expliquer justifier détail débutant pourquoi apprendre
+  Essaie d'abord | proposition prédiction chercher apprendre
+  Badge de confiance | incertitude sources fiable doute
 Dossiers et sauvegardes [dossiers, dossier]
   Dossiers partagés | écriture lecture
   Dossier des fichiers déposés | coller glisser
@@ -204,6 +247,11 @@ Voix [voix, voix]
   Sensibilité du micro | conversation converser
   Si l'agent travaille quand tu parles | conversation interrompre converser
   Retirer les hésitations avec | conversation condenseur ollama converser
+  Lire les réponses à voix haute | conversation converser synthèse parler
+  Lire les messages | voix haute synthèse vocale parler écouter tts
+  Voix qui lit | lire voix haute synthèse vocale supertonic piper kokoro homme femme
+  Vitesse de lecture (%) | lire voix haute lent rapide
+  Langue lue | lire voix haute français anglais
   Dire pour arrêter les agents | commande vocale
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
@@ -220,48 +268,63 @@ Flux [flux, flux]
   Flux lancés l'un par l'autre | sous-flux profondeur
   Exécutions gardées par flux | historique journal
   Versions gardées par flux | historique modification revenir
+Raccourcis clavier [raccourcis, clavier]
+  Raccourcis partout | touche combinaison palette annuler rétablir aide changer conflit
+  Raccourcis du canevas | touche combinaison dupliquer grouper supprimer zoom changer conflit
+Entretien [entretien, entretien]
+  Mises à jour | version nouvelle récente update mettre installer harness npm github image
+  Chercher des mises à jour | vérifier internet automatique jamais version
+  Place sur le disque | nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein
+Diagnostic [diagnostic, recherche]
+  Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
+  Journal technique | log trace erreur moteur exporter bug aide
+  Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
   Défilement sur le canevas | molette touchpad pavé tactile souris trackpad zoom pincer deux doigts
-  Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur"
+  Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
+  Résumé à mon retour | absence nouveautés notifications bilan pause"
 `;
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
   Agents du projet | nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
-  Consigne des agents | hériter remplacer
-  Dossier de travail des agents | hériter remplacer
-  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | hériter remplacer
-  Relances d'un harness qui plante | hériter remplacer
-  Modèles de secours | hériter remplacer
-  Retour au premier modèle (minutes, 0 : à la demande) | hériter remplacer
-  Budget | hériter remplacer
-  Mode économie à partir de (% de l'abonnement, 0 : jamais) | hériter remplacer
-  Reprendre seul au renouvellement de l'abonnement | hériter remplacer
-  Conteneurs | hériter remplacer
-  Échanges entre agents avant pause | hériter remplacer
+  Consigne des agents | hériter remplacer prompt instructions façon de travailler règles
+  Dossier de travail des agents | hériter remplacer copie séparée worktree isoler parallèle
+  Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | hériter remplacer verrou réservation cadenas
+  Relances d'un harness qui plante | hériter remplacer panne erreur arrêt
+  Modèles de secours | hériter remplacer repli limite panne remplacer fallback
+  Retour au premier modèle (minutes, 0 : à la demande) | hériter remplacer repli secours
+  Budget | hériter remplacer plafond dépense dollars jetons durée limite prix
+  Mode économie à partir de (% de l'abonnement, 0 : jamais) | hériter remplacer limite quota épuisé pause
+  Reprendre seul au renouvellement de l'abonnement | hériter remplacer économie quota
+  Conteneurs | hériter remplacer podman docker isolation
+  Échanges entre agents avant pause | hériter remplacer relais garde-fou
   Sous-agents par agent | hériter remplacer
-  Processeurs par conteneur | hériter remplacer
-  Mémoire par conteneur (Mo) | hériter remplacer
+  Processeurs par conteneur | hériter remplacer cpu cœurs limite
+  Mémoire par conteneur (Mo) | hériter remplacer ram limite
   Approbation : demandes du harness | hériter remplacer
   Approbation : suppressions | hériter remplacer
   Approbation : commits Git | hériter remplacer
   Approbation : push Git | hériter remplacer
+  Approbation : récupérations Git | hériter remplacer
   Approbation : accès réseau nouveau | hériter remplacer
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
-  Outils de Binome | hériter remplacer
-  Commandes interdites | hériter remplacer
-  Commandes toujours demandées | hériter remplacer
-  Réseau des conteneurs | hériter remplacer
+  Outils de Binome | hériter remplacer permission droits retirer famille mcp
+  Commandes interdites | hériter remplacer permission droits bloquer motif rm sudo
+  Commandes toujours demandées | hériter remplacer permission droits accord motif rm sudo
+  Réseau des conteneurs | hériter remplacer liste blanche noire illimité internet
   Réseau : listes cochées | hériter remplacer
   Réseau : domaines autorisés | hériter remplacer
   Réseau : domaines bloqués | hériter remplacer
-  Navigateur des agents | hériter remplacer
+  Navigateur des agents | hériter remplacer chromium site web internet
+  Applications à fenêtre | hériter remplacer graphique bureau wayland x11 gtk qt sdl jeu son écran
+  Podman dans les conteneurs | hériter remplacer docker imbriqué compose
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer
@@ -275,32 +338,45 @@ Comportement [comportement, reglages]
   Conversation : retirer les hésitations avec | hériter remplacer
   Conversation : si l'agent travaille quand tu parles | hériter remplacer
   Conversation : sensibilité du micro | hériter remplacer
-  Réseau des cartes | hériter remplacer
-  Historique du code des cartes | hériter remplacer
-  Versions des fichiers : place gardée (Mo) | hériter remplacer
-  Dossier des fichiers déposés | hériter remplacer
-  Recherche dans le projet | hériter remplacer
-  Recherche par le sens | hériter remplacer
-  Dossiers et motifs écartés de la recherche | hériter remplacer
-  Citer les sources | hériter remplacer
-  Mémoire écrite par les agents | hériter remplacer
-  Sauvegarde automatique toutes les (heures) | hériter remplacer
+  Lire les messages à voix haute | hériter remplacer
+  Voix qui lit | hériter remplacer lire voix haute synthèse vocale supertonic piper kokoro homme femme
+  Vitesse de lecture (%) | hériter remplacer lire voix haute lent rapide
+  Langue lue | hériter remplacer lire voix haute français anglais
+  Conversation : lire les réponses à voix haute | hériter remplacer
+  Réseau des cartes | hériter remplacer internet
+  Historique du code des cartes | hériter remplacer versions
+  Versions des fichiers : place gardée (Mo) | hériter remplacer code historique annuler différences
+  Auteur des commits | hériter remplacer git identité nom adresse email user.name signature
+  Diagnostics du code | hériter remplacer lsp erreurs avertissements serveur de langage rust-analyzer pyright pylsp typescript souligner
+  Terminal sur le PC, hors conteneur | hériter remplacer shell console bash commande ligne
+  Crates permises | hériter remplacer rust wasm bibliothèque dépendance crates.io compiler module
+  Compilations Rust : place gardée (Mio) | hériter remplacer wasm cache cargo compiler module disque
+  Dossier des fichiers déposés | hériter remplacer coller glisser
+  Recherche dans le projet | hériter remplacer index chercher trouver éteindre
+  Recherche par le sens | hériter remplacer sémantique index
+  Dossiers et motifs écartés de la recherche | hériter remplacer exclure ignorer index
+  Citer les sources | hériter remplacer agents références
+  Mémoire écrite par les agents | hériter remplacer retenir oublier notes
+  Explications des agents | hériter remplacer expliquer justifier détail débutant pourquoi apprendre
+  Essaie d'abord | hériter remplacer proposition prédiction chercher apprendre
+  Badge de confiance | hériter remplacer incertitude sources fiable doute
+  Sauvegarde automatique toutes les (heures) | hériter remplacer intervalle
   Sauvegarder les fichiers du projet | hériter remplacer
   Taille d'une image (Mo) | hériter remplacer
   Images par message | hériter remplacer
-  Clip : durée (secondes) | hériter remplacer
-  Clip : images gardées | hériter remplacer
-  Montrer une version avant tous les tests | hériter remplacer
-  Tests complets d'une version montrée | hériter remplacer
-  Versions montrées en attente de ton avis | hériter remplacer
-  Te demander avant de retirer ou changer un test | hériter remplacer
-  Minutes données à éprouver les tests d'une bonne version | hériter remplacer
-  Flux en même temps | hériter remplacer
-  Durée d'une étape (minutes) | hériter remplacer
-  Durée d'un flux (minutes) | hériter remplacer
-  Flux lancés l'un par l'autre | hériter remplacer
-  Exécutions gardées par flux | hériter remplacer
-  Versions gardées par flux | hériter remplacer
+  Clip : durée (secondes) | hériter remplacer vidéo
+  Clip : images gardées | hériter remplacer vidéo
+  Montrer une version avant tous les tests | hériter remplacer aperçu avis rapide brouillon
+  Tests complets d'une version montrée | hériter remplacer aperçu arrière-plan épreuve copie
+  Versions montrées en attente de ton avis | hériter remplacer aperçu file limite
+  Te demander avant de retirer ou changer un test | hériter remplacer qualité garde affaiblir supprimer
+  Minutes données à éprouver les tests d'une bonne version | hériter remplacer qualité défauts mutation
+  Flux en même temps | hériter remplacer exécutions limite automatisation
+  Durée d'une étape (minutes) | hériter remplacer délai temps
+  Durée d'un flux (minutes) | hériter remplacer délai temps
+  Flux lancés l'un par l'autre | hériter remplacer sous-flux profondeur
+  Exécutions gardées par flux | hériter remplacer historique journal
+  Versions gardées par flux | hériter remplacer historique modification revenir
   Accords retenus | approbation permission oublier révoquer autorisé domaine
 Dossiers [dossiers, dossier]
   Dossier de travail | espace-agents
@@ -309,7 +385,10 @@ Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
-Modèle de projet [modele, modele]
+Export et modèle [modele, modele]
+  Exporter le projet | fichier partager donner transférer autre pc sortir
+  Avec les fichiers du projet | exporter
+  Avec la conversation | exporter messages
   Garder comme modèle de projet | réutiliser enregistrer gabarit copier
 Apparence et archivage [apparence, palette]
   Accent du projet | couleur

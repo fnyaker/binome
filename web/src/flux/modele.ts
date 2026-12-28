@@ -107,7 +107,7 @@ export const SORTES: Record<Sorte, Description> = {
   depart: { nom: "Départ", icone: "lecture", aide: "Ce que le flux demande et ce qui le lance" },
   agent: { nom: "Agent", icone: "agent", aide: "Un agent travaille avec ses outils, puis répond" },
   modele: { nom: "Modèle", icone: "idee", aide: "Un modèle lit un texte et répond, sans outil" },
-  script: { nom: "Script", icone: "code", aide: "Une commande, du Python, du JavaScript ou des recettes" },
+  script: { nom: "Script", icone: "code", aide: "Une commande, du Python, du JavaScript, du Rust ou des recettes" },
   condition: { nom: "Condition", icone: "bifurcation", aide: "Deux chemins, selon une valeur" },
   boucle: { nom: "Boucle", icone: "recharger", aide: "Recommencer un nombre de fois, ou pour chaque élément" },
   reunir: { nom: "Réunir", icone: "reunion", aide: "Attendre que plusieurs branches aient fini" },
@@ -245,8 +245,64 @@ export const LANGAGES = [
   { valeur: "shell", libelle: "Shell" },
   { valeur: "python", libelle: "Python" },
   { valeur: "javascript", libelle: "JavaScript" },
+  { valeur: "rust", libelle: "Rust" },
   { valeur: "recette", libelle: "Recettes du projet" },
+  { valeur: "image", libelle: "Fabriquer les images des services" },
+  { valeur: "services", libelle: "Lancer les services" },
 ];
+
+/** Ces scripts s'écrivent en code ; les autres nomment des recettes. */
+export const estDuCode = (n: Pick<Noeud, "params">): boolean => !["recette", "image", "services"].includes(texte(n.params.langage));
+
+/** Une étape toute réglée, à enchaîner avec d'autres : du code à l'avis. */
+export interface Morceau extends Description {
+  /** Ce qu'il fait, dans le choix d'une étape ; `nom` est celui de l'étape. */
+  titre: string;
+  sorte: Sorte;
+  params: Params;
+}
+
+export const MORCEAUX: Morceau[] = [
+  {
+    nom: "Compiler",
+    titre: "Compiler",
+    icone: "code",
+    aide: "La recette « construire » du projet",
+    sorte: "script",
+    params: { langage: "recette", code: "construire", delai: 3600 },
+  },
+  {
+    nom: "Images",
+    titre: "Fabriquer les images",
+    icone: "code",
+    aide: "Celles du fichier Compose, sans rien lancer",
+    sorte: "script",
+    params: { langage: "image", delai: 3600 },
+  },
+  {
+    nom: "Déployer",
+    titre: "Déployer sur ce PC",
+    icone: "lecture",
+    aide: "Lance les services, rend leur adresse et leur état",
+    sorte: "script",
+    params: { langage: "services", delai: 3600 },
+  },
+  {
+    nom: "Avis",
+    titre: "Demander l'avis",
+    icone: "bouclier",
+    aide: "Tu regardes l'aperçu, puis tu acceptes ou refuses",
+    sorte: "validation",
+    params: { texte: "Regarde l'aperçu : le résultat te va ?", apercu: "montrer" },
+  },
+];
+
+/** Les réglages d'un morceau posé après `depuis` : l'avis porte sur ce qui vient
+ * d'être déployé. */
+export const paramsDuMorceau = (m: Morceau, depuis: Noeud | undefined): Params =>
+  m.sorte === "validation" && depuis?.params.langage === "services"
+    ? { ...m.params, apercu: `{{ ${identifiant(depuis.nom)}.sortie.recette }}` }
+    : m.params;
 
 /** Les recettes d'une étape, une par ligne, avec `nom` en plus. */
 export const ajouterRecette = (code: string, nom: string): string => [...lignesDe(code), nom].join("\n");
@@ -346,6 +402,8 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: 
     case "modele":
       return [texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte))].filter(Boolean).join(" : ");
     case "script":
+      if (p.langage === "image") return "Fabrique les images des services";
+      if (p.langage === "services") return texte(p.code) ? `Lance les services de « ${texte(p.code)} »` : "Lance les services";
       return premiereLigne(texte(p.code).replace(/^\s*(#|\/\/).*$/gm, ""));
     case "afficher":
       return texte(p.element) ? `Dans « ${titre(texte(p.element))} »` : texte(p.titre) || premiereLigne(texte(p.texte));

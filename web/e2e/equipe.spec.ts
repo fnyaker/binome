@@ -77,6 +77,32 @@ test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un
   await expect(carte).toHaveCount(1);
 });
 
+test("la réponse d'un réglage d'avant n'efface pas l'agent qu'on ajoute, ni le nom qu'on tape", async ({ page }) => {
+  await projet(page, "Ajout rapide");
+  const duProjet = await reglagesProjet(page, "Agents");
+  // Le premier enregistrement traîne en route : l'agent s'ajoute avant sa réponse.
+  let rendre = () => {};
+  const retenue = new Promise<void>((r) => (rendre = r));
+  let premier = true;
+  await page.route("**/api/projects/*/settings", async (route) => {
+    if (!premier) return route.continue();
+    premier = false;
+    const r = await route.fetch();
+    await retenue;
+    await route.fulfill({ response: r });
+  });
+  await duProjet.getByLabel("Assistant dupliquable").check();
+  await duProjet.getByLabel("Harness de l'agent").selectOption("opencode");
+  await duProjet.getByRole("button", { name: "Ajouter un agent" }).click();
+  const nom = duProjet.getByLabel("Nom de l'agent Assistant 2");
+  await nom.fill("Critique");
+  rendre();
+  await expect(duProjet.getByText("Enregistré automatiquement.")).toBeVisible();
+  await expect(nom).toHaveValue("Critique");
+  await nom.blur();
+  await expect(duProjet.getByLabel("Nom de l'agent Critique")).toBeVisible();
+});
+
 test("un budget atteint arrête l'agent, « Reprendre » le relance", async ({ page }) => {
   await projet(page, "Budget");
   await page.getByRole("button", { name: "Équipe et coûts" }).click();

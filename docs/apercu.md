@@ -30,19 +30,23 @@ projet.
 | `serveur` | sert une application web sur `$PORT` et ne finit pas | non |
 | `port` | un port fixe, si l'application n'écoute pas `$PORT` | `$PORT` |
 | `recharge` | `relance` (Binome relance la commande), `chaud` (l'outil recharge lui-même) ou `main` | `relance` |
+| `ecran` | ouvre une fenêtre au lieu de servir une page (§ 4) | non |
+| `compose`, `service` | lance les services d'un fichier Compose (voir [services.md](services.md)) | |
 | `surveille` | motifs des fichiers qui relancent | tout, sauf ce qui se fabrique (`target`, `node_modules`, `dist`…) |
 
 Les noms sont libres (minuscules, chiffres, tirets). Ceux que Binome propose :
-`lancer`, `construire`, `verifier`, `tester`, `montrer`, `deployer`. Deux ont un
-sens pour lui : `montrer` est la recette d'une carte Aperçu neuve, et `deployer`
-demande toujours l'accord d'un « push » (voir § 3).
+`lancer`, `construire`, `verifier`, `tester`, `montrer`, `deployer`. Trois ont un
+sens pour lui : `montrer` est la recette d'une carte Aperçu neuve, `deployer`
+demande toujours l'accord d'un « push » (voir § 3), et `donnees` remplit les
+données d'essai (voir [services.md](services.md) § 3).
 
 `outils` (`rust`, `c`, `just`) et `paquets` (Debian) s'ajoutent à l'image des
 recettes, qui a déjà Node, Python et Git. Elle est commune à tous les agents et
 se reconstruit quand ces listes changent.
 
 Sans fichier, Binome le propose d'après `Cargo.toml`, `package.json`, le
-`justfile`, le `Makefile`, un fichier Compose, un petit serveur Node ou Python
+`justfile`, le `Makefile`, un fichier Compose, un livre mdBook, une application
+Trunk ([rust.md](rust.md) § 6), un petit serveur Node ou Python
 (`server.js`, `app.py`… avec le port qu'il écrit en dur) ou une page
 `index.html`. S'il n'y a rien à la racine, il cherche dans les sous-dossiers,
 sur deux niveaux. L'humain l'accepte d'un bouton dans la carte Aperçu, ou donne
@@ -77,6 +81,7 @@ ce qu'elle a lancé, puis retire son conteneur.
 | `capturer_apercu` | l'image de l'application, sa console et ses erreurs (`taille`, `chemin`, `attendre`) |
 | `demander_avis` | montre une version : demande l'avis de l'humain sur l'aperçu, avec une `question` (§ 5), et fait partir les tests complets (§ 6) |
 | `tester_version` | relance les tests complets de la dernière version montrée, après une correction (§ 6) |
+| `deployer`, `remettre_donnees` | les services du projet et leurs données d'essai (voir [services.md](services.md)) |
 
 Le résultat court garde les blocs d'erreur des outils courants (rustc, tsc, gcc,
 Python, npm, Vitest, Playwright…), chacun une fois, ou à défaut la fin de la
@@ -121,6 +126,31 @@ carte ne montre jamais l'application de quelqu'un d'autre.
   qui réécrirait ses propres fichiers.
 - « Recettes » les liste toutes, avec leur état, leur journal et de quoi les
   lancer. « Ouvrir » montre l'application dans un onglet.
+
+### Applications à fenêtre
+
+Une recette avec `"ecran": true` ouvre une vraie fenêtre (GTK, Qt, SDL, un
+jeu…) au lieu d'une page. Le réglage « Applications à fenêtre » (`graphicApps`,
+rubrique « Sécurité et conteneurs », application, projet ou agent) dit où :
+
+| Valeur | Où elle s'ouvre |
+| --- | --- |
+| `card` (défaut) | dans la carte : un écran à elle, dans son conteneur. Souris, clavier et taille la suivent ; elle ne voit rien du bureau |
+| `desktop` | sur le bureau du PC, par Wayland, avec le son et le processeur graphique |
+| `desktopX11` | de même, X11 compris : elle peut alors observer les autres fenêtres et leur clavier. C'est un choix à part |
+
+Le bureau n'est ouvert à un conteneur que par ce réglage de l'humain. L'écran de
+la carte est joint par une socket privée, sans port ni mot de passe ; un clic
+dans l'image lui donne le clavier. Sur téléphone, « Clavier » ouvre celui de
+l'appareil. `capturer_apercu` montre cet écran à l'agent.
+
+La carte dit clairement qu'aucune fenêtre ne s'est ouverte, que l'application
+s'est arrêtée sur une erreur (avec la fin de son journal) ou qu'il manque des paquets. En
+conteneur, l'écran est dans l'image dès qu'une recette en demande un ; sans
+conteneur, l'application a déjà les droits du compte, et son écran demande sur
+le PC `tigervnc-standalone-server`, `openbox` et `x11-utils`. Une bibliothèque
+propre à l'application se met dans `paquets`. Une fenêtre que l'humain ferme
+n'est pas une erreur : la recette est « Arrêtée ».
 
 ## 5. L'avis de l'humain
 
@@ -214,7 +244,10 @@ L'application vit sur sa propre origine,
 hasard à chaque démarrage du moteur. Elle a donc ses cookies et son stockage à
 elle, et ne voit ni Binome, ni les cartes, ni un autre aperçu. Le moteur relaie
 HTTP et WebSocket (le rechargement à chaud passe) ; en réseau filtré, le
-conteneur n'a pas de réseau et le relais entre par une socket Unix.
+conteneur n'a pas de réseau et le relais entre par une socket Unix. Le conteneur
+écrit dans le dossier de cette socket : le moteur l'ouvre sans suivre de lien et
+vérifie que c'en est une (`recettes/prise.rs`). L'écran d'une application et les
+ports des services passent par la même porte.
 
 Quand le réseau est en liste blanche, la page a les mêmes limites que la
 recette : une CSP et un en-tête `Connection-Allowlist` n'autorisent qu'elle-même
@@ -266,8 +299,11 @@ changement d'état, avec l'avis attendu (`avis`) et l'agent concerné
 - Avec une liste noire de domaines, la page n'a pas de limite propre : une CSP ne
   sait pas l'exprimer. Le conteneur, lui, reste filtré.
 - La surveillance suit 4000 dossiers au plus.
-- Les applications graphiques natives et Docker dans le conteneur viennent
-  avec le chantier 23c.
+- Une application à fenêtre dans la carte n'a ni son ni processeur graphique, et
+  le presse-papiers du PC n'y est pas relié.
+- L'écran a été essayé avec un vrai TigerVNC, mais pas dans une image
+  construite par un vrai moteur de conteneurs, ni sur un vrai bureau. Le clavier
+  du téléphone n'est essayé qu'en simulation.
 
 ## Tests
 

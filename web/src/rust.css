@@ -1,0 +1,22 @@
+/* Le Rust des cartes et des flux (docs/rust.md). */
+.rust-etat { display: grid; gap: var(--space-8); }
+.rust-etat p { margin: 0; overflow-wrap: anywhere; }
+.rust-etat ul { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.rust-etat li { display: grid; gap: var(--space-2); justify-items: start; overflow-wrap: anywhere; }
+.rust-etat .mono { white-space: pre-wrap; }
+.rust-etat .link { min-width: 0; padding-inline: 0; text-decoration: underline; }
+.rust-gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* Dans la carte : seuls les lieux sont en rouge, le reste se lit. */
+.carte-erreurs.rust-etat { max-height: 75%; color: var(--text); }
+.carte-erreurs.rust-etat strong { color: var(--danger); }
+
+.onglet-code.avec-rust:not([hidden]) { flex-direction: column; gap: var(--space-8); }
+.avec-rust > .rust-etat { flex: none; max-height: 40%; overflow: auto; }
+.rust-depart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.rust-depart p { flex: 1 1 260px; margin: 0; color: var(--text-dim); }
+
+.crates-module { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.crates-rust { display: grid; flex: 1; min-width: 0; gap: var(--space-12); }
+.crates-rust ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4) var(--space-16); margin: 0; padding: 0; list-style: none; }
+.crates-rust label { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-8); align-items: center; padding: var(--space-4) 0; cursor: pointer; }
+.crates-rust label .small { grid-column: 2; }

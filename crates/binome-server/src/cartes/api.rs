@@ -8,8 +8,9 @@ use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use binome_core::memoire::{self, Note};
 use binome_core::protocol::ApprovalKind;
-use binome_core::{Actor, ActorKind, cartes, ops};
+use binome_core::{Actor, cartes, ops};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -146,7 +147,35 @@ pub(crate) async fn adresse(
     Ok(Json(json!({
         "adresse": format!("{origine}/c/{billet}{theme}"),
         "reseau": reseau_json(&room.reseau(&c, defaut)),
+        "rust": room.module_rust(&carte, &c).map(|vu| vu.etat),
     })))
+}
+
+/// `GET …/rust` : où en est le module Rust de la carte (`null` sans Rust).
+pub(crate) async fn rust(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    Ok(Json(json!(room.module_rust(&carte, &c).map(|vu| vu.etat))))
+}
+
+/// `GET /api/projects/{id}/rust/crates` : celles que l'humain permet ici.
+pub(crate) async fn crates_permises(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+) -> Result<Json<Vec<String>>, crate::ApiError> {
+    Ok(Json(s.room(&projet)?.chat().reglages_rust().0))
+}
+
+/// `POST …/rust` : compile encore, après une compilation ratée.
+pub(crate) async fn recompiler(
+    s: State<AppState>,
+    chemin: Path<(String, String)>,
+) -> Result<Json<Value>, Refus> {
+    let (room, _) = salle_et_carte(&s, &chemin.0.0, &chemin.0.1)?;
+    room.reessayer_rust(&chemin.0.1);
+    rust(s, chemin).await
 }
 
 /// L'état du réseau d'une carte pour l'interface : `{ sorte, origines }`.
@@ -210,7 +239,7 @@ pub(crate) async fn erreur(
 
 /// Range une erreur d'une carte ; la première depuis la dernière modification
 /// du code prévient l'agent qui l'a créée.
-fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
+pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erreur) {
     // Le message dit le champ et la ligne ; la colonne est dans erreurs_carte.
     let lieu = Erreur {
         colonne: None,
@@ -499,6 +528,70 @@ pub(crate) async fn modifier(
 }
 
 #[derive(Deserialize)]
+pub(crate) struct ARetenir {
+    #[serde(default)]
+    titre: String,
+    #[serde(default)]
+    texte: String,
+    /// La note à corriger ; absente : une note de plus.
+    id: Option<String>,
+}
+
+/// `POST …/retenir` : `binome.memoire.retenir`. Le manifeste a `memoire` ;
+/// l'humain approuve (catégorie « Écriture d'une carte »), sauf pour une carte
+/// livrée avec Binome et restée telle quelle : elle n'écrit qu'à son geste.
+pub(crate) async fn retenir(
+    State(s): State<AppState>,
+    Path((projet, carte)): Path<(String, String)>,
+    Json(d): Json<ARetenir>,
+) -> Result<Json<Value>, Refus> {
+    let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    if room.lecture_seule() || room.chat().is_archived() {
+        return Err(interdit(ARCHIVED_TOOL_TEXT));
+    }
+    if !c.manifeste.memoire {
+        return Err(interdit(
+            "La carte n'a pas le droit d'écrire dans la mémoire du projet : ajoute « memoire » à son manifeste.",
+        ));
+    }
+    room.chat().ensure_masque().await;
+    let masque = room.chat().masque();
+    let (titre, texte) = (masque.mask(&d.titre), masque.mask(&d.texte));
+    if !room.read(|doc| binome_core::modeles::livree(doc, &c)) {
+        let demande = format!(
+            "La carte « {} » veut écrire dans la mémoire du projet",
+            c.element.text.trim()
+        );
+        let agent = c.createur.clone().unwrap_or_default();
+        room.chat()
+            .approve_detail(
+                &agent,
+                ApprovalKind::Card,
+                &demande,
+                &format!("{titre}\n\n{texte}"),
+            )
+            .await
+            .map_err(interdit)?;
+    }
+    let acteur = acteur(&carte, &c.element.text);
+    let note = Note {
+        id: d.id.as_deref(),
+        titre: &titre,
+        texte: &texte,
+        epingle: None,
+        auteur: &acteur.name,
+        quand: &crate::chat::now_rfc3339(),
+    };
+    // Comme un agent : une note épinglée par l'humain ne se change pas.
+    let souvenir = room
+        .edit(&acteur, "mémoire : note écrite par une carte", |doc| {
+            memoire::retenir(doc, &note, true)
+        })
+        .map_err(|e| invalide(e.to_string()))?;
+    Ok(Json(json!({ "id": souvenir.id })))
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Demande {
     #[serde(default)]
     question: String,
@@ -589,16 +682,8 @@ pub(crate) async fn retour(
     body: Option<Json<Humain>>,
 ) -> Result<StatusCode, Refus> {
     let (room, _) = salle_et_carte(&s, &projet, &carte)?;
-    let nom = body
-        .and_then(|Json(h)| h.nom)
-        .map(|n| n.chars().take(64).collect::<String>())
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "Humain".into());
-    let humain = Actor {
-        id: "humain".into(),
-        name: nom,
-        kind: ActorKind::Human,
-    };
+    let nom = body.and_then(|Json(h)| h.nom).unwrap_or_default();
+    let humain = crate::acteur::nomme(&nom);
     outils::retour(&room, &humain, &carte, n).map_err(|e| Refus(StatusCode::NOT_FOUND, e))?;
     Ok(StatusCode::OK)
 }

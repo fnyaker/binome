@@ -590,3 +590,36 @@ async fn une_phrase_dictee_n_est_ni_une_commande_ni_une_approbation() {
     let h = p.e.history().await;
     assert_eq!(h["permissions"].as_array().unwrap().len(), 1, "{h}");
 }
+
+/// La lecture à voix haute (docs/lecture.md) ne se répond pas à elle-même.
+#[tokio::test]
+async fn l_echo_de_la_lecture_ne_part_pas_a_l_agent() {
+    let p = parole().await;
+    let mut m = p.micro("demander").await;
+    m.de_type("pret").await;
+    m.ecrire(json!({ "type": "lecture", "texte": "Les tests passent tous." }))
+        .await;
+    m.dire("les tests passent tous").await;
+    let avis = m.de_type("avis").await;
+    assert!(
+        avis["texte"]
+            .as_str()
+            .unwrap()
+            .contains("entendu la lecture"),
+        "{avis}"
+    );
+    // L'humain coupe la parole : sa phrase part.
+    m.dire("lance la suite").await;
+    assert_eq!(
+        m.silence_jusqu_a("envoyee").await["texte"],
+        "lance la suite"
+    );
+    // La page s'est tue : la même phrase, redite, est de l'humain.
+    m.ecrire(json!({ "type": "lecture", "texte": null })).await;
+    m.son(1500, 0.0).await;
+    m.dire("les tests passent tous").await;
+    assert_eq!(
+        m.silence_jusqu_a("envoyee").await["texte"],
+        "les tests passent tous"
+    );
+}

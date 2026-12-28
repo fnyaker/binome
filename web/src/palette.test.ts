@@ -243,10 +243,15 @@ describe("au clavier", () => {
   });
 
   it("Ctrl+K ou Cmd+K, seul, et que personne n'a pris", () => {
-    const t = (plus: object) => veutPalette({ key: "k", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false, ...plus });
+    const t = (plus: object, saisie = true) =>
+      veutPalette({ key: "k", code: "", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false, ...plus }, null, saisie);
     expect(t({})).toBe(true);
     expect(t({ key: "K" })).toBe(true);
     expect(t({ ctrlKey: false, metaKey: true })).toBe(true);
     for (const non of [{ ctrlKey: false }, { altKey: true }, { shiftKey: true }, { key: "j" }, { defaultPrevented: true }]) expect(t(non)).toBe(false);
+    // Réglé sur un signe, il s'écrit dans un champ et sert ailleurs.
+    const regles = { emergencyShortcut: "", voiceShortcut: "", captureShortcut: "", shortcuts: { palette: "Maj+P" } };
+    const p = { key: "P", code: "KeyP", ctrlKey: false, metaKey: false, altKey: false, shiftKey: true, defaultPrevented: false };
+    expect([veutPalette(p, regles, true), veutPalette(p, regles, false)]).toEqual([false, true]);
   });
 });

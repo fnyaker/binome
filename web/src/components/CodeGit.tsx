@@ -1,11 +1,12 @@
 // L'onglet « Git » de la carte Code (docs/code.md § 1 et 4) : ce qui a changé
-// depuis le dernier commit, le message, commiter, pousser. Rien ne se lit avant
+// depuis le dernier commit, le message, commiter, récupérer, pousser. Rien ne se lit avant
 // qu'on ouvre l'onglet : le moteur peut avoir un conteneur à lancer.
 
 import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { champGarde } from "../brouillons";
-import { type Commit, type EtatGit, GENRES, bilanCommit, pousserPossible, situation } from "../code";
+import { type Commit, type EtatGit, GENRES, PROJET_CHANGE, bilanCommit, bilanRecuperer, demandeFusion, diverge, pousserPossible, recuperable, situation } from "../code";
+import { FIL } from "../chat";
 import { compter } from "../mots";
 import { ilYA } from "../quand";
 import { Genre, LignesChangees } from "./CodeChangements";
@@ -23,7 +24,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
   const [git, setGit] = createSignal<EtatGit | null>(ctx.dernierGit.lire());
   const [erreur, setErreur] = createSignal<string | null>(null);
   /** Ce qui est en cours, pour le dire sur son bouton. */
-  const [occupe, setOccupe] = createSignal<"" | "depot" | "branche" | "commit" | "pousser">("");
+  const [occupe, setOccupe] = createSignal<"" | "depot" | "branche" | "commit" | "pousser" | "regarder" | "recuperer">("");
   let demande = 0;
   const poser = (g: EtatGit) => {
     ctx.dernierGit.poser(g);
@@ -51,13 +52,13 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
       minuteur = setTimeout(lire, 400);
     }),
   );
-  const faire = async (quoi: ReturnType<typeof occupe>, f: () => Promise<EtatGit>, dit?: string) => {
+  const faire = async (quoi: ReturnType<typeof occupe>, f: () => Promise<EtatGit>, dit?: string | (() => string)) => {
     if (occupe()) return false;
     setOccupe(quoi);
     demande++;
     try {
       poser(await f());
-      if (dit) ctx.dire(dit);
+      if (dit) ctx.dire(typeof dit === "string" ? dit : dit());
       return true;
     } catch (e) {
       ctx.echouer(e);
@@ -76,7 +77,16 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
   const [exclus, setExclus] = createSignal<ReadonlySet<string>>(new Set());
   const fichiers = () => git()?.fichiers ?? [];
   const choisis = createMemo(() => fichiers().flatMap((f) => (exclus().has(f.chemin) ? [] : [f.chemin])));
-  const identite = () => git()?.identite ?? { nom: nom(), email: email() };
+  /** L'humain veut signer autrement. */
+  const [autre, setAutre] = createSignal(false);
+  const [pourLeProjet, setPourLeProjet] = createSignal(false);
+  const demandeIdentite = () => autre() || !git()?.identite;
+  const identite = () => (demandeIdentite() ? { nom: nom(), email: email() } : git()!.identite!);
+  const changerIdentite = () => {
+    setNom(git()!.identite!.nom);
+    setEmail(git()!.identite!.email);
+    setAutre(true);
+  };
   const manque = () => bilanCommit(fichiers(), choisis(), message(), identite());
   const [insiste, setInsiste] = createSignal(false);
   const commiter = async () => {
@@ -84,10 +94,12 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
     const l = choisis();
     const dit = `${compter(l.length, "fichier")} dans un nouveau commit.`;
     const { nom, email } = identite();
-    const donnee = git()!.identite ? undefined : { nom: nom.trim(), email: email.trim() };
+    const donnee = demandeIdentite() ? { nom: nom.trim(), email: email.trim(), projet: pourLeProjet() } : undefined;
     if (await faire("commit", () => ctx.api.commiter(message().trim(), l, donnee), dit)) {
+      if (donnee) window.dispatchEvent(new Event(PROJET_CHANGE));
       setMessage("");
       setInsiste(false);
+      setAutre(false);
       setExclus(new Set<string>());
     }
   };
@@ -105,6 +117,27 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
       setDemandeAdresse(false);
       setAdresse("");
     }
+  };
+
+  // ---- Récupérer ------------------------------------------------------------------
+
+  const recuperer = (regarder: boolean) => {
+    let neufs = 0;
+    return faire(
+      regarder ? "regarder" : "recuperer",
+      async () => {
+        const r = await ctx.api.recuperer(regarder);
+        neufs = r.neufs;
+        return r.etat;
+      },
+      () => (regarder && neufs > 0 ? situation(git()!) : bilanRecuperer(neufs)),
+    );
+  };
+  const [agent, setAgent] = createSignal("");
+  const confier = () => {
+    const a = ctx.agents().find((x) => x.id === agent()) ?? ctx.agents()[0];
+    if (!ctx.sync.say(demandeFusion(a.name, git()!), FIL)) return ctx.echouer(new Error("Binome ne répond pas : rien n'est parti."));
+    ctx.dire(`${a.name} s'occupe de la fusion.`, { libelle: "Voir le fil", agir: ctx.parler });
   };
 
   // ---- Branche --------------------------------------------------------------------
@@ -248,8 +281,20 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                       void commiter();
                     }}
                   />
-                  <Show when={!g().identite}>
-                    <p class="small muted">Git ne sait pas encore qui tu es.</p>
+                  <Show when={g().identite && !autre()}>
+                    <p class="git-signe small muted">
+                      <span title={g().identite!.email}>
+                        Signé {g().identite!.nom} ({g().identite!.email})
+                      </span>
+                      <button class="petit" type="button" onClick={changerIdentite}>
+                        Changer
+                      </button>
+                    </p>
+                  </Show>
+                  <Show when={demandeIdentite()}>
+                    <p class="small muted">
+                      {g().identite ? "Signer autrement :" : "Git ne sait pas encore qui tu es :"} Binome le garde, sans toucher à la configuration de Git.
+                    </p>
                     <input aria-label="Ton nom" placeholder="Ton nom" autocomplete="name" value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
                     <input
                       aria-label="Ton adresse"
@@ -259,6 +304,10 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                       value={email()}
                       onInput={(e) => setEmail(e.currentTarget.value)}
                     />
+                    <label class="git-portee small">
+                      <input type="checkbox" checked={pourLeProjet()} onChange={(e) => setPourLeProjet(e.currentTarget.checked)} />
+                      Pour ce projet seulement
+                    </label>
                   </Show>
                   <Show when={insiste() && manque()}>
                     <p class="error small" role="alert">
@@ -275,12 +324,48 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                 <span class="small muted" title={g().distant?.adresse}>
                   {situation(g())}
                 </span>
-                <Show when={!ctx.seule() && pousserPossible(g()) && !demandeAdresse()}>
+                <Show when={!ctx.seule() && recuperable(g())}>
+                  <button
+                    class="icon"
+                    aria-label="Regarder s'il y a du neuf à récupérer"
+                    title="Regarder s'il y a du neuf à récupérer"
+                    aria-busy={occupe() === "regarder"}
+                    disabled={!!occupe()}
+                    onClick={() => recuperer(true)}
+                  >
+                    <Icone nom="recharger" taille={15} />
+                  </button>
+                  <Show when={!diverge(g())}>
+                    <button class="court" classList={{ primary: g().retard > 0 }} disabled={!!occupe()} onClick={() => recuperer(false)}>
+                      {occupe() === "recuperer" ? "Récupération…" : "Récupérer"}
+                    </button>
+                  </Show>
+                </Show>
+                <Show when={!ctx.seule() && pousserPossible(g()) && !diverge(g()) && !demandeAdresse()}>
                   <button class="court" disabled={!!occupe()} onClick={pousser}>
                     {occupe() === "pousser" ? "Envoi…" : "Pousser"}
                   </button>
                 </Show>
               </div>
+              <Show when={diverge(g()) && !ctx.seule()}>
+                <div class="git-divergence small">
+                  <p>
+                    Les deux ont avancé depuis leur dernier point commun : il faut les fusionner avant de récupérer ou de pousser. Rien n'a changé dans tes fichiers.
+                  </p>
+                  <Show when={ctx.agents().length > 0} fallback={<p class="muted">Ajoute un agent au projet pour la lui confier.</p>}>
+                    <div class="git-divergence-gestes">
+                      <Show when={ctx.agents().length > 1}>
+                        <select aria-label="Agent qui fusionne" value={agent()} onChange={(e) => setAgent(e.currentTarget.value)}>
+                          <For each={ctx.agents()}>{(a) => <option value={a.id}>{a.name}</option>}</For>
+                        </select>
+                      </Show>
+                      <button class="court primary" onClick={confier}>
+                        Confier la fusion à {ctx.agents().length > 1 ? "cet agent" : ctx.agents()[0].name}
+                      </button>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
               <Show when={demandeAdresse() && !g().distant}>
                 <form
                   class="git-adresse"

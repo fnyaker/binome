@@ -2,7 +2,7 @@
 # Faux moteur de conteneurs pour le test navigateur : il se fait appeler
 # `podman` et fait passer les agents par le chemin « conteneur » du moteur.
 # `image inspect` échoue jusqu'à la première construction, `build` réussit, `rm`
-# et `ps` (arrêt d'urgence) ne font rien ; `run` lit ses options comme un vrai moteur, se place dans le
+# et `ps` (arrêt d'urgence) ne font rien ; `info` (diagnostic) donne une version ; `run` lit ses options comme un vrai moteur, se place dans le
 # dossier monté sur /projet, et lance le faux harness (`BINOME_FAUX_HARNESS`) à
 # la place du programme du conteneur, avec les arguments qui le suivent. En
 # réseau filtré, il donne au faux harness la socket du proxy montée sur
@@ -14,20 +14,52 @@ mkdir -p "$d"
 image=image
 case "$*" in *binome-documents:*) image=documents ;; esac
 case "$1" in
-  image) [ -e "$d/$image" ]; exit $? ;;
+  images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
+  image)
+    # Une image de la liste `images` (« nom octets ») ; sinon, la seule du test.
+    if [ "$2" = rm ]; then
+      sed "\|^$3 |d" "$d/images" > "$d/images.reste"; mv "$d/images.reste" "$d/images"; exit 0
+    fi
+    [ "$3" != --format ] || { sed -n "s|^$5 ||p" "$d/images"; exit 0; }
+    [ -e "$d/$image" ]; exit $? ;;
   build) [ "$image" = image ] || sleep 1; touch "$d/$image"; exit 0 ;;
-  rm|ps) exit 0 ;;
+  rm) exit 0 ;;
+  exec)
+    # Un programme de plus dans un conteneur lancé (docs/terminal.md).
+    shift
+    while [ $# -gt 0 ]; do case "$1" in -i|-t) shift ;; -w) shift 2 ;; *) break ;; esac; done
+    cd "$(cat "$d/hote.$1")" || exit 125
+    shift; exec "$@" ;;
+  # Les services d'un fichier Compose (docs/services.md) : faux-compose.mjs.
+  ps) [ "$4" != "{{.Image}}" ] || { cat "$d/images-prises" 2>/dev/null; exit 0; }
+    [ "$2" != -a ] || cat "$d/services" 2>/dev/null; exit 0 ;;
+  compose) shift; exec "$BINOME_NODE" "$(dirname "$0")/faux-compose.mjs" "$d" "$@" ;;
+  logs) echo "journal de $4"; echo "attention" >&2; exit 0 ;;
+  volume)
+    # `rm -f <noms>` retire ceux-là ; `ls` filtre par le nom, comme un vrai moteur.
+    if [ "$2" = rm ]; then
+      shift 3
+      for v in "$@"; do sed "/^$v\$/d" "$d/volumes" > "$d/volumes.reste"; mv "$d/volumes.reste" "$d/volumes"; done
+      exit 0
+    fi
+    for a in "$@"; do case "$a" in name=*) nom="${a#name=}" ;; esac; done
+    grep -- "$nom" "$d/volumes" 2>/dev/null; exit 0 ;;
+  info) echo 5.0-faux; exit 0 ;;
 esac
 [ "$1" = run ] || exit 64
 shift
 while [ $# -gt 0 ]; do
   case "$1" in
-    --rm|-i|--init|--read-only) shift ;;
-    --name|--label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs) shift 2 ;;
+    --rm|-i|-t|--init|--read-only) shift ;;
+    --name) nom="$2"; shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
     -v)
       case "$2" in
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/projet) host="${2%:/projet}" ;;
+        *:/run/ecran) ecran="${2%:/run/ecran}" ;;
+        *:/projet:ro) host="${2%:/projet:ro}" ;;
+        *:/root) racine="${2%:/root}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="${2%:/run/binome}/proxy.sock" ;;
       esac
       shift 2 ;;
@@ -36,6 +68,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+echo "$host" > "$d/hote.$nom"
 # Une conversion : une page de PDF avec la première ligne du document.
 case "$1" in
   binome-documents:*)
@@ -49,6 +82,14 @@ case "$1" in
     printf '5 0 obj<</Length %s>>stream\n%s\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' "${#flux}" "$flux"
     exit 0 ;;
 esac
+# Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
+case "$*" in
+  binome-recettes*" compiler "*)
+    HOME="${racine:?}"
+    BINOME_FAUX_WASM="$(dirname "$0")/../../../crates/binome-core/livres/rust/carte.wasm"
+    PATH="$(dirname "$0")/rust:$PATH"
+    export HOME BINOME_FAUX_WASM PATH ;;
+esac
 # Une recette (docs/apercu.md) : la vraie commande, par le vrai relais, avec la
 # seule entrée vers l'application.
 case "$1" in
@@ -57,8 +98,16 @@ case "$1" in
     cd "$host$dedans" || exit 65
     PATH="$(dirname "$BINOME_NODE"):$PATH"
     export PATH
-    [ "$1" = binome-relais ] || exec "$@"
-    shift
+    relais=
+    [ "$1" != binome-relais ] || { relais=oui; shift; }
+    # Le programme d'un faux Cargo (rust/cargo) dit ce qu'il fait.
+    if [ "$1" = ./module ]; then grep -aq ': rend$' module && exec cat; exit 1; fi
+    if [ "$1" = binome-ecran ]; then
+      s="$ecran/$(basename "$2")"
+      shift 2
+      exec node "$(dirname "$0")/faux-ecran.mjs" "$s" "$@"
+    fi
+    [ -n "$relais" ] || exec "$@"
     unset BINOME_RELAIS
     [ -z "$BINOME_ENTREES" ] || export BINOME_ENTREES="${BINOME_ENTREES%%=*}=$sockets/app.sock"
     exec node "$(dirname "$BINOME_MCP_JS")/binome-relais.js" "$@" ;;

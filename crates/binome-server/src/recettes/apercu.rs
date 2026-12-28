@@ -29,6 +29,8 @@ pub(crate) enum Cible {
     Unix(PathBuf),
     /// Un port du PC.
     Tcp(u16),
+    /// La socket VNC d'une application à fenêtre (voir `ecran.rs`).
+    Ecran(PathBuf),
 }
 
 /// Début du nom des cookies qui ouvrent un aperçu vu de loin.
@@ -113,7 +115,7 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> Flux for T {}
 
 async fn joindre(cible: &Cible) -> io::Result<Box<dyn Flux>> {
     Ok(match cible {
-        Cible::Unix(chemin) => Box::new(prise::joindre(chemin).await?),
+        Cible::Unix(chemin) | Cible::Ecran(chemin) => Box::new(prise::joindre(chemin).await?),
         // « localhost » : certains outils n'écoutent qu'en IPv6.
         Cible::Tcp(port) => match TcpStream::connect(("127.0.0.1", *port)).await {
             Ok(s) => Box::new(s),
@@ -135,8 +137,12 @@ async fn envoyer(
     client.send_request(req).await.map_err(|e| e.to_string())
 }
 
-/// L'application répond-elle ? (N'importe quelle réponse HTTP convient.)
+/// L'application répond-elle ? (N'importe quelle réponse HTTP convient ; pour
+/// une application à fenêtre, sa première fenêtre.)
 pub(super) async fn repond(cible: &Cible) -> bool {
+    if let Cible::Ecran(socket) = cible {
+        return super::ecran::pret(socket).await;
+    }
     let req = Request::builder()
         .uri("/")
         .header(header::HOST, "localhost")
@@ -243,6 +249,9 @@ pub(crate) async fn servir(
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
         return absente("L'application ne tourne pas.");
     };
+    if let Cible::Ecran(socket) = cible {
+        return super::ecran::servir(socket, &vue.ws, coupure, req).await;
+    }
     vue.vers_l_application(req.headers_mut());
     let chemin = req.uri().path_and_query().map_or("/", |p| p.as_str());
     *req.uri_mut() = chemin.parse::<Uri>().unwrap_or_default();

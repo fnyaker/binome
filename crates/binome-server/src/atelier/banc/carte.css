@@ -1,0 +1,10 @@
+body { margin: 0; padding: var(--space-12); display: grid; gap: var(--space-12); align-content: start; }
+form, label, section { display: grid; gap: var(--space-8); }
+label { gap: var(--space-4); font-size: var(--size-12); }
+p, h2, ol { margin: 0; }
+h2 { font-size: var(--size-12); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+textarea, #evenements { font-family: var(--font-mono); }
+#evenements { list-style: none; padding: 0; display: grid; gap: var(--space-4); }
+#evenements li, output { overflow-wrap: anywhere; font-size: var(--size-12); }
+.refus { color: var(--danger); }

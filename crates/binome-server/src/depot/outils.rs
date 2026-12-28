@@ -38,10 +38,15 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "description": "Pousse les commits de la branche en cours vers son dépôt distant, avec l'accord de l'humain et ses accès. Ne force jamais. Remplace git push.",
             "inputSchema": { "type": "object", "properties": {} }
         }),
+        json!({
+            "name": "recuperer",
+            "description": "Récupère les commits que le dépôt distant a en plus et fait avancer la branche en cours, avec l'accord de l'humain et ses accès. En ligne droite seulement : si les deux ont avancé, rien ne change dans les fichiers et tu apprends quoi fusionner. Remplace git pull et git fetch.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
     ]
 }
 
-fn pluriel(n: usize, mot: &str) -> String {
+pub(super) fn pluriel(n: usize, mot: &str) -> String {
     format!("{n} {mot}{}", if n > 1 { "s" } else { "" })
 }
 
@@ -184,6 +189,39 @@ pub(crate) async fn pousser(
             ))
         }
     }
+}
+
+/// `recuperer {}`. L'accord vient avant le réseau : l'adresse est dans le dépôt,
+/// où un agent écrit.
+pub(crate) async fn recuperer(room: &Room, agent: &str, regle: &Regle) -> Result<String, String> {
+    let source = room.preparer_retrait(regle).await?;
+    room.chat()
+        .approve_detail(
+            agent,
+            ApprovalKind::Pull,
+            &format!("Récupérer « {} »", source.branche),
+            &format!(
+                "Depuis {}\nEn ligne droite seulement : aucun commit et aucun fichier d'ici n'est perdu.",
+                source.depuis()
+            ),
+        )
+        .await?;
+    let ecart = room.recuperer(regle, &source, true).await?;
+    if ecart.diverge() {
+        return Err(format!(
+            "{} Fusionne avec « git merge {} » (le distant est déjà là, sans réseau), règle les conflits, lance les tests, puis dis-le à l'humain.",
+            ecart.dire(&source),
+            source.suivie()
+        ));
+    }
+    Ok(match ecart.la {
+        0 => format!("Rien à récupérer : « {} » est à jour.", source.branche),
+        n => format!(
+            "{} de plus : « {} » est au niveau du distant.",
+            pluriel(n, "commit"),
+            source.branche
+        ),
+    })
 }
 
 /// Arrête une tâche quand on ne l'attend plus.

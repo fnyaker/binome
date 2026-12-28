@@ -88,7 +88,7 @@ function creerLiaison() {
 export function raisonFermee(sync: ProjectSync, r: Resultat): string | null {
   const c = cibleDe(r);
   const { elements, documents } = sync.state;
-  return c ? absente(c, { elements, documents, messages: sync.chat().messages }) : "Cette source ne s'ouvre pas d'ici.";
+  return c ? absente(c, { elements, documents }) : "Cette source ne s'ouvre pas d'ici.";
 }
 
 /** Va à la source d'un résultat. */

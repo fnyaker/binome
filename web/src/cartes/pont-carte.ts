@@ -3,8 +3,10 @@
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
 import { SUITE_MS, peutDefiler } from "../defiler";
+import { pressee } from "../touches";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
+import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
 export interface Init {
@@ -15,6 +17,8 @@ export interface Init {
   parametres?: Record<string, unknown> | null;
   /** `encre`, `papier` ou `systeme`. */
   theme: string;
+  /** Son module Rust (docs/rust.md) ; absent : elle n'en a pas. */
+  rust?: RustDeLaPage;
   /** Les fins de ligne de la page avant le html et avant le js. */
   lignes: { html: number; js: number };
 }
@@ -105,6 +109,11 @@ export interface Binome {
   /** Lance un flux de `manifeste.flux` : rend son résultat, une fois fini
    * (docs/flux.md) ; l'échec du flux est une erreur. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
+  /** Les fonctions de son module Rust (docs/rust.md). */
+  rust(): Promise<ModuleRust>;
+  /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
+   * celle de cet `id` ; rend `{ id }`. */
+  memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };
   /** Les derniers événements d'un sujet écouté (100 par défaut), le plus ancien d'abord. */
   historique(sujet: string, nombre?: number): Promise<Evenement[]>;
   /** Une valeur partagée entre cartes, en temps réel (docs/echanges.md). */
@@ -186,6 +195,8 @@ export function installerPont(init: Init, env: Environnement) {
   const racine = fenetre.document.documentElement;
   let etat: Record<string, unknown> = copie(init.etat ?? {});
   let theme = init.theme;
+  /** Celles d'origine, jusqu'à ce que l'interface dise les siennes. */
+  let touches = { annuler: ["Ctrl+Z"], retablir: ["Ctrl+Maj+Z", "Ctrl+Y"] };
   let numero = 0;
   const attente = new Map<number, { ok: (v: unknown) => void; ko: (e: Error) => void }>();
   const abonnesEtat = new Set<(e: Record<string, unknown>) => void>();
@@ -251,6 +262,8 @@ export function installerPont(init: Init, env: Environnement) {
     } else if (m.evenement === "etat") {
       etat = copie((m.etat ?? {}) as Record<string, unknown>);
       prevenir(abonnesEtat, () => copie(etat));
+    } else if (m.evenement === "touches") {
+      touches = m.touches as typeof touches;
     } else if (m.evenement === "theme") {
       appliquerTheme((m.theme ?? {}) as Record<string, unknown>);
     } else if (m.evenement === "bus") {
@@ -290,12 +303,12 @@ export function installerPont(init: Init, env: Environnement) {
     if (e.key === "Escape") envoyer({ signal: "echap" });
     // Ctrl+Z annule aussi ce qu'a fait la carte (son état est dans le projet),
     // sauf dans un champ, où il annule la saisie.
-    if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
     if ((e.target as Element).matches?.("input, textarea, select, [contenteditable]")) return;
-    const touche = e.key.toLowerCase();
-    if (touche !== "z" && touche !== "y") return;
+    const signal = (["annuler", "retablir"] as const).find((s) => pressee(e, touches[s]));
+    if (!signal) return;
     e.preventDefault();
-    envoyer({ signal: touche === "y" || e.shiftKey ? "retablir" : "annuler" });
+    envoyer({ signal });
   };
   // Le code de la carte reçoit `submit` ; le formulaire, lui, ne part jamais
   // (la CSP le refuse, mais le refus remplacerait la page de la carte).
@@ -456,6 +469,8 @@ export function installerPont(init: Init, env: Environnement) {
       p.catch(() => {});
       return p;
     },
+    rust: () => moduleRust(),
+    memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
     flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },
     fichiers: {
       lire: async (chemin) => {
@@ -490,6 +505,8 @@ export function installerPont(init: Init, env: Environnement) {
       },
     },
   };
+
+  const moduleRust = creerRust(init.rust, { ...binome, journal: (message) => console.log(message) });
 
   envoyer({ signal: "pret" });
   return {

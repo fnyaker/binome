@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use capture::{Titre, capturer};
-pub use doc::{Recu, completer, installer, posees, recu, retenir};
+pub use doc::{Recu, completer, ecrire_recu, emploie, installer, posees, recu, renommer, retenir};
 pub use livres::livres;
 
+use crate::apprentissage::Reglages;
 use crate::modeles::{
     self, CadreDeModele, CarteDeModele, Contenu, Modele, Niveau, Plan, SousCanevas, identifiant,
 };
@@ -68,6 +69,10 @@ pub struct OptionDeProjet {
     /// Binome.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flux: Vec<String>,
+    /// Les réglages d'apprentissage qu'elle allume, si le projet n'en a pas dit
+    /// autre chose.
+    #[serde(default, skip_serializing_if = "Reglages::est_vide")]
+    pub reglages: Reglages,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<OptionDeProjet>,
 }
@@ -87,6 +92,7 @@ pub struct Composition {
     pub contenu: Contenu,
     pub agents: Vec<AgentDeModele>,
     pub flux: Vec<String>,
+    pub reglages: Reglages,
 }
 
 fn verifier_nom(quoi: &str, nom: &str) -> Result<(), String> {
@@ -272,6 +278,7 @@ impl ModeleDeProjet {
                 fusionner(&mut c.contenu, &o.contenu);
                 c.agents.extend(o.agents.iter().cloned());
                 c.flux.extend(o.flux.iter().cloned());
+                c.reglages.completer(&o.reglages);
             }
         }
         c

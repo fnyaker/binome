@@ -1,0 +1,30 @@
+/* L'entretien : la place sur le disque, les mises à jour (docs/entretien.md). */
+.entretien-tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.entretien-tete p { flex: 1 1 240px; margin: 0; font-weight: 600; }
+.liste-projets .place-aide { color: var(--text-dim); font-size: var(--size-13); }
+.place-perte { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; padding: var(--space-12); border-radius: var(--radius-cover); background: var(--glass-1); }
+.place-perte p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+.liste-sauvegardes .element-texte > span { overflow-wrap: anywhere; }
+.versions .element-texte > span { overflow-wrap: anywhere; }
+.versions-marche { flex: 1 1 100%; min-width: 0; }
+.versions-marche summary { min-height: 28px; cursor: pointer; font-size: var(--size-13); }
+.versions-marche pre { margin: var(--space-8) 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-cover); background: var(--ground); font-size: var(--size-13); }
+
+/* Le journal technique, sous le diagnostic. */
+.journal-technique > .groupe-nu { margin-top: var(--space-8); }
+.journal-outils { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.journal-lignes { max-height: 320px; overflow: auto; overscroll-behavior: contain; padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-cover); background: var(--ground); font-size: var(--size-12); line-height: 1.5; }
+.journal-lignes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-dim); }
+.journal-lignes p.avertissement { color: var(--warning); }
+.journal-lignes p.erreur { color: var(--danger); }
+
+/* Sans Internet : une pastille près de la cloche, et ce qui marche encore. */
+.sans-internet { display: inline-flex; align-items: center; gap: var(--space-4); min-height: 28px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-cover); background: none; color: var(--warning); font-size: var(--size-12); font-weight: 500; white-space: nowrap; }
+.sans-internet.court { min-width: 44px; min-height: 44px; justify-content: center; }
+/* Au téléphone, l'en-tête de l'accueil n'a pas la place du texte. */
+@media (max-width: 600px) {
+  .sans-internet { min-width: 44px; min-height: 44px; justify-content: center; }
+  .sans-internet > span { display: none; }
+}
+.sans-internet-detail h4 { margin: var(--space-16) 0 var(--space-4); }
+.sans-internet-detail ul { margin: 0; padding-left: var(--space-24); line-height: 1.6; }

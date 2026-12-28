@@ -140,6 +140,22 @@ test.describe("à l'ordinateur", () => {
     expect((await page.request.post(adresse!, { data: {} })).status()).toBe(404);
   });
 
+  test("ouvertes juste après un changement, les versions rattrapent la dernière", async ({ page }) => {
+    await nouveauProjet(page, "Rattraper");
+    const carte = page.locator(".element.carte").first();
+    await compter(page, carte);
+    await renommer(carte, "Compter mieux");
+    // Le moteur n'a pas encore rangé le nouveau nom quand la liste se lit.
+    let lectures = 0;
+    await page.route(/\/flux\/[^/]+\/versions$/, async (route) => {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: lectures++ ? await r.json() : [] });
+    });
+    await menu(carte, "Versions");
+    await expect(carte.getByRole("complementary", { name: "Versions du flux" }).locator(".flux-version")).toHaveCount(2);
+    expect(lectures).toBeGreaterThan(1);
+  });
+
   test("une étape lance des recettes du projet", async ({ page }) => {
     await nouveauProjet(page, "Recettes");
     await page.getByRole("button", { name: "+ Flux", exact: true }).click();

@@ -12,27 +12,47 @@ export const SEUIL = 24;
 /** Ce qui n'a pas changé reste là, en pâle, pour se repérer. */
 const PALE = 0.22;
 
-/** Une couleur de `p` sur du papier blanc ; hors de l'image : `null`. */
-function lue(p: Pixels, x: number, y: number): Couleur | null {
-  if (x >= p.width || y >= p.height) return null;
-  const i = (y * p.width + x) * 4;
-  const a = p.data[i + 3] / 255;
-  const sur = (v: number) => v * a + 255 * (1 - a);
-  return [sur(p.data[i]), sur(p.data[i + 1]), sur(p.data[i + 2])];
-}
-
-/** L'image des écarts, et la part de l'image qui a changé (de 0 à 1). */
+/** L'image des écarts, et la part de l'image qui a changé (de 0 à 1). Sans un
+ * tableau par pixel, la page va aussi vite qu'un module WebAssembly
+ * (docs/rust.md § 8). */
 export function ecarts(avant: Pixels, apres: Pixels, couleur: Couleur): Pixels & { part: number } {
   const [width, height] = [Math.max(avant.width, apres.width), Math.max(avant.height, apres.height)];
   const data = new Uint8ClampedArray(width * height * 4);
+  const [p, q] = [avant.data, apres.data];
   let n = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const [a, b] = [lue(avant, x, y), lue(apres, x, y)];
-      const change = a && b ? a.some((v, i) => Math.abs(v - b[i]) > SEUIL) : a !== b;
-      if (change) n++;
-      const gris = b ? 255 - (255 - (b[0] + b[1] + b[2]) / 3) * PALE : 255;
-      data.set(change ? [...couleur, 255] : [gris, gris, gris, 255], (y * width + x) * 4);
+      const dansP = x < avant.width && y < avant.height;
+      const dansQ = x < apres.width && y < apres.height;
+      const i = (y * avant.width + x) * 4;
+      const j = (y * apres.width + x) * 4;
+      const k = (y * width + x) * 4;
+      // Le transparent se lit sur du papier blanc.
+      const tp = p[i + 3] / 255;
+      const tq = q[j + 3] / 255;
+      const blancP = 255 * (1 - tp);
+      const blancQ = 255 * (1 - tq);
+      const r = q[j] * tq + blancQ;
+      const v = q[j + 1] * tq + blancQ;
+      const b = q[j + 2] * tq + blancQ;
+      const change =
+        dansP && dansQ
+          ? Math.abs(p[i] * tp + blancP - r) > SEUIL ||
+            Math.abs(p[i + 1] * tp + blancP - v) > SEUIL ||
+            Math.abs(p[i + 2] * tp + blancP - b) > SEUIL
+          : dansP !== dansQ;
+      data[k + 3] = 255;
+      if (change) {
+        n++;
+        data[k] = couleur[0];
+        data[k + 1] = couleur[1];
+        data[k + 2] = couleur[2];
+      } else {
+        const gris = dansQ ? 255 - (255 - (r + v + b) / 3) * PALE : 255;
+        data[k] = gris;
+        data[k + 1] = gris;
+        data[k + 2] = gris;
+      }
     }
   }
   return { width, height, data, part: width * height ? n / (width * height) : 0 };

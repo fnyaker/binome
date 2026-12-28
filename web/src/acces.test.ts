@@ -68,11 +68,12 @@ describe("l'appareil", () => {
   it("garde son jeton dans son navigateur, pas dans l'onglet", async () => {
     const appel = vi.fn(async () => Response.json({ jeton: "j1", nom: "iPhone" }));
     vi.stubGlobal("fetch", appel);
-    await associer(" ab23c d45ef", "iPhone");
+    await associer(" ab23c d45ef", "iPhone", "Léa ");
+    expect(localStorage.getItem("binome.name")).toBe("Léa");
     expect(appel).toHaveBeenCalledWith("/api/associer", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: " ab23c d45ef", nom: "iPhone" }),
+      body: JSON.stringify({ code: " ab23c d45ef", nom: "iPhone", personne: "Léa " }),
     });
     expect(sessionToken(loin)).toBe("j1");
     expect(sessionToken(pc)).toBe("");
@@ -81,10 +82,10 @@ describe("l'appareil", () => {
 
   it("dit pourquoi l'association échoue", async () => {
     vi.stubGlobal("fetch", async () => new Response("Ce code n'est plus valable.", { status: 400 }));
-    await expect(associer("x", "y")).rejects.toThrow(/^Ce code n'est plus valable\.$/);
+    await expect(associer("x", "y", "Léa")).rejects.toThrow(/^Ce code n'est plus valable\.$/);
     expect(localStorage.length).toBe(0);
     vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(associer("x", "y")).rejects.toThrow(/^Le PC ne répond pas/);
+    await expect(associer("x", "y", "Léa")).rejects.toThrow(/^Le PC ne répond pas/);
   });
 });
 
@@ -96,13 +97,15 @@ describe("la rubrique du PC", () => {
     await api.acces();
     await api.reglerAcces(r);
     await api.codeAcces();
-    await api.permettreAppareil("a1", true);
+    await api.permettreAppareil("a1", { reglages: true });
+    await api.permettreAppareil("a1", { terminal: false });
     await api.retirerAppareil("a1");
     expect(appel.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
       [undefined, "/api/acces", undefined],
       ["PUT", "/api/acces", JSON.stringify(r)],
       ["POST", "/api/acces/code", undefined],
       ["PUT", "/api/acces/appareils/a1", '{"reglages":true}'],
+      ["PUT", "/api/acces/appareils/a1", '{"terminal":false}'],
       ["DELETE", "/api/acces/appareils/a1", undefined],
     ]);
   });
@@ -131,7 +134,7 @@ describe("la rubrique du PC", () => {
   });
 
   it("reconnaît l'appareil qui vient d'être associé", () => {
-    const a = (id: string) => ({ id, nom: id, associeLe: "", vuLe: null, reglages: false });
+    const a = (id: string) => ({ id, nom: id, personne: "", associeLe: "", vuLe: null, reglages: false, terminal: false });
     expect(nouveau([a("x")], [a("x"), a("y")])).toEqual(a("y"));
     expect(nouveau([a("x"), a("y")], [a("x")])).toBeNull();
   });

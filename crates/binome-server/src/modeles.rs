@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use binome_core::cartes::Carte;
 use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
-use binome_core::{Actor, ActorKind, ops};
+use binome_core::{Actor, ops};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -241,6 +241,9 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
             "Manifeste : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
             m.manifeste, m.html, m.css, m.js
         ));
+        if !m.rust.is_empty() {
+            texte.push_str(&format!("\n--- rust ---\n{}", m.rust));
+        }
     }
     Ok(texte)
 }
@@ -386,6 +389,27 @@ fn encombrement(room: &Room, modele: &Modele) -> (f64, f64) {
     modele.taille(&tous)
 }
 
+/// Pose une carte Aperçu de la recette `recette`.
+pub(crate) fn poser_apercu(
+    room: &Room,
+    actor: &Actor,
+    createur: Option<&str>,
+    recette: &str,
+) -> Result<(), String> {
+    let modele = trouver(room, "apercu")?;
+    let canevas = binome_core::schema::ROOT_CANVAS;
+    let taille = encombrement(room, &modele.1);
+    let pose = Pose {
+        canevas,
+        place: room.read(|doc| place(doc, canevas, None, None, taille)),
+        taille: (None, None),
+        titre: None,
+        parametres: Map::from_iter([("recette".to_string(), json!(recette))]),
+        createur,
+    };
+    poser_modele(room, actor, &modele, &pose).map(|_| ())
+}
+
 /// Pose la carte Navigateur au nom de l'agent, si le projet n'en a pas.
 pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String> {
     const MODELE: &str = "navigateur";
@@ -415,7 +439,7 @@ pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String
 
 /// `creer_carte` avec `modele`.
 pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
-    if ["html", "css", "js", "manifeste"]
+    if ["html", "css", "js", "rust", "manifeste"]
         .iter()
         .any(|c| args.get(*c).is_some_and(|v| !v.is_null()))
     {
@@ -663,13 +687,7 @@ fn refus(texte: impl Into<String>) -> Refus {
     Refus(StatusCode::BAD_REQUEST, texte.into())
 }
 
-pub(crate) fn humain() -> Actor {
-    Actor {
-        id: "humain".into(),
-        name: "Humain".into(),
-        kind: ActorKind::Human,
-    }
-}
+pub(crate) use crate::acteur::humain;
 
 pub(crate) fn ouvert(room: &Room) -> Result<(), Refus> {
     if room.lecture_seule() || room.chat().is_archived() {

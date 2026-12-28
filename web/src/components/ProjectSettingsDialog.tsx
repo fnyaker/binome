@@ -35,6 +35,7 @@ import { Choix, Confirmer } from "./Champs";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
 import { OptionSelect, suivi, suivreHarness } from "./HarnessSection";
+import ExporterProjet from "./ExporterProjet";
 import GarderProjet from "./GarderProjet";
 import Icone from "./Icone";
 import Ligne, { Champ, Groupe } from "./Ligne";
@@ -65,18 +66,6 @@ export default function ProjectSettingsDialog(props: {
   const modeles = () =>
     ((voix.error ? undefined : voix())?.models ?? []).filter((m) => m.usage === "transcription").map((m) => ({ valeur: m.id, libelle: m.name }));
   const [agents, setAgents] = createSignal<ProjectAgent[]>(props.project.agents);
-  // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
-  // Seul un changement de la liste des ids est repris : la réponse de notre
-  // propre enregistrement ne doit pas recréer les lignes (et la saisie en cours).
-  createEffect(
-    on(
-      () => props.project.agents,
-      (list) => {
-        if (!sameIds(list, agents())) setAgents(list);
-      },
-      { defer: true },
-    ),
-  );
   const [overrides, setOverrides] = createSignal<Overrides>(overridesOf(props.project));
   const [archived, setArchived] = createSignal(!!props.project.archived);
   const [accent, setAccent] = createSignal<string | null>(props.project.accent ?? null);
@@ -93,6 +82,20 @@ export default function ProjectSettingsDialog(props: {
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
   const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
   const [enCours, setEnCours] = createSignal(0);
+  // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
+  // Seul un changement de la liste des ids est repris : la réponse de notre
+  // propre enregistrement ne doit pas recréer les lignes (et la saisie en cours).
+  // Elle attend le dernier : la réponse d'un enregistrement d'avant ne connaît
+  // pas encore l'agent qu'on vient d'ajouter.
+  createEffect(
+    on(
+      () => [props.project.agents, enCours()] as const,
+      ([list, n]) => {
+        if (n === 0 && !sameIds(list, agents())) setAgents(list);
+      },
+      { defer: true },
+    ),
+  );
   // Relus après chaque enregistrement (secrets compris) et à l'ouverture.
   const [risques, { refetch: revoirRisques }] = createResource(() => api.risques(props.project.id));
   const risqueDe = (id: string) => (risques.error ? undefined : risques.latest)?.find((r) => r.agentId === id);
@@ -482,6 +485,7 @@ export default function ProjectSettingsDialog(props: {
                     onProjet={(o) => saveHerite(agents(), o)}
                     onAgent={(a) => saveHerite(replaceAgent(agents(), a))}
                     modeles={modeles()}
+                    voix={(voix.error ? undefined : voix())?.voices}
                     serveurs={discovery()?.localServers}
                     harness={available()}
                     projetId={props.project.id}
@@ -506,6 +510,7 @@ export default function ProjectSettingsDialog(props: {
               <SecretsSection projet={{ id: props.project.id, agents: agents() }} onChange={() => void revoirRisques()} />
             </Match>
             <Match when={id === "modele"}>
+              <ExporterProjet projet={props.project} />
               <GarderProjet projet={props.project} />
             </Match>
             <Match when={id === "apparence"}>

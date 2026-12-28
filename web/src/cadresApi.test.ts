@@ -12,7 +12,7 @@ it("demande au moteur de ranger, et rend de quoi l'annuler", async () => {
   await expect(ranger("p 1", { cadre: "c" })).resolves.toEqual(rendu);
   expect(fetch.mock.calls[0]).toEqual([
     "/api/projects/p%201/ranger",
-    { method: "POST", headers: { "content-type": "application/json", "x-binome-token": "jeton" }, body: '{"cadre":"c"}' },
+    { method: "POST", headers: { "content-type": "application/json", "x-binome-token": "jeton", "x-binome-acteur": expect.any(String) }, body: '{"cadre":"c"}' },
   ]);
 });
 

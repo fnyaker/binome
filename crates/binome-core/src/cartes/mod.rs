@@ -28,16 +28,19 @@ pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
 pub const LARGEUR: f64 = 360.0;
 pub const HAUTEUR: f64 = 240.0;
 
-/// Un des trois textes du code d'une carte.
+/// Un des textes du code d'une carte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Champ {
     Html,
     Css,
     Js,
+    /// Le module Rust de la carte, compilé en WASM (docs/rust.md). La plupart
+    /// n'en ont pas : son texte n'est créé que s'il sert.
+    Rust,
 }
 
 impl Champ {
-    pub const TOUS: [Champ; 3] = [Champ::Html, Champ::Css, Champ::Js];
+    pub const TOUS: [Champ; 4] = [Champ::Html, Champ::Css, Champ::Js, Champ::Rust];
 
     /// Le nom du champ, qui est aussi sa clé dans le document.
     pub fn nom(self) -> &'static str {
@@ -45,6 +48,7 @@ impl Champ {
             Champ::Html => "html",
             Champ::Css => "css",
             Champ::Js => "js",
+            Champ::Rust => "rust",
         }
     }
 
@@ -59,6 +63,7 @@ pub struct Code {
     pub html: String,
     pub css: String,
     pub js: String,
+    pub rust: String,
 }
 
 impl Code {
@@ -67,6 +72,7 @@ impl Code {
             Champ::Html => &self.html,
             Champ::Css => &self.css,
             Champ::Js => &self.js,
+            Champ::Rust => &self.rust,
         }
     }
 
@@ -75,17 +81,19 @@ impl Code {
             Champ::Html => &mut self.html,
             Champ::Css => &mut self.css,
             Champ::Js => &mut self.js,
+            Champ::Rust => &mut self.rust,
         }
     }
 }
 
 /// Les bibliothèques locales : nom dans le manifeste, fichier servi dans
 /// `/bibliotheques/`.
-pub const BIBLIOTHEQUES: [(&str, &str); 7] = [
+pub const BIBLIOTHEQUES: [(&str, &str); 8] = [
     ("chart.js", "chart.js"),
     ("d3", "d3.js"),
     ("mermaid", "mermaid.js"),
     ("donnees", "donnees.js"),
+    ("apprendre", "apprendre.js"),
     ("plan", "plan.js"),
     ("trois", "trois.js"),
     (OUVRIER, "occt.js"),
@@ -119,6 +127,8 @@ pub struct Manifest {
     pub modifie: Vec<String>,
     pub reseau: Vec<String>,
     pub bibliotheques: Vec<String>,
+    /// Les crates que prend son module Rust, parmi celles des réglages.
+    pub crates: Vec<String>,
     /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
     pub publie: Vec<Sujet>,
     pub ecoute: Vec<Sujet>,
@@ -133,6 +143,8 @@ pub struct Manifest {
     pub navigateur: bool,
     /// La carte montre le code du projet et ses versions (`docs/code.md`).
     pub code: bool,
+    /// La carte est un terminal, que seul l'humain ouvre (`docs/terminal.md`).
+    pub terminal: bool,
     /// La carte montre un fichier du projet, celui de son paramètre
     /// `chemin` (`docs/fichier.md`).
     pub fichier: bool,
@@ -148,6 +160,8 @@ pub struct Manifest {
     pub tournoi: bool,
     /// La carte est une feuille où dessiner (`docs/reperes.md` § 6).
     pub croquis: bool,
+    /// La carte écrit dans la mémoire du projet (`docs/cartes.md` § 6).
+    pub memoire: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
     /// (`docs/flux.md`).
     pub flux: Vec<String>,
@@ -172,6 +186,7 @@ impl Manifest {
                 "modifie" => m.modifie = ids(cle, valeur)?,
                 "reseau" => m.reseau = origines(valeur)?,
                 "bibliotheques" => m.bibliotheques = bibliotheques(valeur)?,
+                "crates" => m.crates = textes(cle, valeur)?,
                 "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
                 "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
                 "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
@@ -186,6 +201,11 @@ impl Manifest {
                     m.code = valeur
                         .as_bool()
                         .ok_or("manifeste.code vaut true ou false.")?;
+                }
+                "terminal" => {
+                    m.terminal = valeur
+                        .as_bool()
+                        .ok_or("manifeste.terminal vaut true ou false.")?;
                 }
                 "fichier" => {
                     m.fichier = valeur
@@ -217,6 +237,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.croquis vaut true ou false.")?;
                 }
+                "memoire" => {
+                    m.memoire = valeur
+                        .as_bool()
+                        .ok_or("manifeste.memoire vaut true ou false.")?;
+                }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
@@ -231,7 +256,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -247,6 +272,7 @@ impl Manifest {
             ("modifie", &self.modifie),
             ("reseau", &self.reseau),
             ("bibliotheques", &self.bibliotheques),
+            ("crates", &self.crates),
             ("flux", &self.flux),
         ] {
             if !liste.is_empty() {
@@ -276,6 +302,9 @@ impl Manifest {
         if self.code {
             o.insert("code".into(), json!(true));
         }
+        if self.terminal {
+            o.insert("terminal".into(), json!(true));
+        }
         if self.fichier {
             o.insert("fichier".into(), json!(true));
         }
@@ -293,6 +322,9 @@ impl Manifest {
         }
         if self.croquis {
             o.insert("croquis".into(), json!(true));
+        }
+        if self.memoire {
+            o.insert("memoire".into(), json!(true));
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
@@ -595,8 +627,15 @@ impl Reseau {
 /// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
 /// gros fichiers (et rien d'autre de secret). Une carte à `ouvrier` peut en
 /// lancer un, écrit par elle (`blob:`) : il hérite de cette politique et ne sort
-/// donc pas plus que la page.
-pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool, ouvrier: bool) -> String {
+/// donc pas plus que la page. Une carte à module `rust` peut lancer du WASM, mais
+/// plus évaluer du texte (`eval`) : elle en a moins que les autres, pas plus.
+pub fn csp(
+    origine: &str,
+    reseau: Option<&[String]>,
+    fichiers: bool,
+    ouvrier: bool,
+    rust: bool,
+) -> String {
     let mut connect: Vec<&str> = Vec::new();
     if fichiers || ouvrier {
         connect.push(origine);
@@ -619,8 +658,14 @@ pub fn csp(origine: &str, reseau: Option<&[String]>, fichiers: bool, ouvrier: bo
         "data: blob:".into()
     };
     let ouvriers = if ouvrier { "blob:" } else { "'none'" };
+    // Le script de l'ouvrier d'`occt` évalue le sien.
+    let eval = if rust && !ouvrier {
+        "'wasm-unsafe-eval'"
+    } else {
+        "'unsafe-eval'"
+    };
     format!(
-        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
+        "default-src 'none'; script-src 'unsafe-inline' {eval} {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
     )
 }
 
@@ -646,7 +691,7 @@ mod tests {
     fn the_three_fields_have_their_name() {
         assert_eq!(
             Champ::TOUS.map(Champ::nom),
-            ["html", "css", "js"],
+            ["html", "css", "js", "rust"],
             "aussi les clés du document"
         );
         assert_eq!(Champ::depuis("css"), Some(Champ::Css));
@@ -731,6 +776,20 @@ mod tests {
             let e = Manifest::lire(&json!({ "apercu": faux })).unwrap_err();
             assert!(e.starts_with("manifeste.apercu doit"), "{e}");
         }
+    }
+
+    #[test]
+    fn a_card_may_be_a_terminal() {
+        let v = json!({ "terminal": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.terminal && !m.code && !m.suit_le_code());
+        assert_eq!(m.json(), v);
+        assert_eq!(
+            Manifest::lire(&json!({ "terminal": 1 })).unwrap_err(),
+            "manifeste.terminal vaut true ou false."
+        );
+        let non = Manifest::lire(&json!({ "terminal": false })).unwrap();
+        assert_eq!(non.json(), json!({}));
     }
 
     #[test]
@@ -850,6 +909,17 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_asks_for_the_memory() {
+        let m = Manifest::lire(&json!({ "memoire": true })).unwrap();
+        assert!(m.memoire && !Manifest::default().memoire);
+        assert_eq!(m.json(), json!({ "memoire": true }));
+        assert_eq!(
+            Manifest::lire(&json!({ "memoire": 1 })).unwrap_err(),
+            "manifeste.memoire vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_manifest_says_which_part_of_the_interface_draws_the_card() {
         let m = Manifest::lire(&json!({ "editeurFlux": true })).unwrap();
         assert!(m.editeur_flux && m.demande_flux.is_none());
@@ -872,7 +942,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, croquis, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
@@ -888,7 +958,7 @@ mod tests {
         );
         assert_eq!(
             err(json!({ "bibliotheques": ["three"] })),
-            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, plan, trois, occt."
+            "Bibliothèque inconnue : « three ». Bibliothèques locales : chart.js, d3, mermaid, donnees, apprendre, plan, trois, occt."
         );
         assert!(
             err(json!({ "reseau": ["ftp://x"] })).starts_with("Origine invalide : « ftp://x »")
@@ -1177,18 +1247,18 @@ mod tests {
     #[test]
     fn a_card_with_files_joins_its_own_origin() {
         let o = "http://localhost:7071";
-        let f = csp(o, None, true, false);
+        let f = csp(o, None, true, false, false);
         assert!(f.contains("connect-src http://localhost:7071;"), "{f}");
         assert!(
             f.contains("media-src http://localhost:7071 data: blob:;"),
             "{f}"
         );
-        let r = csp(o, Some(&["https://a.fr".into()]), true, false);
+        let r = csp(o, Some(&["https://a.fr".into()]), true, false, false);
         assert!(
             r.contains("connect-src http://localhost:7071 https://a.fr;"),
             "{r}"
         );
-        assert!(csp(o, None, false, false).contains("media-src data: blob:;"));
+        assert!(csp(o, None, false, false, false).contains("media-src data: blob:;"));
     }
 
     #[test]
@@ -1196,7 +1266,7 @@ mod tests {
         let m = |b| Manifest::lire(&json!({ "bibliotheques": [b] })).unwrap();
         assert!(m("occt").a_un_ouvrier());
         assert!(!m("trois").a_un_ouvrier());
-        let c = csp("http://localhost:7071", None, false, true);
+        let c = csp("http://localhost:7071", None, false, true, false);
         assert!(c.ends_with("; worker-src blob:"), "{c}");
         // Il charge son code et rien d'autre : le réseau reste fermé.
         assert!(c.contains("connect-src http://localhost:7071;"), "{c}");
@@ -1218,19 +1288,20 @@ mod tests {
     #[test]
     fn the_csp_blocks_the_network_by_default() {
         let o = "http://localhost:7071";
-        let sans = csp(o, None, false, false);
+        let sans = csp(o, None, false, false, false);
         assert_eq!(
             sans,
             "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
         );
         assert_eq!(
-            csp(o, Some(&[]), false, false),
+            csp(o, Some(&[]), false, false, false),
             sans,
             "une liste vide ne donne rien"
         );
         let avec = csp(
             o,
             Some(&["https://a.fr".into(), "https://b.fr".into()]),
+            false,
             false,
             false,
         );
@@ -1242,6 +1313,32 @@ mod tests {
             avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
             "{avec}"
         );
-        assert!(csp(o, Some(&["*".into()]), false, false).contains("connect-src *;"));
+        assert!(csp(o, Some(&["*".into()]), false, false, false).contains("connect-src *;"));
+    }
+
+    #[test]
+    fn only_a_rust_card_runs_wasm_without_evaluating_text() {
+        let o = "http://localhost:7071";
+        let ordinaire = csp(o, None, false, false, false);
+        let rust = csp(o, None, false, false, true);
+        assert!(!ordinaire.contains("wasm-unsafe-eval"));
+        assert!(!rust.contains("'unsafe-eval'"), "{rust}");
+        // Rien d'autre ne change : ni réseau, ni ouvrier.
+        assert_eq!(
+            rust.replace("'wasm-unsafe-eval'", "'unsafe-eval'"),
+            ordinaire
+        );
+        assert_eq!(
+            csp(o, None, false, true, true),
+            csp(o, None, false, true, false)
+        );
+    }
+
+    #[test]
+    fn a_card_names_the_crates_of_its_module() {
+        let m = Manifest::lire(&json!({ "crates": ["glam", "glam", " rustfft "] })).unwrap();
+        assert_eq!(m.crates, ["glam", "rustfft"]);
+        assert_eq!(m.json(), json!({ "crates": ["glam", "rustfft"] }));
+        assert!(Manifest::lire(&json!({ "crates": "glam" })).is_err());
     }
 }

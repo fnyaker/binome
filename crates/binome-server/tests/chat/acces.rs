@@ -172,6 +172,52 @@ fn http_sans_suivre() -> reqwest::Client {
         .unwrap()
 }
 
+#[tokio::test]
+async fn a_device_opens_a_terminal_only_if_allowed_until_it_is_not() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let chemin = format!("/api/projects/{}/terminal/c1", l.e.project);
+    let voir = async || l.api(&jeton, "GET", &chemin, json!(null)).await;
+    let (code, non) = voir().await;
+    assert_eq!((code, non.contains("ouvrir de terminal")), (403, true));
+    let route = format!("{}/terminal/c1", l.e.project);
+    let joindre = async || {
+        let url = format!(
+            "ws://127.0.0.1:{}/ws/projects/{route}?token={jeton}",
+            l.port
+        );
+        let mut r = url.into_client_request().unwrap();
+        let nom = format!("{NOM}:{}", l.port);
+        r.headers_mut().insert("host", nom.parse().unwrap());
+        let origine = format!("https://{nom}").parse().unwrap();
+        r.headers_mut().insert("origin", origine);
+        connect_async(r).await.map(|(ws, _)| ws)
+    };
+    assert!(joindre().await.is_err());
+
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(etat["appareils"][0]["terminal"], false);
+    let id = etat["appareils"][0]["id"].as_str().unwrap().to_string();
+    let droit = async |oui: bool| {
+        let corps = json!({ "terminal": oui });
+        l.pc("PUT", &format!("/appareils/{id}"), corps).await.1
+    };
+    let etat = droit(true).await;
+    assert_eq!(etat["appareils"][0]["terminal"], true);
+    assert_eq!(etat["appareils"][0]["reglages"], false, "l'autre reste");
+    assert_eq!(voir().await.0, 200);
+    let mut ws = joindre().await.unwrap();
+    assert!(matches!(next(&mut ws).await, Message::Text(_)));
+    droit(false).await;
+    assert!(se_ferme(&mut ws).await, "son terminal s'arrête");
+    assert!(joindre().await.is_err());
+    assert_eq!(
+        l.api(&jeton, "GET", "/api/projects", json!(null)).await.0,
+        200
+    );
+}
+
 /// Vrai si le moteur ferme cette connexion bientôt.
 async fn se_ferme(ws: &mut Ws) -> bool {
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -225,7 +271,7 @@ async fn closed_until_the_human_opens_it_and_a_code_pairs_one_device() {
     assert_eq!(c["secondes"], 300);
     let faux = json!({ "code": "AAAAAAAAAA", "nom": "x" });
     assert_eq!(l.api("", "POST", "/api/associer", faux).await.0, 400);
-    let bon = json!({ "code": code, "nom": "Téléphone" });
+    let bon = json!({ "code": code, "nom": "Téléphone", "personne": " Léa\n" });
     let (_, r) = l.api("", "POST", "/api/associer", bon.clone()).await;
     let jeton = json_de(&r)["jeton"].as_str().unwrap().to_string();
     assert_eq!(
@@ -256,6 +302,7 @@ async fn closed_until_the_human_opens_it_and_a_code_pairs_one_device() {
 
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     assert_eq!(etat["appareils"][0]["nom"], "Téléphone");
+    assert_eq!(etat["appareils"][0]["personne"], "Léa");
     assert!(etat["appareils"][0]["vuLe"].is_string());
     let disque = std::fs::read_to_string(l.e.data.path().join("appareils.json")).unwrap();
     assert!(!disque.contains(&jeton) && !etat.to_string().contains("empreinte"));

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Faux client SSH (e2e/git.spec.ts) : le « serveur » est un dossier de ce PC.
+# Git le lance avec ses options, l'hôte, puis la commande à y exécuter.
+while [ $# -gt 1 ]; do shift; done
+exec sh -c "$1"

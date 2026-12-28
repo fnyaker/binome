@@ -1,0 +1,77 @@
+{
+  "nom": "Débat",
+  "description": "Deux agents défendent chacun une position, et tu tranches. La carte Débat s'en sert ; seul, il pose les deux plaidoiries dans une note.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [
+        { "nom": "question", "type": "texte_long", "aide": "Ce qu'il faut trancher" },
+        { "nom": "position_a", "type": "texte", "aide": "La position A (vide : la réponse la plus évidente)", "facultatif": true },
+        { "nom": "position_b", "type": "texte", "aide": "La position B (vide : la meilleure autre réponse)", "facultatif": true },
+        { "nom": "repliques", "type": "case", "aide": "Chacun répond aussi à l'autre (deux fois plus de jetons)", "facultatif": true },
+        { "nom": "carte", "type": "texte", "aide": "La carte Débat qui attend (elle le remplit seule)", "facultatif": true }
+      ],
+      "declencheurs": [{ "genre": "commande" }] } },
+    { "nom": "Camp A", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu défends la position A dans un débat ; un autre agent défend la position B, et un humain qui n'est pas expert tranchera. Position A : {{ entree.position_a }} (si rien n'est écrit, prends la réponse la plus évidente). Position B : {{ entree.position_b }}.\n\nQuestion : {{ entree.question }}\n\nDonne tes deux ou trois meilleurs arguments, courts, chacun vérifiable : une ligne de code, un chiffre, une fiche technique, un essai à refaire. Regarde les fichiers du projet, ne change rien. N'invente aucune source : sans source, dis-le.",
+      "champs": [
+        { "nom": "these", "type": "texte", "aide": "Ta position, en une phrase" },
+        { "nom": "arguments", "type": "texte_long", "aide": "Un argument par ligne, avec sa source" },
+        { "nom": "faille", "type": "texte", "aide": "Ce qui te donnerait tort, et comment le vérifier" }
+      ] } },
+    { "nom": "Camp B", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu défends la position B dans un débat ; un autre agent défend la position A, et un humain qui n'est pas expert tranchera. Position B : {{ entree.position_b }} (si rien n'est écrit, prends la meilleure réponse qui n'est pas la plus évidente). Position A : {{ entree.position_a }}.\n\nQuestion : {{ entree.question }}\n\nDonne tes deux ou trois meilleurs arguments, courts, chacun vérifiable : une ligne de code, un chiffre, une fiche technique, un essai à refaire. Regarde les fichiers du projet, ne change rien. N'invente aucune source : sans source, dis-le.",
+      "champs": [
+        { "nom": "these", "type": "texte", "aide": "Ta position, en une phrase" },
+        { "nom": "arguments", "type": "texte_long", "aide": "Un argument par ligne, avec sa source" },
+        { "nom": "faille", "type": "texte", "aide": "Ce qui te donnerait tort, et comment le vérifier" }
+      ] } },
+    { "nom": "Les deux camps", "sorte": "reunir" },
+    { "nom": "Répliques voulues", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ entree.repliques }}", "test": "est_vrai" }] } },
+    { "nom": "Réplique A", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu défends la position A dans un débat. Réponds en trois phrases au plus à l'argument le plus fort de l'autre camp. S'il a raison sur un point, reconnais-le.\n\nQuestion : {{ entree.question }}\n\nTa plaidoirie :\n{{ camp-a.sortie }}\n\nCelle de l'autre camp :\n{{ camp-b.sortie }}",
+      "champs": [{ "nom": "texte", "type": "texte_long" }] } },
+    { "nom": "Réplique B", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu défends la position B dans un débat. Réponds en trois phrases au plus à l'argument le plus fort de l'autre camp. S'il a raison sur un point, reconnais-le.\n\nQuestion : {{ entree.question }}\n\nTa plaidoirie :\n{{ camp-b.sortie }}\n\nCelle de l'autre camp :\n{{ camp-a.sortie }}",
+      "champs": [{ "nom": "texte", "type": "texte_long" }] } },
+    { "nom": "Les répliques", "sorte": "reunir" },
+    { "nom": "Demandé par une carte", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ entree.carte }}", "test": "n_est_pas_vide" }] } },
+    { "nom": "Vers la carte", "sorte": "afficher", "params": {
+      "element": "{{ entree.carte }}",
+      "texte": "{\"debat:arguments\": [{{ camp-a.sortie }}, {{ camp-b.sortie }}]}" } },
+    { "nom": "Répliques à montrer", "sorte": "condition", "params": {
+      "tests": [{ "valeur": "{{ entree.repliques }}", "test": "est_vrai" }] } },
+    { "nom": "Répliques vers la carte", "sorte": "afficher", "params": {
+      "element": "{{ entree.carte }}",
+      "texte": "{\"debat:repliques\": [{{ replique-a.sortie }}, {{ replique-b.sortie }}]}" } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "titre": "Débat : {{ entree.question }}",
+      "texte": "**A. {{ camp-a.sortie.these }}**\n{{ camp-a.sortie.arguments }}\nAurait tort si : {{ camp-a.sortie.faille }}\n{{ replique-a.sortie.texte }}\n\n**B. {{ camp-b.sortie.these }}**\n{{ camp-b.sortie.arguments }}\nAurait tort si : {{ camp-b.sortie.faille }}\n{{ replique-b.sortie.texte }}\n\nÀ toi de trancher." } },
+    { "nom": "Résultat", "sorte": "resultat", "params": { "valeur": "Les deux camps ont plaidé : à toi de trancher." } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Camp A" },
+    { "de": "Départ", "vers": "Camp B" },
+    { "de": "Camp A", "vers": "Les deux camps" },
+    { "de": "Camp B", "vers": "Les deux camps" },
+    { "de": "Les deux camps", "vers": "Répliques voulues" },
+    { "de": "Répliques voulues", "sortie": "oui", "vers": "Réplique A" },
+    { "de": "Répliques voulues", "sortie": "oui", "vers": "Réplique B" },
+    { "de": "Réplique A", "vers": "Les répliques" },
+    { "de": "Réplique B", "vers": "Les répliques" },
+    { "de": "Les répliques", "vers": "Demandé par une carte" },
+    { "de": "Répliques voulues", "sortie": "non", "vers": "Demandé par une carte" },
+    { "de": "Demandé par une carte", "sortie": "oui", "vers": "Vers la carte" },
+    { "de": "Demandé par une carte", "sortie": "non", "vers": "Note" },
+    { "de": "Vers la carte", "vers": "Répliques à montrer" },
+    { "de": "Répliques à montrer", "sortie": "oui", "vers": "Répliques vers la carte" },
+    { "de": "Répliques à montrer", "sortie": "non", "vers": "Résultat" },
+    { "de": "Répliques vers la carte", "vers": "Résultat" },
+    { "de": "Note", "vers": "Résultat" }
+  ]
+}

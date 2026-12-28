@@ -112,6 +112,16 @@ impl AppState {
         }
     }
 
+    /// Retire les sauvegardes automatiques d'un projet, sauf la dernière.
+    pub(crate) fn retirer_anciennes(&self, id: &str) -> Result<(), StoreError> {
+        let _travail = self.sauvegardes().travail.lock().unwrap();
+        let (_, depot) = self.depot()?;
+        for s in depot.anciennes(id) {
+            depot.supprimer(id, &s.nom)?;
+        }
+        Ok(())
+    }
+
     /// Lance le planificateur : un passage par `periode`, le premier après
     /// une période (le lancement reste rapide).
     pub fn planifier_sauvegardes(&self, periode: Duration) {

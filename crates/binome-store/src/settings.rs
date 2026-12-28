@@ -8,8 +8,55 @@ use serde::{Deserialize, Serialize};
 use crate::coffre::SecretRef;
 use crate::contexte::ModelContext;
 use crate::folders::ExtraFolder;
-use crate::heritage::{ApprovalKind, ApprovalMode, Limit, Overrides};
+use crate::heritage::{ApprovalKind, ApprovalMode, ExplainLevel, Limit, Overrides};
 use crate::reseau::{NetworkMode, PROVIDER_LIST};
+
+pub const DEFAULT_JOURNAL_SIZE: u32 = 5;
+pub const MAX_JOURNAL_SIZE: u32 = 100;
+
+/// Vérifie la place du journal technique.
+pub fn validate_journal(s: &Settings) -> Result<(), String> {
+    if s.journal_size > MAX_JOURNAL_SIZE {
+        return Err(format!(
+            "Le journal technique garde au plus {MAX_JOURNAL_SIZE} Mo."
+        ));
+    }
+    Ok(())
+}
+
+/// Au-delà, ce ne sont plus des raccourcis : une page abîmée ou un essai.
+pub const MAX_SHORTCUTS: usize = 100;
+pub const MAX_SHORTCUT_LENGTH: usize = 60;
+
+/// Vérifie les raccourcis clavier ; ce que valent les touches, l'interface le
+/// sait (`web/src/touches.ts`).
+pub fn validate_shortcuts(s: &Settings) -> Result<(), String> {
+    if s.shortcuts.len() > MAX_SHORTCUTS {
+        return Err(format!("Au plus {MAX_SHORTCUTS} raccourcis se règlent."));
+    }
+    let bon = |t: &str| {
+        !t.trim().is_empty()
+            && t.chars().count() <= MAX_SHORTCUT_LENGTH
+            && !t.chars().any(char::is_control)
+    };
+    match s.shortcuts.iter().find(|(a, t)| !bon(a) || !bon(t)) {
+        Some((a, _)) => Err(format!(
+            "Le raccourci de « {} » est vide ou trop long.",
+            a.escape_debug()
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Quand chercher des mises à jour ; jamais d'installation.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateCheck {
+    #[default]
+    Daily,
+    /// Seulement quand l'humain le demande.
+    Manual,
+}
 
 /// Thème de l'interface (voir `docs/theme.md`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -125,6 +172,29 @@ pub enum PreviewTests {
     After,
     /// Jamais.
     Off,
+}
+
+/// Quand Binome lit un message à voix haute (voir `docs/lecture.md`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Speech {
+    /// Quand l'humain appuie sur « Lire ».
+    #[default]
+    Button,
+    /// Aussi pendant que l'agent répond à un message écrit dans cette page.
+    Auto,
+    /// Jamais, et sans bouton.
+    Off,
+}
+
+/// Vitesse de lecture, en pour cent.
+pub const DEFAULT_SPEECH_SPEED: u32 = 100;
+
+pub fn validate_speech_speed(n: u32) -> Result<(), String> {
+    if (50..=200).contains(&n) {
+        return Ok(());
+    }
+    Err("la vitesse de lecture va de 50 à 200 %".into())
 }
 
 /// À quel point le micro ouvert retient un son pour de la voix.
@@ -252,6 +322,9 @@ pub fn validate_voice(s: &Settings) -> Result<(), String> {
     validate_voice_delay(s.voice_delay)?;
     validate_condenser(&s.voice_condenser)?;
     validate_voice_words(&s.voice_words)?;
+    validate_voice_model(&s.speech_voice)?;
+    validate_language(&s.speech_language)?;
+    validate_speech_speed(s.speech_speed)?;
     validate_models_dir(s.models_dir.as_deref())
 }
 
@@ -379,10 +452,26 @@ pub struct Settings {
     pub voice_busy: VoiceBusy,
     pub voice_sensitivity: VoiceSensitivity,
     pub voice_words: VoiceWords,
+    /// Lire les messages à voix haute (voir `docs/lecture.md`).
+    pub speech: Speech,
+    /// `auto` : la première voix française de ce PC.
+    pub speech_voice: String,
+    /// En pour cent.
+    pub speech_speed: u32,
+    /// `auto` : reconnue par le modèle.
+    pub speech_language: String,
+    /// La conversation vocale lit les réponses.
+    pub voice_reply: bool,
     /// Dossier des modèles ; absent : `~/Binome/modeles`.
     pub models_dir: Option<String>,
     /// Où va le navigateur des agents (voir `docs/navigateur.md`).
     pub browser: crate::heritage::BrowserAccess,
+    /// Où s'ouvrent les applications à fenêtre (voir `docs/apercu.md` § 4).
+    #[serde(default)]
+    pub graphic_apps: crate::heritage::GraphicApps,
+    /// Podman dans les conteneurs (voir `docs/conteneurs.md`).
+    #[serde(default)]
+    pub nested_podman: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -413,6 +502,18 @@ pub struct Settings {
     /// Dossier des fichiers déposés dans le canevas ou collés dans le fil,
     /// relatif au dossier de travail (voir `docs/cartes.md` § 14).
     pub drop_folder: String,
+    /// Chercher sur Internet des versions plus récentes (voir
+    /// `docs/entretien.md` § 2).
+    pub update_check: UpdateCheck,
+    /// Les versions npm des harness choisies par l'humain, par paquet ; vide :
+    /// celles d'origine. Réglé par `/api/mises-a-jour`.
+    pub harness_versions: BTreeMap<String, String>,
+    /// La place du journal technique du moteur, en Mo ; 0 : pas de journal
+    /// (voir `docs/entretien.md` § 3).
+    pub journal_size: u32,
+    /// Les raccourcis clavier changés par l'humain, par action ; vide : ceux
+    /// d'origine (voir `docs/reperes.md` § 1).
+    pub shortcuts: BTreeMap<String, String>,
     /// Une sauvegarde automatique de chaque projet toutes les n heures (0 :
     /// jamais). Voir `docs/sauvegardes.md`.
     pub backup_every: u32,
@@ -446,6 +547,10 @@ pub struct Settings {
     pub flow_history: u32,
     /// Versions gardées par flux.
     pub flow_versions: u32,
+    /// Les crates que prennent les modules Rust (voir `docs/rust.md`).
+    pub rust_crates: Vec<String>,
+    /// Ce que gardent leurs compilations, par projet, en Mio.
+    pub rust_cache_mb: u32,
     /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
     pub knowledge: Knowledge,
     /// Recherche par le sens.
@@ -456,6 +561,12 @@ pub struct Settings {
     pub knowledge_citations: bool,
     /// Les agents écrivent dans la mémoire du projet.
     pub agent_memory: bool,
+    /// Le détail des explications des agents (voir `docs/apprentissage.md`).
+    pub explain_level: ExplainLevel,
+    /// Les agents attendent la proposition de l'humain avant de donner la leur.
+    pub try_first: bool,
+    /// Les réponses finissent par leur confiance et leurs sources.
+    pub confidence_badge: bool,
     /// Les agents montrent une première version avant d'écrire tous les tests
     /// (voir `docs/apercu.md` § 6).
     pub preview_first: bool,
@@ -470,10 +581,14 @@ pub struct Settings {
     pub preview_pending: u32,
     /// Raccourci qui prend une image du partage d'écran.
     pub capture_shortcut: String,
-    /// L'auteur des commits, demandé quand la configuration globale de Git
-    /// n'en a pas (voir `docs/code.md` § 4).
+    /// L'auteur des commits ; absent : la configuration globale de Git, et il
+    /// se demande si elle n'en a pas (voir `docs/code.md` § 4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub git_identity: Option<GitIdentity>,
+    /// Ouvrir un terminal sur le PC, hors conteneur (voir `docs/terminal.md`).
+    pub terminal_pc: bool,
+    /// Les diagnostics d'un serveur de langage (voir `docs/code.md` § 6).
+    pub code_diagnostics: bool,
 }
 
 /// Le nom et l'adresse d'un auteur de commits.
@@ -567,6 +682,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
+            update_check: UpdateCheck::default(),
+            harness_versions: BTreeMap::new(),
+            journal_size: DEFAULT_JOURNAL_SIZE,
+            shortcuts: BTreeMap::new(),
             accent: None,
             harnesses: BTreeMap::new(),
             default_harness: None,
@@ -606,8 +725,15 @@ impl Default for Settings {
             voice_busy: VoiceBusy::default(),
             voice_sensitivity: VoiceSensitivity::default(),
             voice_words: VoiceWords::default(),
+            speech: Speech::default(),
+            speech_voice: "auto".into(),
+            speech_speed: DEFAULT_SPEECH_SPEED,
+            speech_language: "auto".into(),
+            voice_reply: false,
             models_dir: None,
             browser: Default::default(),
+            graphic_apps: Default::default(),
+            nested_podman: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),
@@ -636,11 +762,16 @@ impl Default for Settings {
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
             flow_versions: crate::heritage::FLOW_VERSIONS.defaut,
+            rust_crates: Vec::new(),
+            rust_cache_mb: crate::heritage::RUST_CACHE_MB.defaut,
             knowledge: Knowledge::On,
             knowledge_model: KnowledgeModel::Auto,
             knowledge_exclude: Vec::new(),
             knowledge_citations: true,
             agent_memory: true,
+            explain_level: ExplainLevel::Off,
+            try_first: false,
+            confidence_badge: false,
             preview_first: true,
             tests_guard: true,
             defect_minutes: crate::heritage::DEFECT_MINUTES.defaut,
@@ -648,6 +779,8 @@ impl Default for Settings {
             preview_pending: crate::heritage::PREVIEW_PENDING.defaut,
             capture_shortcut: DEFAULT_CAPTURE_SHORTCUT.into(),
             git_identity: None,
+            terminal_pc: false,
+            code_diagnostics: false,
         }
     }
 }
@@ -1299,5 +1432,77 @@ mod tests {
         assert!(avec(&|s| s.voice_words.stop = vec!["a".into(); 21]).is_err());
         assert!(avec(&|s| s.voice_words.wait = vec!["a".repeat(41)]).is_err());
         assert!(avec(&|s| s.voice_words.cancel = vec![" ".into()]).is_err());
+    }
+
+    #[test]
+    fn rien_n_est_lu_a_voix_haute_sans_le_demander() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.speech, Speech::Button);
+        assert_eq!((s.speech_voice.as_str(), s.speech_speed), ("auto", 100));
+        assert_eq!(s.speech_language, "auto");
+        assert!(!s.voice_reply);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["speech"], "button");
+        assert_eq!(json["voiceReply"], false);
+        for (n, ok) in [(49, false), (50, true), (200, true), (201, false)] {
+            assert_eq!(validate_speech_speed(n).is_ok(), ok, "{n}");
+        }
+        let avec = |f: &dyn Fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            validate_voice(&s)
+        };
+        assert!(avec(&|s| s.speech_voice = "supertonic-3:f1".into()).is_ok());
+        assert!(avec(&|s| s.speech_voice = "Voix".into()).is_err());
+        assert!(avec(&|s| s.speech_language = "FR".into()).is_err());
+        assert!(
+            avec(&|s| s.speech_speed = 10)
+                .unwrap_err()
+                .contains("vitesse")
+        );
+    }
+
+    #[test]
+    fn the_technical_log_is_small_and_bounded() {
+        let mut s = Settings::default();
+        assert_eq!(s.journal_size, 5);
+        for (n, bon) in [(0, true), (100, true), (101, false)] {
+            s.journal_size = n;
+            assert_eq!(validate_journal(&s).is_ok(), bon, "{n}");
+        }
+    }
+
+    #[test]
+    fn shortcuts_are_few_and_short() {
+        let avec = |l: &[(&str, &str)]| {
+            validate_shortcuts(&Settings {
+                shortcuts: l
+                    .iter()
+                    .map(|(a, t)| (a.to_string(), t.to_string()))
+                    .collect(),
+                ..Settings::default()
+            })
+        };
+        assert!(Settings::default().shortcuts.is_empty());
+        let long = "é".repeat(60);
+        for bons in [&[][..], &[("annuler", "Alt+Z")], &[("x", &long)]] {
+            assert_eq!(avec(bons), Ok(()));
+        }
+        let trop = "é".repeat(61);
+        for t in ["", "  ", "Ctrl+\n", &trop] {
+            assert_eq!(
+                avec(&[("annuler", t)]),
+                Err("Le raccourci de « annuler » est vide ou trop long.".into()),
+                "{t:?}"
+            );
+        }
+        assert!(avec(&[("", "Alt+Z")]).is_err());
+        let noms: Vec<String> = (0..101).map(|i| format!("a{i}")).collect();
+        let tous: Vec<(&str, &str)> = noms.iter().map(|n| (n.as_str(), "Alt+Z")).collect();
+        assert_eq!(avec(&tous[..100]), Ok(()));
+        assert_eq!(
+            avec(&tous),
+            Err("Au plus 100 raccourcis se règlent.".into())
+        );
     }
 }

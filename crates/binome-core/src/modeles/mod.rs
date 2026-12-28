@@ -15,9 +15,9 @@ use serde_json::{Map, Value};
 pub(crate) use doc::fusionner;
 pub use doc::{
     Boite, Copie, Genre, Lien, Plan, appliquer, composer, creer_canevas, creer_carte, du_projet,
-    effacer, enregistrer, est_a_marquer, lien, marquer, plan, valeurs,
+    effacer, enregistrer, est_a_marquer, lien, livree, marquer, plan, valeurs,
 };
-pub use livres::livres;
+pub use livres::{livres, module_livre};
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};
 pub use taches::{
     Arrivee, Demande, Prise, Statut, Taches, a_donner, a_une_file, arrivees, prendre, prise,
@@ -75,6 +75,9 @@ pub struct Modele {
     pub css: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub js: String,
+    /// Son module Rust (docs/rust.md).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rust: String,
     /// Le manifeste, où `{{parametre}}` prend sa valeur.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub manifeste: Value,
@@ -159,6 +162,7 @@ impl Modele {
             html: String::new(),
             css: String::new(),
             js: String::new(),
+            rust: String::new(),
             manifeste: Value::Null,
             canevas: None,
             flux: Some(flux),
@@ -170,6 +174,7 @@ impl Modele {
             html: self.html.clone(),
             css: self.css.clone(),
             js: self.js.clone(),
+            rust: self.rust.clone(),
         }
     }
 
@@ -208,7 +213,7 @@ impl Modele {
                 return Err("Un modèle de flux fait 1 Mio au plus.".into());
             }
         }
-        if m.html.len() + m.css.len() + m.js.len() > MAX_CODE {
+        if m.html.len() + m.css.len() + m.js.len() + m.rust.len() > MAX_CODE {
             return Err("Le code d'un modèle fait 1 Mio au plus.".into());
         }
         for p in m.parametres.iter().filter(|p| !p.motif.is_empty()) {
@@ -224,7 +229,9 @@ impl Modele {
 /// été changée depuis son modèle. Ce n'est pas une protection.
 pub fn empreinte(code: &Code) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for champ in [&code.html, &code.css, &code.js] {
+    // Le Rust ne compte que s'il y en a : les empreintes déjà gardées valent.
+    let rust = (!code.rust.is_empty()).then_some(&code.rust);
+    for champ in [&code.html, &code.css, &code.js].into_iter().chain(rust) {
         for octet in champ.bytes().chain([0]) {
             h = (h ^ u64::from(octet)).wrapping_mul(0x0000_0100_0000_01b3);
         }
@@ -287,6 +294,11 @@ mod tests {
         m["css"] = json!("b");
         m["js"] = json!("c");
         assert!(Modele::lire(&m).is_ok());
+        m["rust"] = json!("r");
+        assert!(Modele::lire(&m).is_err());
+        m["js"] = json!("");
+        assert!(Modele::lire(&m).is_ok());
+        m["rust"] = json!("");
         m["js"] = json!("cd");
         assert_eq!(
             Modele::lire(&m).unwrap_err(),
@@ -350,6 +362,7 @@ mod tests {
                 html: h.into(),
                 css: s.into(),
                 js: j.into(),
+                ..Code::default()
             })
         };
         // Valeur de référence : elle est gardée dans les documents.
@@ -358,6 +371,11 @@ mod tests {
         assert_eq!(c("a", "b", "c"), c("a", "b", "c"));
         assert_ne!(c("ab", "", ""), c("a", "b", ""));
         assert_ne!(c("a", "", ""), c("a", "", "x"));
+        let rust = Code {
+            rust: "r".into(),
+            ..Code::default()
+        };
+        assert_ne!(empreinte(&rust), c("", "", ""));
     }
 
     #[test]

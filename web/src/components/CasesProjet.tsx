@@ -89,6 +89,14 @@ export function CasesOptions(props: {
               </p>
             )}
           </For>
+          <For each={p.option.reglages}>
+            {(r) => (
+              <p>
+                <Icone nom="reglages" taille={14} />
+                {r}
+              </p>
+            )}
+          </For>
         </div>
         <Show when={posee()}>
           <div class="projet-encore">

@@ -8,7 +8,6 @@ use axum::http::{HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use binome_core::{Actor, ActorKind};
 use binome_store::versions::{MAX_VERSIONS, Proposition, Version};
 use serde::{Deserialize, Serialize};
 
@@ -273,15 +272,7 @@ async fn proposer(
         .into_iter()
         .find(|a| a.id == p.agent)
         .ok_or_else(|| invalide("Cet agent n'est plus dans le projet."))?;
-    let nom = match p.nom.trim() {
-        "" => "Humain".to_string(),
-        n => n.to_string(),
-    };
-    let auteur = Actor {
-        id: "humain".into(),
-        name: nom,
-        kind: ActorKind::Human,
-    };
+    let auteur = crate::acteur::nomme(&p.nom);
     let ids = [agent.id.clone()];
     let (proposition, message) = sur(&room, move |c| {
         c.proposer(&Demande {

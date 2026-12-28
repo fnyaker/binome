@@ -247,12 +247,15 @@ async fn page(
         .effective_project()
         .map_or(CardNetwork::Ask, |e| e.card_network);
     let reseau = room.reseau(&carte, defaut);
+    let module = room.module_rust(&id, &carte);
     let csp = cartes::csp(
         &origine_demandee(&headers),
         reseau.ouvert(),
         carte.manifeste.a_des_fichiers(),
         carte.manifeste.a_un_ouvrier(),
+        module.is_some(),
     );
+    let module = module.map(|vu| vu.pour_la_page());
     let theme = q
         .theme
         .as_deref()
@@ -276,6 +279,7 @@ async fn page(
         parametres: &parametres,
         theme,
         bibliotheques: &bibliotheques,
+        rust: module.as_ref(),
     });
     let mut r = corps.into_response();
     let h = r.headers_mut();

@@ -1,14 +1,27 @@
 import { For, type JSX, Show, createResource, createSignal, onCleanup } from "solid-js";
 
 import { api } from "../api";
-import { type Execution, type Recette, type TableauRecettes, demandes, direEchec, enCours, enEchec, finJournal, portAnnonce } from "../apercu";
+import {
+  type Commande,
+  type Execution,
+  type Recette,
+  type TableauRecettes,
+  demandes,
+  direAttente,
+  direEchec,
+  enCours,
+  enEchec,
+  finJournal,
+  portAnnonce,
+  quoi,
+  sansPage,
+} from "../apercu";
+import ApercuServices from "./ApercuServices";
 
 /** Le début se relit à ce rythme ; après ce temps sans réponse, on dit pourquoi. */
 const RELECTURE_MS = 1000;
 const PATIENCE_S = 8;
 const LIGNES = 12;
-
-type Commande = Pick<Recette, "commande" | "dossier" | "port">;
 
 /** Ce que montre la carte Aperçu tant qu'aucune version ne répond : où on en
  * est, et toujours de quoi continuer (docs/apercu.md § 4). */
@@ -19,7 +32,9 @@ export default function ApercuAccueil(props: {
   execution: Execution | undefined;
   /** L'agent à qui demander ; `null` : le projet n'en a pas. */
   agent: string | null;
+  lectureSeule: boolean;
   onLancer: () => void;
+  onEffacer: (() => void) | undefined;
   onDefinir: (c: Commande) => void;
   /** Accepte ce que Binome propose (d'un sous-dossier), puis le lance. */
   onProposer: (dossier?: string) => void;
@@ -37,6 +52,10 @@ export default function ApercuAccueil(props: {
     </Show>
   );
   const Saisir = (p: { children: JSX.Element }) => <button class="ghost" onClick={() => setSaisie(true)}>{p.children}</button>;
+
+  const Services = () => (
+    <ApercuServices projet={props.projet} recette={props.recette} execution={props.execution} lectureSeule={props.lectureSeule} onEffacer={props.onEffacer} />
+  );
 
   return (
     <div class="carte-figee">
@@ -64,12 +83,35 @@ export default function ApercuAccueil(props: {
           <Show
             when={!enCours(props.execution)}
             fallback={
-              <Demarrage
-                projet={props.projet}
-                execution={props.execution!}
-                definition={definition()}
-                onPort={(port) => props.onDefinir({ ...definition()!, port })}
-              />
+              <Show
+                when={sansPage(props.execution)}
+                fallback={
+                  <Demarrage
+                    projet={props.projet}
+                    execution={props.execution!}
+                    definition={definition()}
+                    onPort={(port) => props.onDefinir({ commande: definition()!.commande, dossier: definition()!.dossier, port })}
+                  />
+                }
+              >
+                <Show
+                  when={props.execution!.bureau}
+                  fallback={
+                    <>
+                      <p>Les services tournent. Aucun ne publie de page à montrer ici.</p>
+                      <Services />
+                    </>
+                  }
+                >
+                  <p>
+                    <strong>L'application est ouverte sur ton bureau.</strong>
+                  </p>
+                  <p>
+                    Elle a accès à ton écran, au son et au processeur graphique. Pour la garder dans cette carte : Réglages,
+                    « Applications à fenêtre ».
+                  </p>
+                </Show>
+              </Show>
             }
           >
             <Show
@@ -86,7 +128,7 @@ export default function ApercuAccueil(props: {
                             <strong>Rien à montrer pour l'instant.</strong>
                           </p>
                           <p>
-                            Binome ne reconnaît pas encore d'application web dans le projet. Dès qu'il en voit une, elle
+                            Binome ne reconnaît pas encore d'application dans le projet. Dès qu'il en voit une, elle
                             s'affiche ici.
                           </p>
                           <div class="apercu-gestes">
@@ -115,7 +157,7 @@ export default function ApercuAccueil(props: {
                   }
                 >
                   <p>Binome a reconnu une application. Pour la montrer, il lancera :</p>
-                  <p class="mono small">{proposee()!.commande}</p>
+                  <p class="mono small">{quoi(proposee()!)}</p>
                   <div class="apercu-gestes">
                     <button class="primary" onClick={() => props.onProposer()}>Montrer l'application</button>
                     <Saisir>Une autre commande</Saisir>
@@ -123,16 +165,40 @@ export default function ApercuAccueil(props: {
                 </Show>
               }
             >
-              <p>{enEchec(props.execution) ? direEchec(props.execution!) : "L'application ne tourne pas."}</p>
-              <p class="mono small">{definition()!.commande}</p>
+              <p>
+                {enEchec(props.execution)
+                  ? direEchec(props.execution!)
+                  : definition()?.compose
+                    ? "Les services ne tournent pas."
+                    : "L'application ne tourne pas."}
+              </p>
+              <Show when={definition()?.compose} fallback={<p class="mono small">{definition()?.commande}</p>}>
+                <Services />
+              </Show>
+              <Show when={definition()?.ecran}>
+                <p class="small">
+                  Sa fenêtre s'affiche dans cette carte, où tu la pilotes. Pour l'ouvrir sur ton bureau : Réglages,
+                  « Applications à fenêtre ».
+                </p>
+              </Show>
               <div class="apercu-gestes">
-                <button class="primary" onClick={props.onLancer}>Lancer l'application</button>
+                <button class="primary" onClick={props.onLancer}>
+                  {definition()?.compose ? "Lancer les services" : "Lancer l'application"}
+                </button>
                 <Show when={enEchec(props.execution)}>
-                  <Demander texte={demandes.corriger(props.recette, props.execution!.resume ?? "")}>
+                  <Demander
+                    texte={
+                      definition()?.compose
+                        ? demandes.services(definition()!.compose!, props.execution!.resume ?? "")
+                        : demandes.corriger(props.recette, props.execution!.resume ?? "")
+                    }
+                  >
                     Demander à {props.agent} de corriger
                   </Demander>
                 </Show>
-                <Saisir>Changer la commande</Saisir>
+                <Show when={!definition()?.compose}>
+                  <Saisir>Changer la commande</Saisir>
+                </Show>
               </div>
             </Show>
           </Show>
@@ -163,20 +229,19 @@ function Demarrage(props: {
   const longue = () => secondes() >= PATIENCE_S && props.execution.etat === "en-cours";
   const autrePort = () => {
     const port = portAnnonce(journal.latest ?? "");
-    return longue() && props.definition && port !== props.definition.port ? port : null;
+    return longue() && !props.execution.ecran && !props.execution.services && props.definition && port !== props.definition.port ? port : null;
   };
   return (
     <>
-      <p role="status">L'application démarre… {secondes()} s</p>
+      <p role="status">
+        {props.execution.services ? "Les services démarrent" : "L'application démarre"}… {secondes()} s
+      </p>
       <pre class="apercu-debut mono small">{finJournal(journal.latest ?? "", LIGNES)}</pre>
       <Show
         when={autrePort()}
         fallback={
           <Show when={longue()}>
-            <p class="small">
-              Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le
-              port <span class="mono">{props.definition?.port ?? "$PORT"}</span>.
-            </p>
+            <p class="small">{direAttente(props.execution, props.definition?.port)}</p>
           </Show>
         }
       >
@@ -198,13 +263,14 @@ function SaisieCommande(props: {
 }) {
   const [commande, setCommande] = createSignal(props.definition?.commande ?? "");
   const [dossier, setDossier] = createSignal(props.definition?.dossier ?? "");
+  const [ecran, setEcran] = createSignal(!!props.definition?.ecran);
   const [port, setPort] = createSignal(props.definition?.port ? String(props.definition.port) : "");
   return (
     <form
       class="apercu-commande-form"
       onSubmit={(e) => {
         e.preventDefault();
-        props.onValider({ commande: commande(), dossier: dossier(), port: Number(port()) || undefined });
+        props.onValider({ commande: commande(), dossier: dossier(), port: (!ecran() && Number(port())) || undefined, ecran: ecran() });
       }}
     >
       <label class="small">
@@ -222,10 +288,16 @@ function SaisieCommande(props: {
         Dossier (vide : la racine du projet)
         <input class="mono" placeholder="web" value={dossier()} onInput={(e) => setDossier(e.currentTarget.value)} />
       </label>
-      <label class="small">
-        Port (vide : celui que Binome donne dans $PORT)
-        <input type="number" min="1" max="65535" value={port()} onInput={(e) => setPort(e.currentTarget.value)} />
+      <label class="small apercu-case">
+        <input type="checkbox" checked={ecran()} onChange={(e) => setEcran(e.currentTarget.checked)} />
+        Elle ouvre une fenêtre (GTK, Qt, un jeu…), pas une page web
       </label>
+      <Show when={!ecran()}>
+        <label class="small">
+          Port (vide : celui que Binome donne dans $PORT)
+          <input type="number" min="1" max="65535" value={port()} onInput={(e) => setPort(e.currentTarget.value)} />
+        </label>
+      </Show>
       <div class="picker-actions">
         <button class="primary" disabled={!commande().trim()}>Enregistrer et lancer</button>
         <button type="button" class="ghost" onClick={props.onAnnuler}>Annuler</button>

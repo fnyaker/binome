@@ -13,8 +13,16 @@
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
+//! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
+//! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
+//! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
+//! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
+//! - `GET  /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`, `PUT /api/mises-a-jour/harness/{id}` — les versions plus récentes, jamais installées seules
+//! - `GET`, `DELETE /api/journal-technique`, `GET …/export` — le journal technique, secrets masqués
+//! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
@@ -25,8 +33,9 @@
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
+//! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
-//! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
+//! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
 //! - tout le reste                        — interface web embarquée
 //!
@@ -34,8 +43,10 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod acteur;
 mod approbations;
 mod assets;
+pub mod atelier;
 mod bridge;
 mod bus;
 mod cadres;
@@ -48,10 +59,16 @@ mod connaissances;
 mod conversation;
 mod croquis;
 mod depot;
+mod diagnostic;
 mod documents;
+mod echange;
+mod entretien;
+pub use entretien::journal::Journal;
+pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
 mod images;
+mod langages;
 mod mcp;
 mod modeles;
 mod moments;
@@ -61,11 +78,14 @@ mod observations;
 mod projets;
 mod recettes;
 mod reseau;
+mod resume;
 mod room;
+mod rust;
 pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
 mod surveillance;
+mod terminal;
 mod tournois;
 mod voix;
 mod ws;
@@ -88,6 +108,7 @@ use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
+use binome_store::settings::GitIdentity;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
@@ -124,6 +145,7 @@ struct Inner {
     /// L'origine des cartes (port, billets des pages).
     origine: cartes::origine::Origine,
     /// Les sauvegardes en cours et leurs erreurs.
+    maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
 }
@@ -175,6 +197,7 @@ impl AppState {
                 default_models,
                 origine: Default::default(),
                 sauvegardes: Default::default(),
+                maj: Default::default(),
                 acces,
             }),
         }
@@ -196,6 +219,10 @@ impl AppState {
 
     pub(crate) fn origine(&self) -> &cartes::origine::Origine {
         &self.inner.origine
+    }
+
+    pub(crate) fn maj(&self) -> &entretien::maj::Suivi {
+        &self.inner.maj
     }
 
     pub(crate) fn acces(&self) -> &acces::Acces {
@@ -333,11 +360,16 @@ impl AppState {
             Ok(settings) => {
                 self.apply_models_dir(&settings);
                 self.agents()
+                    .set_versions(settings.harness_versions.clone())
+                    .await;
+                self.agents()
                     .set_disabled(settings.disabled_harnesses())
                     .await
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
+        // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
+        let _ = std::fs::remove_dir_all(recettes::dossier_fabrique(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
         let s = self.clone();
         tokio::spawn(async move {
@@ -380,7 +412,10 @@ impl AppState {
                 room.chat().archive();
                 room.arreter_recettes();
                 room.fermer_navigateurs();
+                room.terminaux.arreter();
             }
+            room.revoir_les_terminaux();
+            room.revoir_les_langages();
             room.chat().refresh_agents();
             room.connaissances.reglages();
             room.chat().revoir_les_freins();
@@ -404,6 +439,8 @@ impl AppState {
         for r in &rooms {
             r.arreter_recettes();
             r.fermer_navigateurs();
+            r.terminaux.arreter();
+            r.langages.arreter();
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -413,7 +450,14 @@ impl AppState {
     /// Arrête les recettes de tous les projets et attend leur fin.
     async fn eteindre_recettes(&self) {
         let rooms: Vec<Arc<Room>> = self.inner.rooms.lock().unwrap().values().cloned().collect();
-        futures_util::future::join_all(rooms.iter().map(|r| r.eteindre_recettes())).await;
+        futures_util::future::join_all(rooms.iter().map(|r| async {
+            tokio::join!(
+                r.eteindre_recettes(),
+                r.terminaux.eteindre(),
+                r.langages.eteindre()
+            )
+        }))
+        .await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -482,6 +526,7 @@ pub fn router(state: AppState) -> Router {
             post(voix::transcribe)
                 .layer(axum::extract::DefaultBodyLimit::max(voix::MAX_AUDIO_BYTES)),
         )
+        .route("/api/voix/lire", post(voix::lire))
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
         .route("/api/projects/{id}/audit", get(audit))
         .route(
@@ -509,6 +554,15 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/cartes/{carte}/adresse",
             get(cartes::api::adresse),
         )
+        .route("/api/rust/crates", get(rust::crates_connues))
+        .route(
+            "/api/projects/{id}/rust/crates",
+            get(cartes::api::crates_permises),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/rust",
+            get(cartes::api::rust).post(cartes::api::recompiler),
+        )
         .route(
             "/api/projects/{id}/cartes/{carte}/erreurs",
             post(cartes::api::erreur),
@@ -520,6 +574,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/demander",
             post(cartes::api::demander),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/retenir",
+            post(cartes::api::retenir),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/emettre",
@@ -623,6 +681,18 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/recettes/{nom}/arreter",
             post(recettes::api::arreter),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/services",
+            get(recettes::api::services),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/services/{service}/journal",
+            get(recettes::api::journal_service),
+        )
+        .route(
+            "/api/projects/{id}/recettes/{nom}/donnees",
+            post(recettes::api::donnees),
         )
         .route(
             "/api/projects/{id}/recettes/{nom}/journal",
@@ -757,15 +827,24 @@ pub fn router(state: AppState) -> Router {
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
+        .merge(echange::routes())
+        .merge(diagnostic::routes())
+        .merge(entretien::routes())
+        .merge(resume::routes())
+        .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
+        .merge(terminal::api::routes())
+        .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,
         ));
     let mcp = Router::new()
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_agent_token,
@@ -1084,6 +1163,7 @@ async fn delete_project(
     s.store().trash_project(&id)?;
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
+    let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
@@ -1126,6 +1206,7 @@ async fn put_settings(
         .verifier(settings.reserve_minutes)
         .map_err(ApiError::BadRequest)?;
     heritage::validate_flows(&settings).map_err(ApiError::BadRequest)?;
+    heritage::validate_rust(&settings).map_err(ApiError::BadRequest)?;
     heritage::PREVIEW_PENDING
         .verifier(settings.preview_pending)
         .map_err(ApiError::BadRequest)?;
@@ -1140,6 +1221,8 @@ async fn put_settings(
     binome_store::settings::validate_voice(&settings).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_journal(&settings).map_err(ApiError::BadRequest)?;
+    binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
@@ -1150,8 +1233,15 @@ async fn put_settings(
     settings.secrets = saved.secrets.clone();
     // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
     settings.remote = saved.remote.clone();
-    // Et pour l'auteur des commits, demandé au premier commit.
-    settings.git_identity = settings.git_identity.or(saved.git_identity.clone());
+    // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
+    // que si on le vide.
+    settings.git_identity = match settings.git_identity {
+        None => saved.git_identity.clone(),
+        Some(i) if i.name.is_empty() && i.email.is_empty() => None,
+        Some(i) => Some(GitIdentity::new(&i.name, &i.email).map_err(ApiError::BadRequest)?),
+    };
+    // Et pour les versions des harness, choisies par `/api/mises-a-jour`.
+    settings.harness_versions = saved.harness_versions.clone();
     settings.extra_folders = s
         .with_forbidden(|f| {
             folders::validate_folders(&settings.extra_folders, &saved.extra_folders, f)
@@ -1159,11 +1249,18 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    if let Some(j) = s.coffre().journal() {
+        j.regler(settings.journal_size);
+    }
     for room in s.rooms() {
         room.connaissances.reglages();
     }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
-    ouverts.iter().for_each(|r| r.chat().revoir_les_freins());
+    for r in &ouverts {
+        r.chat().revoir_les_freins();
+        r.revoir_les_terminaux();
+        r.revoir_les_langages();
+    }
     s.agents().set_disabled(settings.disabled_harnesses()).await;
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.connect_idle().await });

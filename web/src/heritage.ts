@@ -2,7 +2,7 @@
 // remplace ou hérite, l'agent la remplace ou hérite du projet. Miroir de
 // `binome_store::heritage` (voir docs/securite.md).
 
-import type { ApprovalKind, ApprovalMode, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
+import type { ApprovalKind, ApprovalMode, AuteurGit, ExplainLevel, Overrides, ProjectAgent, ProjectInfo, ProjectOptions, ProjectSettingsBody, Secours, Settings } from "./api";
 import { MODES_RESEAU_CARTES } from "./cartes/droits";
 import type { Budget } from "./equipe";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "./reseau";
@@ -31,6 +31,11 @@ export type Cle =
   | "networkAllow"
   | "networkBlock"
   | "browser"
+  | "graphicApps"
+  | "nestedPodman"
+  | "gitIdentity"
+  | "terminalPc"
+  | "codeDiagnostics"
   | "toolsOff"
   | "commandBlock"
   | "commandAsk"
@@ -55,6 +60,11 @@ export type Cle =
   | "voiceCondenser"
   | "voiceBusy"
   | "voiceSensitivity"
+  | "speech"
+  | "speechVoice"
+  | "speechSpeed"
+  | "speechLanguage"
+  | "voiceReply"
   | "cardNetwork"
   | "cardHistory"
   | "codeHistory"
@@ -65,6 +75,9 @@ export type Cle =
   | "knowledgeExclude"
   | "knowledgeCitations"
   | "agentMemory"
+  | "explainLevel"
+  | "tryFirst"
+  | "confidenceBadge"
   | "projectOptions"
   | "backupEvery"
   | "backupFiles"
@@ -82,9 +95,11 @@ export type Cle =
   | "flowMinutes"
   | "flowDepth"
   | "flowHistory"
-  | "flowVersions";
+  | "flowVersions"
+  | "rustCrates"
+  | "rustCacheMb";
 
-export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
+export type Valeur = string | number | boolean | string[] | Secours[] | Budget | AuteurGit;
 
 /** Un réglage tel que l'interface le présente. */
 export interface Reglage {
@@ -99,11 +114,14 @@ export interface Reglage {
    * millisecondes et montrée en secondes (`secondes`), long texte que Binome
    * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`),
    * liste de modèles (`secours`), plafonds de dépense (`budget`), familles
-   * d'outils à cocher (`familles`) ou motifs de commandes (`commandes`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes";
+   * d'outils à cocher (`familles`), motifs de commandes (`commandes`) ou voix
+   * de ce PC (`voix`), auteur des commits (`identite`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "voix" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes" | "crates" | "identite";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
+  /** Maximum d'un nombre. */
+  max?: number;
 }
 
 export const MODES_APPROBATION: { valeur: ApprovalMode; libelle: string }[] = [
@@ -118,10 +136,25 @@ export const MODES_OPTIONS: { valeur: ProjectOptions; libelle: string }[] = [
   { valeur: "refuser", libelle: "refuser" },
 ];
 
+/** Ce qu'un agent dit de ses choix (docs/apprentissage.md § 1). */
+export const EXPLICATIONS: { valeur: ExplainLevel; libelle: string }[] = [
+  { valeur: "off", libelle: "éteintes" },
+  { valeur: "short", libelle: "une phrase par choix" },
+  { valeur: "detailed", libelle: "détaillées : raison, autre option, prix" },
+  { valeur: "beginner", libelle: "pas à pas, pour débuter" },
+];
+
 export const MOTEURS_VOIX = [
   { valeur: "binome", libelle: "par Binome, sur ce PC" },
   { valeur: "tool", libelle: "par l'outil de dictée du PC" },
   { valeur: "off", libelle: "pas de micro" },
+];
+
+/** Quand un message se lit à voix haute (docs/lecture.md). */
+export const LECTURES = [
+  { valeur: "button", libelle: "au bouton « Lire »" },
+  { valeur: "auto", libelle: "dès que l'agent me répond" },
+  { valeur: "off", libelle: "jamais, sans bouton" },
 ];
 
 export const PENDANT_LE_TRAVAIL = [
@@ -171,6 +204,13 @@ export const DEPARTS_TESTS = [
   { valeur: "off", libelle: "jamais" },
 ];
 
+/** Où s'ouvre une application à fenêtre (docs/apercu.md § 4). */
+export const APPLIS_GRAPHIQUES = [
+  { valeur: "card", libelle: "dans la carte Aperçu" },
+  { valeur: "desktop", libelle: "sur ton bureau (Wayland, son, processeur graphique)" },
+  { valeur: "desktopX11", libelle: "sur ton bureau, X11 compris (elle peut observer tes autres fenêtres)" },
+];
+
 export const DOSSIERS_DE_TRAVAIL = [
   { valeur: "shared", libelle: "celui du projet, le même pour tous" },
   { valeur: "copy", libelle: "une copie pour chaque agent" },
@@ -183,6 +223,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "delete", libelle: "Approbation : suppressions" },
   { kind: "commit", libelle: "Approbation : commits Git" },
   { kind: "push", libelle: "Approbation : push Git" },
+  { kind: "pull", libelle: "Approbation : récupérations Git" },
   { kind: "network", libelle: "Approbation : accès réseau nouveau" },
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
   { kind: "card", libelle: "Approbation : écritures des cartes" },
@@ -216,6 +257,8 @@ export const REGLAGES: Reglage[] = [
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
   { cle: "networkBlock", libelle: "Réseau : domaines bloqués", agent: true, sorte: "domaines" },
   { cle: "browser", libelle: "Navigateur des agents", agent: true, sorte: "choix", choix: MODES_NAVIGATEUR },
+  { cle: "graphicApps", libelle: "Applications à fenêtre", agent: true, sorte: "choix", choix: APPLIS_GRAPHIQUES },
+  { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -231,10 +274,23 @@ export const REGLAGES: Reglage[] = [
   { cle: "voiceCondenser", libelle: "Conversation : retirer les hésitations avec", agent: false, sorte: "condenseur" },
   { cle: "voiceBusy", libelle: "Conversation : si l'agent travaille quand tu parles", agent: false, sorte: "choix", choix: PENDANT_LE_TRAVAIL },
   { cle: "voiceSensitivity", libelle: "Conversation : sensibilité du micro", agent: false, sorte: "choix", choix: SENSIBILITES },
+  // Un agent a sa voix ou sa vitesse : on reconnaît qui parle (docs/lecture.md).
+  { cle: "speech", libelle: "Lire les messages à voix haute", agent: true, sorte: "choix", choix: LECTURES },
+  { cle: "speechVoice", libelle: "Voix qui lit", agent: true, sorte: "voix" },
+  { cle: "speechSpeed", libelle: "Vitesse de lecture (%)", agent: true, sorte: "nombre", min: 50, max: 200 },
+  { cle: "speechLanguage", libelle: "Langue lue", agent: false, sorte: "choix", choix: LANGUES },
+  { cle: "voiceReply", libelle: "Conversation : lire les réponses à voix haute", agent: false, sorte: "case" },
   // Les cartes sont celles du projet (docs/cartes.md).
   { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: MODES_RESEAU_CARTES },
   { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
   { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+  // C'est l'humain qui commite et qui ouvre un terminal (docs/code.md, docs/terminal.md).
+  { cle: "gitIdentity", libelle: "Auteur des commits", agent: false, sorte: "identite" },
+  { cle: "codeDiagnostics", libelle: "Diagnostics du code", agent: false, sorte: "case" },
+  { cle: "terminalPc", libelle: "Terminal sur le PC, hors conteneur", agent: false, sorte: "case" },
+  // Les modules Rust se compilent pour tout le projet (docs/rust.md).
+  { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
+  { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
   // C'est l'humain qui dépose (docs/cartes.md § 14).
   { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
   // L'index est celui du projet ; ce qu'un agent en fait se règle pour lui (docs/connaissances.md).
@@ -243,6 +299,10 @@ export const REGLAGES: Reglage[] = [
   { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
   { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
   { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+  // Apprendre en travaillant (docs/apprentissage.md).
+  { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: EXPLICATIONS },
+  { cle: "tryFirst", libelle: "Essaie d'abord", agent: true, sorte: "case" },
+  { cle: "confidenceBadge", libelle: "Badge de confiance", agent: true, sorte: "case" },
   // Les sauvegardes sont celles du projet (docs/sauvegardes.md).
   { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
   { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
@@ -284,18 +344,21 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
-  { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman"] },
   { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
-  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
+  { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "rustCrates", "rustCacheMb", "dropFolder"] },
+  { titre: "Code et terminal", cles: ["gitIdentity", "codeDiagnostics", "terminalPc"] },
   { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
+  { titre: "Apprentissage", cles: ["explainLevel", "tryFirst", "confidenceBadge"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
     titre: "Converser",
     prefixe: "Conversation : ",
-    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity"],
+    cles: ["voicePause", "voiceDelay", "voiceCondenser", "voiceBusy", "voiceSensitivity", "voiceReply"],
   },
+  { titre: "Lire à voix haute", cles: ["speech", "speechVoice", "speechSpeed", "speechLanguage"] },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
   { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending", "testsGuard", "defectMinutes"] },
   { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory", "flowVersions"] },
@@ -349,7 +412,8 @@ export function valeurApp(s: Settings, cle: Cle): Valeur {
   const k = categorie(cle);
   if (k) return s.approvals[k] ?? "ask";
   if (PAR_MODELE.includes(cle)) return "modele";
-  return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt">];
+  if (cle === "gitIdentity") return s.gitIdentity ?? { name: "", email: "" };
+  return s[cle as Exclude<Cle, `approvals.${string}` | "contextMax" | "compactAt" | "gitIdentity">];
 }
 
 /** En mots, une valeur que son champ ne montre pas seul : automatique, vide
@@ -406,6 +470,11 @@ const CHAMPS = [
   "networkAllow",
   "networkBlock",
   "browser",
+  "graphicApps",
+  "nestedPodman",
+  "gitIdentity",
+  "terminalPc",
+  "codeDiagnostics",
   "toolsOff",
   "commandBlock",
   "commandAsk",
@@ -430,6 +499,11 @@ const CHAMPS = [
   "voiceCondenser",
   "voiceBusy",
   "voiceSensitivity",
+  "speech",
+  "speechVoice",
+  "speechSpeed",
+  "speechLanguage",
+  "voiceReply",
   "cardNetwork",
   "cardHistory",
   "codeHistory",
@@ -440,6 +514,9 @@ const CHAMPS = [
   "knowledgeExclude",
   "knowledgeCitations",
   "agentMemory",
+  "explainLevel",
+  "tryFirst",
+  "confidenceBadge",
   "projectOptions",
   "backupEvery",
   "backupFiles",
@@ -458,6 +535,8 @@ const CHAMPS = [
   "flowDepth",
   "flowHistory",
   "flowVersions",
+  "rustCrates",
+  "rustCacheMb",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

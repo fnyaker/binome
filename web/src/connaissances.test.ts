@@ -151,14 +151,14 @@ describe("ouvrir la source", () => {
     expect(cibleDe(r({ type: "carte", cible: null }))).toBeNull();
   });
   it("dit pourquoi une source a disparu", () => {
-    const la = { elements: { e: 1 }, documents: { d: 1 }, messages: [{ id: "m" }] };
+    const la = { elements: { e: 1 }, documents: { d: 1 } };
     const dit = (t: "carte" | "document" | "message" | "memoire", id: string) => absente({ t, id }, la);
     expect(dit("carte", "e")).toBeNull();
     expect(dit("carte", "x")).toBe("Cette carte n'existe plus.");
     expect(dit("document", "d")).toBeNull();
     expect(dit("document", "e")).toBe("Ce document n'existe plus.");
-    expect(dit("message", "m")).toBeNull();
-    expect(dit("message", "x")).toMatch(/^Ce message est trop ancien/);
+    // Trop ancien pour être déjà là : le fil va le chercher.
+    expect(dit("message", "x")).toBeNull();
     expect(dit("memoire", "x")).toBeNull();
     expect(absente({ t: "fichier", chemin: "x" }, la)).toBeNull();
   });

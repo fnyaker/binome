@@ -273,6 +273,14 @@ impl Code {
         })
     }
 
+    /// Oublie les versions gardées, à la demande de l'humain ; la dernière
+    /// mesure des fichiers reste.
+    pub(crate) fn oublier_versions(&self) -> Result<(), Echec> {
+        self.en_lot(|h| Ok(h.oublier_versions()?))?;
+        self.annoncer(Some(Vec::new()), true, false);
+        Ok(())
+    }
+
     /// Enregistre `texte`, parti de `base` (`None` : un fichier à créer).
     pub(crate) fn enregistrer(
         &self,

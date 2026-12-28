@@ -7,11 +7,14 @@ pub(crate) mod apercu;
 pub(crate) mod api;
 pub(crate) mod avis;
 pub(crate) mod capture;
+pub(crate) mod ecran;
 pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
+pub(crate) mod montage;
 pub(crate) mod outils;
 pub(crate) mod prise;
+pub(crate) mod services;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -46,6 +49,12 @@ const ARCHIVE: &str = "Le projet est archivé : aucune recette ne se lance.";
 /// Cargo, npm… téléchargent y reste d'un lancement à l'autre.
 pub(crate) fn dossier_caches(store: &Store, projet: &str) -> PathBuf {
     store.root().join(".conteneurs").join("caches").join(projet)
+}
+
+/// Où vivent les copies d'où se fabriquent les images des services, le temps
+/// qu'ils tournent.
+pub(crate) fn dossier_fabrique(store: &Store) -> PathBuf {
+    store.root().join(".conteneurs").join("fabrique")
 }
 
 /// Les recettes d'une salle.
@@ -147,6 +156,9 @@ impl Table {
             .filter(|e| e.definition.serveur && e.definition.recharge == Recharge::Relance)
             // Dès l'arrêt demandé, même si le programme met du temps à finir.
             .filter(|e| !e.arretee())
+            // Refaire des images et couper une base à chaque fichier écrit,
+            // non : les services se relancent à la main.
+            .filter(|e| !e.definition.est_compose())
             // On ne surveille que le projet.
             .filter(|e| e.ailleurs.is_none())
             .cloned()
@@ -194,6 +206,9 @@ impl Room {
             format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
+        if ailleurs.is_some() && definition.est_compose() {
+            return Err(services::PAS_EN_COPIE.into());
+        }
         let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
         let nom = cle.as_str();
         let execution = {
@@ -208,7 +223,9 @@ impl Room {
             }
             // Un port fixe ne sert qu'une version à la fois : l'ancienne le
             // rend avant que la nouvelle parte.
-            let avant = if definition.serveur && definition.port.is_none() {
+            // Des services aussi : leurs conteneurs portent les mêmes noms.
+            let seule = definition.port.is_some() || definition.est_compose();
+            let avant = if definition.serveur && !seule {
                 None
             } else {
                 let tient = t.dernieres.get(nom).filter(|d| !d.etat().finie()).cloned();
@@ -291,6 +308,15 @@ impl Room {
         }
     }
 
+    /// Une recette ou des tests tournent.
+    pub(crate) fn recettes_en_marche(&self) -> bool {
+        let t = self.atelier.table.lock().unwrap();
+        let en_marche = t.montrees.values().chain(t.dernieres.values());
+        let en_marche = en_marche.map(|e| e.etat()).any(|e| !e.finie());
+        drop(t);
+        en_marche || !self.epreuves_en_cours().is_empty()
+    }
+
     /// Un serveur répond : il devient la version montrée, l'ancienne s'arrête.
     fn recette_prete(&self, e: &Arc<Execution>) {
         let a_voir = self.version_a_voir(&e.recette);
@@ -358,9 +384,12 @@ impl Room {
         t.dernieres
             .values()
             .map(|e| {
-                let montree = t.montrees.get(&e.recette).map(|m| m.id.as_str());
+                let version = t.montrees.get(&e.recette);
+                let montree = version.map(|m| m.id.as_str());
                 let demande = t.avis.get(&e.recette);
                 let mut v = e.json(montree);
+                // Des services, ou une fenêtre sur le bureau, n'en ont pas.
+                v["page"] = version.is_some_and(|m| m.cible().is_some()).into();
                 v["avis"] = serde_json::json!(demande.map(|d| &d.question));
                 v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
                     serde_json::Value::Null,
@@ -477,9 +506,26 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use binome_agents::{Agents, Search};
+    use binome_core::recettes::Recette;
     use binome_store::settings::ContainerPref;
 
     use super::*;
+
+    #[test]
+    fn a_changed_file_never_restarts_services() {
+        let mut t = Table::default();
+        for (nom, compose) in [("site", ""), ("services", "compose.yaml")] {
+            let r = Recette {
+                serveur: true,
+                compose: compose.into(),
+                ..Recette::default()
+            };
+            t.dernieres
+                .insert(nom.into(), Execution::nouvelle(nom, r, None, None));
+        }
+        let noms: Vec<String> = t.a_relancer().iter().map(|e| e.recette.clone()).collect();
+        assert_eq!(noms, ["site"]);
+    }
 
     #[test]
     fn automatic_restarts_are_counted_over_one_minute() {
@@ -532,11 +578,14 @@ mod tests {
             Agents::with_search(d.path(), Search::default()),
         );
         let salle = etat.room(&id).unwrap();
+        assert!(!salle.recettes_en_marche());
         let lancees = ["a", "b"].map(|nom| salle.lancer_recette(nom, None).unwrap());
+        assert!(salle.recettes_en_marche());
         // Une borne : sans arrêt, on attendrait la fin des cinq minutes.
         let fin = tokio::time::timeout(Duration::from_secs(20), etat.eteindre_recettes());
         assert!(fin.await.is_ok(), "les recettes tournent encore");
         assert_eq!(lancees.map(|e| e.etat()), [Etat::Arretee; 2]);
+        assert!(!salle.recettes_en_marche());
     }
 
     #[test]
@@ -595,5 +644,26 @@ mod tests {
             })
             .collect();
         assert_eq!(vus, ["", "src", "src/a", "web"]);
+    }
+
+    #[tokio::test]
+    async fn copies_left_by_a_crash_go_at_the_start() {
+        let d = tempfile::tempdir().unwrap();
+        let conteneurs = d.path().join(".conteneurs");
+        let (reste, caches) = (conteneurs.join("fabrique/x"), conteneurs.join("caches/p"));
+        for dossier in [&reste, &caches] {
+            std::fs::create_dir_all(dossier).unwrap();
+        }
+        let store = Store::open(d.path()).unwrap();
+        let ailleurs = Search {
+            dirs: vec![],
+            home: None,
+            servers: Vec::new(),
+        };
+        let agents = Agents::with_search(store.root(), ailleurs);
+        crate::AppState::with_agents(store, "j", agents)
+            .init()
+            .await;
+        assert!(!reste.exists() && caches.exists());
     }
 }

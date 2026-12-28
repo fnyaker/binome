@@ -65,6 +65,8 @@ pub struct Room {
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
     pub(crate) atelier: crate::recettes::Atelier,
+    /// Les modules Rust des cartes (voir `docs/rust.md`).
+    pub(crate) rust: crate::rust::Compilations,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
@@ -75,6 +77,10 @@ pub struct Room {
     pub(crate) essais: crate::navigateur::essai::Essais,
     /// Git dans le dossier du projet (voir `docs/code.md` § 4).
     pub(crate) depot: crate::depot::Depot,
+    /// Les terminaux de l'humain (voir `docs/terminal.md`).
+    pub(crate) terminaux: crate::terminal::Terminaux,
+    /// Les serveurs de langage (voir `docs/code.md` § 6).
+    pub(crate) langages: crate::langages::Langages,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
     /// L'index du projet (voir `docs/connaissances.md`).
@@ -156,11 +162,14 @@ impl Room {
             liens: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
+            rust: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
             tournois: Default::default(),
             essais: Default::default(),
             depot: Default::default(),
+            terminaux: Default::default(),
+            langages: Default::default(),
             documents: Default::default(),
             connaissances: crate::connaissances::Connaissances::new(sens),
             frise: Default::default(),
@@ -303,6 +312,15 @@ impl Room {
         self.broadcast_json(conn, &ServerMsg::Presence { peer });
     }
 
+    /// La personne de cette connexion a changé de nom.
+    pub(crate) fn renommer(&self, conn: ConnId, nom: &str) {
+        let la = self.peers.lock().unwrap().get(&conn).cloned();
+        if let Some(mut peer) = la {
+            peer.actor.name = nom.into();
+            self.set_peer(conn, peer);
+        }
+    }
+
     pub fn remove_peer(&self, conn: ConnId) {
         let removed = self.peers.lock().unwrap().remove(&conn);
         if let Some(peer) = removed {
@@ -357,6 +375,8 @@ impl Room {
         self.chat.shutdown();
         self.arreter_recettes();
         self.fermer_navigateurs();
+        self.terminaux.arreter();
+        self.langages.arreter();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {
@@ -365,6 +385,11 @@ impl Room {
         );
         // Chaque connexion s'arrête ici, pas avant : ce qui précède est arrivé.
         self.broadcast(ENGINE_CONN, Message::Close(None));
+    }
+
+    /// Un agent, une recette ou un flux travaille, ou va s'y mettre.
+    pub(crate) fn en_travail(&self) -> bool {
+        self.chat.quelqu_un_travaille() || self.recettes_en_marche() || self.flux.en_marche()
     }
 
     pub fn is_closed(&self) -> bool {

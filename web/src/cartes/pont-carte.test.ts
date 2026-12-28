@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { moduleLivre } from "../../essais/depot";
 import { SUITE_MS } from "../defiler";
 import { PROPRIETES } from "../theme/accent";
 import { type Fenetre, type Init, PROPRIETES_ACCENT, installerPont, situer } from "./pont-carte";
@@ -190,6 +191,13 @@ describe("l'objet binome", () => {
     await expect(p).resolves.toBe("vrai");
   });
 
+  it("garde une note dans la mémoire du projet", async () => {
+    const p = pont.binome.memoire.retenir({ titre: "T", texte: "x" });
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "memoire.retenir", args: { titre: "T", texte: "x" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { id: "n1" } });
+    await expect(p).resolves.toEqual({ id: "n1" });
+  });
+
   it("lance un flux, avec une entrée ou sans, et rend son résultat", async () => {
     const p = pont.binome.flux.lancer("Trier", { x: 1 });
     pont.binome.flux.lancer("Trier").catch(() => {});
@@ -204,6 +212,55 @@ describe("l'objet binome", () => {
 
 const evt = (sujet: string, horodatage: number, donnees: unknown) => ({ sujet, horodatage, donnees, de: { id: "a1", nom: "A" } });
 const bus = (e: unknown) => depuisParent({ binome: 1, evenement: "bus", bus: e });
+
+describe("le module Rust", () => {
+  const page = (rust?: Init["rust"]) => {
+    pont.arreter();
+    pont = installerPont({ ...init(), ...(rust ? { rust } : {}) }, { fenetre: window, parent });
+    return pont.binome;
+  };
+  it("dit pourquoi il manque", async () => {
+    await expect(page({ raison: "Pas de conteneur." }).rust()).rejects.toThrow("Pas de conteneur.");
+    await expect(page().rust()).rejects.toThrow(/Rust/);
+  });
+  it("lit l'état de la carte et rend ses fonctions", async () => {
+    const module = moduleLivre("rust").toString("base64");
+    const m = await page({ module }).rust();
+    expect(m.premiers({ limite: 10 })).toEqual({ combien: 4, dernier: 7 });
+  });
+  it("écrit son journal dans la console, et lit l'état de la carte", async () => {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    let longueur = 0;
+    let demander = (..._: number[]) => 0;
+    const ecrire = (t: string, ou = 8) => {
+      const o = new TextEncoder().encode(t);
+      new Uint8Array(memory.buffer).set(o, ou);
+      return (longueur = o.length);
+    };
+    const exports = {
+      memory,
+      binome_place: (n: number) => ((longueur = n), 8),
+      binome_adresse: () => 8,
+      binome_longueur: () => longueur,
+      binome_noms: () => void ecrire('["agir"]'),
+      binome_appeler: () => {
+        demander(0, 500, ecrire("bonjour", 500), 0, 0);
+        // La réponse à « n » est déjà à sa place : la fonction la rend.
+        demander(2, 500, ecrire("n", 500), 0, 0);
+        return 0;
+      },
+    };
+    const lancer = vi.spyOn(WebAssembly, "instantiate").mockImplementation((async (_: unknown, i: { binome: { demander: typeof demander } }) => {
+      demander = i.binome.demander;
+      return { instance: { exports } };
+    }) as never);
+    const journal = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect((await page({ module: btoa("x") }).rust()).agir()).toBe(1);
+    expect(journal).toHaveBeenCalledExactlyOnceWith("bonjour");
+    lancer.mockRestore();
+    journal.mockRestore();
+  });
+});
 
 describe("le bus d'événements", () => {
   it("émet par l'interface et rend l'événement", async () => {
@@ -589,6 +646,16 @@ describe("Échap", () => {
     expect([signaux("annuler").length, signaux("retablir").length]).toEqual([2, 2]);
   });
 
+  it("suit les touches que l'humain a réglées pour annuler et rétablir", () => {
+    depuisParent({ binome: 1, evenement: "touches", touches: { annuler: ["Alt+U"], retablir: ["Alt+R"] } });
+    const presser = (key: string, init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+    presser("z", { ctrlKey: true });
+    expect(signaux("annuler")).toEqual([]);
+    presser("u", { altKey: true });
+    presser("r", { altKey: true });
+    expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 1]);
+  });
+
   it("rend la carte à sa taille, même quand elle a le focus", () => {
     // Les autres touches restent à la carte.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
@@ -774,19 +841,21 @@ describe("situer une ligne de la page", () => {
 describe("le script du pont", () => {
   // Un module partagé avec l'interface serait un fichier à part, que /pont.js
   // ne peut pas importer : l'isolement et le canal ne sont qu'à lui et
-  // n'importent rien ; ce qui défile, partagé avec le canevas, est copié par
-  // la construction.
-  it("n'importe que son canal, son isolement et ce qui défile : /pont.js se construit seul", async () => {
+  // n'importent rien ; ce qui défile et les touches, partagés avec le canevas,
+  // sont copiés par la construction.
+  it("n'importe que son canal, son isolement, ce qui défile et les touches : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
     expect(source.match(/^import(?! type) .*$/gm)).toEqual([
       'import { SUITE_MS, peutDefiler } from "../defiler";',
+      'import { pressee } from "../touches";',
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
+      'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
     ]);
-    expect(readFileSync("src/defiler.ts", "utf8")).not.toMatch(/^import(?! type)/m);
-    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler"];');
-    for (const module of ["canal", "isolement"]) {
+    for (const copie of ["defiler", "touches"]) expect(readFileSync(`src/${copie}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
+    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler", "../touches"];');
+    for (const module of ["canal", "isolement", "module-rust"]) {
       expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);

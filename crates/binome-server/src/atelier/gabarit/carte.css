@@ -1,0 +1,4 @@
+/* Les couleurs et les espaces viennent du thème : var(--…), jamais en dur. */
+body { display: grid; gap: var(--space-16); place-content: center; justify-items: center; height: 100vh; margin: 0; }
+#valeur { font-size: 48px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: var(--space-8); }

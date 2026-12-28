@@ -11,6 +11,7 @@ repository = "https://github.com/fnyaker/binome"
 
 [workspace.dependencies]
 mutants = "0.0.4"
+binome-carte = { path = "crates/binome-carte" }
 binome-core = { path = "crates/binome-core" }
 binome-flux = { path = "crates/binome-flux" }
 binome-connaissances = { path = "crates/binome-connaissances", default-features = false }
@@ -46,9 +47,11 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # Arrêter une recette et tout ce qu'elle a lancé (un groupe de processus).
 # `fs` : lire et écrire les fichiers d'un projet sans suivre un lien
 # symbolique (docs/code.md).
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["fs", "param", "process"] }
 # Rendre au système la mémoire du modèle de sens (`malloc_trim`).
 libc = "0.2"
+# Le terminal de la carte Terminal (docs/terminal.md).
+pty-process = { version = "0.5.4", features = ["async"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 open = "5"
@@ -69,6 +72,7 @@ if-addrs = "0.13"
 # (partagée avec le chantier 7), contenu binaire passé en base64.
 regex = "1"
 walkdir = "2"
+memchr = "2"
 notify = "8"
 # Versions du code (docs/code.md) : règles .gitignore, différences entre deux
 # textes, contenus compressés.
@@ -93,6 +97,8 @@ tokenizers = { version = "0.23", default-features = false, features = ["fancy-re
 base64 = "0.22"
 hound = "3.5"
 toml = "0.9"
+serde_norway = "0.9.42"
+png = "0.18"
 # Moteurs de transcription (voir docs/voix.md) : whisper.cpp compilé avec le
 # moteur, Parakeet sur ONNX Runtime chargé à l'exécution (rien n'est téléchargé
 # à la compilation).

@@ -5,6 +5,7 @@
 //!
 //! Son horloge est celle du son reçu : sans micro, rien ne part.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use binome_store::settings::{VoiceBusy, VoiceEngine, VoiceSensitivity};
 use binome_voix::Prefs;
 use binome_voix::audio::encoder_wav;
 use binome_voix::conversation::{
-    Action, CONSIGNE, Conversation, Etape, Mots, Reglages, fidele, nettoyer,
+    Action, CONSIGNE, Conversation, Etape, Mots, Reglages, echo, fidele, nettoyer,
 };
 use binome_voix::ecoute::{Ecoute, Entendu, Sensibilite};
 use futures_util::SinkExt;
@@ -63,8 +64,61 @@ enum DuClient {
     Envoyer,
     /// Oublie la demande.
     Annuler,
+    /// La page commence à lire cette phrase à voix haute ; sans phrase, elle
+    /// se tait. Le micro peut l'entendre (docs/lecture.md).
+    Lecture {
+        texte: Option<String>,
+    },
     /// Le micro se ferme : ce qui est dit part, puis la connexion s'arrête.
     Fin,
+}
+
+/// Le son de la page met ce temps, en ms, à s'éteindre dans le micro.
+const TRAINE: u64 = 1000;
+
+/// Ce que la page lit à voix haute pendant que le micro est ouvert.
+#[derive(Default)]
+struct Lecture {
+    /// Les deux dernières phrases, et quand la lecture s'est tue.
+    phrases: VecDeque<String>,
+    tue: Option<u64>,
+    /// Ce qui était lu quand l'humain, ou l'écho, a commencé à parler.
+    au_debut: String,
+    /// Le même, pour chaque phrase qui attend sa transcription.
+    attendues: VecDeque<String>,
+}
+
+impl Lecture {
+    fn dire(&mut self, texte: Option<String>, maintenant: u64) {
+        match texte {
+            None => self.tue = Some(maintenant),
+            Some(t) => {
+                self.tue = None;
+                self.phrases.truncate(1);
+                self.phrases.push_front(t);
+            }
+        }
+    }
+
+    fn debut(&mut self, maintenant: u64) {
+        let finie = self.tue.is_some_and(|t| maintenant > t + TRAINE);
+        self.au_debut = if finie {
+            String::new()
+        } else {
+            let phrases: Vec<&str> = self.phrases.iter().rev().map(String::as_str).collect();
+            phrases.join(" ")
+        };
+    }
+
+    fn phrase(&mut self) {
+        self.attendues.push_back(self.au_debut.clone());
+    }
+
+    /// La phrase transcrite n'est que la lecture, reprise par le micro.
+    fn est_echo(&mut self, entendu: &str) -> bool {
+        let lu = self.attendues.pop_front();
+        lu.is_some_and(|lu| echo(&lu, entendu))
+    }
 }
 
 pub(crate) async fn ouvrir(
@@ -112,6 +166,7 @@ struct Session<'a> {
     condenseur: Option<(LocalServer, String)>,
     ecoute: Ecoute,
     conversation: Conversation,
+    lecture: Lecture,
     /// Quand la dernière transcription et le condensé sont arrivés.
     transcrite: u64,
     condensee: Option<u64>,
@@ -174,6 +229,8 @@ async fn session(socket: &mut WebSocket, room: &Arc<Room>, state: &AppState) -> 
         language: e.voice_language.clone(),
         auto_send: false,
         shortcut: String::new(),
+        speech: e.speech,
+        reply: e.voice_reply,
     };
     if binome_voix::choose(&state.voice().models(), &prefs.model).is_none() {
         return Err(binome_voix::VoiceError::NoModel.to_string());
@@ -207,6 +264,7 @@ async fn session(socket: &mut WebSocket, room: &Arc<Room>, state: &AppState) -> 
         conversation: Conversation::new(reglages(state, &e, condenseur.is_some())?),
         condenseur,
         ecoute: Ecoute::new(frequence, sensibilite),
+        lecture: Lecture::default(),
         transcrite: 0,
         condensee: None,
         fin: false,
@@ -314,6 +372,10 @@ impl Session<'_> {
                     self.mode = mode;
                     Some(vec![])
                 }
+                DuClient::Lecture { texte } => {
+                    self.lecture.dire(texte, self.ecoute.maintenant());
+                    Some(vec![])
+                }
                 DuClient::Annuler => {
                     self.conversation.oublier();
                     Some(vec![])
@@ -340,8 +402,12 @@ impl Session<'_> {
 
     fn entendre(&mut self, entendu: Entendu) {
         match entendu {
-            Entendu::Debut => self.conversation.debut(),
+            Entendu::Debut => {
+                self.lecture.debut(self.ecoute.maintenant());
+                self.conversation.debut();
+            }
             Entendu::Phrase { son, fin } => {
+                self.lecture.phrase();
                 self.conversation.phrase(fin);
                 // La tâche vit autant que cette session.
                 let _ = self.phrases.send(son);
@@ -355,6 +421,16 @@ impl Session<'_> {
         match r {
             Retour::Transcrite(r) => {
                 self.transcrite = maintenant;
+                let entendu = r.as_deref().unwrap_or_default();
+                let r = if self.lecture.est_echo(entendu) {
+                    messages.push(json!({ "type": "avis", "texte":
+                        "Le micro a entendu la lecture, pas toi : rien n'est parti. Un casque l'évite."
+                    }));
+                    // Comme un bruit : la conversation l'oublie.
+                    Ok(String::new())
+                } else {
+                    r
+                };
                 match r {
                     Ok(texte) => {
                         if let Some(a) = self.conversation.transcrite(&texte) {
@@ -469,5 +545,41 @@ async fn condenser(serveur: &LocalServer, modele: &str, brut: &str) -> Option<St
             None
         }
         Err(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_echo_se_reconnait_a_ce_qui_etait_lu_quand_il_a_commence() {
+        let mut l = Lecture::default();
+        let entendre = |l: &mut Lecture, quand: u64, texte: &str| {
+            l.debut(quand);
+            l.phrase();
+            l.est_echo(texte)
+        };
+        assert!(!entendre(&mut l, 0, "un deux trois"));
+        l.dire(Some("un deux trois".into()), 0);
+        l.dire(Some("quatre cinq six".into()), 10);
+        // La phrase d'avant sonne encore, pas celle d'avant elle.
+        assert!(entendre(&mut l, 20, "trois quatre cinq"));
+        l.dire(Some("sept huit neuf".into()), 30);
+        assert!(!entendre(&mut l, 40, "un deux trois"));
+        assert!(entendre(&mut l, 40, "sept huit neuf"));
+        // Elle se tait : l'écho traîne une seconde, puis c'est l'humain.
+        l.dire(None, 100);
+        assert!(entendre(&mut l, 100 + TRAINE, "sept huit neuf"));
+        assert!(!entendre(&mut l, 101 + TRAINE, "sept huit neuf"));
+        // Chaque phrase garde ce qui était lu à son début.
+        l.dire(Some("dix onze douze".into()), 5000);
+        l.debut(5000);
+        l.phrase();
+        l.dire(None, 5001);
+        l.debut(9000);
+        l.phrase();
+        assert!(l.est_echo("dix onze douze"));
+        assert!(!l.est_echo("dix onze douze"));
     }
 }

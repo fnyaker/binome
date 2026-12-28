@@ -187,7 +187,7 @@ async fn a_refused_domain_offers_to_allow_it_and_the_next_request_passes() {
         "ce domaine n'est dans aucune liste cochée"
     );
     let approvals = e.audit("kind=approval").await;
-    assert_eq!(outcomes(&approvals), ["accordée", "demandée"]);
+    assert_eq!(outcomes(&approvals), ["accordée par Maître", "demandée"]);
     assert_eq!(
         approvals[0]["action"],
         "Accès réseau refusé : exemple.invalid"
@@ -400,7 +400,7 @@ async fn leaving_a_domain_blocked_stops_asking_for_the_session() {
     );
     assert_eq!(
         outcomes(&e.audit("kind=approval").await),
-        ["refusée", "demandée"]
+        ["refusée par Maître", "demandée"]
     );
 }
 
@@ -473,7 +473,10 @@ async fn agent_actions_are_written_to_the_audit_log_and_read_back_filtered() {
     assert_eq!(
         actions(&approvals),
         [
-            ("Écrire un fichier".to_string(), "accordée".to_string()),
+            (
+                "Écrire un fichier".to_string(),
+                "accordée par Maître".to_string()
+            ),
             ("Écrire un fichier".to_string(), "demandée".to_string())
         ]
     );

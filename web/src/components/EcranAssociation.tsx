@@ -1,5 +1,6 @@
 import { Show, createSignal, onMount } from "solid-js";
 
+import { SANS_NOM, localActor } from "../api";
 import { associer, grouper, nomAppareil } from "../acces";
 
 /** Le premier écran d'un appareil inconnu : il échange un code, montré par le
@@ -7,6 +8,8 @@ import { associer, grouper, nomAppareil } from "../acces";
 export default function EcranAssociation(props: { code: string | null; retire: boolean; onAssocie: () => void }) {
   const [code, setCode] = createSignal(props.code ? grouper(props.code) : "");
   const [nom, setNom] = createSignal(nomAppareil(navigator.userAgent));
+  const connu = localActor().name;
+  const [personne, setPersonne] = createSignal(connu === SANS_NOM ? "" : connu);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
   let champ!: HTMLInputElement;
@@ -18,7 +21,7 @@ export default function EcranAssociation(props: { code: string | null; retire: b
     setErreur(null);
     setOccupe(true);
     try {
-      await associer(code(), nom());
+      await associer(code(), nom(), personne());
       props.onAssocie();
     } catch (x) {
       setErreur(x instanceof Error ? x.message : String(x));
@@ -47,6 +50,17 @@ export default function EcranAssociation(props: { code: string | null; retire: b
             spellcheck={false}
             value={code()}
             onInput={(e) => setCode(e.currentTarget.value)}
+          />
+        </label>
+        <label>
+          Ton nom
+          <input
+            required
+            maxLength={60}
+            autocomplete="given-name"
+            placeholder="Celui que les autres verront"
+            value={personne()}
+            onInput={(e) => setPersonne(e.currentTarget.value)}
           />
         </label>
         <label>

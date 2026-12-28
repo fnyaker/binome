@@ -52,6 +52,10 @@ async function doigts(page: Page) {
   return {
     poser: (...p: [number, number][]) => envoyer("touchStart", p),
     lever: () => envoyer("touchEnd", []),
+    /** Se pose et part aussitôt : rien n'attend entre l'appui et le premier
+     * mouvement, sinon une machine lente en ferait un appui long. */
+    balayer: (de: [number, number], a: [number, number]) =>
+      Promise.all([envoyer("touchStart", [de]), envoyer("touchMove", [[(de[0] + a[0]) / 2, (de[1] + a[1]) / 2]]), envoyer("touchMove", [a])]),
     /** Va de `de` à `a` en plusieurs pas. */
     glisser: async (de: [number, number][], a: [number, number][]) => {
       for (let i = 1; i <= 8; i++)
@@ -101,6 +105,15 @@ for (const [largeur, hauteur] of [
       await expect(page.locator(".new-project input")).toBeVisible();
       await sansDebord(page, "accueil");
       expect(await tropPetites(page.locator("body"))).toEqual([]);
+      // Au toucher, la teinte de l'accent, pas le bleu du navigateur.
+      const teinte = await page.getByRole("button", { name: "Créer" }).evaluate((b) => {
+        const temoin = document.body.appendChild(document.createElement("div"));
+        temoin.style.background = "var(--accent-wash)";
+        const voulue = getComputedStyle(temoin).backgroundColor;
+        temoin.remove();
+        return { voulue, lue: getComputedStyle(b).getPropertyValue("-webkit-tap-highlight-color") };
+      });
+      expect(teinte.lue).toBe(teinte.voulue);
 
       await projet(page, "Poche");
       await expect(vue(page, "Fil")).toHaveAttribute("aria-selected", "true");
@@ -202,8 +215,7 @@ for (const [largeur, hauteur] of [
       // Un doigt posé sur une note : c'est la vue qui bouge.
       let b = (await note.boundingBox())!;
       let [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
-      await d.poser([x, y]);
-      await d.glisser([[x, y]], [[x + 60, y + 90]]);
+      await d.balayer([x, y], [x + 60, y + 90]);
       await d.lever();
       await expect.poll(async () => Math.round((await note.boundingBox())!.x - b.x)).toBe(60);
       expect(Math.round((await note.boundingBox())!.y - b.y)).toBe(90);
@@ -422,6 +434,7 @@ test.describe("réglages de cet appareil", () => {
 });
 
 test.describe("application installable", () => {
+  test.use({ serviceWorkers: "allow" });
   test("le manifeste, ses icônes et le service worker sont servis avec leur type", async ({ page }) => {
     const type = async (f: string) => {
       const r = await page.request.get(f);

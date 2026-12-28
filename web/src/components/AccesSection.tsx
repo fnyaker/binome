@@ -73,7 +73,10 @@ export default function AccesSection() {
     <li data-appareil={a.nom}>
       <div class="element-texte">
         <span class="element-nom">{a.nom}</span>
-        <span class="ligne-aide">{vuIlYA(a.vuLe)}</span>
+        <span class="ligne-aide">
+          {a.personne ? `${a.personne}, ` : ""}
+          {vuIlYA(a.vuLe)}
+        </span>
       </div>
       <label class="element-case">
         <input
@@ -81,9 +84,19 @@ export default function AccesSection() {
           aria-label={`${a.nom} peut changer les réglages`}
           checked={a.reglages}
           disabled={occupe()}
-          onChange={(e) => agir(() => api.permettreAppareil(a.id, e.currentTarget.checked))}
+          onChange={(e) => agir(() => api.permettreAppareil(a.id, { reglages: e.currentTarget.checked }))}
         />
         Peut changer les réglages
+      </label>
+      <label class="element-case" title="Dans un conteneur, ou sur ce PC si tu l'as permis dans « Code et terminal »">
+        <input
+          type="checkbox"
+          aria-label={`${a.nom} peut ouvrir un terminal`}
+          checked={a.terminal}
+          disabled={occupe()}
+          onChange={(e) => agir(() => api.permettreAppareil(a.id, { terminal: e.currentTarget.checked }))}
+        />
+        Peut ouvrir un terminal
       </label>
       <Confirmer
         nom="Retirer"

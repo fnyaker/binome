@@ -6,6 +6,7 @@ import { For, Index, Show, createMemo, createResource, createSignal } from "soli
 import { type ModeleInfo, type Parametre, api } from "../api";
 import { dire, libelleSujet, liensDe, sujetsDuProjet } from "../cartes/echanges";
 import { errorText } from "../dossiers";
+import { partager } from "../echange";
 import { deplacer, ligneNeuve, modeleDe, montre, valeurDe } from "../modeles";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
@@ -192,7 +193,7 @@ export default function ReglagesCarte(props: {
   const [description, setDescription] = createSignal("");
   const [commun, setCommun] = createSignal(false);
   /** Le résultat du dernier geste, montré près du bouton pressé. */
-  type Geste = "maj" | "parametres" | "modele";
+  type Geste = "maj" | "parametres" | "modele" | "partage";
   const [dit, setDit] = createSignal<{ geste: Geste; texte: string; erreur: boolean } | null>(null);
   const Dit = (p: { geste: Geste }) => (
     <Show when={dit()?.geste === p.geste && dit()}>
@@ -240,6 +241,12 @@ export default function ReglagesCarte(props: {
       const r = await api.modeles.enregistrer(projet, { carte: props.id, nom: nom(), description: description(), niveau });
       await props.onChange();
       return `Modèle enregistré, version ${r.version}.`;
+    });
+
+  const partagerCarte = () =>
+    agir("partage", async () => {
+      await partager(el()?.text || "carte", { projet, cartes: [props.id] });
+      return "Fichier enregistré.";
     });
 
   return (
@@ -368,6 +375,14 @@ export default function ReglagesCarte(props: {
             <button disabled={!nom().trim()} onClick={garder}>
               Enregistrer le modèle
             </button>
+          </div>
+        </section>
+        <section>
+          <h3 class="etiquette">Partager</h3>
+          <p class="muted small">Un fichier avec le code et les réglages de la carte, sans son contenu ni ses accords. Il s'ouvre depuis « Modèles ».</p>
+          <div class="actions">
+            <Dit geste="partage" />
+            <button onClick={partagerCarte}>Partager dans un fichier</button>
           </div>
         </section>
       </div>

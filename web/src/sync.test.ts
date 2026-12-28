@@ -1,6 +1,7 @@
 import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setLocalName } from "./api";
 import * as S from "./schema";
 import { type Ecriture, ProjectSync, frame } from "./sync";
 import { emptyChat } from "./chat";
@@ -96,6 +97,40 @@ describe("connexion", () => {
     expect(sync.ready()).toBe(true);
     expect(sync.status()).toBe("online");
     expect(sync.state.meta.name).toBe("Sujet");
+  });
+
+  it("dit un nouveau nom sans se reconnecter, sauf fermée ou à l'essai", () => {
+    const { sync, ws } = connected();
+    setLocalName("Léa");
+    expect(sync.actor).toEqual({ ...actor, name: "Léa" });
+    expect(ws.json().at(-1)).toEqual({ type: "hello", actor: { ...actor, name: "Léa" } });
+    sync.close();
+    const avant = ws.json().length;
+    setLocalName("Tom");
+    expect(ws.json()).toHaveLength(avant);
+    expect(sync.actor.name).toBe("Léa");
+    const essai = new ProjectSync("p1", actor, "billet");
+    last().open();
+    setLocalName("Zoé");
+    expect(essai.actor.name).toBe(actor.name);
+    expect(last().json()).toHaveLength(1);
+    essai.close();
+  });
+
+  it("un nom changé avant la connexion, ou pendant une coupure, se dit en se présentant", () => {
+    const sync = new ProjectSync("p1", actor);
+    const ws = last();
+    setLocalName("Léa");
+    expect(ws.json()).toEqual([]);
+    ws.open();
+    expect(ws.json()).toEqual([{ type: "hello", actor: { ...actor, name: "Léa" } }]);
+    ws.close();
+    setLocalName("Tom");
+    expect(sync.actor.name).toBe("Tom");
+    vi.advanceTimersByTime(500);
+    last().open();
+    expect(last().json()).toEqual([{ type: "hello", actor: { ...actor, name: "Tom" } }]);
+    sync.close();
   });
 
   it("envoie chaque modification locale, que l'autre côté peut importer", () => {
@@ -324,6 +359,18 @@ describe("présence", () => {
     ws.receive(JSON.stringify({ type: "fichiers", changements }));
     expect(vus).toHaveLength(1);
     expect(sync.chat()).toEqual(emptyChat());
+  });
+
+  it("suit les modules Rust des cartes, jusqu'au départ", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surRust((carte, etat) => vus.push([carte, etat]));
+    const etat = { phase: "echec", erreurs: [{ message: "x", ligne: 2, colonne: 1 }], ancien: true };
+    ws.receive(JSON.stringify({ type: "rust", carte: "c1", etat }));
+    expect(vus).toEqual([["c1", etat]]);
+    fin();
+    ws.receive(JSON.stringify({ type: "rust", carte: "c1", etat }));
+    expect(vus).toHaveLength(1);
   });
 
   it("journalise les erreurs du serveur", () => {

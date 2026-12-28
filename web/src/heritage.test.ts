@@ -24,6 +24,10 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   defaultHarness: null,
   writeMode: "direct",
   relayLimit: 8,
+  updateCheck: "daily",
+  harnessVersions: {},
+  journalSize: 5,
+  shortcuts: {},
   containers: "auto",
   subagentLimit: 10,
   extraFolders: [],
@@ -36,9 +40,15 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   networkAllow: [],
   networkBlock: [],
   browser: "rules",
+  graphicApps: "card",
+  nestedPodman: false,
+  terminalPc: false,
+  codeDiagnostics: false,
   secrets: [],
   observationDelay: 1000,
   busRate: 50,
+  rustCrates: [],
+  rustCacheMb: 2048,
   agentGuidance: "",
   workspace: "shared",
   modelFallback: [],
@@ -58,6 +68,11 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
     voiceCondenser: "",
     voiceBusy: "wait",
     voiceSensitivity: "normal",
+    speech: "button",
+    speechVoice: "auto",
+    speechSpeed: 100,
+    speechLanguage: "auto",
+    voiceReply: false,
     voiceWords: { stop: ["stop"], wait: [], cancel: [] },
     voiceShortcut: "Ctrl+Space",
   modelsDir: null,
@@ -72,6 +87,9 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   commandAsk: ["sudo"],
   knowledgeCitations: true,
   agentMemory: true,
+  explainLevel: "off",
+  tryFirst: false,
+  confidenceBadge: false,
   projectOptions: "demander",
   reserveMinutes: 60,
   dropFolder: "deposes",
@@ -260,6 +278,7 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.delete", "Approbation : suppressions"),
       approbation("approvals.commit", "Approbation : commits Git"),
       approbation("approvals.push", "Approbation : push Git"),
+      approbation("approvals.pull", "Approbation : récupérations Git"),
       approbation("approvals.network", "Approbation : accès réseau nouveau"),
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
@@ -285,6 +304,12 @@ describe("héritage à trois niveaux", () => {
         { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
         { valeur: "off", libelle: "pas de navigateur" },
       ] },
+      { cle: "graphicApps", libelle: "Applications à fenêtre", agent: true, sorte: "choix", choix: [
+        { valeur: "card", libelle: "dans la carte Aperçu" },
+        { valeur: "desktop", libelle: "sur ton bureau (Wayland, son, processeur graphique)" },
+        { valeur: "desktopX11", libelle: "sur ton bureau, X11 compris (elle peut observer tes autres fenêtres)" },
+      ] },
+      { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -309,6 +334,15 @@ describe("héritage à trois niveaux", () => {
               { valeur: "normal", libelle: "normale" },
               { valeur: "high", libelle: "forte (voix basse)" },
             ] },
+      { cle: "speech", libelle: "Lire les messages à voix haute", agent: true, sorte: "choix", choix: [
+        { valeur: "button", libelle: "au bouton « Lire »" },
+        { valeur: "auto", libelle: "dès que l'agent me répond" },
+        { valeur: "off", libelle: "jamais, sans bouton" },
+      ] },
+      { cle: "speechVoice", libelle: "Voix qui lit", agent: true, sorte: "voix" },
+      { cle: "speechSpeed", libelle: "Vitesse de lecture (%)", agent: true, sorte: "nombre", min: 50, max: 200 },
+      { cle: "speechLanguage", libelle: "Langue lue", agent: false, sorte: "choix", choix: LANGUES },
+      { cle: "voiceReply", libelle: "Conversation : lire les réponses à voix haute", agent: false, sorte: "case" },
       { cle: "cardNetwork", libelle: "Réseau des cartes", agent: false, sorte: "choix", choix: [
         { valeur: "ask", libelle: "carte par carte" },
         { valeur: "all", libelle: "toutes les cartes" },
@@ -316,6 +350,11 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "cardHistory", libelle: "Historique du code des cartes", agent: false, sorte: "case" },
       { cle: "codeHistory", libelle: "Versions des fichiers : place gardée (Mo)", agent: false, sorte: "nombre", min: 0 },
+      { cle: "gitIdentity", libelle: "Auteur des commits", agent: false, sorte: "identite" },
+      { cle: "codeDiagnostics", libelle: "Diagnostics du code", agent: false, sorte: "case" },
+      { cle: "terminalPc", libelle: "Terminal sur le PC, hors conteneur", agent: false, sorte: "case" },
+      { cle: "rustCrates", libelle: "Crates permises", agent: false, sorte: "crates" },
+      { cle: "rustCacheMb", libelle: "Compilations Rust : place gardée (Mio)", agent: false, sorte: "nombre", min: 256, max: 51_200 },
       { cle: "dropFolder", libelle: "Dossier des fichiers déposés", agent: false, sorte: "texte" },
       { cle: "knowledge", libelle: "Recherche dans le projet", agent: false, sorte: "choix", choix: [
         { valeur: "on", libelle: "allumée" },
@@ -328,6 +367,14 @@ describe("héritage à trois niveaux", () => {
       { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
       { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
       { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+      { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: [
+        { valeur: "off", libelle: "éteintes" },
+        { valeur: "short", libelle: "une phrase par choix" },
+        { valeur: "detailed", libelle: "détaillées : raison, autre option, prix" },
+        { valeur: "beginner", libelle: "pas à pas, pour débuter" },
+      ] },
+      { cle: "tryFirst", libelle: "Essaie d'abord", agent: true, sorte: "case" },
+      { cle: "confidenceBadge", libelle: "Badge de confiance", agent: true, sorte: "case" },
       { cle: "backupEvery", libelle: "Sauvegarde automatique toutes les (heures)", agent: false, sorte: "nombre", min: 0 },
       { cle: "backupFiles", libelle: "Sauvegarder les fichiers du projet", agent: false, sorte: "case" },
       { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)", agent: false, sorte: "nombre", min: 1 },
@@ -366,12 +413,14 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 35);
+    expect(agentSeul.length).toBe(projet.length - 43);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
     expect(agentSeul.filter((c) => c.startsWith("card"))).toEqual([]);
     expect(agentSeul).not.toContain("codeHistory");
+    // Les modules Rust se compilent pour tout le projet.
+    expect(agentSeul.filter((c) => c.startsWith("rust"))).toEqual([]);
     // « Suggestion à accepter » n'a jamais rien changé aux outils des agents.
     expect(projet).toEqual([
       "agentGuidance",
@@ -392,6 +441,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.delete",
       "approvals.commit",
       "approvals.push",
+      "approvals.pull",
       "approvals.network",
       "approvals.flow",
       "approvals.card",
@@ -405,6 +455,8 @@ describe("héritage à trois niveaux", () => {
       "networkAllow",
       "networkBlock",
       "browser",
+      "graphicApps",
+      "nestedPodman",
       "contextMax",
       "compactAt",
       "observationDelay",
@@ -418,15 +470,28 @@ describe("héritage à trois niveaux", () => {
       "voiceCondenser",
       "voiceBusy",
       "voiceSensitivity",
+      "speech",
+      "speechVoice",
+      "speechSpeed",
+      "speechLanguage",
+      "voiceReply",
       "cardNetwork",
       "cardHistory",
       "codeHistory",
+      "gitIdentity",
+      "codeDiagnostics",
+      "terminalPc",
+      "rustCrates",
+      "rustCacheMb",
       "dropFolder",
       "knowledge",
       "knowledgeModel",
       "knowledgeExclude",
       "knowledgeCitations",
       "agentMemory",
+      "explainLevel",
+      "tryFirst",
+      "confidenceBadge",
       "backupEvery",
       "backupFiles",
       "imageMaxMb",
@@ -467,12 +532,35 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, { dropFolder: "medias" }, null, "dropFolder")).toMatchObject({ valeur: "medias", remplace: true });
   });
 
+  it("hérite de l'auteur des commits et du terminal", () => {
+    const ada = { name: "Ada", email: "ada@b" };
+    expect(valeurApp(app(), "gitIdentity")).toEqual({ name: "", email: "" });
+    expect(etat(app({ gitIdentity: ada }), {}, null, "gitIdentity")).toMatchObject({ valeur: ada, remplace: false });
+    expect(etat(app(), { gitIdentity: ada }, null, "gitIdentity")).toMatchObject({ valeur: ada, remplace: true });
+    const o = { gitIdentity: ada, terminalPc: true, codeDiagnostics: false };
+    expect(overridesOf(o)).toEqual(o);
+    expect(etat(app(), {}, null, "terminalPc")).toMatchObject({ valeur: false, source: "application" });
+  });
+
   it("hérite des réglages des connaissances", () => {
     const s = app();
     expect(etat(s, { knowledge: "off" }, null, "knowledge")).toMatchObject({ valeur: "off", remplace: true });
     expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
     const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false, projectOptions: "refuser" } as const;
     expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
+  });
+
+  it("hérite des réglages d'apprentissage, jusqu'à l'agent", () => {
+    const s = app();
+    expect(etat(s, { explainLevel: "short" }, agent(), "explainLevel")).toMatchObject({ valeur: "short", source: "projet" });
+    expect(etat(s, {}, null, "tryFirst")).toMatchObject({ valeur: false, source: "application" });
+    const o = { explainLevel: "beginner", tryFirst: false, confidenceBadge: true } as const;
+    expect(overridesOf(o)).toEqual(o);
+  });
+
+  it("aucun réglage présenté ne se perd à l'enregistrement du projet", () => {
+    const remplaces = Object.fromEntries(REGLAGES.filter((r) => !r.cle.startsWith("approvals.")).map((r) => [r.cle, 0]));
+    expect(overridesOf(remplaces as Overrides)).toEqual(remplaces);
   });
 
   it("hérite des réglages des sauvegardes", () => {
@@ -526,8 +614,10 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, projet, agent(), "networkLists").libelle).toBe("hérité du projet");
     const a = ecrire(agent(), "network", "unlimited");
     expect(etat(s, projet, a, "network")).toMatchObject({ valeur: "unlimited", source: "agent", remplace: true });
-    expect(overridesOf({ browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
+    expect(overridesOf({ graphicApps: "desktop", nestedPodman: false, browser: "off", network: "blocklist", networkLists: [], networkAllow: null, networkBlock: ["x.fr"] })).toEqual({
       browser: "off",
+      graphicApps: "desktop",
+      nestedPodman: false,
       network: "blocklist",
       networkLists: [],
       networkBlock: ["x.fr"],
@@ -614,9 +704,12 @@ describe("réglages rangés par thème", () => {
       "Approbations",
       "Réseau",
       "Cartes et fichiers",
+      "Code et terminal",
       "Connaissances",
+      "Apprentissage",
       "Dicter",
       "Converser",
+      "Lire à voix haute",
       "Images et captures",
       "Versions montrées",
       "Flux",
@@ -632,6 +725,8 @@ describe("réglages rangés par thème", () => {
       "Réseau",
       "Cartes et fichiers",
       "Connaissances",
+      "Apprentissage",
+      "Lire à voix haute",
     ]);
   });
 

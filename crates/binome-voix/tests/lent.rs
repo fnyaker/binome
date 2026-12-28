@@ -135,3 +135,69 @@ async fn parakeet_transcribes_a_short_wav() {
         "{text}"
     );
 }
+
+/// Supertonic dit la phrase, Whisper la réécrit : la synthèse est comprise.
+#[tokio::test]
+#[ignore = "lent : télécharge Supertonic (401 Mo) et Whisper small (190 Mo) ; demande ONNX Runtime 1.24 ou plus"]
+async fn supertonic_se_fait_comprendre_en_francais() {
+    if let Err(why) = moteurs::availability(Engine::Supertonic) {
+        eprintln!("Supertonic indisponible ici : {why}");
+        return;
+    }
+    let m = Manager::new(catalogue::builtin(), dir());
+    let supertonic = installed(&m, "supertonic-3").await;
+    let whisper = installed(&m, "whisper-small").await;
+    tokio::task::spawn_blocking(move || {
+        let t = std::time::Instant::now();
+        let mut lecteur = moteurs::load_synthesizer(&supertonic).unwrap();
+        eprintln!("chargement : {:?}", t.elapsed());
+        let mut oreille = moteurs::load(Engine::Whisper, &whisper).unwrap();
+        let phrases = [
+            (
+                "f1",
+                "fr",
+                "J'ai corrigé les trois erreurs du fichier de configuration.",
+                "trois erreurs du fichier de configuration",
+            ),
+            (
+                "m2",
+                "auto",
+                "Veux-tu que je lance les tests maintenant ?",
+                "que je lance les tests maintenant",
+            ),
+            (
+                "f3",
+                "en",
+                "The build is green, and nothing else is left to do.",
+                "nothing else is left to do",
+            ),
+            // Les nombres passent en lettres : en chiffres, il les lit mal.
+            (
+                "f2",
+                "auto",
+                "Il reste 214 fichiers à relire, et le port 5120 est pris.",
+                "le port 5120 est pris",
+            ),
+        ];
+        for (voix, langue, texte, attendu) in phrases {
+            let t = std::time::Instant::now();
+            let son = lecteur.synthesize(texte, voix, langue, 1.0).unwrap();
+            let duree = son.echantillons.len() as f64 / son.frequence as f64;
+            eprintln!("{voix} : {duree:.1} s de son en {:?}", t.elapsed());
+            let wav = binome_voix::audio::encoder_wav(son.frequence, &son.echantillons);
+            if let Some(d) = std::env::var_os("BINOME_SONS_TEST") {
+                std::fs::write(
+                    PathBuf::from(d).join(format!("supertonic-{voix}-{langue}.wav")),
+                    &wav,
+                )
+                .unwrap();
+            }
+            let s = speech(&wav, &mut EnergyDetector).unwrap();
+            let entendu = transcribe_chunks(&s.chunks, oreille.as_mut(), "auto").unwrap();
+            eprintln!("entendu : « {entendu} »");
+            assert!(words(&entendu).contains(attendu), "{entendu}");
+        }
+    })
+    .await
+    .unwrap();
+}

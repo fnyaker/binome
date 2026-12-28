@@ -8,12 +8,15 @@
 //!   serveur et, au jalon M1, par l'agent) ;
 //! - le **protocole** échangé sur le WebSocket.
 
+pub mod apprentissage;
 pub mod bus;
 pub mod cadres;
 pub mod cartes;
 pub mod changes;
+pub mod compose;
 pub mod croquis;
 pub mod defauts;
+pub mod echange;
 pub mod essais;
 pub mod fichiers;
 pub mod images;
@@ -26,6 +29,7 @@ pub mod places;
 pub mod projets;
 pub mod protocol;
 pub mod recettes;
+pub mod rust;
 pub mod schema;
 
 pub use loro;

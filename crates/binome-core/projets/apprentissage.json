@@ -1,7 +1,7 @@
 {
   "id": "apprentissage",
   "nom": "Apprentissage",
-  "version": 1,
+  "version": 2,
   "description": "Apprendre à ton rythme, avec un agent qui explique, fait travailler et retrouve tes cours.",
   "contenu": {
     "notes": ["À écrire en premier : ce que tu veux savoir faire, pour quand, et le temps que tu as chaque semaine."],
@@ -80,6 +80,65 @@
           }
         ]
       }
+    },
+    {
+      "id": "comprendre",
+      "nom": "Comprendre",
+      "description": "Des quiz sur ton projet, révisés au bon moment, et tes prédictions jugées.",
+      "coche": true,
+      "contenu": {
+        "canevas": [
+          {
+            "nom": "Comprendre",
+            "contenu": {
+              "notes": ["Propose avant l'agent, juge après. Un quiz par séance suffit ; les questions reviennent seules."],
+              "cartes": [
+                { "modele": "predictions", "titre": "Prédictions" },
+                { "modele": "quiz", "titre": "Quiz et révisions" }
+              ]
+            }
+          }
+        ]
+      },
+      "options": [
+        {
+          "id": "explications",
+          "nom": "Explications pas à pas",
+          "description": "Les agents expliquent chaque choix comme à quelqu'un qui débute.",
+          "coche": true,
+          "reglages": { "explainLevel": "beginner" }
+        },
+        {
+          "id": "essaie",
+          "nom": "Essaie d'abord",
+          "description": "L'agent attend ta proposition avant de donner la sienne ; tu peux passer.",
+          "coche": true,
+          "reglages": { "tryFirst": true }
+        },
+        {
+          "id": "confiance",
+          "nom": "Badge de confiance",
+          "description": "Chaque réponse dit ce qui est incertain et d'où elle vient.",
+          "coche": false,
+          "reglages": { "confidenceBadge": true }
+        },
+        {
+          "id": "debat",
+          "nom": "Débat",
+          "description": "Deux agents s'opposent, tu tranches.",
+          "coche": false,
+          "contenu": {
+            "canevas": [{ "nom": "Comprendre", "contenu": { "notes": ["Deux solutions se valent ? Lance un débat, puis écris ce qui t'a convaincu."], "cartes": [{ "modele": "debat", "titre": "Débat" }] } }]
+          }
+        },
+        {
+          "id": "rituels",
+          "nom": "Rituels",
+          "description": "Un quiz après chaque commit, un pré-mortem avant une grosse tâche, un bilan de séance.",
+          "coche": false,
+          "flux": ["quiz-apres-un-commit", "pre-mortem", "retrospective"]
+        }
+      ]
     },
     {
       "id": "mathematiques",
