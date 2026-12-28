@@ -449,4 +449,15 @@ mod tests {
         assert_eq!(a.suivre(), Some(Ok(())));
         assert!(lue(&a.banc).etat.get("erreur").is_none());
     }
+
+    #[test]
+    fn le_banc_a_ses_textes_anglais() {
+        let (code, manifeste) = banc(&Manifest::default());
+        let textes = &manifeste.textes["en"];
+        assert!(!textes.is_empty());
+        for cle in textes.keys() {
+            let ici = code.html.contains(cle) || code.js.contains(cle);
+            assert!(ici, "{cle} n'est plus dans le banc");
+        }
+    }
 }
