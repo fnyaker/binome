@@ -101,6 +101,15 @@ for (const [largeur, hauteur] of [
       await expect(page.locator(".new-project input")).toBeVisible();
       await sansDebord(page, "accueil");
       expect(await tropPetites(page.locator("body"))).toEqual([]);
+      // Au toucher, la teinte de l'accent, pas le bleu du navigateur.
+      const teinte = await page.getByRole("button", { name: "Créer" }).evaluate((b) => {
+        const temoin = document.body.appendChild(document.createElement("div"));
+        temoin.style.background = "var(--accent-wash)";
+        const voulue = getComputedStyle(temoin).backgroundColor;
+        temoin.remove();
+        return { voulue, lue: getComputedStyle(b).getPropertyValue("-webkit-tap-highlight-color") };
+      });
+      expect(teinte.lue).toBe(teinte.voulue);
 
       await projet(page, "Poche");
       await expect(vue(page, "Fil")).toHaveAttribute("aria-selected", "true");
