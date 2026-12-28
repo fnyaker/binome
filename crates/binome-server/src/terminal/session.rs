@@ -384,6 +384,15 @@ mod tests {
         .unwrap_or_else(|_| panic!("« {mot} » n'est pas venu"))
     }
 
+    async fn borne<T>(quoi: impl Future<Output = T>) -> T {
+        let dit = tokio::time::timeout(Duration::from_secs(10), quoi).await;
+        dit.expect("ça ne finit pas")
+    }
+
+    async fn fin(s: &Session) {
+        borne(s.attendre_la_fin()).await;
+    }
+
     fn vit(pid: &str) -> bool {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
         let etat = stat.rsplit_once(')').map(|(_, s)| s.trim_start());
@@ -405,7 +414,7 @@ mod tests {
         s.faire(Geste::Tailler(Taille { cols: 50, rows: 9 })).await;
         s.faire(Geste::Taper(b"\n".to_vec())).await;
         attendre(&s, "9 50").await;
-        s.attendre_la_fin().await;
+        fin(&s).await;
         assert!(s.finie());
         assert_eq!(s.json()["code"], 3);
         s.faire(Geste::Taper(b"personne".to_vec())).await;
@@ -422,7 +431,7 @@ mod tests {
         let pid = pid.split('.').next().unwrap().to_string();
         assert!(vit(&pid));
         s.arreter();
-        s.attendre_la_fin().await;
+        fin(&s).await;
         assert_eq!(s.json()["code"], Value::Null);
         for _ in 0..100 {
             if !vit(&pid) {
@@ -457,7 +466,7 @@ mod tests {
         // Arrêté pendant la préparation, il ne s'ouvre jamais.
         let (s, g) = Session::nouvelle(Lieu::Pc, "PC");
         s.arreter();
-        s.vivre(std::future::pending(), T, g).await;
+        borne(s.vivre(std::future::pending(), T, g)).await;
         assert_eq!(s.json()["raison"], Value::Null);
         assert!(s.finie());
     }
