@@ -46,6 +46,8 @@ mod acces;
 mod apprentissage;
 #[path = "chat/backend.rs"]
 mod backend;
+#[path = "chat/backend_operations.rs"]
+mod backend_operations;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]

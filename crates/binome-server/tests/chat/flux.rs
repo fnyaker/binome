@@ -40,12 +40,12 @@ fn humain() -> Actor {
 }
 
 /// Une étape : nom, sorte, réglages.
-pub(super) fn etape(nom: &str, sorte: &str, params: Value) -> Value {
+pub(crate) fn etape(nom: &str, sorte: &str, params: Value) -> Value {
     json!({ "nom": nom, "sorte": sorte, "params": params })
 }
 
 /// Un flux dont les étapes se suivent ; `liens` en ajoute, `de.sortie vers`.
-pub(super) fn suite(nom: &str, depart: Value, etapes: Vec<Value>) -> Value {
+pub(crate) fn suite(nom: &str, depart: Value, etapes: Vec<Value>) -> Value {
     let mut noeuds = vec![etape("Départ", "depart", depart)];
     noeuds.extend(etapes);
     let liens: Vec<Value> = noeuds
@@ -66,13 +66,13 @@ fn python(nom: &str, code: &str) -> Value {
     etape(nom, "script", json!({ "langage": "python", "code": code }))
 }
 
-fn resultat(valeur: &str) -> Value {
+pub(crate) fn resultat(valeur: &str) -> Value {
     etape("Résultat", "resultat", json!({ "valeur": valeur }))
 }
 
 impl Env {
     /// Range un flux dans le projet, comme l'éditeur ; rend son id.
-    fn flux(&self, v: Value) -> String {
+    pub(crate) fn flux(&self, v: Value) -> String {
         let flux = Flux::lire(&v).unwrap();
         self.salle()
             .edit(&humain(), "flux", |d| doc::creer(d, &flux))
@@ -83,7 +83,7 @@ impl Env {
         self.state.room(&self.project).unwrap()
     }
 
-    async fn flux_api(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
+    pub(crate) async fn flux_api(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
         let url = format!("http://{}/api/projects/{}/{reste}", self.host, self.project);
         let r = http()
             .request(methode.parse().unwrap(), url)
@@ -507,7 +507,7 @@ impl Env {
     }
 
     /// Un fichier du dossier de travail, une fois écrit.
-    async fn salle_fichier(&self, nom: &str) -> String {
+    pub(crate) async fn salle_fichier(&self, nom: &str) -> String {
         for _ in 0..200 {
             if let Some(t) = self.lire_fichier(nom).filter(|t| !t.is_empty()) {
                 return t;
