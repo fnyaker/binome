@@ -42,6 +42,8 @@ presque épuisé pour l'humain.
 
 ## 3. Moteur
 
+- `binome-prix` : les prix des modèles et le coût d'une tâche (§ 4). Rien ne s'en
+  sert encore.
 - `binome-agents/src/depense.rs` : ce qu'annoncent les harness, `usage_update`,
   l'usage d'un tour et `quota/status_update`.
 - `binome-store/src/conso.rs` : `consommation.sqlite`, une ligne par tour, pour
@@ -57,3 +59,33 @@ presque épuisé pour l'humain.
   `EquipeVue.tsx` ; ses calculs sont dans `equipe.ts`.
 - Essayé avec le faux harness (`usage:`, `limite-abonnement:`), pas avec un vrai
   abonnement.
+
+## 4. Le prix des modèles
+
+La base d'une fonction à venir : qu'un agent voie ce que coûte chaque modèle
+avant d'ouvrir un agent ou un fil. Rien n'est encore montré, ni téléchargé.
+
+- **Source** : [models.dev](https://models.dev), licence MIT. Un tarif réduit aux
+  fournisseurs directs des harness est livré, avec sa date et la notice :
+  `crates/binome-prix/donnees/`. Pour le refaire :
+  `curl -o /tmp/api.json https://models.dev/api.json`, puis
+  `cargo run -p binome-prix --example reduire -- /tmp/api.json <AAAA-MM-JJ>`.
+- **Le modèle** se retrouve d'après le harness et le nom qu'il annonce. Un nom
+  inconnu ou ambigu n'a pas de prix : `default` de Claude Code, `auto` de Gemini,
+  un modèle de Qwen Code (il ne dit pas qui le sert), un intermédiaire comme
+  OpenRouter, un abonnement propre à un fournisseur. Un alias (`opus`) vaut la
+  version la plus récente du tarif. Un modèle servi par le PC est gratuit, ce qui
+  n'est pas « inconnu ».
+- **Le coût** compte à part l'entrée neuve, le cache lu, le cache écrit et la
+  sortie, en millionièmes de dollar, arrondi une fois au plus proche. Sans prix
+  de cache, c'est celui de l'entrée.
+- **La tâche moyenne** : 1 500 000 jetons relus du cache, 100 000 neufs et 20 000
+  écrits par le modèle. À partir de 20 tours mesurés, leur moyenne la remplace ;
+  en dessous, un seul long tour la fausserait. Un tour estimé ne compte pas, ni un
+  tour d'avant que Binome garde les écritures de cache. Le coût se dit aussi par
+  rapport au modèle de celui qui demande.
+- **Limites** : c'est le prix de l'API, pas une facture ni ce qu'un abonnement
+  consomme. Une tâche se compte au prix de base, alors que certains modèles
+  coûtent plus cher au-delà d'une taille de contexte ; cette taille est donnée
+  avec le coût. Deux modèles ne dépensent pas les mêmes jetons pour le même
+  travail. Un tarif vieilli ignore les modèles sortis depuis.

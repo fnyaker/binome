@@ -68,6 +68,61 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   expect(projet.agents[0].mcp).toEqual(["cao", "atelier"]);
 });
 
+test("un enregistrement lent ne referme pas le formulaire ouvert entre-temps", async ({ page }) => {
+  const serveurs = ["a", "b"].map((name) => ({ name, kind: "http", url: `http://localhost/${name}`, everyone: false }));
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, mcpServers: serveurs } });
+  expect(res.ok()).toBeTruthy();
+  await page.goto("/#token=e2e");
+  await ouvrir(page, "Serveurs MCP");
+  const section = page.locator("section.serveurs-mcp");
+  const formulaire = section.getByRole("form", { name: "Serveur MCP" });
+
+  // Le moteur ne répond que quand le test le dit.
+  let repondre = () => {};
+  const retenir = () => {
+    const feu = new Promise<void>((ok) => (repondre = ok));
+    return page.route("**/api/settings", async (route) => {
+      if (route.request().method() === "PUT") await feu;
+      await route.continue();
+    });
+  };
+  const enregistre = () => page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PUT");
+
+  // Une case cochée pendant qu'on modifie un serveur.
+  await section.getByRole("button", { name: "Modifier a" }).click();
+  await section.getByLabel("Nom").fill("commence");
+  let reponse = enregistre();
+  await section.getByLabel("b à tous les agents").check();
+  await reponse;
+  await expect(section.getByLabel("b à tous les agents")).toBeChecked();
+  await expect(section.getByLabel("Nom")).toHaveValue("commence");
+
+  // Un enregistrement lent, et un autre formulaire ouvert avant sa réponse.
+  await section.getByRole("button", { name: "Annuler" }).click();
+  await section.getByRole("button", { name: "Modifier a" }).click();
+  await retenir();
+  reponse = enregistre();
+  await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
+  await section.getByRole("button", { name: "Modifier b" }).click();
+  await section.getByLabel("Nom").fill("suite");
+  repondre();
+  await (await reponse).finished();
+  await page.unroute("**/api/settings");
+  // Le temps que la page traite la réponse : c'est là qu'il se refermait.
+  await page.evaluate(() => new Promise((ok) => setTimeout(ok, 300)));
+  await expect(section.getByLabel("Nom")).toHaveValue("suite");
+
+  // Sans rien d'autre d'ouvert, il se referme ; retirer le serveur aussi.
+  await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
+  await expect(formulaire).toBeHidden();
+  await section.getByRole("button", { name: "Modifier suite" }).click();
+  await section.getByRole("button", { name: "Retirer suite" }).click();
+  await section.getByRole("button", { name: "Retirer pour de bon" }).click();
+  await expect(formulaire).toBeHidden();
+  await expect(section.locator("[data-serveur=suite]")).toBeHidden();
+});
+
 test("essayer un serveur montre ses outils, ou pourquoi il ne marche pas", async ({ page }) => {
   // Un petit serveur MCP : une ligne JSON par message.
   const script = join(mkdtempSync(join(tmpdir(), "binome-e2e-mcp-")), "serveur.js");

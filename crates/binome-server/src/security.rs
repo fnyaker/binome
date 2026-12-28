@@ -77,7 +77,11 @@ pub(crate) async fn require_agent_token(
     next: Next,
 ) -> Response {
     if req.extensions().get() == Some(&Provenance::Distante) {
-        return (StatusCode::FORBIDDEN, "Cela se fait seulement sur le PC.").into_response();
+        return (
+            StatusCode::FORBIDDEN,
+            "Cela se fait seulement sur la machine où tourne Binome.",
+        )
+            .into_response();
     }
     let jeton = state.jeton_agent(&projet, &q.agent.unwrap_or_default());
     exiger(&[&jeton, state.token()], req, next).await

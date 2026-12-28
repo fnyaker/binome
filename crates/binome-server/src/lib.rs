@@ -11,6 +11,8 @@
 //! - `GET  /api/harnesses`                — harness et modèles locaux détectés sur le PC
 //! - `POST /api/harnesses/scan`           — relance la détection et les connexions
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
+//! - `GET  /api/harnesses/catalogue`, `/api/harnesses/{id}/installation`, `/api/harnesses/{id}/connexion`
+//!   — installer un harness et s'y connecter (voir `docs/harness-serveur.md`)
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
@@ -70,8 +72,11 @@ pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
+mod harness;
 mod images;
 mod langages;
+mod machines;
+mod maitre;
 mod mcp;
 mod methodes;
 mod modeles;
@@ -109,6 +114,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
+use binome_agents::places::Offre;
+use binome_distant::Distant;
+use binome_maitre::gestion::Maitres;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
@@ -124,6 +132,7 @@ pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use connaissances::{Charger as ChargerSens, texte_pdf};
+pub use reseau::sortie_des_images;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -145,6 +154,8 @@ struct Inner {
     sens: Arc<connaissances::sens::MoteurSens>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
+    /// Les conteneurs de projet de cette machine.
+    maitres: Arc<Maitres>,
     voice: Arc<Voice>,
     /// Le dossier des modèles quand le réglage `modelsDir` est absent.
     default_models: PathBuf,
@@ -154,6 +165,8 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    harness: harness::Harness,
+    machines: Arc<machines::Machines>,
     /// Les plugins proposés (`docs/plugins.md` § 7).
     plugins_proposes: Mutex<Arc<[plugins::catalogue::Propose]>>,
 }
@@ -187,6 +200,8 @@ impl AppState {
         let token = token.into();
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
+        let harness = harness::Harness::new(&agents);
+        let maitres = maitre::maitres(&store);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -195,6 +210,7 @@ impl AppState {
                 coffre: Arc::new(coffre::Coffre::new(Arc::new(
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
+                maitres,
                 token,
                 jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
@@ -207,6 +223,8 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                harness,
+                machines: Default::default(),
                 plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
             }),
         }
@@ -236,6 +254,20 @@ impl AppState {
 
     pub(crate) fn acces(&self) -> &acces::Acces {
         &self.inner.acces
+    }
+
+    pub(crate) fn harness(&self) -> &harness::Harness {
+        &self.inner.harness
+    }
+
+    pub(crate) fn machines(&self) -> &Arc<machines::Machines> {
+        &self.inner.machines
+    }
+
+    /// Le projet `projet` sur la machine `machine`, si elle est reliée : de quoi
+    /// y lancer des conteneurs (voir `docs/conteneurs-distants.md`).
+    pub fn projet_distant(&self, machine: &str, projet: &str) -> Option<Distant> {
+        self.inner.machines.distant(self.store(), machine, projet)
     }
 
     pub(crate) fn plugins_proposes(&self) -> Arc<[plugins::catalogue::Propose]> {
@@ -361,6 +393,7 @@ impl AppState {
             &self.inner.agents,
             self.inner.mcp.clone(),
             self.inner.coffre.clone(),
+            self.inner.maitres.clone(),
             self.inner.sens.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
@@ -368,6 +401,7 @@ impl AppState {
             Ok(e) => ApiError::Internal(e.into()),
             Err(e) => ApiError::Internal(e),
         })?;
+        room.chat().donner_machines(self.inner.machines.clone());
         rooms.insert(id.to_string(), room.clone());
         Ok(room)
     }
@@ -380,12 +414,27 @@ impl AppState {
         Ok(room)
     }
 
+    /// Ce que l'ordinateur offre aux conteneurs, d'après les réglages.
+    fn regler_les_places(&self, settings: &Settings) {
+        let offre = |l| match l {
+            heritage::Limit::Auto => Offre::Auto,
+            heritage::Limit::Unlimited => Offre::SansLimite,
+            heritage::Limit::Fixed(n) => Offre::Valeur(n),
+        };
+        let places = self.agents().places();
+        places.regler_serveur(
+            offre(settings.machine_cores),
+            offre(settings.machine_memory),
+        );
+    }
+
     /// Préparatifs au lancement : réglages appliqués aux agents, corbeille vidée
     /// des projets supprimés il y a plus de 30 jours.
     pub async fn init(&self) {
         match self.store().settings() {
             Ok(settings) => {
                 self.apply_models_dir(&settings);
+                self.regler_les_places(&settings);
                 self.agents()
                     .set_versions(settings.harness_versions.clone())
                     .await;
@@ -395,8 +444,9 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
+        self.machines().ranger(self.store(), self.agents().places());
         // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
-        let _ = std::fs::remove_dir_all(recettes::dossier_fabrique(self.store()));
+        let _ = std::fs::remove_dir_all(recettes::dossier_fabriques(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
         let s = self.clone();
         tokio::spawn(async move {
@@ -461,6 +511,9 @@ impl AppState {
                 None => rooms.values().cloned().collect(),
             }
         };
+        if project.is_none() {
+            self.harness().arreter();
+        }
         rooms.iter().for_each(|r| r.arreter_les_flux());
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
         for r in &rooms {
@@ -485,6 +538,7 @@ impl AppState {
             )
         }))
         .await;
+        self.inner.maitres.fermer_tout().await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -842,11 +896,13 @@ pub fn router(state: AppState) -> Router {
             post(sauvegardes::restaurer),
         )
         .route("/api/acces", get(acces::api::lire).put(acces::api::regler))
+        .route("/api/moi", get(acces::api::moi))
         .route("/api/acces/code", post(acces::api::code))
         .route(
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(machines::routes())
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
         .merge(historique::routes())
@@ -864,6 +920,7 @@ pub fn router(state: AppState) -> Router {
         .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
+        .merge(harness::routes())
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -896,6 +953,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(binome_connecteur::CHEMIN, get(machines::lien))
         .route(
             "/api/appels/{projet}/{flux}/{secret}",
             post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
@@ -930,7 +988,7 @@ pub fn random_token() -> String {
 
 /// Attend qu'on demande au moteur de s'arrêter : Ctrl+C, ou le signal que
 /// envoient `kill`, systemd et la fermeture de la session.
-async fn fin_demandee() {
+pub async fn fin_demandee() {
     use tokio::signal::unix::{SignalKind, signal};
     let attendre = |sorte| async move {
         match signal(sorte) {
@@ -971,7 +1029,8 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
         .with_graceful_shutdown(async move {
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
-            arret.eteindre_recettes().await;
+            arret.machines().fermer().await;
+            tokio::join!(arret.eteindre_recettes(), arret.harness().eteindre());
         })
         .await?;
     state.flush_all();
@@ -1200,6 +1259,9 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    s.machines().oublier_projet(s.store(), &id);
+    let moteurs = s.agents().snapshot().await.container_runtimes;
+    s.inner.maitres.effacer(&moteurs, &id).await;
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
         tracing::warn!("adresses de flux du projet supprimé : {e}");
     }
@@ -1225,6 +1287,7 @@ async fn put_settings(
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
+    heritage::validate_machine(&settings).map_err(ApiError::BadRequest)?;
     binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
@@ -1265,7 +1328,7 @@ async fn put_settings(
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
-    // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
+    // De même pour l'accès distant, réglé par `/api/acces`, sur la machine.
     settings.remote = saved.remote.clone();
     // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
     // que si on le vide.
@@ -1283,6 +1346,7 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    s.regler_les_places(&settings);
     if let Some(j) = s.coffre().journal() {
         j.regler(settings.journal_size);
     }
@@ -1398,6 +1462,7 @@ async fn list_agents(State(s): State<AppState>) -> Json<binome_agents::Discovery
 /// Relance la détection en arrière-plan ; l'interface interroge ensuite
 /// `GET /api/harnesses` pour suivre les connexions.
 async fn scan_agents(State(s): State<AppState>) -> StatusCode {
+    s.relire_tous_les_comptes();
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.scan_and_connect().await });
     StatusCode::ACCEPTED

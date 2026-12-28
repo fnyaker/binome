@@ -10,6 +10,7 @@ use binome_agents::Agents;
 use binome_core::loro::{ExportMode, IdSpan, LoroDoc, VersionVector};
 use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
+use binome_maitre::gestion::Maitres;
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
 
@@ -133,6 +134,7 @@ impl Room {
         agents: &Agents,
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
+        maitres: Arc<Maitres>,
         sens: Arc<crate::connaissances::sens::MoteurSens>,
     ) -> anyhow::Result<Arc<Self>> {
         let lecture_seule = store.project(id)?.read_only;
@@ -142,7 +144,15 @@ impl Room {
         let engine_peers = journal.engine_peers()?;
         let bus = crate::bus::charger(&journal);
         let (tx, _) = broadcast::channel(1024);
-        let chat = Chat::new(id, store.clone(), agents.clone(), tx.clone(), mcp, coffre)?;
+        let chat = Chat::new(
+            id,
+            store.clone(),
+            agents.clone(),
+            tx.clone(),
+            mcp,
+            coffre,
+            maitres,
+        )?;
         let room = Arc::new_cyclic(|me| Self {
             id: id.to_string(),
             doc: Mutex::new(doc),

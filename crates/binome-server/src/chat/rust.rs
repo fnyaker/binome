@@ -7,13 +7,16 @@ use std::sync::Arc;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container;
+use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Outil, Recettes};
+use binome_machines::{Genre, Vie};
 use binome_store::reseau::NetworkMode;
 use binome_store::settings::ContainerPref;
 
 use super::recettes::RECETTES;
 use super::reseau::NetworkPolicy;
 use super::{Chat, resources, runtime_choice};
+use crate::maitre::Chez;
 use crate::reseau::Gate;
 
 /// Un conteneur de la chaîne Rust, prêt à partir.
@@ -23,6 +26,10 @@ pub(crate) struct Lancement {
     pub(crate) retirer: AcpCommand,
     /// Le réseau filtré, ouvert tant qu'elle tourne.
     pub(crate) _porte: Option<Gate>,
+    /// Sa place sur la machine, rendue de même.
+    pub(crate) _place: PlaceMachine,
+    /// D'où il part : le conteneur du projet reste ouvert avec lui.
+    pub(crate) _chez: Chez,
 }
 
 /// L'image où la chaîne Rust est installée : celle d'une recette qui la demande.
@@ -71,11 +78,16 @@ impl Chat {
                 "Compiler du Rust demande Podman ou Docker, et aucun n'est installé sur ce PC.",
             )?;
         let image = container::ensure_recettes_image(&moteur, &image_rust(), false, |_| {}).await?;
+        let chez = inner.chez(moteur, &effective, |_| {}).await?;
+        chez.apporter(&image, |_| {}).await?;
         let rate = |e: std::io::Error| format!("Conteneur de compilation : {e}.");
-        let (network, porte) = match (reseau, effective.network) {
+        let absolu = |d: &Path| d.canonicalize().map_err(rate);
+        let (sources, home) = (absolu(sources)?, absolu(home)?);
+        let filtre = chez.filtre(effective.network != NetworkMode::Unlimited);
+        let (network, porte) = match (reseau, filtre) {
             (false, _) => (container::NetworkPlan::Off, None),
-            (true, NetworkMode::Unlimited) => (container::NetworkPlan::Host, None),
-            (true, _) => {
+            (true, false) => (container::NetworkPlan::Host, None),
+            (true, true) => {
                 let policy = NetworkPolicy {
                     inner: Arc::downgrade(inner),
                     agent_id: RECETTES.to_string(),
@@ -83,7 +95,8 @@ impl Chat {
                     session: Arc::default(),
                     mcp_hosts: Vec::new(),
                 };
-                let gate = crate::reseau::open_gate(Arc::new(policy), &[], Arc::default())
+                let prive = chez.dossier_de_sockets().map_err(rate)?;
+                let gate = crate::reseau::open_gate(prive, Arc::new(policy), &[], Arc::default())
                     .map_err(rate)?;
                 let dir = gate.dir().to_path_buf();
                 let relays = Vec::new();
@@ -99,21 +112,26 @@ impl Chat {
             network,
             ..Default::default()
         };
+        let demande = options.demande(Genre::Recette, None, &image, Vie::Tour);
+        let place = inner.agents.places().prendre(demande, |_| {}).await?;
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, "rust", &suffixe[..6]);
         let run = container::Run {
             image: &image,
             name: &nom,
-            project_dir: sources,
-            home,
+            project_dir: &sources,
+            home: &home,
             workdir: super::CONTAINER_WORKDIR,
             env: Vec::new(),
             program: programme,
         };
+        let depart = chez.lancer(run, &options, &[])?;
         Ok(Lancement {
-            commande: container::run_program(&moteur, run, &options),
-            retirer: container::remove_command(&moteur, &nom),
+            commande: depart.commande,
+            retirer: depart.retirer,
+            _chez: chez,
             _porte: porte,
+            _place: place,
         })
     }
 }

@@ -478,9 +478,12 @@ impl Room {
     async fn compiler(&self, sorte: Sorte, cargo: &str, source: &str) -> Result<Vec<u8>, Etat> {
         let impossible = |t: String| Etat::nouveau(Phase::Impossible, t);
         let rate = |e: std::io::Error| impossible(format!("compilation impossible : {e}."));
+        // Là où le conteneur du projet les voit aussi.
+        let a_part = self.garde_rust().base;
+        std::fs::create_dir_all(&a_part).map_err(rate)?;
         let sources = tempfile::Builder::new()
             .prefix("binome-rust-")
-            .tempdir()
+            .tempdir_in(&a_part)
             .map_err(rate)?;
         for (nom, texte) in rust::fichiers(sorte, cargo, source) {
             let chemin = sources.path().join(nom);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { associer, doitAssocier, manque, grouper, jetonRefuse, lireCode, nomAppareil, nomPropose,
+import { adieu, associer, doitAssocier, manque, grouper, jetonRefuse, lireCode, nomAppareil, nomPropose,
   nouveau, vuIlYA } from "./acces";
 import { api, sessionToken } from "./api";
 
@@ -85,7 +85,7 @@ describe("l'appareil", () => {
     await expect(associer("x", "y", "Léa")).rejects.toThrow(/^Ce code n'est plus valable\.$/);
     expect(localStorage.length).toBe(0);
     vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(associer("x", "y", "Léa")).rejects.toThrow(/^Le PC ne répond pas/);
+    await expect(associer("x", "y", "Léa")).rejects.toThrow(/^Binome ne répond pas : vérifie qu'il tourne/);
   });
 });
 
@@ -96,16 +96,20 @@ describe("la rubrique du PC", () => {
     const r = { actif: true, mode: "tailscale" as const, nom: "pc", apercus: 1 };
     await api.acces();
     await api.reglerAcces(r);
-    await api.codeAcces();
+    await api.codeAcces(false);
+    await api.codeAcces(true);
     await api.permettreAppareil("a1", { reglages: true });
     await api.permettreAppareil("a1", { terminal: false });
+    await api.permettreAppareil("a1", { proprietaire: true });
     await api.retirerAppareil("a1");
     expect(appel.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
       [undefined, "/api/acces", undefined],
       ["PUT", "/api/acces", JSON.stringify(r)],
-      ["POST", "/api/acces/code", undefined],
+      ["POST", "/api/acces/code", '{"proprietaire":false}'],
+      ["POST", "/api/acces/code", '{"proprietaire":true}'],
       ["PUT", "/api/acces/appareils/a1", '{"reglages":true}'],
       ["PUT", "/api/acces/appareils/a1", '{"terminal":false}'],
+      ["PUT", "/api/acces/appareils/a1", '{"proprietaire":true}'],
       ["DELETE", "/api/acces/appareils/a1", undefined],
     ]);
   });
@@ -134,9 +138,19 @@ describe("la rubrique du PC", () => {
   });
 
   it("reconnaît l'appareil qui vient d'être associé", () => {
-    const a = (id: string) => ({ id, nom: id, personne: "", associeLe: "", vuLe: null, reglages: false, terminal: false });
+    const a = (id: string) => ({ id, nom: id, personne: "", associeLe: "", vuLe: null, reglages: false, terminal: false, proprietaire: false, cetAppareil: false });
     expect(nouveau([a("x")], [a("x"), a("y")])).toEqual(a("y"));
     expect(nouveau([a("x"), a("y")], [a("x")])).toBeNull();
+  });
+
+  it("dit ce que l'on perd en se retirant soi-même, et comment revenir", () => {
+    const a = (id: string, proprietaire = true) => ({ id, proprietaire });
+    const seul = [a("moi"), a("invité", false)];
+    expect(adieu("droit", "moi", seul)).toMatch(/^Cet appareil ne pourra plus .* C'est le seul appareil à toi : .*--associer/);
+    expect(adieu("retrait", "moi", seul)).toMatch(/^Cet appareil n'entrera plus dans Binome.* C'est le seul/);
+    const deux = [...seul, a("autre")];
+    expect(adieu("droit", "moi", deux)).toMatch(/Un autre appareil à toi/);
+    expect(adieu("retrait", "moi", deux)).not.toMatch(/seul/);
   });
 
   it("dit quand un appareil a servi", () => {
