@@ -2,10 +2,12 @@
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
 //! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
-//! et `binome carte` : écrire une carte sans agent (voir `carte`).
+//! `binome carte` : écrire une carte sans agent (voir `carte`),
+//! et `binome connecter` : relier ce PC à un Binome sur un serveur (voir `connecter`).
 
 mod capture;
 mod carte;
+mod connecter;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -83,6 +85,9 @@ enum Command {
     /// Écrit et essaie une carte du canevas, sans agent (docs/sdk-cartes.md).
     #[command(subcommand)]
     Carte(carte::Action),
+    /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
+    /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
+    Connecter(connecter::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -109,6 +114,9 @@ async fn lancer() -> anyhow::Result<()> {
     }
     if let Some(Command::Carte(action)) = args.command {
         return carte::lancer(action).await;
+    }
+    if let Some(Command::Connecter(options)) = args.command {
+        return connecter::lancer(options).await;
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

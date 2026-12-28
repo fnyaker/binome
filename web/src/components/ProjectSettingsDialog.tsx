@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
 
-import { choixDeMachine, montrerMachine } from "../machines";
+import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { donnerRole, roleDe } from "../roles";
 import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {

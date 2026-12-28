@@ -229,6 +229,31 @@ async fn a_rust_step_is_compiled_and_run_in_the_container_of_the_project() {
     assert!(e.dehors("run --rm").is_empty());
 }
 
+/// Son dossier vide est là où le conteneur du projet le voit, et nulle part
+/// chez Binome sans ce réglage.
+#[tokio::test]
+async fn a_bare_model_leaves_from_the_container_of_the_project_too() {
+    let e = projet(json!({})).await;
+    let demander = async || {
+        let reglages = json!({ "harness": "opencode", "modele": "", "texte": "dis:oui" });
+        let f = super::flux::suite(
+            "Modèle",
+            json!({}),
+            vec![super::flux::etape("Trie", "modele", reglages)],
+        );
+        let r = e.mener(f, json!({})).await;
+        assert_eq!(r["etat"], "reussie", "{r}");
+    };
+    demander().await;
+    let dedans = e.dehors("exec").into_iter().find(|l| l.contains(" run "));
+    assert!(dedans.unwrap().contains(" -v /dossiers/rust/"));
+    e.regler_maitre(false, json!({})).await;
+    demander().await;
+    let seul = e.dehors("run --rm").pop().unwrap();
+    let vide = seul.split(" -v ").find(|v| v.contains(":/projet")).unwrap();
+    assert!(!vide.contains(&e.project), "{seul}");
+}
+
 /// L'application entière, avec un vrai moteur (voir
 /// docs/conteneur-de-projet.md) : `BINOME_ESSAI_MOTEUR=podman=<chemin>` ou
 /// `docker=<chemin>`. Ses images `binome-recettes` et `binome-opencode` peuvent

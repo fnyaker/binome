@@ -450,6 +450,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "binome-agents",
+ "binome-connecteur",
  "binome-server",
  "binome-store",
  "binome-voix",
@@ -458,6 +459,7 @@ dependencies = [
  "futures-util",
  "open",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -615,6 +617,7 @@ dependencies = [
  "base64 0.22.1",
  "binome-agents",
  "binome-connaissances",
+ "binome-connecteur",
  "binome-core",
  "binome-flux",
  "binome-machines",

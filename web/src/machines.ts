@@ -1,27 +1,23 @@
-import type { HarnessPrefs, Machine } from "./api";
+// Les PC reliés à ce Binome (docs/connecteur.md) : ce que montre la rubrique
+// « Machines » des réglages.
 
-/** Où un agent peut travailler (docs/machines.md) : « auto »,
- * « prefere:<machine> » ou « seulement:<machine> ». Avec une seule machine, il
- * n'y a rien à choisir ; un choix déjà fait reste montré, pour le défaire. */
-export function montrerMachine(machines: Machine[] | undefined, valeur: string | null | undefined): boolean {
-  return (machines?.length ?? 0) > 1 || valeur != null;
+import { vuIlYA } from "./acces";
+import type { Machine } from "./api";
+
+/** Ce qu'offre une machine, s'il est connu, et quand elle était là si elle n'y
+ * est plus. */
+export function details(m: Machine, maintenant = Date.now()): string {
+  const { coeurs, memoireMo } = m.moyens;
+  const memoire = memoireMo < 1024 ? `${memoireMo} Mo` : `${Math.floor(memoireMo / 1024)} Go`;
+  return [
+    coeurs > 0 && `${coeurs} cœur${coeurs > 1 ? "s" : ""}`,
+    memoireMo > 0 && `${memoire} de mémoire`,
+    !m.reliee && vuIlYA(m.vueLe, maintenant),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
-type Option = { valeur: string; libelle: string };
-
-/** Les choix, « » pour celui d'office. `harness` : les préférences du harness
- * d'un agent, qui les suit d'office. */
-export function choixDeMachine(machines: Machine[] | undefined, harness?: Pick<HarnessPrefs, "machine">): Option[] {
-  const chacune = (machines ?? []).flatMap(({ nom, allumee }) => {
-    const laquelle = `« ${nom} »${allumee ? "" : " (éteinte)"}`;
-    return [
-      { valeur: `prefere:${nom}`, libelle: `De préférence sur ${laquelle}` },
-      { valeur: `seulement:${nom}`, libelle: `Seulement sur ${laquelle}` },
-    ];
-  });
-  if (!harness) return [{ valeur: "", libelle: "Automatique" }, ...chacune];
-  const tous = [{ valeur: "auto", libelle: "Automatique" }, ...chacune];
-  const sien = harness.machine ?? "auto";
-  const libelle = tous.find((o) => o.valeur === sien)?.libelle ?? sien;
-  return [{ valeur: "", libelle: `Comme son harness (${libelle})` }, ...tous];
-}
+/** Le PC qu'on vient d'ajouter, une fois relié. */
+export const arrivee = (avant: Machine[], apres: Machine[]): Machine | null =>
+  apres.find((m) => m.reliee && !avant.some((a) => a.id === m.id)) ?? null;

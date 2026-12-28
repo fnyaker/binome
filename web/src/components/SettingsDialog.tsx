@@ -25,6 +25,7 @@ import {
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
+import MachinesSection from "./MachinesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ApprentissageSection from "./ApprentissageSection";
@@ -667,7 +668,7 @@ export default function SettingsDialog(props: {
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
             >
-              {(id) => (
+              {(id, montrer) => (
                 <Switch>
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
@@ -713,6 +714,9 @@ export default function SettingsDialog(props: {
                   <Match when={id === "diagnostic"}>
                     <DiagnosticSection />
                     <JournalTechnique settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "machines"}>
+                    <MachinesSection ouvrirAcces={() => montrer("Accès depuis un téléphone")} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

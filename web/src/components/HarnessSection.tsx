@@ -2,7 +2,7 @@ import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 
 import { ConfigOption, Harness, Discovery, Settings, api } from "../api";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
-import { choixDeMachine, montrerMachine } from "../machines";
+import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { absenceOption, harnessPrefs, optionOf, withHarnessPrefs } from "../settings";
 import ChampContexte from "./ChampContexte";
 import { Choix } from "./Champs";

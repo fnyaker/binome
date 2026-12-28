@@ -638,6 +638,30 @@ export interface EtatAcces {
   reglages: AccesDistant;
 }
 
+/** Un PC relié à ce Binome (docs/connecteur.md). */
+export interface Machine {
+  id: string;
+  nom: string;
+  inscriteLe: string;
+  vueLe: string;
+  reliee: boolean;
+  /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
+  moyens: { coeurs: number; memoireMo: number };
+}
+
+export interface EtatMachines {
+  /** Où un autre PC joint ce Binome ; `null` : l'accès distant est fermé. */
+  adresse: string | null;
+  machines: Machine[];
+}
+
+export interface CodeMachine {
+  /** À coller sur le PC à relier. */
+  commande: string;
+  invitation: string;
+  secondes: number;
+}
+
 export interface CodeAcces {
   code: string;
   url: string;
@@ -957,7 +981,7 @@ export interface LocalServer {
 }
 
 /** Une machine où un agent peut travailler (docs/machines.md). */
-export interface Machine {
+export interface LieuDeTravail {
   nom: string;
   allumee: boolean;
 }
@@ -966,7 +990,7 @@ export interface Discovery {
   harnesses: Harness[];
   localServers: LocalServer[];
   containerRuntimes: ContainerRuntime[];
-  machines: Machine[];
+  machines: LieuDeTravail[];
   scanning: boolean;
 }
 
@@ -1470,6 +1494,10 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
+  /** Les PC reliés (docs/connecteur.md). */
+  machines: () => call<EtatMachines>("/api/machines"),
+  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {

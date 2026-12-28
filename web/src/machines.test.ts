@@ -1,39 +1,53 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { choixDeMachine, montrerMachine } from "./machines";
+import { type Machine, api } from "./api";
+import { arrivee, details } from "./machines";
 
-const machines = [
-  { nom: "pc", allumee: false },
-  { nom: "serveur", allumee: true },
-];
+afterEach(() => vi.unstubAllGlobals());
 
-describe("la machine où travaille un agent", () => {
-  it("se choisit dès qu'il y en a deux, ou quand un choix reste à défaire", () => {
-    expect(montrerMachine(machines, null)).toBe(true);
-    expect(montrerMachine(machines.slice(1), null)).toBe(false);
-    expect(montrerMachine(undefined, undefined)).toBe(false);
-    expect(montrerMachine(undefined, "seulement:pc")).toBe(true);
+const m = (id: string, reliee = true): Machine => ({
+  id,
+  nom: id,
+  inscriteLe: "2026-12-28T10:00:00Z",
+  vueLe: "2026-12-28T11:00:00Z",
+  reliee,
+  moyens: { coeurs: 8, memoireMo: 16_384 },
+});
+
+describe("les machines", () => {
+  it("parlent à leurs routes", async () => {
+    const appel = vi.fn(async (_u: string, _i: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", appel);
+    await api.machines();
+    await api.codeMachine();
+    await api.retirerMachine("m1");
+    expect(appel.mock.calls.map(([u, i]) => [i.method, u])).toEqual([
+      [undefined, "/api/machines"],
+      ["POST", "/api/machines/code"],
+      ["DELETE", "/api/machines/m1"],
+    ]);
   });
 
-  it("chaque machine se préfère ou s'impose, et celle éteinte le dit", () => {
-    expect(choixDeMachine(machines)).toEqual([
-      { valeur: "", libelle: "Automatique" },
-      { valeur: "prefere:pc", libelle: "De préférence sur « pc » (éteinte)" },
-      { valeur: "seulement:pc", libelle: "Seulement sur « pc » (éteinte)" },
-      { valeur: "prefere:serveur", libelle: "De préférence sur « serveur »" },
-      { valeur: "seulement:serveur", libelle: "Seulement sur « serveur »" },
-    ]);
-    expect(choixDeMachine(undefined)).toHaveLength(1);
+  it("disent ce qu'elles offrent, et quand elles étaient là", () => {
+    const midi = Date.parse("2026-12-28T12:00:00Z");
+    const dit = (coeurs: number, memoireMo: number, reliee = true) => details({ ...m("a", reliee), moyens: { coeurs, memoireMo } }, midi);
+    expect(dit(8, 16_384)).toBe("8 cœurs, 16 Go de mémoire");
+    expect(dit(1, 512)).toBe("1 cœur, 512 Mo de mémoire");
+    expect(dit(2, 1024)).toBe("2 cœurs, 1 Go de mémoire");
+    expect(dit(2, 31_900, false)).toBe("2 cœurs, 31 Go de mémoire, vu il y a 1 h");
+    // Un PC qui n'a pas su les lire.
+    expect(dit(4, 0)).toBe("4 cœurs");
+    expect(dit(0, 0)).toBe("");
+    expect(dit(0, 0, false)).toBe("vu il y a 1 h");
   });
 
-  it("un agent suit son harness, ou s'en écarte, même pour « Automatique »", () => {
-    const suivi = (m: string | null) => choixDeMachine(machines, { machine: m }).slice(0, 2);
-    expect(suivi("seulement:pc")).toEqual([
-      { valeur: "", libelle: "Comme son harness (Seulement sur « pc » (éteinte))" },
-      { valeur: "auto", libelle: "Automatique" },
-    ]);
-    expect(suivi(null)[0].libelle).toBe("Comme son harness (Automatique)");
-    expect(suivi("auto")[0].libelle).toBe("Comme son harness (Automatique)");
-    expect(suivi("seulement:partie")[0].libelle).toBe("Comme son harness (seulement:partie)");
+  it("se reconnaissent à leur arrivée", () => {
+    expect(arrivee([m("a")], [m("a"), m("b")])?.id).toBe("b");
+    expect(arrivee([m("a")], [m("a")])).toBeNull();
+    expect(arrivee([m("a"), m("b")], [m("a"), m("b")])).toBeNull();
+    // Inscrite, mais déjà repartie.
+    expect(arrivee([], [m("a", false)])).toBeNull();
+    // Une ancienne qui revient n'est pas celle qu'on ajoute.
+    expect(arrivee([m("a", false)], [m("a")])).toBeNull();
   });
 });

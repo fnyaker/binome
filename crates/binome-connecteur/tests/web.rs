@@ -91,8 +91,14 @@ async fn par_le_web() {
             .unwrap()
             .garder(&chemin)
             .unwrap();
-        let c =
-            Connecteur::lancer(chemin, RouteWeb, Permis::pour(["a"]), Delais::default()).unwrap();
+        let c = Connecteur::lancer(
+            chemin,
+            RouteWeb,
+            MOYENS,
+            Permis::pour(["a"]),
+            Delais::default(),
+        )
+        .unwrap();
         let pc = c.relie().await.expect(&adresse);
         let serveur = m.accueil.attendre(&m.accueil.machines()[i].id).await;
         assert!(serveur.ouvrir(entete("a")).await.is_ok());

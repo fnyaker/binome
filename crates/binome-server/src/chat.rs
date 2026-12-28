@@ -1685,7 +1685,7 @@ impl Inner {
         let image = container::image_tag(plan.harness_id, &plan.recipe, nested, &versions);
         let mut demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
         demande.machine = plan.machine.clone();
-        if plan.filtered || plan.effective.project_container {
+        if plan.filtre() {
             demande.reseau = Reseau::Filtre;
         }
         let sa_place = self.agents.places().prendre(demande, |raison| {
@@ -2082,6 +2082,14 @@ struct Resolved {
     externes: Externes,
     /// Ce qu'il doit savoir de sa copie de travail.
     avis_copie: Option<String>,
+}
+
+impl ContainerPlan {
+    /// Son conteneur sort-il par le filtre ? Celui du projet n'a pas d'autre
+    /// sortie.
+    fn filtre(&self) -> bool {
+        self.filtered || self.effective.project_container
+    }
 }
 
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
@@ -2503,6 +2511,38 @@ mod tests {
 
             overrides: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_plan_is_filtered_by_its_rules_or_by_the_container_of_the_project() {
+        let spec = binome_agents::catalog::agent("opencode").unwrap();
+        for (filtered, maitre, attendu) in [
+            (false, false, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let mut effective = Settings::default().effective(&Default::default(), None);
+            effective.project_container = maitre;
+            let plan = ContainerPlan {
+                runtime: Engine::new(container::RuntimeKind::Podman, "podman".into()),
+                harness_id: spec.id,
+                harness_name: spec.name,
+                command: "opencode".into(),
+                recipe: spec.container.unwrap(),
+                pc_home: None,
+                resources: Resources::default(),
+                filtered,
+                effective,
+                machine: Choix::Auto,
+            };
+            assert_eq!(plan.filtre(), attendu);
+        }
+    }
+
+    #[test]
+    fn a_place_elsewhere_is_never_used_here() {
+        assert_eq!(ailleurs(SERVEUR), Ok(()));
+        assert!(ailleurs("pc").unwrap_err().contains("« pc »"));
     }
 
     fn team() -> Vec<ProjectAgent> {

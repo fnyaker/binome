@@ -34,7 +34,7 @@ pub use identite::Identite;
 pub use invitation::{Adresse, Invitation};
 pub use lien::{Adieu, Entete, Entrant, Fin, Lien};
 pub use permis::{Conditions, Permis};
-pub use registre::{Machine, Registre};
+pub use registre::{Machine, Moyens, Registre};
 pub use route::{CHEMIN, Prise, Route, RouteWeb, depuis_messages};
 
 use std::time::Duration;
