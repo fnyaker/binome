@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Annulation, type Dehors } from "./annulation";
-import { Actor, surNom, wsUrl } from "./api";
+import { Actor, joindreEcrits, surNom, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
@@ -141,6 +141,7 @@ export class ProjectSync {
   private pendingPresence: PresenceState | null = null;
   readonly actor: Actor;
   private readonly arreterNom: () => void;
+  private readonly arreterEcrits: () => void;
 
   constructor(
     readonly projectId: string,
@@ -155,6 +156,11 @@ export class ProjectSync {
       if (this.essai) return;
       setQui({ name });
       if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: "hello", actor: this.actor }));
+    });
+    // Coupée, la page n'enverra rien : le moteur n'a rien à attendre.
+    this.arreterEcrits = joindreEcrits(() => {
+      const n = this.doc.oplogVersion().get(this.doc.peerIdStr);
+      return n && this.ws?.readyState === WebSocket.OPEN ? `${this.projectId} ${this.doc.peerIdStr} ${n}` : "";
     });
     const [state, setState] = createStore<ProjectJSON>(emptyProject());
     this.state = state;
@@ -381,6 +387,7 @@ export class ProjectSync {
   close() {
     this.closed = true;
     this.arreterNom();
+    this.arreterEcrits();
     this.ws?.close();
   }
 

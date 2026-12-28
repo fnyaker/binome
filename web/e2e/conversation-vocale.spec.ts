@@ -15,6 +15,9 @@ writeFileSync(MICRO, son(48_000, [[1, false], [1.2, true], [4, false]]));
 test.use({ launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined, args: options(MICRO) } });
 
 const PHRASE = "bonjour depuis le micro";
+/** Le micro simulé peut avoir commencé sa phrase avant qu'on l'écoute : elle
+ * revient au tour suivant du son (6,2 s), puis se transcrit. */
+const DEUX_TOURS = { timeout: 15_000 };
 const entetes = { "x-binome-token": "e2e" };
 
 async function regler(page: Page, patch: Record<string, unknown>) {
@@ -62,7 +65,7 @@ test("parler suffit : la demande part seule, l'agent répond, le délai se lit",
   // Le micro est pris : la dictée attend.
   await expect(page.getByRole("button", { name: "Dicter" })).toBeDisabled();
   const conversation = page.getByRole("region", { name: "Conversation vocale" });
-  await expect(conversation.locator(".conversation-texte")).toHaveText(PHRASE);
+  await expect(conversation.locator(".conversation-texte")).toHaveText(PHRASE, DEUX_TOURS);
   const demande = page.locator('article.chat-message[data-author-kind="human"]').first();
   await expect(demande).toContainText(PHRASE);
   await expect(demande).toContainText("Dit à voix haute");
@@ -79,7 +82,7 @@ test("replier le panneau ferme le micro et remet dans le champ la demande pas en
   await regler(page, { voiceDelay: 5000 });
   await projet(page, "Repli");
   await page.locator("button.converser").click();
-  await expect(page.locator(".conversation-texte")).toContainText(PHRASE);
+  await expect(page.locator(".conversation-texte")).toContainText(PHRASE, DEUX_TOURS);
   await page.getByRole("button", { name: "Replier la conversation" }).click();
   await page.getByRole("button", { name: "Ouvrir la conversation" }).click();
   await expect(page.locator(".chat-panel textarea")).toHaveValue(new RegExp(PHRASE));
@@ -103,7 +106,7 @@ test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite",
 
   const idees = page.frameLocator('.element.carte iframe[title="Idées"]');
   const premiere = idees.locator("#idees li").first();
-  await expect(premiere).toContainText(PHRASE);
+  await expect(premiere).toContainText(PHRASE, DEUX_TOURS);
   await premiere.getByRole("button", { name: "Garder" }).click();
   await idees.getByRole("button", { name: /Gardées \(1\)/ }).click();
   await expect(idees.locator("#idees li").first().getByRole("button", { name: "Confier à l'agent" })).toBeVisible();
