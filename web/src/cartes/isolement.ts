@@ -4,8 +4,6 @@
 // retire WebRTC avant le code de la carte, et les cadres imbriqués, qui en
 // apporteraient un neuf.
 
-import { tr } from "../langues/langue";
-
 const WEBRTC = ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection"];
 const CADRES = "iframe, frame, object, embed";
 
@@ -15,7 +13,7 @@ export function isoler(fenetre: Window & typeof globalThis, signaler: (message: 
 
   const retirer = (cadre: Element) => {
     cadre.remove();
-    signaler(tr("Cadre imbriqué retiré (<{localName}>) : une carte ne peut pas contenir d'autre page.", { localName: cadre.localName }));
+    signaler(`Cadre imbriqué retiré (<${cadre.localName}>) : une carte ne peut pas contenir d'autre page.`);
   };
   const observateur = new fenetre.MutationObserver((changements) => {
     // Une racine changée plusieurs fois n'est relue qu'une fois.

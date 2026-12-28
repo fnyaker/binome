@@ -12,6 +12,7 @@
   "src/bibliotheques/trois/pieces.ts": 1,
   "src/captures.ts": 4,
   "src/cartes/canal.ts": 1,
+  "src/cartes/isolement.ts": 1,
   "src/cartes/liste.ts": 19,
   "src/cartes/pont-carte.ts": 2,
   "src/chat.ts": 9,
