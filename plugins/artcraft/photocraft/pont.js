@@ -126,10 +126,10 @@ const Pont = (() => {
     const image = await createImageBitmap(new Blob([png]));
     const toile = new OffscreenCanvas(image.width, image.height);
     const dessin = toile.getContext("2d");
+    // Le JPEG n'a pas de transparence : du blanc dessous, plutôt que du noir.
     if (type === "image/jpeg") {
-      // Le JPEG n'a pas de transparence : du blanc, plutôt que du noir.
-      dessin.fillStyle = "#fff";
-      dessin.fillRect(0, 0, toile.width, toile.height);
+      const { width, height } = toile;
+      dessin.putImageData(new ImageData(new Uint8ClampedArray(width * height * 4).fill(255), width, height), 0, 0);
     }
     dessin.drawImage(image, 0, 0);
     const fait = await toile.convertToBlob({ type, quality: 0.92 });

@@ -255,13 +255,24 @@ async function essayerPhotoCraft() {
     await page.waitForTimeout(300);
     await page.mouse.down();
     await page.mouse.move(boite.x + boite.width * 0.5, boite.y + boite.height * (haut + 0.05), { steps: 15 });
+    await page.waitForTimeout(150);
     await page.mouse.up();
+  };
+  // Il lit le clavier et la souris image par image : un geste peut lui échapper.
+  const peindre = async (haut) => {
+    for (let essai = 1; ; essai++) {
+      await page.keyboard.press("b", { delay: 150 });
+      await page.waitForTimeout(500);
+      await trait(haut);
+      const vu = attendre("le trait", async () => (await cadre.locator("#statut").textContent()) === "Modifié, pas enregistré", 8000);
+      if (await vu.then(() => true, () => false)) return;
+      dire("trait manqué, essai", essai);
+      if (essai === 4) return statut("Modifié, pas enregistré");
+    }
   };
   const avant = surDisque();
   dire("état :", await cadre.locator("#statut").textContent());
-  await page.keyboard.press("b");
-  await trait(0.4);
-  await statut("Modifié, pas enregistré");
+  await peindre(0.4);
   await image("4-modifie");
   let t = Date.now();
   await cadre.locator("#enregistrer").click();
@@ -281,8 +292,7 @@ async function essayerPhotoCraft() {
   await cadre.locator("#photocraft_canvas").focus();
   await page.keyboard.press("Control+Alt+Shift+n");
   await page.waitForTimeout(1000);
-  await trait(0.55);
-  await statut("Modifié, pas enregistré");
+  await peindre(0.55);
   t = Date.now();
   await page.keyboard.press("Control+s");
   await attendre("les calques", async () => calques() !== null, 60_000);
@@ -297,13 +307,12 @@ async function essayerPhotoCraft() {
   await page.waitForTimeout(6000);
   assert.equal(await cadre.locator("#panne").isVisible(), false);
   await image("8-rouvert");
-  await page.keyboard.press("b");
-  await trait(0.45);
-  await statut("Modifié, pas enregistré");
+  await peindre(0.45);
   const range = calques();
   await cadre.locator("#enregistrer").click();
   await statut("Enregistré");
   assert.ok(!calques().equals(range), "les calques suivent");
+  dire("rouvert avec ses calques, modifié et enregistré");
   assert.equal(await page.getByRole("button", { name: "Autoriser" }).count(), 0);
 }
 
