@@ -86,6 +86,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
       { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
+      { nom: "Barrière renforcée", mots: "gvisor sécurité isolation méfiance bac à sable noyau" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },

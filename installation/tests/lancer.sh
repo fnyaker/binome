@@ -628,6 +628,47 @@ t_service_contrat() {
   # Ces options cassent Podman sans root (docs/installation-serveur.md).
   faux grep -E '^(NoNewPrivileges|RestrictNamespaces|RestrictSUIDSGID|PrivateTmp|PrivateUsers|DynamicUser|ProtectKernelTunables|ProtectHome)=' "$u"
 }
+gvisor() { # lance barriere.sh ; FAUX_EMPREINTE=non : un autre fichier que le bon
+  fausse uname 'echo "${FAUX_PROCESSEUR:-x86_64}"'
+  fausse curl 'while [ "$1" != --output ]; do shift; done; [ -z "${FAUX_COUPE:-}" ] && echo archive > "$2"'
+  fausse zstd :
+  fausse sha512sum 'cat > "$R/attendu"; [ "${FAUX_EMPREINTE:-oui}" = oui ]'
+  fausse tar 'while [ "$1" != -C ]; do shift; done; mkdir "$2/gvisor-bin"; echo neuf > "$2/runsc"; echo neuf > "$2/gvisor-bin/x"'
+  PATH=$R/bin BINOME_RACINE=$R bash "$ICI/barriere.sh" "$@" > "$R/sortie" 2>&1
+}
+t_barriere_installe_et_met_a_jour() {
+  local b=$R/usr/local/bin
+  mkdir -p "$b/gvisor-bin"; echo vieux > "$b/gvisor-bin/y"; echo vieux > "$b/runsc"
+  vrai gvisor
+  vrai [ "$(cat "$b/runsc")$(cat "$b/gvisor-bin/x")" = neufneuf ]
+  faux [ -e "$b/gvisor-bin/y" ]
+  vrai grep -q '^curl .*https://.*/20[0-9.]*/x86_64/gvisor.tar.zstd$' "$R/appels"
+  vrai grep -q '^4f1d' "$R/attendu"
+  vrai [ -z "$(find "$b" -name '.gvisor*')" ]
+  FAUX_PROCESSEUR=aarch64 gvisor || rate "gVisor existe pour aarch64"
+  vrai grep -q '^818a' "$R/attendu"
+}
+t_barriere_ne_pose_rien_de_douteux() {
+  local b=$R/usr/local/bin cas
+  echo vieux > "$b/runsc"
+  for cas in FAUX_EMPREINTE=non FAUX_COUPE=1 FAUX_PROCESSEUR=riscv64 FAUX_UID=1000; do
+    (export "${cas?}"; gvisor) && rate "$cas aurait dû être refusé"
+    vrai [ "$(cat "$b/runsc")" = vieux ]
+    vrai [ -z "$(find "$b" -name '.gvisor*')" ]
+  done
+}
+t_barriere_essai_et_retrait() {
+  local b=$R/usr/local/bin
+  FAUX_UID=1000 gvisor --essai || rate "l'essai se fait sans sudo"
+  faux [ -e "$b/runsc" ]
+  faux grep -q '^curl' "$R/appels"
+  gvisor || rate "installation"
+  : > "$b/binome"
+  vrai gvisor --retirer
+  faux [ -e "$b/runsc" ]
+  faux [ -e "$b/gvisor-bin" ]
+  vrai [ -e "$b/binome" ]
+}
 t_shellcheck() {
   command -v shellcheck > /dev/null || { echo '    (shellcheck absent : passé)'; return; }
   vrai shellcheck -x -P "$ICI" "$ICI"/*.sh "$ICI"/tests/*.sh

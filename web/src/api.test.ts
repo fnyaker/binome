@@ -282,6 +282,7 @@ describe("réglages et suppression", () => {
   graphicApps: "card",
   nestedPodman: false,
   projectContainer: false,
+  strongBarrier: false,
   terminalPc: false,
   codeDiagnostics: false,
   flowLimit: 3,

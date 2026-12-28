@@ -34,6 +34,7 @@ export type Cle =
   | "graphicApps"
   | "nestedPodman"
   | "projectContainer"
+  | "strongBarrier"
   | "gitIdentity"
   | "terminalPc"
   | "codeDiagnostics"
@@ -266,6 +267,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "graphicApps", libelle: "Applications à fenêtre", agent: true, sorte: "choix", choix: APPLIS_GRAPHIQUES },
   { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
   { cle: "projectContainer", libelle: "Un conteneur par projet", agent: false, sorte: "case" },
+  { cle: "strongBarrier", libelle: "Barrière renforcée", agent: false, sorte: "case" },
   { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -352,7 +354,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
-  { titre: "Conteneurs", cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman", "projectContainer"] },
+  { titre: "Conteneurs", cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman", "projectContainer", "strongBarrier"] },
   { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions", "projectMethods", "sharedMethods"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
@@ -491,6 +493,7 @@ const CHAMPS = [
   "graphicApps",
   "nestedPodman",
   "projectContainer",
+  "strongBarrier",
   "gitIdentity",
   "terminalPc",
   "codeDiagnostics",

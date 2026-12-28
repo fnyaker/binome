@@ -1,7 +1,7 @@
 //! Où tourne le Git d'un projet et qui signe ses commits (voir
 //! `docs/code.md`, § 4). Le reste est dans [`crate::depot`].
 
-use binome_agents::container;
+use binome_agents::{barriere, container};
 use binome_store::settings::{ContainerPref, GitIdentity};
 
 use super::{Chat, resources, runtime_choice};
@@ -35,6 +35,10 @@ impl Chat {
         let moteurs = container::find_runtimes(&inner.agents.search_dirs());
         let moteur = container::pick(&moteurs, runtime_choice(effective.containers))?
             .ok_or("Aucun moteur de conteneurs.")?;
+        let moteur = match effective.strong_barrier {
+            true => barriere::dresser(moteur, &inner.agents.search_dirs())?,
+            false => moteur,
+        };
         let home = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         let limites = resources(&effective);
         Ok(Some(Conteneur {

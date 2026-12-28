@@ -182,6 +182,7 @@ pub fn interieur(moteur: &Moteur, id: &str) -> Moteur {
             conteneur: nom(id),
             entree: mots([PROGRAMME, "dedans"]).to_vec(),
         }),
+        barriere: None,
     }
 }
 

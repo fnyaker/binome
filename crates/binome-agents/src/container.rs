@@ -18,6 +18,7 @@ use tokio::process::Command;
 use binome_core::recettes::{Outil, Recettes};
 
 use crate::acp::AcpCommand;
+use crate::barriere::Barriere;
 use crate::catalog::ContainerRecipe;
 use crate::detect;
 use crate::versions::{Choisies, exact};
@@ -70,6 +71,9 @@ pub struct Runtime {
     /// sien, et `path` reste la commande de l'ordinateur.
     #[serde(skip)]
     pub dedans: Option<Dedans>,
+    /// Ce qui sépare ses conteneurs du noyau (voir [`crate::barriere`]).
+    #[serde(skip)]
+    pub barriere: Option<Barriere>,
 }
 
 /// Le chemin vers un moteur qui tourne dans un conteneur (voir
@@ -88,11 +92,17 @@ impl Runtime {
             kind,
             path,
             dedans: None,
+            barriere: None,
         }
     }
 
     /// Une commande de ce moteur.
-    pub fn commande(&self, args: Vec<String>) -> AcpCommand {
+    pub fn commande(&self, mut args: Vec<String>) -> AcpCommand {
+        if let Some(barriere) = &self.barriere
+            && args.first().is_some_and(|a| a == "run")
+        {
+            args.splice(0..0, barriere.options(&args));
+        }
         if self.dedans.is_some() {
             return self.voisin(self.kind.command(), args, &[]);
         }
@@ -462,12 +472,7 @@ pub fn documents_command(
         ]
         .map(String::from),
     );
-    if let Some(cpus) = &options.cpus {
-        args.extend(["--cpus".to_string(), cpus.clone()]);
-    }
-    if let Some(memory) = &options.memory {
-        args.extend(["--memory".to_string(), memory.clone()]);
-    }
+    args.extend(limites(runtime, options));
     args.push("-v".into());
     args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
     args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
@@ -480,7 +485,7 @@ pub fn documents_command(
         "/tmp/sortie",
         &format!("{DOCUMENT_MOUNT}/{nom}"),
     ));
-    runtime.commande(args)
+    lancement(runtime, args, options)
 }
 
 async fn ensure_built(
@@ -864,6 +869,30 @@ impl<'a> Run<'a> {
     }
 }
 
+/// Les limites de ce conteneur, en options de `run`. Derrière une barrière,
+/// [`lancement`] les pose autour de la commande.
+fn limites(runtime: &Runtime, options: &RunOptions) -> Vec<String> {
+    if runtime.barriere.is_some() {
+        return Vec::new();
+    }
+    let siennes = [("--cpus", &options.cpus), ("--memory", &options.memory)];
+    let donnees = siennes
+        .into_iter()
+        .filter_map(|(o, v)| Some((o, v.as_ref()?)));
+    donnees
+        .flat_map(|(o, v)| [o.to_string(), v.clone()])
+        .collect()
+}
+
+/// `<moteur> run …`, avec ses limites.
+fn lancement(runtime: &Runtime, args: Vec<String>, options: &RunOptions) -> AcpCommand {
+    let commande = runtime.commande(args);
+    match &runtime.barriere {
+        Some(b) => b.limiter(commande, options),
+        None => commande,
+    }
+}
+
 /// `<moteur> run …` : lance `run` avec le réseau, les limites et les dossiers
 /// d'`options`.
 pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpCommand {
@@ -886,12 +915,7 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         NetworkPlan::Filtered { .. } | NetworkPlan::Off => "none",
     };
     args.extend(["--network", network, "--security-opt", "label=disable"].map(String::from));
-    if let Some(cpus) = &options.cpus {
-        args.extend(["--cpus".to_string(), cpus.clone()]);
-    }
-    if let Some(memory) = &options.memory {
-        args.extend(["--memory".to_string(), memory.clone()]);
-    }
+    args.extend(limites(runtime, options));
     for device in &options.devices {
         args.extend(["--device".to_string(), device.clone()]);
     }
@@ -922,7 +946,7 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         args.push("binome-relais".into());
     }
     args.extend(program);
-    runtime.commande(args)
+    lancement(runtime, args, options)
 }
 
 /// Le même lancement (`run` ou `exec`), avec un terminal, jusque dans le

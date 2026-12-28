@@ -192,6 +192,7 @@ export interface Overrides {
   nestedPodman?: boolean | null;
   /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
   projectContainer?: boolean | null;
+  strongBarrier?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -482,6 +483,7 @@ export interface Settings {
   nestedPodman: boolean;
   /** Tout ce qui tourne en conteneur part dans celui du projet. */
   projectContainer: boolean;
+  strongBarrier: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;

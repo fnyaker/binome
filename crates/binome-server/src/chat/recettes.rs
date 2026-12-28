@@ -173,7 +173,13 @@ impl Chat {
         let moteur = self.moteur_des_recettes(agent).await?;
         let bureau = recette.ecran && effective.graphic_apps != GraphicApps::Card;
         let chez = match moteur {
-            None => None,
+            None => {
+                super::exiger_un_conteneur(&effective)?;
+                None
+            }
+            Some(_) if bureau && effective.strong_barrier => {
+                return Err("Derrière « Barrière renforcée », une application ne s'ouvre pas sur le bureau du PC : ouvre-la dans une carte, ou coupe ce réglage.".into());
+            }
             // Le bureau de l'ordinateur ne se joint que depuis lui.
             Some(moteur) if bureau => Some(Chez::Machine(moteur)),
             Some(moteur) => Some(inner.chez(moteur, &effective, &etape).await?),

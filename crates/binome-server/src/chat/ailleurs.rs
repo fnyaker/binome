@@ -42,6 +42,8 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
     }
     let raison = if plan.effective.nested_podman {
         "« Podman dans les conteneurs » n'y marche pas"
+    } else if plan.effective.strong_barrier {
+        "« Barrière renforcée » n'y marche pas encore"
     } else if place.copie.is_some() {
         "sa copie de travail est sur le serveur"
     } else if place.folders.iter().any(|c| c.problem.is_none()) {

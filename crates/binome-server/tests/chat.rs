@@ -46,6 +46,8 @@ mod copies;
 mod acces;
 #[path = "chat/apprentissage.rs"]
 mod apprentissage;
+#[path = "chat/barriere.rs"]
+mod barriere;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]
@@ -183,6 +185,8 @@ fn install_engine(bin: &Path, name: &str) {
     let script = r#"#!/bin/sh
 d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
+# Les options d'avant la commande (docs/barriere.md).
+while :; do case "$1" in --cgroup-manager|--runtime|--runtime-flag) shift 2 ;; *) break ;; esac; done
 case "$1" in
   images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
   image)
