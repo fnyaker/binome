@@ -130,6 +130,10 @@ async fn a_plugin_is_examined_then_installed_then_turned_on() {
     assert_eq!(statut, 400);
     assert!(v.as_str().unwrap().contains("n'attend plus"));
 
+    // Le catalogue en a un du même nom, venu d'ailleurs : il ne suit pas celui-ci.
+    let ligne = json!([{ "nom": "meteo", "titre": "M", "version": "9.0.0", "empreinte": "a".repeat(64),
+        "adresse": "https://a.fr/m.zip", "description": "", "licence": "MIT", "poids": 1, "ouvre": [] }]);
+    e.state.set_plugins_proposes(&ligne.to_string()).unwrap();
     e.examiner(paquet("1.0", "MIT")).await;
     let v = e.plug(Method::POST, "/api/plugins/installer", corps).await;
     assert_eq!((&v["partout"], &v["projets"]), (&json!(false), &json!([])));
@@ -382,6 +386,11 @@ async fn a_plugin_comes_from_an_address_or_a_folder() {
     // On ne suit pas une redirection vers une adresse qui n'est pas https.
     let (statut, v) = demander(format!("http://{hote}/loin")).await;
     assert!(statut == 400 && v.as_str().unwrap().contains("303"), "{v}");
+    // Personne au bout : dit, sans répéter l'adresse.
+    let (statut, v) = demander("http://127.0.0.1:1/secret".into()).await;
+    let dit = v.as_str().unwrap();
+    assert!(statut == 400 && dit.starts_with("Téléchargement impossible : "));
+    assert!(!dit.contains("secret"), "{dit}");
     for non in [
         "http://exemple.invalid/p.zip",
         "ftp://127.0.0.1/p",
