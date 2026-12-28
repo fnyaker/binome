@@ -95,6 +95,8 @@ candle-nn = { version = "0.11", default-features = false }
 rayon = "1.12"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 base64 = "0.22"
+# Les adresses du parcours OAuth (docs/services-relies.md) : déjà là par reqwest.
+url = "2.5"
 hound = "3.5"
 toml = "0.9"
 serde_norway = "0.9.42"
@@ -104,3 +106,7 @@ png = "0.18"
 # à la compilation).
 whisper-rs = "0.16"
 parakeet-rs = { version = "0.5", default-features = false, features = ["cpu", "load-dynamic", "api-24"] }
+
+# L'empreinte d'un programme de 1 Go (celui des essais) : 25 secondes sans cela.
+[profile.dev.package.sha2]
+opt-level = 3

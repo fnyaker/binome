@@ -170,7 +170,7 @@ async fn an_installation_is_followed_and_the_harness_is_found_alone() {
         "id": "grok", "nom": "Grok Build", "editeur": "xAI", "installe": false,
         "version": null, "aInstaller": "1.0.116", "source": "@xai-official/grok",
         "installation": null, "echec": null, "masqueePar": null, "compte": null,
-        "lecture": false, "connexion": false, "note": null, "prudence": false,
+        "lecture": false, "connexion": false, "note": null, "avis": null, "prudence": false,
         "abonnement": null, "voies": avant["voies"],
     });
     assert_eq!(avant, attendu);
@@ -185,6 +185,8 @@ async fn an_installation_is_followed_and_the_harness_is_found_alone() {
     for id in ["gemini", "claude-code"] {
         assert_eq!(e.vu(id).await["prudence"], true);
     }
+    let avis = e.vu("gemini").await["avis"].to_string();
+    assert!(avis.contains("18 juin 2026"), "{avis}");
     assert_eq!(e.vu("cursor").await["source"], "https://cursor.com/install");
 
     e.dire_a_npm("lent", true);

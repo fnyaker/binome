@@ -1,0 +1,18 @@
+/* Relier un service par sa page (docs/services-relies.md). */
+.service-form, .service-attente { flex-basis: 100%; min-width: 0; }
+.service-form { border: 1px solid var(--line); border-radius: var(--radius-field); }
+.services .groupe-lignes > .service-form { margin: var(--space-12) var(--space-16); }
+.service-parties { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); }
+.service-parties label { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; }
+.service-etapes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); padding: var(--space-12) var(--space-16); font-size: var(--size-14); }
+.service-etapes p { margin: 0; max-width: 72ch; }
+.service-etapes ol { margin: 0; padding-left: var(--space-24); }
+.service-etapes li + li { margin-top: var(--space-4); }
+.service-identifiant > summary { min-height: 40px; padding: var(--space-8) var(--space-16); cursor: pointer; font-size: var(--size-13); }
+.service-attente { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); font-size: var(--size-14); }
+.service-attente p { margin: 0; }
+.service-gestes, .service-coller { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); }
+.service-gestes { align-items: center; }
+.service-coller label { display: grid; gap: var(--space-8); flex: 1 1 240px; min-width: 0; }
+.service-coller input { width: 100%; min-width: 0; }
+.service-faute { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }

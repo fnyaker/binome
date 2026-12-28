@@ -364,6 +364,8 @@ export type ServeurMcp = {
 } & (
   | { kind: "command"; command: string; args: string[]; env: VariableMcp[] }
   | { kind: "http" | "sse"; url: string; headers: VariableMcp[] }
+  /** Un service relié (docs/services-relies.md) : seule sa rubrique le change. */
+  | { kind: "service"; connexion: string; ecriture: boolean }
 );
 
 /** Un dossier du PC partagé avec les agents (voir `docs/dossiers.md`). */
@@ -707,6 +709,45 @@ export interface EtatMachines {
   /** Où un autre PC joint ce Binome ; `null` : l'accès distant est fermé. */
   adresse: string | null;
   machines: Machine[];
+}
+
+/** Un service relié par sa page, ou à relier (docs/services-relies.md). */
+export interface ServiceRelie {
+  id: string;
+  nom: string;
+  /** Binome le connaît : son adresse n'est pas à donner. */
+  livre: boolean;
+  parties: { id: string; nom: string; reliee: boolean }[];
+  relie: boolean;
+  /** Le service a retiré l'accès. */
+  aRelier: boolean;
+  compte: string | null;
+  ecriture: boolean;
+  tous: boolean;
+  /** L'identifiant qu'il exige est déjà gardé. */
+  client: boolean;
+  /** L'humain est sur sa page. */
+  attend: boolean;
+  erreur: string | null;
+}
+
+export interface ServicesRelies {
+  services: ServiceRelie[];
+  /** La page de retour ne s'ouvrira pas sur cet appareil. */
+  aColler: boolean;
+  /** Où un service renvoie, à lui déclarer s'il le demande. */
+  retour: string;
+  /** Où créer l'identifiant qu'exige Google, et le retour à y déclarer. */
+  google: { page: string; retour: string | null };
+}
+
+/** Ce que l'humain permet à un service. */
+export interface LiaisonVoulue {
+  parties: string[];
+  adresse?: string;
+  ecriture: boolean;
+  tous: boolean;
+  client?: { id: string; secret: string };
 }
 
 export interface CodeMachine {
@@ -1573,6 +1614,14 @@ export const api = {
   eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
   garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
   retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
+  /** Les services reliés (docs/services-relies.md). */
+  servicesRelies: () => call<ServicesRelies>("/api/services"),
+  /** Rend la page du service où donner son accord. */
+  relierService: (id: string, v: LiaisonVoulue) =>
+    call<{ page: string }>(`/api/services/${encodeURIComponent(id)}/relier`, { method: "POST", body: JSON.stringify(v) }),
+  abandonnerService: (id: string) => call<ServicesRelies>(`/api/services/${id}/relier`, { method: "DELETE" }),
+  collerRetour: (adresse: string) => call<ServicesRelies>("/api/services/coller", { method: "POST", body: JSON.stringify({ adresse }) }),
+  delierService: (id: string) => call<ServicesRelies>(`/api/services/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {

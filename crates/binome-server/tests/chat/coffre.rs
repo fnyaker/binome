@@ -50,7 +50,7 @@ impl Env {
 
     /// Tout ce que le moteur a écrit dans le dossier des projets et dans le
     /// dossier du faux moteur (journaux, réglages, prompts…).
-    fn everything_written(&self) -> String {
+    pub(super) fn everything_written(&self) -> String {
         let mut out = String::new();
         for dir in [self.data.path(), self.bin.path()] {
             for entry in walk(dir) {

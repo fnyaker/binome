@@ -1661,6 +1661,11 @@ impl Inner {
                 .mcp
                 .server(&self.project_id, &agent.id, key.container.is_some())
                 .into_iter()
+                .chain(externes.services.iter().filter_map(|(nom, _)| {
+                    let conteneur = key.container.is_some();
+                    self.mcp
+                        .service(nom, &self.project_id, &agent.id, conteneur)
+                }))
                 .chain(externes.descriptions)
                 .collect(),
             timeout: HANDSHAKE_TIMEOUT,

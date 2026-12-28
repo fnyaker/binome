@@ -254,6 +254,10 @@ mod tests {
     fn the_provider_list_depends_on_the_harness() {
         assert!(list_domains(PROVIDER_LIST, "claude-code").contains(&"api.anthropic.com".into()));
         assert!(list_domains(PROVIDER_LIST, "codex").contains(&"api.openai.com".into()));
+        let agy = list_domains(PROVIDER_LIST, "antigravity");
+        for hote in ["daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com"] {
+            assert!(agy.contains(&hote.into()), "{hote}");
+        }
         assert!(list_domains(PROVIDER_LIST, "inconnu").is_empty());
         assert_eq!(
             list_domains("npm", "claude-code"),

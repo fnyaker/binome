@@ -7,7 +7,7 @@ exports[`rubriques des deux fenêtres > application, au propriétaire : le plan 
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
-  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
+  Installer un harness | ajouter télécharger npm claude codex antigravity google gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
@@ -65,6 +65,8 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Services reliés [services, reunion]
+  Services reliés | google gmail mail courriel agenda calendrier drive notion linear compte connexion connecteur oauth relier
 Plugins [plugins, plugin]
   Plugins installés | extension module retirer version licence partout rôles
   Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
@@ -164,7 +166,7 @@ exports[`rubriques des deux fenêtres > application, à un invité : le plan 1`]
   Accent | couleur
 Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
-  Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
+  Installer un harness | ajouter télécharger npm claude codex antigravity google gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
   Dossier de travail des agents | copie séparée worktree isoler parallèle
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
