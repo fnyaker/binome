@@ -300,6 +300,7 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use binome_store::folders::{Checked, ExtraFolder};
 
     #[test]
     fn qui_ne_peut_travailler_qu_au_serveur_y_va_ou_le_dit() {
@@ -309,6 +310,65 @@ mod tests {
         }
         let dit = au_serveur(&Choix::Seulement("pc".into()), "x").unwrap_err();
         assert!(dit.ends_with("« pc » : x"), "{dit}");
+    }
+
+    #[test]
+    fn ce_qui_retient_un_agent_au_serveur_se_dit() {
+        let mut plan = ContainerPlan {
+            runtime: container::Runtime {
+                kind: container::RuntimeKind::Podman,
+                path: "podman".into(),
+                dedans: None,
+            },
+            harness_id: "claude-code",
+            harness_name: "Claude Code",
+            command: "claude".into(),
+            recipe: binome_agents::catalog::agent("claude-code")
+                .and_then(|a| a.container)
+                .unwrap(),
+            pc_home: None,
+            resources: Resources::default(),
+            filtered: false,
+            effective: binome_store::Settings::default().effective(&Default::default(), None),
+            machine: Choix::Auto,
+        };
+        let mut place = Place {
+            workdir: "/p".into(),
+            folders: Vec::new(),
+            lecture: false,
+            copie: None,
+            retires: Vec::new(),
+        };
+        let mut externes = Externes::default();
+        assert_eq!(choix(&plan, &place, &externes), Ok(Choix::Auto));
+
+        externes
+            .plugins
+            .push(("/s/meteo".into(), "/plugins/meteo".into()));
+        let ici = Ok(Choix::Seulement(SERVEUR.into()));
+        assert_eq!(choix(&plan, &place, &externes), ici);
+        // Du plus tardif au premier vérifié : chacun parle avant le précédent.
+        let dit =
+            |plan: &ContainerPlan, place: &Place| empechement(plan, place, &externes).unwrap();
+        assert!(dit(&plan, &place).contains("les outils de ses plugins"));
+        let dossier = |problem: Option<String>| Checked {
+            folder: ExtraFolder {
+                path: "/d".into(),
+                name: "d".into(),
+                write: false,
+            },
+            problem,
+        };
+        place.folders.push(dossier(Some("absent".into())));
+        assert!(dit(&plan, &place).contains("les outils de ses plugins"));
+        place.folders.push(dossier(None));
+        assert!(dit(&plan, &place).contains("dossiers supplémentaires"));
+        place.copie = Some("c".into());
+        assert!(dit(&plan, &place).contains("copie de travail"));
+        plan.effective.nested_podman = true;
+        assert!(dit(&plan, &place).contains("Podman"));
+        plan.recipe.login = None;
+        assert!(dit(&plan, &place).starts_with("Claude Code garde une connexion"));
     }
 
     #[test]
