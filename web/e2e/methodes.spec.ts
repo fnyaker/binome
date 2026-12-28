@@ -134,6 +134,8 @@ test("couper une méthode, puis la copier pour tous les projets", async ({ page 
   await retour(page);
   await ligne(page, "commun/souder-coupee").click();
   await bouton(page, "Retirer de tous les projets").click();
+  // Fini, et pas seulement demandé : elle resterait pour les autres essais.
+  await expect(c.getByText("« souder-coupee » est retirée.")).toBeVisible();
   await expect(ligne(page, "commun/souder-coupee")).toHaveCount(0);
 });
 
