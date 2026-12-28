@@ -15,6 +15,8 @@ trap 'rm -rf "$BANC"' EXIT
 # --- La fausse machine --------------------------------------------------------
 
 fausse() { # fausse <nom> <corps> : une fausse commande, qui note son appel
+  # Jamais à travers un lien : en root, il écraserait le vrai outil du PC.
+  rm -f "$R/bin/$1"
   printf '#!/bin/bash\necho "%s $*" >> "$R/appels"\n%s\n' "$1" "$2" > "$R/bin/$1"
   chmod +x "$R/bin/$1"
 }
@@ -30,7 +32,7 @@ machine() { # une machine Debian saine, avec Podman, sans Binome
   : > "$R/appels"
   echo 1000 > "$R/pid"
   local o
-  for o in bash sh env cat sed awk grep tr od head tail cut sort cmp cp mv rm rmdir ln mkdir chmod mktemp dirname sleep install wc touch readlink ls date; do
+  for o in bash sh env cat sed awk grep tr od head tail cut sort cmp cp mv rm rmdir ln mkdir chmod mktemp dirname install wc touch readlink ls date; do
     ln -s "$(PATH=/usr/bin:/bin command -v "$o")" "$R/bin/$o"
   done
   fausse id 'case "$*" in
