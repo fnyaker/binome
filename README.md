@@ -21,7 +21,7 @@ Options utiles : `--port 7070`, `--port-cartes 7071` (l'origine des cartes HTML/
 
 Vocabulaire : un **harness** est le programme installé sur le PC qui fait tourner une IA (Claude Code, pi, Qwen Code, Codex…) ; un **agent** est un participant IA d'un projet, avec un nom, un harness, un modèle et un effort. Un harness peut fournir plusieurs agents, et un projet peut réunir des agents de plusieurs harness.
 
-Au lancement, Binome cherche les harness installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque harness garde sa propre connexion.
+Au lancement, Binome cherche les harness installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque harness garde sa propre connexion. Ceux qui manquent s'installent depuis les Réglages, où l'on s'y connecte aussi, même sur un serveur sans écran (voir [docs/harness-serveur.md](docs/harness-serveur.md)).
 
 | Agent | Commande cherchée | Lancement ACP |
 | --- | --- | --- |
@@ -54,7 +54,11 @@ Un flux enchaîne des étapes : un agent écrit, un autre relit, un script teste
 
 La même interface s'adapte à un petit écran (le fil, les cartes une par une, le canevas au doigt), garde une taille de texte par appareil et s'installe sur l'écran d'accueil. Voir [docs/telephone.md](docs/telephone.md).
 
-Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Voir [docs/acces-distant.md](docs/acces-distant.md).
+Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Le tien peut tout faire comme le PC ; sur un serveur sans écran, `binome associer` donne ce QR dans le terminal. Voir [docs/acces-distant.md](docs/acces-distant.md).
+
+Binome s'installe aussi sur un serveur Linux toujours allumé, avec son propre compte et ses secrets chiffrés : `sudo installation/installer.sh`. Voir [docs/installation-serveur.md](docs/installation-serveur.md).
+
+Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Un agent peut y travailler, dans une copie du dossier du projet que Binome tient à jour. Voir [docs/connecteur.md](docs/connecteur.md) et [docs/conteneurs-distants.md](docs/conteneurs-distants.md). « J'éteins ce PC » lui fait rendre son travail avant de l'éteindre : [docs/eteindre.md](docs/eteindre.md).
 
 ## Développer
 
@@ -91,11 +95,13 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Raccourcis réglables | `cargo test -p binome-store shortcuts`, `web/src/touches.test.ts`, `web/src/raccourcis.test.ts`, `web/e2e/raccourcis.spec.ts` | Touches lues sur tout clavier, conflits et refus dits, usage aussitôt sur le canevas, dans une carte et dans l'aide, retour à l'origine, téléphone |
 | Croquis | `cargo test -p binome-core croquis`, `cargo test -p binome-server --test chat croquis::`, `web/e2e/croquis.spec.ts` | Formes vérifiées, dessin et effacement par un agent, feuille en mots, puis dessiner à la souris, au stylet, au doigt, au clavier et à deux onglets, et envoyer à un agent (voir [docs/reperes.md](docs/reperes.md) § 6) |
 | Diagnostics du code | `cargo test -p binome-server langages`, `web/e2e/langages.spec.ts` | Le dialogue avec un serveur de langage, son arrêt et sa mémoire, le réglage, l'outil des agents, avec un faux serveur (voir [docs/code.md](docs/code.md) § 6) |
+| Installer un harness | `cargo test -p binome-agents installer`, `cargo test -p binome-server harness`, `web/src/harness.test.ts`, `web/e2e/harness.spec.ts` | Installations, échec et reprise, annulation, connexion dans un terminal, avec un faux npm et de faux harness : ni réseau ni compte (voir [docs/harness-serveur.md](docs/harness-serveur.md)) |
 | Terminal | `cargo test -p binome-server terminal`, `web/e2e/terminal.spec.ts` | Un vrai shell dans un PTY, sa taille, sa reprise, sa fin et celle de ses tâches ; qui peut l'ouvrir et où, avec le faux moteur de conteneurs (voir [docs/terminal.md](docs/terminal.md)) |
 | Copies de travail | `cargo test -p binome-server copies` | Copier, mettre à jour, fusionner, reprendre, liens et permissions, puis les outils et les gestes de l'humain de bout en bout (voir [docs/copies.md](docs/copies.md)) |
+| Partage entre fils | `cargo test -p binome-partage` | Un dossier par fil, réunion dans le projet, conflits, secours, passage d'une machine à l'autre, restes d'une machine arrêtée de force, liens et contenus hostiles, avec le vrai Git (voir [docs/partage-fils.md](docs/partage-fils.md)) |
 | Pannes et pause | `cargo test -p binome-server pannes`, `cargo test -p binome-store secours`, `web/e2e/pannes.spec.ts` | Harness qui plante, modèle à sa limite, liste de secours épuisée, agent en pause, avec le faux harness (voir [docs/pannes.md](docs/pannes.md)) |
 | Rôles et instantanés | `cargo test -p binome-server roles`, `cargo test -p binome-server --test chat instantanes`, `web/e2e/roles.spec.ts` | Consigne et droits d'un rôle, sous-agent avec un rôle, montage en lecture seule, repartir d'un résumé gardé (voir [docs/roles.md](docs/roles.md)) |
-| Coûts et budgets | `cargo test -p binome-server couts`, `cargo test -p binome-store conso`, `cargo test -p binome-agents depense`, `web/e2e/equipe.spec.ts` | Dépense de chaque tour, plafond atteint puis relancé, mode économie, sous-agent arrêté depuis la carte Équipe, avec le faux harness (voir [docs/couts.md](docs/couts.md)) |
+| Coûts et budgets | `cargo test -p binome-server couts`, `cargo test -p binome-store conso`, `cargo test -p binome-agents depense`, `cargo test -p binome-prix`, `web/e2e/equipe.spec.ts` | Dépense de chaque tour, plafond atteint puis relancé, mode économie, sous-agent arrêté depuis la carte Équipe, avec le faux harness (voir [docs/couts.md](docs/couts.md)) |
 | File de tâches | `cargo test -p binome-core taches`, `cargo test -p binome-server --test chat file`, `web/e2e/file-de-taches.spec.ts` | Tâches données une à une aux agents libres, rôle voulu, tâche rendue, bloquée ou reprise, pause, arrêt d'urgence, réouverture (voir [docs/file-de-taches.md](docs/file-de-taches.md)) |
 | Apprentissage | `cargo test -p binome-server --test chat apprentissage`, `web/src/bibliotheques/apprendre.test.ts`, `web/e2e/apprentissage.spec.ts` | Consigne à trois niveaux, dates des révisions, calibration, débat tranché et gardé en mémoire, badge, avec le faux harness (voir [docs/apprentissage.md](docs/apprentissage.md)) |
 | Mode tournoi | `cargo test -p binome-server tournoi`, `web/src/tournoi.test.ts`, `web/e2e/tournoi.spec.ts` | Même tâche à plusieurs modèles, travaux comparés, l'un gardé puis annulé, juge, arrêt, réouverture, avec le faux harness (voir [docs/tournoi.md](docs/tournoi.md)) |
@@ -114,7 +120,10 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | À plusieurs sur un projet | `cargo test -p binome-server acteur`, `cargo test -p binome-server --test chat plusieurs`, `web/e2e/plusieurs.spec.ts`, `web/e2e/acces.spec.ts` | Chacun garde son nom dans les présents, le fil, le journal, les gestes et les accords, et peut en changer sans quitter le projet (voir [docs/acces-distant.md](docs/acces-distant.md)) |
 | Navigateur | `cd web && npm run build && npm run e2e` | Deux onglets Chromium sur le vrai moteur (Playwright), avec le faux harness, le faux `podman` (`web/e2e/harnais`) et un coffre à secrets en mémoire (`BINOME_TROUSSEAU=memoire`) ; micro simulé, faux modèle servi en local et faux moteur pour la voix ; l'origine des cartes sur le port 7173 (une carte qui affiche un état modifié par un agent, une carte qui tente `fetch` vers l'API et `parent.document` et échoue, une carte figée, l'éditeur et l'historique ; une carte « Curseur » d'un sous-canevas qui pilote une carte « Graphique » d'un autre par le bus, et la dernière valeur à l'ouverture ; une carte liée à un fichier qui le relit quand il change sur le disque, agrandir, plein écran et Échap, un fichier glissé dans le canevas et une image collée, copiés dans le dossier de travail avec leur carte, voir [docs/cartes.md](docs/cartes.md)) |
 | Téléphone | `cd web && npx playwright test telephone` | Écran de 390 et 360 px, doigts simulés (déplacement, pincement, appui long), cibles de 44 px, approbations et arrêt au pouce, page « injoignable » sans réseau (voir [docs/telephone.md](docs/telephone.md)) |
-| Accès distant | `cargo test -p binome-server acces`, `cargo test -p binome-store acces`, `web/e2e/acces.spec.ts` | Fermé par défaut, code à usage unique, jeton refusé après retrait, droits d'un appareil, cartes et aperçus en HTTPS, faux `tailscale`, certificat local vérifié par un client TLS (voir [docs/acces-distant.md](docs/acces-distant.md)) |
+| Accès distant | `cargo test -p binome-server acces`, `cargo test -p binome-store acces`, `cargo test -p binome associer`, `web/e2e/acces.spec.ts` | Fermé par défaut, code à usage unique, jeton refusé après retrait, droits d'un appareil et du propriétaire, cartes et aperçus en HTTPS, faux `tailscale`, certificat local vérifié par un client TLS (voir [docs/acces-distant.md](docs/acces-distant.md)) |
+| Machines reliées | `cargo test -p binome-connecteur`, `cargo test -p binome-server --test chat machines`, `cargo test -p binome --test connecter`, `web/src/machines.test.ts`, `web/e2e/machines.spec.ts` | Un PC s'inscrit avec un code, se voit partir et revenir, se retire ; code déjà pris, serveur imité, coupures, accès fermé, appareil sans droit, avec la vraie commande `binome connecter` (voir [docs/connecteur.md](docs/connecteur.md)) |
+| Conteneurs distants | `cargo test -p binome-distant`, `cargo test -p binome --test connecter` | Un conteneur lancé sur un PC relié : entrée, sortie, code, arrêt, coupure, limites et projets du PC, secrets, sockets du filtre, contre un faux moteur ; un agent sur un PC, son travail et son retour après une coupure, le PC éteint ou tué en plein tour ([docs/eteindre.md](docs/eteindre.md)), entre deux programmes ; essai avec un vrai Podman ignoré d'office (voir [docs/conteneurs-distants.md](docs/conteneurs-distants.md)) |
+| Installation sur un serveur | `installation/tests/lancer.sh`, `cd installation && shellcheck -x *.sh tests/*.sh`, `cargo test -p binome --test serveur` | Installer, mettre à jour et retirer dans un faux système, sans droits ; le moteur lancé comme par systemd garde ses secrets (voir [docs/installation-serveur.md](docs/installation-serveur.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 
@@ -126,6 +135,8 @@ Ce raccourci peut laisser passer, jusqu'à la mutation complète sur `main` : un
 
 Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
 
+`cargo mutants` ne lance que les tests de la crate mutée. Quelques fonctions du serveur font travailler un agent sur un PC relié, et seul le test entre les deux programmes (`crates/binome/tests/connecter.rs`) les exerce : le travail `mutants-connecter` les mute à part, avec ce test. Leur liste et la commande sont dans `.cargo/mutants-connecter.toml`.
+
 ## Organisation
 
 | Dossier | Rôle |
@@ -134,6 +145,8 @@ Un mutant équivalent (qui ne change pas le comportement) est marqué dans le co
 | `crates/binome-store` | Un dossier par projet : instantané Loro, index JSON, journal SQLite signé par acteur |
 | `crates/binome-agents` | Détection des harness du PC (Claude Code, Codex, pi, opencode, Qwen Code…) et des modèles locaux, poignée de main ACP, sessions, conteneurs (Podman, Docker) |
 | `crates/binome-flux` | Les flux de travail sans les exécuter : modèle, vérification, gabarits, ordre des étapes, déclencheurs |
+| `crates/binome-prix` | Les prix des modèles à l'API : tarif livré, recherche par harness, coût d'une tâche |
+| `crates/binome-partage` | Le partage des fichiers entre fils : le dépôt Git propre à Binome, sans jamais lancer Git dans un dossier d'agent |
 | `crates/binome-connaissances` | Découper, indexer et chercher : SQLite FTS5 pour les mots, Granite (`candle`) pour le sens ; ne sait rien du serveur |
 | `crates/binome-voix` | Voix, dans les deux sens : outils de dictée du PC, catalogue et gestionnaire de modèles (partagé avec les modèles locaux à venir), audio en 16 kHz mono, détection de la parole, transcription Whisper (whisper-rs) et Parakeet (parakeet-rs), lecture à voix haute (Supertonic, Piper, serveur Kokoro) |
 | `crates/binome-server` | Serveur axum : API, WebSocket temps réel, interface embarquée, sécurité locale, origine des cartes HTML/JS (second port), fichiers liés aux cartes et leur surveillance (`notify`) |

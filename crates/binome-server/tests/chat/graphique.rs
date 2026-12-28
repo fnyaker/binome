@@ -249,6 +249,22 @@ async fn a_dangerous_compose_file_is_refused_whole() {
 }
 
 #[tokio::test]
+async fn services_take_one_place_for_the_whole_file() {
+    let e = conteneurs().await;
+    e.services(COMPOSE);
+    // Un service compte 0,25 cœur : ici, aucun n'entrera jamais.
+    e.offrir(200);
+    let refus = e.ok("a1", "deployer", json!({})).await;
+    assert!(
+        refus.contains("« serveur » offre 0,2 cœurs et 100000 Mo, il en faut 0,25 et 512"),
+        "{refus}"
+    );
+    e.offrir(250);
+    let dit = e.ok("a1", "deployer", json!({})).await;
+    assert!(dit.starts_with("« services » répond"), "{dit}");
+}
+
+#[tokio::test]
 async fn services_run_side_by_side_and_show_their_page() {
     let e = conteneurs().await;
     let origine = e.origine_des_cartes().await;
@@ -334,7 +350,7 @@ async fn services_run_side_by_side_and_show_their_page() {
 async fn services_get_the_project_but_none_of_its_paths() {
     let e = conteneurs().await;
     let copies = || {
-        let d = e.data.path().join(".conteneurs/fabrique");
+        let d = e.data.path().join(".conteneurs/fabrique").join(&e.project);
         std::fs::read_dir(d).map_or(0, |d| d.count())
     };
     e.ecrire_fichier("web/Dockerfile", "FROM x");

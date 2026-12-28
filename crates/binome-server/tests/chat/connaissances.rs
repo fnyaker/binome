@@ -61,7 +61,16 @@ impl Env {
 
     /// Attend que l'état soit comme il faut.
     async fn etat_quand(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
-        let fin = tokio::time::Instant::now() + PATIENCE;
+        self.etat_avant(PATIENCE, quoi, ok).await
+    }
+
+    async fn etat_avant(
+        &self,
+        patience: Duration,
+        quoi: &str,
+        ok: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let fin = tokio::time::Instant::now() + patience;
         loop {
             let v = self.conn_json("GET", "etat", None).await;
             if ok(&v) {
@@ -416,8 +425,9 @@ async fn what_is_not_text_is_put_aside_with_its_reason() {
     }
     e.ecrire_fichier("fin.md", "un okapi");
     e.attendre_ref("okapi", "fin.md").await;
+    // Un PDF de 50 Mio : sa lecture a droit à une minute.
     let etat = e
-        .etat_quand("tout est vu", |v| {
+        .etat_avant(Duration::from_secs(90), "tout est vu", |v| {
             v["reste"] == 0 && v["ecartes"].as_array().unwrap().len() == 4
         })
         .await;

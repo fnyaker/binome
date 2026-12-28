@@ -1,0 +1,36 @@
+[package]
+name = "binome-connecteur"
+description = "Relie une machine au serveur Binome : inscription, connexion chiffrée, flux, fichiers. Voir docs/connecteur.md."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+bytes = "1"
+futures-util = { workspace = true, features = ["sink"] }
+mutants.workspace = true
+rcgen.workspace = true
+# aws-lc-rs plutôt que *ring* : ce trafic traverse Internet, il lui faut un
+# échange de clés qui résiste à un futur ordinateur quantique.
+rustls = { workspace = true, features = ["aws_lc_rs"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+tokio-util = { version = "0.7", features = ["compat", "io", "io-util", "rt"] }
+tracing.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true
+# Plusieurs flux dans une connexion. Avant 0.13.10, un pair pouvait faire
+# planter la connexion (CVE-2026-31814, CVE-2026-32314).
+yamux = "0.14.1"
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

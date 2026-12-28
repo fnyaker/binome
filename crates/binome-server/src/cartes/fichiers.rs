@@ -630,7 +630,8 @@ mod tests {
         )));
         let modeles = binome_voix::gestionnaire::Manager::new(Vec::new(), dir.to_path_buf());
         let sens = std::sync::Arc::new(crate::connaissances::sens::MoteurSens::new(modeles));
-        Room::load(&store, &projet.id, &agents, mcp, coffre, sens).unwrap()
+        let maitres = crate::maitre::maitres(&store);
+        Room::load(&store, &projet.id, &agents, mcp, coffre, maitres, sens).unwrap()
     }
 
     #[test]
