@@ -418,6 +418,40 @@ mod tests {
     }
 
     #[test]
+    fn each_point_of_a_zone_takes_its_own_blur() {
+        // Rien ne se répète : un point pris ailleurs se verrait.
+        let image = RgbaImage::from_fn(60, 40, |x, y| {
+            Rgba([(x * 4) as u8, (y * 6) as u8, ((x * y) % 251) as u8, 255])
+        });
+        let z = Pixels {
+            x: 7,
+            y: 5,
+            l: 30,
+            h: 20,
+        };
+        let dedans = |x: u32, y: u32| (7..37).contains(&x) && (5..25).contains(&y);
+        let mut brouillee = image.clone();
+        flou(&mut brouillee, z, 50.0);
+        let reference = imageops::fast_blur(&image, 3.0);
+        let mut nette = image.clone();
+        nettete(&mut nette, z, 25.0);
+        let douce = imageops::fast_blur(&image, 0.8);
+        for (x, y, p) in image.enumerate_pixels() {
+            let (b, n) = (brouillee.get_pixel(x, y), nette.get_pixel(x, y));
+            if !dedans(x, y) {
+                assert_eq!((b, n), (p, p), "{x} {y}");
+                continue;
+            }
+            assert_eq!(b, reference.get_pixel(x, y), "{x} {y}");
+            for c in 0..3 {
+                let (o, d) = (f32::from(p[c]), f32::from(douce.get_pixel(x, y)[c]));
+                assert_eq!(n[c], (o + (o - d) * 0.5).round() as u8, "{x} {y}");
+            }
+            assert_eq!(n[3], 255);
+        }
+    }
+
+    #[test]
     fn a_blur_spreads_and_stays_in_its_zone() {
         let moitie = RgbaImage::from_fn(100, 40, |x, _| {
             Rgba([if x < 50 { 0 } else { 200 }, 0, 0, 255])
