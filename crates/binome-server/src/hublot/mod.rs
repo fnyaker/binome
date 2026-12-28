@@ -453,3 +453,136 @@ impl Room {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un bureau et une page qui le regarde en direct.
+    fn regarde() -> (Arc<Poste>, Entree) {
+        let (poste, _) = Poste::nouveau("bureau");
+        let (vers, arrivees) = mpsc::unbounded_channel();
+        let attend = Arc::new(AtomicUsize::new(0));
+        let entree = Entree {
+            page: 1,
+            arrivees,
+            attend: Arc::clone(&attend),
+        };
+        let sortie = Sortie {
+            vers,
+            attend,
+            dit: String::new(),
+        };
+        let mut d = poste.dedans.lock().unwrap();
+        d.pages.insert(1, sortie);
+        d.partage.arriver(1);
+        let regarder = VersBureau::Regarder {
+            codecs: vec![binome_hublot::messages::Codec::H264],
+            qualite: Qualite::default(),
+        };
+        d.partage.de_la_page(1, regarder, 0);
+        drop(d);
+        (poste, entree)
+    }
+
+    /// Une image clé de cette taille.
+    fn image(octets: usize) -> Bytes {
+        let mut m = vec![0; octets];
+        m[0] = 1;
+        m[2] = 1;
+        m.into()
+    }
+
+    #[test]
+    fn a_page_that_reads_too_slowly_skips_images_then_comes_back() {
+        let (poste, mut entree) = regarde();
+        // Juste à la limite, elle suit encore ; au-delà, elle saute.
+        for octets in [RETARD_PAGE, 100, 200] {
+            poste.du_bureau(image(octets));
+        }
+        let mut recues = Vec::new();
+        while let Ok(m) = entree.arrivees.try_recv() {
+            recues.push(poids(&m));
+        }
+        assert_eq!(recues, [RETARD_PAGE, 100]);
+
+        // Tout est parti : elle dit où elle en est, et reprend à une image clé.
+        recues.into_iter().for_each(|n| entree.partie(n));
+        let recu = VersBureau::Recu {
+            numero: 2,
+            octets: 100,
+            ms: 1,
+        };
+        poste.dedans.lock().unwrap().partage.de_la_page(1, recu, 1);
+        poste.du_bureau(image(300));
+        assert_eq!(entree.arrivees.try_recv().map(|m| poids(&m)), Ok(300));
+        assert_eq!(poids(&Message::Text("état".into())), 0);
+    }
+
+    #[test]
+    fn the_time_of_a_desk_counts_from_its_opening() {
+        let avant = Duration::from_secs(5);
+        let (poste, _) = Poste::nouveau("bureau");
+        let mut poste = Arc::into_inner(poste).unwrap();
+        poste.debut = Instant::now().checked_sub(avant).unwrap();
+        assert!((5000..60_000).contains(&poste.maintenant()));
+    }
+
+    #[test]
+    fn a_screen_out_of_bounds_is_not_taken() {
+        let taille = |t: &str| lire_taille(&serde_json::json!({ "taille": t }));
+        assert_eq!(taille("1024x769"), Some((1024, 768)));
+        for bonne in ["320x240", "3840x2160"] {
+            assert!(taille(bonne).is_some(), "{bonne}");
+        }
+        for t in [
+            "318x800",
+            "1280x238",
+            "3842x800",
+            "1280x2162",
+            "1280",
+            "axb",
+        ] {
+            assert_eq!(taille(t), None, "{t}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_desk_stays_awake_while_someone_watches_or_holds_it() {
+        let dossier = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(dossier.path()).unwrap();
+        let id = store.create_project("Projet").unwrap().id;
+        let room = crate::AppState::new(store, "jeton").room(&id).unwrap();
+        let carte = room
+            .edit(&Actor::system(), "carte", |doc| {
+                let hublot = serde_json::json!({ "backend": { "hublot": {} }, "tunnels": { "ecran": "complet" } });
+                let m = cartes::Manifest::lire(&hublot).unwrap();
+                let place = (0.0, 0.0, 10.0, 10.0);
+                cartes::creer(doc, "root", place, "t", &Default::default(), &m, None)
+            })
+            .unwrap();
+        let (poste, _) = Poste::nouveau(&carte);
+        let tenu = || poste.dedans.lock().unwrap().usage.is_some();
+        let entree = poste.arriver(&room);
+        let dire = |m: VersBureau| poste.de_la_page(&room, entree.page, &m.en_octets());
+        let regarder = || VersBureau::Regarder {
+            codecs: vec![binome_hublot::messages::Codec::H264],
+            qualite: Qualite::default(),
+        };
+        // Fermé, il n'y a rien à tenir.
+        poste.main(&room, entree.page, true, "Maître");
+        assert!(!tenu());
+        poste.main(&room, entree.page, false, "Maître");
+        poste.ouvert.send_replace(true);
+        poste.changer(&room, |_| ());
+        assert!(!tenu());
+        dire(regarder());
+        assert!(tenu());
+        dire(VersBureau::Arreter);
+        assert!(!tenu());
+        poste.main(&room, entree.page, true, "Maître");
+        assert!(tenu());
+        poste.partir(&room, entree.page);
+        assert!(!tenu());
+    }
+}

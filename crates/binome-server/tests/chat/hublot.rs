@@ -410,6 +410,13 @@ async fn the_human_watches_and_takes_the_hand_before_the_agents() {
     e.image_du_bureau("a1", "agir_bureau", clic(1.0, 1.0)).await;
     page.texte(|v| v["main"] == json!({ "sorte": "agent", "id": "a1" }))
         .await;
+    // Dit une seule fois, et à l'agent qui attendait : il répond.
+    let h = e
+        .wait_history("la réponse de l'agent", |h| {
+            !texts(h, "Assistant").is_empty()
+        })
+        .await;
+    assert_eq!(texts(&h, "Binome").len(), 1, "{h}");
     // Passer devant un agent arrête ses gestes, et il sait pourquoi.
     let lent = json!({ "gestes": [{ "action": "type", "text": "lent" }] });
     let est_lent = |m: &VersBureau| matches!(m, VersBureau::Gestes { gestes, .. } if gestes[0]["text"] == "lent");

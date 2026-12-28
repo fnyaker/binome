@@ -290,6 +290,37 @@ async fn a_permanent_backend_starts_again_with_binome() {
     e.attendre_phase(&id, "arrete").await;
 }
 
+/// Binome doit savoir, sans ouvrir le projet, s'il a un back-end à lancer.
+#[tokio::test]
+async fn the_project_remembers_whether_a_backend_always_runs() {
+    let e = Env::avec_moteur().await;
+    app_approval(&e, "backend", "auto");
+    app_approval(&e, "delete", "auto");
+    let marque = e.data.path().join(".conteneurs/backends");
+    let marque = marque.join(&e.project).join("toujours");
+    let attendre = async |oui: bool, quand: &str| {
+        for _ in 0..200 {
+            if marque.exists() == oui {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{quand} : attendu {oui}");
+    };
+    let vie = |v: &str| json!({ "backend": { "langage": "python", "vie": v } });
+    let id = e.carte_backend(PYTHON, vie("ouverte")).await;
+    e.attendre_phase(&id, "marche").await;
+    assert!(!marque.exists());
+    // Même pendant qu'il tourne.
+    for (v, oui) in [("toujours", true), ("ouverte", false), ("toujours", true)] {
+        let args = json!({ "id": id, "manifeste": vie(v) });
+        e.ok("a1", "modifier_carte", args).await;
+        attendre(oui, v).await;
+    }
+    e.ok("a1", "supprimer_element", json!({ "id": id })).await;
+    attendre(false, "effacée").await;
+}
+
 #[tokio::test]
 async fn a_backend_that_falls_gets_up_then_stays_down() {
     let e = Env::avec_moteur().await;
