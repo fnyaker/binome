@@ -510,6 +510,7 @@ describe("unreadCounts", () => {
     expect(unreadCounts(l.slice(0, 2), lus, "h-1")).toEqual({ fil: 0 });
     expect(unreadCounts([l[0], { ...l[1], status: "error" }], lus, "h-1")).toEqual({ fil: 1 });
     expect(dejaLus([], "fil")).toBe(0);
+    expect(dejaLus([fini("1", { status: "streaming" }), fini("2")], "fil")).toBe(0);
   });
   it("un message d'agent de même id que soi (autre genre) compte", () => {
     expect(unreadCounts([fini("1", { authorId: "h-1", authorKind: "agent" })], {}, "h-1")).toEqual({ fil: 1 });
@@ -557,7 +558,7 @@ describe("contextFromSelection", () => {
 
   it("cadre : son titre, puis le texte de ce qu'il contient, dans l'ordre de lecture", () => {
     const elements = {
-      f: el({ kind: "cadre", text: " Tri \nsuite", w: 500, h: 500 }),
+      f: el({ kind: "cadre", text: "\n Tri \nsuite", w: 500, h: 500 }),
       b: el({ y: 100, cadre: "f", text: "Bas " }),
       a: el({ y: 10, cadre: "f", text: "Haut" }),
       v: el({ y: 50, cadre: "f" }),

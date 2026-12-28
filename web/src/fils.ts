@@ -4,6 +4,7 @@ import { enCeMoment } from "./activite";
 import { type Channel, type ChatState, FIL, type Mentionable, agentDe, filDe } from "./chat";
 
 /** Le nom montré du fil principal. */
+// Stryker disable next-line StringLiteral: un libellé, montré par les composants seulement.
 export const PRINCIPAL = "Fil principal";
 
 export interface FilRange {

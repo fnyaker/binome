@@ -147,8 +147,9 @@ export function phrasePause(p: Pause, auTravail: boolean): string {
   return auTravail ? "En pause à la fin de ce tour." : "En pause : tes messages l'attendent.";
 }
 
-/** Du plus pressé au repos : ce qui se montre d'un agent dans plusieurs fils. */
-const URGENCE: AgentState[] = ["waiting", "thinking", "starting", "needsAuth", "error", "idle"];
+/** Du plus pressé au moins pressé : ce qui se montre d'un agent dans plusieurs fils. */
+// Stryker disable next-line StringLiteral: absent de la liste, « waiting » passe quand même en tête (-1).
+const PRESSE: AgentState[] = ["waiting", "thinking", "starting", "needsAuth", "error"];
 
 const nomDuFil = (channels: Channel[], id: string) => channels.find((c) => c.id === id)?.name ?? FIL;
 
@@ -156,7 +157,7 @@ const nomDuFil = (channels: Channel[], id: string) => channels.find((c) => c.id 
 const filsActifs = (chat: Pick<ChatState, "agents">, agent: string): string[] =>
   Object.keys(chat.agents)
     .filter((cle) => agentDe(cle) === agent && chat.agents[cle].state !== "idle")
-    .sort((a, b) => URGENCE.indexOf(chat.agents[a].state) - URGENCE.indexOf(chat.agents[b].state))
+    .sort((a, b) => PRESSE.indexOf(chat.agents[a].state) - PRESSE.indexOf(chat.agents[b].state))
     .map(filDe);
 
 /** Ce que fait chaque agent, dans l'ordre donné : dans `fil`, ou, sans lui, là

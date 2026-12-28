@@ -240,6 +240,19 @@ describe("en ce moment", () => {
     expect(repos.ailleurs[0]).toEqual({ id: "c1", nom: "C1" });
   });
 
+  it("à deux dans un fil, chacun a son tour ; un message déjà fini n'est pas le tour en cours", () => {
+    const [a1, a2] = enCeMoment(agents, {
+      ...emptyChat(),
+      agents: { a1: { state: "thinking", detail: null }, a2: { state: "thinking", detail: null } },
+      messages: [
+        msg({ at: "tôt" }),
+        msg({ id: "m2", authorId: "a2", at: "midi" }),
+        msg({ id: "dit", at: "tard", status: "done" }),
+      ],
+    });
+    expect([a1.depuis, a2.depuis]).toEqual(["tôt", "midi"]);
+  });
+
   it("dit ce que devient un message : l'agent s'y met, ou le lira", () => {
     const suite = (messages: ChatMessage[], state: "idle" | "thinking" = "thinking") =>
       suiteDuMessage(enCeMoment(agents, { ...emptyChat(), messages, agents: { a1: { state, detail: null } } })[0]);
