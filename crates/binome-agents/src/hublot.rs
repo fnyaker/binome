@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::container::{self, RELAY, Runtime, fnv1a};
 
 /// Compiler le programme du bureau demande de télécharger Rust.
-const DELAI: Duration = Duration::from_secs(30 * 60);
+const DELAI: Duration = Duration::from_secs(1800);
 
 const CONTAINERFILE: &str = include_str!("../../../conteneurs/hublot/Containerfile");
 /// Les réglages communs des crates ; voir [`cargo_toml`].
