@@ -305,6 +305,22 @@ async fn long_lists_are_read_up_to_three_pages() {
     page(2, 100);
     page(3, 100);
     assert_eq!(lire().await, (300, true));
+    // Une seule liste coupée suffit : ici les remarques, puis les avis.
+    page(1, 0);
+    let fils = |suite: bool| {
+        let fils = json!({ "pageInfo": { "hasNextPage": suite }, "nodes": [] });
+        let d = json!({ "repository": { "pullRequest": { "reviewThreads": fils } } });
+        faux.dire("POST /graphql", 200, json!({ "data": d }));
+    };
+    fils(true);
+    assert_eq!(lire().await, (0, true));
+    fils(false);
+    assert_eq!(lire().await, (0, false));
+    for p in 1..=3 {
+        let quoi = format!("GET {DEPOT}/pulls/7/reviews?per_page=100&page={p}");
+        faux.dire(&quoi, 200, mots(100));
+    }
+    assert_eq!(lire().await, (300, true));
 }
 
 #[tokio::test]
@@ -492,6 +508,22 @@ async fn a_thread_is_answered_and_settled() {
     );
     let r = fil("regler", json!({ "regle": true })).await;
     assert_eq!(r, (409, json!("GitHub refuse : Must have write access")));
+}
+
+#[tokio::test]
+async fn a_refusal_to_change_branch_is_told() {
+    let (e, _) = relie().await;
+    let aller = |nom: &str| {
+        let corps = json!({ "nom": nom });
+        let e = &e;
+        async move { e.demande(Method::POST, "/7/branche", corps).await }
+    };
+    let faux_nom = aller("-x").await;
+    assert_eq!(
+        faux_nom,
+        (409, json!("« -x » n'est pas un nom de branche."))
+    );
+    assert_eq!(aller("feat/b").await.0, 409, "le projet n'a pas de dépôt");
 }
 
 #[tokio::test]
