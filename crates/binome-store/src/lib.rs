@@ -1239,6 +1239,16 @@ mod tests {
             store.dossier_connaissances(&p.id).unwrap(),
             dir.path().join(&p.id).join("connaissances")
         );
+        assert_eq!(
+            store.suivi_methodes(&p.id).unwrap(),
+            dir.path().join(&p.id).join("methodes")
+        );
+        assert!(store.suivi_methodes("../ailleurs").is_err());
+        let communes = dir.path().join("methodes");
+        assert_eq!(
+            store.methodes_communes(),
+            (communes.join("fiches"), communes)
+        );
         let doc = store.load_doc(&p.id).unwrap();
         let notes = ops::elements_of(&doc, ROOT_CANVAS);
         assert_eq!(ops::element_info(&doc, &notes[0]).unwrap().text, "posée");

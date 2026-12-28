@@ -128,6 +128,22 @@ mod tests {
     }
 
     #[test]
+    fn the_score_counts_words_and_rarity() {
+        let l = listes(&["page", "page", "page, mise en page"]);
+        let c = |mots| Candidat {
+            mots,
+            vecteur: None,
+        };
+        let c: Vec<Candidat> = l.iter().map(|m| c(m)).collect();
+        let s = par_les_mots("mise en page", &c);
+        // « page » chez les trois : ln 2 ; l'expression chez une : 3 × ln 4.
+        let (commun, rare) = (2f64.ln(), 3.0 * 4f64.ln());
+        for (vu, voulu) in s.iter().zip([commun, commun, commun + rare]) {
+            assert!((vu - voulu).abs() < 1e-9, "{s:?}");
+        }
+    }
+
+    #[test]
     fn short_words_only_lose_their_plural() {
         assert_eq!(racine("cours"), "cour");
         assert_eq!(racine("jeux"), "jeu");
@@ -158,6 +174,11 @@ mod tests {
         assert_eq!(
             classe("bouton bouton bouton bouton bouton bouton", v),
             [0, 1, 2]
+        );
+        let v = [Some(&loin), Some(&loin), Some(&q)];
+        assert_eq!(
+            classe("bouton bouton bouton bouton bouton bouton", v),
+            [2, 1, 0]
         );
         // Une fiche dont le sens n'est pas encore calculé attend ses mots.
         assert_eq!(classe("un bouton", [None, None, Some(&presque)]), [2, 1]);

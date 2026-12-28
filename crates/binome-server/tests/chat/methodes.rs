@@ -555,8 +555,11 @@ async fn a_long_index_stays_short_and_says_what_it_leaves_out() {
         .await;
     for i in 1..30 {
         let nom = format!("a{i:02}");
-        e.methode(&nom, json!({ "description": "é".repeat(301) }))
-            .await;
+        e.methode(
+            &nom,
+            json!({ "description": "é".repeat(301), "mots": ["long"] }),
+        )
+        .await;
     }
     let mut c = e.join("Maître").await;
     let recu = tour(&e, &mut c, "Bonjour").await;
@@ -573,6 +576,12 @@ async fn a_long_index_stays_short_and_says_what_it_leaves_out() {
     let long = liste.chars().count();
     assert!((5700..=6000).contains(&long), "{long}");
     assert_eq!(liste.matches("\n- ").count() + tues, 35, "{montrees}");
+    // Sans question, l'outil les donne toutes ; avec, les plus proches.
+    let toutes = e.ok("a1", "chercher_methode", json!({})).await;
+    assert_eq!(toutes.matches("\n- ").count(), 35);
+    let proches = json!({ "question": "long" });
+    let proches = e.ok("a1", "chercher_methode", proches).await;
+    assert_eq!(proches.matches("\n- ").count(), 10);
 }
 
 #[tokio::test]
