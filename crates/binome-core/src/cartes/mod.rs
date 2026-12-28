@@ -151,6 +151,8 @@ pub struct Manifest {
     /// La carte cherche dans le projet et montre sa mémoire
     /// (`docs/connaissances.md`).
     pub connaissances: bool,
+    /// La carte tient les méthodes du projet (`docs/methodes.md`).
+    pub methodes: bool,
     /// La carte montre ce que valent les tests (`docs/qualite.md`).
     pub qualite: bool,
     /// L'interface y dessine l'équipe : agents, coûts, abonnements (voir
@@ -217,6 +219,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.connaissances vaut true ou false.")?;
                 }
+                "methodes" => {
+                    m.methodes = valeur
+                        .as_bool()
+                        .ok_or("manifeste.methodes vaut true ou false.")?;
+                }
                 "qualite" => {
                     m.qualite = valeur
                         .as_bool()
@@ -256,7 +263,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -310,6 +317,9 @@ impl Manifest {
         }
         if self.connaissances {
             o.insert("connaissances".into(), json!(true));
+        }
+        if self.methodes {
+            o.insert("methodes".into(), json!(true));
         }
         if self.qualite {
             o.insert("qualite".into(), json!(true));
@@ -930,6 +940,14 @@ mod tests {
         assert_eq!(m.json()["demandeFlux"], d["demandeFlux"]);
         assert!(Manifest::lire(&json!({ "demandeFlux": { "execution": "x" } })).is_err());
         assert!(Manifest::lire(&json!({ "editeurFlux": "oui" })).is_err());
+        let v = json!({ "methodes": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.methodes);
+        assert_eq!(m.json(), v);
+        assert_eq!(
+            Manifest::lire(&json!({ "methodes": 1 })).unwrap_err(),
+            "manifeste.methodes vaut true ou false."
+        );
         let m = Manifest::lire(&json!({ "qualite": true })).unwrap();
         assert!(m.qualite);
         assert_eq!(m.json(), json!({ "qualite": true }));
@@ -942,7 +960,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

@@ -40,6 +40,8 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
+  Approbation : Méthode du projet | permission autoriser demander refuser écrire
+  Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
   Outils de Binome | permission droits retirer famille mcp
   Commandes interdites | permission droits bloquer motif rm sudo
   Commandes toujours demandées | permission droits accord motif rm sudo
@@ -80,6 +82,7 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+  Méthodes données aux agents | manière façon savoir-faire skill
 Apprentissage [apprentissage, idee]
   Explications des agents | expliquer justifier détail débutant pourquoi apprendre
   Essaie d'abord | proposition prédiction chercher apprendre
@@ -190,6 +193,8 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
+  Approbation : Méthode du projet | permission autoriser demander refuser écrire
+  Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
   Outils de Binome | permission droits retirer famille mcp
   Commandes interdites | permission droits bloquer motif rm sudo
   Commandes toujours demandées | permission droits accord motif rm sudo
@@ -230,6 +235,7 @@ Connaissances [connaissances, livre]
   Modèle de sens | installer télécharger supprimer granite sémantique
   Citer les sources | agents références
   Mémoire écrite par les agents | retenir oublier notes
+  Méthodes données aux agents | manière façon savoir-faire skill
 Apprentissage [apprentissage, idee]
   Explications des agents | expliquer justifier détail débutant pourquoi apprendre
   Essaie d'abord | proposition prédiction chercher apprendre
@@ -325,6 +331,8 @@ Comportement [comportement, reglages]
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
+  Approbation : méthodes du projet | hériter remplacer
+  Approbation : méthodes de tous les projets | hériter remplacer
   Outils de Binome | hériter remplacer permission droits retirer famille mcp
   Commandes interdites | hériter remplacer permission droits bloquer motif rm sudo
   Commandes toujours demandées | hériter remplacer permission droits accord motif rm sudo
@@ -368,6 +376,7 @@ Comportement [comportement, reglages]
   Dossiers et motifs écartés de la recherche | hériter remplacer exclure ignorer index
   Citer les sources | hériter remplacer agents références
   Mémoire écrite par les agents | hériter remplacer retenir oublier notes
+  Méthodes données aux agents | hériter remplacer manière façon savoir-faire skill
   Explications des agents | hériter remplacer expliquer justifier détail débutant pourquoi apprendre
   Essaie d'abord | hériter remplacer proposition prédiction chercher apprendre
   Badge de confiance | hériter remplacer incertitude sources fiable doute

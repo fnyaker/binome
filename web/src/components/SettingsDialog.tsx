@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createResource, createSignal } from "solid-js";
 
-import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
+import { CardNetwork, type ProjectOptions, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
@@ -8,7 +8,7 @@ import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATIO
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { moi, relireMoi } from "../moi";
 import { rubriquesApplication } from "../rubriques";
-import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
+import { APPROVAL_KINDS, REGLAGES_CHANGES, permissionLabel } from "../securite";
 import {
   CONTAINER_CHOICES,
   THEME_CHOICES,
@@ -57,6 +57,12 @@ import ServeursMcpSection from "./ServeursMcpSection";
 import VoixSection from "./VoixSection";
 
 const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
+/** Les demandes qui peuvent aussi se refuser d'office. */
+const DEMANDES_A_PART = [
+  { cle: "projectOptions", nom: permissionLabel("projectOptions") },
+  { cle: "projectMethods", nom: permissionLabel("projectMethod") },
+  { cle: "sharedMethods", nom: permissionLabel("sharedMethod") },
+] as const;
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
 /** Réglages de l'application, une rubrique à la fois (rubriques.ts). Tout
@@ -338,17 +344,21 @@ export default function SettingsDialog(props: {
             </Ligne>
           )}
         </For>
-        <Ligne nom="Option ajoutée au projet" cle="Approbation : Option ajoutée au projet">
-          {(l) => (
-            <Choix
-              {...l}
-              label="Approbation : Option ajoutée au projet"
-              valeur={s().projectOptions}
-              options={MODES_OPTIONS}
-              onChange={(v) => save({ ...s(), projectOptions: v as Settings["projectOptions"] })}
-            />
+        <For each={DEMANDES_A_PART}>
+          {(d) => (
+            <Ligne nom={d.nom} cle={`Approbation : ${d.nom}`}>
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={`Approbation : ${d.nom}`}
+                  valeur={s()[d.cle]}
+                  options={MODES_OPTIONS}
+                  onChange={(v) => save({ ...s(), [d.cle]: v as ProjectOptions })}
+                />
+              )}
+            </Ligne>
           )}
-        </Ligne>
+        </For>
       </Groupe>
       <Groupe titre="Isolation des agents">
         <Ligne

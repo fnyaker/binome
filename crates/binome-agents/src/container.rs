@@ -1074,18 +1074,21 @@ pub async fn states(
 
 /// La fin de ce qu'a écrit un conteneur, ses deux sorties mêlées.
 pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
+    let dire = |e: std::io::Error| format!("{} logs : {e}", runtime.path.display());
     let lire = runtime.commande(
         ["logs", "--tail", LIGNES_LUES, name]
             .map(String::from)
             .to_vec(),
     );
-    let sortie = Command::new(&lire.program)
+    let mut commande = Command::new(&lire.program);
+    commande
         .args(&lire.args)
         .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|e| format!("{} logs : {e}", runtime.path.display()))?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let enfant = detect::spawn(&mut commande).await.map_err(dire)?;
+    let sortie = enfant.wait_with_output().await.map_err(dire)?;
     let texte = [&sortie.stdout, &sortie.stderr].map(|s| String::from_utf8_lossy(s));
     if sortie.status.success() {
         Ok(texte.concat())
@@ -1344,6 +1347,21 @@ mod tests {
         assert_eq!(compose(&e, &dossiers, &[]).await, Ok((seul, vec![])));
         let sans = compose(&autre, &dossiers, &[]).await.unwrap_err();
         assert!(sans.contains("docker-compose-plugin"), "{sans}");
+    }
+
+    #[tokio::test]
+    async fn the_log_waits_for_an_engine_still_being_written() {
+        let d = tempfile::tempdir().unwrap();
+        script(d.path(), "podman", "echo lu");
+        let chemin = d.path().join("podman");
+        let ouvert = std::fs::OpenOptions::new().append(true).open(&chemin);
+        let ferme = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(ouvert.unwrap());
+        });
+        let e = runtime(RuntimeKind::Podman, chemin.to_str().unwrap());
+        assert_eq!(logs(&e, "c1").await, Ok("lu\n".into()));
+        ferme.join().unwrap();
     }
 
     #[tokio::test]
