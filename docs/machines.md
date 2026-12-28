@@ -106,7 +106,14 @@ sert. `RunOptions::demande` tire la demande des options de lancement.
 Git, les serveurs de langage et la conversion de documents ne prennent pas de
 place : courts et sans réseau, ils ne doivent jamais faire attendre l'écran.
 
-Pour l'instant, une seule machine : le serveur, qui offre toute la mémoire de
-l'ordinateur et le double de ses cœurs. Un agent qui attend le montre à côté de
+Pour l'instant, une seule machine : le serveur. Deux réglages de l'application
+disent ce qu'il offre à tous les projets ensemble :
+
+| Réglage | Automatique | Autres valeurs |
+| --- | --- | --- |
+| `machineCores` | le double des cœurs de l'ordinateur | `"none"` (n'attend jamais), ou un nombre à partir de 1 |
+| `machineMemory` | toute la mémoire, 2048 Mo au moins | `"none"`, ou des Mo à partir de 1024 |
+
+Les changer sert aussitôt ce qui attend. Un agent qui attend le montre à côté de
 son nom ; une recette, dans son journal. Un agent au repos garde sa place tant
 que sa session est ouverte.

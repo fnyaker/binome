@@ -3450,7 +3450,7 @@ impl Env {
             gpu: false,
             allumee: true,
             plafonds: Default::default(),
-            projets: None,
+            projets: Some([self.project.clone()].into()),
         };
         let places = self.state.agents().places();
         places
@@ -3480,6 +3480,38 @@ async fn an_agent_waits_for_room_on_the_machine() {
     c.expect("réponse du second", is_message("Critique", "done"))
         .await;
     assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+}
+
+#[tokio::test]
+async fn offering_more_in_the_settings_serves_who_waits() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let regler = async |cores: Value| {
+        let mut reglages = serde_json::to_value(e.state.store().settings().unwrap()).unwrap();
+        reglages["machineCores"] = cores;
+        let r = reqwest::Client::new()
+            .put(format!("http://{}/api/settings", e.host))
+            .header("x-binome-token", TOKEN)
+            .json(&reglages)
+            .send()
+            .await
+            .unwrap();
+        r.status().as_u16()
+    };
+    assert_eq!(regler(json!(0)).await, 400);
+    assert_eq!(regler(json!(1)).await, 200);
+    e.recettes(json!({ "tester": { "commande": "echo fait > temoin" } }));
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    // Un agent compte 0,5 cœur, une recette 1.
+    assert_eq!(e.recettes_api("POST", "/tester/lancer").await.0, 202);
+    e.attendre_journal("tester", "« serveur » n'a plus que 0,5 cœurs libres")
+        .await;
+    assert!(!e.travail().join("temoin").exists());
+    assert_eq!(regler(json!("none")).await, 200);
+    e.attendre_execution("elle part", recettes::etat("reussie"))
+        .await;
+    assert!(e.travail().join("temoin").exists());
 }
 
 #[tokio::test]

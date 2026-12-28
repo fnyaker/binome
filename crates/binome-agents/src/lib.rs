@@ -220,18 +220,16 @@ impl Agents {
             disabled: Arc::default(),
             versions: Arc::default(),
             timeout: HANDSHAKE_TIMEOUT,
-            places: Arc::new(places::Places::de_cet_ordinateur()),
+            places: Arc::new(places::Places::avec_serveur(
+                places::Offre::Auto,
+                places::Offre::Auto,
+            )),
         }
     }
 
     /// Où les conteneurs prennent leur place.
     pub fn places(&self) -> &Arc<places::Places> {
         &self.places
-    }
-
-    /// Avec des places données (tests).
-    pub fn with_places(self, places: Arc<places::Places>) -> Self {
-        Self { places, ..self }
     }
 
     /// Délai de la poignée de main (par défaut [`HANDSHAKE_TIMEOUT`]).

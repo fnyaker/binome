@@ -93,7 +93,7 @@ impl Env {
     }
 
     /// Attend que le journal d'une recette contienne `texte`.
-    async fn attendre_journal(&self, nom: &str, texte: &str) {
+    pub(super) async fn attendre_journal(&self, nom: &str, texte: &str) {
         let mut journal = String::new();
         for _ in 0..200 {
             journal = self.recettes_api("GET", &format!("/{nom}/journal")).await.1;

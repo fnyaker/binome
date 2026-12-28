@@ -36,6 +36,17 @@ impl Etat {
     }
 }
 
+/// Ce que l'humain règle pour les cœurs ou la mémoire du serveur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offre {
+    /// D'après l'ordinateur.
+    Auto,
+    /// Rien n'attend jamais pour cela.
+    SansLimite,
+    /// Des cœurs, ou des Mo.
+    Valeur(u32),
+}
+
 /// Une place sur une machine, rendue quand on la lâche.
 #[derive(Debug)]
 pub struct Place {
@@ -61,36 +72,41 @@ impl Drop for Place {
 
 impl Places {
     /// Avec une seule machine, le serveur, et ce qu'elle offre.
-    pub fn avec_serveur(coeurs: Coeurs, memoire_mo: u64) -> Self {
+    pub fn avec_serveur(coeurs: Offre, memoire: Offre) -> Self {
         let places = Self::default();
+        places.regler_serveur(coeurs, memoire);
+        places
+    }
+
+    /// Change ce que le serveur offre. En automatique : toute sa mémoire, et le
+    /// double de ses cœurs, car un conteneur se sert rarement de tous les siens.
+    pub fn regler_serveur(&self, coeurs: Offre, memoire: Offre) {
+        let coeurs = match coeurs {
+            Offre::Auto => {
+                let n = std::thread::available_parallelism().map_or(1, |n| n.get());
+                u32::try_from(n).unwrap_or(u32::MAX).saturating_mul(2000)
+            }
+            Offre::SansLimite => u32::MAX,
+            Offre::Valeur(n) => n.saturating_mul(1000),
+        };
+        let memoire_mo = match memoire {
+            Offre::Auto => std::fs::read_to_string("/proc/meminfo")
+                .ok()
+                .and_then(|t| memoire_mo(&t))
+                .map_or(SANS_LIMITE_MO, |mo| mo.max(MEMOIRE_MIN_MO)),
+            Offre::SansLimite => SANS_LIMITE_MO,
+            Offre::Valeur(n) => n.into(),
+        };
         let machine = Machine {
-            coeurs,
+            coeurs: Coeurs::milliemes(coeurs),
             memoire_mo,
             gpu: true,
             allumee: true,
             plafonds: Default::default(),
             projets: None,
         };
-        places
-            .regler_machine(SERVEUR, machine)
+        self.regler_machine(SERVEUR, machine)
             .expect("le nom du serveur est valable");
-        places
-    }
-
-    /// Ce que cet ordinateur offre : toute sa mémoire, et le double de ses
-    /// cœurs, car un conteneur se sert rarement de tous les siens.
-    pub fn de_cet_ordinateur() -> Self {
-        let coeurs = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let coeurs = u32::try_from(coeurs)
-            .unwrap_or(u32::MAX)
-            .saturating_mul(2000);
-        let memoire = std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|t| memoire_mo(&t));
-        Self::avec_serveur(
-            Coeurs::milliemes(coeurs),
-            memoire.unwrap_or(MEMOIRE_INCONNUE),
-        )
     }
 
     /// Ajoute une machine, ou change ce qu'elle offre.
@@ -137,8 +153,10 @@ impl Places {
     }
 }
 
-/// Quand la mémoire de l'ordinateur ne se lit pas : pas de limite en pratique.
-const MEMOIRE_INCONNUE: u64 = 1 << 30;
+/// Un petit serveur garde de quoi lancer un agent et une recette.
+const MEMOIRE_MIN_MO: u64 = 2048;
+/// Sans limite, ou quand la mémoire de l'ordinateur ne se lit pas.
+const SANS_LIMITE_MO: u64 = 1 << 30;
 
 /// La mémoire totale, d'après `/proc/meminfo`.
 fn memoire_mo(meminfo: &str) -> Option<u64> {
@@ -182,7 +200,7 @@ mod tests {
 
     /// Un serveur où deux fils tiennent.
     fn petit() -> Arc<Places> {
-        Arc::new(Places::avec_serveur(Coeurs::milliemes(1000), 2048))
+        Arc::new(Places::avec_serveur(Offre::Valeur(1), Offre::Valeur(2048)))
     }
 
     fn demande() -> Demande {
@@ -248,12 +266,15 @@ mod tests {
 
     #[tokio::test]
     async fn agrandir_une_machine_sert_l_attente_et_l_impossible_est_dit() {
-        let places = Arc::new(Places::avec_serveur(Coeurs::milliemes(500), 1024));
+        let places = Arc::new(Places::avec_serveur(Offre::Valeur(1), Offre::Valeur(1024)));
         let _a = vite(places.prendre(demande(), |_| {})).await.unwrap();
         let mut grosse = demande();
-        grosse.genre = Genre::Recette;
+        let mut besoins = Genre::Bureau.besoins();
+        besoins.gpu = true;
+        besoins.memoire_mo = 1025;
+        grosse.besoins = Some(besoins);
         let refus = vite(places.prendre(grosse, |_| {})).await.unwrap_err();
-        assert!(refus.contains("il en faut 1"), "{refus}");
+        assert!(refus.contains("il en faut 1 et 1025"), "{refus}");
         let plus = async {
             tokio::task::yield_now().await;
             let grand = Machine {
@@ -271,17 +292,35 @@ mod tests {
     }
 
     #[test]
-    fn cet_ordinateur_offre_sa_memoire_et_deux_fois_ses_coeurs() {
-        let places = Places::de_cet_ordinateur();
-        let etat = places.etat.lock().unwrap();
-        let (nom, m) = etat.parc.machines().next().unwrap();
+    fn le_serveur_offre_ce_que_l_humain_regle() {
+        let places = Places::avec_serveur(Offre::Auto, Offre::Auto);
+        let offre = || {
+            let etat = places.etat.lock().unwrap();
+            let (nom, m) = etat.parc.machines().next().unwrap();
+            assert!(nom == SERVEUR && m.allumee);
+            (m.coeurs.en_milliemes(), m.memoire_mo)
+        };
         let coeurs = std::thread::available_parallelism().unwrap().get() as u32;
-        assert_eq!((nom, m.coeurs), (SERVEUR, Coeurs::milliemes(coeurs * 2000)));
-        assert!(m.memoire_mo > 100 && m.memoire_mo <= MEMOIRE_INCONNUE);
-        assert_eq!(MEMOIRE_INCONNUE, 1_073_741_824);
+        let (c, m) = offre();
+        assert_eq!(c, coeurs * 2000);
+        assert!((MEMOIRE_MIN_MO..SANS_LIMITE_MO).contains(&m), "{m}");
+        places.regler_serveur(Offre::SansLimite, Offre::SansLimite);
+        assert_eq!(offre(), (u32::MAX, 1_073_741_824));
+        places.regler_serveur(Offre::Valeur(3), Offre::Valeur(4096));
+        assert_eq!(offre(), (3000, 4096));
         let texte = "MemFree: 1 kB\nMemTotal:       16384000 kB\n";
         assert_eq!(memoire_mo(texte), Some(16_000));
         assert_eq!(memoire_mo("MemTotal: beaucoup"), None);
+    }
+
+    #[tokio::test]
+    async fn tous_les_projets_partagent_les_memes_places() {
+        let agents = crate::Agents::new(".");
+        let place = vite(agents.places().prendre(demande(), |_| {})).await;
+        assert!(place.is_ok());
+        let autre = agents.clone();
+        let etat = autre.places().etat.lock().unwrap();
+        assert_eq!(etat.parc.pris(SERVEUR), (Coeurs::milliemes(500), 1024));
     }
 
     #[test]
