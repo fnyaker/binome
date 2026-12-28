@@ -38,6 +38,7 @@
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
+//! - `/api/projects/{id}/code/github…`, `/api/github/connexion` — demandes de fusion (voir `docs/code.md` § 7)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -69,6 +70,7 @@ pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
+mod github;
 mod images;
 mod langages;
 mod mcp;
@@ -152,6 +154,8 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    /// Où est l'API de GitHub.
+    github: Mutex<String>,
 }
 
 impl AppState {
@@ -203,6 +207,7 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                github: Mutex::new(github::API.into()),
             }),
         }
     }
@@ -839,6 +844,7 @@ pub fn router(state: AppState) -> Router {
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
+        .merge(github::api::routes())
         .merge(echange::routes())
         .merge(diagnostic::routes())
         .merge(entretien::routes())

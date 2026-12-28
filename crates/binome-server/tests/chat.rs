@@ -37,6 +37,8 @@ mod connaissances;
 mod connexion;
 #[path = "chat/copies.rs"]
 mod copies;
+#[path = "chat/github.rs"]
+mod github;
 
 #[path = "chat/acces.rs"]
 mod acces;
