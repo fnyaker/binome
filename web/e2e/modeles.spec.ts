@@ -81,12 +81,24 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
   // À la souris, vers « Fait ».
   const second = await k.locator(".tache", { hasText: "Second essai" }).boundingBox();
   const fait = await colonne("Fait").locator(".taches").boundingBox();
-  await page.mouse.move(second!.x + 10, second!.y + 10);
+  // Tant que l'affichage n'a pas suivi, Chromium donne la souris à la page qui
+  // porte la carte : on ne presse qu'une fois la tâche survolée pour de bon.
+  await expect(async () => {
+    await page.mouse.move(second!.x + 12, second!.y + 10);
+    await page.mouse.move(second!.x + 10, second!.y + 10);
+    expect(await k.locator(".tache", { hasText: "Second essai" }).evaluate((e) => e.matches(":hover"))).toBe(true);
+  }).toPass();
   await page.mouse.down();
+  // Un changement venu d'ailleurs, juste après l'appui : la tâche reste tenue.
+  await k.locator("body").evaluate(() => {
+    const { etat } = (window as unknown as { binome: { etat: { ecrire(cle: string, v: unknown): Promise<void> } } }).binome;
+    return etat.ecrire("tache:venue", { titre: "Venue d'ailleurs", colonne: "en-cours", ordre: 9 });
+  });
   await page.mouse.move(second!.x + 60, second!.y + 20, { steps: 3 });
   await page.mouse.move(fait!.x + 20, fait!.y + 20, { steps: 5 });
   await page.mouse.up();
   await expect(colonne("Fait").locator(".tache")).toHaveText(["Second essai"]);
+  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai", "Venue d'ailleurs"]);
 
   // Un clic l'ouvre ; elle se modifie et se supprime.
   await k.locator(".tache", { hasText: "Second essai" }).click();
@@ -99,7 +111,7 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
 
   // Tout est dans le document : un rechargement le retrouve.
   await page.reload();
-  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai"]);
+  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai", "Venue d'ailleurs"]);
 });
 
 test("une carte Code qui finit de se poser ne ferme pas la bibliothèque ouverte entre-temps", async ({ page }) => {
@@ -200,6 +212,16 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
   await expect(t.locator("#message")).toHaveText("Fichier enregistré.");
   expect(readFileSync(fichier, "utf8")).toBe('Pièce;Note\nVis;M4\nÉcrou;"M4; frein"\n');
   expect(existsSync(`${fichier}.tmp`)).toBe(false);
+  // Ce qu'elle vient d'écrire lui revient du disque : ce n'est pas un
+  // changement, et ce qui se saisit juste après reste.
+  await page.waitForTimeout(1500);
+  await expect(t.locator("#message")).toHaveText("Fichier enregistré.");
+  await t.getByLabel("Note, ligne 1").fill("M5");
+  await t.getByLabel("Note, ligne 1").blur();
+  writeFileSync(fichier, readFileSync(fichier));
+  await page.waitForTimeout(1500);
+  await expect(t.locator("#message")).toHaveText("Modifications non enregistrées dans le fichier.");
+  await expect.poll(() => colonne(2)).toEqual(["M5", "M4; frein"]);
 });
 
 test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dans Firmware", async ({ page }) => {
@@ -209,6 +231,9 @@ test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dan
   await poser(page, "Appareil électronique");
   await expect(page.locator(".element.portal")).toHaveCount(3);
   await entrer(page, "Électronique");
+  // Le canevas s'ouvre en entier, donc réduit : là, Playwright vise à côté
+  // dans une carte.
+  await page.getByRole("button", { name: "Revenir à 100 %" }).click();
   const b = cadre(page, "Brochage");
   await premiereLigne(b, "Broche");
   await b.getByLabel("Broche, ligne 1").fill("PA4");

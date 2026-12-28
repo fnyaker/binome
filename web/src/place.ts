@@ -1,7 +1,7 @@
 // Où poser un nouvel élément du canevas : à la place voulue, sinon à côté de ce
 // qui l'occupe déjà, dans la vue tant qu'il y tient. Et la caméra qui le montre.
 
-import { type Boite, type Camera, type Point, toutVoir } from "./gestes";
+import { type Boite, CAMERA_DEPART, type Camera, type Point, toutVoir } from "./gestes";
 
 /** L'écart laissé entre deux éléments. */
 const ECART = 24;
@@ -32,6 +32,14 @@ export function autour(boites: Boite[]): Boite {
     w: Math.max(...boites.map((b) => b.x + b.w)) - x,
     h: Math.max(...boites.map((b) => b.y + b.h)) - y,
   };
+}
+
+/** La vue d'un canevas jamais ouvert ici : à 100 % si tout y tient en entier,
+ * sinon tout ce qu'il a. */
+export function premiereVue(boites: Boite[], largeur: number, hauteur: number): Camera {
+  const v = boiteVue(CAMERA_DEPART, largeur, hauteur);
+  const tient = (b: Boite) => b.x >= v.x && b.y >= v.y && b.x + b.w <= v.x + v.w && b.y + b.h <= v.y + v.h;
+  return boites.every(tient) ? CAMERA_DEPART : toutVoir(boites, largeur, hauteur);
 }
 
 /** La place libre la plus proche de celle voulue, où rien n'est couvert : dans

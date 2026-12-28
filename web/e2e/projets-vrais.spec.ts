@@ -32,6 +32,12 @@ test("chaque modèle livré se montre, se crée avec toutes ses cases, et ses ca
     await f.getByRole("button", { name: "Créer le projet" }).click();
     const id = await ouvert(page);
     await expect(page.locator(".element")).toHaveCount(boites);
+    // Il s'ouvre en entier sous les yeux.
+    const cadre = (await page.locator(".viewport").boundingBox())!;
+    for (const e of await page.locator(".element").all()) {
+      const b = (await e.boundingBox())!;
+      expect(b.x >= cadre.x && b.x + b.width <= cadre.x + cadre.width + 1 && b.y + b.height <= cadre.y + cadre.height + 1, modele).toBe(true);
+    }
     await page.getByRole("button", { name: "Tout voir" }).click();
     // Rien ne se recouvre.
     const r = await page.locator(".element").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));

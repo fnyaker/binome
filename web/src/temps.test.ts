@@ -6,10 +6,12 @@ import {
   type PageMoments,
   VITESSES,
   arrives,
+  aJour,
   creerSuiveur,
   iconePassee,
   marques,
   phraseVue,
+  prolonger,
   remonter,
   reunir,
   tempsApi,
@@ -28,17 +30,19 @@ describe("les routes", () => {
     const api = tempsApi("P");
     await api.page("c 1");
     await api.page("c", 7);
+    await api.page("c", undefined, "12");
     await api.vue(3, "c");
     await api.reprendre(3, "c");
     expect(fetch.mock.calls.map((c) => c[0])).toEqual([
       "/api/projects/P/moments?canevas=c+1",
       "/api/projects/P/moments?canevas=c&avant=7",
+      "/api/projects/P/moments?canevas=c&pair=12",
       "/api/projects/P/moments/3?canevas=c",
       "/api/projects/P/moments/3/reprendre",
     ]);
     const faits = fetch.mock.calls.map((c) => c[1] as RequestInit);
-    expect(faits.map((o) => o.method)).toEqual(["GET", "GET", "GET", "POST"]);
-    expect(JSON.parse(faits[3].body as string)).toEqual({ canevas: "c", nom: "Humain" });
+    expect(faits.map((o) => o.method)).toEqual(["GET", "GET", "GET", "GET", "POST"]);
+    expect(JSON.parse(faits[4].body as string)).toEqual({ canevas: "c", nom: "Humain" });
   });
 });
 
@@ -55,6 +59,62 @@ describe("les moments", () => {
     const bout = vi.fn().mockResolvedValue(page([], null));
     await remonter(bout);
     expect(bout).toHaveBeenCalledOnce();
+  });
+
+  describe("aJour", () => {
+    const recus = (n: number): PageMoments => ({ ...page([], null), recus: n });
+
+    it("attend que le moteur ait reçu ce qu'on vient d'écrire", async () => {
+      const lire = vi.fn().mockResolvedValueOnce(recus(3)).mockResolvedValueOnce(recus(4)).mockResolvedValueOnce(recus(5));
+      const pause = vi.fn(() => Promise.resolve());
+      expect(await aJour(lire, () => 5, pause)).toEqual(recus(5));
+      expect(pause).toHaveBeenCalledTimes(2);
+    });
+
+    it("ne relit rien quand tout est déjà là", async () => {
+      const lire = vi.fn().mockResolvedValue(recus(6));
+      const pause = vi.fn(() => Promise.resolve());
+      await aJour(lire, () => 5, pause);
+      await aJour(vi.fn().mockResolvedValue(recus(0)), () => 0, pause);
+      // Un moteur qui ne le dit pas.
+      await aJour(vi.fn().mockResolvedValue(page([], null)), () => 5, pause);
+      expect(lire).toHaveBeenCalledOnce();
+      expect(pause).not.toHaveBeenCalled();
+    });
+
+    it("hors ligne, montre ce qu'il y a plutôt que d'attendre sans fin", async () => {
+      const lire = vi.fn().mockResolvedValue(recus(1));
+      const pause = vi.fn(() => Promise.resolve());
+      expect(await aJour(lire, () => 2, pause)).toEqual(recus(1));
+      expect(lire).toHaveBeenCalledTimes(20);
+      expect(pause).toHaveBeenCalledTimes(19);
+    });
+
+    it("laisse au geste le temps d'arriver entre deux demandes", async () => {
+      vi.useFakeTimers();
+      try {
+        const lire = vi.fn().mockResolvedValueOnce(recus(1)).mockResolvedValue(recus(2));
+        const lu = aJour(lire, () => 2);
+        await vi.advanceTimersByTimeAsync(149);
+        expect(lire).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await lu).toEqual(recus(2));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it("un moment qui continue remplace le dernier connu, les autres restent", () => {
+    const connus = [moment(1), moment(2), moment(3)];
+    const suite = { ...moment(3), quand: "plus tard" };
+    expect(prolonger(connus, [suite, moment(5)])).toEqual([connus[0], connus[1], suite]);
+    // Rien de neuf : la même liste.
+    expect(prolonger(connus, [moment(3), moment(5)])).toBe(connus);
+    expect(prolonger(connus, [moment(5)])).toBe(connus);
+    expect(prolonger([], [moment(5)])).toEqual([]);
+    const ancien = { ...moment(1), quand: "plus tard" };
+    expect(prolonger(connus, [ancien, moment(3)])).toBe(connus);
   });
 
   it("compte ce qui est arrivé depuis, et le réunit sans doublon", () => {
@@ -143,6 +203,25 @@ describe("suivre la barre", () => {
     b.s.oublier(1);
     b.s.aller(1);
     expect(b.demandes()).toEqual([1, 1]);
+  });
+
+  it("un moment oublié pendant qu'il se lit se relit, et seul le neuf se montre", async () => {
+    const b = banc();
+    b.s.aller(1);
+    b.s.oublier(1);
+    b.s.aller(1);
+    await b.rendre(1);
+    expect(b.montrer).not.toHaveBeenCalled();
+    expect(b.demandes()).toEqual([1, 1]);
+    await b.rendre(1);
+    expect(b.montrer.mock.calls).toEqual([[1, "v1"]]);
+    expect(b.demandes()).toEqual([1, 1]);
+    // En oublier un autre ne change rien à celui qui se lit.
+    b.s.aller(2);
+    b.s.oublier(1);
+    await b.rendre(2);
+    expect(b.montrer.mock.calls.at(-1)).toEqual([2, "v2"]);
+    expect(b.demandes()).toEqual([1, 1, 2]);
   });
 
   it("une réponse en retard ne recouvre pas celle qu'on regarde", async () => {

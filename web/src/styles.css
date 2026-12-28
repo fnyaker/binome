@@ -167,6 +167,8 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 /* Le message et les fichiers d'un commit, les commits à pousser. */
 .permission-detail { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow-y: auto; margin-bottom: var(--space-8); padding: var(--space-8); background: var(--code-fill); border-radius: var(--radius-field); }
 .permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* Posés au-dessus du champ : ce qui ne tient pas dans l'écran défile. */
+.mention-menu, .micro-proposition { max-height: min(60dvh, calc(100dvh - 17rem)); overflow-y: auto; overscroll-behavior: contain; }
 /* Menu des mentions : verre de niveau 2 (SHP-06). */
 .mention-menu {
   position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; margin: 0; padding: var(--space-4);
@@ -196,6 +198,7 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .micro-ligne > :first-child { flex: 1; }
 .proposition-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .micro-proposition {
+  overflow-wrap: anywhere;
   position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; padding: var(--space-12);
   background: var(--glass-2); backdrop-filter: var(--blur-2);
   border: 1px solid var(--glass-line); border-radius: var(--radius-menu); box-shadow: var(--shadow-2); z-index: var(--z-menu);
@@ -247,12 +250,14 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .confiance p, .confiance ul { margin: var(--space-4) 0 0; overflow-wrap: anywhere; }
 .confiance ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
 .confiance button { min-height: 0; padding: var(--space-2) 0; text-decoration: underline; white-space: normal; text-align: left; font-size: inherit; }
-.modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
+.modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 .modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }
 .modele-titre, .modele-etat { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
 .modele-etat { margin-top: var(--space-4); }
 .modele-etat progress { flex: 1; min-width: 80px; accent-color: var(--accent-ink); }
 .modele .row-actions { margin-left: auto; }
+/* Une cause d'indisponibilité est une phrase : elle passe à la ligne. */
+.modele .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: var(--radius-cover); padding-block: var(--space-2); }
 /* Images jointes et captures d'écran (docs/captures.md). */
 .images-jointes { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0 0 var(--space-8); padding: 0; }
 .images-jointes li > span { display: flex; justify-content: space-between; align-items: center; }
