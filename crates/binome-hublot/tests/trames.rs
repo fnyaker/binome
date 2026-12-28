@@ -15,9 +15,8 @@ fn des_messages_recus_octet_par_octet() {
     let mut lus = Vec::new();
     for o in flux {
         d.ajouter(&[o]);
-        while let Some(m) = d.suivant().unwrap() {
-            lus.push(m);
-        }
+        // Un seul message peut finir sur cet octet.
+        lus.extend(d.suivant().unwrap());
     }
     assert_eq!(lus, [b"abc".to_vec(), vec![], vec![7; 300]]);
 }
