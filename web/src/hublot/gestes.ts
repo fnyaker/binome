@@ -76,7 +76,7 @@ const compose = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229 || ["De
 /** Ce qui est tapé tient déjà compte de ces touches. */
 const TUES = ["CapsLock", "NumLock", "AltGraph"];
 /** Un texte ne se tape pas avec elles. */
-const MODIFICATEUR = /^(Control|Alt|Meta)/;
+const MODIFICATEUR = /Control|Alt|Meta/;
 
 /** Ce qu'il faut envoyer pour une touche appuyée. */
 function traduire(e: KeyboardEvent, majTenue: boolean): { code: string } | { texte: string } {
@@ -103,24 +103,25 @@ const BOUTONS: [masque: number, bouton: Bouton][] = [
 
 export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
   let ecoute: AbortController | null = null;
-  let actionTactile = "";
+  let actionTactile: string;
 
   // Un déplacement et un défilement au plus par image affichée.
   let image: number | undefined;
   let place: Point | null = null;
   let roue = { dx: 0, dy: 0 };
   const pousser = () => {
-    if (image !== undefined) cancelAnimationFrame(image);
-    image = undefined;
     if (place) envoyer({ t: "souris", x: place.x, y: place.y });
     if (roue.dx !== 0 || roue.dy !== 0) envoyer({ t: "molette", ...roue });
     place = null;
     roue = { dx: 0, dy: 0 };
   };
   const bientot = () => {
-    image ??= requestAnimationFrame(pousser);
+    image ??= requestAnimationFrame(() => {
+      image = undefined;
+      pousser();
+    });
   };
-  const deplacer = (p: Point) => {
+  const deplacer = (p: Point | null) => {
     place = p;
     bientot();
   };
@@ -152,7 +153,7 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
       toile.setPointerCapture(e.pointerId);
       clavier.focus({ preventScroll: true });
     }
-    if (p && e.type !== "pointercancel") deplacer(p);
+    if (e.type !== "pointercancel") deplacer(p);
     // Un bouton appuyé ailleurs n'entre pas avec le pointeur.
     if (e.type === "pointerdown" || appuyes.size > 0) accorderBoutons(e.buttons);
   };
@@ -161,8 +162,8 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
 
   const doigts = new Map<number, Point>();
   let depart: Point;
-  /** `toucher` peut encore devenir un clic ; `fini` attend que tout se lève. */
-  let geste: "toucher" | "glisser" | "defiler" | "fini" = "fini";
+  /** `toucher` peut encore devenir un clic ; `null` attend que tout se lève. */
+  let geste: "toucher" | "glisser" | "defiler" | null = null;
   let milieu: Point;
   let attente: ReturnType<typeof setTimeout> | undefined;
 
@@ -185,15 +186,14 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
       depart = p;
       geste = "toucher";
       attente = setTimeout(() => {
-        geste = "fini";
+        geste = null;
         cliquer(p, "droit");
       }, APPUI_LONG_MS);
     } else if (doigts.size === 2) {
       geste = "defiler";
       milieu = centre();
-      const la = viser(milieu);
-      if (la) deplacer(la);
-    } else geste = "fini";
+      deplacer(viser(milieu));
+    } else geste = null;
   };
   const glisser = (id: number, p: Point) => {
     doigts.set(id, p);
@@ -201,10 +201,8 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
       clearTimeout(attente);
       geste = "glisser";
     }
-    if (geste === "glisser") {
-      const la = viser(p);
-      if (la) deplacer(la);
-    } else if (geste === "defiler") {
+    if (geste === "glisser") deplacer(viser(p));
+    else if (geste === "defiler") {
       const m = centre();
       // La page suit les doigts : ils montent, elle descend.
       const n = echelle(toile.getBoundingClientRect(), taille()) * DOIGTS_PAR_CRAN;
@@ -216,7 +214,7 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
     doigts.delete(id);
     clearTimeout(attente);
     if (geste === "toucher" && !annule) cliquer(depart, "gauche");
-    geste = "fini";
+    geste = null;
   };
   const doigt = (e: PointerEvent) => {
     const p = { x: e.clientX, y: e.clientY };
@@ -301,19 +299,20 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
     attacher() {
       if (ecoute) return;
       ecoute = new AbortController();
-      const { signal } = ecoute;
-      const pointeur = (e: PointerEvent) => (e.pointerType === "touch" ? doigt(e) : souris(e));
+      // `passive` : la molette se retire au navigateur.
+      const options = { signal: ecoute.signal, passive: false };
+      const ecouter = <T extends keyof HTMLElementEventMap>(cible: HTMLElement, type: T, f: (e: HTMLElementEventMap[T]) => void) =>
+        cible.addEventListener(type, f, options);
       for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const)
-        toile.addEventListener(type, pointeur, { signal });
+        ecouter(toile, type, (e) => (e.pointerType === "touch" ? doigt(e) : souris(e)));
       // `mousedown` déplacerait le focus.
-      for (const type of ["mousedown", "contextmenu"] as const)
-        toile.addEventListener(type, (e) => e.preventDefault(), { signal });
-      toile.addEventListener("wheel", molette, { signal, passive: false });
-      clavier.addEventListener("keydown", appuyer, { signal });
-      clavier.addEventListener("keyup", lacher, { signal });
-      clavier.addEventListener("blur", relacherTouches, { signal });
-      clavier.addEventListener("input", (e) => saisir(e as InputEvent), { signal });
-      clavier.addEventListener("compositionend", composer, { signal });
+      for (const type of ["mousedown", "contextmenu"] as const) ecouter(toile, type, (e) => e.preventDefault());
+      ecouter(toile, "wheel", molette);
+      ecouter(clavier, "keydown", appuyer);
+      ecouter(clavier, "keyup", lacher);
+      ecouter(clavier, "blur", relacherTouches);
+      ecouter(clavier, "input", (e) => saisir(e as InputEvent));
+      ecouter(clavier, "compositionend", composer);
       // Sans quoi le navigateur défile et prend le geste.
       actionTactile = toile.style.touchAction;
       toile.style.touchAction = "none";
@@ -328,7 +327,6 @@ export function creerMain({ toile, clavier, envoyer, sortie }: OptionsMain) {
       doigts.clear();
       place = null;
       roue = { dx: 0, dy: 0 };
-      pousser();
       accorderBoutons(0);
       relacherTouches();
     },

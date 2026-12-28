@@ -127,10 +127,24 @@ describe("regarder", () => {
     expect(parti()).toEqual([{ t: "arreter" }]);
     await recevoir(jpeg(1));
     await passer(RECU_MS);
+    expect(vi.getTimerCount()).toBe(0);
     expect(dessin.drawImage).not.toHaveBeenCalled();
     expect(parti()).toEqual([]);
     flux.regarder(AUTO);
     expect(parti()).toEqual([REGARDER]);
+  });
+
+  it("une image qui se décodait à l'arrêt ne se dessine plus", async () => {
+    let finir: (i: ImageBitmap) => void;
+    navigateur.createImageBitmap = () => new Promise((r) => (finir = r));
+    await ouvrir();
+    await recevoir(jpeg(1));
+    flux.arreter();
+    const image = { close: vi.fn() };
+    finir!(image as never);
+    await passer(0);
+    expect(image.close).toHaveBeenCalledOnce();
+    expect(dessin.drawImage).not.toHaveBeenCalled();
   });
 
   it("s'arrête quand la page est cachée et reprend au retour", async () => {
@@ -287,6 +301,16 @@ describe("les accusés", () => {
     expect(parti()).toEqual([]);
   });
 
+  it("des images reçues sans pouvoir se dessiner s'accusent quand même", async () => {
+    await ouvrir();
+    await recevoir(jpeg(1));
+    await passer(10 * RECU_MS);
+    parti();
+    await recevoir(cleH264(2));
+    await passer(RECU_MS);
+    expect(parti()).toEqual([{ t: "recu", numero: 1, octets: cleH264(2).length, ms: 10 * RECU_MS }]);
+  });
+
   it("rien tant que rien n'est dessiné, mais les octets comptent", async () => {
     await ouvrir();
     await recevoir(cleH264(1));
@@ -408,6 +432,7 @@ describe("les captures et les gestes", () => {
   it("une réponse inconnue ou en double est ignorée", async () => {
     const a = flux.capturer();
     await recevoir(json(5, { id: 9, erreur: "perdue" }));
+    await recevoir(json(5, { id: 9 }));
     await recevoir(Uint8Array.from([4, ...u32(8)]));
     await recevoir(Uint8Array.from([4, ...u32(1), 1]));
     await recevoir(json(5, { id: 1, erreur: "trop tard" }));
@@ -465,6 +490,15 @@ describe("fermer", () => {
     flux.fermer();
     await passer(0);
     expect(parti()).toEqual([]);
+  });
+
+  it("une seconde fois, ne touche pas au flux suivant ni au pointeur", () => {
+    flux.fermer();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    const suivant = creerFlux({ transport, toile }, navigateur);
+    flux.fermer();
+    expect(transport.surMessage).not.toBeNull();
+    suivant.fermer();
   });
 
   it("n'écoute plus la page", () => {

@@ -45,7 +45,7 @@ export interface OptionsFlux {
 export const RECU_MS = 250;
 
 export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
-  const { transport, toile } = o;
+  const { transport, toile, surErreur = () => {} } = o;
   const dessin = toile.getContext("2d", { alpha: false });
   let ferme = false;
   let codecs: Codec[] | null = null;
@@ -98,7 +98,7 @@ export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
       },
       demanderCle: () => envoyer({ t: "cle" }),
       renoncer(codec) {
-        if (codec === "jpeg") return o.surErreur?.({ code: "decodage" });
+        if (codec === "jpeg") return surErreur({ code: "decodage" });
         codecs = ["jpeg"];
         demandee = null;
         accorder();
@@ -135,6 +135,7 @@ export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
   /** La demande `id`, une seule fois. */
   const prendre = (id: number) => {
     const attente = attentes.get(id);
+    // Stryker disable next-line CallExpression: une promesse ne se règle qu'une fois ; ceci rend la mémoire.
     attentes.delete(id);
     return attente;
   };
@@ -154,7 +155,6 @@ export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
     if (pointeur !== null) URL.revokeObjectURL(pointeur);
     pointeur = null;
     for (const a of attentes.values()) a.rejeter(new ErreurHublot("ferme"));
-    attentes.clear();
   };
 
   transport.surMessage = (recu) => {
@@ -196,7 +196,7 @@ export function creerFlux(o: OptionsFlux, navigateur?: NavigateurVideo) {
   return {
     /** Demande les images, ou une autre qualité. Page cachée, elles attendent son retour. */
     regarder(qualite: Qualite) {
-      if (!dessin) return o.surErreur?.({ code: "toile" });
+      if (!dessin) return surErreur({ code: "toile" });
       voulue = qualite;
       accorder();
     },

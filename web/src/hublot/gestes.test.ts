@@ -106,6 +106,9 @@ describe("la main", () => {
         pointer("pointerdown", 20, 20, { pointerType: "touch" });
         expect(molette({ deltaY: 100 }).defaultPrevented).toBe(false);
         expect(clavier("keydown", "KeyA", "a").defaultPrevented).toBe(false);
+        const clic = new MouseEvent("mousedown", { cancelable: true });
+        toile.dispatchEvent(clic);
+        expect(clic.defaultPrevented).toBe(false);
         champ.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "a" }));
         champ.dispatchEvent(new CompositionEvent("compositionend", { data: "é" }));
         vi.advanceTimersByTime(APPUI_LONG_MS);
@@ -211,8 +214,9 @@ describe("la main", () => {
 
     it("un geste annulé relâche", () => {
       pointer("pointerdown", 10, 10, { buttons: 1 });
+      parti();
       pointer("pointercancel", 0, 0);
-      expect(parti().at(-1)).toEqual(bouton("gauche", false));
+      expect(parti()).toEqual([bouton("gauche", false)]);
     });
 
     it("le clavier suit la souris, et le menu du navigateur ne s'ouvre pas", () => {
@@ -231,6 +235,8 @@ describe("la main", () => {
       pointer("pointerdown", 0, 0, { buttons: 1 });
       pointer("pointermove", 0, 0);
       image();
+      pointer("pointerdown", 0, 0, { pointerType: "touch" });
+      vi.advanceTimersByTime(APPUI_LONG_MS);
       expect(parti()).toEqual([]);
     });
 
@@ -274,6 +280,10 @@ describe("la main", () => {
       expect(molette({ deltaY: 5, ctrlKey: true }).defaultPrevented).toBe(false);
       image();
       expect(parti()).toEqual([]);
+      clavier("keydown", "KeyB", "b");
+      expect(molette({ deltaY: 5, ctrlKey: true }).defaultPrevented).toBe(false);
+      clavier("keyup", "KeyB", "b");
+      parti();
       clavier("keydown", "ControlLeft", "Control");
       expect(molette({ deltaY: 100, ctrlKey: true }).defaultPrevented).toBe(true);
       image();
@@ -350,6 +360,11 @@ describe("la main", () => {
       expect(parti()).toEqual([touche("ShiftLeft", false)]);
       expect(frapper("Digit8", "!")).toEqual([texte("!")]);
       expect(frapper("Space", " ")).toEqual([touche("Space", true), touche("Space", false)]);
+      // Une autre touche tenue n'est pas Maj.
+      clavier("keydown", "KeyB", "b");
+      parti();
+      expect(frapper("Digit1", "1")).toEqual([touche("Digit1", true), touche("Digit1", false)]);
+      clavier("keyup", "KeyB", "b");
       clavier("keydown", "ShiftRight", "Shift");
       parti();
       expect(frapper("Digit1", "!")).toEqual([touche("Digit1", true), touche("Digit1", false)]);
@@ -386,6 +401,7 @@ describe("la main", () => {
         touche("ControlLeft", false),
         texte("["),
       ]);
+      expect(frapper("KeyE", "€", { ctrlKey: true, altKey: true, modifierAltGraph: true })).toEqual([texte("€")]);
       clavier("keyup", "ControlLeft", "Control");
       expect(parti()).toEqual([]);
       // Mac : Option compose aussi. Maj, elle, reste tenue.
@@ -593,6 +609,13 @@ describe("la main", () => {
       doigt("pointerdown", 10, 10, 3);
       doigt("pointerup", 10, 10, 3);
       expect(parti()).toEqual(clic("gauche", 10, 10));
+    });
+
+    it("deux doigts immobiles ne font pas un clic droit", () => {
+      doigt("pointerdown", 100, 100, 1);
+      doigt("pointerdown", 300, 100, 2);
+      vi.advanceTimersByTime(APPUI_LONG_MS);
+      expect(parti()).toEqual([souris(200, 100)]);
     });
 
     it("un troisième doigt arrête le défilement", () => {

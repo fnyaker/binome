@@ -45,8 +45,9 @@ const configuration = (codec: string): VideoDecoderConfig => ({ codec, optimizeF
 /** Les codecs que lit ce navigateur, le préféré d'abord. */
 export async function codecsLus({ VideoDecoder }: NavigateurVideo = vraiNavigateur()): Promise<Codec[]> {
   try {
-    const lu = await VideoDecoder?.isConfigSupported(configuration(CODEC_DU_BUREAU));
-    return lu?.supported ? ["h264", "jpeg"] : ["jpeg"];
+    // Sans `VideoDecoder`, la question échoue : il ne lit pas le H.264.
+    const lu = await VideoDecoder!.isConfigSupported(configuration(CODEC_DU_BUREAU));
+    return lu.supported ? ["h264", "jpeg"] : ["jpeg"];
   } catch {
     return ["jpeg"];
   }
@@ -64,7 +65,7 @@ export function codecDuSps(o: Uint8Array): string | null {
 export function creerDecodeur(suites: SuitesDecodeur, navigateur?: NavigateurVideo) {
   const nav = () => navigateur ?? vraiNavigateur();
   const maintenant = () => nav().maintenant();
-  let video: { decodeur: VideoDecoder; config: string; enCours: Map<number, ImageRecue> } | null = null;
+  let video: { decodeur: VideoDecoder; config?: string; enCours: Map<number, ImageRecue> } | null = null;
   /** Les bandes JPEG en cours ; une autre liste quand on les abandonne. */
   let bandes = new Set<ImageRecue>();
   /** La dernière bande JPEG, une fois dessinée. */
@@ -73,6 +74,7 @@ export function creerDecodeur(suites: SuitesDecodeur, navigateur?: NavigateurVid
   let h264Perdu = false;
   let horodatage = 0;
   let cleDemandee = maintenant();
+  // Stryker disable next-line ArrayDeclaration: ce qui n'est pas une heure sort de la fenêtre au premier calcul.
   let erreurs: number[] = [];
 
   const reclamer = () => {
@@ -89,6 +91,7 @@ export function creerDecodeur(suites: SuitesDecodeur, navigateur?: NavigateurVid
     const t = maintenant();
     erreurs = [...erreurs.filter((e) => t - e < FENETRE_MS), t];
     if (erreurs.length < ERREURS_MAX) return false;
+    // Stryker disable next-line ArrayDeclaration: de même.
     erreurs = [];
     return true;
   };
@@ -122,7 +125,7 @@ export function creerDecodeur(suites: SuitesDecodeur, navigateur?: NavigateurVid
         if (video?.decodeur === decodeur) erreurVideo();
       },
     });
-    return { decodeur, config: "", enCours };
+    return { decodeur, enCours };
   };
 
   const recevoirVideo = (image: ImageRecue) => {
@@ -169,11 +172,12 @@ export function creerDecodeur(suites: SuitesDecodeur, navigateur?: NavigateurVid
     const lue = nav().createImageBitmap(new Blob([image.octets], { type: "image/jpeg" }));
     const avant = suite;
     suite = (async () => {
-      const bande = await lue.catch(() => null);
+      const bande = await lue.catch(() => {});
       await avant;
       miennes.delete(image);
-      if (miennes !== bandes) return bande?.close();
-      if (!bande) return erreurJpeg();
+      const abandonnee = miennes !== bandes;
+      if (!bande) return abandonnee ? undefined : erreurJpeg();
+      if (abandonnee) return bande.close();
       jpegReclame = false;
       montrer(bande, image);
     })().catch(() => {

@@ -84,6 +84,10 @@ describe("lire un message du bureau", () => {
     expect(image(1280, 800, 737, 64)).toBeNull();
   });
 
+  it("laisse à qui l'a demandée une capture sans octets", () => {
+    expect(lireMessage(octets("0400000002"))).toEqual({ sorte: "capture", id: 2, png: new Uint8Array() });
+  });
+
   it("ne lit que le premier bit des drapeaux", () => {
     expect(image(10, 10, 0, 10, 0b10)).toMatchObject({ cle: false });
     expect(image(10, 10, 0, 10, 0b11)).toMatchObject({ cle: true });

@@ -65,6 +65,8 @@ const EN_TETE_COURT = 5;
 const DEMANDE = 16;
 
 const nombre = (v: unknown): v is number => typeof v === "number" && v >= 0;
+/** `>>>` rend un `u32` tel quel, et lui seul. */
+const estU32 = (v: unknown): v is number => (v as number) >>> 0 === v;
 const estCodec = (v: unknown): v is Codec => v === "h264" || v === "jpeg";
 
 function lireImage(o: Uint8Array<ArrayBuffer>, v: DataView): ImageRecue | null {
@@ -77,25 +79,24 @@ function lireImage(o: Uint8Array<ArrayBuffer>, v: DataView): ImageRecue | null {
   return { sorte: "image", codec, cle: (o[2] & 1) === 1, numero: v.getUint32(3), largeur, hauteur, haut, bande, octets };
 }
 
-function lireObjet(o: Uint8Array): Record<string, unknown> | null {
+/** Le JSON d'un message, ses champs à vérifier ; illisible, il n'en a aucun. */
+function lireObjet(o: Uint8Array): Record<string, unknown> {
   try {
-    const lu: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(o.subarray(1)));
-    return lu as Record<string, unknown> | null;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(o.subarray(1))) ?? {};
   } catch {
-    return null;
+    return {};
   }
 }
 
 function lireEtat(o: Uint8Array): MessageDuBureau | null {
-  const { largeur, hauteur, codec, images, debit } = lireObjet(o) ?? {};
+  const { largeur, hauteur, codec, images, debit } = lireObjet(o);
   if (!nombre(largeur) || !nombre(hauteur) || !estCodec(codec) || !nombre(images) || !nombre(debit)) return null;
   return { sorte: "etat", largeur, hauteur, codec, images, debit };
 }
 
 function lireReponse(o: Uint8Array): MessageDuBureau | null {
-  const { id, erreur } = lireObjet(o) ?? {};
-  // Un `u32` : `>>>` laisse tel quel, et lui seul.
-  if (typeof id !== "number" || id >>> 0 !== id) return null;
+  const { id, erreur } = lireObjet(o);
+  if (!estU32(id)) return null;
   if (erreur == null) return { sorte: "reponse", id };
   return typeof erreur === "string" ? { sorte: "reponse", id, erreur } : null;
 }

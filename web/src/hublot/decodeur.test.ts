@@ -229,6 +229,8 @@ describe("H.264", () => {
     d.recevoir(h264(false));
     const casse = dernier();
     casse.echouer();
+    // Une erreur redite après coup ne compte pas.
+    casse.echouer();
     expect(suites.demanderCle).toHaveBeenCalledOnce();
     d.recevoir(h264(false));
     expect(FauxDecodeur.tous).toHaveLength(1);
@@ -254,6 +256,7 @@ describe("H.264", () => {
   });
 
   it("des erreurs répétées font renoncer au H.264", () => {
+    t = 100_000;
     for (let i = 0; i < ERREURS_MAX; i++) {
       expect(suites.renoncer).not.toHaveBeenCalled();
       d.recevoir(h264(true));
@@ -499,6 +502,11 @@ describe("le vrai navigateur", () => {
     vrai.recevoir(h264(true));
     expect(dernier().morceaux).toHaveLength(1);
     expect(suites.demanderCle).not.toHaveBeenCalled();
+    vrai.vider();
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + RAPPEL_CLE_MS);
+    vrai.recevoir(h264(false));
+    expect(suites.demanderCle).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
