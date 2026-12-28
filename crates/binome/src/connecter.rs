@@ -4,6 +4,7 @@
 //! Le PC décide de ce qu'il offre : rien, tant que son humain n'a pas dit pour
 //! quels projets.
 
+mod arret;
 mod miroirs;
 
 use std::collections::BTreeSet;
@@ -19,10 +20,11 @@ use binome_connecteur::{
     Arret, Conditions, Connecteur, Delais, Entrant, Etat, Inscription, Invitation, Lien, Moyens,
     Permis, Refus, RouteWeb,
 };
-use binome_distant::{Atelier, CONTENEUR, DOSSIER, Limites, OFFRE};
+use binome_distant::{Atelier, CONTENEUR, DOSSIER, Limites, OFFRE, Trame};
 use binome_maitre::gestion::{self, Maitres};
 use binome_maitre::nom_valable;
 use serde::{Deserialize, Serialize};
+use tokio::net::UnixStream;
 use tokio::task::JoinSet;
 
 use miroirs::{Dedans, Miroirs, offrir};
@@ -58,6 +60,15 @@ pub struct Options {
     /// suivantes ; par défaut, aucun.
     #[arg(long)]
     projets: Option<Projets>,
+
+    /// Rend au serveur tout le travail en cours sur ce PC, sans attendre qu'il
+    /// finisse, puis dit quand l'éteindre.
+    #[arg(long, conflicts_with_all = ["invitation", "coeurs", "memoire", "projets"])]
+    eteindre: bool,
+
+    /// Avec --eteindre : n'attend pas ce qui bloque ou traîne.
+    #[arg(long, requires = "eteindre")]
+    forcer: bool,
 }
 
 /// Les projets acceptés.
@@ -292,6 +303,9 @@ fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result
 pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let maison = dirs::home_dir().context("dossier personnel introuvable")?;
     let dossier = maison.join("Binome").join("connecteur");
+    if options.eteindre {
+        return arret::demander(&dossier, options.forcer).await;
+    }
     let (neuve, gardee) = (dossier.join("nouvelle.json"), dossier.join("machine.json"));
     let chemin = inscription(&options, &neuve, &gardee)?;
     let pc = moyens_du_pc();
@@ -314,6 +328,10 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let fin = binome_server::fin_demandee();
     tokio::pin!(fin);
     let mut en_cours = JoinSet::new();
+    let ecoute = arret::ecouter(&dossier).context("socket de cette commande")?;
+    let (rendu, mut a_fermer) = tokio::sync::mpsc::unbounded_channel();
+    // Qui attend de savoir que tout est fermé ici.
+    let mut a_prevenir: Vec<UnixStream> = Vec::new();
     let fini = async {
     loop {
         let vu = etat.borrow_and_update().clone();
@@ -356,6 +374,22 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
         tokio::select! {
             r = etat.changed() => r?,
             () = &mut fin => connecteur.arreter().await,
+            Some(ici) = a_fermer.recv() => {
+                a_prevenir.push(ici);
+                connecteur.arreter().await;
+            }
+            Ok((mut ici, _)) = ecoute.accept() => {
+                let lien = match &*etat.borrow() {
+                    Etat::Relie(lien) => Some(lien.clone()),
+                    _ => None,
+                };
+                let rendu = rendu.clone();
+                tokio::spawn(async move {
+                    if let Ok(true) = arret::rendre(&mut ici, lien).await {
+                        let _ = rendu.send(ici);
+                    }
+                });
+            }
         }
     }
     }
@@ -365,6 +399,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let _ = tokio::time::timeout(RANGER, en_cours.join_all()).await;
     if let Some(travaux) = travaux {
         travaux.atelier.fermer().await;
+    }
+    for mut ici in a_prevenir {
+        let _ = Trame::Fin(0).ecrire(&mut ici).await;
     }
     fini
 }
@@ -385,6 +422,8 @@ mod tests {
             coeurs,
             memoire,
             projets: None,
+            eteindre: false,
+            forcer: false,
         }
     }
 

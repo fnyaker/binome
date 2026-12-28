@@ -34,6 +34,11 @@ run)
 exec)
   shift
   while [ "$1" != binome-maitre ]; do shift; done
+  case "$2" in
+  geler) [ ! -e "$d/gel-casse" ] || { echo "un programme résiste" >&2; exit 1; }
+    kill -STOP $(cat "$d"/dedans/pid.*); exit ;;
+  degeler) kill -CONT $(cat "$d"/dedans/pid.*); exit ;;
+  esac
   shift 2
   PATH="$d/dedans:$PATH" exec "$@" ;;
 esac
@@ -415,7 +420,8 @@ async fn la_commande_tuee_le_lien_coupe_ou_le_projet_lache_arretent_le_conteneur
     attendre_mort(&pid).await;
 
     let (pid, suivi) = partir(&chez, "lachee").await;
-    drop(chez);
+    chez.arreter();
+    assert!(chez.parti());
     attendre_mort(&pid).await;
     assert_eq!(suivi.await.unwrap().0, ECHEC);
 
@@ -429,6 +435,65 @@ async fn la_commande_tuee_le_lien_coupe_ou_le_projet_lache_arretent_le_conteneur
     assert!(erreurs.contains("n'a pas répondu"), "{erreurs}");
     m.atelier.fermer().await;
     assert!(m.lu("journal").contains("stop -t"));
+}
+
+#[tokio::test]
+async fn un_projet_se_fige_tant_qu_on_le_demande() {
+    let m = Monde::nouveau().await;
+    let chez = m.chez("p1");
+    let depart = chez.lancer(sous("a", "exec sleep 1000"), None).unwrap();
+    let suivi = tokio::spawn(async move { suivre(&depart, Secrets::default(), empty()).await });
+    let pid = m.pid("a").await;
+    let fige = || {
+        let etat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+        etat.contains(") T ")
+    };
+    let attendre = async |voulu| {
+        for _ in 0..500 {
+            if fige() == voulu {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("figé attendu : {voulu}");
+    };
+    let gel = chez.geler().await.unwrap();
+    attendre(true).await;
+    drop(gel);
+    attendre(false).await;
+
+    std::fs::write(m.d.path().join("gel-casse"), "").unwrap();
+    let dit = chez.geler().await.err().unwrap();
+    assert!(dit.contains("un programme résiste"), "{dit}");
+    std::fs::remove_file(m.d.path().join("gel-casse")).unwrap();
+
+    // Figé, il se retire quand même.
+    let _gel = chez.geler().await.unwrap();
+    assert!(m.comptoir.occupe(&m.machine) && !m.comptoir.occupe("autre"));
+    assert!(!chez.parti());
+    let autre = m.chez("p1");
+    drop(chez);
+    attendre_mort(&pid).await;
+    assert_eq!(suivi.await.unwrap().0, ECHEC);
+    m.finis().await;
+    assert!(!m.comptoir.occupe(&m.machine));
+
+    let refus = m.chez("inconnu").geler().await.err().unwrap();
+    assert!(refus.contains("n'accepte pas"), "{refus}");
+    m.pc.arreter().await;
+    m.lien.fin().await;
+    assert!(autre.parti());
+}
+
+#[tokio::test]
+async fn des_dossiers_vides_ne_gardent_pas_de_configuration() {
+    let d = tempfile::tempdir().unwrap();
+    let foyer = Foyer {
+        harness: "pi".into(),
+        fichiers: Default::default(),
+    };
+    let dit = DossiersVides(d.path().into()).ranger("p1", &foyer);
+    assert!(dit.unwrap_err().contains("ne garde pas"));
 }
 
 #[tokio::test]
@@ -822,13 +887,29 @@ print(s.recv(99).decode())'; echo mal >&2; exit 7";
     assert!(recu == entree);
 
     let depart = chez
-        .lancer(vrai("b", "touch /projet/parti; exec sleep 1000"), None)
+        .lancer(vrai("b", "touch /projet/parti; (while :; do echo a >> /projet/compte; sleep 0.05; done) & exec sleep 1000"), None)
         .unwrap();
     let commande = socket(&depart);
     let suivi = tokio::spawn(async move { suivre(&depart, Secrets::default(), empty()).await });
     while !projets.join("p1/parti").exists() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    // Figé, plus rien n'avance ; relâché, il reprend ; figé, il se retire.
+    let compte = || std::fs::read_to_string(projets.join("p1/compte")).unwrap_or_default();
+    let attendre = async || {
+        let avant = compte().len();
+        while compte().len() == avant {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    attendre().await;
+    let gel = chez.geler().await.unwrap();
+    let avant = compte();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(compte(), avant);
+    drop(gel);
+    attendre().await;
+    let _gel = chez.geler().await.unwrap();
     let debut = std::time::Instant::now();
     arreter(&commande).await;
     assert_eq!(suivi.await.unwrap().0, ECHEC);

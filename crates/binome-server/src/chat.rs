@@ -391,6 +391,11 @@ impl Chat {
         self.inner.donner_machines(machines);
     }
 
+    /// Les valeurs que rien ne doit emporter.
+    pub(crate) fn secrets(&self) -> Vec<String> {
+        self.inner.secrets_du_projet()
+    }
+
     /// Ramène ce qu'un tour coupé a laissé sur cette machine, qui revient.
     pub(crate) async fn rattraper(&self, machine: &str) {
         self.inner.rattraper(machine).await;
@@ -1380,6 +1385,10 @@ impl Inner {
             self.publish_context(&mut st, agent_id, None);
             drop(st);
             self.garder_avis(&agent.id, avis_copie);
+            let e = match &active.distance {
+                Some(d) => d.expliquer(e),
+                None => e,
+            };
             return Err(Panne::session(&agent, e, Some(done)));
         }
         self.set_state(&mut st, agent_id, AgentState::Idle, None);
@@ -1646,7 +1655,11 @@ impl Inner {
                 .collect(),
             timeout: HANDSHAKE_TIMEOUT,
         })
-        .await?;
+        .await
+        .map_err(|e| match &distance {
+            Some(d) => d.expliquer(e),
+            None => e,
+        })?;
         let mut mcp_names = externes.noms;
         let mut ecartes = externes.ecartes;
         for (nom, transport) in session.mcp_refused() {

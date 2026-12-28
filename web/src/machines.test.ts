@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type Machine, api } from "./api";
-import { arrivee, details } from "./machines";
+import { type ArretMachine, type Machine, api } from "./api";
+import { arrivee, details, garder, vueArret } from "./machines";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -12,6 +12,7 @@ const m = (id: string, reliee = true): Machine => ({
   vueLe: "2026-12-28T11:00:00Z",
   reliee,
   moyens: { coeurs: 8, memoireMo: 16_384 },
+  arret: null,
 });
 
 describe("les machines", () => {
@@ -21,10 +22,15 @@ describe("les machines", () => {
     await api.machines();
     await api.codeMachine();
     await api.retirerMachine("m1");
+    await api.eteindreMachine("m1", true);
+    await api.garderMachine("m1");
+    expect(appel.mock.calls[3][1].body).toBe('{"forcer":true}');
     expect(appel.mock.calls.map(([u, i]) => [i.method, u])).toEqual([
       [undefined, "/api/machines"],
       ["POST", "/api/machines/code"],
       ["DELETE", "/api/machines/m1"],
+      ["POST", "/api/machines/m1/arret"],
+      ["DELETE", "/api/machines/m1/arret"],
     ]);
   });
 
@@ -49,5 +55,38 @@ describe("les machines", () => {
     expect(arrivee([], [m("a", false)])).toBeNull();
     // Une ancienne qui revient n'est pas celle qu'on ajoute.
     expect(arrivee([m("a", false)], [m("a")])).toBeNull();
+  });
+
+  it("gardent leur ligne tant que rien ne change", () => {
+    const [a, b] = [m("a"), m("b")];
+    const apres = garder([a, b], [m("a"), m("b", false), m("c")]);
+    expect(apres[0]).toBe(a);
+    expect(apres.slice(1)).toEqual([m("b", false), m("c")]);
+  });
+
+  it("disent où en est leur arrêt", () => {
+    const debut = "2026-12-28T12:00:00Z";
+    const a: ArretMachine = { etape: { genre: "enCours" }, projet: "Site", faits: 1, total: 3, depuis: debut, restes: [] };
+    const apres = (ms: number, autre: Partial<ArretMachine> = {}) => vueArret({ ...a, ...autre }, Date.parse(debut) + ms);
+    expect(apres(14_999)).toEqual({ texte: "Dernier envoi du projet « Site » (2 sur 3)…", bloque: false, forcer: false, pret: false, restes: [] });
+    // Un envoi qui traîne : on peut s'en passer.
+    expect(apres(15_000)).toMatchObject({ texte: "Dernier envoi du projet « Site » (2 sur 3), depuis 15 s…", forcer: true });
+    expect(apres(0, { faits: 0, total: 1 }).texte).toBe("Dernier envoi du projet « Site »…");
+    expect(apres(0, { projet: null }).texte).toBe("Arrêt de ce qui y tourne…");
+    expect(apres(0, { etape: { genre: "bloque", raison: "non" } })).toMatchObject({
+      texte: "Dernier envoi du projet « Site » (2 sur 3) bloqué : non",
+      bloque: true,
+      forcer: true,
+      pret: false,
+    });
+    const reste = (fichiers: string[], nombre: number) => ({ projet: "Site", raison: "trop gros", fichiers, nombre });
+    const restes = [reste(["a", "b"], 2), reste(["a"], 2), reste(["a"], 3), reste([], 0)];
+    expect(apres(99_999, { etape: { genre: "pret" }, restes })).toEqual({
+      texte: "Tu peux éteindre ce PC.",
+      bloque: false,
+      forcer: false,
+      pret: true,
+      restes: ["Site : trop gros (a, b).", "Site : trop gros (a et 1 autre).", "Site : trop gros (a et 2 autres).", "Site : trop gros."],
+    });
   });
 });

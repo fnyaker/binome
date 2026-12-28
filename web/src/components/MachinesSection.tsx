@@ -2,7 +2,8 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 
 import { type CodeMachine, type EtatMachines, type Machine, api } from "../api";
 import { errorText } from "../dossiers";
-import { arrivee, details } from "../machines";
+import { arrivee, details, garder as memes } from "../machines";
+import ArretMachine from "./ArretMachine";
 import BoutonCopier from "./BoutonCopier";
 import { Confirmer } from "./Champs";
 import { Groupe } from "./Ligne";
@@ -36,7 +37,7 @@ export default function MachinesSection(props: {
     }
   };
   const suivre = (e: EtatMachines) => {
-    mutate(e);
+    mutate((avant) => ({ ...e, machines: memes(avant?.machines ?? [], e.machines) }));
     const a = ajout();
     if (!a) return;
     const venue = arrivee(a.avant, e.machines);
@@ -73,18 +74,39 @@ export default function MachinesSection(props: {
       setFait(`« ${m.nom} » n'est plus relié à Binome.`);
     });
 
+  const eteindre = (m: Machine, forcer = false) => agir(async () => void mutate(await api.eteindreMachine(m.id, forcer)));
+  const garder = (m: Machine) => agir(async () => void mutate(await api.garderMachine(m.id)));
+  const etiquette = (m: Machine) => {
+    if (!m.reliee) return "Hors ligne";
+    if (!m.arret) return "Relié";
+    return m.arret.etape.genre === "pret" ? "Peut s'éteindre" : "S'éteint…";
+  };
+
   const ligne = (m: Machine) => (
     <li data-machine={m.nom}>
       <div class="element-texte">
         <span class="machines-nom">
           <span class="element-nom">{m.nom}</span>
-          <span class="chip" classList={{ ready: m.reliee }}>
-            {m.reliee ? "Relié" : "Hors ligne"}
+          <span class="chip" classList={{ ready: m.reliee && !m.arret }}>
+            {etiquette(m)}
           </span>
         </span>
         <span class="ligne-aide">{details(m)}</span>
       </div>
+      <Show when={m.reliee && !m.arret}>
+        <button
+          class="petit"
+          title={`J'éteins ${m.nom} : ses agents rendent leur travail et reprennent ailleurs`}
+          disabled={occupe()}
+          onClick={() => void eteindre(m)}
+        >
+          J'éteins ce PC
+        </button>
+      </Show>
       <Confirmer nom="Retirer" titre={`Retirer ${m.nom}`} confirme="Retirer pour de bon" disabled={occupe()} onOui={() => void retirer(m)} />
+      <Show when={m.arret}>
+        {(a) => <ArretMachine nom={m.nom} arret={a()} occupe={occupe()} insister={(f) => void eteindre(m, f)} renoncer={() => void garder(m)} />}
+      </Show>
     </li>
   );
 

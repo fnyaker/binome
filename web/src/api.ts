@@ -660,6 +660,20 @@ export interface Machine {
   reliee: boolean;
   /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
   moyens: { coeurs: number; memoireMo: number };
+  /** Il rend son travail pour s'éteindre (docs/eteindre.md). */
+  arret: ArretMachine | null;
+}
+
+export interface ArretMachine {
+  etape: { genre: "enCours" | "pret" } | { genre: "bloque"; raison: string };
+  /** Le projet dont le dossier s'échange. */
+  projet: string | null;
+  faits: number;
+  total: number;
+  /** Le début de cette étape. */
+  depuis: string;
+  /** Ce qui reste sur ce PC. */
+  restes: { projet: string; raison: string; fichiers: string[]; nombre: number }[];
 }
 
 export interface EtatMachines {
@@ -1522,6 +1536,8 @@ export const api = {
   /** Les PC reliés (docs/connecteur.md). */
   machines: () => call<EtatMachines>("/api/machines"),
   codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
+  garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
   retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */

@@ -78,7 +78,7 @@ pub struct Offre {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trame {
-    // Vers le PC. La première est `Image`, `Foyer` ou `Travail`.
+    // Vers le PC. La première est `Image`, `Foyer`, `Travail` ou `Gel`.
     Image(Image),
     Foyer(Foyer),
     Travail(Box<Travail>),
@@ -95,6 +95,9 @@ pub enum Trame {
     Fin(i32),
     /// Rien n'a été lancé, et pourquoi.
     Refus(String),
+    /// Fige les conteneurs du projet tant que ce flux tient ; le PC redit la
+    /// même chose quand c'est fait.
+    Gel,
     /// La réponse à un flux [`crate::OFFRE`].
     Offre(Offre),
     // De la commande locale au comptoir, en premier.
@@ -135,6 +138,7 @@ impl Trame {
             Trame::Arret => (12, vec![]),
             Trame::Foyer(f) => (13, serde_json::to_vec(f)?),
             Trame::Offre(o) => (14, serde_json::to_vec(o)?),
+            Trame::Gel => (15, vec![]),
         })
     }
 
@@ -154,6 +158,7 @@ impl Trame {
             12 => Trame::Arret,
             13 => Trame::Foyer(json(&octets)?),
             14 => Trame::Offre(json(&octets)?),
+            15 => Trame::Gel,
             autre => return Err(mauvaise(format!("trame inconnue : {autre}"))),
         })
     }
@@ -218,6 +223,7 @@ mod tests {
                 harness: "pi".into(),
                 fichiers: BTreeMap::from([("a/JETON".into(), "motus".into())]),
             }),
+            Trame::Gel,
             Trame::Offre(Offre::default()),
             Trame::Offre(Offre {
                 projets: Some(["p1".to_string()].into()),

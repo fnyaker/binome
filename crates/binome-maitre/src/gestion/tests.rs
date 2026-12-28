@@ -24,6 +24,9 @@ run)
 rm) rm -f "$d/tourne.$3" ;;
 stop) rm -f "$d/tourne.$4" ;;
 exec)
+  case "$4" in geler|degeler)
+    [ ! -e "$d/gel-casse" ] || { echo "rien ne se fige" >&2; exit 1; }; exit ;;
+  esac
   [ -e "$d/tourne.$3" ] || exit 125
   shift 5
   case "$1 $2" in
@@ -223,6 +226,23 @@ async fn it_says_whether_the_machine_can_limit() {
         std::fs::write(e.d.path().join("info"), info).unwrap();
         assert_eq!(e.ouvrir(&[]).await.unwrap().limites(), limites);
     }
+}
+
+#[tokio::test]
+async fn its_programs_freeze_only_while_it_is_open() {
+    let e = Essai::nouveau(Duration::from_millis(1));
+    let geler = async |figes| e.maitres.geler(&e.moteur, "p1", figes).await;
+    assert_eq!(geler(true).await, Ok(()));
+    assert_eq!(e.nombre("exec binome-maitre-p1"), 0);
+    let bail = e.ouvrir(&[]).await.unwrap();
+    assert_eq!(geler(true).await, Ok(()));
+    assert_eq!(e.nombre("exec binome-maitre-p1 binome-maitre geler"), 1);
+    e.poser("gel-casse");
+    let dit = geler(false).await.unwrap_err();
+    assert!(dit.contains("rien ne se fige"), "{dit}");
+    assert_eq!(e.nombre("exec binome-maitre-p1 binome-maitre degeler"), 1);
+    drop(bail);
+    e.attendre_ferme().await;
 }
 
 #[tokio::test]

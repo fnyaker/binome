@@ -33,6 +33,8 @@ pub(super) struct Panne {
     pub(super) detail: String,
     /// Le harness s'est arrêté, ou n'a pas répondu : le relancer peut suffire.
     pub(super) plantage: bool,
+    /// L'ordinateur où il travaillait est parti.
+    pub(super) partie: Option<String>,
     /// Ce que l'agent avait commencé à répondre.
     pub(super) commence: Option<ChatMessage>,
 }
@@ -45,6 +47,7 @@ impl Panne {
             detail: texte.clone(),
             texte,
             plantage: false,
+            partie: None,
             commence: None,
         }))
     }
@@ -59,6 +62,7 @@ impl Panne {
             ),
             detail: format!("« {nom} » est éteinte"),
             plantage: false,
+            partie: None,
             commence: None,
         }))
     }
@@ -74,6 +78,10 @@ impl Panne {
             e,
             SessionError::Spawn(_) | SessionError::Timeout(_) | SessionError::Exited(_)
         );
+        let partie = match &e {
+            SessionError::Machine(nom) => Some(nom.clone()),
+            _ => None,
+        };
         let (etat, texte, detail) = match e {
             SessionError::NeedsAuth(detail) => {
                 (AgentState::NeedsAuth, deconnecte(agent, &detail), detail)
@@ -94,6 +102,7 @@ impl Panne {
             texte,
             detail,
             plantage,
+            partie,
             commence,
         }))
     }
@@ -110,7 +119,9 @@ impl Panne {
                 Activity::Plan { .. } => None,
             })
             .collect();
-        if m.text.trim().is_empty() && faits.is_empty() {
+        // Une machine partie en plein tour a pu garder du travail qu'il n'avait
+        // pas encore dit.
+        if m.text.trim().is_empty() && faits.is_empty() && self.partie.is_none() {
             return None;
         }
         let mut dit = format!(
@@ -204,25 +215,74 @@ impl Inner {
             let rt = st.agents.get_mut(agent_id).map(|rt| &mut rt.retours);
             ensemble::demandeurs(&batch, rt)
         };
-        let mut repris = None;
+        let mut repris: Option<String> = None;
         let mut relances = 0;
         for _ in 0..MAX_ESSAIS {
-            let essai = self.essai(agent_id, &batch, attente, demandeurs.clone(), repris.take());
+            let essai = self.essai(
+                agent_id,
+                &batch,
+                attente,
+                demandeurs.clone(),
+                repris.clone(),
+            );
             let panne = match essai.await {
                 Ok(done) => return Ok(done),
                 Err(Fin::Arret(raison)) => return Err(raison),
                 Err(Fin::Panne(panne)) => panne,
             };
+            // Un essai qui n'a rien fait n'efface pas ce que sait le précédent.
+            repris = panne.a_reprendre().or(repris);
             let mut st = self.state.lock().unwrap();
+            if self.reprendre_ailleurs(&mut st, agent_id, &panne) {
+                continue;
+            }
             let Some(relance) = self.suite(&mut st, agent_id, &panne, relances) else {
                 self.set_state(&mut st, agent_id, panne.etat, Some(panne.detail.clone()));
                 self.post_system(&mut st, &panne.texte);
                 return Err(panne.texte);
             };
             relances = if relance { relances + 1 } else { 0 };
-            repris = panne.a_reprendre();
         }
         Err(flux::ARRETE.into())
+    }
+
+    /// Son ordinateur est parti : le tour recommence, sur une autre machine s'il
+    /// peut, sinon avec un modèle de secours, sinon au retour de la sienne. Dit
+    /// au fil ce qui se passe, sauf si rien n'avait commencé.
+    fn reprendre_ailleurs(self: &Arc<Self>, st: &mut State, agent_id: &str, panne: &Panne) -> bool {
+        let Some(partie) = &panne.partie else {
+            return false;
+        };
+        let places = self.agents.places();
+        if let Some(machines) = self.machines.get() {
+            machines.constater(&self.store, places, partie);
+        }
+        let (Ok(settings), Ok(project)) =
+            (self.store.settings(), self.store.project(&self.project_id))
+        else {
+            return false;
+        };
+        let agent = project.agents.iter().find(|a| a.id == agent_id);
+        let (Some(agent), Some(rt)) = (agent, st.agents.get(agent_id)) else {
+            return false;
+        };
+        if st.halted || st.closed || rt.arrete {
+            return false;
+        }
+        let ou = match places.eteinte(&settings.machine_de(agent)) {
+            None => "reprend ailleurs, avec ce qui est déjà dans le projet",
+            // `sans_sa_machine` annonce le relais.
+            Some(_) if self.releve(rt, agent, &settings).is_some() => return true,
+            Some(_) => "attend son retour",
+        };
+        if panne.commence.is_some() {
+            let texte = format!(
+                "« {partie} » s'est éteinte pendant que « {} » y travaillait : son tour {ou}.",
+                agent.name
+            );
+            self.post_system(st, &texte);
+        }
+        true
     }
 
     /// Le modèle de secours qui suit pour cet agent, parmi ceux dont la machine
@@ -533,7 +593,83 @@ mod tests {
             texte: "Il a planté".into(),
             detail: "planté".into(),
             plantage,
+            partie: None,
             commence: None,
+        }
+    }
+
+    /// Une machine éteinte ne compte pas comme un harness qui plante : le tour
+    /// reprend ailleurs, attend sa machine, ou passe au modèle de secours.
+    #[tokio::test]
+    async fn a_turn_cut_by_its_machine_starts_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let inner = &chat.inner;
+        let places = inner.agents.places();
+        let machine = |allumee| binome_machines::Machine {
+            coeurs: binome_machines::Coeurs::milliemes(1000),
+            memoire_mo: 1000,
+            gpu: false,
+            allumee,
+            plafonds: Default::default(),
+            projets: None,
+        };
+        places.regler_machine("tour", machine(true)).unwrap();
+        let commence =
+            super::super::new_message(&Actor::system(), "fil", "", MessageStatus::Streaming);
+        let partie = |commence: Option<&ChatMessage>| Panne {
+            partie: Some("tour".into()),
+            commence: commence.cloned(),
+            ..plantee(false)
+        };
+        // Même sans un mot : le travail a pu commencer.
+        let repris = partie(Some(&commence)).a_reprendre().unwrap();
+        assert!(repris.contains("premier essai"), "{repris}");
+        assert_eq!(partie(None).a_reprendre(), None);
+
+        let dernier = || {
+            let fil = inner
+                .journal
+                .lock()
+                .unwrap()
+                .recent_messages_in("fil", 1)
+                .unwrap();
+            fil.last().map(|m| m.text.clone()).unwrap_or_default()
+        };
+        let mut st = inner.state.lock().unwrap();
+        let essayer = |st: &mut State, arrete, panne: &Panne| {
+            let mut rt = Runtime::new();
+            rt.arrete = arrete;
+            st.agents.insert("a1".into(), rt);
+            inner.reprendre_ailleurs(st, "a1", panne)
+        };
+        assert!(!essayer(&mut st, false, &plantee(true)));
+        assert!(!essayer(&mut st, true, &partie(Some(&commence))));
+        assert!(essayer(&mut st, false, &partie(None)));
+        assert!(!dernier().contains("« tour »"));
+        assert!(essayer(&mut st, false, &partie(Some(&commence))));
+        assert!(dernier().contains("reprend ailleurs"), "{}", dernier());
+
+        let lier = |secours: Option<Vec<Secours>>| {
+            let regle = inner.store.update_project(&id, |p| {
+                p.agents[0].machine = Some(binome_machines::Choix::Seulement("tour".into()));
+                p.overrides.model_fallback = secours;
+            });
+            regle.unwrap();
+        };
+        lier(None);
+        places.regler_machine("tour", machine(false)).unwrap();
+        assert!(essayer(&mut st, false, &partie(Some(&commence))));
+        assert!(dernier().contains("attend son retour"), "{}", dernier());
+        // Le relais s'annonce lui-même.
+        lier(Some(vec![s("codex", Some("b"))]));
+        let avant = dernier();
+        inner.post_system(&mut st, "témoin");
+        assert!(essayer(&mut st, false, &partie(Some(&commence))));
+        assert!(avant != dernier() && dernier() == "témoin");
+        for (halted, closed) in [(true, false), (false, true)] {
+            (st.halted, st.closed) = (halted, closed);
+            assert!(!essayer(&mut st, false, &partie(None)));
         }
     }
 

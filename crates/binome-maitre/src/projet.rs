@@ -165,6 +165,13 @@ pub fn arreter(moteur: &Moteur, id: &str) -> Commande {
     commande(moteur, mots(["stop", "-t", ARRET, &nom(id)]).to_vec())
 }
 
+/// Fige les programmes de tous ses sous-conteneurs, ou les fait repartir. Une
+/// pause du moteur demanderait un administrateur sous les groupes de contrôle v1.
+pub fn geler(moteur: &Moteur, id: &str, figes: bool) -> Commande {
+    let ordre = if figes { "geler" } else { "degeler" };
+    commande(moteur, mots(["exec", &nom(id), PROGRAMME, ordre]).to_vec())
+}
+
 /// Le Podman du conteneur du projet : ses commandes attendent que le conteneur
 /// soit prêt.
 pub fn interieur(moteur: &Moteur, id: &str) -> Moteur {
@@ -358,6 +365,14 @@ mod tests {
         assert_eq!(
             ligne(&c),
             "exec -i -e CLE binome-maitre-p1 binome-maitre dedans tar -t"
+        );
+        assert_eq!(
+            ligne(&geler(&podman(), "p1", true)),
+            "exec binome-maitre-p1 binome-maitre geler"
+        );
+        assert_eq!(
+            ligne(&geler(&podman(), "p1", false)),
+            "exec binome-maitre-p1 binome-maitre degeler"
         );
         assert_eq!(
             ligne(&arreter(&podman(), "p1")),

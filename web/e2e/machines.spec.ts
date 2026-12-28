@@ -60,6 +60,14 @@ test("un PC s'ajoute avec une commande, se voit partir, puis se retire", async (
   await expect(tour).toContainText("1 cœur, 1 Go de mémoire");
   await expect(tour).toContainText("Relié");
 
+  // Rien n'y travaille : il peut s'éteindre aussitôt, ou se remettre au travail.
+  await tour.getByRole("button", { name: "J'éteins ce PC" }).click();
+  await expect(tour.getByRole("status")).toHaveText("Tu peux éteindre ce PC.");
+  await expect(tour).toContainText("Peut s'éteindre");
+  await tour.getByRole("button", { name: "Le remettre au travail" }).click();
+  await expect(tour.getByRole("button", { name: "J'éteins ce PC" })).toBeVisible();
+  await expect(tour).toContainText("Relié");
+
   pc.kill();
   await expect(tour).toContainText("Hors ligne");
   await expect(tour).toContainText("vu à l'instant");
@@ -83,4 +91,53 @@ test("une commande périmée ou une panne se disent", async ({ page }) => {
   await page.route("**/api/machines/code", (r) => r.fulfill({ status: 500, body: "La liste des machines est illisible" }));
   await section.getByRole("button", { name: "Ajouter un PC" }).click();
   await expect(section.getByRole("alert")).toContainText("La liste des machines est illisible");
+});
+
+test("l'arrêt d'un PC se suit, se débloque et dit ce qui reste, au téléphone aussi", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tour = (arret: object | null) => ({
+    id: "m1",
+    nom: "tour",
+    inscriteLe: "2026-12-28T10:00:00Z",
+    vueLe: new Date().toISOString(),
+    reliee: true,
+    moyens: { coeurs: 12, memoireMo: 32_768 },
+    arret,
+  });
+  const etape = { projet: "Boutique", faits: 0, total: 2, depuis: "2026-12-28T10:00:00Z", restes: [] };
+  let arret: object | null = null;
+  const rendre = () => ({ json: { adresse: "https://pc.exemple.ts.net", machines: [tour(arret)] } });
+  await page.route("**/api/machines", (r) => r.fulfill(rendre()));
+  const ordres: string[] = [];
+  await page.route("**/api/machines/m1/arret", (r) => {
+    const forcer = r.request().method() === "POST" && r.request().postDataJSON().forcer;
+    ordres.push(forcer ? "forcer" : r.request().method());
+    if (forcer)
+      arret = {
+        ...etape,
+        faits: 2,
+        projet: null,
+        etape: { genre: "pret" },
+        restes: [{ projet: "Boutique", raison: "trop gros, secrets, ou d'un genre qui ne se partage pas", fichiers: ["films/essai.mov", ".env"], nombre: 5 }],
+      };
+    else if (r.request().method() === "DELETE") arret = null;
+    else arret = { ...etape, etape: { genre: "bloque", raison: "Certains programmes ne se figent pas." } };
+    return r.fulfill(rendre());
+  });
+  await page.goto("/#token=e2e");
+  const section = (await reglages(page, "Machines")).locator("section.machines");
+  const ligne = section.locator("[data-machine='tour']");
+  await ligne.getByRole("button", { name: "J'éteins ce PC" }).click();
+  await expect(ligne.getByRole("alert")).toContainText("(1 sur 2) bloqué : Certains programmes ne se figent pas.");
+  await page.screenshot({ path: info.outputPath("bloque.png") });
+  await ligne.getByRole("button", { name: "Réessayer" }).click();
+  await ligne.getByRole("button", { name: "Arrêter quand même" }).click();
+  await expect(ligne.getByRole("status")).toHaveText("Tu peux éteindre ce PC.");
+  await expect(ligne).toContainText("films/essai.mov, .env et 3 autres");
+  await page.screenshot({ path: info.outputPath("pret.png") });
+  const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+  expect(deborde).toBe(false);
+  await ligne.getByRole("button", { name: "Le remettre au travail" }).click();
+  await expect(ligne.getByRole("button", { name: "J'éteins ce PC" })).toBeVisible();
+  expect(ordres).toEqual(["POST", "POST", "forcer", "DELETE"]);
 });

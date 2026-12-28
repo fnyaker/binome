@@ -95,6 +95,13 @@ impl Parc {
         Ok(self.servir())
     }
 
+    /// La machine n'est plus joignable ; ce qu'elle offre reste connu.
+    pub fn couper(&mut self, nom: &str) {
+        if let Some(m) = self.machines.get_mut(nom) {
+            m.allumee = false;
+        }
+    }
+
     /// La machine n'existe plus : ce qui l'attendait elle seule ne sera jamais
     /// servi, et sa raison le dit.
     pub fn oublier_machine(&mut self, nom: &str) {

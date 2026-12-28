@@ -3,6 +3,8 @@
 #
 #   binome-maitre demarrer        premier processus du conteneur
 #   binome-maitre dedans <prog>…  lance <prog> là où tournent les sous-conteneurs
+#   binome-maitre geler           fige les programmes des sous-conteneurs
+#   binome-maitre degeler         les fait repartir
 #   binome-maitre exporter        le contenu du volume, en tar, sur la sortie
 #   binome-maitre importer        le volume vide se remplit de ce tar
 #
@@ -127,6 +129,38 @@ arreter() {
     (dedans podman stop --all --time "$DELAI") > /dev/null
 }
 
+# Les sous-conteneurs seulement : Podman continue, et sait encore les retirer.
+# `$1` : ce que montre `/proc` d'un programme à laisser tranquille.
+sous_programmes() {
+    for etat in /proc/[0-9]*/status; do
+        # Trois numéros ou plus : le deuxième espace n'en donne que deux.
+        if grep -qsE "^NSpid:([[:space:]]+[0-9]+){3,}$" "$etat" &&
+            ! grep -qsE "^State:[[:space:]]+[$1Z]" "$etat"; then
+            p=${etat#/proc/}
+            echo "${p%/status}"
+        fi
+    done
+}
+
+geler() {
+    # Un programme a pu en lancer un autre entre-temps : jusqu'à n'en plus voir.
+    for _ in $(seq 50); do
+        restent=$(sous_programmes T)
+        [ -n "$restent" ] || return 0
+        # shellcheck disable=SC2086
+        kill -s STOP $restent 2>/dev/null || true
+        sleep 0.1
+    done
+    echo "Certains programmes ne se figent pas." >&2
+    return 1
+}
+
+degeler() {
+    tous=$(sous_programmes _)
+    # shellcheck disable=SC2086
+    [ -z "$tous" ] || kill -s CONT $tous 2>/dev/null || true
+}
+
 exporter() {
     prendre_volume
     tar --create --directory "$VOLUME" --numeric-owner --xattrs --xattrs-include='*' \
@@ -146,7 +180,7 @@ importer() {
 ordre=${1:-}
 [ "$#" -eq 0 ] || shift
 case "$ordre" in
-demarrer | interieur | exporter | importer) "$ordre" ;;
+demarrer | interieur | geler | degeler | exporter | importer) "$ordre" ;;
 dedans) dedans "$@" ;;
 *)
     echo "Ordre inconnu : $ordre" >&2

@@ -124,13 +124,43 @@ async fn un_pc_se_relie_revient_et_se_retire() {
     // Rien de sa clé.
     assert_eq!(
         cles,
-        ["id", "inscriteLe", "moyens", "nom", "reliee", "vueLe"]
+        [
+            "arret",
+            "id",
+            "inscriteLe",
+            "moyens",
+            "nom",
+            "reliee",
+            "vueLe"
+        ]
     );
+
+    // Rien n'y travaille : elle peut s'éteindre aussitôt, ou continuer.
+    let arret = format!("/{}/arret", m["id"].as_str().unwrap());
+    let (code, _) = machines(&l, "DELETE", &arret).await;
+    assert_eq!(code, 404);
+    assert_eq!(machines(&l, "POST", "/inconnue/arret").await.0, 404);
+    let (code, vu) = machines(&l, "POST", &arret).await;
+    assert_eq!((code, &vu["machines"][0]["reliee"]), (200, &json!(true)));
+    let mut vu = Value::Null;
+    for _ in 0..500 {
+        vu = machines(&l, "GET", "").await.1["machines"][0]["arret"].clone();
+        if vu["etape"]["genre"] == "pret" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!((&vu["total"], &vu["restes"]), (&json!(0), &json!([])));
+    let (code, vu) = machines(&l, "DELETE", &arret).await;
+    assert_eq!((code, &vu["machines"][0]["arret"]), (200, &Value::Null));
 
     // Fermer l'accès la coupe ; elle revient seule à la réouverture.
     let (code, _) = l.pc("PUT", "", json!({ "actif": false })).await;
     assert_eq!(code, 200);
     voir_reliee(&l, false).await;
+    let (code, dit) = machines(&l, "POST", &arret).await;
+    assert_eq!(code, 409);
+    assert!(dit.as_str().unwrap().contains("n'est pas reliée"), "{dit}");
     l.activer().await;
     voir_reliee(&l, true).await;
 
@@ -154,22 +184,27 @@ async fn seul_un_appareil_du_proprietaire_gere_les_machines() {
     let jeton = l.associer("Téléphone").await;
     let essais = async || {
         let mut codes = Vec::new();
-        for (methode, route) in [("GET", ""), ("POST", "/code"), ("DELETE", "/inconnue")] {
+        for (methode, route) in [
+            ("GET", ""),
+            ("POST", "/code"),
+            ("DELETE", "/inconnue"),
+            ("POST", "/inconnue/arret"),
+        ] {
             let chemin = format!("/api/machines{route}");
-            codes.push(l.api(&jeton, methode, &chemin, json!(null)).await.0);
+            codes.push(l.api(&jeton, methode, &chemin, json!({})).await.0);
         }
         codes
     };
-    assert_eq!(essais().await, [403, 403, 403]);
+    assert_eq!(essais().await, [403, 403, 403, 403]);
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     let id = etat["appareils"][0]["id"].as_str().unwrap();
     // Un PC relié reçoit les fichiers du projet : « réglages » ne suffit pas.
     let droits = json!({ "reglages": true, "terminal": true });
     l.pc("PUT", &format!("/appareils/{id}"), droits).await;
-    assert_eq!(essais().await, [403, 403, 403]);
+    assert_eq!(essais().await, [403, 403, 403, 403]);
     let droit = json!({ "proprietaire": true });
     l.pc("PUT", &format!("/appareils/{id}"), droit).await;
-    assert_eq!(essais().await, [200, 200, 404]);
+    assert_eq!(essais().await, [200, 200, 404, 404]);
     let (code, _) = l.api("", "GET", "/api/machines", json!(null)).await;
     assert_eq!(code, 401);
 }
