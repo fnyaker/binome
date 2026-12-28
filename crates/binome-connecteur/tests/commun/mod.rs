@@ -21,6 +21,19 @@ pub const MOYENS: Moyens = Moyens {
 };
 pub const DIX_MINUTES: Duration = Duration::from_secs(600);
 
+/// Un essai bloqué échoue au lieu d'attendre toujours. À part du moteur
+/// asynchrone, qu'une boucle sans fin occuperait tout entier.
+pub fn surveiller() {
+    static UNE_FOIS: std::sync::Once = std::sync::Once::new();
+    UNE_FOIS.call_once(|| {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            eprintln!("un essai est bloqué");
+            std::process::exit(101);
+        });
+    });
+}
+
 /// Le réseau entre les deux bouts.
 #[derive(Clone)]
 pub struct Reseau {
@@ -122,6 +135,7 @@ pub fn adresse() -> Adresse {
 impl Monde {
     /// `permis` : ce que le PC peut ouvrir au serveur.
     pub fn nouveau(permis: Permis) -> Self {
+        surveiller();
         let dossier = tempfile::tempdir().unwrap();
         let accueil = Self::serveur(dossier.path(), permis);
         Self {
