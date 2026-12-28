@@ -9,7 +9,7 @@ use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::{self, Fiche};
 use binome_flux::verifier;
 use binome_flux::{Flux, gabarit, modele};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 
 use super::execution::{EtatEtape, Recit};
@@ -34,7 +34,7 @@ const FORMAT: &str = texte!(
 pub(crate) fn tool_list() -> Vec<Value> {
     let nom = json!({ "type": "string", "description": tr!("Le nom ou l'id du flux.") });
     let execution = json!({ "type": "string", "description": tr!("Le numéro de l'exécution.") });
-    let flux = json!({ "type": "object", "description": FORMAT });
+    let flux = json!({ "type": "object", "description": dire(FORMAT) });
     vec![
         json!({
             "name": "lister_flux",
@@ -159,7 +159,7 @@ fn en_mots(d: &Declencheur) -> String {
             minutes: Some(m), ..
         } => tr!("toutes les {m} minutes"),
         Declencheur::Minuteur { heure, .. } => {
-            format!("à {}", heure.as_deref().unwrap_or("?"))
+            tr!("à {}||heure", heure.as_deref().unwrap_or("?"))
         }
         Declencheur::Evenement { sujet } => tr!("événement « {sujet} »"),
         Declencheur::Element { element } => tr!("changement de l'élément {element}"),
@@ -172,10 +172,10 @@ fn lister(room: &Room) -> String {
     for f in room.fiches_flux() {
         let declencheurs: Vec<String> =
             declencheurs::du_flux(&f.flux).iter().map(en_mots).collect();
-        let mut ligne = format!("- {}", f.flux.nom);
-        if !f.flux.description.is_empty() {
-            ligne.push_str(&format!(" : {}", f.flux.description));
-        }
+        let mut ligne = match f.flux.description.as_str() {
+            "" => format!("- {}", f.flux.nom),
+            dit => tr!("- {} : {dit}", f.flux.nom),
+        };
         if !declencheurs.is_empty() {
             ligne.push_str(&tr!(" Se lance par : {}.", declencheurs.join(", ")));
         }
@@ -236,13 +236,13 @@ fn avis(room: &Room, f: &Flux) -> String {
         .iter()
         .map(|p| {
             let etape = p.noeud.as_ref().and_then(|id| f.noeud(id));
-            let ou = etape.map_or(String::new(), |n| format!("« {} » : ", n.nom));
+            let ou = etape.map_or(String::new(), |n| tr!("« {} » : ", n.nom));
             let sorte = if p.grave {
                 tr!("À corriger")
             } else {
                 tr!("À regarder")
             };
-            format!("- {sorte} : {ou}{}", p.texte)
+            tr!("- {sorte} : {ou}{}", p.texte)
         })
         .collect();
     match lignes.is_empty() {
@@ -354,21 +354,22 @@ fn raconter(r: &Recit) -> String {
             EtatEtape::Echouee => tr!("échouée"),
             EtatEtape::Arretee => tr!("arrêtée"),
         };
-        out.push_str(&format!("\n- {} : {etat}", n.nom));
-        if e.fois > 1 {
-            out.push_str(&format!(" ({} fois)", e.fois));
-        }
-        if let Some(p) = e.passages.last() {
-            let valeur = p.erreur.clone().unwrap_or_else(|| court(&p.sortie));
-            if !valeur.is_empty() {
-                out.push_str(&format!(" : {valeur}"));
-            }
-        }
+        let etat = match e.fois {
+            0 | 1 => etat.to_string(),
+            fois => tr!("{etat} ({fois} fois)"),
+        };
+        let valeur = e.passages.last().map_or_else(String::new, |p| {
+            p.erreur.clone().unwrap_or_else(|| court(&p.sortie))
+        });
+        out.push_str(&match valeur.is_empty() {
+            true => tr!("\n- {} : {etat}", n.nom),
+            false => tr!("\n- {} : {etat} : {valeur}", n.nom),
+        });
     }
     if let Some(e) = &r.erreur {
-        out.push_str(&format!("\nErreur : {e}"));
+        out.push_str(&tr!("\nErreur : {e}"));
     } else if r.etat.finie() {
-        out.push_str(&format!("\nRésultat : {}", court(&r.sortie)));
+        out.push_str(&tr!("\nRésultat : {}", court(&r.sortie)));
     }
     out
 }
@@ -380,7 +381,7 @@ fn etat(room: &Room, id: Option<&str>) -> Result<String, String> {
             let lignes: Vec<String> = room
                 .recits_flux(None, 20)
                 .iter()
-                .map(|r| format!("- {} : « {} », {} ({})", r.id, r.nom, dit(r.etat), r.debut))
+                .map(|r| tr!("- {} : « {} », {} ({})", r.id, r.nom, dit(r.etat), r.debut))
                 .collect();
             Ok(match lignes.is_empty() {
                 true => tr!("Aucun flux ne s'est encore exécuté.").into(),

@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Path as Chemin, State};
 use binome_agents::catalog::{self, AgentSpec};
 use binome_agents::versions::{Choisies, Version, origine, paquets, version_de};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::settings::UpdateCheck;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -136,14 +136,14 @@ fn juger(version: &str, ici: &Construction, r: &Releve) -> Etat {
             "Ce programme ne sait pas de quel état du dépôt il vient."
         ));
     }
-    let changements = |n: usize| match n {
-        1 => "1 changement plus récent sur la branche main.".to_string(),
-        n => format!("{n} changements plus récents sur la branche main."),
-    };
     match r.main.iter().position(|c| c.sha == ici.commit) {
         Some(0) => Etat::AJour,
         Some(n) => Etat::Nouvelle {
-            texte: changements(n),
+            texte: trn!(
+                n,
+                "{n} changement plus récent sur la branche main.",
+                "{n} changements plus récents sur la branche main."
+            ),
         },
         // Une branche à soi, ou un état plus vieux que la liste : la date tranche.
         None if instant(&tete.date) > instant(&ici.date) => Etat::Nouvelle {
@@ -292,6 +292,10 @@ fn retenir(
 /// Ce que dit une adresse sans réponse : celle-ci, ou Internet, manque.
 const INJOIGNABLE: [&str; 2] = [texte!("ne répond pas à temps"), texte!("ne répond pas")];
 
+fn injoignable(erreur: &str) -> bool {
+    INJOIGNABLE.iter().any(|dit| dire(dit) == erreur)
+}
+
 /// Lit une adresse ; `None` : elle n'existe pas (404).
 async fn chercher<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
@@ -299,8 +303,8 @@ async fn chercher<T: serde::de::DeserializeOwned>(
 ) -> Result<Option<T>, String> {
     let r = client.get(url).send().await;
     let mut r = r.map_err(|e| match e.is_timeout() {
-        true => INJOIGNABLE[0].to_string(),
-        false => INJOIGNABLE[1].into(),
+        true => dire(INJOIGNABLE[0]).to_string(),
+        false => dire(INJOIGNABLE[1]).into(),
     })?;
     if r.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
@@ -400,20 +404,20 @@ async fn relever(sources: &Sources, avant: &Releve, maintenant: OffsetDateTime) 
             r.main = main.unwrap_or_default().into_iter().map(vers).collect();
         }
         Err(e) => {
-            muet &= INJOIGNABLE.contains(&e.as_str());
+            muet &= injoignable(&e);
             erreurs.push(tr!("Le dépôt de Binome (GitHub) {e}."));
         }
     }
     let mut muets = BTreeMap::<String, Vec<&str>>::new();
     for (p, lu) in npm {
-        muet &= matches!(&lu, Err(e) if INJOIGNABLE.contains(&e.as_str()));
+        muet &= matches!(&lu, Err(e) if injoignable(e));
         match lu.map(|f| f.and_then(|f| Version::lire(&f.version))) {
             Ok(Some(v)) => {
                 abouti = true;
                 r.paquets.insert(p.into(), v.to_string());
             }
             Ok(None) => muets
-                .entry("ne donne pas de version".into())
+                .entry(tr!("ne donne pas de version").into())
                 .or_default()
                 .push(p),
             Err(e) => muets.entry(e).or_default().push(p),
@@ -548,7 +552,7 @@ impl AppState {
             cle: format!("maj:{cle}"),
             texte,
             quand: m.quand.clone(),
-            ou: Some(Lieu::Reglage(REGLAGE.into())),
+            ou: Some(Lieu::Reglage(dire(REGLAGE).into())),
         };
         let mut lignes = Vec::new();
         if let Etat::Nouvelle { .. } = m.binome.etat {

@@ -4,9 +4,9 @@
 use binome_agents::AgentStatus;
 use binome_agents::container::RuntimeKind;
 use binome_agents::local::LocalServer;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::settings::ContainerPref;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -22,6 +22,7 @@ pub(crate) enum Etat {
 /// Une ligne du diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Point {
+    #[serde(serialize_with = "dans_la_langue")]
     pub groupe: &'static str,
     pub nom: String,
     pub etat: Etat,
@@ -60,12 +61,17 @@ impl Point {
     }
 }
 
-pub(crate) const CONTENEURS: &str = "Conteneurs";
-pub(crate) const PROCESSEUR: &str = "Processeur graphique";
-pub(crate) const HARNESS: &str = "Harness";
+/// Un groupe se compare par sa constante ; seul ce qui part le traduit.
+fn dans_la_langue<S: Serializer>(groupe: &&'static str, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(dire(groupe))
+}
+
+pub(crate) const CONTENEURS: &str = texte!("Conteneurs");
+pub(crate) const PROCESSEUR: &str = texte!("Processeur graphique");
+pub(crate) const HARNESS: &str = texte!("Harness");
 pub(crate) const MODELES: &str = texte!("Modèles");
-pub(crate) const VOIX: &str = "Voix";
-pub(crate) const OUTILS: &str = "Outils";
+pub(crate) const VOIX: &str = texte!("Voix");
+pub(crate) const OUTILS: &str = texte!("Outils");
 pub(crate) const SYSTEME: &str = texte!("Système");
 
 pub(crate) fn nom_moteur(kind: RuntimeKind) -> &'static str {
@@ -323,7 +329,7 @@ pub(crate) fn harness(vus: &[HarnessVu], cherche: bool) -> Vec<Point> {
     }
     vus.iter()
         .map(|(nom, version, actif, etat)| {
-            let version = version.unwrap_or("version inconnue");
+            let version = version.unwrap_or(tr!("version inconnue"));
             match etat {
                 _ if !actif => Point::mal(
                     HARNESS,
@@ -382,8 +388,11 @@ pub(crate) fn serveurs_locaux(serveurs: &[LocalServer]) -> Vec<Point> {
                     tr!("Télécharge un modèle avec lui, puis relance le diagnostic."),
                 ],
             ),
-            1 => Point::bon(MODELES, s.name, tr!("1 modèle")),
-            n => Point::bon(MODELES, s.name, tr!("{n} modèles")),
+            n => Point::bon(
+                MODELES,
+                s.name,
+                trn!(n, "{n} modèle||d'IA", "{n} modèles||d'IA"),
+            ),
         })
         .collect()
 }
@@ -438,6 +447,12 @@ mod tests {
     fn seul(points: Vec<Point>) -> Point {
         assert_eq!(points.len(), 1, "{points:?}");
         points.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn a_point_leaves_with_the_name_of_its_group() {
+        let p = serde_json::to_value(Point::bon(SYSTEME, "x", "y")).unwrap();
+        assert_eq!(p["groupe"], "Système");
     }
 
     #[test]

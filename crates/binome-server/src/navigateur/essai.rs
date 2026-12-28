@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use binome_core::Actor;
 use binome_core::cartes::Carte;
-use binome_langue::tr;
+use binome_langue::{dire, tr, trn};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -19,7 +19,7 @@ use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
 use super::page;
-use super::session::REMPLIR;
+use super::session::{REMPLIR, refus_d_ecrire};
 use crate::AppState;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
@@ -281,7 +281,7 @@ impl Demande {
         }
         for (i, g) in gestes.iter().enumerate() {
             g.verifier(&ids)
-                .map_err(|e| format!("Geste {} ({}) : {e}.", i + 1, g.action))?;
+                .map_err(|e| tr!("Geste {} ({}) : {e}.", i + 1, g.action))?;
         }
         let telephone = match opt_text_arg(args, "taille")? {
             None | Some("carte") => false,
@@ -658,10 +658,8 @@ impl Pilote {
                         }
                     }
                     autre => {
-                        return Err(autre
-                            .strip_prefix("non:")
-                            .unwrap_or(tr!("ce champ ne s'écrit pas"))
-                            .to_string());
+                        return Err(refus_d_ecrire(autre, texte)
+                            .unwrap_or_else(|| tr!("ce champ ne s'écrit pas").into()));
                     }
                 }
             }
@@ -709,11 +707,23 @@ fn couper(texte: &str) -> String {
     }
 }
 
+/// Ce qui a été essayé : la carte, et combien d'`autres` avec elle.
+fn titre_de_l_essai(nom: &str, id: &str, autres: usize) -> String {
+    if autres == 0 {
+        return tr!("Essai de la carte « {nom} » ({id}), ouverte pour de vrai dans le projet.");
+    }
+    trn!(
+        autres,
+        "Essai de la carte « {nom} » ({id}) avec {n} autre, ouverte pour de vrai dans le projet.",
+        "Essai de la carte « {nom} » ({id}) avec {n} autres, ouverte pour de vrai dans le projet."
+    )
+}
+
 /// Une partie du compte rendu : son titre, puis ses lignes, ou `aucune`.
 fn partie(titre: &str, lignes: &[String], aucune: &str) -> String {
     match lignes {
-        [] => format!("{titre} : {aucune}."),
-        _ => format!("{titre} :\n{}", lignes.join("\n")),
+        [] => tr!("{titre} : {aucune}."),
+        _ => tr!("{titre} :\n{}", lignes.join("\n")),
     }
 }
 
@@ -728,7 +738,7 @@ async fn mener(
     let mut faits = Vec::new();
     for (i, g) in demande.gestes.iter().enumerate() {
         match pilote.faire(g, &ids[0]).await {
-            Ok(()) => faits.push(format!("{}. {} : fait", i + 1, g.action)),
+            Ok(()) => faits.push(tr!("{}. {} : fait", i + 1, g.action)),
             // La suite n'aurait plus de sens ; l'image montre où on en est.
             Err(e) => {
                 let e = e.trim_end_matches('.');
@@ -788,7 +798,7 @@ pub(super) async fn essayer(
     let (_, acteur) = room.chat().caller(agent)?;
     let demande = Demande::lire(room, args)?;
     let programme = crate::recettes::capture::navigateur(&s.agents().search_dirs());
-    let programme = programme.ok_or(super::ABSENT)?;
+    let programme = programme.ok_or(dire(super::ABSENT))?;
     if s.origine().port().is_none() {
         return Err(tr!("L'origine des cartes n'est pas démarrée.").into());
     }
@@ -809,15 +819,11 @@ pub(super) async fn essayer(
     drop(billet);
     let (console, texte, faits, png) = essai?;
 
-    let premiere = &demande.cartes[0];
-    let mut lignes = vec![format!(
-        "Essai de la carte « {} » ({}){}, ouverte pour de vrai dans le projet.",
-        premiere.element.text.trim(),
-        premiere.element.id,
-        match demande.cartes.len() {
-            1 => String::new(),
-            n => format!(" avec {} autre{}", n - 1, if n > 2 { "s" } else { "" }),
-        }
+    let premiere = &demande.cartes[0].element;
+    let mut lignes = vec![titre_de_l_essai(
+        premiere.text.trim(),
+        &premiere.id,
+        demande.cartes.len() - 1,
     )];
     if !faits.is_empty() {
         lignes.push(partie(tr!("Gestes"), &faits, ""));
@@ -827,16 +833,16 @@ pub(super) async fn essayer(
         for e in room.cartes.erreurs(&c.element.id) {
             let e = e.decrire();
             let e = e.strip_prefix("- ").unwrap_or(&e);
-            erreurs.push(format!("- « {} » : {e}", c.element.text.trim()));
+            erreurs.push(tr!("- « {} » : {e}", c.element.text.trim()));
         }
     }
     lignes.push(partie(
         tr!("Erreurs depuis la dernière modification"),
         &erreurs,
-        "aucune",
+        tr!("aucune"),
     ));
     if !console.is_empty() {
-        lignes.push(partie("Console", &console, ""));
+        lignes.push(partie(tr!("Console"), &console, ""));
     }
     lignes.push(tr!(
         "Événements échangés pendant l'essai :\n{}",
@@ -852,6 +858,21 @@ pub(super) async fn essayer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_title_counts_the_other_cards() {
+        let dit = |autres| titre_de_l_essai("A", "a1", autres);
+        let fin = ", ouverte pour de vrai dans le projet.";
+        assert_eq!(dit(0), format!("Essai de la carte « A » (a1){fin}"));
+        assert_eq!(
+            dit(1),
+            format!("Essai de la carte « A » (a1) avec 1 autre{fin}")
+        );
+        assert_eq!(
+            dit(2),
+            format!("Essai de la carte « A » (a1) avec 2 autres{fin}")
+        );
+    }
 
     #[test]
     fn a_card_is_tried_until_its_page_closes() {

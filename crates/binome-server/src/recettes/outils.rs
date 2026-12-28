@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
 use binome_core::recettes::{DEPLOYER, DONNEES, FICHIER, MONTRER, Recette};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
@@ -244,9 +244,9 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
         .iter()
         .map(|(nom, d)| {
             let sorte = match d {
-                _ if d.ecran => " (fenêtre)",
-                _ if d.est_compose() => " (services)",
-                _ if d.serveur => " (serveur)",
+                _ if d.ecran => tr!(" (fenêtre)"),
+                _ if d.est_compose() => tr!(" (services)"),
+                _ if d.serveur => tr!(" (serveur)"),
                 _ => "",
             };
             let texte = if d.description.is_empty() {
@@ -258,7 +258,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
                 .derniere_execution(&cle(ailleurs, nom))
                 .map(|e| format!(" — {}", bilan(&e)))
                 .unwrap_or_default();
-            format!("- {nom}{sorte} : {texte}{etat}")
+            tr!("- {nom}{sorte} : {texte}{etat}")
         })
         .collect();
     for nom in r.recettes.keys() {
@@ -316,7 +316,7 @@ async fn lancer(
     })?;
     let recette = recettes.trouver(nom)?;
     if ailleurs.is_some() && recette.est_compose() {
-        return Err(PAS_EN_COPIE.into());
+        return Err(dire(PAS_EN_COPIE).into());
     }
     accorder(room, agent, nom, recette).await?;
     // Le fichier a pu changer pendant que l'humain lisait la demande.
@@ -476,7 +476,7 @@ pub(super) async fn photographier(
             "« {nom} » n'a rien à montrer ici : elle est sur le bureau de l'humain, ou ses services n'ont pas de page."
         ));
     }
-    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(SANS_NAVIGATEUR)?;
+    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(dire(SANS_NAVIGATEUR))?;
     let base =
         api::adresse(s, &room.id, nom).ok_or(tr!("L'origine des cartes n'est pas démarrée."))?;
     let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
@@ -504,7 +504,7 @@ async fn capturer(
     let photo = photographier(s, room, nom, chemin, voulue, pose)
         .await
         .map_err(|e| {
-            if e == SANS_NAVIGATEUR {
+            if e == dire(SANS_NAVIGATEUR) {
                 tr!("{e} Demande à l'humain de regarder la carte Aperçu (demander_avis).")
             } else {
                 e
@@ -516,7 +516,7 @@ async fn capturer(
     } else {
         chemin
     };
-    let mut texte = format!("{quoi} en {}×{}.", taille.0, taille.1);
+    let mut texte = tr!("{quoi} en {}×{}.", taille.0, taille.1);
     let perdue = room
         .derniere_execution(nom)
         .is_some_and(|d| d.id != photo.montree && d.etat().finie());
@@ -528,7 +528,7 @@ async fn capturer(
     } else if c.console.is_empty() {
         texte.push_str(tr!(" Console vide."));
     } else {
-        texte.push_str(&format!(" Console :\n{}", c.console.join("\n")));
+        texte.push_str(&tr!(" Console :\n{}", c.console.join("\n")));
     }
     Ok(Rendu {
         texte,

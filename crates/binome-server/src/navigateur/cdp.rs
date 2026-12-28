@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
@@ -111,12 +111,12 @@ impl Cdp {
         let (tx, rx) = oneshot::channel();
         match self.attentes.lock().unwrap().as_mut() {
             Some(t) => t.insert(id, tx),
-            None => return Err(FERME.into()),
+            None => return Err(dire(FERME).into()),
         };
         self.ecrire(id, session, methode, params);
         match tokio::time::timeout(DELAI, rx).await {
             Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(FERME.into()),
+            Ok(Err(_)) => Err(dire(FERME).into()),
             Err(_) => {
                 if let Some(t) = self.attentes.lock().unwrap().as_mut() {
                     t.remove(&id);

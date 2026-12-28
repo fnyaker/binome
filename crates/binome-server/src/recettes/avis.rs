@@ -232,7 +232,7 @@ impl Room {
         let (version, suite) = self
             .montrer_version((agent, &nom_agent), nom, question, variantes)
             .await;
-        texte.push_str(&format!("L'avis est demandé dans la carte Aperçu. {suite}"));
+        texte.push_str(&tr!("L'avis est demandé dans la carte Aperçu. {suite}"));
         Ok((texte, version))
     }
 

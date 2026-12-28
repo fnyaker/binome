@@ -19,7 +19,7 @@ use binome_core::Actor;
 use binome_core::essais::Releves;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
 use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER, TESTER_VITE};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 use binome_store::apercus::{
     AvisRendu, EtatDetection, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree,
@@ -115,7 +115,7 @@ impl Table {
         let trop = (en_attente.len() + 1).saturating_sub(limite);
         for id in en_attente.into_iter().take(trop) {
             if self.course.as_ref().is_some_and(|c| c.version == id) {
-                self.couper(REMPLACEE);
+                self.couper(dire(REMPLACEE));
             }
             self.versions().retain(|v| v.id != id);
         }
@@ -154,7 +154,7 @@ fn a_la_fin(v: &VersionMontree, prevenir: bool, raison: &str) -> Option<String> 
         EtatTests::Reussis if prevenir => {
             tr!("Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.").into()
         }
-        EtatTests::Reussis if v.tests.instables => qualite::INSTABLES.into(),
+        EtatTests::Reussis if v.tests.instables => dire(qualite::INSTABLES).into(),
         EtatTests::Absents if prevenir => {
             tr!("Les tests complets n'ont pas pu partir : {raison}")
         }
@@ -169,15 +169,14 @@ fn echec(v: &VersionMontree) -> String {
     } else {
         tr!("L'humain regarde peut-être encore cette version")
     };
-    let instables = if v.tests.instables {
-        format!("{}\n\n", qualite::INSTABLES)
-    } else {
-        String::new()
-    };
-    format!(
-        "{instables}Les tests complets de la version montrée ont échoué (recette « {TESTER} », sur une copie figée du code). {suite} : corrige sans changer ce qu'il voit, sans retirer ni affaiblir un test, puis relance-les avec tester_version. Si l'aspect doit changer, montre une nouvelle version avec demander_avis.\n\n{}",
+    let echec = tr!(
+        "Les tests complets de la version montrée ont échoué (recette « {TESTER} », sur une copie figée du code). {suite} : corrige sans changer ce qu'il voit, sans retirer ni affaiblir un test, puis relance-les avec tester_version. Si l'aspect doit changer, montre une nouvelle version avec demander_avis.\n\n{}",
         v.tests.resume
-    )
+    );
+    if v.tests.instables {
+        return format!("{}\n\n{echec}", dire(qualite::INSTABLES));
+    }
+    echec
 }
 
 impl Room {
@@ -188,7 +187,7 @@ impl Room {
             for v in &mut lues {
                 if v.tests.etat == EtatTests::EnCours {
                     v.tests.etat = EtatTests::Coupes;
-                    v.tests.raison = FERMEE.into();
+                    v.tests.raison = dire(FERMEE).into();
                 }
                 if let Some(d) = &mut v.detection
                     && d.etat == EtatDetection::EnCours
@@ -414,20 +413,20 @@ impl Room {
             return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err(super::ARCHIVE.into());
+            return Err(dire(super::ARCHIVE).into());
         }
         let (recettes, recette) = self.recette_tester()?;
         let arret = Arc::new(AtomicBool::new(false));
         self.changer_epreuves(|t| {
             const PERDUE: &str = texte!("Cette version n'est plus gardée.");
-            if !t.trouver(id).ok_or(PERDUE)?.variantes.is_empty() {
+            if !t.trouver(id).ok_or(dire(PERDUE))?.variantes.is_empty() {
                 return Err(
                     tr!("Garde une seule variante, puis montre-la avec demander_avis.").into(),
                 );
             }
-            t.couper(REMPLACEE);
+            t.couper(dire(REMPLACEE));
             t.avant = None;
-            let v = t.trouver(id).ok_or(PERDUE)?;
+            let v = t.trouver(id).ok_or(dire(PERDUE))?;
             v.detection = None;
             v.tests = Tests {
                 etat: EtatTests::EnCours,
@@ -537,7 +536,7 @@ impl Room {
                     v.avis = Some(avis.clone());
                 }
             }
-            let coupes = rejet && t.couper(REJETEE);
+            let coupes = rejet && t.couper(dire(REJETEE));
             let v = t.trouver(&id)?;
             for x in &mut v.variantes {
                 x.choisie = !rejet && variante == Some(x.id.as_str());
@@ -712,7 +711,7 @@ impl Depart {
     async fn courir(&self, me: &Weak<Room>) -> Result<(), String> {
         const FERME: &str = texte!("Le projet est fermé.");
         let (source, cible) = {
-            let room = me.upgrade().ok_or(FERME)?;
+            let room = me.upgrade().ok_or(dire(FERME))?;
             let racines = room.racines_recettes()?;
             let cible = dossier_copie(room.chat().store(), &room.id);
             (racines.travail().to_path_buf(), cible)
@@ -728,7 +727,7 @@ impl Depart {
         // Avant les tests : l'agent peut commiter pendant qu'ils tournent.
         let garder = detection::a_eprouver;
         let avant = {
-            let room = me.upgrade().ok_or(FERME)?;
+            let room = me.upgrade().ok_or(dire(FERME))?;
             room.avant_les_changements(garder, detection::FICHIERS_MAX)
                 .await
         };
@@ -740,7 +739,7 @@ impl Depart {
             Some(cible),
         );
         {
-            let room = me.upgrade().ok_or(FERME)?;
+            let room = me.upgrade().ok_or(dire(FERME))?;
             let tient = room.epreuves(|t| {
                 let c = t
                     .course

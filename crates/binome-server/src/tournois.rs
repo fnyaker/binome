@@ -13,7 +13,7 @@ use binome_core::cartes::{self, Carte};
 use binome_core::protocol::ChatMessage;
 use binome_core::{Actor, CoreError, ops};
 use binome_flux::doc::Fiche;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::conso::Somme;
 use binome_store::heritage::{Overrides, Workspace};
 use binome_store::secours::Secours;
@@ -368,12 +368,12 @@ impl Room {
         let mut course = JoinSet::new();
         for j in coureurs {
             let (salle, carte, titre) = (Arc::clone(self), carte.to_string(), titre.clone());
-            let consigne = format!("{}{SUITE}", t.consigne);
+            let consigne = format!("{}{}", t.consigne, dire(SUITE));
             course.spawn(async move {
                 let debut = Instant::now();
                 let etape = Etape {
                     de: acteur(&carte, &titre),
-                    canal: format!("Tournoi · {titre}"),
+                    canal: tr!("Tournoi · {titre}"),
                     execution: format!("{PREFIXE}{carte}"),
                 };
                 let recu = salle
@@ -422,12 +422,12 @@ impl Room {
             .count();
         let juger = !t.juge.is_empty() && finis >= MIN && !self.chat().is_halted();
         if !juger {
-            self.changer_tournoi(carte, "tournoi fini", |t| t.etat = Etat::Fini);
-            self.chat().say_system(&format!(
-                "Tournoi « {titre} » : {finis} modèle{} sur {} {} fini. Compare et choisis dans la carte.",
-                if finis > 1 { "s" } else { "" },
-                t.coureurs.len(),
-                if finis > 1 { "ont" } else { "a" },
+            self.changer_tournoi(carte, tr!("tournoi fini"), |t| t.etat = Etat::Fini);
+            self.chat().say_system(&trn!(
+                finis,
+                "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.",
+                "Tournoi « {titre} » : {n} modèles sur {total} ont fini. Compare et choisis dans la carte.",
+                total = t.coureurs.len()
             ));
             return;
         }
@@ -448,7 +448,7 @@ impl Room {
                     " Son travail est dans le projet, en une version que tu peux annuler : {}.",
                     crate::code::copies::noms(&faits)
                 ),
-                Err(e) => format!(" Son travail n'a pas pu entrer dans le projet : {e}"),
+                Err(e) => tr!(" Son travail n'a pas pu entrer dans le projet : {e}"),
             }
         } else {
             tr!(" Compare et choisis dans la carte.").into()
@@ -509,7 +509,7 @@ impl Room {
                 })
                 .await
                 .unwrap_or_else(|_| tr!("Aucun fichier changé.").into());
-            out.push_str(&format!(
+            out.push_str(&tr!(
                 "## {}. {}\nCe qu'il en dit :\n{}\n\nCe qu'il a changé :\n{changes}\n\n",
                 i + 1,
                 c.nom,
@@ -538,7 +538,7 @@ impl Room {
         } else if !self.tournoi_en_cours(carte)
             && self.tournoi(carte).is_some_and(|t| t.etat != Etat::Fini)
         {
-            self.changer_tournoi(carte, "tournoi interrompu", Tournoi::couper);
+            self.changer_tournoi(carte, tr!("tournoi interrompu"), Tournoi::couper);
         }
     }
 

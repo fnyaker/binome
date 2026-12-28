@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use binome_core::protocol::ServerMsg;
 use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 
 pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
@@ -201,14 +201,14 @@ impl Room {
             return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err(ARCHIVE.into());
+            return Err(dire(ARCHIVE).into());
         }
         let recettes = self.recettes_dans(ailleurs)?.ok_or_else(|| {
             tr!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
         if ailleurs.is_some() && definition.est_compose() {
-            return Err(services::PAS_EN_COPIE.into());
+            return Err(dire(services::PAS_EN_COPIE).into());
         }
         let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
         let nom = cle.as_str();
@@ -284,7 +284,7 @@ impl Room {
 
     /// Arrête toutes les recettes (arrêt d'urgence, archivage, fermeture).
     pub(crate) fn arreter_recettes(&self) {
-        self.couper_epreuve(epreuves::ARRETES);
+        self.couper_epreuve(dire(epreuves::ARRETES));
         let noms: Vec<String> = {
             let t = self.atelier.table.lock().unwrap();
             t.dernieres.keys().cloned().collect()

@@ -65,7 +65,7 @@ function repondre({ method, params: p, sessionId }) {
     case "Runtime.callFunctionOn": {
       const v = p.arguments[0]?.value;
       if (v === undefined) return { result: { value: [10, 20] } };
-      return { result: { value: v === "refusé" ? "non:Pas d'option « refusé »." : v === "liste" ? "fait" : v === "bizarre" ? "?" : "taper" } };
+      return { result: { value: v === "refusé" ? "non:option:a, b" : v === "liste" ? "fait" : v === "bizarre" ? "?" : "taper" } };
     }
     case "Page.captureScreenshot":
       return { data: Buffer.from("png").toString("base64") };

@@ -12,7 +12,7 @@ use binome_core::Actor;
 use binome_core::defauts::{self, Defaut};
 use binome_core::essais;
 use binome_core::recettes::{Recette, Recettes, TESTER};
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::apercus::{Detection, EtatDetection, EtatTests};
 use binome_store::heritage::DEFECT_MINUTES;
 use similar::{ChangeTag, TextDiff};
@@ -115,9 +115,12 @@ fn a_l_agent(d: &Detection) -> String {
         .survivants
         .iter()
         .map(|s| {
-            format!(
+            tr!(
                 "- {} ligne {} : `{}` devenu `{}`",
-                s.fichier, s.ligne, s.avant, s.apres
+                s.fichier,
+                s.ligne,
+                s.avant,
+                s.apres
             )
         })
         .collect();
@@ -165,7 +168,7 @@ impl Room {
             return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err(crate::recettes::ARCHIVE.into());
+            return Err(dire(crate::recettes::ARCHIVE).into());
         }
         let (recettes, recette) = self.recette_tester()?;
         let arret = Arc::new(AtomicBool::new(false));
@@ -232,7 +235,7 @@ impl Room {
         let d = self.changer_epreuves(|t| {
             t.la_mienne(&essai.arret)?;
             t.eprouvee = None;
-            if essai.seul && fini.as_ref().is_err_and(|r| r == RIEN) {
+            if essai.seul && fini.as_ref().is_err_and(|r| r == dire(RIEN)) {
                 t.trouver(&essai.version)?.detection = None;
                 return None;
             }
@@ -288,7 +291,7 @@ impl Essai {
         let prets = tokio::task::spawn_blocking(move || preparer(&cible, &avant, max));
         let prets = prets.await.map_err(|e| e.to_string())??;
         if prets.is_empty() {
-            return Err(RIEN.into());
+            return Err(dire(RIEN).into());
         }
         self.noter(me, |d| d.prevus = prets.len() as u32);
         for d in prets {
