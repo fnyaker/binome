@@ -1242,6 +1242,8 @@ async fn put_settings(
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
         serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
+    settings.image_models = binome_store::modeles_image::valider(&settings.image_models)
+        .map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.

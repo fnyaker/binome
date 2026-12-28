@@ -382,6 +382,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Qui a cette adresse lance le flux sans être associé.
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
+                    // Les clés des modèles d'images, et leur essai.
+                    "/api/images",
                     "/api/sauvegardes",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
@@ -827,6 +829,9 @@ mod tests {
             (&put, "/api/projects/{id}/settings"),
             (&put, "/api/secrets"),
             (&del, "/api/secrets"),
+            (&put, "/api/images/modeles/{modele}/cle"),
+            (&del, "/api/images/modeles/{modele}/cle"),
+            (&post, "/api/images/essai"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
             (&get, "/api/place"),
@@ -856,6 +861,8 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (&get, "/api/images/modeles"),
+            (&post, "/api/projects/{id}/images/modifier"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),
