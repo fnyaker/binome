@@ -5,7 +5,7 @@
 
 import type { ModelProgress, Transcript, VoiceModel, VoiceTool } from "./api";
 import { keyName, parseShortcut } from "./securite";
-import { tr } from "./langues/langue";
+import { region, tr, trn } from "./langues/langue";
 
 /** Écrit des canaux en WAV PCM 16 bits entrelacés (au-delà de ±1 : écrêté). */
 export function encodeWav(channels: Float32Array[], rate: number): ArrayBuffer {
@@ -68,7 +68,7 @@ export function erreurMicro(e: unknown): string {
   if (nom === "NotReadableError") return tr("Le micro est pris par une autre application : ferme-la, puis recommence.");
   // Hors HTTPS et de localhost, le navigateur ne montre pas du tout les micros.
   if (!navigator.mediaDevices) return tr("Ce navigateur ne donne le micro qu'à une page en HTTPS.");
-  return tr("Le micro ne s'ouvre pas : {valeur}", { valeur: e instanceof Error ? e.message : String(e) });
+  return tr("Le micro ne s'ouvre pas : {erreur}", { erreur: e instanceof Error ? e.message : String(e) });
 }
 
 /** Le PC est injoignable : `fetch` échoue, ou le relais répond à sa place. */
@@ -81,17 +81,20 @@ export const duree = (secondes: number): string =>
 
 /** L'état des dictées gardées sur l'appareil, en mots. */
 export function enAttente(n: number, coupe: boolean): string {
-  const quoi = n === 1 ? "1 dictée gardée sur cet appareil" : `${n} dictées gardées sur cet appareil`;
-  if (!coupe) return `${quoi}.`;
-  return `${quoi} : ${n === 1 ? "elle part" : "elles partent"} dès que le PC répond.`;
+  if (!coupe) return trn(n, "{n} dictée gardée sur cet appareil.", "{n} dictées gardées sur cet appareil.");
+  return trn(
+    n,
+    "{n} dictée gardée sur cet appareil : elle part dès que le PC répond.",
+    "{n} dictées gardées sur cet appareil : elles partent dès que le PC répond.",
+  );
 }
 
 /** Une taille en Mo (une décimale sous 10 Mo) ou en Go. */
 export function formatSize(bytes: number): string {
   const mo = bytes / 1_000_000;
-  if (mo >= 1000) return tr("{valeur} Go", { valeur: (mo / 1000).toFixed(1).replace(".", ",") });
-  if (mo < 10) return tr("{mo} Mo", { mo: mo.toFixed(1).replace(".", ",") });
-  return tr("{round} Mo", { round: Math.round(mo) });
+  const dixieme = (n: number) => n.toLocaleString(region(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (mo >= 1000) return tr("{taille} Go", { taille: dixieme(mo / 1000) });
+  return tr("{taille} Mo", { taille: mo < 10 ? dixieme(mo) : Math.round(mo) });
 }
 
 /** Pour cent, arrondi vers le bas (100 % seulement quand tout est là). */
@@ -118,7 +121,7 @@ export function modelState(m: VoiceModel): string {
     error: m.message === null ? tr("erreur") : tr("erreur : {message}", { message: m.message }),
   }[m.state];
   if (m.usable || m.reason === null) return base;
-  return m.state === "installed" ? tr("{base}, inutilisable : {reason}", { base, reason: m.reason }) : tr("{base} (inutilisable : {reason})", { base, reason: m.reason });
+  return m.state === "installed" ? tr("{base}, inutilisable : {raison}", { base, raison: m.reason }) : tr("{base} (inutilisable : {raison})", { base, raison: m.reason });
 }
 
 /** Les modèles de transcription à proposer quand aucun n'est prêt : celui que

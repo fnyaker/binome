@@ -174,7 +174,7 @@ export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: st
     cle: cleLieu(projet, "canevas", id),
     nom: nomCanevas(id),
     icone: "sousCanevas",
-    detail: id === ROOT_CANVAS ? tr("Canevas") : tr("Canevas dans {nomCanevas}", { nomCanevas: nomCanevas(c.parent) }),
+    detail: id === ROOT_CANVAS ? tr("Canevas") : tr("Canevas dans {canevas}", { canevas: nomCanevas(c.parent) }),
     ici: id === ou.canevas,
     agir: () => aller.canevas(id),
   }));
@@ -182,7 +182,7 @@ export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: st
     cle: cleLieu(projet, "signet", id),
     nom: s.nom || tr("Sans nom"),
     icone: "signet",
-    detail: tr("Signet dans {nomCanevas}", { nomCanevas: nomCanevas(s.canevas) }),
+    detail: tr("Signet dans {canevas}", { canevas: nomCanevas(s.canevas) }),
     agir: () => aller.signet(id),
   }));
   const cartes = Object.entries(st.elements)
@@ -191,7 +191,7 @@ export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: st
       cle: cleLieu(projet, "carte", id),
       nom: premiereLigne(e.text).slice(0, NOM_MAX),
       icone: iconeDe(e),
-      detail: `${estCadre(e) ? "Cadre dans " : ""}${nomCanevas(e.canvas)}`,
+      detail: estCadre(e) ? tr("Cadre dans {canevas}", { canevas: nomCanevas(e.canvas) }) : nomCanevas(e.canvas),
       agir: () => aller.carte(id),
     }));
   const documents = Object.entries(st.documents).map(([id, d]): Entree => ({
@@ -208,7 +208,7 @@ export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: st
 /** Les rubriques et les réglages d'une fenêtre de réglages, chacun ouvert à sa place. */
 export function entreesReglages(sorte: string, fenetre: string, rubriques: Rubrique[], ouvrir: (nom: string) => void): Entree[] {
   return rubriques.flatMap((r): Entree[] => [
-    { cle: `${sorte}:${r.id}`, nom: `${fenetre} : ${r.nom}`, icone: r.icone, agir: () => ouvrir(r.nom) },
+    { cle: `${sorte}:${r.id}`, nom: tr("{fenetre} : {rubrique}", { fenetre, rubrique: r.nom }), icone: r.icone, agir: () => ouvrir(r.nom) },
     ...r.reglages
       // Un réglage du nom de sa rubrique : la même ligne deux fois.
       .filter((x) => x.nom !== r.nom)

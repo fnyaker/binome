@@ -13,7 +13,7 @@ import SansInternet from "./SansInternet";
 import { Cloche, FenetreNouvelles, allerVoir } from "./Nouvelles";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
-import { tr } from "../langues/langue";
+import { region, tr } from "../langues/langue";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [projects, { refetch }] = createResource(api.listProjects);
@@ -39,7 +39,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       const p = await api.createProject(name());
       props.onOpen(p.id);
     } catch (e) {
-      setEchec(tr("Création impossible : {errorText}", { errorText: errorText(e) }));
+      setEchec(tr("Création impossible : {erreur}", { erreur: errorText(e) }));
     }
   };
 
@@ -109,7 +109,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
                           <Show when={p.archived}>
                             <span class="chip">{tr("archivé")}</span>
                           </Show>
-                          <time class="muted" datetime={p.updatedAt} title={new Date(p.updatedAt).toLocaleString("fr-FR")}>
+                          <time class="muted" datetime={p.updatedAt} title={new Date(p.updatedAt).toLocaleString(region())}>
                             {ilYA(p.updatedAt, Date.now())}
                           </time>
                         </span>

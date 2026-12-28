@@ -54,9 +54,9 @@ import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture"
 import Confiance from "./Confiance";
 import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
-import { tr } from "../langues/langue";
+import { fragments, region, tr, trn } from "../langues/langue";
 
-const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const hour = (at: string) => new Date(at).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" });
 
 /** Texte brut avec les mentions surlignées. */
 function Mentioned(props: { text: string; agents: Mentionable[] }) {
@@ -119,7 +119,7 @@ export function AvisCard(props: { avis: AvisAttendu; onVoir: () => void }) {
   return (
     <div class="permission-card avis-card" role="group" aria-label={tr("Avis demandé")}>
       <span>
-        <strong>{props.avis.nom}</strong> attend ton avis.
+        <For each={fragments(tr("<b>{nom}</b> attend ton avis.", { nom: props.avis.nom }))}>{(f) => (f.balise ? <strong>{f.texte}</strong> : f.texte)}</For>
       </span>
       <button class="small primary" onClick={props.onVoir}>{tr("Voir l'aperçu")}</button>
     </div>
@@ -166,7 +166,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
             </Show>
           </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-            <button class="ghost small msg-stop" aria-label={tr("Arrêter {authorName}", { authorName: m().authorName })} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
+            <button class="ghost small msg-stop" aria-label={tr("Arrêter {nom}", { nom: m().authorName })} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
               <Icone nom="stop" taille={16} />
               {tr("Arrêter")}
             </button>
@@ -626,7 +626,7 @@ export default function ChatPanel(props: {
           <button class="icon chat-toggle" aria-label={tr("Ouvrir la conversation")} title={tr("Ouvrir la conversation")} onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
-              <span class="badge" aria-label={tr("{aVoir} à voir", { aVoir: aVoir() })}>{aVoir()}</span>
+              <span class="badge" aria-label={tr("{nombre} à voir", { nombre: aVoir() })}>{aVoir()}</span>
             </Show>
           </button>
           </>
@@ -644,7 +644,7 @@ export default function ChatPanel(props: {
             >
               {tr("Fil")}
               <Show when={unread()[FIL] > 0 && current() !== FIL}>
-                <span class="badge" aria-label={tr("{valeur} non lus", { valeur: unread()[FIL] })}>{unread()[FIL]}</span>
+                <span class="badge" aria-label={trn(unread()[FIL], "{n} non lu", "{n} non lus")}>{unread()[FIL]}</span>
               </Show>
             </button>
             <For each={chat().channels}>
@@ -663,7 +663,7 @@ export default function ChatPanel(props: {
                   </span>
                   <span class="tab-name">{c.name}</span>
                   <Show when={unread()[c.id] > 0 && current() !== c.id}>
-                    <span class="badge" aria-label={tr("{valeur} non lus", { valeur: unread()[c.id] })}>{unread()[c.id]}</span>
+                    <span class="badge" aria-label={trn(unread()[c.id], "{n} non lu", "{n} non lus")}>{unread()[c.id]}</span>
                   </Show>
                 </button>
               )}
@@ -788,7 +788,7 @@ export default function ChatPanel(props: {
                   </For>
                 </div>
                 <button class="link small" onClick={props.onOpenSettings}>{tr("Ajouter un agent dans les réglages du projet")}</button>
-                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">{tr("Agent non ajouté : {e}", { e: e() })}</p>}</Show>
+                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">{tr("Agent non ajouté : {raison}", { raison: e() })}</p>}</Show>
               </div>
             }
           >
@@ -843,7 +843,7 @@ export default function ChatPanel(props: {
                       {c.title}
                       <button
                         class="chip-remove"
-                        aria-label={tr("Retirer {title}", { title: c.title })}
+                        aria-label={tr("Retirer {titre}", { titre: c.title })}
                         onClick={() => setContext((cur) => cur.filter((x) => x.id !== c.id))}
                       >
                         <Icone nom="fermer" taille={14} />

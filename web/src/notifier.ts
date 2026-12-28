@@ -3,7 +3,7 @@
 // seulement ce que l'interface affiche et envoie.
 
 import type { ObservationJSON } from "./schema";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 /** Un agent tel que le bouton le montre. */
 export interface AgentNomme {
@@ -45,10 +45,10 @@ export function messageNotifier(cible: string): { type: "notify"; agentId?: stri
 }
 
 /** Le libellé accessible du bouton, avec le compteur. */
-export function libelleNotifier(n: number): string {
-  const combien = n === 0 ? tr("aucun changement") : n === 1 ? "1 changement" : `${n} changements`;
-  return tr("Notifier l'agent : {combien} en attente", { combien });
-}
+export const libelleNotifier = (n: number): string =>
+  n === 0
+    ? tr("Notifier l'agent : aucun changement en attente")
+    : trn(n, "Notifier l'agent : {n} changement en attente", "Notifier l'agent : {n} changements en attente");
 
 /** Les observations d'un élément, ou d'un canevas, avec leur id. */
 export function observationsDe(
@@ -63,5 +63,5 @@ export function observationsDe(
 /** « observé par X » : le nom actuel de l'agent, sinon celui gardé avec l'observation. */
 export function libelleObservation(o: ObservationJSON, agents: AgentNomme[]): string {
   const nom = agents.find((a) => a.id === o.agent)?.name ?? (o.agentName || o.agent);
-  return `observé par ${nom}${o.action === "sous_agent" ? " (sous-agent)" : ""}`;
+  return o.action === "sous_agent" ? tr("observé par {nom} (sous-agent)", { nom }) : tr("observé par {nom}", { nom });
 }

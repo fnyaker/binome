@@ -5,12 +5,15 @@ import { type AccesDistant, type AppareilAssocie, type CodeAcces, type EtatAcces
 import { errorText } from "../dossiers";
 import { Choix, Confirmer, Nombre } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
-import { tr } from "../langues/langue";
+import { fragments, tr } from "../langues/langue";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
   { valeur: "tailscale", libelle: tr("Par Tailscale (conseillé)") },
   { valeur: "certificat", libelle: tr("Réseau local, avec un certificat") },
 ];
+
+/** Une phrase dont l'adresse ou la commande (`<code>`) s'écrit en chasse fixe. */
+const avecCode = (texte: string) => fragments(texte).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte));
 
 /** Rubrique « Accès depuis un téléphone » : l'ouvrir, associer un appareil,
  * le retirer (docs/acces-distant.md). Elle n'existe que sur le PC. */
@@ -151,14 +154,19 @@ export default function AccesSection() {
                       <ol>
                         <Show when={quoi() === "installer"}>
                           <li>
-                            Installe Tailscale sur ce PC et sur le téléphone :{" "}
-                            <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
-                              tailscale.com/download
-                            </a>
+                            {fragments(tr("Installe Tailscale sur ce PC et sur le téléphone : <a>tailscale.com/download</a>")).map((f) =>
+                              f.balise ? (
+                                <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
+                                  {f.texte}
+                                </a>
+                              ) : (
+                                f.texte
+                              ),
+                            )}
                           </li>
                         </Show>
                         <li>
-                          Connecte-le sur les deux, avec le même compte (sur ce PC : <span class="mono">sudo tailscale up</span>).
+                          {avecCode(tr("Connecte-le sur les deux, avec le même compte (sur ce PC : <code>sudo tailscale up</code>)."))}
                         </li>
                       </ol>
                       <button class="petit" disabled={etat.loading} onClick={() => void refetch()}>
@@ -191,8 +199,12 @@ export default function AccesSection() {
                 </Show>
                 <Show when={ouvert() && m() === "certificat"}>
                   <p class="acces-note">
-                    Une fois par téléphone, avant de l'associer : ouvre-y <span class="mono">{e().adresse}/certificat-binome.crt</span> malgré l'avertissement,
-                    puis installe ce certificat dans ses réglages de sécurité.
+                    {avecCode(
+                      tr(
+                        "Une fois par téléphone, avant de l'associer : ouvre-y <code>{adresse}/certificat-binome.crt</code> malgré l'avertissement, puis installe ce certificat dans ses réglages de sécurité.",
+                        { adresse: e().adresse },
+                      ),
+                    )}
                   </p>
                 </Show>
                 <Show when={!ouvert() && m() === "tailscale" && erreur() && e().tailscale.commandes.length > 0}>
@@ -208,7 +220,7 @@ export default function AccesSection() {
                   <Show when={e().adresse}>
                     {(a) => (
                       <p role="status">
-                        Ouvert à l'adresse <span class="mono">{a()}</span>
+                        {avecCode(tr("Ouvert à l'adresse <code>{adresse}</code>", { adresse: a() }))}
                       </p>
                     )}
                   </Show>

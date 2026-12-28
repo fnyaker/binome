@@ -51,7 +51,7 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
     if (occupe()) return tr("Binome regarde…");
     if (message()) return message();
     const q = etat()?.quand;
-    return q ? tr("Vérifié le {dateHeure}.", { dateHeure: dateHeure(q) }) : tr("Jamais vérifié.");
+    return q ? tr("Vérifié le {date}.", { date: dateHeure(q) }) : tr("Jamais vérifié.");
   };
   const copier = async (commandes: string[]) => {
     try {
@@ -71,13 +71,12 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
         <For each={h.paquets} fallback={<span class="ligne-aide">{tr("Binome ne l'installe pas : il se met à jour par ses propres moyens.")}</span>}>
           {(p) => (
             <span class="ligne-aide">
-              <span class="mono">{p.nom}</span> {p.version}
-              {p.nouvelle ? `, la ${p.derniere} est publiée` : ""}
+              <span class="mono">{p.nom}</span> {p.nouvelle ? tr("{version}, la {derniere} est publiée", { version: p.version, derniere: p.derniere }) : p.version}
             </span>
           )}
         </For>
         <Show when={h.pcAncien}>
-          <span class="ligne-aide">{tr("Celui de ton PC est en {surCePc} : il se met à jour à part.", { surCePc: h.surCePc })}</span>
+          <span class="ligne-aide">{tr("Celui de ton PC est en {version} : il se met à jour à part.", { version: h.surCePc })}</span>
         </Show>
       </div>
       <div class="element-actions">
@@ -212,7 +211,7 @@ function PlaceDisque() {
       <Show when={demandee() === l.cle}>
         <div class="place-perte" role="group" aria-label={tr("Nettoyer {nom} ?", { nom: l.nom })}>
           <p>
-            <strong>Ce qui sera perdu.</strong> {l.perte} Le nettoyage {rendu(l)}.
+            <strong>{tr("Ce qui sera perdu.")}</strong> {l.perte} {tr("Le nettoyage {rendu}.", { rendu: rendu(l) })}
           </p>
           <button class="petit" disabled={occupe()} ref={(b) => queueMicrotask(() => b.focus())} onClick={() => setDemandee(null)}>{tr("Garder")}</button>
           <button class="petit danger" disabled={occupe()} onClick={() => void nettoyer(l)}>

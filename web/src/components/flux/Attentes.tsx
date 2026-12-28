@@ -7,7 +7,7 @@ import { listerFlux } from "../../flux/modele";
 import { questions } from "../../flux/recits";
 import type { ProjectSync } from "../../sync";
 import QuestionFlux from "./Question";
-import { tr } from "../../langues/langue";
+import { fragments, tr } from "../../langues/langue";
 
 export default function AttentesFlux(props: { sync: ProjectSync; onVoir: (flux: string) => void; onVoirApercu: (carte: string) => void }) {
   const cles = () => questions(props.sync.flux()).map((q) => `${q.execution} ${q.etape} ${q.debut}`);
@@ -26,9 +26,9 @@ export default function AttentesFlux(props: { sync: ProjectSync; onVoir: (flux: 
           return (
             <div class="permission-card avis-card" role="group" aria-label={tr("Flux à relire")}>
               <span>
-                <strong>{f()?.auteurNom || "Un agent"}</strong> a écrit le flux « {f()?.nom} ». Il ne tournera qu'une fois relu.
+                <For each={fragments(tr("<b>{auteur}</b> a écrit le flux « {flux} ». Il ne tournera qu'une fois relu.", { auteur: f()?.auteurNom || tr("Un agent"), flux: f()?.nom }))}>{(x) => (x.balise ? <strong>{x.texte}</strong> : x.texte)}</For>
               </span>
-              <button class="small primary" onClick={() => props.onVoir(id)}>{tr("Relire")}</button>
+              <button class="small primary" onClick={() => props.onVoir(id)}>{tr("Relire||vérifier")}</button>
             </div>
           );
         }}

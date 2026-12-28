@@ -222,7 +222,9 @@ function Demarrage(props: {
   return (
     <>
       <p role="status">
-        {props.execution.services ? "Les services démarrent" : "L'application démarre"}… {secondes()} s
+        {props.execution.services
+          ? tr("Les services démarrent… {secondes} s", { secondes: secondes() })
+          : tr("L'application démarre… {secondes} s", { secondes: secondes() })}
       </p>
       <pre class="apercu-debut mono small">{finJournal(journal.latest ?? "", LIGNES)}</pre>
       <Show
@@ -267,14 +269,21 @@ function SaisieCommande(props: {
           class="mono"
           required
           ref={(champ) => queueMicrotask(() => champ.focus())}
-          placeholder={tr("npm run dev -- --port $PORT")}
+          // pas-un-texte : exemple de commande
+          placeholder="npm run dev -- --port $PORT"
           value={commande()}
           onInput={(e) => setCommande(e.currentTarget.value)}
         />
       </label>
       <label class="small">
         {tr("Dossier (vide : la racine du projet)")}
-        <input class="mono" placeholder={tr("web")} value={dossier()} onInput={(e) => setDossier(e.currentTarget.value)} />
+        <input
+          class="mono"
+          // pas-un-texte : exemple de dossier
+          placeholder="web"
+          value={dossier()}
+          onInput={(e) => setDossier(e.currentTarget.value)}
+        />
       </label>
       <label class="small apercu-case">
         <input type="checkbox" checked={ecran()} onChange={(e) => setEcran(e.currentTarget.checked)} />

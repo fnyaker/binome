@@ -1,4 +1,4 @@
-import { Show, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 
 import { ProjectInfo, api } from "../api";
 import { errorText } from "../dossiers";
@@ -6,7 +6,7 @@ import { confirmsDelete, deletePhrase } from "../settings";
 import Modal from "./Modal";
 
 import "../reglages.css";
-import { tr } from "../langues/langue";
+import { fragments, tr } from "../langues/langue";
 
 /** Suppression d'un projet : il faut taper la phrase affichée. */
 export default function DeleteProjectDialog(props: { project: ProjectInfo; onDeleted: () => void; onClose: () => void }) {
@@ -46,7 +46,9 @@ export default function DeleteProjectDialog(props: { project: ProjectInfo; onDel
           <p>{tr("Les valeurs de ses secrets restent d'ici là dans le trousseau de ce PC, et s'effacent avec lui.")}</p>
         </Show>
         <label for="phrase-suppression">
-          Pour confirmer, tape <strong class="phrase">{deletePhrase(props.project.name)}</strong>
+          <For each={fragments(tr("Pour confirmer, tape <phrase>{phrase}</phrase>", { phrase: deletePhrase(props.project.name) }))}>
+            {(f) => (f.balise ? <strong class="phrase">{f.texte}</strong> : f.texte)}
+          </For>
         </label>
         <input
           id="phrase-suppression"

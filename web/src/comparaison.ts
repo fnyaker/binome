@@ -1,6 +1,6 @@
 // Comparer deux images, ou deux pages de PDF, pixel à pixel (docs/fichier.md § 2).
 
-import { tr } from "./langues/langue";
+import { region, tr } from "./langues/langue";
 
 export interface Pixels {
   width: number;
@@ -64,5 +64,5 @@ export function ecarts(avant: Pixels, apres: Pixels, couleur: Couleur): Pixels &
 export function partDite(part: number): string {
   if (part === 0) return tr("Aucune différence visible");
   if (part < 0.001) return tr("Moins de 0,1 % a changé");
-  return tr("{valeur} % a changé", { valeur: (part * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) });
+  return tr("{part} % a changé", { part: (part * 100).toLocaleString(region(), { maximumFractionDigits: 1 }) });
 }

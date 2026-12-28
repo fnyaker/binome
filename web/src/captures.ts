@@ -4,7 +4,7 @@
 import type { Harness, PlaceDepot, Settings } from "./api";
 import { type Mentionable, mentionsIn } from "./chat";
 import { COMMANDES_BINOME } from "./contexte";
-import { tr } from "./langues/langue";
+import { region, trn } from "./langues/langue";
 
 /** Les types qui se joignent (le moteur les reconnaît par leur contenu). */
 const TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -23,7 +23,11 @@ export function trier<F extends { name: string; type: string }>(
   const prises = images.slice(0, Math.max(0, libres));
   const avis =
     prises.length < images.length
-      ? `${max} image${max > 1 ? "s" : ""} au plus par message (réglage « Images par message ») : le reste n'est pas joint.`
+      ? trn(
+          max,
+          "{n} image au plus par message (réglage « Images par message ») : le reste n'est pas joint.",
+          "{n} images au plus par message (réglage « Images par message ») : le reste n'est pas joint.",
+        )
       : null;
   return { prises, autres, avis };
 }
@@ -197,20 +201,25 @@ export function lecture(
 }
 
 /** « A, B et C ». */
-export function aPlat(agents: Mentionable[]): string {
-  const noms = agents.map((a) => a.name);
-  return noms.length < 2 ? (noms[0] ?? "") : `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
-}
+export const aPlat = (agents: Mentionable[]): string => new Intl.ListFormat(region()).format(agents.map((a) => a.name));
 
 /** Ce qu'il faut dire avant l'envoi ; rien si tous lisent les images. */
 export function texteLecture(l: Lecture): string | null {
-  const s = l.refusent.length > 1;
   if (l.refusent.length > 0) {
-    return `${aPlat(l.refusent)} ${s ? "ne lisent pas les images : ils n'auraient" : "ne lit pas les images : il n'aurait"} que le texte.`;
+    return trn(
+      l.refusent.length,
+      "{agents} ne lit pas les images : il n'aurait que le texte.",
+      "{agents} ne lisent pas les images : ils n'auraient que le texte.",
+      { agents: aPlat(l.refusent) },
+    );
   }
   if (l.inconnus.length === 0) return null;
-  const lisent = l.inconnus.length > 1 ? "lisent" : "lit";
-  return tr("On ne sait pas encore si {aPlat} {lisent} les images : sinon, le fil le dira.", { aPlat: aPlat(l.inconnus), lisent });
+  return trn(
+    l.inconnus.length,
+    "On ne sait pas encore si {agents} lit les images : sinon, le fil le dira.",
+    "On ne sait pas encore si {agents} lisent les images : sinon, le fil le dira.",
+    { agents: aPlat(l.inconnus) },
+  );
 }
 
 /** Le texte sans ses mentions. */

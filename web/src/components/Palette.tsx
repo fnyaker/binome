@@ -9,7 +9,6 @@ import { type Settings, type Theme, api } from "../api";
 import { type Resultat, SOURCES, creerChercheur, morceaux, placeDe } from "../connaissances";
 import { connaissancesApi } from "../connaissancesApi";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
-import { compter } from "../mots";
 import { classer, depart, entreesReglages, ligneVers, lireMemoire, lireSaisie, noterUsage, poidsDe, veutPalette } from "../palette";
 import { avecTouches, regles, suivreRegles, touchesVues } from "../raccourcis";
 import { retours } from "../retours";
@@ -21,7 +20,7 @@ import { ariaDe } from "../touches";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../palette.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** Ce que montre un groupe : la suite se trouve en écrivant un mot de plus. */
 const MAX = { actions: 6, lieux: 8, contenu: 8 };
@@ -75,7 +74,7 @@ export default function Palette(props: { projet: string | null; onProjet: (id: s
         await api.saveSettings({ ...(await api.settings()), theme: t });
       } catch (e) {
         applyTheme(avant);
-        setEchec(tr("Le thème ne s'enregistre pas : {message}", { message: (e as Error).message }));
+        setEchec(tr("Le thème ne s'enregistre pas : {erreur}", { erreur: (e as Error).message }));
       }
     },
   });
@@ -318,15 +317,15 @@ function Fenetre(props: {
               class="small"
               onClick={() => {
                 props.onClose();
-                retours.apres(() => liaisonDe(sync!).regler("Recherche dans le projet"));
+                retours.apres(() => liaisonDe(sync!).regler(tr("Recherche dans le projet")));
               }}
             >{tr("Ouvrir le réglage")}</button>
           </p>
         </Show>
         <div class="palette-pied">
-          <span role="status">{enCours() ? tr("Recherche…") : lue().texte ? compter(lignes().length, "résultat") : ""}</span>
+          <span role="status">{enCours() ? tr("Recherche…") : lue().texte ? trn(lignes().length, "{n} résultat", "{n} résultats") : ""}</span>
           <span class="palette-aide">
-            <kbd>Entrée</kbd> ouvrir <kbd>&gt;</kbd> actions seules
+            <kbd>{tr("Entrée||touche")}</kbd> {tr("ouvrir")} <kbd>&gt;</kbd> {tr("actions seules")}
           </span>
         </div>
       </div>

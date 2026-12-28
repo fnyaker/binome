@@ -67,7 +67,9 @@ export default function AdresseFlux(props: { projet: string; flux: string }) {
               )}
             </Show>
             <span class="muted small">
-              Créée {ilYA(a().cree, Date.now())}, {a().dernier ? `appelée ${ilYA(a().dernier!, Date.now())}` : "jamais appelée"}.
+              {a().dernier
+                  ? tr("Créée {creation}, appelée {appel}.", { creation: ilYA(a().cree, Date.now()), appel: ilYA(a().dernier!, Date.now()) })
+                  : tr("Créée {creation}, jamais appelée.", { creation: ilYA(a().cree, Date.now()) })}
             </span>
             <Show
               when={sur()}

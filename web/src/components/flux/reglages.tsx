@@ -22,7 +22,7 @@ import { Choix } from "../Champs";
 import Icone from "../Icone";
 import { Champ as Etiquette, type Lien } from "../Ligne";
 import AdresseFlux from "./AdresseFlux";
-import { tr } from "../../langues/langue";
+import { region, tr } from "../../langues/langue";
 
 /** Un sujet du bus : ceux des cartes du projet se proposent (docs/echanges.md). */
 export function ChoixSujet(props: { lien?: Partial<Lien>; label?: string; projet: ProjectJSON; valeur: string; onChange: (sujet: string) => void }) {
@@ -174,7 +174,7 @@ export function ListeChamps(props: { champs: Champ[]; ajouter: string; onChange:
     <div class="flux-liste">
       <Index each={props.champs}>
         {(c, i) => (
-          <div class="flux-champ" role="group" aria-label={tr("Champ {valeur}", { valeur: c().nom || i + 1 })}>
+          <div class="flux-champ" role="group" aria-label={tr("Champ {nom}", { nom: c().nom || i + 1 })}>
             <div class="flux-rangee">
               <input
                 aria-label={tr("Nom du champ")}
@@ -224,7 +224,7 @@ export function ListeTests(props: { flux: Fiche; noeud: string; tests: Test[]; a
     <div class="flux-liste">
       <Index each={props.tests}>
         {(t, i) => (
-          <div class="flux-champ" role="group" aria-label={tr("Test {valeur}", { valeur: i + 1 })}>
+          <div class="flux-champ" role="group" aria-label={tr("Test {rang}", { rang: i + 1 })}>
             <Gabarit
               flux={props.flux}
               noeud={props.noeud}
@@ -243,7 +243,7 @@ export function ListeTests(props: { flux: Fiche; noeud: string; tests: Test[]; a
                   onInput={(e) => changer(i, { attendu: e.currentTarget.value })}
                 />
               </Show>
-              <Retirer nom={tr("Retirer le test {valeur}", { valeur: i + 1 })} onClick={() => props.onChange(sans(props.tests, i))} />
+              <Retirer nom={tr("Retirer le test {rang}", { rang: i + 1 })} onClick={() => props.onChange(sans(props.tests, i))} />
             </div>
           </div>
         )}
@@ -263,7 +263,7 @@ export function ChoixElement(props: Partial<Lien> & { label?: string; projet: Pr
     ...Object.entries(props.projet.elements)
       .filter(([, e]) => e.kind !== "portal")
       .map(([id]) => ({ valeur: id, libelle: titreElement(props.projet, id) }))
-      .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")),
+      .sort((a, b) => a.libelle.localeCompare(b.libelle, region())),
   ];
   return <Choix {...props} options={options()} onChange={props.onChange} />;
 }
@@ -349,7 +349,7 @@ export function Declencheurs(props: { flux: Fiche; projetId: string; projet: Pro
                           valeur={x().heure === undefined ? "minutes" : "heure"}
                           options={[
                             { valeur: "heure", libelle: tr("À une heure") },
-                            { valeur: "minutes", libelle: tr("Toutes les") },
+                            { valeur: "minutes", libelle: tr("Toutes les||N minutes") },
                           ]}
                           onChange={(r) =>
                             props.onChange(remplace(liste(), i, r === "heure" ? neuf("minuteur") : { genre: "minuteur", minutes: 30 }))
@@ -408,7 +408,8 @@ export function Declencheurs(props: { flux: Fiche; projetId: string; projet: Pro
                 </Match>
                 <Match when={de("fichier")}>
                   {(x) => (
-                    <input aria-label={tr("Fichiers surveillés")} class="mono" placeholder={tr("src/**/*.rs")} value={x().motif} onInput={(e) => changer(i, { motif: e.currentTarget.value })} />
+                    // pas-un-texte : un motif de fichiers
+                    <input aria-label={tr("Fichiers surveillés")} class="mono" placeholder="src/**/*.rs" value={x().motif} onInput={(e) => changer(i, { motif: e.currentTarget.value })} />
                   )}
                 </Match>
               </Switch>

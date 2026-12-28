@@ -92,7 +92,7 @@ export default function JournalTechnique(props: { settings: Settings; save: (s: 
               </For>
             </div>
             <p class="ligne-aide">
-              {j().coupe ? "Les 500 dernières lignes ; l'export a tout. " : ""}
+              {j().coupe ? `${tr("Les 500 dernières lignes ; l'export a tout.")} ` : ""}
               {j().octets > 0 ? tr("En tout : {poids}.", { poids: poids(j().octets) }) : ""}
             </p>
           </>

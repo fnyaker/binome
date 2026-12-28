@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { choisirLangue } from "./langues/langue";
 import type { ModelProgress, Transcript, VoiceModel, VoiceTool } from "./api";
 import {
   RIEN_ENTENDU,
@@ -251,3 +252,9 @@ describe("micro et outils", () => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it("écrit une taille à la façon de la région", () => {
+  choisirLangue("en", { "{taille} Go": "{taille} GB", "{taille} Mo": "{taille} MB" });
+  expect([1_500_000, 32_152_673, 1_500_000_000].map(formatSize)).toEqual(["1.5 MB", "32 MB", "1.5 GB"]);
+  choisirLangue("fr", {});
+});

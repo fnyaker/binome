@@ -2,7 +2,7 @@
 // par sujet, et le rapport à coller dans une demande d'aide.
 
 import { api } from "./api";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 export interface Point {
   groupe: string;
@@ -36,7 +36,7 @@ export function parGroupe(points: Point[]): [string, Point[]][] {
 export function bilan(points: Point[]): string {
   const n = points.filter((p) => p.etat === "probleme").length;
   if (n === 0) return tr("Rien ne bloque Binome sur ce PC.");
-  return n === 1 ? "1 point demande ton attention." : `${n} points demandent ton attention.`;
+  return trn(n, "{n} point demande ton attention.", "{n} points demandent ton attention.");
 }
 
 /** Le rapport en texte simple. */
@@ -45,8 +45,8 @@ export function rapport(d: Diagnostic): string {
   for (const [groupe, points] of parGroupe(d.points)) {
     lignes.push("", groupe);
     for (const p of points) {
-      lignes.push(`- ${p.nom} : ${ETATS[p.etat].nom.toLowerCase()}, ${p.detail}`);
-      if (p.cause) lignes.push(`  Cause : ${p.cause}`);
+      lignes.push(tr("- {nom} : {etat}, {detail}", { nom: p.nom, etat: ETATS[p.etat].nom.toLowerCase(), detail: p.detail }));
+      if (p.cause) lignes.push(`  ${tr("Cause : {cause}", { cause: p.cause })}`);
     }
   }
   return lignes.join("\n");

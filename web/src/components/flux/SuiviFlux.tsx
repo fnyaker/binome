@@ -15,7 +15,7 @@ import { TetePanneau } from "./PanneauEtape";
 import QuestionFlux from "./Question";
 import Rejouer from "./Rejouer";
 import { titreElement } from "./reglages";
-import { tr } from "../../langues/langue";
+import { fragments, region, tr } from "../../langues/langue";
 
 /** Entre deux relectures des valeurs, pendant qu'il tourne. */
 const RELIRE_MS = 200;
@@ -35,9 +35,16 @@ export function creerHeure(tourne: () => boolean) {
 export const dureeDe = (r: { debut: string; duree?: number }, heure: number): string =>
   direDuree(r.duree ?? Math.max(0, (heure - Date.parse(r.debut)) / 1000));
 
+/** De quoi elle est la reprise ; `depuis` : l'étape où elle repart. */
+const direRejoue = (depuis: string | undefined): string =>
+  depuis === undefined
+    ? tr("Rejoue <a>une exécution d'avant</a>.")
+    : tr("Rejoue <a>une exécution d'avant</a>, à partir de « {nom} ».", { nom: depuis });
+
 export function EtatRecit(props: { recit: Recit }) {
   const ton = () => {
-    if (enCours(props.recit)) return direEtat(props.recit) === "T'attend" ? "attention" : "encours";
+    // Une question ou une étape prête passe devant l'état : il se dit autrement.
+    if (enCours(props.recit)) return direEtat(props.recit) !== direEtat({ etat: props.recit.etat, demandes: [] }) ? "attention" : "encours";
     return { reussie: "marche", refusee: "attention", echouee: "danger" }[props.recit.etat as string] ?? "";
   };
   return <span class={`carte-marque ${ton()}`}>{direEtat(props.recit)}</span>;
@@ -242,14 +249,12 @@ export default function SuiviFlux(props: {
                   {(r) => (
                     <>
                       <p class="muted small">
-                        {tr("Lancé {direOrigine}, {valeur}.", { direOrigine: direOrigine(r().origine, r().nom), valeur: new Date(r().debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) })}
+                        {tr("Lancé {origine}, {date}.", { origine: direOrigine(r().origine, r().nom), date: new Date(r().debut).toLocaleString(region(), { dateStyle: "medium", timeStyle: "short" }) })}
                         <Show when={r().rejoue}>
                           {(j) => (
-                            <>
-                              {tr("Rejoue")}
-                              <button class="lien-fichier" onClick={() => props.onSuivre(j().execution)}>{tr("une exécution d'avant")}</button>
-                              {definition()?.noeuds.find((n) => n.id === j().depuis) ? `, à partir de « ${definition()!.noeuds.find((n) => n.id === j().depuis)!.nom} »` : ""}.
-                            </>
+                            <For each={fragments(direRejoue(definition()?.noeuds.find((n) => n.id === j().depuis)?.nom))}>
+                              {(f) => (f.balise ? <button class="lien-fichier" onClick={() => props.onSuivre(j().execution)}>{f.texte}</button> : f.texte)}
+                            </For>
                           )}
                         </Show>
                       </p>
@@ -284,7 +289,7 @@ export default function SuiviFlux(props: {
                     {(p) => (
                       <>
                         <span class="muted small">
-                          {p().repris ? tr("Repris tel quel : elle ne s'est pas refaite.") : p().duree === undefined ? tr("Depuis {dureeDe}", { dureeDe: dureeDe(p(), heure()) }) : tr("En {direDuree}", { direDuree: direDuree(p().duree!) })}
+                          {p().repris ? tr("Repris tel quel : elle ne s'est pas refaite.") : p().duree === undefined ? tr("Depuis {duree}", { duree: dureeDe(p(), heure()) }) : tr("En {duree}", { duree: direDuree(p().duree!) })}
                         </span>
                         <Valeur nom={tr("Pourquoi")} valeur={p().erreur} erreur />
                         <Show when={p().sortie === undefined && !p().erreur}>

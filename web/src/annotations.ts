@@ -67,7 +67,7 @@ export function lieuDe(ou: Lieu): string {
   if (ou.page) return `p.${ou.page}`;
   if (ou.lignes) return compteLignes(...ou.lignes);
   if (ou.instant !== undefined) return instantLu(ou.instant);
-  return ou.zone ? tr("Zone") : tr("Tout");
+  return ou.zone ? tr("Zone") : tr("Tout||le fichier");
 }
 
 /** Le titre de la pastille : « rapport.pdf p.3 », « film.mp4 1:24 ». */
@@ -102,7 +102,7 @@ export const versAgent = (id: string, a: Annotation): ContextItem => ({
   id: cleAnnotation(id),
   kind: "code",
   title: etiquette(a.chemin, a.ou),
-  text: `${a.extrait ? `${a.extrait}\n` : ""}(Annotation ${id} : repondre_annotation y répond ou la résout.)`,
+  text: `${a.extrait ? `${a.extrait}\n` : ""}${tr("(Annotation {id} : repondre_annotation y répond ou la résout.)", { id })}`,
 });
 
 // ---- Une zone ---------------------------------------------------------------

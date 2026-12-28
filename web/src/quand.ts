@@ -1,6 +1,6 @@
 // Les dates lisibles de l'accueil, et le journal du projet sans répétitions.
 
-import { tr } from "./langues/langue";
+import { region, tr } from "./langues/langue";
 
 const jour = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -12,10 +12,10 @@ export function ilYA(iso: string, maintenant: number): string {
   if (minutes < 60) return tr("il y a {minutes} min", { minutes });
   // Arrondi : un changement d'heure fait un jour de 23 ou 25 h.
   const jours = Math.round((jour(n) - jour(d)) / 86_400_000);
-  if (jours === 0) return tr("il y a {floor} h", { floor: Math.floor(minutes / 60) });
+  if (jours === 0) return tr("il y a {heures} h", { heures: Math.floor(minutes / 60) });
   if (jours === 1) return tr("hier");
   const annee = d.getFullYear() === n.getFullYear() ? undefined : "numeric";
-  return tr("le {toLocaleDateString}", { toLocaleDateString: d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: annee }) });
+  return tr("le {date}", { date: d.toLocaleDateString(region(), { day: "numeric", month: "long", year: annee }) });
 }
 
 /** Les entrées qui se suivent et disent la même chose n'en font qu'une. */
@@ -35,7 +35,7 @@ export function nomJour(d: Date, maintenant: number): string {
   if (jour(d) === jour(ici)) return tr("Aujourd'hui");
   if (jour(d) === new Date(ici.getFullYear(), ici.getMonth(), ici.getDate() - 1).getTime()) return tr("Hier");
   const year = d.getFullYear() === ici.getFullYear() ? undefined : "numeric";
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year });
+  return d.toLocaleDateString(region(), { day: "numeric", month: "long", year });
 }
 
 /** Le jour à écrire au-dessus d'un message : il n'est plus celui du message

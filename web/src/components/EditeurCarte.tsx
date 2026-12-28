@@ -13,7 +13,7 @@ import { CratesDuModule } from "./CratesRust";
 import Modal from "./Modal";
 import RustCarte from "./RustCarte";
 import { chargerEditeur, chargerLangue } from "./editeurCode";
-import { tr } from "../langues/langue";
+import { fragments, region, tr } from "../langues/langue";
 
 type Onglet = "html" | "css" | "js" | "rust" | "manifeste";
 const CODE = ["html", "css", "js", "rust"] as const;
@@ -168,7 +168,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
 
   return (
     <Modal
-      title={tr("Code de la carte « {valeur} »", { valeur: el()?.text ?? "" })}
+      title={tr("Code de la carte « {titre} »", { titre: el()?.text ?? "" })}
       wide
       onClose={fermer}
       pied={
@@ -225,8 +225,9 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                         fallback={
                           <div class="rust-depart">
                             <p>
-                              Pour un calcul lourd : du Rust, que Binome compile dans un conteneur et que la page appelle avec{" "}
-                              <span class="mono">await binome.rust()</span>.
+                              <For each={fragments(tr("Pour un calcul lourd : du Rust, que Binome compile dans un conteneur et que la page appelle avec <code>await binome.rust()</code>."))}>
+                                {(f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte)}
+                              </For>
                             </p>
                             <button class="small" onClick={commencerRust}>{tr("Commencer un module")}</button>
                           </div>
@@ -266,7 +267,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
               <For each={versions()}>
                 {(v, i) => (
                   <li>
-                    <span class="muted small mono">{tr("v{n} · {valeur}", { n: v.n, valeur: new Date(v.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) })}</span>
+                    <span class="muted small mono">{tr("v{n} · {date}", { n: v.n, date: new Date(v.at).toLocaleString(region(), { dateStyle: "short", timeStyle: "short" }) })}</span>
                     <span class="small">
                       {v.actorName} · {v.summary}
                     </span>

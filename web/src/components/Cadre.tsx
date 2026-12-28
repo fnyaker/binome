@@ -8,7 +8,6 @@ import { actorColor } from "../api";
 import { boiteDe, membres, plier } from "../cadres";
 import { nommer } from "../cartes/liste";
 import { glisser, tenir } from "../glisser";
-import { compter } from "../mots";
 import type { AgentNomme } from "../notifier";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
@@ -16,7 +15,7 @@ import Icone from "./Icone";
 import Marques from "./Marques";
 import MenuBouton, { GesteMenu } from "./MenuBouton";
 import type { Geste } from "./MenuCanevas";
-import { tr } from "../langues/langue";
+import { fragments, tr, trn } from "../langues/langue";
 
 /** La taille du titre, en unités du canevas : il se lit encore de loin, sans
  * dépasser son en-tête. */
@@ -44,7 +43,8 @@ export default function Cadre(props: {
 }) {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
-  const nombre = () => membres(sync.state.elements, props.id).length;
+  /** Le nombre, puis le mot, qui se cache quand le cadre est étroit. */
+  const compte = () => fragments(trn(membres(sync.state.elements, props.id).length, "{n}<mot> élément</mot>", "{n}<mot> éléments</mot>"));
   let titre!: HTMLInputElement;
   // Sans attendre l'image suivante : les premières lettres tapées iraient au canevas.
   createEffect(() => props.autofocus && titre.focus({ preventScroll: true }));
@@ -114,9 +114,8 @@ export default function Cadre(props: {
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
-          <span class="cadre-nombre mono" title={compter(nombre(), "élément")}>
-            {nombre()}
-            <span>{compter(nombre(), "élément").slice(`${nombre()}`.length)}</span>
+          <span class="cadre-nombre mono" title={compte().map((f) => f.texte).join("")}>
+            <For each={compte()}>{(f) => (f.balise ? <span>{f.texte}</span> : f.texte)}</For>
           </span>
           <span class="actions-carte">
             <MenuBouton icone="points" libelle={tr("Actions du cadre")} taille={16}>

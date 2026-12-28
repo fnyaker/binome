@@ -4,6 +4,12 @@ import { type Badge, fichierDe } from "../confiance";
 import type { Plage } from "../liaisonCode";
 import { tr } from "../langues/langue";
 
+const NIVEAUX: Record<Badge["niveau"], string> = {
+  haute: tr("Confiance haute"),
+  moyenne: tr("Confiance moyenne"),
+  basse: tr("Confiance basse"),
+};
+
 /** Le badge d'une réponse : sa confiance, et au clic ce qui est incertain et
  * d'où elle vient. */
 export default function Confiance(props: { badge: Badge; onOuvrir: (chemin: string, lignes?: Plage) => void }) {
@@ -16,7 +22,7 @@ export default function Confiance(props: { badge: Badge; onOuvrir: (chemin: stri
           <i />
           <i />
         </span>
-        Confiance {b().niveau}
+        {NIVEAUX[b().niveau]}
         <Show when={b().incertain}>
           <span class="confiance-doute">{b().incertain}</span>
         </Show>

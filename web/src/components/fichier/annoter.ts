@@ -127,7 +127,7 @@ export function creerAnnoter(p: {
       changer(cle, { etat: oui ? "resolue" : "ouverte" }, oui ? tr("annotation résolue") : tr("annotation rouverte")),
     effacer(a: AnnotationLue) {
       ecrire(a.id, null, tr("annotation effacée"));
-      p.dire(tr("Annotation effacée."), { libelle: tr("Annuler"), agir: () => ecrire(a.id, valeur(a), "annotation remise") });
+      p.dire(tr("Annotation effacée."), { libelle: tr("Annuler"), agir: () => ecrire(a.id, valeur(a), tr("annotation remise")) });
     },
     async envoyer(a: AnnotationLue, agent: AgentNomme) {
       const f = await image(a.ou);
@@ -139,7 +139,8 @@ export function creerAnnoter(p: {
     async citer(ou: Lieu, extrait: string) {
       const titre = etiquette(chemin, ou);
       const f = await image(ou);
-      const text = extrait || `${lieuDe(ou)} de ${nomDe(chemin)}${f ? ", sur l'image jointe" : ""}`;
+      const ici = { lieu: lieuDe(ou), fichier: nomDe(chemin) };
+      const text = extrait || (f ? tr("{lieu} de {fichier}, sur l'image jointe", ici) : tr("{lieu} de {fichier}", ici));
       liaisonDe(sync).citer({ id: `${titre} ${ou.zone ?? ""}`, kind: "code", title: titre, text }, f ? [f] : []);
     },
   };

@@ -2,8 +2,8 @@
 // ce que la carte Code en dit.
 
 import type { Changement } from "./code";
-import { compter, de } from "./mots";
-import { tr } from "./langues/langue";
+import { de } from "./mots";
+import { tr, trn } from "./langues/langue";
 
 export interface Copie {
   /** L'id de son agent. */
@@ -40,12 +40,22 @@ export function etatDe(c: Copie): string {
 /** Les copies dont le travail attend l'humain. */
 export const nombreARelire = (l: Copie[]): number => l.filter((c) => !c.occupe && c.fichiers.length > 0).length;
 
+function bilanRepris(nom: string, elide: boolean, n: number): string {
+  if (n === 0) return elide ? tr("La copie d'{nom} est à jour.", { nom }) : tr("La copie de {nom} est à jour.", { nom });
+  return elide
+    ? trn(n, "La copie d'{nom} est à jour : {n} fichier repris du projet.", "La copie d'{nom} est à jour : {n} fichiers repris du projet.", { nom })
+    : trn(n, "La copie de {nom} est à jour : {n} fichier repris du projet.", "La copie de {nom} est à jour : {n} fichiers repris du projet.", { nom });
+}
+
 export function bilanMiseAJour(nom: string, m: MiseAJour): string {
-  if ([...m.repris, ...m.conflits, ...m.gardes].length === 0) return `La copie ${de(nom)} est déjà à jour.`;
-  const repris = m.repris.length > 0 ? ` : ${compter(m.repris.length, "fichier")} repris du projet` : "";
-  const conflits = m.conflits.length > 0 ? ` Conflits marqués dans ${m.conflits.join(", ")}.` : "";
-  const gardes = m.gardes.length > 0 ? ` Gardé de la copie, sans fusion possible : ${m.gardes.join(", ")}.` : "";
-  return `La copie ${de(nom)} est à jour${repris}.${conflits}${gardes}`;
+  // Une clé par façon d'écrire « de » : les autres langues n'élident pas.
+  const elide = de(nom).startsWith("d'");
+  if ([...m.repris, ...m.conflits, ...m.gardes].length === 0)
+    return elide ? tr("La copie d'{nom} est déjà à jour.", { nom }) : tr("La copie de {nom} est déjà à jour.", { nom });
+  const phrases = [bilanRepris(nom, elide, m.repris.length)];
+  if (m.conflits.length > 0) phrases.push(tr("Conflits marqués dans {fichiers}.", { fichiers: m.conflits.join(", ") }));
+  if (m.gardes.length > 0) phrases.push(tr("Gardé de la copie, sans fusion possible : {fichiers}.", { fichiers: m.gardes.join(", ") }));
+  return phrases.join(" ");
 }
 
 /** Le message qui confie les conflits à l'agent ; nul : rien à confier. */

@@ -5,7 +5,7 @@
 import type { Settings } from "../api";
 import type { NomIcone } from "../components/Icone";
 import type { ProjectJSON } from "../schema";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory" | "flowVersions">;
 
@@ -107,7 +107,7 @@ interface Description {
 export const SORTES: Record<Sorte, Description> = {
   depart: { nom: tr("Départ"), icone: "lecture", aide: tr("Ce que le flux demande et ce qui le lance") },
   agent: { nom: tr("Agent"), icone: "agent", aide: tr("Un agent travaille avec ses outils, puis répond") },
-  modele: { nom: tr("Modèle"), icone: "idee", aide: tr("Un modèle lit un texte et répond, sans outil") },
+  modele: { nom: tr("Modèle||IA"), icone: "idee", aide: tr("Un modèle lit un texte et répond, sans outil") },
   script: { nom: tr("Script"), icone: "code", aide: tr("Une commande, du Python, du JavaScript, du Rust ou des recettes") },
   condition: { nom: tr("Condition"), icone: "bifurcation", aide: tr("Deux chemins, selon une valeur") },
   boucle: { nom: tr("Boucle"), icone: "recharger", aide: tr("Recommencer un nombre de fois, ou pour chaque élément") },
@@ -116,7 +116,7 @@ export const SORTES: Record<Sorte, Description> = {
   saisie: { nom: tr("Question"), icone: "crayon", aide: tr("Attendre que tu remplisses quelques champs") },
   validation: { nom: tr("Accord"), icone: "bouclier", aide: tr("Attendre que tu acceptes ou refuses") },
   afficher: { nom: tr("Écrire"), icone: "note", aide: tr("Poser une note, ou écrire dans un élément du canevas") },
-  lire: { nom: tr("Lire"), icone: "document", aide: tr("Un élément du canevas, un document ou un fichier") },
+  lire: { nom: tr("Lire||étape d'un flux"), icone: "document", aide: tr("Un élément du canevas, un document ou un fichier") },
   publier: { nom: tr("Prévenir les cartes"), icone: "cloche", aide: tr("Publier un événement que des cartes écoutent") },
   resultat: { nom: tr("Résultat"), icone: "arrivee", aide: tr("Finir le flux et rendre une valeur") },
 };
@@ -329,7 +329,7 @@ export const TESTS: { valeur: string; libelle: string; attend: boolean }[] = [
 ];
 export const attend = (test: string): boolean => TESTS.find((t) => t.valeur === test)?.attend ?? true;
 
-export const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+export const JOURS = [tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi"), tr("dimanche")];
 
 /** « jours », « du lundi au vendredi », « lundi, jeudi ». */
 export function direJours(jours: number[] = []): string {
@@ -337,7 +337,7 @@ export function direJours(jours: number[] = []): string {
   if (l.length === 0 || l.length === 7) return tr("tous les jours");
   const suite = l.length > 2 && l.at(-1)! - l[0] === l.length - 1;
   const nom = (j: number) => JOURS[j - 1];
-  return suite ? tr("du {nom} au {nom2}", { nom: nom(l[0]), nom2: nom(l.at(-1)!) }) : tr("le {map}", { map: l.map(nom).join(", ") });
+  return suite ? tr("du {debut} au {fin}", { debut: nom(l[0]), fin: nom(l.at(-1)!) }) : tr("le {jours}", { jours: l.map(nom).join(", ") });
 }
 
 /** Ce qui lance le flux, en quelques mots. `titre` nomme un élément du canevas. */
@@ -356,15 +356,15 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
     case "appel_exterieur":
       return tr("appel de l'extérieur");
     case "fin_de_tour":
-      return `fin du tour ${d.agent ? `de ${d.agent}` : "d'un agent"}`;
+      return d.agent ? tr("fin du tour de {agent}", { agent: d.agent }) : tr("fin du tour d'un agent");
     case "minuteur":
-      return d.heure ? `${direJours(d.jours)} à ${d.heure}` : tr("toutes les {valeur} min", { valeur: d.minutes ?? "?" });
+      return d.heure ? tr("{jours} à {heure}", { jours: direJours(d.jours), heure: d.heure }) : tr("toutes les {minutes} min", { minutes: d.minutes ?? "?" });
     case "evenement":
-      return tr("événement {valeur}", { valeur: d.sujet || "?" });
+      return tr("événement {sujet}", { sujet: d.sujet || "?" });
     case "element":
       return tr("« {titre} » change", { titre: titre(d.element) });
     case "fichier":
-      return tr("fichier {valeur} change", { valeur: d.motif || "?" });
+      return tr("fichier {motif} change", { motif: d.motif || "?" });
     default:
       return tr("déclencheur inconnu");
   }
@@ -385,6 +385,9 @@ export const APPORTE: Record<string, string[]> = {
   fichier: ["fichiers"],
 };
 
+/** « Zoé : relis le code », ou celui des deux qui est dit. */
+const suivi = (debut: string, suite: string): string => (debut && suite ? tr("{debut} : {suite}", { debut, suite }) : debut || suite);
+
 /** Ce que montre une étape sous son nom ; vide : rien n'est encore réglé. */
 export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: string): string {
   const p = n.params;
@@ -396,15 +399,15 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: 
       return dit.join(". ") || tr("Quand tu le lances");
     }
     case "agent": {
-      const qui = p.neuf === true ? `Agent jetable${texte(p.agent) && `, comme ${texte(p.agent)}`}` : texte(p.agent);
+      const qui = p.neuf === true ? (texte(p.agent) ? tr("Agent jetable, comme {agent}", { agent: texte(p.agent) }) : tr("Agent jetable")) : texte(p.agent);
       const ou = p.copie === true ? tr("dans sa copie") : "";
-      return [[qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
+      return suivi([qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne)));
     }
     case "modele":
-      return [texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte))].filter(Boolean).join(" : ");
+      return suivi(texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte)));
     case "script":
       if (p.langage === "image") return tr("Fabrique les images des services");
-      if (p.langage === "services") return texte(p.code) ? tr("Lance les services de « {texte} »", { texte: texte(p.code) }) : tr("Lance les services");
+      if (p.langage === "services") return texte(p.code) ? tr("Lance les services de « {fichier} »", { fichier: texte(p.code) }) : tr("Lance les services");
       return premiereLigne(texte(p.code).replace(/^\s*(#|\/\/).*$/gm, ""));
     case "afficher":
       return texte(p.element) ? tr("Dans « {titre} »", { titre: titre(texte(p.element)) }) : texte(p.titre) || premiereLigne(texte(p.texte));
@@ -418,11 +421,11 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: 
     case "condition":
       return direTests(n);
     case "boucle":
-      return texte(p.liste) ? tr("Pour chaque élément de {texte}", { texte: texte(p.liste) }) : tr("{valeur} tours au plus", { valeur: typeof p.tours === "number" ? p.tours : 10 });
+      return texte(p.liste) ? tr("Pour chaque élément de {liste}", { liste: texte(p.liste) }) : trn(typeof p.tours === "number" ? p.tours : 10, "{n} tour au plus", "{n} tours au plus");
     case "sous_flux":
       return texte(p.flux);
     case "resultat":
-      return [p.refus === true ? tr("Refuse") : "", premiereLigne(texte(p.valeur))].filter(Boolean).join(" : ") || tr("La dernière réponse");
+      return suivi(p.refus === true ? tr("Refuse") : "", premiereLigne(texte(p.valeur))) || tr("La dernière réponse");
     case "reunir":
       return tr("Attend toutes les branches");
   }
@@ -433,7 +436,11 @@ function direTests(n: Noeud): string {
     [t.valeur || tr("la réponse d'avant"), TESTS.find((x) => x.valeur === t.test)?.libelle, attend(t.test) ? String(t.attendu ?? "") : ""]
       .filter(Boolean)
       .join(" ");
-  return testsDe(n).map(dire).join(n.params.un_seul === true ? " ou " : " et ");
+  const joindre = (debut: string, suite: string) =>
+    n.params.un_seul === true ? tr("{debut} ou {suite}", { debut, suite }) : tr("{debut} et {suite}", { debut, suite });
+  return testsDe(n)
+    .map(dire)
+    .reduce((debut, suite) => (debut ? joindre(debut, suite) : suite), "");
 }
 
 // ---- Les valeurs citées ----------------------------------------------------
@@ -518,7 +525,7 @@ export function paramsNeufs(sorte: Sorte, agent: string | undefined): Params {
     case "script":
       return { langage: "shell" };
     case "saisie":
-      return { champs: [{ nom: tr("reponse"), type: "texte_long" }], carte: true };
+      return { champs: [{ nom: tr("reponse||nom d'un champ, en un mot"), type: "texte_long" }], carte: true };
     case "condition":
       return { tests: [{ valeur: "", test: "contient", attendu: "" }] };
     case "boucle":
@@ -541,18 +548,19 @@ export function confier(f: Flux, agents: string[]): Flux {
 
 /** Un flux neuf : un départ relié à un agent. */
 export function fluxNeuf(nom: string, agent: string | undefined): Flux {
+  const champ = tr("demande||nom d'un champ, en un mot");
   return {
     nom,
     description: "",
     noeuds: [
-      { id: "depart", sorte: "depart", nom: tr("Départ"), x: 0, y: 0, params: { champs: [{ nom: tr("demande"), type: "texte_long" }] } },
+      { id: "depart", sorte: "depart", nom: tr("Départ"), x: 0, y: 0, params: { champs: [{ nom: champ, type: "texte_long" }] } },
       {
         id: "agent",
         sorte: "agent",
         nom: tr("Travail"),
         x: 300,
         y: 0,
-        params: { ...paramsNeufs("agent", agent), consigne: "{{ entree.demande }}" },
+        params: { ...paramsNeufs("agent", agent), consigne: `{{ entree.${champ} }}` },
       },
     ],
     liens: [{ id: "lien", de: "depart", sortie: "sortie", vers: "agent" }],

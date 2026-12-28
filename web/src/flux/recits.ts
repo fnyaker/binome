@@ -2,7 +2,7 @@
 
 import type { ElementJSON } from "../schema";
 import { type Champ, type Flux, identifiant, questionDe } from "./modele";
-import { tr } from "../langues/langue";
+import { region, tr } from "../langues/langue";
 
 export type Etat = "attente" | "en-cours" | "reussie" | "refusee" | "echouee" | "arretee" | "interrompue";
 export type EtatEtape = "en-cours" | "pause" | "humain" | "finie" | "echouee" | "arretee";
@@ -99,11 +99,12 @@ const ETATS_ETAPE: Record<EtatEtape, string> = {
   echouee: tr("Échouée"),
   arretee: tr("Arrêtée"),
 };
-export const direEtape = (e: Etape): string => `${ETATS_ETAPE[e.etat]}${e.fois > 1 ? `, ${e.fois} fois` : ""}`;
+export const direEtape = (e: Etape): string => 
+  e.fois > 1 ? tr("{etat}, {fois} fois", { etat: ETATS_ETAPE[e.etat], fois: e.fois }) : ETATS_ETAPE[e.etat];
 
 /** « 0,4 s », « 12 s », « 3 min 05 s », « 2 h 10 min ». */
 export function direDuree(s: number): string {
-  if (s < 10) return `${(Math.floor(s * 10) / 10).toLocaleString("fr-FR")} s`;
+  if (s < 10) return `${(Math.floor(s * 10) / 10).toLocaleString(region())} s`;
   const n = Math.floor(s);
   if (n < 60) return `${n} s`;
   const deux = (x: number) => String(x).padStart(2, "0");
@@ -113,7 +114,6 @@ export function direDuree(s: number): string {
 
 /** Ce qui l'a lancée. */
 export function direOrigine(o: Recit["origine"], flux: string): string {
-  const de = (quoi: string) => (o.nom ? `${quoi} « ${o.nom} »` : quoi);
   switch (o.genre) {
     case "main":
       return tr("à la main");
@@ -121,19 +121,19 @@ export function direOrigine(o: Recit["origine"], flux: string): string {
     case "outil":
       return o.nom ? tr("par {nom}", { nom: o.nom }) : tr("par un agent");
     case "carte":
-      return de(tr("par la carte"));
+      return o.nom ? tr("par la carte « {nom} »", { nom: o.nom }) : tr("par la carte");
     case "flux":
-      return de(tr("par le flux"));
+      return o.nom ? tr("par le flux « {nom} »", { nom: o.nom }) : tr("par le flux");
     case "essai":
       return tr("essai d'une étape");
     case "commande":
-      return tr("par /{identifiant}", { identifiant: identifiant(flux) });
+      return tr("par /{commande}", { commande: identifiant(flux) });
     case "avant_push":
       return tr("avant un envoi de code");
     case "version_montree":
       return o.nom ? tr("version montrée par {nom}", { nom: o.nom }) : tr("version montrée");
     case "apres_commit":
-      return de(tr("après le commit"));
+      return o.nom ? tr("après le commit « {nom} »", { nom: o.nom }) : tr("après le commit");
     case "appel_exterieur":
       return tr("par un appel de l'extérieur");
     case "fin_de_tour":
@@ -141,9 +141,9 @@ export function direOrigine(o: Recit["origine"], flux: string): string {
     case "minuteur":
       return tr("par le minuteur");
     case "evenement":
-      return de(tr("événement"));
+      return o.nom ? tr("événement « {nom} »", { nom: o.nom }) : tr("événement");
     case "element":
-      return de(tr("changement de"));
+      return o.nom ? tr("changement de « {nom} »", { nom: o.nom }) : tr("changement de");
     case "fichier":
       return tr("changement d'un fichier");
     default:

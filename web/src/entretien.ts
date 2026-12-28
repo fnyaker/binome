@@ -10,7 +10,7 @@ import { tr } from "./langues/langue";
 const PRESQUE_RIEN = 100_000;
 
 export function poids(octets: number): string {
-  if (octets === 0) return "rien";
+  if (octets === 0) return tr("rien||aucun octet");
   return octets < PRESQUE_RIEN ? tr("moins de 0,1 Mo") : formatSize(octets);
 }
 
@@ -19,17 +19,17 @@ export function resumePlace(p: Place): string {
   const pris = p.postes.reduce((n, poste) => n + poste.octets, 0);
   const garde = pris === 0 ? tr("Binome ne garde rien.") : tr("Binome garde {poids}.", { poids: poids(pris) });
   if (p.libre === null || p.taille === null) return garde;
-  return tr("{garde} Il reste {formatSize} sur {formatSize2}.", { garde, formatSize: formatSize(p.libre), formatSize2: formatSize(p.taille) });
+  return tr("{garde} Il reste {libre} sur {taille}.", { garde, libre: formatSize(p.libre), taille: formatSize(p.taille) });
 }
 
 /** Ce que rend le nettoyage d'une ligne. */
 export const rendu = (l: LignePlace): string =>
-  l.rendus < PRESQUE_RIEN ? tr("ne rend presque rien") : tr("rend {formatSize}", { formatSize: formatSize(l.rendus) });
+  l.rendus < PRESQUE_RIEN ? tr("ne rend presque rien") : tr("rend {taille}", { taille: formatSize(l.rendus) });
 
 /** Le détail d'une ligne ; celui d'un projet de la corbeille est une date. */
 export function detail(l: LignePlace): string {
   if (!l.detail) return "";
-  return l.cle.startsWith("corbeille:") ? tr("jeté le {dateHeure}", { dateHeure: dateHeure(l.detail) }) : l.detail;
+  return l.cle.startsWith("corbeille:") ? tr("jeté le {date}", { date: dateHeure(l.detail) }) : l.detail;
 }
 
 // ---- Les mises à jour ------------------------------------------------------------
@@ -44,7 +44,7 @@ const A_JOUR: EtatVersion = { classe: "ready", nom: tr("À jour") };
 const PLUS_RECENT: EtatVersion = { classe: "connecting", nom: tr("Plus récent") };
 
 export function etatBinome(b: MisesAJour["binome"]): EtatVersion & { detail: string } {
-  const ici = `Version ${b.version}${b.commit && `, ${b.commit}`}.`;
+  const ici = b.commit ? tr("Version {version}, {commit}.", { version: b.version, commit: b.commit }) : tr("Version {version}.", { version: b.version });
   if (b.etat === "nouvelle") return { ...PLUS_RECENT, detail: `${ici} ${b.texte}` };
   if (b.etat === "inconnu") return { classe: "", nom: tr("Inconnu"), detail: `${ici} ${b.pourquoi}` };
   return { ...A_JOUR, detail: ici };

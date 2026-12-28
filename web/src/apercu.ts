@@ -83,6 +83,7 @@ export function direService(s: Service): { mot: string; ton: "" | "marche" | "da
   if (s.etat === "running") {
     return s.detail.includes("(unhealthy)") ? { mot: tr("En mauvaise santé"), ton: "danger" } : { mot: tr("En marche"), ton: "marche" };
   }
+  // pas-un-texte : ce qu'écrit Docker
   if (s.etat === "exited") return s.detail.startsWith("Exited (0)") ? { mot: tr("Fini"), ton: "" } : { mot: tr("Arrêté"), ton: "danger" };
   return { mot: s.etat === "absent" ? tr("Pas encore là") : tr("Démarre"), ton: "" };
 }
@@ -171,7 +172,7 @@ export function direEchec(e: Execution): string {
     return e.services ? tr("Les services ne sont pas prêts à temps.") : tr("L'application n'a pas répondu à temps.");
   }
   if (e.services) return tr("Les services ne tournent pas.");
-  return `L'application s'est arrêtée${e.code === null ? "" : ` (code ${e.code})`}.`;
+  return e.code === null ? tr("L'application s'est arrêtée.") : tr("L'application s'est arrêtée (code {code}).", { code: e.code });
 }
 
 /** Pourquoi elle tarde peut-être, pendant qu'elle démarre. */
@@ -179,18 +180,18 @@ export function direAttente(e: Execution, port: number | undefined): string {
   if (e.services) return tr("Pas encore de réponse. Télécharger ou fabriquer les images peut prendre plusieurs minutes.");
   if (e.ecran)
     return tr("Pas encore de fenêtre. Une première compilation peut être longue ; sinon, vérifie que l'application en ouvre une.");
-  return tr("Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le port {valeur}.", { valeur: port ?? "$PORT" });
+  return tr("Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le port {port}.", { port: port ?? "$PORT" });
 }
 
 /** Le paquet qui manque, d'après ce que l'application a écrit. */
 export function manque(resume: string | null): string | null {
   const paquets = /Paquets Debian : (.+)\./.exec(resume ?? "");
-  if (paquets) return tr("Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install {valeur}", { valeur: paquets[1] });
-  const ou = tr("ajoute son paquet Debian à « paquets » dans .binome/recettes.json.");
+  if (paquets) return tr("Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install {paquets}", { paquets: paquets[1] });
+  const solution = tr("ajoute son paquet Debian à « paquets » dans .binome/recettes.json.");
   const lib = /([\w.+-]+\.so[\w.]*): cannot open shared object file/.exec(resume ?? "");
-  if (lib) return tr("Il manque la bibliothèque {valeur} : {ou}", { valeur: lib[1], ou });
+  if (lib) return tr("Il manque la bibliothèque {bibliotheque} : {solution}", { bibliotheque: lib[1], solution });
   const module = /No module named '([\w.]+)'/.exec(resume ?? "");
-  return module && tr("Il manque le module Python « {valeur} » : {ou}", { valeur: module[1], ou });
+  return module && tr("Il manque le module Python « {module} » : {solution}", { module: module[1], solution });
 }
 
 /** Un avis que l'humain n'a pas encore donné, et la carte où le donner. */
@@ -236,7 +237,7 @@ export const demandes = {
   preparer: (recette: string) =>
     tr("Prépare l'aperçu de ce projet. Écris la recette « {recette} » (voir lister_recettes) : elle sert l'application sur $PORT. Lance-la, vérifie-la avec capturer_apercu, puis demande-moi mon avis avec demander_avis.", { recette }),
   corriger: (recette: string, probleme: string) =>
-    `L'aperçu ne marche pas. Corrige-le, relance la recette « ${recette} », puis vérifie avec capturer_apercu.\n\n\`\`\`\n${probleme.trim() || "Rien d'écrit dans le journal."}\n\`\`\``,
+    tr("L'aperçu ne marche pas. Corrige-le, relance la recette « {recette} », puis vérifie avec capturer_apercu.\n\n```\n{journal}\n```", { recette, journal: probleme.trim() || tr("Rien d'écrit dans le journal.") }),
   services: (fichier: string, probleme: string) =>
     tr("Les services de {fichier} ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n```\n{probleme}\n```", { fichier, probleme }),
 };

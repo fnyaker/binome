@@ -305,13 +305,20 @@ const NOMS = {
   texte: tr("Texte"),
 } as const;
 
+/** Le tiers de la feuille où elle est : de haut en bas, puis de gauche à droite. */
+const LIEUX = [
+  [tr("en haut à gauche"), tr("en haut"), tr("en haut à droite")],
+  [tr("au milieu à gauche"), tr("au milieu"), tr("au milieu à droite")],
+  [tr("en bas à gauche"), tr("en bas"), tr("en bas à droite")],
+] as const;
+
 /** Une forme pour qui n'en voit rien : ce qu'elle est et où. */
 export function direTrait(t: Forme & Style): string {
   const { x, y, l, h } = boite(t);
   const [cx, cy] = [(x + l / 2) / LARGEUR, (y + h / 2) / HAUTEUR];
-  const haut = cy < 1 / 3 ? tr("en haut") : cy < 2 / 3 ? tr("au milieu") : tr("en bas");
-  const ou = cx < 1 / 3 ? " à gauche" : cx < 2 / 3 ? "" : " à droite";
-  const quoi = t.forme === "texte" ? tr("Texte « {replaceAll} »", { replaceAll: t.texte.replaceAll("\n", " ") }) : NOMS[t.forme];
-  const couleur = t.couleur === "encre" ? "" : `, ${t.couleur}`;
-  return `${quoi}${couleur}, ${haut}${ou}`;
+  const tiers = (c: number) => (c < 1 / 3 ? 0 : c < 2 / 3 ? 1 : 2);
+  const ou = LIEUX[tiers(cy)][tiers(cx)];
+  const quoi = t.forme === "texte" ? tr("Texte « {texte} »", { texte: t.texte.replaceAll("\n", " ") }) : NOMS[t.forme];
+  const couleur = t.couleur === "encre" ? "" : `, ${COULEURS.find((c) => c.id === t.couleur)!.nom.toLowerCase()}`;
+  return `${quoi}${couleur}, ${ou}`;
 }

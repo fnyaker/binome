@@ -6,13 +6,12 @@ import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js"
 
 import { lireCsv } from "../../bibliotheques/donnees";
 import { liaisonDe } from "../../liaisonCode";
-import { compter } from "../../mots";
 import { type Feuille, type Tri, TROP_GROS, basculerTri, deLignes, filtrer, ordonner } from "../../tableur";
 import Icone from "../Icone";
 import type { ContexteFichier } from "./contexte";
 import { Attente } from "./Image";
 import { BarreOutils, Rien, Telecharger } from "./Outils";
-import { tr } from "../../langues/langue";
+import { tr, trn } from "../../langues/langue";
 
 /** Les lignes montrées d'un coup. */
 const PAGE = 500;
@@ -72,7 +71,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
   };
   const compte = () => {
     const [n, total] = [trouvees().length, feuille()!.lignes.length];
-    return n === total ? compter(total, "ligne") : `${n} sur ${total}`;
+    return n === total ? trn(total, "{n} ligne||d'une table", "{n} lignes") : tr("{trouvees} sur {total}", { trouvees: n, total });
   };
 
   return (
@@ -132,7 +131,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
                 <table>
                   <thead>
                     <tr>
-                      <th class="fichier-rang" scope="col" aria-label={tr("Ligne")} />
+                      <th class="fichier-rang" scope="col" aria-label={tr("Ligne||d'une table")} />
                       <For each={t().noms}>
                         {(nom, c) => {
                           const sens = () => (tri()?.colonne === c() ? tri()!.sens : 0);
@@ -172,7 +171,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
                 </Show>
                 <Show when={lignes().length > montrees()}>
                   <p class="fichier-suite">
-                    <span class="muted">{tr("{montrees} lignes montrées sur {length}.", { montrees: montrees(), length: lignes().length })}</span>
+                    <span class="muted">{tr("{montrees} lignes montrées sur {total}.", { montrees: montrees(), total: lignes().length })}</span>
                     <button class="court" onClick={() => setMontrees((n) => n + PAGE)}>{tr("Montrer la suite")}</button>
                   </p>
                 </Show>

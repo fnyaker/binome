@@ -59,7 +59,7 @@ export default function Memoire(props: {
     finirCorrection(avant.id);
   };
   const epingler = ({ id, ...n }: Souvenir) =>
-    sync.edit((d) => S.ecrireNote(d, id, { ...n, epingle: !n.epingle }), `note « ${n.titre} » ${n.epingle ? "détachée" : "épinglée"}`);
+    sync.edit((d) => S.ecrireNote(d, id, { ...n, epingle: !n.epingle }), n.epingle ? tr("note « {titre} » détachée", { titre: n.titre }) : tr("note « {titre} » épinglée", { titre: n.titre }));
   const oublier = (n: Souvenir) => {
     sync.edit((d) => S.oublierNote(d, n.id), tr("note « {titre} » oubliée", { titre: n.titre }));
     avis.dire(tr("« {titre} » est oubliée.", { titre: n.titre }), { libelle: tr("Annuler"), agir: () => remettre(n) });
@@ -210,7 +210,7 @@ function Saisie(props: {
           </span>
         </Show>
         <Show when={!refus() && reste(props.texte) !== null}>
-          <span class="muted small mono">{reste(props.texte)! >= 0 ? tr("reste {reste}", { reste: reste(props.texte) }) : tr("{valeur} de trop", { valeur: -reste(props.texte)! })}</span>
+          <span class="muted small mono">{reste(props.texte)! >= 0 ? tr("reste {nombre}", { nombre: reste(props.texte) }) : tr("{nombre} de trop", { nombre: -reste(props.texte)! })}</span>
         </Show>
         <button class="court" type="button" onClick={props.onAnnuler}>{tr("Annuler")}</button>
         <button class="court primary" type="submit" title={tr("Garder (Ctrl+Entrée)")}>{tr("Garder")}</button>

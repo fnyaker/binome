@@ -11,6 +11,7 @@ import {
   type EtatBudget,
   type Groupe,
   type Periode,
+  type Somme,
   PERIODES,
   coutDe,
   jetons,
@@ -25,7 +26,6 @@ import {
   temps,
 } from "../equipe";
 import { liaisonDe } from "../liaisonCode";
-import { compter } from "../mots";
 import { ilYA } from "../quand";
 import { type Reserve, suivreReserves } from "../reserves";
 import type { ProjectSync } from "../sync";
@@ -35,7 +35,7 @@ import Icone from "./Icone";
 import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import "../code.css";
 import "../equipe.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 type Onglet = "agents" | "couts";
 const ONGLETS = [
@@ -128,7 +128,7 @@ export default function EquipeVue(
             </span>
           </Show>
         </div>
-        <span class="equipe-cout mono" title={tr("Ce qu'il a coûté {dit}", { dit: dit() })}>
+        <span class="equipe-cout mono" title={tr("Ce qu'il a coûté {periode}", { periode: dit() })}>
           <Show when={lus()}>{parId().has(a().id) ? coutDe(parId().get(a().id)!) : tr("rien")}</Show>
         </span>
         <span class="equipe-gestes">
@@ -160,11 +160,18 @@ export default function EquipeVue(
     <Jauge
       nom={niveau(p.b.portee)}
       part={partDuBudget(p.b.budget, p.b.somme)}
-      phrase={`${p.b.atteint ? "Atteint : " : ""}${phraseBudget(p.b.budget, p.b.somme)}`}
+      phrase={p.b.atteint ? tr("Atteint : {depense}", { depense: phraseBudget(p.b.budget, p.b.somme) }) : phraseBudget(p.b.budget, p.b.somme)}
       alerte={p.b.atteint}
     />
   );
 
+  /** « environ 12 k jetons, 5 min de travail, 3 tours ». */
+  const travail = (s: Somme) => {
+    const valeurs = { jetons: jetons(jetonsDe(s)), temps: temps(s.dureeMs) };
+    return s.estimes > 0
+      ? trn(s.tours, "environ {jetons} jetons, {temps} de travail, {n} tour", "environ {jetons} jetons, {temps} de travail, {n} tours", valeurs)
+      : trn(s.tours, "{jetons} jetons, {temps} de travail, {n} tour", "{jetons} jetons, {temps} de travail, {n} tours", valeurs);
+  };
   const Repartition = (p: { titre: string; groupes: Groupe[] }) => {
     // Sans aucun coût connu, les jetons disent qui a le plus travaillé.
     const poids = (g: Groupe) => (p.groupes.some((x) => x.somme.cout > 0) ? g.somme.cout : jetonsDe(g.somme));
@@ -178,8 +185,8 @@ export default function EquipeVue(
               <li class="equipe-part">
                 <strong>{g().nom}</strong>
                 <span class="mono">{coutDe(g().somme)}</span>
-                <span class="muted small" title={tr("{jetons} lus, {jetons2} écrits, {jetons3} repris du cache", { jetons: jetons(g().somme.entree), jetons2: jetons(g().somme.sortie), jetons3: jetons(g().somme.cache) })}>
-                  {`${g().somme.estimes > 0 ? "environ " : ""}${jetons(jetonsDe(g().somme))} jetons, ${temps(g().somme.dureeMs)} de travail, ${compter(g().somme.tours, "tour")}`}
+                <span class="muted small" title={tr("{lus} lus, {ecrits} écrits, {repris} repris du cache||jetons", { lus: jetons(g().somme.entree), ecrits: jetons(g().somme.sortie), repris: jetons(g().somme.cache) })}>
+                  {travail(g().somme)}
                 </span>
                 <span class="equipe-barre" aria-hidden="true">
                   <span style={{ width: `${(poids(g()) / max()) * 100}%` }} />
@@ -198,7 +205,7 @@ export default function EquipeVue(
         <>
           <dl class="equipe-totaux">
             <div>
-              <dt>{tr("Ce projet, {dit}", { dit: dit() })}</dt>
+              <dt>{tr("Ce projet, {periode}", { periode: dit() })}</dt>
               <dd class="mono">{coutDe(c().projet)}</dd>
             </div>
             <div>
@@ -212,7 +219,7 @@ export default function EquipeVue(
           <section>
             <h4 class="etiquette">
               {tr("Budgets")}
-              <button class="petit" onClick={() => liaisonDe(sync).regler("Budget")}>
+              <button class="petit" onClick={() => liaisonDe(sync).regler(tr("Budget"))}>
                 {c().budgets.length > 0 ? tr("Changer") : tr("Fixer un budget")}
               </button>
             </h4>
@@ -230,13 +237,13 @@ export default function EquipeVue(
             >
               {(h) => (
                 <ul class="equipe-liste" aria-label={nomHarness(h().harness)}>
-                  <li class="muted small">{tr("{nomHarness}, annoncé {ilYA}", { nomHarness: nomHarness(h().harness), ilYA: ilYA(h().le, heure()) })}</li>
+                  <li class="muted small">{tr("{harness}, annoncé {quand}", { harness: nomHarness(h().harness), quand: ilYA(h().le, heure()) })}</li>
                   <Index each={h().limites}>
                     {(l) => {
                       const part = () => l().utilise ?? (l().epuisee ? 100 : 0);
                       const phrase = () =>
                         [
-                          l().epuisee ? tr("épuisée") : l().utilise === null ? tr("reste inconnu") : tr("{floor} % utilisés", { floor: Math.floor(l().utilise!) }),
+                          l().epuisee ? tr("épuisée") : l().utilise === null ? tr("reste inconnu") : tr("{part} % utilisés", { part: Math.floor(l().utilise!) }),
                           quandRepart(l().renouvelle, heure()),
                         ]
                           .filter(Boolean)
@@ -248,7 +255,7 @@ export default function EquipeVue(
               )}
             </Index>
           </section>
-          <Show when={c().lignes.length > 0} fallback={<p class="muted small equipe-note">{tr("Aucun tour compté {dit}. Chaque réponse d'un agent s'ajoutera ici.", { dit: dit() })}</p>}>
+          <Show when={c().lignes.length > 0} fallback={<p class="muted small equipe-note">{tr("Aucun tour compté {periode}. Chaque réponse d'un agent s'ajoutera ici.", { periode: dit() })}</p>}>
             <Repartition titre={tr("Par agent")} groupes={parAgent(c().lignes)} />
             <Repartition titre={tr("Par modèle")} groupes={parModele(c().lignes, nomHarness)} />
           </Show>
@@ -300,7 +307,7 @@ export default function EquipeVue(
         </div>
         <Show when={couts.error}>
           <p class="code-avis erreur" role="alert">
-            <span>{tr("Les coûts ne se lisent pas : {errorText}", { errorText: errorText(couts.error) })}</span>
+            <span>{tr("Les coûts ne se lisent pas : {erreur}", { erreur: errorText(couts.error) })}</span>
             <button class="court" onClick={() => void refetch()}>{tr("Réessayer")}</button>
           </p>
         </Show>

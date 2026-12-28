@@ -6,10 +6,9 @@ import type { VoiceModel } from "./api";
 import { type ContextItem, FIL } from "./chat";
 import type { NomIcone } from "./components/Icone";
 import type { Endroit } from "./fichier";
-import { compter } from "./mots";
 import { ilYA } from "./quand";
 import type { SouvenirJSON } from "./schema";
-import { tr } from "./langues/langue";
+import { region, tr, trn } from "./langues/langue";
 
 export type TypeSource = "fichier" | "carte" | "document" | "message" | "memoire";
 
@@ -151,22 +150,24 @@ export function citerResultat(r: Resultat): ContextItem {
 // ---- L'état de l'index ------------------------------------------------------
 
 export function phraseEtat(e: EtatConnaissances): string {
-  const reste = e.reste > 0 && !e.plein ? tr("en cours (reste {reste})", { reste: e.reste }) : "";
-  if (e.passages === 0) return reste ? tr("Lecture du projet {reste}", { reste }) : tr("Rien à chercher pour l'instant");
-  const passages = `${e.passages.toLocaleString("fr-FR")} passage${e.passages > 1 ? "s" : ""}`;
-  if (e.plein) return `${passages}, index plein`;
-  return reste ? `${passages}, lecture ${reste}` : passages;
+  const { passages: n, reste } = e;
+  const lit = reste > 0 && !e.plein;
+  if (n === 0) return lit ? tr("Lecture du projet en cours (reste {reste})", { reste }) : tr("Rien à chercher pour l'instant");
+  if (e.plein) return trn(n, "{n} passage, index plein", "{n} passages, index plein");
+  return lit
+    ? trn(n, "{n} passage, lecture en cours (reste {reste})", "{n} passages, lecture en cours (reste {reste})", { reste })
+    : trn(n, "{n} passage", "{n} passages");
 }
 
 /** Comment la recherche trouve, en ce moment. */
 export function phraseSens(e: EtatConnaissances): string {
-  if (e.sens === "calcul") return tr("sens en préparation (reste {sensReste})", { sensReste: e.sensReste });
+  if (e.sens === "calcul") return tr("sens en préparation (reste {reste})", { reste: e.sensReste });
   return e.sens === "pret" ? tr("par mots et par sens") : tr("par mots");
 }
 
 /** Une raison d'écarter, et combien de fichiers. */
 export const phraseEcart = ({ raison, nombre }: EtatConnaissances["ecartes"][number]): string =>
-  `${raison.charAt(0).toUpperCase()}${raison.slice(1)} : ${nombre.toLocaleString("fr-FR")}`;
+  tr("{raison} : {nombre}", { raison: `${raison.charAt(0).toUpperCase()}${raison.slice(1)}`, nombre: nombre.toLocaleString(region()) });
 
 export const totalEcartes = (e: EtatConnaissances): number => e.ecartes.reduce((n, x) => n + x.nombre, 0);
 
@@ -240,11 +241,11 @@ const longueur = (t: string) => [...t.trim()].length;
 /** Pourquoi une note ne peut pas se garder ; `null` : elle le peut. Pour une
  * nouvelle, `deja` : combien il y en a. */
 export function refusNote(titre: string, texte: string, deja = 0): string | null {
-  if (deja >= NOTES_MAX) return tr("La mémoire est pleine ({NOTES_MAX} notes) : corrige ou oublie une note d'abord.", { NOTES_MAX });
+  if (deja >= NOTES_MAX) return tr("La mémoire est pleine ({max} notes) : corrige ou oublie une note d'abord.", { max: NOTES_MAX });
   if (!titre.trim()) return tr("Donne-lui un titre.");
   if (!texte.trim()) return tr("Écris ce qu'il faut retenir.");
-  if (longueur(titre) > TITRE_MAX) return `Titre trop long : ${compter(TITRE_MAX, "caractère")} au plus.`;
-  return longueur(texte) > TEXTE_MAX ? `Texte trop long : ${compter(TEXTE_MAX, "caractère")} au plus.` : null;
+  if (longueur(titre) > TITRE_MAX) return tr("Titre trop long : {max} caractères au plus.", { max: TITRE_MAX });
+  return longueur(texte) > TEXTE_MAX ? tr("Texte trop long : {max} caractères au plus.", { max: TEXTE_MAX }) : null;
 }
 
 /** Les caractères qui restent, quand il en reste peu. */

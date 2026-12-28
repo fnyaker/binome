@@ -66,7 +66,7 @@ export default function OuvrirPartage(props: {
       pied={
         lu() && (
           <Show when={!poses()} fallback={<button onClick={props.onClose}>{tr("Fermer")}</button>}>
-            <button class="primary" disabled={occupe() || choisis().length === 0} onClick={garder}>{tr("Garder ({length})", { length: choisis().length })}</button>
+            <button class="primary" disabled={occupe() || choisis().length === 0} onClick={garder}>{tr("Garder ({nombre})", { nombre: choisis().length })}</button>
           </Show>
         )
       }
@@ -79,8 +79,8 @@ export default function OuvrirPartage(props: {
       <Show when={poses()}>
         {(p) => (
           <p role="status">
-            {p().length === 0 ? tr("Tout y était déjà.") : tr("Gardés : {p}.", { p: p().join(", ") })}
-            <Show when={desModeles() && p().length > 0}>{" Les cartes se posent depuis « Modèles », les flux depuis « Nouveau flux »."}</Show>
+            {p().length === 0 ? tr("Tout y était déjà.") : tr("Gardés : {noms}.", { noms: p().join(", ") })}
+            <Show when={desModeles() && p().length > 0}>{" "}{tr("Les cartes se posent depuis « Modèles », les flux depuis « Nouveau flux ».")}</Show>
           </p>
         )}
       </Show>
@@ -105,7 +105,7 @@ export default function OuvrirPartage(props: {
                           <span class="muted small">{o.description}</span>
                         </Show>
                         <Show when={o.reseau?.length}>
-                          <span class="small">{tr("Demandera à joindre : {reseau}", { reseau: o.reseau!.join(", ") })}</span>
+                          <span class="small">{tr("Demandera à joindre : {adresses}", { adresses: o.reseau!.join(", ") })}</span>
                         </Show>
                         <Show when={o.deja}>
                           <span class="muted small">{direDeja(o.deja)}</span>
@@ -118,7 +118,7 @@ export default function OuvrirPartage(props: {
             </ul>
             <Show when={l().ecarts.length > 0}>
               <details>
-                <summary>{tr("Illisible, laissé de côté ({length})", { length: l().ecarts.length })}</summary>
+                <summary>{tr("Illisible, laissé de côté ({nombre})", { nombre: l().ecarts.length })}</summary>
                 <ul class="small">
                   <For each={l().ecarts}>{(t) => <li>{t}</li>}</For>
                 </ul>

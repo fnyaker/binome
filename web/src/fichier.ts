@@ -2,10 +2,10 @@
 // (§ 6) et ce qui se calcule sans la page.
 
 import type { Evenement } from "./cartes/pont-carte";
-import { type Auteur, type Changement, SUJET_FICHIER, type Version, auteurDe, dossierDe, nomDe } from "./code";
+import { type Auteur, type Changement, SUJET_FICHIER, type Version, dossierDe, estMoi, nomDe } from "./code";
 import type { Plage } from "./liaisonCode";
 import type { MessageBus } from "./sync";
-import { tr } from "./langues/langue";
+import { region, tr } from "./langues/langue";
 
 export type Vue =
   | "markdown"
@@ -104,7 +104,9 @@ export function carteFichier(elements: Elements, canevas: string, chemin: string
 export function titreFichier(titre: string, avant: string | null, apres: string): string | null {
   const t = titre.trim();
   const nom = nomDe(apres);
-  const libre = t === "" || t === "Fichier" || (avant !== null && t === nomDe(avant));
+  // Le titre d'origine, dans la langue d'alors.
+  // pas-un-texte : le titre d'une carte posée en français
+  const libre = t === "" || t === "Fichier" || t === tr("Fichier") || (avant !== null && t === nomDe(avant));
   return libre && t !== nom ? nom : null;
 }
 
@@ -235,19 +237,41 @@ export function rangees(versions: Version[], chemin: string, toutes: boolean): R
   return l;
 }
 
-const parQui = (a: Auteur) =>
-  a.sorte === "dehors" ? tr("hors de Binome") : `par ${["Toi", "Plusieurs agents"].includes(auteurDe(a)) ? auteurDe(a).toLowerCase() : auteurDe(a)}`;
+function parQui(a: Auteur): string {
+  if (a.sorte === "dehors") return tr("hors de Binome");
+  if (estMoi(a)) return tr("par toi");
+  return a.sorte === "agent" && a.id === null ? tr("par plusieurs agents") : tr("par {nom}", { nom: a.nom });
+}
+
+/** Quand elle date : le jour ne se dit que s'il n'est pas celui de `maintenant`. */
+function dateDe(r: RangVersion, maintenant: number) {
+  const d = new Date(r.version.quand);
+  return {
+    duJour: d.toDateString() === new Date(maintenant).toDateString(),
+    heure: d.toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" }),
+    jour: d.toLocaleDateString(region(), { day: "numeric", month: "long", year: "numeric" }),
+  };
+}
 
 /** « Version de 14:32, par Assistant » : ce que dit le bandeau. */
 export function apresVersion(r: RangVersion, maintenant = Date.now()): string {
   if (r.origine) return tr("Avant le premier changement connu");
-  const d = new Date(r.version.quand);
-  const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const jour = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-  const duJour = d.toDateString() === new Date(maintenant).toDateString();
-  const quand = duJour ? heure : `${jour}, ${heure}`;
-  if (r.cote === "avant") return `Avant sa suppression ${duJour ? "à" : "le"} ${quand}, ${parQui(r.version.auteur)}`;
-  return `Version ${duJour ? "de" : "du"} ${quand}, ${parQui(r.version.auteur)}`;
+  const { duJour, heure, jour } = dateDe(r, maintenant);
+  const auteur = parQui(r.version.auteur);
+  if (r.cote === "avant")
+    return duJour
+      ? tr("Avant sa suppression à {heure}, {auteur}", { heure, auteur })
+      : tr("Avant sa suppression le {jour}, {heure}, {auteur}", { jour, heure, auteur });
+  return duJour ? tr("Version de {heure}, {auteur}", { heure, auteur }) : tr("Version du {jour}, {heure}, {auteur}", { jour, heure, auteur });
+}
+
+/** « Version de 14:32 remis. » : ce qui se dit après le retour. */
+export function versionRemise(r: RangVersion, maintenant = Date.now()): string {
+  if (r.origine) return tr("L'état d'avant le premier changement remis.");
+  const { duJour, heure, jour } = dateDe(r, maintenant);
+  if (r.cote === "avant")
+    return duJour ? tr("Avant sa suppression à {heure} remis.", { heure }) : tr("Avant sa suppression le {jour} remis.", { jour });
+  return duJour ? tr("Version de {heure} remis.", { heure }) : tr("Version du {jour} remis.", { jour });
 }
 
 // ---- Ce que montrait la carte -----------------------------------------------

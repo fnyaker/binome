@@ -35,6 +35,7 @@ import {
   modeleFichier,
   modesDe,
   montrerIci,
+  versionRemise,
   vueFichierGardee,
 } from "../../fichier";
 import type { FichierApi } from "../../fichierApi";
@@ -162,7 +163,7 @@ export default function Ouvert(props: PropsOuvert) {
         await lire();
         dire(tr("Le fichier est revenu comme avant ce retour."));
       };
-      dire(`${r.origine ? "L'état d'avant le premier changement" : apresVersion(r).replace(/, .*$/, "")} remis.`, {
+      dire(versionRemise(r), {
         libelle: tr("Annuler"),
         agir: () => void defaire().catch(echouer),
       });
@@ -186,7 +187,7 @@ export default function Ouvert(props: PropsOuvert) {
     const s = source()!;
     setDiff({
       cle: `vd${s.version}${s.cote}`,
-      titre: tr("{apresVersion}, comparé au disque", { apresVersion: apresVersion(rang) }),
+      titre: tr("{version}, comparé au disque", { version: apresVersion(rang) }),
       vivante: true,
       parBloc: true,
       lire: async () => ({
@@ -240,7 +241,7 @@ export default function Ouvert(props: PropsOuvert) {
     }),
   );
   const lieu = (e: Endroit) =>
-    e.page ? tr("la page {page}", { page: e.page }) : e.lignes ? tr("la ligne {de}", { de: e.lignes.de }) : e.instant !== undefined ? tr("l'instant {instantLu}", { instantLu: instantLu(e.instant) }) : tr("ce fichier");
+    e.page ? tr("la page {page}", { page: e.page }) : e.lignes ? tr("la ligne {ligne}", { ligne: e.lignes.de }) : e.instant !== undefined ? tr("l'instant {instant}", { instant: instantLu(e.instant) }) : tr("ce fichier");
   onCleanup(
     sync.surBus((m) => {
       const e = montrerIci(m, id, chemin);
@@ -458,7 +459,7 @@ export default function Ouvert(props: PropsOuvert) {
 
 function Absent(props: { chemin: string; seule: boolean; version: boolean; onAutre: () => void }) {
   return (
-    <Rien icone="document" titre={tr("« {nomDe} » n'est pas là.", { nomDe: nomDe(props.chemin) })}>
+    <Rien icone="document" titre={tr("« {nom} » n'est pas là.", { nom: nomDe(props.chemin) })}>
       <Show when={!props.version} fallback={<p>{tr("Le fichier n'existait pas dans cette version.")}</p>}>
         <p>{tr("La carte l'attend : il s'affichera dès qu'il existera.")}</p>
         <Show when={dossierDe(props.chemin)}>

@@ -36,7 +36,7 @@ import { OptionSelect } from "../HarnessSection";
 import Icone from "../Icone";
 import EssaiEtape from "./EssaiEtape";
 import { Case, ChoixElement, ChoixSujet, Declencheurs, Gabarit, ListeChamps, ListeTests, Reglage } from "./reglages";
-import { tr } from "../../langues/langue";
+import { tr, trn } from "../../langues/langue";
 
 const JETABLE = "\u0000jetable";
 
@@ -120,8 +120,8 @@ export default function PanneauEtape(props: {
   );
   const Modele = () => (
     <>
-      <Reglage nom={tr("Modèle")} problemes={siens()} champ="modele">
-        {(l) => <OptionSelect {...l} label={tr("Modèle")} harness={programme()} categorie="model" value={texte("modele") || null} onChange={(modele) => regler({ modele })} />}
+      <Reglage nom={tr("Modèle||IA")} problemes={siens()} champ="modele">
+        {(l) => <OptionSelect {...l} label={tr("Modèle||IA")} harness={programme()} categorie="model" value={texte("modele") || null} onChange={(modele) => regler({ modele })} />}
       </Reglage>
       <Reglage nom={tr("Effort")}>
         {(l) => <OptionSelect {...l} label={tr("Effort")} harness={programme()} categorie="thought_level" value={texte("effort") || null} onChange={(effort) => regler({ effort })} />}
@@ -180,7 +180,7 @@ export default function PanneauEtape(props: {
   const nomDe = (vers: string) => props.flux.noeuds.find((x) => x.id === vers)?.nom ?? "";
 
   return (
-    <aside class="flux-panneau" aria-label={`Réglages de ${n().nom || "l'étape"}`}>
+    <aside class="flux-panneau" aria-label={n().nom ? tr("Réglages de {etape}", { etape: n().nom }) : tr("Réglages de l'étape")}>
       <TetePanneau titre={SORTES[n().sorte].nom} aide={SORTES[n().sorte].aide} onFermer={props.onFermer} />
       <div class="flux-panneau-corps">
         <For each={siens().filter((x) => !x.champ)}>{(x) => <p class={`small ${x.grave ? "error" : "flux-avis"}`}>{x.texte}</p>}</For>
@@ -295,7 +295,7 @@ export default function PanneauEtape(props: {
                   valeur={texte("serveur") ? `serveur:${texte("serveur")}` : texte("harness") ? `harness:${texte("harness")}` : ""}
                   options={[
                     ...(texte("harness") || texte("serveur") ? [] : [{ valeur: "", libelle: tr("Choisis") }]),
-                    ...(harness()?.localServers ?? []).map((s) => ({ valeur: `serveur:${s.id}`, libelle: tr("{name} (sur ton réseau)", { name: s.name }) })),
+                    ...(harness()?.localServers ?? []).map((s) => ({ valeur: `serveur:${s.id}`, libelle: tr("{nom} (sur ton réseau)", { nom: s.name }) })),
                     ...programmes().map((h) => ({ valeur: `harness:${h.valeur}`, libelle: h.libelle })),
                   ]}
                   onChange={(v) => {
@@ -311,7 +311,7 @@ export default function PanneauEtape(props: {
             </Show>
             <Show when={serveur()}>
               {(s) => (
-                <Reglage nom={tr("Modèle")}>
+                <Reglage nom={tr("Modèle||IA")}>
                   {(l) => <Choix {...l} valeur={texte("modele")} options={s().models.map((m) => ({ valeur: m, libelle: m }))} onChange={(modele) => regler({ modele })} />}
                 </Reglage>
               )}
@@ -366,7 +366,8 @@ export default function PanneauEtape(props: {
                           class="mono flux-code"
                           rows={4}
                           spellcheck={false}
-                          placeholder={tr("tester")}
+                          // pas-un-texte : nom de recette
+                          placeholder="tester"
                           value={texte("code")}
                           onInput={(e) => regler({ code: e.currentTarget.value })}
                         />
@@ -496,7 +497,11 @@ export default function PanneauEtape(props: {
               <Texte
                 cle="apercu"
                 nom={tr("Aperçu à regarder")}
-                aide={`Une recette en marche${montrables().length > 0 ? ` : ${montrables().join(", ")}` : ", comme « montrer »"}. Sa carte Aperçu est posée si elle manque. Vide : aucun.`}
+                aide={
+                    montrables().length > 0
+                      ? tr("Une recette en marche : {recettes}. Sa carte Aperçu est posée si elle manque. Vide : aucun.", { recettes: montrables().join(", ") })
+                      : tr("Une recette en marche, comme « montrer ». Sa carte Aperçu est posée si elle manque. Vide : aucun.")
+                  }
                 lignes={1}
               />
             </Show>
@@ -582,7 +587,7 @@ export default function PanneauEtape(props: {
                   valeur={texte("portee") || "projet"}
                   options={[
                     { valeur: "projet", libelle: tr("Toutes les cartes du projet") },
-                    ...Object.entries(sync.state.canvases).map(([c, x]) => ({ valeur: c, libelle: `Celles de « ${x.name || "Sans nom"} »` })),
+                    ...Object.entries(sync.state.canvases).map(([c, x]) => ({ valeur: c, libelle: tr("Celles de « {canevas} »", { canevas: x.name || tr("Sans nom") }) })),
                   ]}
                   onChange={(portee) => regler({ portee })}
                 />
@@ -610,7 +615,7 @@ export default function PanneauEtape(props: {
                 <Choix
                   {...l}
                   valeur={String(p().essais ?? 1)}
-                  options={[1, 2, 3, 5, 10].map((x) => ({ valeur: String(x), libelle: x === 1 ? "Un seul" : `${x} au plus` }))}
+                  options={[1, 2, 3, 5, 10].map((x) => ({ valeur: String(x), libelle: trn(x, "Un seul", "{n} au plus") }))}
                   onChange={(v) => regler({ essais: v === "1" ? null : Number(v) })}
                 />
               )}
@@ -639,7 +644,7 @@ export default function PanneauEtape(props: {
                         </button>
                         <button
                           class="icon"
-                          aria-label={tr("Délier {nomDe}", { nomDe: nomDe(l.vers) })}
+                          aria-label={tr("Délier {etape}", { etape: nomDe(l.vers) })}
                           title={tr("Délier")}
                           onClick={() => sync.edit((d) => delier(d, props.flux.id, l.id), tr("étapes déliées"))}
                         >
@@ -649,7 +654,7 @@ export default function PanneauEtape(props: {
                     )}
                   </For>
                   <select
-                    aria-label={tr("Relier « {libelleSortie} »", { libelleSortie: libelleSortie(sortie) })}
+                    aria-label={tr("Relier « {sortie} »", { sortie: libelleSortie(sortie) })}
                     onChange={(e) => {
                       const v = e.currentTarget.value;
                       e.currentTarget.value = "";

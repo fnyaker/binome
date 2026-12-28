@@ -85,10 +85,10 @@ export default function QualiteVue(props: {
                     </For>
                   </ol>
                   <p class="muted small qualite-legende">
-                    <span class="qualite-cle" aria-hidden="true" /> réussis
-                    <span class="qualite-cle echec" aria-hidden="true" /> échoués
-                    <span aria-hidden="true">≠</span> autre résultat sur le même code
-                    <span>La plus haute barre : {plusLong(q())}.</span>
+                    <span class="qualite-cle" aria-hidden="true" /> {tr("réussis||passages des tests")}
+                    <span class="qualite-cle echec" aria-hidden="true" /> {tr("échoués||passages des tests")}
+                    <span aria-hidden="true">≠</span> {tr("autre résultat sur le même code")}
+                    <span>{tr("La plus haute barre : {duree}.", { duree: plusLong(q()) })}</span>
                   </p>
                 </section>
               </Show>
@@ -104,7 +104,7 @@ export default function QualiteVue(props: {
                 <section>
                   <h3 class="small">{tr("Bugs que les tests ont laissé passer")}</h3>
                   <p class="muted small">
-                    Il manquait : {parGenre(q()).map((g) => `${GENRES[g.genre]} (${g.nombre})`).join(", ")}.
+                    {tr("Il manquait : {genres}.", { genres: parGenre(q()).map((g) => `${GENRES[g.genre]} (${g.nombre})`).join(", ") })}
                   </p>
                   <ul class="qualite-liste small" role="list">
                     <For each={[...q().bugs].reverse()}>

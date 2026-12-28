@@ -75,7 +75,7 @@ export function withContainers(s: Settings, containers: ContainerPref): Settings
 export function containerStatus(runtimes: ContainerRuntime[]): string {
   if (runtimes.length === 0) return tr("Aucun moteur de conteneurs détecté");
   const name = { podman: tr("Podman"), docker: tr("Docker") };
-  return runtimes.map((r) => tr("{valeur} détecté : {path}", { valeur: name[r.kind], path: r.path })).join(" ; ");
+  return runtimes.map((r) => tr("{moteur} détecté : {chemin}", { moteur: name[r.kind], chemin: r.path })).join(" ; ");
 }
 
 /** Nouveaux réglages avec le plafond `subagentLimit` (entier ≥ 0) ; une valeur
@@ -148,7 +148,7 @@ export function addAgent(
 export function agentNameError(list: ProjectAgent[], id: string, name: string): string | null {
   const k = key(name);
   if (k === "") return tr("un agent doit avoir un nom");
-  if (list.some((a) => a.id !== id && key(a.name) === k)) return tr("deux agents s'appellent « {k} »", { k });
+  if (list.some((a) => a.id !== id && key(a.name) === k)) return tr("deux agents s'appellent « {nom} »", { nom: k });
   return null;
 }
 
@@ -187,8 +187,8 @@ export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
 export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
   if (a.spawnedBy?.startsWith("flux:tournoi-")) return tr("dans un tournoi");
   if (a.spawnedBy?.startsWith("flux:")) return tr("créé par un flux");
-  if (a.spawnedBy) return `sous-agent de ${list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy}`;
-  return a.duplicable ? "dupliquable" : null;
+  if (a.spawnedBy) return tr("sous-agent de {nom}", { nom: list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy });
+  return a.duplicable ? tr("dupliquable") : null;
 }
 
 /** Met `id` en tête : le premier agent est l'agent par défaut du projet.

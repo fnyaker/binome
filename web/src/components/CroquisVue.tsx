@@ -5,7 +5,6 @@ import { type JSX, Show, createEffect, createMemo, createSignal, mapArray, on, o
 
 import { MAX_TRAITS, type Style, type Trait, cleTrait, estCroquis, fondDe, idTrait, lireTrait, ranger, valeurDe } from "../croquis";
 import { fichierApi } from "../fichierApi";
-import { compter } from "../mots";
 import type { AgentNomme } from "../notifier";
 import * as S from "../schema";
 import { touchesVues } from "../raccourcis";
@@ -23,7 +22,7 @@ import { Bouton } from "./fichier/Outils";
 import "../code.css";
 import "../fichier.css";
 import "../croquis.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** L'image de fond en adresse lisible ; elle se relit quand elle change. */
 function creerFond(sync: ProjectSync, id: string, chemin: () => string, echouer: (e: Error) => void) {
@@ -42,7 +41,7 @@ function creerFond(sync: ProjectSync, id: string, chemin: () => string, echouer:
       const b = await api.octets(chemin());
       if (n === tour) poser(URL.createObjectURL(b));
     } catch (e) {
-      if (n === tour) (poser(null), echouer(new Error(tr("Image de fond : {message}", { message: (e as Error).message }))));
+      if (n === tour) (poser(null), echouer(new Error(tr("Image de fond : {raison}", { raison: (e as Error).message }))));
     }
   };
   createEffect(on(chemin, () => void lire()));
@@ -104,12 +103,12 @@ export default function CroquisVue(props: {
     mesurer: creerMesure(() => (carte ? getComputedStyle(carte).fontFamily : "sans-serif")),
     ajouter: (f, s = style()) => {
       if (traits().length >= MAX_TRAITS) {
-        avis.echouer(new Error(tr("Cette feuille porte ses {MAX_TRAITS} traits : efface-en, ou prends un autre croquis.", { MAX_TRAITS })));
+        avis.echouer(new Error(tr("Cette feuille porte ses {max} traits : efface-en, ou prends un autre croquis.", { max: MAX_TRAITS })));
         return null;
       }
       const t = crypto.randomUUID().slice(0, 13);
       const ordre = (traits().at(-1)?.ordre ?? 0) + 1;
-      ecrire([[t, { ...f, ...s, id: t, ordre, auteur: sync.actor.id }]], "croquis");
+      ecrire([[t, { ...f, ...s, id: t, ordre, auteur: sync.actor.id }]], tr("croquis"));
       return t;
     },
     changer: (t, message, suite) => {
@@ -117,8 +116,8 @@ export default function CroquisVue(props: {
       if (traits().some((x) => x.id === t.id)) ecrire([[t.id, t]], message, suite);
     },
     effacer: (ids) => {
-      ecrire(ids.map((t) => [t, null]), ids.length > 1 ? "traits effacés" : "trait effacé");
-      setAnnonce(ids.length > 1 ? `${ids.length} formes effacées.` : "Forme effacée.");
+      ecrire(ids.map((t) => [t, null]), trn(ids.length, "trait effacé", "traits effacés"));
+      setAnnonce(trn(ids.length, "Forme effacée.", "{n} formes effacées."));
     },
     annoncer: setAnnonce,
     fond,
@@ -126,9 +125,9 @@ export default function CroquisVue(props: {
   const toutEffacer = () => {
     const avant = traits();
     c.effacer(avant.map((t) => t.id));
-    avis.dire(`${compter(avant.length, "forme")} : tout est effacé.`, {
+    avis.dire(trn(avant.length, "{n} forme : tout est effacé.", "{n} formes : tout est effacé."), {
       libelle: tr("Annuler"),
-      agir: () => ecrire(avant.map((t) => [t.id, t]), "croquis remis"),
+      agir: () => ecrire(avant.map((t) => [t.id, t]), tr("croquis remis")),
     });
   };
 
@@ -188,7 +187,7 @@ export default function CroquisVue(props: {
               onFermer={() => setEnvoi(false)}
               onEnvoye={(a) => {
                 setEnvoi(false);
-                avis.dire(tr("Envoyé à {name}, dans le fil.", { name: a.name }));
+                avis.dire(tr("Envoyé à {nom}, dans le fil.", { nom: a.name }));
               }}
               onEchec={avis.echouer}
             />

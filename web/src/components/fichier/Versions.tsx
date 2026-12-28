@@ -11,9 +11,16 @@ import type { ProjectSync } from "../../sync";
 import { Bilan } from "../CodeDiff";
 import { Echec } from "../CodeDifference";
 import MenuBouton from "../MenuBouton";
-import { tr } from "../../langues/langue";
+import { region, tr } from "../../langues/langue";
 
-const heure = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const heure = (iso: string) => new Date(iso).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" });
+
+/** Qui l'a changé, et s'il l'a créé ou supprimé. */
+function auteurEtGenre(r: RangVersion): string {
+  const auteur = auteurDe(r.version.auteur);
+  if (r.changement.genre === "supprime") return tr("{auteur}, supprimé", { auteur });
+  return r.changement.genre === "cree" ? tr("{auteur}, créé", { auteur }) : auteur;
+}
 
 export interface PropsVersions {
   sync: ProjectSync;
@@ -101,8 +108,7 @@ function Liste(props: PropsVersions) {
                         {heure(r.version.quand)}
                       </time>
                       <span class="code-nom">
-                        {auteurDe(r.version.auteur)}
-                        {r.changement.genre === "supprime" ? ", supprimé" : r.changement.genre === "cree" ? ", créé" : ""}
+                        {auteurEtGenre(r)}
                       </span>
                       <Show when={r.garde} fallback={<span class="code-mention">{tr("sans contenu")}</span>}>
                         <Bilan plus={r.changement.plus} moins={r.changement.moins} />

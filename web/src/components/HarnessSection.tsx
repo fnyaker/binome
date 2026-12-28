@@ -109,7 +109,7 @@ export default function HarnessSection(props: {
           <p class="error small fiche-panne">{panne()}</p>
         </Show>
         <div class="fiche-champs">
-          <Champ nom={tr("Modèle")}>
+          <Champ nom={tr("Modèle||d'IA")}>
             {(l) => (
               <OptionSelect
                 {...l}
@@ -137,12 +137,12 @@ export default function HarnessSection(props: {
         <Show when={modeles().length > 0}>
           <details class="fiche-modeles">
             <summary>
-              Contexte de chaque modèle <span class="mono small muted">{modeles().length}</span>
+              {tr("Contexte de chaque modèle")} <span class="mono small muted">{modeles().length}</span>
             </summary>
             <table>
               <thead>
                 <tr>
-                  <th>{tr("Modèle")}</th>
+                  <th>{tr("Modèle||d'IA")}</th>
                   <th>{tr("Contexte max (jetons)")}</th>
                   <th>{tr("Compacter à (%, 0 : jamais)")}</th>
                 </tr>
@@ -157,7 +157,7 @@ export default function HarnessSection(props: {
                         <td>{nom()}</td>
                         <td>
                           <ChampContexte
-                            label={tr("Contexte max de {name} {nom}", { name: a().name, nom: nom() })}
+                            label={tr("Contexte max de {harness} {modele}", { harness: a().name, modele: nom() })}
                             cle="contextMax"
                             value={m().contextMax}
                             placeholder={tr("annoncé")}
@@ -166,10 +166,10 @@ export default function HarnessSection(props: {
                         </td>
                         <td>
                           <ChampContexte
-                            label={tr("Compacter {name} {nom} à", { name: a().name, nom: nom() })}
+                            label={tr("Compacter {harness} {modele} à", { harness: a().name, modele: nom() })}
                             cle="compactAt"
                             value={m().compactAt}
-                            placeholder={`${COMPACTER_A} %`}
+                            placeholder={tr("{pourcent} %", { pourcent: COMPACTER_A })}
                             onChange={(compactAt) => props.save(avecContexteModele(s(), id, modele, { compactAt }))}
                           />
                         </td>

@@ -1,8 +1,7 @@
 // Le Rust des cartes et des flux vu de l'interface (docs/rust.md) : où en est un
 // module, ce qu'en dit la carte, les crates permises.
 
-import { compter } from "./mots";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 /** Une erreur du compilateur. */
 export interface DiagnosticRust {
@@ -38,7 +37,7 @@ export function marqueRust(e: EtatRust | null): string | null {
     case "compile":
       return tr("Rust : compilation…");
     case "echec":
-      return `Rust : ${compter(e.erreurs?.length ?? 0, "erreur")}`;
+      return trn(e.erreurs?.length ?? 0, "Rust : {n} erreur", "Rust : {n} erreurs");
     case "impossible":
       return tr("Rust : pas compilé");
     default:
@@ -99,9 +98,10 @@ function lireManifeste(texte: string): Record<string, unknown> | null {
 }
 
 /** Le premier module d'une carte qui n'en a pas : de quoi compiler et essayer. */
+// pas-un-texte : du code, son commentaire est traduit
 export const DEPART_RUST = `use binome::Json;
 
-// Dans l'onglet JS : const module = await binome.rust(); module.calculer({ valeur: 2 })
+// ${tr("Dans l'onglet JS :")} const module = await binome.rust(); module.calculer({ valeur: 2 })
 fn calculer(entree: Json) -> f64 {
     entree["valeur"].nombre().unwrap_or(0.0) * 2.0
 }
@@ -111,7 +111,7 @@ binome::exporter!(calculer);
 
 /** Le premier programme d'une étape de flux. */
 export const DEPART_PROGRAMME = `fn main() {
-    // Ce que reçoit l'étape : entree, precedent, et ce qu'a donné chaque étape.
+    // ${tr("Ce que reçoit l'étape : entree, precedent, et ce qu'a donné chaque étape.")}
     let entree = binome::entree();
     binome::rendre(entree["precedent"].clone());
 }

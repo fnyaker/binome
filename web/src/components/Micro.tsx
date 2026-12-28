@@ -133,7 +133,7 @@ export default function Micro(props: {
   const echec = (e: unknown) => {
     setCoupe(horsLigne(e));
     if (horsLigne(e)) return setNote(null);
-    setNote(tr("Transcription impossible : {errorText}", { errorText: errorText(e) }));
+    setNote(tr("Transcription impossible : {erreur}", { erreur: errorText(e) }));
     // 409 : le modèle a disparu.
     if (e instanceof Error && e.message.startsWith("409 ")) setPropose("dicter");
   };
@@ -340,7 +340,7 @@ export default function Micro(props: {
           <div class="micro-ligne micro-etat">
             <span class="conversation-etat" data-parle="true" role="status">
               <span class="dot" aria-hidden="true" />
-              J'écoute. {status()!.settings.autoSend ? "Le message partira aussitôt." : "Le texte ira dans le champ."}
+              {status()!.settings.autoSend ? tr("J'écoute. Le message partira aussitôt.") : tr("J'écoute. Le texte ira dans le champ.")}
             </span>
             <span class="mono small">{duree(secondes())}</span>
             <button class="ghost small" title={tr("Échap")} onClick={annuler}>{tr("Annuler")}</button>

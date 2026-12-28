@@ -5,7 +5,7 @@
 import type { Accord, FamilleOutils } from "./api";
 import type { Permission } from "./chat";
 import { permissionLabel } from "./securite";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 /** Chaque famille, comme l'humain la lit. */
 export const FAMILLES: { valeur: FamilleOutils; libelle: string }[] = [
@@ -43,6 +43,7 @@ export function ditDemande(demandes: Permission[], agents: { id: string; name: s
   const p = demandes[0]!;
   const nom = agents.find((a) => a.id === p.agentId)?.name ?? tr("Un agent");
   const autres = demandes.length - 1;
-  const reste = autres === 0 ? "" : autres === 1 ? " (et une autre demande)" : ` (et ${autres} autres demandes)`;
-  return `${nom} attend ton accord${reste} : ${p.title}`;
+  const valeurs = { nom, demande: p.title };
+  if (autres === 0) return tr("{nom} attend ton accord : {demande}", valeurs);
+  return trn(autres, "{nom} attend ton accord (et une autre demande) : {demande}", "{nom} attend ton accord (et {n} autres demandes) : {demande}", valeurs);
 }

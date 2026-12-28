@@ -8,6 +8,12 @@ import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
 import { tr } from "../langues/langue";
 
+/** Un secret cité dans une valeur : le moteur met la vraie à sa place. */
+const UN_SECRET = `\${secret:${tr("NOM||d'un secret")}}`;
+const MA_CLE = `\${secret:${tr("MA_CLE||nom d'un secret")}}`;
+// pas-un-texte : un en-tête HTTP
+const EN_TETE = `Authorization: Bearer ${MA_CLE}`;
+
 const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
   { valeur: "command", libelle: tr("Commande") },
   { valeur: "http", libelle: tr("Adresse HTTP") },
@@ -74,7 +80,7 @@ export default function ServeursMcpSection(props: {
           <Show when={e().outils}>
             {(outils) => (
               <>
-                <p class="small" role="status">{tr("Ça marche : {sontOutils}.", { sontOutils: sontOutils(outils().length) })}</p>
+                <p class="small" role="status">{tr("Ça marche : {outils}.", { outils: sontOutils(outils().length) })}</p>
                 <ul class="small">
                   <For each={outils()}>
                     {(o) => (
@@ -179,7 +185,7 @@ export default function ServeursMcpSection(props: {
               <label>
                 <input
                   type="checkbox"
-                  aria-label={tr("{name} reçoit {name2}", { name: a.name, name2: s.name })}
+                  aria-label={tr("{agent} reçoit {serveur}", { agent: a.name, serveur: s.name })}
                   checked={recoit(a, s)}
                   onChange={() => props.projet!.onAgent(a.id, s)}
                 />
@@ -252,7 +258,7 @@ export default function ServeursMcpSection(props: {
       </Groupe>
       <Show when={saisie()}>
         {(s) => (
-          <Groupe titre={modifie() === null ? tr("Nouveau serveur") : tr("Modifier « {modifie} »", { modifie: modifie() })}>
+          <Groupe titre={modifie() === null ? tr("Nouveau serveur") : tr("Modifier « {nom} »", { nom: modifie() })}>
             <form aria-label={tr("Serveur MCP")} onSubmit={valider}>
               <Ligne nom={tr("Nom")}>
                 {(l) => (
@@ -282,7 +288,7 @@ export default function ServeursMcpSection(props: {
               </Ligne>
               <Ligne
                 nom={s().kind === "command" ? tr("Variables") : tr("En-têtes")}
-                aide={"Une par ligne. Une clé va dans les secrets : ${secret:NOM} prend sa valeur."}
+                aide={tr("Une par ligne. Une clé va dans les secrets : {secret} prend sa valeur.", { secret: UN_SECRET })}
                 large
               >
                 {(l) => (
@@ -290,7 +296,7 @@ export default function ServeursMcpSection(props: {
                     {...l}
                     class="mono"
                     rows={2}
-                    placeholder={s().kind === "command" ? "CLE=${secret:MA_CLE}" : "Authorization: Bearer ${secret:MA_CLE}"}
+                    placeholder={s().kind === "command" ? tr("CLE={secret}", { secret: MA_CLE }) : EN_TETE}
                     value={s().variables}
                     onInput={(e) => changer({ variables: e.currentTarget.value })}
                   />
@@ -317,7 +323,7 @@ export default function ServeursMcpSection(props: {
           <form aria-label={tr("Configuration MCP")} onSubmit={importer}>
             <Ligne
               nom={tr("Configuration")}
-              aide={"Le bloc JSON que donne la page du serveur. Une clé collée ici reste en clair : enregistre-la dans les secrets et écris ${secret:NOM} à sa place."}
+              aide={tr("Le bloc JSON que donne la page du serveur. Une clé collée ici reste en clair : enregistre-la dans les secrets et écris {secret} à sa place.", { secret: UN_SECRET })}
               large
             >
               {(l) => (

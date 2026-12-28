@@ -67,7 +67,7 @@ export function creerGuet(prevenir: (a: Avis) => void) {
         if (!demandes.has(p.requestId))
           prevenir({
             etiquette: p.requestId,
-            texte: `${agents.find((a) => a.id === p.agentId)?.name ?? "Un agent"} attend ton autorisation.`,
+            texte: tr("{nom} attend ton autorisation.", { nom: agents.find((a) => a.id === p.agentId)?.name ?? tr("Un agent") }),
           });
       demandes = new Set(fil.permissions.map((p) => p.requestId));
 

@@ -6,6 +6,7 @@ import {
   duree,
   enCeMoment,
   etatOutil,
+  etapes,
   faitMaintenant,
   finDePensee,
   outilEnCours,
@@ -16,7 +17,7 @@ import { actorColor } from "../api";
 import { decouperTitre, nomDe } from "../code";
 import { RepriseAgent } from "./RepriseAgent";
 import type { ChatMessage, ChatState, Mentionable } from "../chat";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** L'heure, à la seconde, tant que le composant est affiché. */
 function horloge() {
@@ -71,8 +72,9 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
       </Show>
       <Show when={l().attente > 0}>
         <span class="pill-suite">
-          {l().attente === 1 ? "Lira ton message" : `Lira tes ${l().attente} messages`}{" "}
-          {l().pause ? tr("quand tu le feras reprendre") : tr("à la fin de ce tour")}
+          {l().pause
+            ? trn(l().attente, "Lira ton message quand tu le feras reprendre", "Lira tes {n} messages quand tu le feras reprendre")
+            : trn(l().attente, "Lira ton message à la fin de ce tour", "Lira tes {n} messages à la fin de ce tour")}
         </span>
       </Show>
       <RepriseAgent projectId={props.projectId} agentId={l().id} nom={l().nom} chat={props.chat} />
@@ -83,11 +85,13 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
 /** Sous le message qui s'écrit : l'étape en cours et la fin de la réflexion.
  * Un outil en cours est déjà nommé juste au-dessus : on ne le répète pas. */
 export function EnTrain(props: { m: ChatMessage; attend: boolean }) {
+  // Le même choix que `faitMaintenant` : rien en cours, et rien d'écrit en dernier.
+  const reflechit = () => !props.attend && !outilEnCours(props.m) && etapes(props.m).at(-1)?.t !== "texte";
   const quoi = () =>
     props.attend ? tr("Attend ton accord") : outilEnCours(props.m) ? tr("Au travail") : faitMaintenant(props.m);
   return (
     <div class="en-train">
-      <Show when={quoi() === "Réfléchit" && finDePensee(props.m.thought)}>
+      <Show when={reflechit() && finDePensee(props.m.thought)}>
         {(p) => <p class="pensee">{p()}</p>}
       </Show>
       <span class="en-train-quoi">
@@ -144,7 +148,7 @@ export function Outils(props: {
     <div class="outils">
       <Show when={avant().length > 0}>
         <details class="outils-avant">
-          <summary>{avant().length === 1 ? "1 action avant" : `${avant().length} actions avant`}</summary>
+          <summary>{trn(avant().length, "{n} action avant", "{n} actions avant")}</summary>
           <Index each={avant()}>{(o) => <UnOutil o={o()} fini={props.fini} onOuvrir={props.onOuvrir} />}</Index>
         </details>
       </Show>
@@ -186,7 +190,7 @@ function UnOutil(props: { o: Outil; fini: boolean; onOuvrir: (chemin: string) =>
             </>
           )}
         </For>
-        <Show when={titre().autres.length > AUTRES}>{" "}{tr("et {valeur} de plus", { valeur: titre().autres.length - AUTRES })}</Show>
+        <Show when={titre().autres.length > AUTRES}>{" "}{trn(titre().autres.length - AUTRES, "et {n} de plus", "et {n} de plus")}</Show>
       </span>
       <Show when={etat()}>{(e) => <span class="activity-etat">{e()}</span>}</Show>
     </>

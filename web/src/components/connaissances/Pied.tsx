@@ -8,7 +8,7 @@ import { type EtatConnaissances, modeleSens, phraseEcart, phraseEtat, phraseSens
 import { formatSize } from "../../voix";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import ModeleSens from "../ModeleSens";
-import { tr } from "../../langues/langue";
+import { tr, trn } from "../../langues/langue";
 
 export default function Pied(props: {
   etat: EtatConnaissances;
@@ -52,7 +52,7 @@ export default function Pied(props: {
         <span class="code-pied-gestes">
           <Show when={ecartes() > 0}>
             <button class="court discret" aria-expanded={ouvert() === "ecartes"} onClick={() => basculer("ecartes")}>
-              {ecartes().toLocaleString("fr-FR")} écarté{ecartes() > 1 ? "s" : ""}
+              {trn(ecartes(), "{n} écarté||fichier hors de l'index", "{n} écartés")}
             </button>
           </Show>
           <Show when={manque() && modele.latest}>
@@ -60,7 +60,7 @@ export default function Pied(props: {
               <button
                 class="court"
                 aria-expanded={ouvert() === "sens"}
-                title={tr("{name}, {formatSize}, licence {license}", { name: m().name, formatSize: formatSize(m().size), license: m().license })}
+                title={tr("{nom}, {taille}, licence {licence}", { nom: m().name, taille: formatSize(m().size), licence: m().license })}
                 onClick={() => basculer("sens")}
               >
                 {props.etat.sens === "installation" ? tr("Installation…") : tr("Chercher aussi par le sens")}

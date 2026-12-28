@@ -7,7 +7,6 @@ import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "s
 import { champGarde } from "../brouillons";
 import { type Commit, type EtatGit, GENRES, PROJET_CHANGE, bilanCommit, bilanRecuperer, demandeFusion, diverge, pousserPossible, recuperable, situation } from "../code";
 import { FIL } from "../chat";
-import { compter } from "../mots";
 import { ilYA } from "../quand";
 import { Genre, LignesChangees } from "./CodeChangements";
 import { Echec } from "./CodeDifference";
@@ -15,7 +14,7 @@ import { sourceGit } from "./CodeFichier";
 import { Nom } from "./CodeFichiers";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 const NOUVELLE = " nouvelle";
 
@@ -93,7 +92,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
   const commiter = async () => {
     if (manque()) return setInsiste(true);
     const l = choisis();
-    const dit = `${compter(l.length, "fichier")} dans un nouveau commit.`;
+    const dit = trn(l.length, "{n} fichier dans un nouveau commit.", "{n} fichiers dans un nouveau commit.");
     const { nom, email } = identite();
     const donnee = demandeIdentite() ? { nom: nom.trim(), email: email.trim(), projet: pourLeProjet() } : undefined;
     if (await faire("commit", () => ctx.api.commiter(message().trim(), l, donnee), dit)) {
@@ -138,7 +137,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
   const confier = () => {
     const a = ctx.agents().find((x) => x.id === agent()) ?? ctx.agents()[0];
     if (!ctx.sync.say(demandeFusion(a.name, git()!), FIL)) return ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti.")));
-    ctx.dire(tr("{name} s'occupe de la fusion.", { name: a.name }), { libelle: tr("Voir le fil"), agir: ctx.parler });
+    ctx.dire(tr("{nom} s'occupe de la fusion.", { nom: a.name }), { libelle: tr("Voir le fil"), agir: ctx.parler });
   };
 
   // ---- Branche --------------------------------------------------------------------
@@ -250,7 +249,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                       <button
                         class="code-ligne"
                         classList={{ actif: affiche("git", f.chemin) }}
-                        title={f.de ? tr("{de} devenu {chemin}", { de: f.de, chemin: f.chemin }) : `${f.chemin} : ${GENRES[f.genre].mot}`}
+                        title={f.de ? tr("{avant} devenu {chemin}", { avant: f.de, chemin: f.chemin }) : tr("{chemin} : {genre}", { chemin: f.chemin, genre: GENRES[f.genre].mot })}
                         onClick={() => ctx.ouvrirDiff(f.chemin, sourceGit(ctx, f.chemin))}
                       >
                         <Nom chemin={f.chemin} />
@@ -288,7 +287,9 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   </Show>
                   <Show when={demandeIdentite()}>
                     <p class="small muted">
-                      {g().identite ? "Signer autrement :" : "Git ne sait pas encore qui tu es :"} Binome le garde, sans toucher à la configuration de Git.
+                      {g().identite
+                        ? tr("Signer autrement : Binome le garde, sans toucher à la configuration de Git.")
+                        : tr("Git ne sait pas encore qui tu es : Binome le garde, sans toucher à la configuration de Git.")}
                     </p>
                     <input aria-label={tr("Ton nom")} placeholder={tr("Ton nom")} autocomplete="name" value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
                     <input
@@ -310,7 +311,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                     </p>
                   </Show>
                   <button class="primary" type="submit" disabled={!!occupe()}>
-                    {occupe() === "commit" ? tr("Commit en cours…") : `Commiter ${compter(choisis().length, "fichier")}`}
+                    {occupe() === "commit" ? tr("Commit en cours…") : trn(choisis().length, "Commiter {n} fichier", "Commiter {n} fichiers")}
                   </button>
                 </form>
               </Show>
@@ -353,7 +354,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                         </select>
                       </Show>
                       <button class="court primary" onClick={confier}>
-                        Confier la fusion à {ctx.agents().length > 1 ? "cet agent" : ctx.agents()[0].name}
+                        {ctx.agents().length > 1 ? tr("Confier la fusion à cet agent") : tr("Confier la fusion à {nom}", { nom: ctx.agents()[0].name })}
                       </button>
                     </div>
                   </Show>

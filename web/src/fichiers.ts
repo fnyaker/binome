@@ -8,6 +8,7 @@ import { tr } from "./langues/langue";
 type Transfert = { files?: FileList | null; types?: readonly string[]; items?: DataTransferItemList | null } | null;
 
 /** Le transfert porte-t-il des fichiers (et non un texte ou un lien) ? */
+// pas-un-texte : le type que donne le navigateur
 export const porteDesFichiers = (t: Transfert) => !!t?.types?.includes("Files");
 
 /** Les noms des dossiers d'un glisser-déposer : le navigateur les donne comme

@@ -56,7 +56,7 @@ export default function Rejouer(props: {
         </label>
         <Show when={agissent().length > 0}>
           <Case
-            nom={`Refaire aussi : ${agissent().map((n) => n.nom).join(", ")}`}
+            nom={tr("Refaire aussi : {etapes}", { etapes: agissent().map((n) => n.nom).join(", ") })}
             aide={tr("Sinon, chacune rend ce qu'elle avait donné. Si elle devait agir sur autre chose, le flux s'arrête et te le demande.")}
             valeur={effets()}
             onChange={setEffets}

@@ -3,7 +3,6 @@ import { For, Show, createSignal, onCleanup } from "solid-js";
 import { actorColor } from "../api";
 import { champGarde } from "../brouillons";
 import { liaisonDe } from "../liaisonCode";
-import { compter } from "../mots";
 import { retours } from "../retours";
 import * as S from "../schema";
 import { ProjectSync } from "../sync";
@@ -11,7 +10,7 @@ import Icone from "./Icone";
 import Markdown from "./Markdown";
 import Modal from "./Modal";
 import "../canevas.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** Un document Markdown partagé en direct : on écrit le texte brut, on le lit
  * mis en forme. */
@@ -104,7 +103,7 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
           }
         >
           <p class="doc-suppression">
-            « {titre()} » · {compter(mots(), "mot")}
+            {trn(mots(), "« {titre} » · {n} mot", "« {titre} » · {n} mots", { titre: titre() })}
           </p>
         </Modal>
       </Show>

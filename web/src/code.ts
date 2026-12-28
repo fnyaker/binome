@@ -5,11 +5,10 @@ import { SANS_NOM, localActor } from "./api";
 import type { Evenement } from "./cartes/pont-carte";
 import type { ContextItem } from "./chat";
 import { blocs, lignes } from "./differences";
-import { compter } from "./mots";
 import type { AgentNomme } from "./notifier";
 import { nomJour } from "./quand";
 import type { MessageBus } from "./sync";
-import { tr } from "./langues/langue";
+import { region, tr, trn } from "./langues/langue";
 
 export interface Auteur {
   sorte: "agent" | "humain" | "dehors";
@@ -156,7 +155,7 @@ export function cheminSaisi(brut: string): { chemin: string } | { erreur: string
   return { chemin: `/${noms.join("/")}` };
 }
 
-const ORDRE = new Intl.Collator("fr", { numeric: true });
+const ORDRE = new Intl.Collator(region(), { numeric: true });
 
 /** Les dossiers d'abord, puis par nom. */
 export const trier = (l: Entree[]): Entree[] =>
@@ -204,8 +203,8 @@ export function langueDe(chemin: string): Langue | null {
 
 /** « 12 o », « 1,5 Kio », « 3,2 Mio ». */
 export function taille(octets: number): string {
-  const [n, unite] = octets < 1024 ? [octets, "o"] : octets < 1024 ** 2 ? [octets / 1024, tr("Kio")] : [octets / 1024 ** 2, tr("Mio")];
-  return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unite}`;
+  const [n, unite] = octets < 1024 ? [octets, tr("o||octets")] : octets < 1024 ** 2 ? [octets / 1024, tr("Kio")] : [octets / 1024 ** 2, tr("Mio")];
+  return `${n.toLocaleString(region(), { maximumFractionDigits: 1 })} ${unite}`;
 }
 
 // ---- Citer ------------------------------------------------------------------
@@ -233,9 +232,13 @@ export const compteLignes = (de: number, a: number): string => (a > de ? tr("Lig
 
 // ---- Auteurs et versions ----------------------------------------------------
 
-/** Le nom d'un auteur vu de `moi` ; une version sans nom est à qui regarde. */
+/** L'auteur est `moi` ; une version sans nom est à qui regarde. */
+export const estMoi = (a: Auteur, moi?: string): boolean =>
+  a.sorte === "humain" && [moi ?? localActor().name, SANS_NOM, ""].includes(a.nom);
+
+/** Le nom d'un auteur vu de `moi`. */
 export function auteurDe(a: Auteur, moi?: string): string {
-  if (a.sorte === "humain") return [moi ?? localActor().name, SANS_NOM, ""].includes(a.nom) ? tr("Toi") : a.nom;
+  if (a.sorte === "humain") return estMoi(a, moi) ? tr("Toi") : a.nom;
   if (a.sorte === "dehors") return tr("Hors de Binome");
   return a.id === null ? tr("Plusieurs agents") : a.nom;
 }
@@ -250,7 +253,7 @@ export function destinataire(dernier: Auteur | null, agents: AgentNomme[]): stri
 export const GENRES: Record<FichierGit["genre"], { lettre: string; mot: string }> = {
   cree: { lettre: "A", mot: tr("créé") },
   modifie: { lettre: "M", mot: tr("modifié") },
-  supprime: { lettre: "S", mot: tr("supprimé") },
+  supprime: { lettre: tr("S||lettre de « supprimé »"), mot: tr("supprimé") },
   renomme: { lettre: "R", mot: tr("renommé") },
   conflit: { lettre: "C", mot: tr("en conflit") },
 };
@@ -258,7 +261,7 @@ export const GENRES: Record<FichierGit["genre"], { lettre: string; mot: string }
 /** Ce que fait une version : le nom de son fichier, ou combien elle en a. */
 export function bilan(l: Changement[]): { fichiers: string; plus: number; moins: number } {
   return {
-    fichiers: l.length === 1 ? nomDe(l[0].chemin) : compter(l.length, "fichier"),
+    fichiers: l.length === 1 ? nomDe(l[0].chemin) : trn(l.length, "{n} fichier", "{n} fichiers"),
     plus: l.reduce((s, c) => s + c.plus, 0),
     moins: l.reduce((s, c) => s + c.moins, 0),
   };
@@ -376,8 +379,8 @@ export function decouperTitre(titre: string, fichiers: string[] = []): { morceau
 export function situation(g: EtatGit): string {
   if (!g.distant) return tr("Pas d'adresse où pousser");
   const parts = [
-    g.avance > 0 ? `${compter(g.avance, "commit")} à pousser` : "",
-    g.retard > 0 ? `${compter(g.retard, "commit")} à récupérer` : "",
+    g.avance > 0 ? trn(g.avance, "{n} commit à pousser", "{n} commits à pousser") : "",
+    g.retard > 0 ? trn(g.retard, "{n} commit à récupérer", "{n} commits à récupérer") : "",
   ].filter(Boolean);
   return parts.join(" · ") || tr("À jour avec {nom}", { nom: g.distant.nom });
 }
@@ -394,14 +397,15 @@ export const recuperable = (g: EtatGit): boolean => g.distant !== null && g.bran
 export const diverge = (g: EtatGit): boolean => g.avance > 0 && g.retard > 0;
 
 /** Ce qui se dit quand la branche a suivi le distant. */
-export const bilanRecuperer = (n: number): string => (n > 0 ? `${compter(n, "commit")} récupéré${n > 1 ? "s" : ""}.` : tr("Rien de neuf à récupérer."));
+export const bilanRecuperer = (n: number): string =>
+  n > 0 ? trn(n, "{n} commit récupéré.", "{n} commits récupérés.") : tr("Rien de neuf à récupérer.");
 
 /** Le message qui confie la fusion à un agent. */
 export function demandeFusion(agent: string, g: EtatGit): string {
-  return (
-    `@${agent} Fusionne « ${g.suivie} » dans « ${g.branche} » : les deux ont avancé (${compter(g.avance, "commit")} ici, ` +
-    `${compter(g.retard, "commit")} là-bas). Le distant est déjà récupéré, tu n'as pas besoin du réseau. ` +
-    `Garde le travail des deux côtés, règle les conflits, lance les tests, puis dis-moi ce que tu as choisi. Ne pousse pas.`
+  const commits = (n: number) => trn(n, "{n} commit", "{n} commits");
+  return tr(
+    "@{agent} Fusionne « {suivie} » dans « {branche} » : les deux ont avancé ({ici} ici, {distant} là-bas). Le distant est déjà récupéré, tu n'as pas besoin du réseau. Garde le travail des deux côtés, règle les conflits, lance les tests, puis dis-moi ce que tu as choisi. Ne pousse pas.",
+    { agent, suivie: g.suivie, branche: g.branche, ici: commits(g.avance), distant: commits(g.retard) },
   );
 }
 

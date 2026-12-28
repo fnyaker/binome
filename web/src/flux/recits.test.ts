@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { choisirLangue } from "../langues/langue";
 import type { ElementJSON } from "../schema";
 import {
   recu,
@@ -137,4 +138,14 @@ it("ne dit reçu que ce qui n'est pas un réglage", () => {
 it("un réglage seul n'est jamais ce qu'on a reçu, dix secondes se disent rond", () => {
   for (const c of ["carte", "portee", "declencheur"]) expect(recu({ [c]: 1 })).toBeUndefined();
   expect(direDuree(10)).toBe("10 s");
+});
+
+it("écrit les dixièmes à la façon de la région, et nomme l'origine en une phrase", () => {
+  choisirLangue("en", { "par la carte « {nom} »": "by the card “{nom}”" });
+  try {
+    expect(direDuree(0.44)).toBe("0.4 s");
+    expect(direOrigine({ genre: "carte", nom: "Météo" }, "x")).toBe("by the card “Météo”");
+  } finally {
+    choisirLangue("fr", {});
+  }
 });

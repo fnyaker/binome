@@ -2,7 +2,7 @@
 // passage complet, et les bugs qu'ils ont laissé passer.
 
 import { direDuree } from "./flux/recits";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 export type GenreBug = "inconnu" | "exemple" | "limites" | "parcours" | "image" | "moment" | "autre";
 
@@ -56,11 +56,13 @@ export const estQualite = (el: { manifeste?: unknown }): boolean =>
 const direLa = (secondes: number) => (secondes < 1 ? tr("moins d'une seconde") : direDuree(secondes));
 
 export function direMesure(m: Mesure): string {
-  return `${m.etat === "reussis" ? tr("Réussis") : tr("Échoués")} en ${direLa(m.duree)}${m.instable ? ", autre résultat sur le même code" : ""}`;
+  const duree = direLa(m.duree);
+  const resultat = m.etat === "reussis" ? tr("Réussis en {duree}", { duree }) : tr("Échoués en {duree}", { duree });
+  return m.instable ? tr("{resultat}, autre résultat sur le même code", { resultat }) : resultat;
 }
 
 const direTestsDesBugs = (bugs: number, nus: number): string =>
-  !bugs ? tr("aucun signalé") : nus ? tr("dont {nus} sans test", { nus }) : tr("attrapés par un test depuis");
+  !bugs ? tr("aucun signalé") : nus ? tr("dont {nombre} sans test", { nombre: nus }) : tr("attrapés par un test depuis");
 
 /** Les chiffres du haut de la carte, chacun avec ce qu'il veut dire. */
 export function chiffres(q: Qualite): { nom: string; valeur: string; detail: string }[] {
@@ -74,10 +76,10 @@ export function chiffres(q: Qualite): { nom: string; valeur: string; detail: str
     { nom: tr("Semblent creux"), valeur: derniere ? `${derniere.creux}` : "?", detail: tr("ne vérifient rien") },
     {
       nom: tr("Défauts attrapés"),
-      valeur: eprouvee ? `${eprouvee.defauts - eprouvee.survivants} sur ${eprouvee.defauts}` : "?",
+      valeur: eprouvee ? tr("{attrapes} sur {total}", { attrapes: eprouvee.defauts - eprouvee.survivants, total: eprouvee.defauts }) : "?",
       detail: eprouvee ? tr("glissés dans le code changé") : tr("pas encore essayé"),
     },
-    { nom: tr("Résultats instables"), valeur: `${instables}`, detail: `sur ${recentes.length} passage${recentes.length > 1 ? "s" : ""}` },
+    { nom: tr("Résultats instables"), valeur: `${instables}`, detail: trn(recentes.length, "sur {n} passage||des tests", "sur {n} passages") },
     { nom: tr("Bugs échappés"), valeur: `${q.bugs.length}`, detail: direTestsDesBugs(q.bugs.length, nus) },
   ];
 }

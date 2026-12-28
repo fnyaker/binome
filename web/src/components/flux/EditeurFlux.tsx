@@ -29,7 +29,7 @@ import Lancement from "./Lancement";
 import PanneauEtape, { TetePanneau } from "./PanneauEtape";
 import VersionsFlux from "./VersionsFlux";
 import { titreElement } from "./reglages";
-import { tr } from "../../langues/langue";
+import { fragments, tr, trn } from "../../langues/langue";
 
 /** On relit le flux quand la main se pose. */
 const VERIFIER_MS = 350;
@@ -139,7 +139,7 @@ export default function EditeurFlux(props: {
   const garder = (niveau: "projet" | "commun", ou: string) =>
     agir(async () => {
       const { version } = await api.flux.garder(sync.projectId, id, niveau);
-      dire(version > 1 ? `Gardé, version ${version} : ${ou}` : `Gardé : ${ou}`);
+      dire(version > 1 ? tr("Gardé, version {version} : {ou}", { version, ou }) : tr("Gardé : {ou}", { ou }));
     });
   const dupliquer = () => {
     let neuf = "";
@@ -174,7 +174,7 @@ export default function EditeurFlux(props: {
           {(l) => (
             <Show when={l().length > 0} fallback={<span class="carte-marque marche" role="status">{tr("Prêt")}</span>}>
               <button class={`carte-marque ${graves().length > 0 ? "danger" : "attention"}`} onClick={montrerProbleme}>
-                {graves().length > 0 ? tr("{length} à corriger", { length: graves().length }) : tr("{length} avis", { length: l().length })}
+                {graves().length > 0 ? tr("{nombre} à corriger", { nombre: graves().length }) : trn(l().length, "{n} avis", "{n} avis")}
               </button>
             </Show>
           )}
@@ -228,7 +228,7 @@ export default function EditeurFlux(props: {
       <Show when={props.flux.aValider}>
         <p class="carte-note flux-a-valider">
           <span>
-            <strong>{props.flux.auteurNom || "Un agent"}</strong> a écrit ce flux. Relis ses étapes avant de le laisser tourner.
+            <For each={fragments(tr("<b>{auteur}</b> a écrit ce flux. Relis ses étapes avant de le laisser tourner.", { auteur: props.flux.auteurNom || tr("Un agent") }))}>{(f) => (f.balise ? <strong>{f.texte}</strong> : f.texte)}</For>
           </span>
           <button class="petit primary" onClick={() => agir(() => api.flux.valider(sync.projectId, id, sync.actor))}>{tr("Valider")}</button>
         </p>
@@ -273,7 +273,7 @@ export default function EditeurFlux(props: {
               <aside class="flux-panneau" aria-label={tr("Ajouter une étape")}>
                 <TetePanneau
                   titre={tr("Ajouter une étape")}
-                  aide={p().depuis ? `Après « ${props.flux.noeuds.find((n) => n.id === p().depuis!.de)?.nom ?? ""} »` : tr("Tu la relieras ensuite.")}
+                  aide={p().depuis ? tr("Après « {etape} »", { etape: props.flux.noeuds.find((n) => n.id === p().depuis!.de)?.nom }) : tr("Tu la relieras ensuite.")}
                   onFermer={() => setPanneau(null)}
                 />
                 <div class="flux-panneau-corps">

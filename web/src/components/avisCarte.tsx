@@ -70,6 +70,7 @@ export function retenirTouche(e: KeyboardEvent) {
   const action = actionDe(e, regles());
   // Échap a fermé quelque chose dans la carte : elle reste agrandie.
   const pris = e.key === "Escape" && e.defaultPrevented;
+  // pas-un-texte : le début du nom des touches fléchées
   const duCanevas = ["Delete", "Backspace"].includes(e.key) || e.key.startsWith("Arrow") || action === "toutChoisir" || action === "dupliquer" || action === "supprimer";
   if (pris || duCanevas) e.stopPropagation();
 }

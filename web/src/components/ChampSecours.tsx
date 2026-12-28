@@ -26,7 +26,7 @@ export default function ChampSecours(props: {
   /** Retirer autrement ; `null` : rien ne se retire. */
   onRetirer?: ((i: number) => void) | null;
 }) {
-  const mot = props.mot ?? "secours";
+  const mot = props.mot ?? tr("secours||un modèle de secours");
   const de = (id: string) => props.harness.find((h) => h.id === id);
   const suivant = () => {
     if (props.max && props.valeur.length >= props.max) return null;
@@ -57,7 +57,7 @@ export default function ChampSecours(props: {
                         const champ = categorie === "model" ? "model" : "effort";
                         return (
                           <OptionSelect
-                            label={`${categorie === "model" ? "Modèle" : "Effort"} de ${rang}`}
+                            label={categorie === "model" ? tr("Modèle de {rang}", { rang }) : tr("Effort de {rang}", { rang })}
                             harness={de(s().harness)}
                             categorie={categorie}
                             value={s()[champ] ?? null}

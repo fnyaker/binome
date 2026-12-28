@@ -11,13 +11,12 @@ import { dateHeure } from "../dates";
 import { etroite } from "../ecran";
 import { empiler } from "../fenetres";
 import type { Boite } from "../gestes";
-import { compter } from "../mots";
 import { retours } from "../retours";
 import type { ProjectSync } from "../sync";
 import { type ElementPasse, MARQUES, type Moment, VITESSES, type VuePassee, arrives, creerSuiveur, iconePassee, marques, phraseVue, remonter, reunir, tempsApi } from "../temps";
 import Icone from "./Icone";
 import "../temps.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** Le calme après un changement avant de compter ce qui est arrivé. */
 const CALME_MS = 1000;
@@ -206,7 +205,7 @@ export default function LigneDuTemps(props: {
       const { avant, apres } = await api.reprendre(m.id, props.canvasId);
       // Sans ids : reprendre en retire aussi, les attendre ne finirait pas.
       await sync.pose([], { avant, apres });
-      props.onRepris(tr("Canevas remis au {dateHeure}.", { dateHeure: dateHeure(m.quand) }));
+      props.onRepris(tr("Canevas remis au {date}.", { date: dateHeure(m.quand) }));
       fermer();
     } catch (e) {
       setErreur((e as Error).message);
@@ -303,11 +302,11 @@ export default function LigneDuTemps(props: {
           </div>
         </div>
         <div class="temps-bas">
-          <div class="temps-lecture" role="group" aria-label={tr("Lecture")}>
+          <div class="temps-lecture" role="group" aria-label={tr("Lecture||rejouer le passé")}>
             <button class="icon" aria-label={tr("Moment précédent")} title={tr("Moment précédent")} disabled={rang() === 0} onClick={() => aller(rang() - 1)}>
               <span class="temps-arriere"><Icone nom="chevron" /></span>
             </button>
-            <button class="icon" aria-label={lecture() ? tr("Mettre en pause") : tr("Lire")} title={lecture() ? tr("Mettre en pause (Espace)") : tr("Lire (Espace)")} disabled={moments().length < 2} onClick={lire}>
+            <button class="icon" aria-label={lecture() ? tr("Mettre en pause") : tr("Lire||rejouer le passé")} title={lecture() ? tr("Mettre en pause (Espace)") : tr("Lire (Espace)||rejouer le passé")} disabled={moments().length < 2} onClick={lire}>
               <Icone nom={lecture() ? "pause" : "lecture"} />
             </button>
             <button class="icon" aria-label={tr("Moment suivant")} title={tr("Moment suivant")} disabled={dernier()} onClick={() => aller(rang() + 1)}>
@@ -337,7 +336,7 @@ export default function LigneDuTemps(props: {
           </p>
           <span class="temps-neufs" role="status">
             <Show when={neufs() > 0}>
-              {compter(neufs(), "changement")} depuis
+              {trn(neufs(), "{n} changement depuis", "{n} changements depuis")}
               <button class="small" onClick={() => void montrerNeufs()}>{tr("Montrer")}</button>
             </Show>
           </span>

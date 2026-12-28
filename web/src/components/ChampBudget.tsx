@@ -5,7 +5,7 @@ import { For, Show, createEffect, createSignal, on } from "solid-js";
 
 import { type Budget, type Periode, PERIODES, lireBudget } from "../equipe";
 import { Choix } from "./Champs";
-import { tr } from "../langues/langue";
+import { region, tr } from "../langues/langue";
 
 export const AIDE_BUDGET = tr("Au plafond, l'agent finit son tour puis attend que tu dises de reprendre. Vide : sans limite.");
 
@@ -27,7 +27,7 @@ export default function ChampBudget(props: {
   createEffect(on(() => props.valeur.period, setPeriode));
   const montre = (cle: (typeof PLAFONDS)[number]["cle"]) => {
     const n = props.valeur[cle];
-    return n === undefined ? "" : (cle === "cents" ? n / 100 : n).toLocaleString("fr-FR", { useGrouping: false });
+    return n === undefined ? "" : (cle === "cents" ? n / 100 : n).toLocaleString(region(), { useGrouping: false });
   };
   const vide = () => PLAFONDS.every((p) => props.valeur[p.cle] === undefined);
   return (

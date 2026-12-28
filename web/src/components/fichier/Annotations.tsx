@@ -5,14 +5,13 @@ import { For, Show, createEffect, createSignal, on, onMount } from "solid-js";
 
 import { type AnnotationLue, estAncienne, lieuDe } from "../../annotations";
 import { champGarde } from "../../brouillons";
-import { compter } from "../../mots";
 import { ilYA } from "../../quand";
 import Icone from "../Icone";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import type { ContexteFichier } from "./contexte";
 import { defilerVers } from "./defiler";
 import { Bouton } from "./Outils";
-import { tr } from "../../langues/langue";
+import { tr, trn } from "../../langues/langue";
 
 /** Le bouton de l'en-tête : combien attendent, et la liste. */
 export function BoutonAnnotations(props: { f: ContexteFichier }) {
@@ -22,7 +21,7 @@ export function BoutonAnnotations(props: { f: ContexteFichier }) {
     <button
       class="icon fichier-compte"
       aria-pressed={annoter.ouvert()}
-      aria-label={ouvertes() ? tr("Annotations ({ouvertes})", { ouvertes: ouvertes() }) : tr("Annotations")}
+      aria-label={ouvertes() ? tr("Annotations ({nombre})", { nombre: ouvertes() }) : tr("Annotations")}
       title={tr("Annotations")}
       onClick={() => annoter.setOuvert(!annoter.ouvert())}
     >
@@ -69,7 +68,7 @@ export default function Annotations(props: { f: ContexteFichier }) {
         <strong>{tr("Annotations")}</strong>
         <Show when={parEtat("resolue").length > 0}>
           <button class="court" aria-pressed={resolues()} onClick={() => setResolues((r) => !r)}>
-            {compter(parEtat("resolue").length, "résolue")}
+            {trn(parEtat("resolue").length, "{n} résolue", "{n} résolues")}
           </button>
         </Show>
         <Bouton nom="fermer" libelle={tr("Fermer les annotations")} onClick={() => annoter.setOuvert(false)} />
@@ -227,12 +226,12 @@ function Une(props: { f: ContexteFichier; a: AnnotationLue }) {
                 when={annoter.agents().length > 1}
                 fallback={
                   <button class="court" disabled={envoi()} onClick={() => void envoyer(annoter.agents()[0])}>
-                    {envoi() ? tr("Envoi…") : tr("Envoyer à {name}", { name: annoter.agents()[0].name })}
+                    {envoi() ? tr("Envoi…") : tr("Envoyer à {nom}", { nom: annoter.agents()[0].name })}
                   </button>
                 }
               >
                 <MenuBouton icone="envoyer" libelle={tr("Envoyer à…")} taille={15}>
-                  {(fermer) => <For each={annoter.agents()}>{(g) => <GesteMenu fermer={fermer} nom={tr("Envoyer à {name}", { name: g.name })} agir={() => void envoyer(g)} />}</For>}
+                  {(fermer) => <For each={annoter.agents()}>{(g) => <GesteMenu fermer={fermer} nom={tr("Envoyer à {nom}", { nom: g.name })} agir={() => void envoyer(g)} />}</For>}
                 </MenuBouton>
               </Show>
             </Show>

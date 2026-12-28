@@ -11,7 +11,6 @@ import type { Copie } from "../copies";
 import { errorText } from "../dossiers";
 import { coutDe, jetons, jetonsDe, temps } from "../equipe";
 import { listerFlux } from "../flux/modele";
-import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import {
@@ -38,7 +37,7 @@ import Icone from "./Icone";
 import "../code.css";
 import "../reglages.css";
 import "../tournoi.css";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 export default function TournoiVue(
   props: PropsActions & {
@@ -134,15 +133,15 @@ export default function TournoiVue(
             <label class="tournoi-seul">
               <input type="checkbox" checked={p().seul} onChange={(e) => garder({ seul: e.currentTarget.checked })} />
               <span>
-                Son choix entre aussitôt dans le projet
-                <span class="muted small"> (une version, que tu peux annuler)</span>
+                {tr("Son choix entre aussitôt dans le projet")}{" "}
+                <span class="muted small">{tr("(une version, que tu peux annuler)")}</span>
               </span>
             </label>
           </Show>
         </div>
         <div class="tournoi-gestes">
           <button type="submit" class="primary" disabled={!!manque() || envoi()}>
-            {envoi() ? tr("Préparation des copies…") : `Lancer ${compter(p().coureurs.length, "modèle")}`}
+            {envoi() ? tr("Préparation des copies…") : trn(p().coureurs.length, "Lancer {n} modèle", "Lancer {n} modèles")}
           </button>
           <Show when={tournoi()}>
             <button type="button" onClick={() => setRefait(false)}>{tr("Revenir aux résultats")}</button>
@@ -283,7 +282,7 @@ export default function TournoiVue(
                     </Show>
                     <Show when={reste().length > 0}>
                       <Confirmer
-                        nom={reste().length > 1 ? "Effacer les autres copies" : "Effacer l'autre copie"}
+                        nom={trn(reste().length, "Effacer l'autre copie", "Effacer les autres copies")}
                         confirme={tr("Effacer pour de bon")}
                         disabled={envoi()}
                         onOui={() => void ranger(reste())}
@@ -303,7 +302,7 @@ export default function TournoiVue(
         <Show when={t().avis}>
           {(a) => (
             <p class="tournoi-avis small">
-              <strong>{a().coureur ? `Le juge garderait ${t().coureurs.find((c) => c.id === a().coureur)?.nom}.` : tr("Le juge n'a pas choisi.")}</strong> {a().raison}
+              <strong>{a().coureur ? tr("Le juge garderait {nom}.", { nom: t().coureurs.find((c) => c.id === a().coureur)?.nom }) : tr("Le juge n'a pas choisi.")}</strong> {a().raison}
             </p>
           )}
         </Show>

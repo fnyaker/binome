@@ -8,7 +8,6 @@ import { FIL } from "../chat";
 import { type Changement, bilan, nomDe } from "../code";
 import type { CodeApi } from "../codeApi";
 import { type Copie, bilanMiseAJour, etatDe, suiteMiseAJour } from "../copies";
-import { compter, de } from "../mots";
 import type { ProjectSync } from "../sync";
 import { LignesChangees } from "./CodeChangements";
 import { Bilan } from "./CodeDiff";
@@ -16,10 +15,13 @@ import { Echec, type SourceDiff } from "./CodeDifference";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
 import Modal from "./Modal";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 /** Le réglage qui donne sa copie à un agent, tel qu'il s'appelle. */
 const REGLAGE = tr("Dossier de travail des agents");
+
+/** « La copie d'Ada » : devant une voyelle, une autre phrase. */
+const elide = (nom: string) => /^[aeiouyàâäéèêëîïôöùûü]/i.test(nom);
 
 /** Les copies du projet, relues quand l'une change ou qu'un agent commence ou finit. */
 export function suivreCopies(sync: ProjectSync, api: CodeApi) {
@@ -68,13 +70,15 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     faits.forEach(ctx.aMoi);
     const version = (await ctx.api.versions({}).catch(() => [])).find((v) => v.auteur.id === c.id);
     ctx.dire(
-      `${faits.length === 1 ? `${nomDe(faits[0])} est repris` : `${compter(faits.length, "fichier")} repris`} dans le projet.`,
+      faits.length === 1
+        ? tr("{fichier} est repris dans le projet.", { fichier: nomDe(faits[0]) })
+        : trn(faits.length, "{n} fichier repris dans le projet.", "{n} fichiers repris dans le projet."),
       version && {
         libelle: tr("Annuler"),
         agir: () =>
           void faire(async () => {
             const { refuses } = await ctx.api.annuler(version.id, null);
-            if (refuses.length > 0) throw new Error(refuses.map((r) => `${nomDe(r.chemin)} : ${r.raison}`).join(" "));
+            if (refuses.length > 0) throw new Error(refuses.map((r) => tr("{fichier} : {raison}", { fichier: nomDe(r.chemin), raison: r.raison })).join(" "));
           }),
       },
     );
@@ -97,7 +101,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     faire(async () => {
       await ctx.api.effacerCopie(c.id);
       if (ctx.contenu()?.t === "diff") ctx.fermerContenu();
-      ctx.dire(`La copie ${de(c.nom)} est effacée.`);
+      ctx.dire(elide(c.nom) ? tr("La copie d'{nom} est effacée.", { nom: c.nom }) : tr("La copie de {nom} est effacée.", { nom: c.nom }));
     });
 
   const montrer = (c: Copie, f: Changement) => {
@@ -105,7 +109,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     let sceau = c.sceau;
     const source: SourceDiff = {
       cle: `copie ${c.id}`,
-      titre: `Copie ${de(c.nom)}`,
+      titre: elide(c.nom) ? tr("Copie d'{nom}", { nom: c.nom }) : tr("Copie de {nom}", { nom: c.nom }),
       vivante: true,
       auteur: { sorte: "agent", id: c.id, nom: c.nom },
       lire: async () => {
@@ -169,7 +173,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
                   <LignesChangees l={c().fichiers} actif={(f) => affiche(id, f)} onOuvrir={(f) => montrer(c(), f)} />
                   <Show when={c().retard > 0}>
                     <p class="code-copie-dit small">
-                      {compter(c().retard, "fichier")} du projet {c().retard > 1 ? "ont" : "a"} changé depuis.
+                      {trn(c().retard, "{n} fichier du projet a changé depuis.", "{n} fichiers du projet ont changé depuis.")}
                     </p>
                   </Show>
                   <Show when={c().occupe}>
@@ -214,7 +218,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
         {(c) => (
           <Portal>
             <Modal
-              title={`Effacer la copie ${de(c.nom)} ?`}
+              title={elide(c.nom) ? tr("Effacer la copie d'{nom} ?", { nom: c.nom }) : tr("Effacer la copie de {nom} ?", { nom: c.nom })}
               onClose={() => setAEffacer(null)}
               pied={
                 <>
@@ -224,7 +228,8 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
               }
             >
               <p class="doc-suppression">
-                Son travail qui n'est pas repris dans le projet est perdu. {c.vivant && "Au prochain message, l'agent repart d'une copie neuve."}
+                {tr("Son travail qui n'est pas repris dans le projet est perdu.")}{" "}
+                {c.vivant && tr("Au prochain message, l'agent repart d'une copie neuve.")}
               </p>
             </Modal>
           </Portal>

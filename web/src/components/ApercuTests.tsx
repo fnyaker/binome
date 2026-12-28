@@ -6,7 +6,7 @@ import { errorText } from "../dossiers";
 import { type VersionMontree, avant, boutonTests, aEprouver, direAvis, direDetection, direReculs, direTests, motTests, prete, reculsAVoir } from "../montrees";
 import { ilYA } from "../quand";
 import Modal from "./Modal";
-import { tr } from "../langues/langue";
+import { fragments, tr } from "../langues/langue";
 
 /** Le journal ouvert se relit à ce rythme tant que les tests tournent. */
 const RELECTURE_MS = 1500;
@@ -113,7 +113,9 @@ export default function ApercuTests(props: { projet: string; version: VersionMon
             <div class="apercu-reculs" role="group" aria-label={tr("Tests retirés ou changés")}>
               <div class="apercu-avis-ligne">
                 <p class="small">
-                  <strong>Des tests ont été retirés ou changés</strong> depuis la dernière version que tu as trouvée bonne.
+                  <For each={fragments(tr("<fort>Des tests ont été retirés ou changés</fort> depuis la dernière version que tu as trouvée bonne."))}>
+                    {(f) => (f.balise ? <strong>{f.texte}</strong> : f.texte)}
+                  </For>
                 </p>
                 <Show when={!props.lectureSeule}>
                   <button class="small" onClick={() => void agir(() => api.apercus.accepter(props.projet, props.version.id))}>{tr("C'est voulu")}</button>
@@ -157,7 +159,7 @@ export function VersionsMontrees(props: { projet: string; versions: VersionMontr
           {(v) => (
             <li>
               <Show when={v.image} fallback={<span class="apercu-vignette" aria-hidden="true" />}>
-                <button class="apercu-vignette" title={tr("Agrandir et comparer")} aria-label={tr("Voir la version de {nom}, {ilYA}", { nom: v.nom, ilYA: ilYA(v.quand, Date.now()) })} onClick={() => setComparee(v.id)}>
+                <button class="apercu-vignette" title={tr("Agrandir et comparer")} aria-label={tr("Voir la version de {nom}, {quand}", { nom: v.nom, quand: ilYA(v.quand, Date.now()) })} onClick={() => setComparee(v.id)}>
                   <img src={image(v)} alt="" loading="lazy" />
                 </button>
               </Show>
@@ -189,7 +191,7 @@ export function VersionsMontrees(props: { projet: string; versions: VersionMontr
                 <Show when={avant(props.versions, v())}>
                   {(a) => (
                     <figure>
-                      <figcaption class="small">{tr("Avant ({direAvis}, {ilYA})", { direAvis: direAvis(a()).toLowerCase(), ilYA: ilYA(a().quand, Date.now()) })}</figcaption>
+                      <figcaption class="small">{tr("Avant ({avis}, {quand})", { avis: direAvis(a()).toLowerCase(), quand: ilYA(a().quand, Date.now()) })}</figcaption>
                       <img src={image(a())} alt={tr("L'application avant")} />
                     </figure>
                   )}

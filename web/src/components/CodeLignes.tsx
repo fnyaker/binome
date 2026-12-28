@@ -40,7 +40,7 @@ export default function CodeLignes(props: {
             fallback={
               <>
                 <Show when={props.dernier}>
-                  {(d) => <span class="code-dernier">{tr("Dernier changement : {auteurDe}", { auteurDe: auteurDe(d()) })}</span>}
+                  {(d) => <span class="code-dernier">{tr("Dernier changement : {auteur}", { auteur: auteurDe(d()) })}</span>}
                 </Show>
                 <Show when={ctx.habit ? !ctx.seule() : parler()}>
                   <span class="code-indice">
@@ -166,12 +166,12 @@ export function MotAUnAgent(props: {
       <div class="code-mot-pied">
         <Show
           when={props.ctx.agents().length > 1}
-          fallback={<span>à {props.ctx.agents().find((a) => a.id === agent())?.name}</span>}
+          fallback={<span>{tr("à {nom}||destinataire", { nom: props.ctx.agents().find((a) => a.id === agent())?.name })}</span>}
         >
           <Choix
             label={tr("À quel agent")}
             valeur={agent()}
-            options={props.ctx.agents().map((a) => ({ valeur: a.id, libelle: `à ${a.name}` }))}
+            options={props.ctx.agents().map((a) => ({ valeur: a.id, libelle: tr("à {nom}||destinataire", { nom: a.name }) }))}
             onChange={setAgent}
           />
         </Show>

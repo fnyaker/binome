@@ -4,8 +4,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { type Choix, type Fusion, resoudre } from "../differences";
-import { compter } from "../mots";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 
 const GESTES: { id: Choix; nom: string }[] = [
   { id: "mien", nom: tr("Ma version") },
@@ -51,11 +50,11 @@ export default function CodeConflit(props: {
       <div class="code-conflit-liste">
         <For each={conflits()}>
           {(c) => (
-            <section class="conflit" aria-label={tr("Passage {valeur} sur {conflits}", { valeur: c.rang + 1, conflits: fusion().conflits })}>
+            <section class="conflit" aria-label={tr("Passage {rang} sur {total}", { rang: c.rang + 1, total: fusion().conflits })}>
               <pre class="conflit-autour">{c.avant.join("\n")}</pre>
               <Cote nom={tr("Ma version")} lignes={c.mien} ecarte={choix()[c.rang] === "disque"} classe="mien" />
               <Cote nom={tr("Sur le disque")} lignes={c.disque} ecarte={choix()[c.rang] === "mien"} classe="disque" />
-              <div class="segments" role="group" aria-label={tr("Garder, passage {valeur}", { valeur: c.rang + 1 })}>
+              <div class="segments" role="group" aria-label={tr("Garder, passage {rang}", { rang: c.rang + 1 })}>
                 <For each={GESTES}>
                   {(g) => (
                     <button
@@ -78,7 +77,7 @@ export default function CodeConflit(props: {
         </For>
       </div>
       <footer class="code-pied small">
-        <span>{reste() > 0 ? `Encore ${compter(reste(), "passage")} à choisir.` : tr("Tout est choisi.")}</span>
+        <span>{reste() > 0 ? trn(reste(), "Encore {n} passage à choisir.", "Encore {n} passages à choisir.") : tr("Tout est choisi.")}</span>
         <span class="code-pied-gestes">
           <button class="court" onClick={() => props.onPlusTard()}>{tr("Plus tard")}</button>
           <button

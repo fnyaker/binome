@@ -2,7 +2,7 @@
 // réglages du projet (voir docs/serveurs-mcp.md). Le moteur revérifie tout.
 
 import type { ProjectAgent, ServeurMcp, VariableMcp } from "./api";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 // Stryker disable next-line MethodExpression: tout en majuscules se compare aussi bien
 const cle = (nom: string) => nom.trim().toLowerCase();
@@ -66,7 +66,7 @@ export function lireVariables(texte: string, separateur: "=" | ":"): VariableMcp
   for (const ligne of texte.split("\n")) {
     if (ligne.trim() === "") continue;
     const i = ligne.indexOf(separateur);
-    if (i < 1) return `« ${ligne.trim()} » : écris NOM${separateur}valeur, une par ligne`;
+    if (i < 1) return tr("« {ligne} » : écris NOM{separateur}valeur, une par ligne", { ligne: ligne.trim(), separateur });
     sortie.push({ name: ligne.slice(0, i).trim(), value: ligne.slice(i + 1).trim() });
   }
   return sortie;
@@ -110,7 +110,7 @@ export function saisieDe(s: ServeurMcp): Saisie {
 }
 
 /** Le nombre d'outils trouvés par un essai. */
-export const sontOutils = (n: number): string => (n === 0 ? tr("aucun outil") : n === 1 ? "1 outil" : `${n} outils`);
+export const sontOutils = (n: number): string => (n === 0 ? tr("aucun outil") : trn(n, "{n} outil", "{n} outils"));
 
 /** Comment le serveur se joint, en une ligne. */
 export function resume(s: ServeurMcp): string {

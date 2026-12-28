@@ -23,7 +23,7 @@ export default function ArretUrgence(props: { projectId: string | null }) {
     try {
       setReport(stopSummary(await api.emergencyStop(project ?? undefined)));
     } catch (e) {
-      setReport(tr("Arrêt impossible : {valeur}", { valeur: e instanceof Error ? e.message : String(e) }));
+      setReport(tr("Arrêt impossible : {erreur}", { erreur: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -52,7 +52,11 @@ export default function ArretUrgence(props: { projectId: string | null }) {
         class="emergency-stop"
         aria-label={tr("Arrêt d'urgence")}
         aria-keyshortcuts={shortcut().replace(/Ctrl/, "Control")}
-        title={`Arrête tous les agents, sous-agents et conteneurs${props.projectId ? " du projet" : " de l'application"} (${shortcut()})`}
+        title={
+          props.projectId
+            ? tr("Arrête tous les agents, sous-agents et conteneurs du projet ({raccourci})", { raccourci: shortcut() })
+            : tr("Arrête tous les agents, sous-agents et conteneurs de l'application ({raccourci})", { raccourci: shortcut() })
+        }
         disabled={busy()}
         onClick={() => stop(props.projectId)}
       >

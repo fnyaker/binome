@@ -16,12 +16,11 @@ import {
   rang,
 } from "../../connaissances";
 import type { ConnaissancesApi } from "../../connaissancesApi";
-import { compter } from "../../mots";
 import type { ProjectSync } from "../../sync";
 import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import { Rien } from "../fichier/Outils";
-import { tr } from "../../langues/langue";
+import { tr, trn } from "../../langues/langue";
 
 export default function Recherche(props: {
   sync: ProjectSync;
@@ -147,7 +146,7 @@ export default function Recherche(props: {
       </button>
       <Show when={props.onCiter}>
         {(citer) => (
-          <button class="icon" aria-label={tr("Citer dans le fil : {valeur}", { valeur: p.r.titre || p.r.ref })} title={tr("Citer dans le fil")} onClick={() => citer()(p.r)}>
+          <button class="icon" aria-label={tr("Citer dans le fil : {titre}", { titre: p.r.titre || p.r.ref })} title={tr("Citer dans le fil")} onClick={() => citer()(p.r)}>
             <Icone nom="citer" taille={16} />
           </button>
         )}
@@ -238,7 +237,7 @@ export default function Recherche(props: {
               }
             >
               <p class="conn-compte" role="status">
-                {compter(trouves.liste.length, "résultat")}
+                {trn(trouves.liste.length, "{n} résultat", "{n} résultats")}
               </p>
               <ul class="conn-liste" role="list" ref={liste} aria-busy={occupe()}>
                 <For each={trouves.liste}>{(r) => <Un r={r} />}</For>

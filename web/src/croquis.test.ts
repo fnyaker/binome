@@ -226,6 +226,10 @@ test("dit une forme et où elle est", () => {
   expect(C.direTrait(texte("Quai\nnord", 0, 0))).toBe("Texte « Quai nord », en haut à gauche");
   expect(C.direTrait(ligne(350, 0, 440, 0))).toBe("Ligne, en haut à gauche");
   expect(C.direTrait(ligne(410, 270, 410, 270))).toBe("Ligne, au milieu");
+  expect(C.direTrait(ligne(800, 0, 800, 0))).toBe("Ligne, en haut à droite");
+  expect(C.direTrait(ligne(800, 400, 800, 400))).toBe("Ligne, au milieu à droite");
+  expect(C.direTrait(ligne(0, 750, 0, 750))).toBe("Ligne, en bas à gauche");
+  expect(C.direTrait(ligne(400, 750, 400, 750))).toBe("Ligne, en bas");
   expect(C.direTrait(ligne(400, 0, 400, 0))).toBe("Ligne, en haut");
   expect(C.direTrait(ligne(800, 600, 800, 600))).toBe("Ligne, en bas à droite");
   expect(C.direTrait(stylo([0, 400]))).toBe("Trait, au milieu à gauche");

@@ -15,7 +15,6 @@ import {
   recentes,
 } from "../code";
 import { PAGE_VERSIONS } from "../codeApi";
-import { compter } from "../mots";
 import type { Brouillon } from "../brouillons";
 import { Bilan } from "./CodeDiff";
 import { Echec, type SourceDiff } from "./CodeDifference";
@@ -23,19 +22,27 @@ import { motPropose } from "./CodeFichier";
 import { Nom } from "./CodeFichiers";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
-import { tr } from "../langues/langue";
+import { region, tr, trn } from "../langues/langue";
 
-const heure = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const heure = (iso: string) => new Date(iso).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" });
 
 /** Remet l'avant d'une version, pour ces fichiers ou tous ; dit ce qui n'a pas pu. */
 async function annuler(ctx: ContexteCode, id: number, chemins: string[] | null) {
   const { faits, refuses } = await ctx.api.annuler(id, chemins);
   faits.forEach(ctx.aMoi);
   if (refuses.length > 0) {
-    const detail = refuses.map((r) => `${nomDe(r.chemin)} : ${r.raison}`).join(" ");
-    throw new Error(faits.length > 0 ? `${compter(faits.length, "fichier")} remis. Le reste n'a pas bougé. ${detail}` : detail);
+    const detail = refuses.map((r) => tr("{fichier} : {raison}", { fichier: nomDe(r.chemin), raison: r.raison })).join(" ");
+    throw new Error(
+      faits.length > 0
+        ? trn(faits.length, "{n} fichier remis. Le reste n'a pas bougé. {detail}", "{n} fichiers remis. Le reste n'a pas bougé. {detail}", { detail })
+        : detail,
+    );
   }
-  ctx.dire(`${faits.length === 1 ? nomDe(faits[0]) : compter(faits.length, "fichier")} : l'état d'avant est remis.`);
+  ctx.dire(
+    faits.length === 1
+      ? tr("{fichier} : l'état d'avant est remis.", { fichier: nomDe(faits[0]) })
+      : trn(faits.length, "{n} fichier : l'état d'avant est remis.", "{n} fichiers : l'état d'avant est remis."),
+  );
 }
 
 function sourceVersion(ctx: ContexteCode, v: Version, c: Changement): SourceDiff {
@@ -280,7 +287,7 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
     const b = texte()!;
     try {
       if (ctx.brouillons.lire(props.p.chemin))
-        throw new Error(tr("{nomDe} a déjà un texte pas enregistré : enregistre-le ou abandonne-le d'abord.", { nomDe: nomDe(props.p.chemin) }));
+        throw new Error(tr("{fichier} a déjà un texte pas enregistré : enregistre-le ou abandonne-le d'abord.", { fichier: nomDe(props.p.chemin) }));
       if (props.p.etat === "attente") await ctx.api.retirer(props.p.id);
       ctx.brouillons.ecrire(props.p.chemin, b.texte, b.base);
       garder("");
