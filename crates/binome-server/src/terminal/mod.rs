@@ -322,8 +322,8 @@ mod tests {
         let taille = serde_json::from_value(json!({ "cols": 80, "rows": 24 })).unwrap();
         let vie = Arc::clone(&s);
         tokio::spawn(async move { vie.vivre(async { Ok(shell) }, taille, gestes).await });
-        t.eteindre().await;
-        assert!(s.finie());
+        let fin = tokio::time::timeout(std::time::Duration::from_secs(10), t.eteindre()).await;
+        assert!(fin.is_ok() && s.finie());
     }
 
     #[test]

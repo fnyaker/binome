@@ -14,6 +14,10 @@ let separateur = ",";
 let rangees = [];
 let choisis = new Set();
 let modifie = false;
+/** Le texte du fichier tel que la carte l'a lu ou écrit en dernier. */
+let connu = null;
+/** Compte les modifications, pour voir celles faites pendant un enregistrement. */
+let saisies = 0;
 let tri = null;
 const lecture = Boolean(ecoute);
 
@@ -89,6 +93,7 @@ function changer(l, colonne, valeur) {
 
 function marquer(oui) {
   modifie = oui;
+  if (oui) saisies++;
   $("enregistrer").disabled = !oui;
   $("message").textContent = oui ? binome.texte("Modifications non enregistrées dans le fichier.") : "";
 }
@@ -234,13 +239,24 @@ $("ajouter").onclick = () => {
 };
 
 async function ouvrirFichier() {
+  let texte = null;
+  let echec = null;
+  try {
+    texte = await binome.fichiers.lire(fichier);
+  } catch (e) {
+    echec = e;
+  }
+  // Ce que la carte vient d'écrire lui revient : rien n'a changé.
+  if (texte !== null && texte === connu) return;
   // Des modifications en cours ne sont pas écrasées par le disque.
   if (modifie) {
     $("message").textContent = binome.texte("Le fichier a changé sur le disque : enregistrer le remplacera.");
     return;
   }
   try {
-    const lu = lireCsv(await binome.fichiers.lire(fichier));
+    if (echec) throw echec;
+    const lu = lireCsv(texte);
+    connu = texte;
     separateur = lu.sep;
     const [noms = [], ...reste] = lu.lignes;
     colonnes = noms.map((nom, i) => ({ id: String(i), nom, sorte: "texte" }));
@@ -248,6 +264,7 @@ async function ouvrirFichier() {
     marquer(false);
   } catch (e) {
     // Un fichier absent : la table commence avec les colonnes des paramètres.
+    connu = null;
     externes = [];
     marquer(false);
     $("message").textContent = e?.message ?? String(e);
@@ -259,11 +276,18 @@ async function ouvrirFichier() {
 $("enregistrer").onclick = async () => {
   $("message").textContent = binome.texte("Enregistrement…");
   const table = [colonnes.map((c) => c.nom), ...externes.map((l) => colonnes.map((c) => l.valeurs[c.id]))];
+  const texte = ecrireCsv(table, separateur);
+  const avant = connu;
+  const saisie = saisies;
+  connu = texte;
   try {
-    await binome.fichiers.ecrire(fichier, ecrireCsv(table, separateur));
+    await binome.fichiers.ecrire(fichier, texte);
+    // Une cellule changée pendant l'écriture reste à enregistrer.
+    if (saisies !== saisie) return;
     marquer(false);
     $("message").textContent = binome.texte("Fichier enregistré.");
   } catch (e) {
+    connu = avant;
     $("message").textContent = e?.message ?? String(e);
   }
 };

@@ -341,7 +341,9 @@ function creerContenu(sync: ProjectSync, question: () => string) {
   const [echec, setEchec] = createSignal<string | null>(null);
   const api = connaissancesApi(sync.projectId);
   // Éteinte, elle ne se demande pas ; sans réponse, la recherche dira pourquoi.
-  const [etat, { refetch }] = createResource(() => api.etat().catch(() => null));
+  const [etat, { mutate, refetch }] = createResource(() => api.etat().catch(() => null));
+  // Le réglage peut changer pendant que la palette est ouverte.
+  onCleanup(sync.surConnaissances((m) => void mutate(m.etat)));
   const eteinte = () => etat.latest?.actif === false;
   const chercheur = creerChercheur({
     chercher: api.chercher,

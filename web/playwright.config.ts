@@ -139,6 +139,9 @@ export default defineConfig({
       args: options(SON),
     },
     permissions: ["microphone"],
+    // Une page qu'il tient échappe parfois à `page.route` : les réponses
+    // simulées n'arrivent pas. telephone.spec.ts, qui l'essaie, le garde.
+    serviceWorkers: "block",
   },
   // Toute la suite passe dans les deux thèmes : le réglage par défaut (Système)
   // suit le navigateur, sombre (Encre) puis clair (Papier).

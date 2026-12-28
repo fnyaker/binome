@@ -188,9 +188,12 @@ test("la recherche éteinte se dit et mène à son réglage ; un autre projet s'
   const id = await projet(page, "Recherche éteinte");
   const infos = await (await page.request.get("/api/projects", { headers: entetes })).json();
   const p = infos.find((x: { id: string }) => x.id === id);
-  await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents: p.agents, knowledge: "off" } });
+  // Éteinte pendant que la palette est ouverte : elle l'apprend.
   await ouvrir(page, "tension");
   const eteinte = palette(page).getByText("La recherche dans le contenu est éteinte.");
+  await expect(palette(page).getByText(/^Rien trouvé/)).toBeVisible();
+  await expect(eteinte).toHaveCount(0);
+  await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents: p.agents, knowledge: "off" } });
   await expect(eteinte).toBeVisible();
   await palette(page).getByRole("button", { name: "Ouvrir le réglage" }).click();
   await expect(page.getByRole("dialog", { name: "Réglages du projet" }).locator('[data-reglage="Recherche dans le projet"]')).toBeVisible();

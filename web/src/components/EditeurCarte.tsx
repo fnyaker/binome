@@ -6,6 +6,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, onMou
 
 import { type VersionCarte, api, localActor } from "../api";
 import aidePont from "../cartes/sdk/binome.d.ts?raw";
+import { relire } from "../relire";
 import { DEPART_RUST, type DiagnosticRust, type EtatRust, crateDuManifeste, cratesDuManifeste, marqueRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
@@ -101,9 +102,8 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   const [generation, setGeneration] = createSignal(1);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [message, setMessage] = createSignal<string | null>(null);
-  const [versions, { refetch }] = createResource(() =>
-    api.carte.versions(sync.projectId, props.id).catch(() => [] as VersionCarte[]),
-  );
+  const lireVersions = () => api.carte.versions(sync.projectId, props.id).catch(() => [] as VersionCarte[]);
+  const [versions, { mutate, refetch }] = createResource(lireVersions);
 
   // Le module Rust : où il en est, et l'erreur où aller (docs/rust.md § 2).
   const [rust, setRust] = createSignal<EtatRust | null>(null);
@@ -134,13 +134,16 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     }
     try {
       const { manifeste } = await api.carte.verifierManifeste(brut);
+      const nouveau = modifie();
+      const derniere = (await lireVersions())[0]?.n;
       const c = code();
       sync.edit((d) => S.appliquerCode(d, props.id, c, manifeste), tr("code de la carte"));
       setCode({ ...c, manifeste: JSON.stringify(manifeste, null, 2) });
       setApplique(code());
       setAbandon(false);
       setMessage(tr("Appliqué."));
-      setTimeout(() => void refetch(), 300);
+      // Le moteur range la version quand il reçoit le code, pas avant.
+      void relire(lireVersions, (l) => !nouveau || l[0]?.n !== derniere).then(mutate);
     } catch (e) {
       setErreur((e as Error).message);
     }
