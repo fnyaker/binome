@@ -472,7 +472,7 @@ impl Room {
     /// L'humain a fini : l'observation envoie les changements de ce qu'elle
     /// regarde depuis son dernier déclenchement. Un projet archivé ou arrêté
     /// d'urgence, ou un agent qui a quitté le projet, ne déclenche rien ; un
-    /// déclenchement encore en cours (l'agent ou le sous-agent travaille)
+    /// déclenchement encore en cours (l'agent travaille, ou le fil qu'elle a ouvert)
     /// fait attendre à nouveau.
     fn fire(&self, id: &str) {
         let Some(o) = self.read(|d| observations::get(d, id)) else {

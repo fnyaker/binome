@@ -81,7 +81,7 @@ impl Chat {
         let Some((id, canal, brut)) = trouvee else {
             return Err("Aucun message dicté ne correspond.".into());
         };
-        // Un canal privé ne se lit que par ses membres.
+        // Un tel fil ne se lit que par ses membres.
         self.reachable(agent_id, &canal)?;
         Ok(format!("Transcription exacte du message {id} :\n{brut}"))
     }

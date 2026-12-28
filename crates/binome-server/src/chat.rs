@@ -92,7 +92,7 @@ use fils::{Ici, Origine};
 mod terminal;
 pub(crate) mod tools;
 
-/// Le canal principal : l'humain et tous les agents. Les canaux privés ont
+/// Le canal principal : l'humain et tous les agents. Les autres fils ont
 /// chacun leur identifiant.
 pub const MAIN_CHANNEL: &str = binome_core::protocol::MAIN_THREAD;
 /// Longueur maximale du nom d'un canal.
@@ -467,7 +467,7 @@ impl Chat {
         self.inner.auditer(qui, kind, action, detail, outcome);
     }
 
-    /// L'humain écrit dans un canal : `"fil"` ou l'id d'un canal privé.
+    /// L'humain écrit dans un canal : `"fil"` ou l'id d'un autre fil.
     /// Un message a un texte, des images, ou les deux.
     pub fn say(
         &self,
@@ -759,7 +759,7 @@ impl Inner {
         self.post(st, message);
     }
 
-    /// Les canaux privés du projet, du plus ancien au plus récent.
+    /// Les fils du projet autres que le principal, du plus ancien au plus récent.
     fn channels(&self) -> Vec<Channel> {
         self.journal.lock().unwrap().channels().unwrap_or_default()
     }
@@ -773,7 +773,7 @@ impl Inner {
             .flatten()
     }
 
-    /// `"fil"` ou l'id d'un canal privé existant.
+    /// `"fil"` ou l'id d'un autre fil existant.
     fn channel_exists(&self, channel: &str) -> bool {
         channel == MAIN_CHANNEL || self.channels().iter().any(|c| c.id == channel)
     }
@@ -2346,7 +2346,7 @@ pub(crate) fn now_rfc3339() -> String {
 
 /// Comment un message est présenté à un agent : `[fil] auteur : texte` ou
 /// `[#canal] auteur : texte`, suivi du contexte joint s'il y en a.
-/// `channel_name` est le nom du canal privé du message.
+/// `channel_name` est le nom du fil du message.
 fn present(m: &ChatMessage, channel_name: &str) -> String {
     let place = if m.channel == MAIN_CHANNEL {
         MAIN_CHANNEL.to_string()

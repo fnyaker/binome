@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type AgentState, type Channel, type ChatState, type Permission, emptyChat } from "./chat";
-import { agentsDuFil, auTravail, etatDes, etatDuFil, nonLusEnTout, nouveauDe, quoiDansLeFil, ranger } from "./fils";
+import { agentsDuFil, auTravail, etatDes, etatDuFil, nomInstance, nonLusEnTout, nouveauDe, quoiDansLeFil, ranger } from "./fils";
 
 const fil = (id: string, x: Partial<Channel> = {}): Channel => ({ id, name: id, members: ["a1"], createdBy: "h", at: "", ...x });
 const chat = (etats: Record<string, AgentState>, permissions: string[] = []): ChatState => ({
@@ -68,6 +68,11 @@ describe("l'état d'un fil", () => {
     expect(auTravail(c, "fil")).toEqual(["a1"]);
     expect(auTravail(c, "t")).toEqual(["a1", "a2"]);
   });
+});
+
+it("nomme un agent avec son fil, sauf dans le principal", () => {
+  const noms = ["a1", "a1@c1", "a1@absent", "a9@c1"].map((cle) => nomInstance(agents, [fil("c1", { name: "Bras" })], cle));
+  expect(noms).toEqual(["Assistant", "Assistant · Bras", "Assistant", "L'agent · Bras"]);
 });
 
 it("tous les agents dans le fil principal, ses membres dans un autre", () => {

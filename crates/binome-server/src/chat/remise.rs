@@ -142,7 +142,7 @@ impl Chat {
         lu.load(std::sync::atomic::Ordering::Acquire)
     }
 
-    /// Les canaux privés du projet ; ceux d'un agent seulement, s'il est donné.
+    /// Les fils du projet autres que le principal ; ceux d'un agent seulement, s'il est donné.
     pub(crate) fn canaux_prives(&self, agent: Option<&str>) -> Vec<String> {
         let canaux = self.inner.channels().into_iter();
         canaux

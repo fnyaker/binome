@@ -68,6 +68,13 @@ export function agentsDuFil<A extends Mentionable>(agents: A[], fil: Channel | u
   return fil ? agents.filter((a) => fil.members.includes(a.id)) : agents;
 }
 
+/** Le nom d'un agent là où il travaille : « Assistant », « Assistant · Bras ». */
+export function nomInstance(agents: Mentionable[], channels: Channel[], cle: string): string {
+  const agent = agents.find((a) => a.id === agentDe(cle))?.name ?? "L'agent";
+  const fil = channels.find((c) => c.id === filDe(cle))?.name;
+  return fil ? `${agent} · ${fil}` : agent;
+}
+
 /** Les agents au travail, tous fils réunis. */
 export const auTravail = (chat: Pick<ChatState, "agents">, fil?: string): string[] => [
   ...new Set(

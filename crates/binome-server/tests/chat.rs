@@ -1783,7 +1783,7 @@ async fn a_channel_opened_by_the_human_reaches_only_its_members() {
     assert_eq!(system.len(), 1);
     assert_eq!(system[0]["channel"], "fil");
 
-    // Une mention d'un non-membre ne le réveille pas dans un canal privé.
+    // Une mention d'un non-membre ne le réveille pas dans un autre fil.
     c.say_in(&id, "@Assistant tu es là ?").await;
     c.expect("réponse suivante", |v| {
         v["type"] == "message"
@@ -1933,7 +1933,7 @@ async fn an_agent_writes_in_the_main_channel_with_a_tool() {
     let e = env_mcp(two_agents()).await;
     limit_relays(&e, 1);
     let mut c = e.join("Maître").await;
-    // Dans un canal privé, la mention de Critique n'est pas lue : seul
+    // Dans un tel fil, la mention de Critique n'est pas lue : seul
     // Assistant reçoit la demande, et c'est lui qui écrit dans le fil.
     let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
     let id = channel["id"].as_str().unwrap();

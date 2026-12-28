@@ -60,7 +60,7 @@ pub enum ClientMsg {
     /// État de présence libre (canevas affiché, curseur, sélection…).
     Presence { state: serde_json::Value },
     /// L'humain écrit dans un canal de conversation (`"fil"` ou l'id d'un
-    /// canal privé), avec éventuellement des éléments du projet en contexte.
+    /// autre fil), avec éventuellement des éléments du projet en contexte.
     Say {
         channel: String,
         text: String,
@@ -71,7 +71,7 @@ pub enum ClientMsg {
         #[serde(default)]
         images: Vec<ImageRef>,
     },
-    /// L'humain ouvre un canal privé entre des agents (ids ; au moins un).
+    /// L'humain ouvre un fil où travaillent des agents (ids ; au moins un).
     OpenChannel {
         #[serde(default)]
         name: Option<String>,
@@ -94,7 +94,7 @@ pub enum ClientMsg {
         request_id: String,
         option_id: Option<String>,
     },
-    /// Arrêt d'urgence : tous les agents, sous-agents et conteneurs du projet,
+    /// Arrêt d'urgence : tous les agents et conteneurs du projet,
     /// ou de toute l'application (voir `docs/securite.md`).
     EmergencyStop {
         #[serde(default)]
@@ -241,7 +241,7 @@ pub enum ServerMsg {
         agents: Vec<AgentStatus>,
         permissions: Vec<Permission>,
     },
-    /// Un canal privé vient d'être créé (ou renommé).
+    /// Un fil vient d'être créé (ou renommé).
     Channel {
         channel: Channel,
     },
@@ -295,8 +295,8 @@ pub enum ServerMsg {
     PermissionDone {
         request_id: String,
     },
-    /// La liste complète des agents du projet a changé (sous-agent créé ou
-    /// tué). Les agents sont des `ProjectAgent` (crate `binome-store`, qui
+    /// La liste complète des agents du projet a changé (un flux en retire ou
+    /// ajoute). Les agents sont des `ProjectAgent` (crate `binome-store`, qui
     /// dépend de celui-ci) : ils voyagent en JSON tel quel.
     Agents {
         agents: Vec<serde_json::Value>,

@@ -17,18 +17,35 @@ chaque tour : voir [partage-fils.md](partage-fils.md).
 - **Un agent** ouvre un fil avec `ouvrir_fil`, sans demander la permission. Il y
   met un autre agent, ou lui-même, et une mission. La réponse lui revient dans
   le fil d'où il l'a ouvert : il n'a pas à l'attendre.
-- **L'humain** en ouvre un avec le message `openChannel { members, name?,
-  settings? }` du protocole WebSocket. Une observation peut aussi en ouvrir un
+- **L'humain** en ouvre un avec le « + » de la conversation ou de la barre
+  latérale : il choisit les agents, et au besoin un rôle, un effort et un
+  dossier de travail (message `openChannel { members, name?, settings? }`). Une observation peut aussi en ouvrir un
   (action `fil`, voir [notifier.md](notifier.md)).
-- **Ranger.** Un agent appelle `fermer_fil`. L'humain envoie `closeChannel
-  { channel, closed: true }`. Les fils ouverts depuis ce fil sont rangés avec
+- **Ranger.** Un agent appelle `fermer_fil`. L'humain coche « Fermer le fil » au
+  bout de son nom (`closeChannel { channel, closed: true }`). Les fils ouverts depuis ce fil sont rangés avec
   lui. Ce qui y tourne s'arrête : les tours, les sessions, les demandes
   d'autorisation en attente, les recettes et le dossier du fil. Les messages
   restent.
-- **Rouvrir.** Il suffit d'écrire dans le fil. L'humain peut aussi envoyer
-  `closed: false`. Seul ce fil se rouvre, pas ceux rangés avec lui.
+- **Rouvrir.** Il suffit d'écrire dans le fil. L'humain a aussi
+  « Rouvrir », au-dessus de la saisie (`closed: false`). Seul ce fil se rouvre, pas ceux rangés avec lui.
 - Un agent ne range ni le fil principal, ni le fil où il travaille, ni un fil
   d'où ce dernier est parti.
+
+### Dans l'interface
+
+La section « Fils » de la barre latérale les montre tous : chacun sous celui d'où
+un agent l'a ouvert, avec ce qui s'y fait, une pastille (au travail, en attente
+d'un accord, arrêté sur une erreur) et ses messages non lus. Ceux des flux et des
+tournois, puis les fermés, se déplient en bas. Sur téléphone, le nom du fil
+affiché ouvre la même liste.
+
+La pastille de la conversation repliée ne compte que le fil principal et ceux de
+l'humain : ce qu'un agent dit dans un fil qu'un autre a ouvert revient déjà à
+celui-ci. Un message qui s'écrit ne compte qu'une fois fini.
+
+« Tout arrêter », dans le fil principal, arrête les agents partout ; dans un
+autre fil, « Arrêter » n'arrête que ceux qui y travaillent. La jauge de contexte
+d'un agent et ses résumés suivent le fil affiché, s'il y travaille.
 
 ## 2. Les outils des agents
 

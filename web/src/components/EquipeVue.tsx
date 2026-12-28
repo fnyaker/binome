@@ -6,6 +6,7 @@ import { type JSX, For, Index, Match, Show, Switch, createMemo, createResource, 
 
 import { type ProjectAgent, actorColor, api } from "../api";
 import { enCeMoment } from "../activite";
+import { agentDe } from "../chat";
 import { errorText } from "../dossiers";
 import {
   type EtatBudget,
@@ -82,7 +83,7 @@ export default function EquipeVue(
     try {
       await reserves.liberer(r);
     } catch (e) {
-      setRefus({ agent: r.agent, texte: errorText(e) });
+      setRefus({ agent: agentDe(r.agent), texte: errorText(e) });
     }
   };
 
@@ -101,7 +102,7 @@ export default function EquipeVue(
             <span class="equipe-etat small">{fait()?.quoi}</span>
           </Show>
           <RepriseAgent projectId={sync.projectId} agentId={a().id} nom={a().name} chat={sync.chat()} sansBouton />
-          <For each={reserves.liste().filter((r) => r.agent === a().id)}>
+          <For each={reserves.liste().filter((r) => agentDe(r.agent) === a().id)}>
             {(r) => (
               <span class="equipe-reserve small">
                 <Icone nom="cadenas" taille={13} />
