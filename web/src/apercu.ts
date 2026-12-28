@@ -1,6 +1,8 @@
 // Les recettes du projet et la carte Aperçu vues de l'interface
 // (docs/apercu.md) : ce qui se calcule sans la page.
 
+import { tr } from "./langues/langue";
+
 export type EtatExecution = "preparation" | "en-cours" | "prete" | "reussie" | "echouee" | "arretee" | "trop-longue";
 
 /** La dernière exécution d'une recette, telle que le moteur l'envoie. */
@@ -70,19 +72,19 @@ export interface EtatServices {
 }
 
 /** Ce que lance une recette, en une ligne. */
-export const quoi = (r: Recette): string => (r.compose ? `Services de ${r.compose}` : (r.commande ?? ""));
+export const quoi = (r: Recette): string => (r.compose ? tr("Services de {compose}", { compose: r.compose }) : (r.commande ?? ""));
 
 /** Où se joint un port d'un service. */
 export const direPort = (p: Service["ports"][number]): string =>
-  p.pc === null ? `port ${p.conteneur}, entre services` : `127.0.0.1:${p.pc}`;
+  p.pc === null ? tr("port {conteneur}, entre services", { conteneur: p.conteneur }) : `127.0.0.1:${p.pc}`;
 
 /** L'état d'un service en un mot, et son ton. */
 export function direService(s: Service): { mot: string; ton: "" | "marche" | "danger" } {
   if (s.etat === "running") {
-    return s.detail.includes("(unhealthy)") ? { mot: "En mauvaise santé", ton: "danger" } : { mot: "En marche", ton: "marche" };
+    return s.detail.includes("(unhealthy)") ? { mot: tr("En mauvaise santé"), ton: "danger" } : { mot: tr("En marche"), ton: "marche" };
   }
-  if (s.etat === "exited") return s.detail.startsWith("Exited (0)") ? { mot: "Fini", ton: "" } : { mot: "Arrêté", ton: "danger" };
-  return { mot: s.etat === "absent" ? "Pas encore là" : "Démarre", ton: "" };
+  if (s.etat === "exited") return s.detail.startsWith("Exited (0)") ? { mot: tr("Fini"), ton: "" } : { mot: tr("Arrêté"), ton: "danger" };
+  return { mot: s.etat === "absent" ? tr("Pas encore là") : tr("Démarre"), ton: "" };
 }
 
 /** Ce que l'humain pense d'un aperçu (`ChoixAvis` du protocole). */
@@ -102,9 +104,9 @@ export interface TableauRecettes {
 
 /** Les tailles d'écran, les mêmes que l'outil `capturer_apercu`. */
 export const TAILLES = [
-  { id: "pc", libelle: "Ordinateur", largeur: 1280, hauteur: 800 },
-  { id: "tablette", libelle: "Tablette", largeur: 820, hauteur: 1180 },
-  { id: "telephone", libelle: "Téléphone", largeur: 390, hauteur: 844 },
+  { id: "pc", libelle: tr("Ordinateur"), largeur: 1280, hauteur: 800 },
+  { id: "tablette", libelle: tr("Tablette"), largeur: 820, hauteur: 1180 },
+  { id: "telephone", libelle: tr("Téléphone"), largeur: 390, hauteur: 844 },
 ] as const;
 
 export type Taille = (typeof TAILLES)[number]["id"];
@@ -135,20 +137,20 @@ export function cadrer(taille: Taille, largeur: number, hauteur: number) {
 }
 
 const MOTS: Record<EtatExecution, string> = {
-  preparation: "Se prépare",
-  "en-cours": "En cours",
-  prete: "En marche",
-  reussie: "Réussie",
-  echouee: "Échouée",
-  arretee: "Arrêtée",
-  "trop-longue": "Trop longue",
+  preparation: tr("Se prépare"),
+  "en-cours": tr("En cours"),
+  prete: tr("En marche"),
+  reussie: tr("Réussie"),
+  echouee: tr("Échouée"),
+  arretee: tr("Arrêtée"),
+  "trop-longue": tr("Trop longue"),
 };
 
 /** L'état d'une exécution, en mots. */
 export function dire(e: Execution | undefined): string {
-  if (!e) return "Pas lancée";
-  if (e.bureau && e.etat === "prete") return "Sur ton bureau";
-  return e.serveur && e.etat === "en-cours" ? "Démarre" : MOTS[e.etat];
+  if (!e) return tr("Pas lancée");
+  if (e.bureau && e.etat === "prete") return tr("Sur ton bureau");
+  return e.serveur && e.etat === "en-cours" ? tr("Démarre") : MOTS[e.etat];
 }
 
 export function enCours(e: Execution | undefined): boolean {
@@ -163,32 +165,32 @@ export const enEchec = (e: Execution | undefined): boolean => e?.etat === "echou
 
 /** Pourquoi l'application ne se montre pas, ou plus. */
 export function direEchec(e: Execution): string {
-  if (e.montree) return "La nouvelle version ne démarre pas : voici la dernière qui marche.";
+  if (e.montree) return tr("La nouvelle version ne démarre pas : voici la dernière qui marche.");
   if (e.etat === "trop-longue") {
-    if (e.ecran) return "L'application n'a ouvert aucune fenêtre.";
-    return e.services ? "Les services ne sont pas prêts à temps." : "L'application n'a pas répondu à temps.";
+    if (e.ecran) return tr("L'application n'a ouvert aucune fenêtre.");
+    return e.services ? tr("Les services ne sont pas prêts à temps.") : tr("L'application n'a pas répondu à temps.");
   }
-  if (e.services) return "Les services ne tournent pas.";
+  if (e.services) return tr("Les services ne tournent pas.");
   return `L'application s'est arrêtée${e.code === null ? "" : ` (code ${e.code})`}.`;
 }
 
 /** Pourquoi elle tarde peut-être, pendant qu'elle démarre. */
 export function direAttente(e: Execution, port: number | undefined): string {
-  if (e.services) return "Pas encore de réponse. Télécharger ou fabriquer les images peut prendre plusieurs minutes.";
+  if (e.services) return tr("Pas encore de réponse. Télécharger ou fabriquer les images peut prendre plusieurs minutes.");
   if (e.ecran)
-    return "Pas encore de fenêtre. Une première compilation peut être longue ; sinon, vérifie que l'application en ouvre une.";
-  return `Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le port ${port ?? "$PORT"}.`;
+    return tr("Pas encore de fenêtre. Une première compilation peut être longue ; sinon, vérifie que l'application en ouvre une.");
+  return tr("Pas encore de réponse. Une première installation peut être longue ; sinon, l'application doit écouter le port {valeur}.", { valeur: port ?? "$PORT" });
 }
 
 /** Le paquet qui manque, d'après ce que l'application a écrit. */
 export function manque(resume: string | null): string | null {
   const paquets = /Paquets Debian : (.+)\./.exec(resume ?? "");
-  if (paquets) return `Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install ${paquets[1]}`;
-  const ou = "ajoute son paquet Debian à « paquets » dans .binome/recettes.json.";
+  if (paquets) return tr("Il manque des paquets sur ce PC. Sous Debian ou Ubuntu : sudo apt install {valeur}", { valeur: paquets[1] });
+  const ou = tr("ajoute son paquet Debian à « paquets » dans .binome/recettes.json.");
   const lib = /([\w.+-]+\.so[\w.]*): cannot open shared object file/.exec(resume ?? "");
-  if (lib) return `Il manque la bibliothèque ${lib[1]} : ${ou}`;
+  if (lib) return tr("Il manque la bibliothèque {valeur} : {ou}", { valeur: lib[1], ou });
   const module = /No module named '([\w.]+)'/.exec(resume ?? "");
-  return module && `Il manque le module Python « ${module[1]} » : ${ou}`;
+  return module && tr("Il manque le module Python « {valeur} » : {ou}", { valeur: module[1], ou });
 }
 
 /** Un avis que l'humain n'a pas encore donné, et la carte où le donner. */
@@ -232,11 +234,11 @@ export const finJournal = (journal: string, lignes: number): string =>
 /** Ce que l'humain demande à l'agent d'un clic, plutôt que de l'écrire. */
 export const demandes = {
   preparer: (recette: string) =>
-    `Prépare l'aperçu de ce projet. Écris la recette « ${recette} » (voir lister_recettes) : elle sert l'application sur $PORT. Lance-la, vérifie-la avec capturer_apercu, puis demande-moi mon avis avec demander_avis.`,
+    tr("Prépare l'aperçu de ce projet. Écris la recette « {recette} » (voir lister_recettes) : elle sert l'application sur $PORT. Lance-la, vérifie-la avec capturer_apercu, puis demande-moi mon avis avec demander_avis.", { recette }),
   corriger: (recette: string, probleme: string) =>
     `L'aperçu ne marche pas. Corrige-le, relance la recette « ${recette} », puis vérifie avec capturer_apercu.\n\n\`\`\`\n${probleme.trim() || "Rien d'écrit dans le journal."}\n\`\`\``,
   services: (fichier: string, probleme: string) =>
-    `Les services de ${fichier} ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n\`\`\`\n${probleme}\n\`\`\``,
+    tr("Les services de {fichier} ne partent pas. Corrige-les sans rien ouvrir de plus sur le PC, puis relance-les avec deployer.\n\n```\n{probleme}\n```", { fichier, probleme }),
 };
 
 /** L'adresse à montrer, si une version répond. */

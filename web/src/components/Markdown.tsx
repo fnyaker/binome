@@ -5,6 +5,7 @@ import { Dynamic } from "solid-js/web";
 
 import { type Block, type ElementListe, type Inline, type Lignes, insecables, parseMarkdown } from "../markdown";
 import BoutonCopier from "./BoutonCopier";
+import { tr } from "../langues/langue";
 
 interface Commun {
   /** Comment montrer le texte simple (le fil y surligne les mentions). */
@@ -34,7 +35,7 @@ function Inlines(props: Commun & { nodes: Inline[] }) {
               <Show when={props.onOuvrir} fallback={<Suite nodes={n.children} />}>
                 <button
                   class="lien-fichier"
-                  title={`Ouvrir ${n.chemin} dans la carte Code`}
+                  title={tr("Ouvrir {chemin} dans la carte Code", { chemin: n.chemin })}
                   onClick={() => props.onOuvrir!(n.chemin, n.lignes)}
                 >
                   <Suite nodes={n.children} />
@@ -67,7 +68,7 @@ function Blocs(props: Commun & { blocs: Block[] }) {
       {(it) => (
         <li classList={{ case: it().coche !== undefined }}>
           <Show when={it().coche !== undefined}>
-            <input type="checkbox" checked={it().coche} disabled aria-label={it().coche ? "Fait" : "À faire"} />
+            <input type="checkbox" checked={it().coche} disabled aria-label={it().coche ? tr("Fait") : tr("À faire")} />
           </Show>
           <div>
             <Dedans blocs={it().blocs} />
@@ -100,7 +101,7 @@ function Blocs(props: Commun & { blocs: Block[] }) {
               {(c) => (
                 <div class="bloc-code">
                   <pre tabindex="0"><code>{c().text}</code></pre>
-                  <BoutonCopier texte={() => c().text} libelle="Copier le code" />
+                  <BoutonCopier texte={() => c().text} libelle={tr("Copier le code")} />
                 </div>
               )}
             </Match>
@@ -108,7 +109,7 @@ function Blocs(props: Commun & { blocs: Block[] }) {
             <Match when={de("ol")}>{(l) => <ol start={l().debut}><Elements items={l().items} /></ol>}</Match>
             <Match when={de("table")}>
               {(tab) => (
-                <div class="table-large" tabindex="0" role="region" aria-label="Tableau">
+                <div class="table-large" tabindex="0" role="region" aria-label={tr("Tableau")}>
                   <table>
                     <thead>
                       <tr>

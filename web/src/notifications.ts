@@ -9,6 +9,7 @@ import type { ProjectAgent } from "./api";
 import type { AgentState, ChatState } from "./chat";
 import type { Fiche } from "./flux/modele";
 import { type Recit, questions } from "./flux/recits";
+import { tr } from "./langues/langue";
 
 const CLE = "binome.notifications";
 
@@ -45,8 +46,8 @@ export const CALME = 2000;
 
 const AU_TRAVAIL: AgentState[] = ["starting", "thinking", "waiting"];
 const PANNES: Partial<Record<AgentState, string>> = {
-  error: "s'est arrêté sur une erreur",
-  needsAuth: "a besoin que tu te connectes à son compte",
+  error: tr("s'est arrêté sur une erreur"),
+  needsAuth: tr("a besoin que tu te connectes à son compte"),
 };
 
 type Fil = Pick<ChatState, "agents" | "messages" | "channels" | "permissions">;
@@ -88,7 +89,7 @@ export function creerGuet(prevenir: (a: Avis) => void) {
         const noms = [...finis.values()];
         finis.clear();
         const dernier = noms.pop();
-        const texte = noms.length > 0 ? `${noms.join(", ")} et ${dernier} ont fini.` : `${dernier} a fini.`;
+        const texte = noms.length > 0 ? tr("{noms} et {dernier} ont fini.", { noms: noms.join(", "), dernier }) : tr("{dernier} a fini.", { dernier });
         // Le même message pour deux onglets du projet, un autre au tour suivant.
         prevenir({ etiquette: `fin:${fil.messages.at(-1)?.id}`, texte });
       }, CALME);
@@ -102,13 +103,13 @@ export function creerGuet(prevenir: (a: Avis) => void) {
 export function avisNouveaux(avant: AvisAttendu[], apres: AvisAttendu[]): Avis[] {
   return apres
     .filter((a) => !avant.some((b) => b.recette === a.recette && b.question === a.question))
-    .map((a) => ({ etiquette: `avis:${a.recette}`, texte: `${a.nom} attend ton avis.` }));
+    .map((a) => ({ etiquette: `avis:${a.recette}`, texte: tr("{nom} attend ton avis.", { nom: a.nom }) }));
 }
 
 /** Ce que les flux attendent de l'humain : une réponse, ou une relecture. */
 export const attentesFlux = (recits: Recit[], fiches: Fiche[]): Avis[] => [
-  ...questions(recits).map((q) => ({ etiquette: `flux:${q.execution}:${q.etape}:${q.debut}`, texte: `Le flux « ${q.nom} » attend ta réponse.` })),
-  ...fiches.filter((f) => f.aValider).map((f) => ({ etiquette: `flux:${f.id}`, texte: `Le flux « ${f.nom} » attend ta relecture.` })),
+  ...questions(recits).map((q) => ({ etiquette: `flux:${q.execution}:${q.etape}:${q.debut}`, texte: tr("Le flux « {nom} » attend ta réponse.", { nom: q.nom }) })),
+  ...fiches.filter((f) => f.aValider).map((f) => ({ etiquette: `flux:${f.id}`, texte: tr("Le flux « {nom} » attend ta relecture.", { nom: f.nom }) })),
 ];
 
 /** Les avis de `apres` qui n'étaient pas dans `avant`. */

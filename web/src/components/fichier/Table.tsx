@@ -12,6 +12,7 @@ import Icone from "../Icone";
 import type { ContexteFichier } from "./contexte";
 import { Attente } from "./Image";
 import { BarreOutils, Rien, Telecharger } from "./Outils";
+import { tr } from "../../langues/langue";
 
 /** Les lignes montrées d'un coup. */
 const PAGE = 500;
@@ -78,7 +79,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
     <Show
       when={!tropGros()}
       fallback={
-        <Rien icone="document" titre="Cette table est trop grosse pour s'ouvrir ici.">
+        <Rien icone="document" titre={tr("Cette table est trop grosse pour s'ouvrir ici.")}>
           <Telecharger f={f} />
         </Rien>
       }
@@ -88,8 +89,8 @@ export default function VueTable(props: { f: ContexteFichier }) {
           <Icone nom="recherche" taille={14} />
           <input
             type="search"
-            aria-label="Filtrer les lignes"
-            placeholder="Filtrer les lignes"
+            aria-label={tr("Filtrer les lignes")}
+            placeholder={tr("Filtrer les lignes")}
             value={q()}
             onInput={(e) => (setQ(e.currentTarget.value), setMontrees(PAGE))}
             on:keydown={(e: KeyboardEvent) => {
@@ -107,11 +108,11 @@ export default function VueTable(props: { f: ContexteFichier }) {
         <Show when={!classeur && !f.source() && !f.seule()}>
           <button
             class="court"
-            aria-label="Modifier dans un Tableau"
-            title="Ouvre ce fichier dans une carte Tableau, où ses cellules se modifient"
+            aria-label={tr("Modifier dans un Tableau")}
+            title={tr("Ouvre ce fichier dans une carte Tableau, où ses cellules se modifient")}
             onClick={enTableau}
           >
-            {f.etroit() ? "Modifier" : "Modifier dans un Tableau"}
+            {f.etroit() ? tr("Modifier") : tr("Modifier dans un Tableau")}
           </button>
         </Show>
       </BarreOutils>
@@ -122,16 +123,16 @@ export default function VueTable(props: { f: ContexteFichier }) {
             <Show
               when={t().noms.length > 0}
               fallback={
-                <Rien icone="document" titre={classeur ? "Cette feuille est vide." : "Cette table est vide."}>
+                <Rien icone="document" titre={classeur ? tr("Cette feuille est vide.") : tr("Cette table est vide.")}>
                   {null}
                 </Rien>
               }
             >
-              <div ref={scene} class="fichier-scene fichier-table" role="region" aria-label="Table" tabindex="0">
+              <div ref={scene} class="fichier-scene fichier-table" role="region" aria-label={tr("Table")} tabindex="0">
                 <table>
                   <thead>
                     <tr>
-                      <th class="fichier-rang" scope="col" aria-label="Ligne" />
+                      <th class="fichier-rang" scope="col" aria-label={tr("Ligne")} />
                       <For each={t().noms}>
                         {(nom, c) => {
                           const sens = () => (tri()?.colonne === c() ? tri()!.sens : 0);
@@ -141,7 +142,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
                               classList={{ nombre: t().nombres[c()] }}
                               aria-sort={sens() === 1 ? "ascending" : sens() === -1 ? "descending" : "none"}
                             >
-                              <button title={`Trier par ${nom}`} onClick={() => setTri((x) => basculerTri(x, c()))}>
+                              <button title={tr("Trier par {nom}", { nom })} onClick={() => setTri((x) => basculerTri(x, c()))}>
                                 {nom}
                                 <Show when={sens()}>
                                   <span class="fichier-tri" classList={{ descend: sens() === -1 }}>
@@ -167,23 +168,19 @@ export default function VueTable(props: { f: ContexteFichier }) {
                   </tbody>
                 </table>
                 <Show when={lignes().length === 0 && q()}>
-                  <p class="code-attente">Aucune ligne ne contient « {q().trim()} ».</p>
+                  <p class="code-attente">{tr("Aucune ligne ne contient « {q} ».", { q: q().trim() })}</p>
                 </Show>
                 <Show when={lignes().length > montrees()}>
                   <p class="fichier-suite">
-                    <span class="muted">
-                      {montrees()} lignes montrées sur {lignes().length}.
-                    </span>
-                    <button class="court" onClick={() => setMontrees((n) => n + PAGE)}>
-                      Montrer la suite
-                    </button>
+                    <span class="muted">{tr("{montrees} lignes montrées sur {length}.", { montrees: montrees(), length: lignes().length })}</span>
+                    <button class="court" onClick={() => setMontrees((n) => n + PAGE)}>{tr("Montrer la suite")}</button>
                   </p>
                 </Show>
               </div>
             </Show>
             <Show when={tronque()}>
               <p class="code-pied small">
-                <span>Cette feuille est plus grande : seul son début se montre ici.</span>
+                <span>{tr("Cette feuille est plus grande : seul son début se montre ici.")}</span>
                 <span class="code-pied-gestes">
                   <Telecharger f={f} />
                 </span>
@@ -193,7 +190,7 @@ export default function VueTable(props: { f: ContexteFichier }) {
         )}
       </Show>
       <Show when={feuilles().length > 1}>
-        <div class="fichier-feuilles" role="tablist" aria-label="Feuilles">
+        <div class="fichier-feuilles" role="tablist" aria-label={tr("Feuilles")}>
           <For each={feuilles()}>
             {(nom, i) => (
               <button

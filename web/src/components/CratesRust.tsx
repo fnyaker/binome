@@ -5,9 +5,10 @@ import { For, createResource } from "solid-js";
 import { api } from "../api";
 import { autresCrates, basculerCrate, nomCrate } from "../rust";
 import { Motifs } from "./Champs";
+import { tr } from "../langues/langue";
 
 export const AIDE_CRATES =
-  "Des bibliothèques de crates.io que le Rust des cartes et des flux peut prendre. Elles se téléchargent une fois, puis la compilation n'a plus de réseau.";
+  tr("Des bibliothèques de crates.io que le Rust des cartes et des flux peut prendre. Elles se téléchargent une fois, puis la compilation n'a plus de réseau.");
 
 /** Les crates permises (docs/rust.md § 4) : celles que Binome connaît se
  * cochent, les autres s'écrivent. */
@@ -33,8 +34,8 @@ export default function CratesRust(props: { label: string; valeur: string[]; onC
         </For>
       </ul>
       <Motifs
-        label={`${props.label} : autres, une par ligne`}
-        exemple="rand@0.9"
+        label={tr("{label} : autres, une par ligne", { label: props.label })}
+        exemple={tr("rand@0.9")}
         valeur={autres()}
         onChange={(ecrites) => props.onChange([...props.valeur.filter((c) => !autres().includes(c)), ...ecrites])}
       />
@@ -48,8 +49,8 @@ export function CratesDuModule(props: { projet: string; choisies: string[]; onBa
   // Une crate retirée des réglages reste là, pour la décocher.
   const noms = () => [...new Set([...(permises() ?? []).map(nomCrate), ...props.choisies])];
   return (
-    <div class="crates-module small" role="group" aria-label="Crates du module">
-      <span class="muted">{noms().length > 0 ? "Crates :" : "Crates : aucune n'est permise. Réglages, rubrique Cartes, « Crates permises »."}</span>
+    <div class="crates-module small" role="group" aria-label={tr("Crates du module")}>
+      <span class="muted">{noms().length > 0 ? tr("Crates :") : tr("Crates : aucune n'est permise. Réglages, rubrique Cartes, « Crates permises ».")}</span>
       <For each={noms()}>
         {(nom) => (
           <button type="button" class="puce" aria-pressed={props.choisies.includes(nom)} onClick={() => props.onBasculer(nom)}>

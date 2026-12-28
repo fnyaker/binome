@@ -4,6 +4,7 @@
 import type { Harness, PlaceDepot, Settings } from "./api";
 import { type Mentionable, mentionsIn } from "./chat";
 import { COMMANDES_BINOME } from "./contexte";
+import { tr } from "./langues/langue";
 
 /** Les types qui se joignent (le moteur les reconnaît par leur contenu). */
 const TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -209,7 +210,7 @@ export function texteLecture(l: Lecture): string | null {
   }
   if (l.inconnus.length === 0) return null;
   const lisent = l.inconnus.length > 1 ? "lisent" : "lit";
-  return `On ne sait pas encore si ${aPlat(l.inconnus)} ${lisent} les images : sinon, le fil le dira.`;
+  return tr("On ne sait pas encore si {aPlat} {lisent} les images : sinon, le fil le dira.", { aPlat: aPlat(l.inconnus), lisent });
 }
 
 /** Le texte sans ses mentions. */

@@ -2,6 +2,7 @@
 // module, ce qu'en dit la carte, les crates permises.
 
 import { compter } from "./mots";
+import { tr } from "./langues/langue";
 
 /** Une erreur du compilateur. */
 export interface DiagnosticRust {
@@ -35,11 +36,11 @@ export interface CrateConnue {
 export function marqueRust(e: EtatRust | null): string | null {
   switch (e?.phase) {
     case "compile":
-      return "Rust : compilation…";
+      return tr("Rust : compilation…");
     case "echec":
       return `Rust : ${compter(e.erreurs?.length ?? 0, "erreur")}`;
     case "impossible":
-      return "Rust : pas compilé";
+      return tr("Rust : pas compilé");
     default:
       return null;
   }
@@ -47,7 +48,7 @@ export function marqueRust(e: EtatRust | null): string | null {
 
 /** « lib.rs, ligne 3, colonne 5 », ce qu'on en sait. */
 export const lieuRust = (d: DiagnosticRust): string =>
-  ["lib.rs", d.ligne && `ligne ${d.ligne}`, d.ligne && d.colonne && `colonne ${d.colonne}`].filter(Boolean).join(", ");
+  ["lib.rs", d.ligne && tr("ligne {ligne}", { ligne: d.ligne }), d.ligne && d.colonne && tr("colonne {colonne}", { colonne: d.colonne })].filter(Boolean).join(", ");
 
 /** Cet état donne-t-il une autre page que celle chargée avec l'état `page` ? Une
  * carte qui a déjà ce module n'a pas à se recharger. */

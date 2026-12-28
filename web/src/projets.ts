@@ -9,6 +9,7 @@ import { iconeModele } from "./modeles";
 import { compter } from "./mots";
 import type { ElementJSON } from "./schema";
 import type { Versions } from "./sync";
+import { tr } from "./langues/langue";
 
 export interface OptionProjet {
   id: string;
@@ -125,8 +126,8 @@ export function apports(options: OptionProjet[], choisies: string[]): Apports {
 /** Les livrés, puis ceux que l'humain garde. */
 export const ranger = (modeles: ModeleProjet[]): { titre: string; modeles: ModeleProjet[] }[] =>
   [
-    { titre: "Livrés avec Binome", modeles: modeles.filter((m) => m.livre) },
-    { titre: "Gardés par toi", modeles: modeles.filter((m) => !m.livre) },
+    { titre: tr("Livrés avec Binome"), modeles: modeles.filter((m) => m.livre) },
+    { titre: tr("Gardés par toi"), modeles: modeles.filter((m) => !m.livre) },
   ].filter((g) => g.modeles.length > 0);
 
 // ---- L'aperçu ----------------------------------------------------------------
@@ -159,7 +160,7 @@ export function resumer(plan: Plan, a: Apports): string {
   const n = compterPlan(plan);
   return (
     enumerer([...accorde(n.carte, "carte"), ...accorde(n.note, "note"), ...invariable(n.canevas, "sous-canevas"), ...direApports(a)]) ||
-    "Un canevas vide"
+    tr("Un canevas vide")
   );
 }
 
@@ -195,7 +196,7 @@ export function feuilles(plan: Plan): Feuille[] {
         : [],
     );
   const plat = aplatir(plan);
-  return [{ nom: "Canevas principal", plan: plat }, ...dedans(plat, [])];
+  return [{ nom: tr("Canevas principal"), plan: plat }, ...dedans(plat, [])];
 }
 
 /** La place d'une boîte dans son plan, quelle que soit la taille du dessin. */

@@ -2,10 +2,11 @@ import { Show, createSignal } from "solid-js";
 
 import { lireNombre } from "../contexte";
 import type { Lien } from "./Ligne";
+import { tr } from "../langues/langue";
 
 const BORNES = {
-  contextMax: { min: 1000, max: 100_000_000, refus: "Au moins 1 000 jetons." },
-  compactAt: { min: 0, max: 100, refus: "De 10 à 100, ou 0 : jamais." },
+  contextMax: { min: 1000, max: 100_000_000, refus: tr("Au moins 1 000 jetons.") },
+  compactAt: { min: 0, max: 100, refus: tr("De 10 à 100, ou 0 : jamais.") },
 };
 
 /** Champ d'un réglage de contexte (`contextMax` en jetons, `compactAt` en %) :

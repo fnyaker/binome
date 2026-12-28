@@ -5,10 +5,11 @@ import { type AccesDistant, type AppareilAssocie, type CodeAcces, type EtatAcces
 import { errorText } from "../dossiers";
 import { Choix, Confirmer, Nombre } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
-  { valeur: "tailscale", libelle: "Par Tailscale (conseillé)" },
-  { valeur: "certificat", libelle: "Réseau local, avec un certificat" },
+  { valeur: "tailscale", libelle: tr("Par Tailscale (conseillé)") },
+  { valeur: "certificat", libelle: tr("Réseau local, avec un certificat") },
 ];
 
 /** Rubrique « Accès depuis un téléphone » : l'ouvrir, associer un appareil,
@@ -62,8 +63,8 @@ export default function AccesSection() {
         const e = await api.acces().catch(() => undefined);
         if (e) mutate(e);
         const venu = e && nouveau(avant, e.appareils);
-        if (venu) setFait(`« ${venu.nom} » est associé.`);
-        else if (Date.now() > fin) setFait("Le code n'est plus valable : demandes-en un autre.");
+        if (venu) setFait(tr("« {nom} » est associé.", { nom: venu.nom }));
+        else if (Date.now() > fin) setFait(tr("Le code n'est plus valable : demandes-en un autre."));
         else return;
         fermerCode();
       }, 2000);
@@ -81,32 +82,32 @@ export default function AccesSection() {
       <label class="element-case">
         <input
           type="checkbox"
-          aria-label={`${a.nom} peut changer les réglages`}
+          aria-label={tr("{nom} peut changer les réglages", { nom: a.nom })}
           checked={a.reglages}
           disabled={occupe()}
           onChange={(e) => agir(() => api.permettreAppareil(a.id, { reglages: e.currentTarget.checked }))}
         />
-        Peut changer les réglages
+        {tr("Peut changer les réglages")}
       </label>
-      <label class="element-case" title="Dans un conteneur, ou sur ce PC si tu l'as permis dans « Code et terminal »">
+      <label class="element-case" title={tr("Dans un conteneur, ou sur ce PC si tu l'as permis dans « Code et terminal »")}>
         <input
           type="checkbox"
-          aria-label={`${a.nom} peut ouvrir un terminal`}
+          aria-label={tr("{nom} peut ouvrir un terminal", { nom: a.nom })}
           checked={a.terminal}
           disabled={occupe()}
           onChange={(e) => agir(() => api.permettreAppareil(a.id, { terminal: e.currentTarget.checked }))}
         />
-        Peut ouvrir un terminal
+        {tr("Peut ouvrir un terminal")}
       </label>
       <Confirmer
-        nom="Retirer"
-        titre={`Retirer ${a.nom}`}
-        confirme="Retirer pour de bon"
+        nom={tr("Retirer")}
+        titre={tr("Retirer {nom}", { nom: a.nom })}
+        confirme={tr("Retirer pour de bon")}
         disabled={occupe()}
         onOui={() =>
           void agir(async () => {
             const e = await api.retirerAppareil(a.id);
-            setFait(`« ${a.nom} » n'a plus accès à ce PC.`);
+            setFait(tr("« {nom} » n'a plus accès à ce PC.", { nom: a.nom }));
             return e;
           })
         }
@@ -117,8 +118,8 @@ export default function AccesSection() {
 
   return (
     <section class="acces">
-      <Groupe titre="Accès depuis un téléphone" aide="Seuls les appareils que tu associes entrent, en HTTPS, jamais depuis Internet.">
-        <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : "Chargement…"}</p>}>
+      <Groupe titre={tr("Accès depuis un téléphone")} aide={tr("Seuls les appareils que tu associes entrent, en HTTPS, jamais depuis Internet.")}>
+        <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : tr("Chargement…")}</p>}>
           {(e) => {
             const m = () => mode() ?? e().reglages.mode;
             const ouvert = () => e().adresse !== null;
@@ -128,8 +129,8 @@ export default function AccesSection() {
             return (
               <>
                 <Ligne
-                  nom="Comment le téléphone joint ce PC"
-                  aide={m() === "tailscale" ? "Tailscale relie tes appareils entre eux, chez toi comme dehors. Gratuit pour un usage personnel." : undefined}
+                  nom={tr("Comment le téléphone joint ce PC")}
+                  aide={m() === "tailscale" ? tr("Tailscale relie tes appareils entre eux, chez toi comme dehors. Gratuit pour un usage personnel.") : undefined}
                 >
                   {(l) => (
                     <Choix
@@ -161,16 +162,16 @@ export default function AccesSection() {
                         </li>
                       </ol>
                       <button class="petit" disabled={etat.loading} onClick={() => void refetch()}>
-                        {etat.loading ? "Vérification…" : "C'est fait, vérifier"}
+                        {etat.loading ? tr("Vérification…") : tr("C'est fait, vérifier")}
                       </button>
                     </div>
                   )}
                 </Show>
                 <Show when={sansReseau()}>
-                  <p class="acces-note">Ce PC n'est sur aucun réseau local : connecte-le au même Wi-Fi que le téléphone.</p>
+                  <p class="acces-note">{tr("Ce PC n'est sur aucun réseau local : connecte-le au même Wi-Fi que le téléphone.")}</p>
                 </Show>
                 <Show when={pret()}>
-                <Ligne nom={m() === "tailscale" ? "Nom de ce PC dans Tailscale" : "Adresse de ce PC sur le réseau"}>
+                <Ligne nom={m() === "tailscale" ? tr("Nom de ce PC dans Tailscale") : tr("Adresse de ce PC sur le réseau")}>
                   {(l) => (
                     <input
                       {...l}
@@ -182,7 +183,7 @@ export default function AccesSection() {
                     />
                   )}
                 </Ligne>
-                <Ligne nom="Aperçus d'applications à la fois" aide="Chacun prend un port de ce PC.">
+                <Ligne nom={tr("Aperçus d'applications à la fois")} aide={tr("Chacun prend un port de ce PC.")}>
                   {(l) => (
                     <Nombre {...l} min={0} max={8} disabled={ouvert()} valeur={apercus() ?? e().reglages.apercus} onChange={setApercus} />
                   )}
@@ -196,7 +197,7 @@ export default function AccesSection() {
                 </Show>
                 <Show when={!ouvert() && m() === "tailscale" && erreur() && e().tailscale.commandes.length > 0}>
                   <details class="acces-note">
-                    <summary>Les commandes que Binome lance</summary>
+                    <summary>{tr("Les commandes que Binome lance")}</summary>
                     <pre class="small">{e().tailscale.commandes.join("\n")}</pre>
                   </details>
                 </Show>
@@ -227,27 +228,23 @@ export default function AccesSection() {
                     when={ouvert()}
                     fallback={
                       <button class="primaire" disabled={occupe() || !pret()} onClick={() => regler(e(), true)}>
-                        {occupe() ? "Ouverture…" : "Ouvrir l'accès"}
+                        {occupe() ? tr("Ouverture…") : tr("Ouvrir l'accès")}
                       </button>
                     }
                   >
-                    <button disabled={occupe()} onClick={() => regler(e(), false)}>
-                      Fermer l'accès
-                    </button>
-                    <button class="primaire" disabled={occupe()} onClick={demanderCode}>
-                      Associer un appareil
-                    </button>
+                    <button disabled={occupe()} onClick={() => regler(e(), false)}>{tr("Fermer l'accès")}</button>
+                    <button class="primaire" disabled={occupe()} onClick={demanderCode}>{tr("Associer un appareil")}</button>
                   </Show>
                 </div>
                 <Show when={code()}>
                   {(c) => (
                     <div class="acces-code">
-                      <img alt="QR à lire avec l'appareil photo du téléphone" src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`} />
+                      <img alt={tr("QR à lire avec l'appareil photo du téléphone")} src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`} />
                       <div>
-                        <p>Lis ce QR avec le téléphone, ou ouvre l'adresse ci-dessus et tape ce code :</p>
+                        <p>{tr("Lis ce QR avec le téléphone, ou ouvre l'adresse ci-dessus et tape ce code :")}</p>
                         <p class="mono acces-chiffres">{grouper(c().code)}</p>
-                        <p class="muted small">Il sert une fois et vaut cinq minutes.</p>
-                        <button onClick={fermerCode}>Terminé</button>
+                        <p class="muted small">{tr("Il sert une fois et vaut cinq minutes.")}</p>
+                        <button onClick={fermerCode}>{tr("Terminé")}</button>
                       </div>
                     </div>
                   )}
@@ -261,11 +258,11 @@ export default function AccesSection() {
         when={(lu()?.appareils.length ?? 0) > 0}
         fallback={
           <Show when={lu()?.adresse && !code()}>
-            <p class="acces-note">Aucun appareil associé : personne n'entre encore.</p>
+            <p class="acces-note">{tr("Aucun appareil associé : personne n'entre encore.")}</p>
           </Show>
         }
       >
-        <Groupe nu titre="Appareils associés">
+        <Groupe nu titre={tr("Appareils associés")}>
           <ul class="liste-reglages">
             <For each={lu()!.appareils}>{ligne}</For>
           </ul>

@@ -3,6 +3,7 @@
 // seulement ce que l'interface affiche et envoie.
 
 import type { ObservationJSON } from "./schema";
+import { tr } from "./langues/langue";
 
 /** Un agent tel que le bouton le montre. */
 export interface AgentNomme {
@@ -18,10 +19,10 @@ export function optionsNotifier(agents: AgentNomme[]): { valeur: string; libelle
   if (agents.length === 0) return [];
   const [defaut, ...autres] = agents;
   const options = [
-    { valeur: "", libelle: `${defaut.name} (par défaut)` },
+    { valeur: "", libelle: tr("{name} (par défaut)", { name: defaut.name }) },
     ...autres.map((a) => ({ valeur: a.id, libelle: a.name })),
   ];
-  return agents.length > 1 ? [...options, { valeur: TOUS, libelle: "@tous" }] : options;
+  return agents.length > 1 ? [...options, { valeur: TOUS, libelle: tr("@tous") }] : options;
 }
 
 /** La cible si elle existe encore, sinon l'agent par défaut. */
@@ -45,8 +46,8 @@ export function messageNotifier(cible: string): { type: "notify"; agentId?: stri
 
 /** Le libellé accessible du bouton, avec le compteur. */
 export function libelleNotifier(n: number): string {
-  const combien = n === 0 ? "aucun changement" : n === 1 ? "1 changement" : `${n} changements`;
-  return `Notifier l'agent : ${combien} en attente`;
+  const combien = n === 0 ? tr("aucun changement") : n === 1 ? "1 changement" : `${n} changements`;
+  return tr("Notifier l'agent : {combien} en attente", { combien });
 }
 
 /** Les observations d'un élément, ou d'un canevas, avec leur id. */

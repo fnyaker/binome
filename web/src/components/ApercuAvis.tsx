@@ -9,6 +9,7 @@ import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import EditeurImage from "./EditeurImage";
 import { type Image, lireImage } from "./imagesNavigateur";
+import { tr } from "../langues/langue";
 
 const MO = 1024 * 1024;
 
@@ -91,7 +92,7 @@ export default function ApercuAvis(props: {
       const i = c === "bon" ? null : image();
       const images = i ? [await api.images.ajouter(projet, i.blob, i.nom)] : [];
       if (!props.sync.avis(props.execution.recette, c, c === "bon" ? "" : texte(), images, null, c === "changer" && bug())) {
-        throw new Error("Pas envoyé : la connexion est coupée. Ton avis reste ici.");
+        throw new Error(tr("Pas envoyé : la connexion est coupée. Ton avis reste ici."));
       }
       const { id, nom } = agent();
       fermer();
@@ -102,43 +103,39 @@ export default function ApercuAvis(props: {
     <section
       class="apercu-avis"
       classList={{ demande: props.execution.avis !== null }}
-      aria-label="Ton avis"
+      aria-label={tr("Ton avis")}
     >
       <div class="apercu-avis-ligne">
         <p class="small">
           <span role="status">
             <Show
               when={props.execution.avis !== null}
-              fallback={transmis() ? `Avis transmis à ${transmis()!.nom}, dans le fil.` : `Ton avis, pour ${agent().nom} :`}
+              fallback={transmis() ? tr("Avis transmis à {nom}, dans le fil.", { nom: transmis()!.nom }) : tr("Ton avis, pour {nom} :", { nom: agent().nom })}
             >
-              <strong>{agent().nom} demande ton avis.</strong> {props.execution.avis}
+              <strong>{tr("{nom} demande ton avis.", { nom: agent().nom })}</strong> {props.execution.avis}
             </Show>
           </span>
           <Show when={transmis()}>{(t) => <Suite sync={props.sync} agents={props.agents} agent={t().id} />}</Show>
         </p>
         <Show when={!choix()}>
           <Show when={!props.aChoisir}>
-            <button class="small" classList={{ primary: props.execution.avis !== null }} disabled={!!occupe()} onClick={() => void donner("bon")}>
-              Bon
-            </button>
+            <button class="small" classList={{ primary: props.execution.avis !== null }} disabled={!!occupe()} onClick={() => void donner("bon")}>{tr("Bon")}</button>
           </Show>
-          <button class="small" onClick={() => ouvrir("changer")}>À changer</button>
-          <button class="small ghost" onClick={() => ouvrir("annuler")}>Annuler ce changement</button>
+          <button class="small" onClick={() => ouvrir("changer")}>{tr("À changer")}</button>
+          <button class="small ghost" onClick={() => ouvrir("annuler")}>{tr("Annuler ce changement")}</button>
         </Show>
       </div>
       <Show when={choix()}>
         {(c) => (
           <>
             <Show when={c() === "annuler"}>
-              <p class="small">
-                Binome remet les fichiers comme avant le dernier changement de {agent().nom}, qui s'occupe du reste.
-              </p>
+              <p class="small">{tr("Binome remet les fichiers comme avant le dernier changement de {nom}, qui s'occupe du reste.", { nom: agent().nom })}</p>
             </Show>
             <textarea
               rows={2}
               ref={(champ) => queueMicrotask(() => champ.focus())}
-              aria-label="Ton avis en détail"
-              placeholder={c() === "annuler" ? "Précise, si tu veux." : "Ce qu'il faut changer. Tu peux aussi coller une image."}
+              aria-label={tr("Ton avis en détail")}
+              placeholder={c() === "annuler" ? tr("Précise, si tu veux.") : tr("Ce qu'il faut changer. Tu peux aussi coller une image.")}
               value={texte()}
               onInput={(e) => setTexte(e.currentTarget.value)}
               onKeyDown={(e) => {
@@ -157,10 +154,10 @@ export default function ApercuAvis(props: {
               {(i) => (
                 <div class="apercu-avis-ligne">
                   <img src={i().url} alt={i().nom} />
-                  <button class="small ghost" onClick={() => setRetouche(true)}>Retoucher</button>
-                  <button class="small ghost" onClick={() => joindre(null)}>Retirer l'image</button>
+                  <button class="small ghost" onClick={() => setRetouche(true)}>{tr("Retoucher")}</button>
+                  <button class="small ghost" onClick={() => joindre(null)}>{tr("Retirer l'image")}</button>
                   <Show when={aveugle()}>
-                    <p class="small" role="note">{agent().nom} ne lit pas les images : décris aussi ce que tu vois.</p>
+                    <p class="small" role="note">{tr("{nom} ne lit pas les images : décris aussi ce que tu vois.", { nom: agent().nom })}</p>
                   </Show>
                 </div>
               )}
@@ -168,7 +165,7 @@ export default function ApercuAvis(props: {
             <Show when={c() === "changer"}>
               <label class="small apercu-bug">
                 <input type="checkbox" checked={bug()} onChange={(e) => setBug(e.currentTarget.checked)} />
-                C'est un bug : {agent().nom} écrira d'abord un test qui l'attrape.
+                {tr("C'est un bug : {nom} écrira d'abord un test qui l'attrape.", { nom: agent().nom })}
               </label>
             </Show>
             <div class="apercu-avis-ligne">
@@ -177,14 +174,14 @@ export default function ApercuAvis(props: {
                 disabled={!!occupe() || (c() === "changer" && !texte().trim() && !image())}
                 onClick={() => void donner(c())}
               >
-                {occupe() === "envoi" ? "Envoi…" : c() === "annuler" ? "Demander l'annulation" : `Envoyer à ${agent().nom}`}
+                {occupe() === "envoi" ? tr("Envoi…") : c() === "annuler" ? tr("Demander l'annulation") : tr("Envoyer à {nom}", { nom: agent().nom })}
               </button>
               <Show when={!image()}>
-                <button class="small" title="La première page de l'application, à cette taille d'écran." disabled={!!occupe()} onClick={() => void capturer()}>
-                  {occupe() === "capture" ? "Capture en cours…" : "Joindre une capture"}
+                <button class="small" title={tr("La première page de l'application, à cette taille d'écran.")} disabled={!!occupe()} onClick={() => void capturer()}>
+                  {occupe() === "capture" ? tr("Capture en cours…") : tr("Joindre une capture")}
                 </button>
               </Show>
-              <button class="small ghost" disabled={occupe() === "envoi"} onClick={fermer}>Fermer</button>
+              <button class="small ghost" disabled={occupe() === "envoi"} onClick={fermer}>{tr("Fermer")}</button>
             </div>
           </>
         )}

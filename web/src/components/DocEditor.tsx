@@ -11,13 +11,14 @@ import Icone from "./Icone";
 import Markdown from "./Markdown";
 import Modal from "./Modal";
 import "../canevas.css";
+import { tr } from "../langues/langue";
 
 /** Un document Markdown partagé en direct : on écrit le texte brut, on le lit
  * mis en forme. */
 export default function DocEditor(props: { sync: ProjectSync; docId: string; onClose: () => void }) {
   const { sync } = props;
   const doc = () => sync.state.documents[props.docId];
-  const titre = () => doc()?.title || "Sans titre";
+  const titre = () => doc()?.title || tr("Sans titre");
   const mots = () => (doc()?.body.match(/\S+/g) ?? []).length;
   const [aSupprimer, setASupprimer] = createSignal(false);
   // Le même choix pour tous les documents, gardé par ce navigateur.
@@ -31,19 +32,19 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
   const remove = () => {
     setASupprimer(false);
     retours.apres(() => {
-      sync.edit((d) => S.deleteDocument(d, props.docId), "suppression d'un document");
+      sync.edit((d) => S.deleteDocument(d, props.docId), tr("suppression d'un document"));
       props.onClose();
     });
   };
 
   return (
-    <section class="doc-panel" aria-label="Document">
+    <section class="doc-panel" aria-label={tr("Document")}>
       <header>
         <input
           class="doc-title"
-          aria-label="Titre du document"
+          aria-label={tr("Titre du document")}
           value={doc()?.title ?? ""}
-          placeholder="Sans titre"
+          placeholder={tr("Sans titre")}
           onInput={(e) => sync.edit((d) => S.setDocumentTitle(d, props.docId, e.currentTarget.value), undefined, `titre ${props.docId}`)}
         />
         <div class="readers">
@@ -58,16 +59,16 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
         </div>
         <button
           class="icon"
-          title={lire() ? "Modifier" : "Lire mis en forme"}
-          aria-label={lire() ? "Modifier le document" : "Lire le document mis en forme"}
+          title={lire() ? tr("Modifier") : tr("Lire mis en forme")}
+          aria-label={lire() ? tr("Modifier le document") : tr("Lire le document mis en forme")}
           onClick={() => setMode(lire() ? "" : "lire")}
         >
           <Icone nom={lire() ? "crayon" : "oeil"} />
         </button>
-        <button class="icon" title="Supprimer" aria-label="Supprimer le document" onClick={() => setASupprimer(true)}>
+        <button class="icon" title={tr("Supprimer")} aria-label={tr("Supprimer le document")} onClick={() => setASupprimer(true)}>
           <Icone nom="supprimer" />
         </button>
-        <button class="icon" title="Fermer" aria-label="Fermer le document" onClick={props.onClose}>
+        <button class="icon" title={tr("Fermer")} aria-label={tr("Fermer le document")} onClick={props.onClose}>
           <Icone nom="fermer" />
         </button>
       </header>
@@ -76,33 +77,29 @@ export default function DocEditor(props: { sync: ProjectSync; docId: string; onC
         fallback={
           <textarea
             class="doc-body"
-            aria-label="Texte du document"
+            aria-label={tr("Texte du document")}
             value={doc()?.body ?? ""}
-            placeholder="Écris ici, en Markdown…"
+            placeholder={tr("Écris ici, en Markdown…")}
             onInput={(e) =>
               sync.edit((d) => S.childText(d, "documents", props.docId, "body").update(e.currentTarget.value), undefined, props.docId)
             }
           />
         }
       >
-        <div class="doc-lecture" tabindex="0" role="region" aria-label="Document mis en forme">
-          <Show when={doc()?.body.trim()} fallback={<p class="vide">Document vide</p>}>
+        <div class="doc-lecture" tabindex="0" role="region" aria-label={tr("Document mis en forme")}>
+          <Show when={doc()?.body.trim()} fallback={<p class="vide">{tr("Document vide")}</p>}>
             <Markdown text={doc()!.body} onOuvrir={liaisonDe(sync).ouvrir} />
           </Show>
         </div>
       </Show>
       <Show when={aSupprimer()}>
         <Modal
-          title="Supprimer le document ?"
+          title={tr("Supprimer le document ?")}
           onClose={() => setASupprimer(false)}
           pied={
             <>
-              <button autofocus onClick={() => setASupprimer(false)}>
-                Annuler
-              </button>
-              <button class="danger" onClick={remove}>
-                Supprimer
-              </button>
+              <button autofocus onClick={() => setASupprimer(false)}>{tr("Annuler")}</button>
+              <button class="danger" onClick={remove}>{tr("Supprimer")}</button>
             </>
           }
         >

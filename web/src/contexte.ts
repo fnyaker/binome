@@ -6,6 +6,7 @@ import type { Handoff, ModelContext, Overrides, Settings } from "./api";
 import type { AgentContext, AgentState, HarnessCommand } from "./chat";
 import { type Fiche, declencheursDe, entreeDe, identifiant } from "./flux/modele";
 import { type Niveau, herite } from "./heritage";
+import { tr } from "./langues/langue";
 
 /** Seuil de compactage par défaut, en %. */
 export const COMPACTER_A = 80;
@@ -34,7 +35,7 @@ export interface Jauge {
 /** Ce que dit la jauge sans mesure : au premier tour, l'agent travaille déjà
  * et ses chiffres viennent avec sa réponse. */
 export const sansMesure = (etat: AgentState | undefined): string =>
-  etat === "starting" || etat === "thinking" || etat === "waiting" ? "premier tour…" : "pas de session";
+  etat === "starting" || etat === "thinking" || etat === "waiting" ? tr("premier tour…") : tr("pas de session");
 
 /** La jauge d'un contexte ; aucune session : rien. */
 export function jauge(c: AgentContext | null | undefined): Jauge | null {
@@ -46,7 +47,7 @@ export function jauge(c: AgentContext | null | undefined): Jauge | null {
   const mesure = [pct === null ? null : `${pct} %`, c.estimated ? "estimation" : null].filter(Boolean).join(", ");
   const total = max === null ? "" : ` / ${jetons(max)}`;
   const suite =
-    max === null ? "contexte max inconnu" : actif ? `compactage automatique à ${c.compactAt} %` : "pas de compactage automatique";
+    max === null ? tr("contexte max inconnu") : actif ? tr("compactage automatique à {compactAt} %", { compactAt: c.compactAt }) : tr("pas de compactage automatique");
   return {
     texte: `${c.estimated ? "≈ " : ""}${jetons(c.used)}${total}`,
     part: max === null ? 0 : Math.min(1, c.used / max),
@@ -59,10 +60,10 @@ export function jauge(c: AgentContext | null | undefined): Jauge | null {
 
 /** Les commandes de Binome, toujours proposées en premier. */
 export const COMMANDES_BINOME: HarnessCommand[] = [
-  { name: "compacter", description: "Compacter le contexte, avec un résumé de passation", hint: null },
-  { name: "vider", description: "Session neuve, sans résumé", hint: null },
-  { name: "contexte", description: "Détail du contexte", hint: null },
-  { name: "arreter", description: "Arrêter le tour en cours", hint: null },
+  { name: "compacter", description: tr("Compacter le contexte, avec un résumé de passation"), hint: null },
+  { name: "vider", description: tr("Session neuve, sans résumé"), hint: null },
+  { name: "contexte", description: tr("Détail du contexte"), hint: null },
+  { name: "arreter", description: tr("Arrêter le tour en cours"), hint: null },
 ];
 
 export interface CommandCompletion {
@@ -152,8 +153,8 @@ export function lireNombre(texte: string, cle: keyof typeof BORNES): number | nu
   return Number.isInteger(n) && BORNES[cle](n) ? n : undefined;
 }
 
-const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness", snapshot: "instantané" };
-const VOIES = { harness: "/compact du harness", session: "session neuve" };
+const RAISONS = { threshold: tr("seuil atteint"), command: tr("à ta demande"), harness: tr("compacté seul par le harness"), snapshot: tr("instantané") };
+const VOIES = { harness: tr("/compact du harness"), session: "session neuve" };
 
 /** Une ligne qui décrit un résumé de passation. */
 export function libelleHandoff(h: Pick<Handoff, "reason" | "way" | "used" | "max">): string {

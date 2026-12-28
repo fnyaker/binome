@@ -27,6 +27,7 @@ import Icone, { type NomIcone } from "./Icone";
 import Modal from "./Modal";
 
 import "../nouvelles.css";
+import { tr } from "../langues/langue";
 
 /** Les nouvelles d'une même sorte ; rien si la liste est vide. */
 function Liste(props: { titre: string; icone: NomIcone; classe: string; lignes: Nouvelle[]; neuves?: (n: Nouvelle) => boolean; onAller: (ou: Ou) => void }) {
@@ -35,7 +36,7 @@ function Liste(props: { titre: string; icone: NomIcone; classe: string; lignes: 
     <>
       <span class="nouvelle-texte">{n.texte}</span>
       <Show when={props.neuves?.(n)}>
-        <span class="chip">nouveau</span>
+        <span class="chip">{tr("nouveau")}</span>
       </Show>
       <Show when={n.quand}>{(q) => <time datetime={q()}>{ilYA(q(), Date.now())}</time>}</Show>
     </>
@@ -69,10 +70,10 @@ function Liste(props: { titre: string; icone: NomIcone; classe: string; lignes: 
 }
 
 const Attentes = (p: { lignes: Nouvelle[]; neuves?: (n: Nouvelle) => boolean; onAller: (ou: Ou) => void }) => (
-  <Liste titre="T'attend" icone="cloche" classe="attend" {...p} />
+  <Liste titre={tr("T'attend")} icone="cloche" classe="attend" {...p} />
 );
 const Echecs = (p: { lignes: Nouvelle[]; neuves?: (n: Nouvelle) => boolean; onAller: (ou: Ou) => void }) => (
-  <Liste titre="A échoué" icone="alerte" classe="echoue" {...p} />
+  <Liste titre={tr("A échoué")} icone="alerte" classe="echoue" {...p} />
 );
 
 /** Les chiffres de la période. */
@@ -80,19 +81,19 @@ function Chiffres(props: { stats: Resume["stats"] }) {
   const s = () => props.stats;
   const somme = () => total(s().agents);
   const tuiles = (): [string, string][] => [
-    ["Messages", String(s().messages)],
-    ["Réponses", String(s().reponses)],
-    ["Travail des agents", temps(somme().dureeMs)],
-    ["Jetons", jetons(jetonsDe(somme()))],
-    ["Coût", coutDe(somme())],
-    ["Fichiers changés", s().fichiers > 0 ? `${s().fichiers} (+${s().plus} −${s().moins})` : "0"],
-    ["Flux lancés", String(s().flux)],
+    [tr("Messages"), String(s().messages)],
+    [tr("Réponses"), String(s().reponses)],
+    [tr("Travail des agents"), temps(somme().dureeMs)],
+    [tr("Jetons"), jetons(jetonsDe(somme()))],
+    [tr("Coût"), coutDe(somme())],
+    [tr("Fichiers changés"), s().fichiers > 0 ? `${s().fichiers} (+${s().plus} −${s().moins})` : "0"],
+    [tr("Flux lancés"), String(s().flux)],
   ];
   return (
-    <section class="nouvelles-stats" aria-label="Statistiques">
+    <section class="nouvelles-stats" aria-label={tr("Statistiques")}>
       <h4>
         <Icone nom="courbe" taille={15} />
-        Statistiques
+        {tr("Statistiques")}
       </h4>
       <dl>
         <For each={tuiles()}>
@@ -109,11 +110,11 @@ function Chiffres(props: { stats: Resume["stats"] }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Agent</th>
-                <th scope="col">Tours</th>
-                <th scope="col">Temps</th>
-                <th scope="col">Jetons</th>
-                <th scope="col">Coût</th>
+                <th scope="col">{tr("Agent")}</th>
+                <th scope="col">{tr("Tours")}</th>
+                <th scope="col">{tr("Temps")}</th>
+                <th scope="col">{tr("Jetons")}</th>
+                <th scope="col">{tr("Coût")}</th>
               </tr>
             </thead>
             <tbody>
@@ -145,14 +146,14 @@ function ResumeProjet(props: { projet: string; onAller: (ou: Ou) => void }) {
   return (
     <>
       <div class="nouvelles-periode">
-        <Choix label="Période" valeur={periode()} options={choix} onChange={(v) => setPeriode(v as Periode)} />
+        <Choix label={tr("Période")} valeur={periode()} options={choix} onChange={(v) => setPeriode(v as Periode)} />
       </div>
       <Switch>
         <Match when={resume.error}>
           <div class="erreur" role="alert">
-            <strong>Résumé indisponible</strong>
+            <strong>{tr("Résumé indisponible")}</strong>
             <p>{errorText(resume.error)}</p>
-            <button onClick={() => void refetch()}>Réessayer</button>
+            <button onClick={() => void refetch()}>{tr("Réessayer")}</button>
           </div>
         </Match>
         <Match when={resume.latest}>
@@ -160,16 +161,16 @@ function ResumeProjet(props: { projet: string; onAller: (ou: Ou) => void }) {
             <div aria-busy={resume.loading}>
               <Attentes lignes={r().attentes} onAller={props.onAller} />
               <Echecs lignes={r().echecs} onAller={props.onAller} />
-              <Liste titre="A changé" icone="historique" classe="change" lignes={r().changements} onAller={props.onAller} />
+              <Liste titre={tr("A changé")} icone="historique" classe="change" lignes={r().changements} onAller={props.onAller} />
               <Show when={!enBref(r())}>
-                <p class="vide">Rien de neuf sur cette période.</p>
+                <p class="vide">{tr("Rien de neuf sur cette période.")}</p>
               </Show>
               <Chiffres stats={r().stats} />
             </div>
           )}
         </Match>
         <Match when={resume.loading}>
-          <p class="muted">Chargement…</p>
+          <p class="muted">{tr("Chargement…")}</p>
         </Match>
       </Switch>
     </>
@@ -178,8 +179,8 @@ function ResumeProjet(props: { projet: string; onAller: (ou: Ou) => void }) {
 
 type Vue = "avis" | "resume";
 const ONGLETS: { id: Vue; nom: string }[] = [
-  { id: "avis", nom: "Notifications" },
-  { id: "resume", nom: "Résumé du projet" },
+  { id: "avis", nom: tr("Notifications") },
+  { id: "resume", nom: tr("Résumé du projet") },
 ];
 
 /** La fenêtre : ce qui attend et ce qui a échoué dans chaque projet ouvert ;
@@ -218,10 +219,10 @@ export function FenetreNouvelles(props: {
     );
   };
   return (
-    <Modal title="Notifications" onClose={props.onClose}>
+    <Modal title={tr("Notifications")} onClose={props.onClose}>
       <div class="nouvelles">
         <Show when={props.projet}>
-          <div class="nouvelles-onglets" role="tablist" aria-label="Notifications et résumé">
+          <div class="nouvelles-onglets" role="tablist" aria-label={tr("Notifications et résumé")}>
             <For each={ONGLETS}>
               {(o, i) => (
                 <button
@@ -248,13 +249,13 @@ export function FenetreNouvelles(props: {
           <Show when={vue() === "avis"} fallback={<ResumeProjet projet={props.projet!} onAller={(ou) => props.onAller(props.projet!, ou)} />}>
             <Show when={centre().erreur}>
               <div class="erreur" role="alert">
-                <strong>Le moteur ne répond pas</strong>
-                <p>Cette liste est peut-être ancienne.</p>
-                <button onClick={() => void relireCentre(api.notifications, () => props.projet ?? null)}>Réessayer</button>
+                <strong>{tr("Le moteur ne répond pas")}</strong>
+                <p>{tr("Cette liste est peut-être ancienne.")}</p>
+                <button onClick={() => void relireCentre(api.notifications, () => props.projet ?? null)}>{tr("Réessayer")}</button>
               </div>
             </Show>
-            <Show when={centre().lu || centre().erreur} fallback={<p class="muted">Chargement…</p>}>
-              <For each={projets()} fallback={<p class="vide">Rien ne t'attend et rien n'a échoué depuis 24 heures.</p>}>
+            <Show when={centre().lu || centre().erreur} fallback={<p class="muted">{tr("Chargement…")}</p>}>
+              <For each={projets()} fallback={<p class="vide">{tr("Rien ne t'attend et rien n'a échoué depuis 24 heures.")}</p>}>
                 {(p) => <Projet p={p} />}
               </For>
             </Show>
@@ -268,9 +269,9 @@ export function FenetreNouvelles(props: {
 /** La cloche, avec le nombre de choses pas encore vues sur cet appareil. */
 export function Cloche(props: { onOuvrir: () => void }) {
   const n = () => nonVues(centre().projets).length;
-  const nom = () => (n() > 0 ? `Notifications, ${n()} à voir` : "Notifications");
+  const nom = () => (n() > 0 ? tr("Notifications, {n} à voir", { n: n() }) : tr("Notifications"));
   return (
-    <button class="icon cloche" title="Notifications" aria-label={nom()} onClick={props.onOuvrir}>
+    <button class="icon cloche" title={tr("Notifications")} aria-label={nom()} onClick={props.onOuvrir}>
       <Icone nom="cloche" />
       <Show when={n() > 0}>
         <span class="badge" aria-hidden="true">{n() > 99 ? "99+" : n()}</span>
@@ -310,12 +311,10 @@ export function Retour(props: { projet: string; onVoir: () => void }) {
       {(r) => (
         <div class="avis avis-montrer retour" role="status">
           <span>
-            <strong>Pendant ton absence :</strong> {enBref(r())}.
+            <strong>{tr("Pendant ton absence :")}</strong> {enBref(r())}.
           </span>
-          <button class="small" onClick={() => (setResume(null), props.onVoir())}>
-            Voir le résumé
-          </button>
-          <button class="icon" aria-label="Écarter le résumé" onClick={() => setResume(null)}>
+          <button class="small" onClick={() => (setResume(null), props.onVoir())}>{tr("Voir le résumé")}</button>
+          <button class="icon" aria-label={tr("Écarter le résumé")} onClick={() => setResume(null)}>
             <Icone nom="fermer" taille={14} />
           </button>
         </div>

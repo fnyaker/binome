@@ -4,6 +4,7 @@ import { JETONS, noteAccent } from "../theme/accent";
 import { corrigerAccent, estAccent } from "../theme/jetons";
 import { Choix } from "./Champs";
 import Ligne from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Choix d'un accent : aucun (hérité, ou le citron vert du thème) ou une
  * couleur propre, dont l'encre corrigée est signalée (COL-04). */
@@ -35,14 +36,14 @@ export default function AccentField(props: {
             valeur={propre() ? "propre" : ""}
             options={[
               { valeur: "", libelle: props.inherit },
-              { valeur: "propre", libelle: "Couleur propre" },
+              { valeur: "propre", libelle: tr("Couleur propre") },
             ]}
             onChange={(v) => props.onChange(v ? JETONS.get("encre-accent")! : null)}
           />
           <Show when={propre()}>
             <input
               type="color"
-              aria-label={`Couleur de l'accent (${props.label.toLowerCase()})`}
+              aria-label={tr("Couleur de l'accent ({label})", { label: props.label.toLowerCase() })}
               value={props.value!}
               onChange={(e) => props.onChange(e.currentTarget.value)}
             />

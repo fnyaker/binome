@@ -6,6 +6,7 @@ import { type Elements, montrable } from "./cadres";
 import { declares } from "./cartes/echanges";
 import type { Boite, Point } from "./gestes";
 import { chevauche } from "./place";
+import { tr } from "./langues/langue";
 
 /** Au-delà, les traits ne disent plus rien, et le canevas ralentirait. */
 export const LIENS_MAX = 400;
@@ -99,7 +100,7 @@ export function faireVivre(elements: Elements, evenement: Record<string, unknown
 
 /** « mesures, réglages », ou « mesures et 3 autres ». */
 export const nommer = (sujets: string[]): string =>
-  sujets.length <= 2 ? sujets.join(", ") : `${sujets[0]} et ${sujets.length - 1} autres`;
+  sujets.length <= 2 ? sujets.join(", ") : tr("{valeur} et {valeur2} autres", { valeur: sujets[0], valeur2: sujets.length - 1 });
 
 // ---- Où passe un trait -------------------------------------------------------
 

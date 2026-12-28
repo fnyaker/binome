@@ -7,6 +7,7 @@ import { type LoroDoc, LoroMap } from "loro-crdt";
 import { newId } from "../schema";
 import { type Flux, type FluxJSON, type Noeud, type Params, type Sorte, renommerCitations } from "./modele";
 import type { Point } from "../gestes";
+import { tr } from "../langues/langue";
 
 const table = (doc: LoroDoc) => doc.getMap("flux");
 
@@ -17,7 +18,7 @@ function sous(m: LoroMap, cle: string): LoroMap {
 
 function flux(doc: LoroDoc, id: string): LoroMap {
   const f = table(doc).get(id);
-  if (!(f instanceof LoroMap)) throw new Error("Ce flux n'existe plus.");
+  if (!(f instanceof LoroMap)) throw new Error(tr("Ce flux n'existe plus."));
   return f;
 }
 

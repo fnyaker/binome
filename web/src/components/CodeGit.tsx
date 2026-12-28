@@ -15,6 +15,7 @@ import { sourceGit } from "./CodeFichier";
 import { Nom } from "./CodeFichiers";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 const NOUVELLE = " nouvelle";
 
@@ -112,7 +113,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
     if (!git()!.distant && !demandeAdresse()) return setDemandeAdresse(true);
     const a = git()!.distant ? undefined : adresse().trim();
     if (a === "") return;
-    const dit = `« ${git()!.branche} » est poussée.`;
+    const dit = tr("« {branche} » est poussée.", { branche: git()!.branche });
     if (await faire("pousser", () => ctx.api.pousser(a), dit)) {
       setDemandeAdresse(false);
       setAdresse("");
@@ -136,8 +137,8 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
   const [agent, setAgent] = createSignal("");
   const confier = () => {
     const a = ctx.agents().find((x) => x.id === agent()) ?? ctx.agents()[0];
-    if (!ctx.sync.say(demandeFusion(a.name, git()!), FIL)) return ctx.echouer(new Error("Binome ne répond pas : rien n'est parti."));
-    ctx.dire(`${a.name} s'occupe de la fusion.`, { libelle: "Voir le fil", agir: ctx.parler });
+    if (!ctx.sync.say(demandeFusion(a.name, git()!), FIL)) return ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti.")));
+    ctx.dire(tr("{name} s'occupe de la fusion.", { name: a.name }), { libelle: tr("Voir le fil"), agir: ctx.parler });
   };
 
   // ---- Branche --------------------------------------------------------------------
@@ -159,17 +160,17 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
       <Show when={erreur()}>
         <Echec texte={erreur()!} onReessayer={lire} />
       </Show>
-      <Switch fallback={<Show when={!erreur()}>{<p class="code-attente">Lecture du dépôt…</p>}</Show>}>
+      <Switch fallback={<Show when={!erreur()}>{<p class="code-attente">{tr("Lecture du dépôt…")}</p>}</Show>}>
         <Match when={git()?.etat === "erreur"}>
-          <Echec texte={git()!.raison ?? "Git n'a pas répondu."} onReessayer={lire} />
+          <Echec texte={git()!.raison ?? tr("Git n'a pas répondu.")} onReessayer={lire} />
         </Match>
         <Match when={git()?.etat === "absent"}>
           <div class="code-vide vide">
-            <p>Ce dossier n'a pas de dépôt Git.</p>
-            <p class="small muted">Un dépôt garde l'histoire du projet, commit par commit, et permet de le pousser ailleurs.</p>
+            <p>{tr("Ce dossier n'a pas de dépôt Git.")}</p>
+            <p class="small muted">{tr("Un dépôt garde l'histoire du projet, commit par commit, et permet de le pousser ailleurs.")}</p>
             <Show when={!ctx.seule()}>
               <button class="primary" disabled={!!occupe()} onClick={() => faire("depot", ctx.api.creerDepot)}>
-                {occupe() === "depot" ? "Création…" : "Créer le dépôt"}
+                {occupe() === "depot" ? tr("Création…") : tr("Créer le dépôt")}
               </button>
             </Show>
           </div>
@@ -185,8 +186,8 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                     <form onSubmit={creerBranche}>
                       <input
                         class="mono"
-                        aria-label="Nom de la nouvelle branche"
-                        placeholder="nouvelle-branche"
+                        aria-label={tr("Nom de la nouvelle branche")}
+                        placeholder={tr("nouvelle-branche")}
                         spellcheck={false}
                         autocomplete="off"
                         ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
@@ -198,10 +199,8 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                           setNeuve(null);
                         }}
                       />
-                      <button class="court primary" type="submit" disabled={!neuve()!.trim() || !!occupe()}>
-                        Créer
-                      </button>
-                      <button class="icon" type="button" aria-label="Annuler" title="Annuler" onClick={() => setNeuve(null)}>
+                      <button class="court primary" type="submit" disabled={!neuve()!.trim() || !!occupe()}>{tr("Créer")}</button>
+                      <button class="icon" type="button" aria-label={tr("Annuler")} title={tr("Annuler")} onClick={() => setNeuve(null)}>
                         <Icone nom="fermer" taille={14} />
                       </button>
                     </form>
@@ -219,10 +218,10 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
               </div>
 
               <div class="git-tete">
-                <h4 class="etiquette">Depuis le dernier commit</h4>
+                <h4 class="etiquette">{tr("Depuis le dernier commit")}</h4>
                 <Show when={fichiers().length > 1 && !ctx.seule()}>
                   <label class="small">
-                    Tout
+                    {tr("Tout")}
                     <input
                       type="checkbox"
                       checked={choisis().length === fichiers().length}
@@ -231,14 +230,14 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   </label>
                 </Show>
               </div>
-              <Show when={fichiers().length > 0} fallback={<p class="code-attente">Rien n'a changé.</p>}>
+              <Show when={fichiers().length > 0} fallback={<p class="code-attente">{tr("Rien n'a changé.")}</p>}>
                 <For each={fichiers()}>
                   {(f) => (
                     <div class="git-fichier">
                       <Show when={!ctx.seule()}>
                         <input
                           type="checkbox"
-                          aria-label={`Prendre ${f.chemin} dans le commit`}
+                          aria-label={tr("Prendre {chemin} dans le commit", { chemin: f.chemin })}
                           checked={!exclus().has(f.chemin)}
                           onChange={(e) => {
                             const s = new Set(exclus());
@@ -251,7 +250,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                       <button
                         class="code-ligne"
                         classList={{ actif: affiche("git", f.chemin) }}
-                        title={f.de ? `${f.de} devenu ${f.chemin}` : `${f.chemin} : ${GENRES[f.genre].mot}`}
+                        title={f.de ? tr("{de} devenu {chemin}", { de: f.de, chemin: f.chemin }) : `${f.chemin} : ${GENRES[f.genre].mot}`}
                         onClick={() => ctx.ouvrirDiff(f.chemin, sourceGit(ctx, f.chemin))}
                       >
                         <Nom chemin={f.chemin} />
@@ -270,8 +269,8 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   }}
                 >
                   <textarea
-                    aria-label="Message du commit"
-                    placeholder="Ce que change ce commit"
+                    aria-label={tr("Message du commit")}
+                    placeholder={tr("Ce que change ce commit")}
                     rows={2}
                     value={message()}
                     onInput={(e) => setMessage(e.currentTarget.value)}
@@ -283,30 +282,26 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   />
                   <Show when={g().identite && !autre()}>
                     <p class="git-signe small muted">
-                      <span title={g().identite!.email}>
-                        Signé {g().identite!.nom} ({g().identite!.email})
-                      </span>
-                      <button class="petit" type="button" onClick={changerIdentite}>
-                        Changer
-                      </button>
+                      <span title={g().identite!.email}>{tr("Signé {nom} ({email})", { nom: g().identite!.nom, email: g().identite!.email })}</span>
+                      <button class="petit" type="button" onClick={changerIdentite}>{tr("Changer")}</button>
                     </p>
                   </Show>
                   <Show when={demandeIdentite()}>
                     <p class="small muted">
                       {g().identite ? "Signer autrement :" : "Git ne sait pas encore qui tu es :"} Binome le garde, sans toucher à la configuration de Git.
                     </p>
-                    <input aria-label="Ton nom" placeholder="Ton nom" autocomplete="name" value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
+                    <input aria-label={tr("Ton nom")} placeholder={tr("Ton nom")} autocomplete="name" value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
                     <input
-                      aria-label="Ton adresse"
+                      aria-label={tr("Ton adresse")}
                       type="email"
-                      placeholder="toi@exemple.fr"
+                      placeholder={tr("toi@exemple.fr")}
                       autocomplete="email"
                       value={email()}
                       onInput={(e) => setEmail(e.currentTarget.value)}
                     />
                     <label class="git-portee small">
                       <input type="checkbox" checked={pourLeProjet()} onChange={(e) => setPourLeProjet(e.currentTarget.checked)} />
-                      Pour ce projet seulement
+                      {tr("Pour ce projet seulement")}
                     </label>
                   </Show>
                   <Show when={insiste() && manque()}>
@@ -315,7 +310,7 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                     </p>
                   </Show>
                   <button class="primary" type="submit" disabled={!!occupe()}>
-                    {occupe() === "commit" ? "Commit en cours…" : `Commiter ${compter(choisis().length, "fichier")}`}
+                    {occupe() === "commit" ? tr("Commit en cours…") : `Commiter ${compter(choisis().length, "fichier")}`}
                   </button>
                 </form>
               </Show>
@@ -327,8 +322,8 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                 <Show when={!ctx.seule() && recuperable(g())}>
                   <button
                     class="icon"
-                    aria-label="Regarder s'il y a du neuf à récupérer"
-                    title="Regarder s'il y a du neuf à récupérer"
+                    aria-label={tr("Regarder s'il y a du neuf à récupérer")}
+                    title={tr("Regarder s'il y a du neuf à récupérer")}
                     aria-busy={occupe() === "regarder"}
                     disabled={!!occupe()}
                     onClick={() => recuperer(true)}
@@ -337,25 +332,23 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   </button>
                   <Show when={!diverge(g())}>
                     <button class="court" classList={{ primary: g().retard > 0 }} disabled={!!occupe()} onClick={() => recuperer(false)}>
-                      {occupe() === "recuperer" ? "Récupération…" : "Récupérer"}
+                      {occupe() === "recuperer" ? tr("Récupération…") : tr("Récupérer")}
                     </button>
                   </Show>
                 </Show>
                 <Show when={!ctx.seule() && pousserPossible(g()) && !diverge(g()) && !demandeAdresse()}>
                   <button class="court" disabled={!!occupe()} onClick={pousser}>
-                    {occupe() === "pousser" ? "Envoi…" : "Pousser"}
+                    {occupe() === "pousser" ? tr("Envoi…") : tr("Pousser")}
                   </button>
                 </Show>
               </div>
               <Show when={diverge(g()) && !ctx.seule()}>
                 <div class="git-divergence small">
-                  <p>
-                    Les deux ont avancé depuis leur dernier point commun : il faut les fusionner avant de récupérer ou de pousser. Rien n'a changé dans tes fichiers.
-                  </p>
-                  <Show when={ctx.agents().length > 0} fallback={<p class="muted">Ajoute un agent au projet pour la lui confier.</p>}>
+                  <p>{tr("Les deux ont avancé depuis leur dernier point commun : il faut les fusionner avant de récupérer ou de pousser. Rien n'a changé dans tes fichiers.")}</p>
+                  <Show when={ctx.agents().length > 0} fallback={<p class="muted">{tr("Ajoute un agent au projet pour la lui confier.")}</p>}>
                     <div class="git-divergence-gestes">
                       <Show when={ctx.agents().length > 1}>
-                        <select aria-label="Agent qui fusionne" value={agent()} onChange={(e) => setAgent(e.currentTarget.value)}>
+                        <select aria-label={tr("Agent qui fusionne")} value={agent()} onChange={(e) => setAgent(e.currentTarget.value)}>
                           <For each={ctx.agents()}>{(a) => <option value={a.id}>{a.name}</option>}</For>
                         </select>
                       </Show>
@@ -375,10 +368,10 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                   }}
                 >
                   <label>
-                    <span class="small">Où pousser</span>
+                    <span class="small">{tr("Où pousser")}</span>
                     <input
                       class="mono"
-                      placeholder="git@exemple.fr:moi/projet.git"
+                      placeholder={tr("git@exemple.fr:moi/projet.git")}
                       spellcheck={false}
                       autocomplete="off"
                       ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
@@ -386,17 +379,15 @@ export default function CodeGit(props: { ctx: ContexteCode }) {
                       onInput={(e) => setAdresse(e.currentTarget.value)}
                     />
                   </label>
-                  <button class="court" type="button" onClick={() => setDemandeAdresse(false)}>
-                    Annuler
-                  </button>
+                  <button class="court" type="button" onClick={() => setDemandeAdresse(false)}>{tr("Annuler")}</button>
                   <button class="court primary" type="submit" disabled={!adresse().trim() || !!occupe()}>
-                    {occupe() === "pousser" ? "Envoi…" : "Pousser"}
+                    {occupe() === "pousser" ? tr("Envoi…") : tr("Pousser")}
                   </button>
                 </form>
               </Show>
 
               <Show when={g().commits.length > 0}>
-                <h4 class="etiquette">Derniers commits</h4>
+                <h4 class="etiquette">{tr("Derniers commits")}</h4>
                 <For each={g().commits}>
                   {(c) => <UnCommit ctx={ctx} c={c} distant={!!g().distant} affiche={(x) => affiche(`c${c.id}`, x)} />}
                 </For>
@@ -416,7 +407,7 @@ function Branches(props: { g: EtatGit; bloque: boolean; onChange: (b: string) =>
   return (
     <select
       class="mono"
-      aria-label="Branche"
+      aria-label={tr("Branche")}
       disabled={props.bloque}
       onChange={(e) => {
         const b = e.currentTarget.value;
@@ -428,11 +419,11 @@ function Branches(props: { g: EtatGit; bloque: boolean; onChange: (b: string) =>
       <For each={toutes()}>
         {(b) => (
           <option value={b} selected={b === ici()}>
-            {b || "(aucune branche)"}
+            {b || tr("(aucune branche)")}
           </option>
         )}
       </For>
-      <option value={NOUVELLE}>Nouvelle branche…</option>
+      <option value={NOUVELLE}>{tr("Nouvelle branche…")}</option>
     </select>
   );
 }
@@ -467,7 +458,7 @@ function UnCommit(props: { ctx: ContexteCode; c: Commit; distant: boolean; affic
             {props.c.auteur}, {ilYA(props.c.quand, Date.now())}
           </span>
           <Show when={props.distant && !props.c.pousse}>
-            <span class="code-mention">À pousser</span>
+            <span class="code-mention">{tr("À pousser")}</span>
           </Show>
         </span>
       </button>
@@ -475,7 +466,7 @@ function UnCommit(props: { ctx: ContexteCode; c: Commit; distant: boolean; affic
         <Show when={erreur()}>
           <Echec texte={erreur()!} onReessayer={lire} />
         </Show>
-        <Show when={detail()} fallback={<Show when={!erreur()}>{<p class="code-attente">Chargement…</p>}</Show>}>
+        <Show when={detail()} fallback={<Show when={!erreur()}>{<p class="code-attente">{tr("Chargement…")}</p>}</Show>}>
           {(d) => (
             <>
               <Show when={corps()}>

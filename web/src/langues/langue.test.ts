@@ -37,6 +37,12 @@ describe("la langue de l'interface", () => {
     expect(tr("{nom} a modifié {fichier}", valeurs)).toBe("{nom}.md was changed by Ada");
   });
 
+  it("ne montre rien pour une valeur absente", () => {
+    expect(tr("Échec : {raison}.", { raison: null })).toBe("Échec : .");
+    expect(tr("Échec : {raison}.", { raison: undefined })).toBe("Échec : .");
+    expect(tr("Échec : {raison}.", { raison: 0 })).toBe("Échec : 0.");
+  });
+
   it("laisse les accolades qui ne nomment aucune valeur", () => {
     expect(tr("Écris {json} ici" as string, { autre: 1 })).toBe("Écris {json} ici");
     expect(tr("Écris {json} ici" as string)).toBe("Écris {json} ici");

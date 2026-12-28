@@ -7,6 +7,7 @@ import type { NomIcone } from "./components/Icone";
 import { iconeModele } from "./modeles";
 import { compter } from "./mots";
 import type { Versions } from "./sync";
+import { tr } from "./langues/langue";
 
 /** Une modification du journal. */
 export interface Moment {
@@ -97,16 +98,16 @@ export const VITESSES = [
   { nom: "×4", ms: 300 },
 ] as const;
 
-export const MARQUES = { neuf: "Ajouté", change: "Changé", parti: "Parti" } as const;
+export const MARQUES = { neuf: tr("Ajouté"), change: tr("Changé"), parti: tr("Parti") } as const;
 
 /** Ce qui change à ce moment, en mots. */
 export function phraseVue(v: VuePassee): string {
-  if (v.canevas === null) return "Ce canevas n'existait pas encore.";
-  if (v.elements.length === 0) return "Le canevas était vide.";
+  if (v.canevas === null) return tr("Ce canevas n'existait pas encore.");
+  if (v.elements.length === 0) return tr("Le canevas était vide.");
   const n = (marque: ElementPasse["marque"]) => v.elements.filter((e) => e.marque === marque).length;
   const parts = [
-    [n("neuf"), "ajouté"],
-    [n("change"), "changé"],
+    [n("neuf"), tr("ajouté")],
+    [n("change"), tr("changé")],
     [n("parti"), "parti"],
   ] as const;
   const dits = parts.filter(([k]) => k > 0).map(([k, mot]) => compter(k, mot));

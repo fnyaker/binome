@@ -4,12 +4,13 @@ import { For, Match, Switch } from "solid-js";
 
 import type { Champ } from "../../flux/modele";
 import { Champ as Etiquette } from "../Ligne";
+import { tr } from "../../langues/langue";
 
 export type Valeurs = Record<string, unknown>;
 
 export default function Formulaire(props: { champs: Champ[]; valeurs: Valeurs; onChange: (nom: string, v: unknown) => void }) {
   const texte = (c: Champ) => String(props.valeurs[c.nom] ?? "");
-  const aide = (c: Champ) => c.aide || (c.type === "liste" ? "Un élément par ligne" : c.type === "json" ? "Du JSON" : "");
+  const aide = (c: Champ) => c.aide || (c.type === "liste" ? tr("Un élément par ligne") : c.type === "json" ? tr("Du JSON") : "");
   return (
     <For each={props.champs}>
       {(c) => (
@@ -50,7 +51,7 @@ export default function Formulaire(props: { champs: Champ[]; valeurs: Valeurs; o
               <Match when={c.type === "choix"}>
                 <select {...l} onChange={(e) => props.onChange(c.nom, e.currentTarget.value)}>
                   <option value="" selected={!texte(c)}>
-                    {c.aide || "Choisis"}
+                    {c.aide || tr("Choisis")}
                   </option>
                   <For each={c.choix ?? []}>
                     {(o) => (

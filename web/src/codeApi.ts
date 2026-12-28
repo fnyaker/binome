@@ -5,6 +5,7 @@ import type { Base, Changement, Entree, EtatGit, Fichier, Identite, Paire, Propo
 import type { RapportCode } from "./constats";
 import type { Copie, MiseAJour } from "./copies";
 import type { Reserve } from "./reserves";
+import { tr } from "./langues/langue";
 
 /** Un refus du moteur : son texte, tel quel. */
 class Refus extends Error {
@@ -12,7 +13,7 @@ class Refus extends Error {
     texte: string,
     readonly statut: number,
   ) {
-    super(texte || `Erreur ${statut}`);
+    super(texte || tr("Erreur {statut}", { statut }));
   }
 }
 
@@ -37,7 +38,7 @@ export function routesCode(projet: string, sujet = "code") {
       headers: { "content-type": octets ? "application/octet-stream" : "application/json", ...entetes() },
       body: corps === undefined || octets ? corps : JSON.stringify(corps),
     }).catch(() => {
-      throw new Error("Binome ne répond pas. Réessaie dans un instant.");
+      throw new Error(tr("Binome ne répond pas. Réessaie dans un instant."));
     });
     if (!res.ok) throw new Refus(await res.text(), res.status);
     if (entier) return (await res.blob()) as T;

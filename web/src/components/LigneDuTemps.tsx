@@ -17,6 +17,7 @@ import type { ProjectSync } from "../sync";
 import { type ElementPasse, MARQUES, type Moment, VITESSES, type VuePassee, arrives, creerSuiveur, iconePassee, marques, phraseVue, remonter, reunir, tempsApi } from "../temps";
 import Icone from "./Icone";
 import "../temps.css";
+import { tr } from "../langues/langue";
 
 /** Le calme après un changement avant de compter ce qui est arrivé. */
 const CALME_MS = 1000;
@@ -191,9 +192,9 @@ export default function LigneDuTemps(props: {
   const [occupe, setOccupe] = createSignal(false);
   const raison = () =>
     sync.readOnly()
-      ? "Projet en lecture seule : le passé se regarde, sans y revenir."
+      ? tr("Projet en lecture seule : le passé se regarde, sans y revenir.")
       : props.archive
-        ? "Projet archivé : le passé se regarde, sans y revenir."
+        ? tr("Projet archivé : le passé se regarde, sans y revenir.")
         : null;
   const reprenable = () => !raison() && !occupe() && vue()?.id === actuel()?.id && typeof vue()?.v.canevas === "string" && (!dernier() || neufs() > 0);
   const reprendre = async () => {
@@ -205,7 +206,7 @@ export default function LigneDuTemps(props: {
       const { avant, apres } = await api.reprendre(m.id, props.canvasId);
       // Sans ids : reprendre en retire aussi, les attendre ne finirait pas.
       await sync.pose([], { avant, apres });
-      props.onRepris(`Canevas remis au ${dateHeure(m.quand)}.`);
+      props.onRepris(tr("Canevas remis au {dateHeure}.", { dateHeure: dateHeure(m.quand) }));
       fermer();
     } catch (e) {
       setErreur((e as Error).message);
@@ -243,19 +244,19 @@ export default function LigneDuTemps(props: {
           </For>
         </div>
       </Portal>
-      <section class="temps" aria-label="Revoir ce canevas" aria-busy={charge()}>
+      <section class="temps" aria-label={tr("Revoir ce canevas")} aria-busy={charge()}>
         <div class="temps-haut">
           <Show
             when={actuel()}
             fallback={
               <p class="temps-quoi">
                 {charge()
-                  ? "Lecture de l'historique…"
+                  ? tr("Lecture de l'historique…")
                   : perdus()
-                    ? "L'historique de ce canevas n'est plus gardé : il ne se revoit pas."
+                    ? tr("L'historique de ce canevas n'est plus gardé : il ne se revoit pas.")
                     : avant() !== null
-                      ? "Rien de récent sur ce canevas."
-                      : "Rien ne s'est encore passé sur ce canevas."}
+                      ? tr("Rien de récent sur ce canevas.")
+                      : tr("Rien ne s'est encore passé sur ce canevas.")}
               </p>
             }
           >
@@ -268,19 +269,17 @@ export default function LigneDuTemps(props: {
               </p>
             )}
           </Show>
-          <button class="small temps-reprendre" disabled={!reprenable()} title={raison() ?? (dernier() && neufs() === 0 ? "C'est le canevas d'aujourd'hui" : undefined)} onClick={() => void reprendre()}>
+          <button class="small temps-reprendre" disabled={!reprenable()} title={raison() ?? (dernier() && neufs() === 0 ? tr("C'est le canevas d'aujourd'hui") : undefined)} onClick={() => void reprendre()}>
             <Icone nom="historique" taille={16} />
-            Reprendre ce moment
+            {tr("Reprendre ce moment")}
           </button>
-          <button class="icon temps-fermer" aria-label="Revenir au présent" title="Revenir au présent (Échap)" onClick={fermer}>
+          <button class="icon temps-fermer" aria-label={tr("Revenir au présent")} title={tr("Revenir au présent (Échap)")} onClick={fermer}>
             <Icone nom="fermer" />
           </button>
         </div>
         <div class="temps-frise">
           <Show when={avant() !== null}>
-            <button class="small temps-avant" disabled={charge()} onClick={() => void remonterEncore()}>
-              Plus ancien
-            </button>
+            <button class="small temps-avant" disabled={charge()} onClick={() => void remonterEncore()}>{tr("Plus ancien")}</button>
           </Show>
           <div class="temps-piste">
             <svg viewBox={`0 0 ${largeur()} 1`} preserveAspectRatio="none" aria-hidden="true">
@@ -289,7 +288,7 @@ export default function LigneDuTemps(props: {
             <input
               ref={curseur}
               type="range"
-              aria-label="Moment"
+              aria-label={tr("Moment")}
               min={0}
               step={1}
               data-vide={moments().length === 0}
@@ -304,17 +303,17 @@ export default function LigneDuTemps(props: {
           </div>
         </div>
         <div class="temps-bas">
-          <div class="temps-lecture" role="group" aria-label="Lecture">
-            <button class="icon" aria-label="Moment précédent" title="Moment précédent" disabled={rang() === 0} onClick={() => aller(rang() - 1)}>
+          <div class="temps-lecture" role="group" aria-label={tr("Lecture")}>
+            <button class="icon" aria-label={tr("Moment précédent")} title={tr("Moment précédent")} disabled={rang() === 0} onClick={() => aller(rang() - 1)}>
               <span class="temps-arriere"><Icone nom="chevron" /></span>
             </button>
-            <button class="icon" aria-label={lecture() ? "Mettre en pause" : "Lire"} title={lecture() ? "Mettre en pause (Espace)" : "Lire (Espace)"} disabled={moments().length < 2} onClick={lire}>
+            <button class="icon" aria-label={lecture() ? tr("Mettre en pause") : tr("Lire")} title={lecture() ? tr("Mettre en pause (Espace)") : tr("Lire (Espace)")} disabled={moments().length < 2} onClick={lire}>
               <Icone nom={lecture() ? "pause" : "lecture"} />
             </button>
-            <button class="icon" aria-label="Moment suivant" title="Moment suivant" disabled={dernier()} onClick={() => aller(rang() + 1)}>
+            <button class="icon" aria-label={tr("Moment suivant")} title={tr("Moment suivant")} disabled={dernier()} onClick={() => aller(rang() + 1)}>
               <Icone nom="chevron" />
             </button>
-            <span class="temps-vitesses" role="radiogroup" aria-label="Vitesse">
+            <span class="temps-vitesses" role="radiogroup" aria-label={tr("Vitesse")}>
               <For each={VITESSES}>
                 {(v) => (
                   <label>
@@ -330,7 +329,7 @@ export default function LigneDuTemps(props: {
               {(t) => <span class="error" role="alert">{t()}</span>}
             </Show>
             <Show when={!erreur() && rang() === 0 && avant() === null && perdus() && moments().length > 0}>
-              <span>L'historique d'avant n'est plus gardé.</span>
+              <span>{tr("L'historique d'avant n'est plus gardé.")}</span>
             </Show>
             <Show when={raison() && actuel()}>
               <span>{raison()}</span>
@@ -339,12 +338,10 @@ export default function LigneDuTemps(props: {
           <span class="temps-neufs" role="status">
             <Show when={neufs() > 0}>
               {compter(neufs(), "changement")} depuis
-              <button class="small" onClick={() => void montrerNeufs()}>
-                Montrer
-              </button>
+              <button class="small" onClick={() => void montrerNeufs()}>{tr("Montrer")}</button>
             </Show>
           </span>
-          <button class="icon" aria-label="Voir tout ce moment" title="Voir tout ce moment" disabled={passe.elements.length === 0} onClick={() => props.onVoir([...passe.elements])}>
+          <button class="icon" aria-label={tr("Voir tout ce moment")} title={tr("Voir tout ce moment")} disabled={passe.elements.length === 0} onClick={() => props.onVoir([...passe.elements])}>
             <Icone nom="plein" />
           </button>
         </div>

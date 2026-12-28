@@ -5,6 +5,7 @@ import { api } from "../api";
 import type { ChatState } from "../chat";
 import { errorText } from "../dossiers";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Envoie un geste au moteur ; ce qu'il change revient par le fil. */
 function creerGeste() {
@@ -32,11 +33,11 @@ interface Cible {
 /** Met un agent en pause, ou l'en sort (docs/pannes.md). */
 export function BoutonPause(props: Cible & { pause: boolean }) {
   const g = creerGeste();
-  const nom = () => (props.pause ? "Reprendre" : "Mettre en pause");
+  const nom = () => (props.pause ? tr("Reprendre") : tr("Mettre en pause"));
   return (
     <button
       class="icon"
-      title={g.erreur() ?? (props.pause ? "Reprendre" : "Mettre en pause : il finit son tour, puis tes messages l'attendent")}
+      title={g.erreur() ?? (props.pause ? tr("Reprendre") : tr("Mettre en pause : il finit son tour, puis tes messages l'attendent"))}
       aria-label={`${nom()} : ${props.nom}`}
       disabled={g.envoi()}
       onClick={() => g.faire(() => api.pauserAgent(props.projectId, props.agentId, !props.pause))}
@@ -61,27 +62,23 @@ export function RepriseAgent(props: Cible & { chat: Pick<ChatState, "pauses" | "
           <Show when={!props.sansBouton}>
             <button
               class="link small"
-              aria-label={`Reprendre maintenant : ${props.nom}`}
+              aria-label={tr("Reprendre maintenant : {nom}", { nom: props.nom })}
               disabled={g.envoi()}
               onClick={() => g.faire(() => api.pauserAgent(props.projectId, props.agentId, false))}
-            >
-              Reprendre
-            </button>
+            >{tr("Reprendre")}</button>
           </Show>
         </span>)}
       </Show>
       <Show when={secours()}>
         {(m) => (
           <span class="reprise-agent small">
-            Modèle de secours : {m()}.{" "}
+            {tr("Modèle de secours : {m}.", { m: m() })}
             <button
               class="link small"
-              aria-label={`Revenir au premier modèle : ${props.nom}`}
+              aria-label={tr("Revenir au premier modèle : {nom}", { nom: props.nom })}
               disabled={g.envoi()}
               onClick={() => g.faire(() => api.premierModele(props.projectId, props.agentId))}
-            >
-              Revenir au sien
-            </button>
+            >{tr("Revenir au sien")}</button>
           </span>
         )}
       </Show>

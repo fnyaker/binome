@@ -12,6 +12,7 @@ import { type ContexteFichier, creerPlace } from "./contexte";
 import { decouper } from "./decoupe";
 import { BarreOutils, CommandesZoom, Rien, toucheZoom } from "./Outils";
 import { BoutonAnnoter, InviteTrace, Zones, creerTrace } from "./Zones";
+import { tr } from "../../langues/langue";
 
 /** Les octets du fichier en adresse d'image, relus quand il change ; l'ancienne
  * reste en attendant. */
@@ -52,7 +53,7 @@ export default function VueImage(props: { f: ContexteFichier }) {
 
 export function Attente(props: { erreur: string | null; onReessayer: () => void }) {
   return (
-    <Show when={props.erreur} fallback={<p class="code-attente">Chargement…</p>}>
+    <Show when={props.erreur} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
       {(e) => <Echec texte={e()} onReessayer={props.onReessayer} />}
     </Show>
   );
@@ -148,21 +149,21 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
         </Show>
         <Show when={image()}>
           {(t) => (
-            <span class="fichier-detail mono" title="Taille de l'image, en pixels">
+            <span class="fichier-detail mono" title={tr("Taille de l'image, en pixels")}>
               {Math.round(t().w)} × {Math.round(t().h)}
             </span>
           )}
         </Show>
       </BarreOutils>
       <Show when={props.annotable}>
-        <InviteTrace f={f} tout="Toute l'image" lieu={() => ({})} />
+        <InviteTrace f={f} tout={tr("Toute l'image")} lieu={() => ({})} />
       </Show>
       <div
         ref={scene}
         class="fichier-scene fichier-image"
         classList={{ tirable: agrandissable(), uni: props.uni, trace: props.annotable && f.annoter.trace() }}
         role="region"
-        aria-label={`Image ${props.alt}`}
+        aria-label={tr("Image {alt}", { alt: props.alt })}
         tabindex="0"
         on:keydown={(e: KeyboardEvent) => toucheZoom(e, parCran, regler)}
         onScroll={surDefilement}
@@ -175,8 +176,8 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
         <Show
           when={!illisible()}
           fallback={
-            <Rien icone="image" titre="Cette image ne se lit pas.">
-              <p>Le fichier est peut-être abîmé, ou encore en train de s'écrire.</p>
+            <Rien icone="image" titre={tr("Cette image ne se lit pas.")}>
+              <p>{tr("Le fichier est peut-être abîmé, ou encore en train de s'écrire.")}</p>
             </Rien>
           }
         >

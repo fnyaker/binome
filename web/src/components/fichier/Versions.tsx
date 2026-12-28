@@ -11,6 +11,7 @@ import type { ProjectSync } from "../../sync";
 import { Bilan } from "../CodeDiff";
 import { Echec } from "../CodeDifference";
 import MenuBouton from "../MenuBouton";
+import { tr } from "../../langues/langue";
 
 const heure = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -24,7 +25,7 @@ export interface PropsVersions {
 
 export default function Versions(props: PropsVersions) {
   return (
-    <MenuBouton icone="historique" libelle="Versions" taille={16}>
+    <MenuBouton icone="historique" libelle={tr("Versions")} taille={16}>
       {(fermer) => <Liste {...props} onChoisir={(r) => (fermer(), props.onChoisir(r))} />}
     </MenuBouton>
   );
@@ -68,14 +69,14 @@ function Liste(props: PropsVersions) {
   return (
     <div class="fichier-versions">
       <Show when={erreur()}>{(e) => <Echec texte={e()} onReessayer={() => void lire()} />}</Show>
-      <Show when={versions()} fallback={<Show when={!erreur()}><p class="code-attente">Chargement…</p></Show>}>
+      <Show when={versions()} fallback={<Show when={!erreur()}><p class="code-attente">{tr("Chargement…")}</p></Show>}>
         <For
           each={jours()}
           fallback={
             <p class="code-attente small">
               {liaisonDe(props.sync).sansHistorique()
-                ? "Binome ne garde pas les versions de ce projet. Donne-leur de la place dans les réglages, à « Versions des fichiers »."
-                : "Aucune version gardée : ce fichier n'a pas changé depuis que Binome le suit."}
+                ? tr("Binome ne garde pas les versions de ce projet. Donne-leur de la place dans les réglages, à « Versions des fichiers ».")
+                : tr("Aucune version gardée : ce fichier n'a pas changé depuis que Binome le suit.")}
             </p>
           }
         >
@@ -89,12 +90,12 @@ function Liste(props: PropsVersions) {
                     classList={{ actif: montree(r) }}
                     aria-current={montree(r) ? "true" : undefined}
                     disabled={!r.garde}
-                    title={r.garde ? r.version.titre || undefined : "Trop gros pour être gardé"}
+                    title={r.garde ? r.version.titre || undefined : tr("Trop gros pour être gardé")}
                     onClick={() => props.onChoisir(r)}
                   >
                     <Show
                       when={!r.origine}
-                      fallback={<span class="code-nom">Avant le premier changement connu</span>}
+                      fallback={<span class="code-nom">{tr("Avant le premier changement connu")}</span>}
                     >
                       <time class="mono" datetime={r.version.quand}>
                         {heure(r.version.quand)}
@@ -103,7 +104,7 @@ function Liste(props: PropsVersions) {
                         {auteurDe(r.version.auteur)}
                         {r.changement.genre === "supprime" ? ", supprimé" : r.changement.genre === "cree" ? ", créé" : ""}
                       </span>
-                      <Show when={r.garde} fallback={<span class="code-mention">sans contenu</span>}>
+                      <Show when={r.garde} fallback={<span class="code-mention">{tr("sans contenu")}</span>}>
                         <Bilan plus={r.changement.plus} moins={r.changement.moins} />
                       </Show>
                     </Show>
@@ -114,9 +115,7 @@ function Liste(props: PropsVersions) {
           )}
         </For>
         <Show when={!fini() && versions()!.length > 0}>
-          <button class="court code-suite" disabled={occupe()} onClick={plusAnciennes}>
-            Plus anciennes
-          </button>
+          <button class="court code-suite" disabled={occupe()} onClick={plusAnciennes}>{tr("Plus anciennes")}</button>
         </Show>
       </Show>
     </div>

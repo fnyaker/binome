@@ -7,6 +7,7 @@ import { listerFlux } from "../../flux/modele";
 import { questions } from "../../flux/recits";
 import type { ProjectSync } from "../../sync";
 import QuestionFlux from "./Question";
+import { tr } from "../../langues/langue";
 
 export default function AttentesFlux(props: { sync: ProjectSync; onVoir: (flux: string) => void; onVoirApercu: (carte: string) => void }) {
   const cles = () => questions(props.sync.flux()).map((q) => `${q.execution} ${q.etape} ${q.debut}`);
@@ -23,13 +24,11 @@ export default function AttentesFlux(props: { sync: ProjectSync; onVoir: (flux: 
         {(id) => {
           const f = () => listerFlux(props.sync.state).find((x) => x.id === id);
           return (
-            <div class="permission-card avis-card" role="group" aria-label="Flux à relire">
+            <div class="permission-card avis-card" role="group" aria-label={tr("Flux à relire")}>
               <span>
                 <strong>{f()?.auteurNom || "Un agent"}</strong> a écrit le flux « {f()?.nom} ». Il ne tournera qu'une fois relu.
               </span>
-              <button class="small primary" onClick={() => props.onVoir(id)}>
-                Relire
-              </button>
+              <button class="small primary" onClick={() => props.onVoir(id)}>{tr("Relire")}</button>
             </div>
           );
         }}

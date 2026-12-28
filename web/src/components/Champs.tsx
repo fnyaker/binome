@@ -7,6 +7,7 @@ import { FAMILLES, basculerFamille } from "../permissions";
 import { lireBorne } from "../nombre";
 import { parseShortcut, shortcutFromEvent } from "../securite";
 import type { Lien } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Une liste déroulante. La valeur choisie reste montrée même quand elle n'est
  * pas (ou plus) proposée, par exemple un modèle retiré. */
@@ -29,9 +30,7 @@ export function Choix(
       onChange={(e) => props.onChange(e.currentTarget.value)}
     >
       <Show when={absente()}>
-        <option value={props.valeur} selected>
-          {props.valeur} (introuvable)
-        </option>
+        <option value={props.valeur} selected>{tr("{valeur} (introuvable)", { valeur: props.valeur })}</option>
       </Show>
       <For each={props.options}>
         {(o) => (
@@ -120,7 +119,7 @@ export function Motifs(
 }
 
 /** Ce que dit l'aide d'un champ de motifs. */
-export const AIDE_MOTIFS = "Un motif par ligne, depuis le dossier de travail : archives/**, **/*.log.";
+export const AIDE_MOTIFS = tr("Un motif par ligne, depuis le dossier de travail : archives/**, **/*.log.");
 
 /** Un raccourci : le champ prend la combinaison pressée. Tab et Échap gardent
  * leur rôle. */
@@ -144,7 +143,7 @@ export function Raccourci(props: Partial<Lien> & { label?: string; valeur: strin
 }
 
 /** Ce que dit l'aide d'un champ de raccourci. */
-export const AIDE_RACCOURCI = "Choisis le champ, puis presse les touches (avec Ctrl, Alt ou Meta).";
+export const AIDE_RACCOURCI = tr("Choisis le champ, puis presse les touches (avec Ctrl, Alt ou Meta).");
 
 /** Un bouton qui demande une seconde fois : ce qu'il fait ne se rattrape pas.
  * Quitté, il oublie la première. */

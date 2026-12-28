@@ -3,6 +3,7 @@
 
 import type { Changement } from "./code";
 import { compter, de } from "./mots";
+import { tr } from "./langues/langue";
 
 export interface Copie {
   /** L'id de son agent. */
@@ -31,9 +32,9 @@ export interface MiseAJour {
 }
 
 export function etatDe(c: Copie): string {
-  if (c.occupe) return "Au travail";
-  if (!c.vivant) return "Agent retiré";
-  return c.fichiers.length > 0 ? "À relire" : "Rien de neuf";
+  if (c.occupe) return tr("Au travail");
+  if (!c.vivant) return tr("Agent retiré");
+  return c.fichiers.length > 0 ? tr("À relire") : tr("Rien de neuf");
 }
 
 /** Les copies dont le travail attend l'humain. */
@@ -50,5 +51,5 @@ export function bilanMiseAJour(nom: string, m: MiseAJour): string {
 /** Le message qui confie les conflits à l'agent ; nul : rien à confier. */
 export function suiteMiseAJour(c: Copie, m: MiseAJour): string | null {
   if (!c.vivant || m.conflits.length === 0) return null;
-  return `@${c.nom} J'ai mis ta copie à jour avec le projet. Règle les conflits marqués dans : ${m.conflits.join(", ")}.`;
+  return tr("@{nom} J'ai mis ta copie à jour avec le projet. Règle les conflits marqués dans : {conflits}.", { nom: c.nom, conflits: m.conflits.join(", ") });
 }

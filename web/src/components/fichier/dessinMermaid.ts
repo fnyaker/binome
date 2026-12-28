@@ -2,6 +2,8 @@
 // sert déjà à ses cartes. Le dessin sort en image isolée : même mal assaini, il
 // ne lancerait et ne chargerait rien.
 
+import { tr } from "../../langues/langue";
+
 interface Mermaid {
   initialize: (c: object) => void;
   render: (id: string, texte: string) => Promise<{ svg: string }>;
@@ -16,7 +18,7 @@ function charger(): Promise<Mermaid> {
     s.onerror = () => {
       charge = undefined;
       s.remove();
-      non(new Error("L'outil de dessin ne s'est pas chargé. Recharge la page."));
+      non(new Error(tr("L'outil de dessin ne s'est pas chargé. Recharge la page.")));
     };
     document.head.append(s);
   });
@@ -106,6 +108,6 @@ export function expliquerMermaid(e: unknown): string {
     return `Erreur à la ligne ${lu[1]}${colonne} :\n${extrait}${lu[3] ? `\nMermaid dit : ${lu[3]}` : ""}`;
   }
   if (brut.startsWith("No diagram type"))
-    return "La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…";
-  return `Ce diagramme ne se dessine pas. Mermaid dit : ${brut}`;
+    return tr("La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…");
+  return tr("Ce diagramme ne se dessine pas. Mermaid dit : {brut}", { brut });
 }

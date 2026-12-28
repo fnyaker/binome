@@ -10,6 +10,7 @@ import type { ContexteFichier } from "./contexte";
 import { decouper } from "./decoupe";
 import Icone from "../Icone";
 import { BarreOutils, Rien, Telecharger } from "./Outils";
+import { tr } from "../../langues/langue";
 
 /** L'instant se garde au plus toutes les secondes. */
 const PAS_S = 1;
@@ -74,8 +75,8 @@ export default function VueMedia(props: { f: ContexteFichier }) {
     <Show
       when={!illisible()}
       fallback={
-        <Rien icone="document" titre={video ? "Ce navigateur ne lit pas cette vidéo." : "Ce navigateur ne lit pas ce son."}>
-          <p>Son format lui est inconnu, ou le fichier est abîmé.</p>
+        <Rien icone="document" titre={video ? tr("Ce navigateur ne lit pas cette vidéo.") : tr("Ce navigateur ne lit pas ce son.")}>
+          <p>{tr("Son format lui est inconnu, ou le fichier est abîmé.")}</p>
           <Telecharger f={f} />
         </Rien>
       }
@@ -84,7 +85,7 @@ export default function VueMedia(props: { f: ContexteFichier }) {
         <BarreOutils f={f}>
           <button class="court" onClick={annoterIci}>
             <Icone nom="crayon" taille={14} />
-            Annoter à {instantLu(ici())}
+            {tr("Annoter à {instantLu}", { instantLu: instantLu(ici()) })}
           </button>
         </BarreOutils>
       </Show>

@@ -2,6 +2,7 @@
 
 import type { ElementJSON } from "../schema";
 import { type Champ, type Flux, identifiant, questionDe } from "./modele";
+import { tr } from "../langues/langue";
 
 export type Etat = "attente" | "en-cours" | "reussie" | "refusee" | "echouee" | "arretee" | "interrompue";
 export type EtatEtape = "en-cours" | "pause" | "humain" | "finie" | "echouee" | "arretee";
@@ -75,28 +76,28 @@ export function recevoir(avant: Recit[], m: MessageFlux): Recit[] {
 export const enCours = (r: Pick<Recit, "etat">): boolean => r.etat === "attente" || r.etat === "en-cours";
 
 const ETATS: Record<Etat, string> = {
-  attente: "Attend son tour",
-  "en-cours": "En cours",
-  reussie: "Réussi",
-  refusee: "Refusé",
-  echouee: "Échoué",
-  arretee: "Arrêté",
-  interrompue: "Interrompu",
+  attente: tr("Attend son tour"),
+  "en-cours": tr("En cours"),
+  reussie: tr("Réussi"),
+  refusee: tr("Refusé"),
+  echouee: tr("Échoué"),
+  arretee: tr("Arrêté"),
+  interrompue: tr("Interrompu"),
 };
 /** L'état d'une exécution ; une question posée, ou une étape prête qui attend
  * son départ, passe devant. */
 export const direEtat = (r: Pick<Recit, "etat" | "demandes"> & Partial<Pick<Recit, "etapes">>): string => {
   const attend = (r.demandes?.length ?? 0) > 0 || Object.values(r.etapes ?? {}).some((e) => e.etat === "pause");
-  return enCours(r) && attend ? "T'attend" : ETATS[r.etat];
+  return enCours(r) && attend ? tr("T'attend") : ETATS[r.etat];
 };
 
 const ETATS_ETAPE: Record<EtatEtape, string> = {
-  "en-cours": "En cours",
-  pause: "Prête",
-  humain: "T'attend",
-  finie: "Finie",
-  echouee: "Échouée",
-  arretee: "Arrêtée",
+  "en-cours": tr("En cours"),
+  pause: tr("Prête"),
+  humain: tr("T'attend"),
+  finie: tr("Finie"),
+  echouee: tr("Échouée"),
+  arretee: tr("Arrêtée"),
 };
 export const direEtape = (e: Etape): string => `${ETATS_ETAPE[e.etat]}${e.fois > 1 ? `, ${e.fois} fois` : ""}`;
 
@@ -115,36 +116,36 @@ export function direOrigine(o: Recit["origine"], flux: string): string {
   const de = (quoi: string) => (o.nom ? `${quoi} « ${o.nom} »` : quoi);
   switch (o.genre) {
     case "main":
-      return "à la main";
+      return tr("à la main");
     case "agent":
     case "outil":
-      return o.nom ? `par ${o.nom}` : "par un agent";
+      return o.nom ? tr("par {nom}", { nom: o.nom }) : tr("par un agent");
     case "carte":
-      return de("par la carte");
+      return de(tr("par la carte"));
     case "flux":
-      return de("par le flux");
+      return de(tr("par le flux"));
     case "essai":
-      return "essai d'une étape";
+      return tr("essai d'une étape");
     case "commande":
-      return `par /${identifiant(flux)}`;
+      return tr("par /{identifiant}", { identifiant: identifiant(flux) });
     case "avant_push":
-      return "avant un envoi de code";
+      return tr("avant un envoi de code");
     case "version_montree":
-      return o.nom ? `version montrée par ${o.nom}` : "version montrée";
+      return o.nom ? tr("version montrée par {nom}", { nom: o.nom }) : tr("version montrée");
     case "apres_commit":
-      return de("après le commit");
+      return de(tr("après le commit"));
     case "appel_exterieur":
-      return "par un appel de l'extérieur";
+      return tr("par un appel de l'extérieur");
     case "fin_de_tour":
-      return o.nom ? `fin du tour de ${o.nom}` : "fin d'un tour";
+      return o.nom ? tr("fin du tour de {nom}", { nom: o.nom }) : tr("fin d'un tour");
     case "minuteur":
-      return "par le minuteur";
+      return tr("par le minuteur");
     case "evenement":
-      return de("événement");
+      return de(tr("événement"));
     case "element":
-      return de("changement de");
+      return de(tr("changement de"));
     case "fichier":
-      return "changement d'un fichier";
+      return tr("changement d'un fichier");
     default:
       return o.genre;
   }

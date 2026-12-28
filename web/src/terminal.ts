@@ -2,11 +2,12 @@
 // sans la page, et le lien avec le moteur.
 
 import { sessionToken } from "./api";
+import { tr } from "./langues/langue";
 
 export const AIDE_TERMINAL_PC =
-  "Permet d'ouvrir un terminal avec tous tes droits, après un accord à chaque fois. Sans ce réglage, un terminal ne s'ouvre que dans un conteneur.";
+  tr("Permet d'ouvrir un terminal avec tous tes droits, après un accord à chaque fois. Sans ce réglage, un terminal ne s'ouvre que dans un conteneur.");
 export const AIDE_DIAGNOSTICS =
-  "Les erreurs que voit un serveur de langage (rust-analyzer, pyright ou pylsp, typescript-language-server), s'il est déjà installé là où tourne le projet. Il prend de la mémoire tant qu'il sert.";
+  tr("Les erreurs que voit un serveur de langage (rust-analyzer, pyright ou pylsp, typescript-language-server), s'il est déjà installé là où tourne le projet. Il prend de la mémoire tant qu'il sert.");
 
 export type Lieu = { sorte: "projet" } | { sorte: "agent"; id: string } | { sorte: "pc" };
 
@@ -46,10 +47,10 @@ export function carteTerminal(elements: Record<string, { canvas: string; manifes
 
 /** Ce que la barre dit d'un terminal. */
 export function direTerminal(t: EtatTerminal): string {
-  if (t.phase === "preparation") return `${t.nom} : préparation…`;
+  if (t.phase === "preparation") return tr("{nom} : préparation…", { nom: t.nom });
   if (t.phase === "ouvert") return t.nom;
   if (t.raison) return t.raison;
-  return t.code ? `Terminé (code ${t.code})` : "Terminé";
+  return t.code ? tr("Terminé (code {code})", { code: t.code }) : tr("Terminé");
 }
 
 /** Une réponse de xterm à une question du shell, plutôt qu'une frappe. Les
@@ -78,14 +79,14 @@ export function gesteTouche(
 
 /** Les touches que n'a pas un clavier de téléphone, et ce qu'elles envoient. */
 export const TOUCHES: { nom: string; titre: string; envoi: string }[] = [
-  { nom: "Échap", titre: "Échap", envoi: "\x1b" },
-  { nom: "Tab", titre: "Tabulation", envoi: "\t" },
-  { nom: "Ctrl+C", titre: "Interrompre", envoi: "\x03" },
-  { nom: "Ctrl+D", titre: "Fin de saisie", envoi: "\x04" },
-  { nom: "↑", titre: "Haut", envoi: "\x1b[A" },
-  { nom: "↓", titre: "Bas", envoi: "\x1b[B" },
-  { nom: "←", titre: "Gauche", envoi: "\x1b[D" },
-  { nom: "→", titre: "Droite", envoi: "\x1b[C" },
+  { nom: tr("Échap"), titre: tr("Échap"), envoi: "\x1b" },
+  { nom: "Tab", titre: tr("Tabulation"), envoi: "\t" },
+  { nom: "Ctrl+C", titre: tr("Interrompre"), envoi: "\x03" },
+  { nom: "Ctrl+D", titre: tr("Fin de saisie"), envoi: "\x04" },
+  { nom: "↑", titre: tr("Haut"), envoi: "\x1b[A" },
+  { nom: "↓", titre: tr("Bas"), envoi: "\x1b[B" },
+  { nom: "←", titre: tr("Gauche"), envoi: "\x1b[D" },
+  { nom: "→", titre: tr("Droite"), envoi: "\x1b[C" },
 ];
 
 /** Le canevas réduit ou grossit la carte ; le terminal compte en pixels à lui.

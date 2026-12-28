@@ -5,6 +5,7 @@ import { Settings, api } from "../api";
 import { etroite } from "../ecran";
 import { DEFAULT_SHORTCUT, REGLAGES_CHANGES, matchesShortcut, stopSummary } from "../securite";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Arrêt d'urgence, toujours visible : dans un projet, il arrête ses agents,
  * sous-agents et conteneurs ; sur la liste des projets, ou avec « Toute
@@ -22,7 +23,7 @@ export default function ArretUrgence(props: { projectId: string | null }) {
     try {
       setReport(stopSummary(await api.emergencyStop(project ?? undefined)));
     } catch (e) {
-      setReport(`Arrêt impossible : ${e instanceof Error ? e.message : String(e)}`);
+      setReport(tr("Arrêt impossible : {valeur}", { valeur: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -46,28 +47,28 @@ export default function ArretUrgence(props: { projectId: string | null }) {
   });
 
   return (
-    <div class="emergency" classList={{ "dans-projet": !!props.projectId }} role="region" aria-label="Arrêt d'urgence">
+    <div class="emergency" classList={{ "dans-projet": !!props.projectId }} role="region" aria-label={tr("Arrêt d'urgence")}>
       <button
         class="emergency-stop"
-        aria-label="Arrêt d'urgence"
+        aria-label={tr("Arrêt d'urgence")}
         aria-keyshortcuts={shortcut().replace(/Ctrl/, "Control")}
         title={`Arrête tous les agents, sous-agents et conteneurs${props.projectId ? " du projet" : " de l'application"} (${shortcut()})`}
         disabled={busy()}
         onClick={() => stop(props.projectId)}
       >
         <Icone nom="arret" />
-        {etroite() && props.projectId ? "Arrêt" : "Arrêt d'urgence"}
+        {etroite() && props.projectId ? tr("Arrêt") : tr("Arrêt d'urgence")}
       </button>
       <div class="emergency-suite" classList={{ ouverte: !!report() }}>
         <Show when={props.projectId}>
           <button
             class="ghost small emergency-all"
-            aria-label="Toute l'application"
-            title="Arrête les agents de toute l'application"
+            aria-label={tr("Toute l'application")}
+            title={tr("Arrête les agents de toute l'application")}
             disabled={busy()}
             onClick={() => stop(null)}
           >
-            {etroite() ? "Toute l'application" : "Tout"}
+            {etroite() ? tr("Toute l'application") : tr("Tout")}
           </button>
         </Show>
         <Show when={report()}>
@@ -75,7 +76,7 @@ export default function ArretUrgence(props: { projectId: string | null }) {
             <span class="small emergency-report" role="status">
               {report()}
             </span>
-            <button class="icon" aria-label="Fermer le compte rendu" onClick={() => setReport(null)}>
+            <button class="icon" aria-label={tr("Fermer le compte rendu")} onClick={() => setReport(null)}>
               <Icone nom="fermer" />
             </button>
           </div>

@@ -8,6 +8,7 @@ import type { ContextItem } from "./chat";
 import { type Cible, type Resultat, absente, cibleDe } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { ProjectSync } from "./sync";
+import { tr } from "./langues/langue";
 
 export interface Plage {
   de: number;
@@ -88,7 +89,7 @@ function creerLiaison() {
 export function raisonFermee(sync: ProjectSync, r: Resultat): string | null {
   const c = cibleDe(r);
   const { elements, documents } = sync.state;
-  return c ? absente(c, { elements, documents }) : "Cette source ne s'ouvre pas d'ici.";
+  return c ? absente(c, { elements, documents }) : tr("Cette source ne s'ouvre pas d'ici.");
 }
 
 /** Va à la source d'un résultat. */

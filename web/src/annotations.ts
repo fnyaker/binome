@@ -6,6 +6,7 @@ import { citation, compteLignes } from "./code";
 import { lignes as enLignes } from "./differences";
 import { type Endroit, instantLu, lireInstant } from "./fichier";
 import type { Plage } from "./liaisonCode";
+import { tr } from "./langues/langue";
 
 /** x, y, largeur, hauteur, de 0 à 1. */
 export type Zone = [number, number, number, number];
@@ -66,7 +67,7 @@ export function lieuDe(ou: Lieu): string {
   if (ou.page) return `p.${ou.page}`;
   if (ou.lignes) return compteLignes(...ou.lignes);
   if (ou.instant !== undefined) return instantLu(ou.instant);
-  return ou.zone ? "Zone" : "Tout";
+  return ou.zone ? tr("Zone") : tr("Tout");
 }
 
 /** Le titre de la pastille : « rapport.pdf p.3 », « film.mp4 1:24 ». */

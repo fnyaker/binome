@@ -11,6 +11,7 @@ import type { ProjectSync } from "../../sync";
 import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import { Rien } from "./Outils";
+import { tr } from "../../langues/langue";
 
 const CALME_MS = 200;
 
@@ -89,8 +90,8 @@ export default function Choisir(props: {
     <Show
       when={!seule()}
       fallback={
-        <Rien icone="document" titre="Cette carte n'a pas de fichier.">
-          <p>Le projet est en lecture seule : personne ne peut en choisir un d'ici.</p>
+        <Rien icone="document" titre={tr("Cette carte n'a pas de fichier.")}>
+          <p>{tr("Le projet est en lecture seule : personne ne peut en choisir un d'ici.")}</p>
         </Rien>
       }
     >
@@ -104,24 +105,22 @@ export default function Choisir(props: {
             <input
               ref={champ}
               type="search"
-              aria-label="Chercher un fichier du projet"
-              placeholder="Chercher un fichier du projet"
+              aria-label={tr("Chercher un fichier du projet")}
+              placeholder={tr("Chercher un fichier du projet")}
               value={q()}
               onInput={(e) => setQ(e.currentTarget.value)}
             />
           </span>
           <Show when={props.onRetour}>
             {(retour) => (
-              <button class="court" onClick={() => retour()()}>
-                Annuler
-              </button>
+              <button class="court" onClick={() => retour()()}>{tr("Annuler")}</button>
             )}
           </Show>
         </div>
         <div class="code-liste">
           <Show when={erreur()}>{(e) => <Echec texte={e()} onReessayer={() => (q().trim() ? setEssai((n) => n + 1) : void lire())} />}</Show>
           <Show when={!q().trim() && liste().length > 0}>
-            <h4 class="etiquette">Changés récemment</h4>
+            <h4 class="etiquette">{tr("Changés récemment")}</h4>
           </Show>
           <For each={liste()}>
             {(r) => (
@@ -136,12 +135,12 @@ export default function Choisir(props: {
             )}
           </For>
           <Show when={!erreur() && liste().length === 0}>
-            <Show when={q().trim() ? trouves() : recents()} fallback={<p class="code-attente">{q().trim() ? "Recherche…" : "Chargement…"}</p>}>
-              <Rien icone="document" titre={q().trim() ? `Aucun fichier ne s'appelle « ${q().trim()} ».` : "Aucun fichier récent."}>
+            <Show when={q().trim() ? trouves() : recents()} fallback={<p class="code-attente">{q().trim() ? tr("Recherche…") : tr("Chargement…")}</p>}>
+              <Rien icone="document" titre={q().trim() ? tr("Aucun fichier ne s'appelle « {q} ».", { q: q().trim() }) : tr("Aucun fichier récent.")}>
                 <p>
                   {q().trim()
-                    ? "Vérifie le nom, ou efface la recherche pour voir les fichiers récents."
-                    : "Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas."}
+                    ? tr("Vérifie le nom, ou efface la recherche pour voir les fichiers récents.")
+                    : tr("Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas.")}
                 </p>
               </Rien>
             </Show>

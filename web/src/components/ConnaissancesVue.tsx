@@ -17,10 +17,11 @@ import Recherche from "./connaissances/Recherche";
 import "../code.css";
 import "../fichier.css";
 import "../connaissances.css";
+import { tr } from "../langues/langue";
 
 const ONGLETS = [
-  { id: "chercher", nom: "Chercher" },
-  { id: "memoire", nom: "Mémoire" },
+  { id: "chercher", nom: tr("Chercher") },
+  { id: "memoire", nom: tr("Mémoire") },
 ] as const;
 
 /** L'attente avant de redemander où en est l'index. */
@@ -144,7 +145,7 @@ export default function ConnaissancesVue(props: {
           <div
             class="code-onglets"
             role="tablist"
-            aria-label="Connaissances"
+            aria-label={tr("Connaissances")}
             ref={(e) => {
               onglets = e;
               e.addEventListener("keydown", touche);
@@ -163,7 +164,7 @@ export default function ConnaissancesVue(props: {
           </div>
         </div>
         <AvisCarte a={avis} />
-        <Switch fallback={<p class="code-attente conn-corps">Chargement…</p>}>
+        <Switch fallback={<p class="code-attente conn-corps">{tr("Chargement…")}</p>}>
           <Match when={vue().onglet === "memoire"}>
             <Memoire sync={sync} avis={avis} viser={noteVisee()} />
           </Match>

@@ -6,6 +6,7 @@ import { type Rubrique, type Trouvaille, chercher, voisine } from "../rubriques"
 import Icone from "./Icone";
 
 import "../reglages.css";
+import { tr } from "../langues/langue";
 
 /** Temps laissé à un panneau pour lire ses données et montrer un réglage. */
 const PATIENCE = 2000;
@@ -92,8 +93,8 @@ export default function Rubriques(props: {
           <Icone nom="recherche" taille={16} />
           <input
             type="search"
-            aria-label="Chercher un réglage"
-            placeholder="Chercher un réglage"
+            aria-label={tr("Chercher un réglage")}
+            placeholder={tr("Chercher un réglage")}
             value={saisie()}
             onInput={(e) => setSaisie(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -139,8 +140,8 @@ export default function Rubriques(props: {
           </For>
         </div>
         <Show when={saisie().trim() !== ""}>
-          <ul class="rubriques-trouves" aria-label="Réglages trouvés">
-            <For each={trouves()} fallback={<li class="muted small">Aucun réglage ne correspond à « {saisie().trim()} ».</li>}>
+          <ul class="rubriques-trouves" aria-label={tr("Réglages trouvés")}>
+            <For each={trouves()} fallback={<li class="muted small">{tr("Aucun réglage ne correspond à « {saisie} ».", { saisie: saisie().trim() })}</li>}>
               {(t) => (
                 <li>
                   <button onClick={() => aller(t)}>
@@ -168,7 +169,7 @@ export default function Rubriques(props: {
         data-rubrique={active()}
       >
         <div class="rubrique-tete">
-          <button class="icon rubrique-retour" title="Retour aux rubriques" aria-label="Retour aux rubriques" onClick={revenir}>
+          <button class="icon rubrique-retour" title={tr("Retour aux rubriques")} aria-label={tr("Retour aux rubriques")} onClick={revenir}>
             <Icone nom="retour" />
           </button>
           <h3>{rubrique().nom}</h3>

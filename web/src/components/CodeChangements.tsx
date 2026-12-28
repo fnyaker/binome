@@ -23,6 +23,7 @@ import { motPropose } from "./CodeFichier";
 import { Nom } from "./CodeFichiers";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 const heure = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -45,7 +46,7 @@ function sourceVersion(ctx: ContexteCode, v: Version, c: Changement): SourceDiff
     parBloc: c.garde,
     remettre: c.garde
       ? {
-          libelle: { cree: "Retirer le fichier", modifie: "Remettre l'avant", supprime: "Remettre le fichier" }[c.genre],
+          libelle: { cree: tr("Retirer le fichier"), modifie: tr("Remettre l'avant"), supprime: tr("Remettre le fichier") }[c.genre],
           agir: () => annuler(ctx, v.id, [c.chemin]),
         }
       : undefined,
@@ -124,7 +125,7 @@ export default function CodeChangements(props: { ctx: ContexteCode; onTous: () =
   return (
     <div class="code-liste">
       <Show when={propositions().length > 0 && !ctx.changementsDe()}>
-        <h4 class="etiquette">Tes propositions</h4>
+        <h4 class="etiquette">{tr("Tes propositions")}</h4>
         <For each={propositions()}>{(p) => <UneProposition ctx={ctx} p={p} />}</For>
       </Show>
       <Show when={ctx.changementsDe()}>
@@ -133,38 +134,36 @@ export default function CodeChangements(props: { ctx: ContexteCode; onTous: () =
             <span class="code-nom" title={c()}>
               {nomDe(c())}
             </span>
-            <button class="court" onClick={() => props.onTous()}>
-              Tout voir
-            </button>
+            <button class="court" onClick={() => props.onTous()}>{tr("Tout voir")}</button>
           </div>
         )}
       </Show>
       <Show when={props.travaille}>
         <p class="code-travaille small" role="status">
           <span class="code-point" aria-hidden="true" />
-          Un agent travaille : ses changements se rangent ici à la fin de son tour.
+          {tr("Un agent travaille : ses changements se rangent ici à la fin de son tour.")}
         </p>
       </Show>
       <Show when={erreur()}>
         <Echec texte={erreur()!} onReessayer={lire} />
       </Show>
-      <Show when={versions()} fallback={<Show when={!erreur()}>{<p class="code-attente">Chargement…</p>}</Show>}>
+      <Show when={versions()} fallback={<Show when={!erreur()}>{<p class="code-attente">{tr("Chargement…")}</p>}</Show>}>
         <Show
           when={versions()!.length > 0}
           fallback={
             <div class="code-vide vide">
               <p>
                 {ctx.changementsDe()
-                  ? "Aucun changement gardé pour ce fichier."
+                  ? tr("Aucun changement gardé pour ce fichier.")
                   : ctx.sansHistorique()
-                    ? "Binome ne garde pas les versions de ce projet."
-                    : "Aucun changement pour l'instant."}
+                    ? tr("Binome ne garde pas les versions de ce projet.")
+                    : tr("Aucun changement pour l'instant.")}
               </p>
               <Show when={!ctx.changementsDe()}>
                 <p class="small muted">
                   {ctx.sansHistorique()
-                    ? "Donne-leur de la place dans les réglages, à « Versions des fichiers »."
-                    : "Ce que les agents et toi changez dans les fichiers se range ici, et se remet comme avant d'un clic."}
+                    ? tr("Donne-leur de la place dans les réglages, à « Versions des fichiers ».")
+                    : tr("Ce que les agents et toi changez dans les fichiers se range ici, et se remet comme avant d'un clic.")}
                 </p>
               </Show>
             </div>
@@ -213,7 +212,7 @@ export default function CodeChangements(props: { ctx: ContexteCode; onTous: () =
                           <Show when={!ctx.seule()}>
                             <button class="court code-defaire" disabled={occupe()} onClick={() => defaire(v())}>
                               <Icone nom="annuler" taille={14} />
-                              Annuler cette version
+                              {tr("Annuler cette version")}
                             </button>
                           </Show>
                         </Show>
@@ -225,9 +224,7 @@ export default function CodeChangements(props: { ctx: ContexteCode; onTous: () =
             )}
           </For>
           <Show when={!fini()}>
-            <button class="court code-suite" disabled={occupe()} onClick={plusAnciennes}>
-              Plus anciennes
-            </button>
+            <button class="court code-suite" disabled={occupe()} onClick={plusAnciennes}>{tr("Plus anciennes")}</button>
           </Show>
         </Show>
       </Show>
@@ -268,22 +265,22 @@ export function Genre(props: { genre: keyof typeof GENRES }) {
 }
 
 const ETATS: Record<Proposition["etat"], string> = {
-  attente: "En attente",
-  appliquee: "Appliquée",
-  refusee: "Refusée",
-  retiree: "Retirée",
+  attente: tr("En attente"),
+  appliquee: tr("Appliquée"),
+  refusee: tr("Refusée"),
+  retiree: tr("Retirée"),
 };
 
 function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
   const { ctx } = props;
   const [garde, garder] = motPropose(ctx.sync.projectId, props.p.id);
   const texte = (): Brouillon | null => (garde() ? JSON.parse(garde()) : null);
-  const agent = () => ctx.agents().find((a) => a.id === props.p.agent)?.name ?? "un agent retiré";
+  const agent = () => ctx.agents().find((a) => a.id === props.p.agent)?.name ?? tr("un agent retiré");
   const reprendre = async () => {
     const b = texte()!;
     try {
       if (ctx.brouillons.lire(props.p.chemin))
-        throw new Error(`${nomDe(props.p.chemin)} a déjà un texte pas enregistré : enregistre-le ou abandonne-le d'abord.`);
+        throw new Error(tr("{nomDe} a déjà un texte pas enregistré : enregistre-le ou abandonne-le d'abord.", { nomDe: nomDe(props.p.chemin) }));
       if (props.p.etat === "attente") await ctx.api.retirer(props.p.id);
       ctx.brouillons.ecrire(props.p.chemin, b.texte, b.base);
       garder("");
@@ -297,7 +294,7 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
     if (!b) return ctx.ouvrirFichier(props.p.chemin);
     ctx.ouvrirDiff(props.p.chemin, {
       cle: `p${props.p.id}`,
-      titre: `Proposé à ${agent()}, ${heure(props.p.quand)}`,
+      titre: tr("Proposé à {agent}, {heure}", { agent: agent(), heure: heure(props.p.quand) }),
       lire: async () => ({ avant: b.base?.texte ?? null, apres: b.texte, garde: true }),
     });
   };
@@ -311,7 +308,7 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
           {ETATS[props.p.etat]}
         </span>
         <span class="code-version-quoi small">
-          <span class="code-nom">à {agent()}</span>
+          <span class="code-nom">{tr("à {agent}", { agent: agent() })}</span>
           <Bilan plus={props.p.plus} moins={props.p.moins} />
         </span>
       </button>
@@ -321,12 +318,12 @@ function UneProposition(props: { ctx: ContexteCode; p: Proposition }) {
       <Show when={!ctx.seule()}>
         <Show when={props.p.etat !== "appliquee" && texte()}>
           <button class="court" onClick={reprendre}>
-            {props.p.etat === "attente" ? "Retirer et reprendre" : "Reprendre mon texte"}
+            {props.p.etat === "attente" ? tr("Retirer et reprendre") : tr("Reprendre mon texte")}
           </button>
         </Show>
         <Show when={props.p.etat !== "attente" || !texte()}>
           <button class="court discret" onClick={effacer}>
-            {props.p.etat === "attente" ? "Retirer" : "Effacer"}
+            {props.p.etat === "attente" ? tr("Retirer") : tr("Effacer")}
           </button>
         </Show>
       </Show>

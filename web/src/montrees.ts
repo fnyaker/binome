@@ -2,6 +2,7 @@
 // l'humain, l'état de leurs tests, et l'image d'avant à comparer.
 
 import { direDuree } from "./flux/recits";
+import { tr } from "./langues/langue";
 
 export type EtatTests = "apres-avis" | "accord" | "en-cours" | "reussis" | "echoues" | "coupes" | "absents";
 
@@ -86,15 +87,15 @@ export function direDetection(d: Detection): string {
   switch (d.etat) {
     case "en-cours":
       return d.prevus
-        ? `Les tests sont mis à l'épreuve : ${d.essayes} sur ${petits(d.prevus)}.`
-        : "Les tests vont être mis à l'épreuve…";
+        ? tr("Les tests sont mis à l'épreuve : {essayes} sur {petits}.", { essayes: d.essayes, petits: petits(d.prevus) })
+        : tr("Les tests vont être mis à l'épreuve…");
     case "coupee":
-      return "La mise à l'épreuve des tests est arrêtée.";
+      return tr("La mise à l'épreuve des tests est arrêtée.");
     case "absente":
-      return `Tests pas mis à l'épreuve : ${d.raison}`;
+      return tr("Tests pas mis à l'épreuve : {raison}", { raison: d.raison });
     case "finie":
       return rates
-        ? `Les tests laissent passer ${petits(rates)} sur ${d.essayes}.`
+        ? tr("Les tests laissent passer {petits} sur {essayes}.", { petits: petits(rates), essayes: d.essayes })
         : `Les tests attrapent ${d.essayes > 1 ? `les ${petits(d.essayes)} glissés` : "le petit défaut glissé"} dans les lignes changées.`;
   }
 }
@@ -113,9 +114,9 @@ export const prete = (v: VersionMontree): boolean =>
 /** Ce que les tests ont perdu, une ligne par test ou par vérification. */
 export const direReculs = (v: VersionMontree): { fichier: string; quoi: string; ligne: string }[] =>
   v.reculs.flatMap(({ fichier, tests, ecartes, verifications }) => [
-    ...tests.map((ligne) => ({ fichier, quoi: "Test retiré", ligne })),
-    ...ecartes.map((ligne) => ({ fichier, quoi: "Test mis de côté", ligne })),
-    ...verifications.map((ligne) => ({ fichier, quoi: "Vérification retirée ou changée", ligne })),
+    ...tests.map((ligne) => ({ fichier, quoi: tr("Test retiré"), ligne })),
+    ...ecartes.map((ligne) => ({ fichier, quoi: tr("Test mis de côté"), ligne })),
+    ...verifications.map((ligne) => ({ fichier, quoi: tr("Vérification retirée ou changée"), ligne })),
   ]);
 
 const duree = ({ tests }: VersionMontree) => ((tests.duree ?? 0) < 1 ? "" : ` en ${direDuree(tests.duree!)}`);
@@ -136,28 +137,28 @@ export function direTests(v: VersionMontree): string | null {
   const { etat, raison } = v.tests;
   switch (etat) {
     case "apres-avis":
-      return "Les tests complets partiront quand tu l'auras trouvée bonne.";
+      return tr("Les tests complets partiront quand tu l'auras trouvée bonne.");
     case "accord":
-      return "Les tests complets attendent ton accord : ils tournent sur ton PC.";
+      return tr("Les tests complets attendent ton accord : ils tournent sur ton PC.");
     case "en-cours":
-      return "Les tests complets tournent sur une copie du code. Donne ton avis sans les attendre.";
+      return tr("Les tests complets tournent sur une copie du code. Donne ton avis sans les attendre.");
     case "reussis":
       return prete(v) ? `Prête à commiter : tu l'as trouvée bonne, ses tests ont réussi${duree(v)}.` : `Les tests complets ont réussi${duree(v)}.`;
     case "echoues":
       return `Les tests complets ont échoué${duree(v)}. ${v.nom} est prévenu.`;
     case "coupes":
-      return `Tests arrêtés. ${raison}`;
+      return tr("Tests arrêtés. {raison}", { raison });
     case "absents":
-      return raison ? `Pas de tests complets : ${raison}` : null;
+      return raison ? tr("Pas de tests complets : {raison}", { raison }) : null;
   }
 }
 
 /** Ce que l'humain en a dit. */
 export function direAvis(v: VersionMontree): string {
-  if (!v.avis) return "Sans avis";
+  if (!v.avis) return tr("Sans avis");
   const gardee = v.variantes.find((x) => x.choisie);
-  if (gardee) return `Gardée : ${gardee.nom}`;
-  return { bon: "Bonne", changer: "À changer", annuler: "Annulée" }[v.avis.choix];
+  if (gardee) return tr("Gardée : {nom}", { nom: gardee.nom });
+  return { bon: tr("Bonne"), changer: tr("À changer"), annuler: tr("Annulée") }[v.avis.choix];
 }
 
 /** L'état des tests en un mot, dans la liste ; `null` : rien à dire. */
@@ -165,10 +166,10 @@ export function motTests(v: VersionMontree): string | null {
   const mots: Record<EtatTests, string | null> = {
     "apres-avis": null,
     accord: null,
-    "en-cours": "tests en cours",
-    reussis: "tests réussis",
-    echoues: "tests échoués",
-    coupes: "tests arrêtés",
+    "en-cours": tr("tests en cours"),
+    reussis: tr("tests réussis"),
+    echoues: tr("tests échoués"),
+    coupes: tr("tests arrêtés"),
     absents: null,
   };
   return mots[v.tests.etat];
@@ -181,12 +182,12 @@ export function boutonTests(v: VersionMontree): string | null {
   switch (v.tests.etat) {
     case "accord":
     case "apres-avis":
-      return "Lancer les tests";
+      return tr("Lancer les tests");
     case "echoues":
     case "coupes":
-      return "Relancer les tests";
+      return tr("Relancer les tests");
     case "absents":
-      return v.tests.raison ? "Lancer les tests" : null;
+      return v.tests.raison ? tr("Lancer les tests") : null;
     default:
       return null;
   }

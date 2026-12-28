@@ -15,6 +15,7 @@ import { TetePanneau } from "./PanneauEtape";
 import QuestionFlux from "./Question";
 import Rejouer from "./Rejouer";
 import { titreElement } from "./reglages";
+import { tr } from "../../langues/langue";
 
 /** Entre deux relectures des valeurs, pendant qu'il tourne. */
 const RELIRE_MS = 200;
@@ -47,7 +48,7 @@ function Valeur(props: { nom: string; valeur: unknown; erreur?: boolean; titre?:
   const lisible = () => {
     const v = props.valeur as { element?: unknown } | null | undefined;
     const seul = typeof v === "object" && v && typeof v.element === "string" && Object.keys(v).length === 1;
-    return seul && props.titre ? `Écrit dans « ${props.titre(v.element as string)} »` : enTexte(v);
+    return seul && props.titre ? tr("Écrit dans « {titre} »", { titre: props.titre(v.element as string) }) : enTexte(v);
   };
   return (
     <Show when={lisible()}>
@@ -161,25 +162,21 @@ export default function SuiviFlux(props: {
   const avancer = (voulu: { etape: string } | { tout: true }) => agir(() => api.flux.avancer(sync.projectId, props.execution, voulu));
   /** Une étape prête : ce qui vient d'être donné, ce qu'elle va recevoir. */
   const Prete = (p: { etape: Noeud }) => (
-    <div class="permission-card flux-question" role="group" aria-label={`Étape prête : ${p.etape.nom}`}>
+    <div class="permission-card flux-question" role="group" aria-label={tr("Étape prête : {nom}", { nom: p.etape.nom })}>
       <span class="flux-question-tete">
         <strong>{p.etape.nom}</strong>
-        <span class="muted small">Prête à partir</span>
+        <span class="muted small">{tr("Prête à partir")}</span>
       </span>
       <For each={avantElles(definition()!, etats(), p.etape.id)}>
-        {(n) => <Valeur nom={`« ${n.nom} » a donné`} valeur={dernier(n.id)?.sortie ?? dernier(n.id)?.erreur} titre={titre} />}
+        {(n) => <Valeur nom={tr("« {nom} » a donné", { nom: n.nom })} valeur={dernier(n.id)?.sortie ?? dernier(n.id)?.erreur} titre={titre} />}
       </For>
-      <Valeur nom="Elle va recevoir" valeur={recu(dernier(p.etape.id)?.entree)} />
+      <Valeur nom={tr("Elle va recevoir")} valeur={recu(dernier(p.etape.id)?.entree)} />
       <Show when={p.etape.sorte === "script" && !p.etape.params.entree && estDuCode(p.etape)}>
-        <span class="muted small">Elle va recevoir tout ce que le flux a déjà donné.</span>
+        <span class="muted small">{tr("Elle va recevoir tout ce que le flux a déjà donné.")}</span>
       </Show>
       <span class="flux-gestes">
-        <button class="petit primary" onClick={() => avancer({ etape: p.etape.id })}>
-          Avancer
-        </button>
-        <button class="petit" title="Sans plus s'arrêter à chaque étape" onClick={() => avancer({ tout: true })}>
-          Dérouler le reste
-        </button>
+        <button class="petit primary" onClick={() => avancer({ etape: p.etape.id })}>{tr("Avancer")}</button>
+        <button class="petit" title={tr("Sans plus s'arrêter à chaque étape")} onClick={() => avancer({ tout: true })}>{tr("Dérouler le reste")}</button>
       </span>
     </div>
   );
@@ -188,7 +185,7 @@ export default function SuiviFlux(props: {
   return (
     <>
       <div class="flux-barre">
-        <button class="icon" aria-label="Retour" title="Retour" onClick={props.onRetour}>
+        <button class="icon" aria-label={tr("Retour")} title={tr("Retour")} onClick={props.onRetour}>
           <Icone nom="retour" />
         </button>
         <strong class="flux-titre">{recit()?.nom ?? ""}</strong>
@@ -202,23 +199,19 @@ export default function SuiviFlux(props: {
         </Show>
         <span class="flux-barre-fin">
           <Show when={existe()}>
-            <button class="petit" onClick={() => props.onModifier(recit()!.flux)}>
-              Modifier
-            </button>
+            <button class="petit" onClick={() => props.onModifier(recit()!.flux)}>{tr("Modifier")}</button>
           </Show>
           <Show
             when={recit() && enCours(recit()!)}
             fallback={
               <Show when={rejouable()}>
-                <button class="petit" title="Avec les mêmes valeurs" onClick={() => setRejeu({ depuis: null })}>
-                  Rejouer
-                </button>
+                <button class="petit" title={tr("Avec les mêmes valeurs")} onClick={() => setRejeu({ depuis: null })}>{tr("Rejouer")}</button>
               </Show>
             }
           >
             <button class="petit danger" onClick={() => agir(() => api.flux.arreter(sync.projectId, props.execution))}>
               <Icone nom="stop" taille={16} />
-              Arrêter
+              {tr("Arrêter")}
             </button>
           </Show>
         </span>
@@ -229,7 +222,7 @@ export default function SuiviFlux(props: {
         </p>
       </Show>
       <div class="flux-atelier a-panneau suivi">
-        <Show when={definition()} fallback={<p class="flux-defile muted">{detail() ? "Ce flux a été supprimé." : "Chargement…"}</p>}>
+        <Show when={definition()} fallback={<p class="flux-defile muted">{detail() ? tr("Ce flux a été supprimé.") : tr("Chargement…")}</p>}>
           {(f) => <Dessin flux={f()} choisi={choisie()} onChoisir={(id) => (setPassage(null), setRejeu(null), setChoisie(id))} titre={titre} etats={etats()} />}
         </Show>
         <Show
@@ -238,7 +231,7 @@ export default function SuiviFlux(props: {
             <Rejouer projet={sync.projectId} recit={detail()!} flux={actuel()!} depuis={rejeu()!.depuis} onLance={props.onSuivre} onFermer={() => setRejeu(null)} />
           }
         >
-        <aside class="flux-panneau" aria-label="Détail">
+        <aside class="flux-panneau" aria-label={tr("Détail")}>
           <Show
             when={noeud()}
             fallback={
@@ -249,24 +242,21 @@ export default function SuiviFlux(props: {
                   {(r) => (
                     <>
                       <p class="muted small">
-                        Lancé {direOrigine(r().origine, r().nom)}, {new Date(r().debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })}.
+                        {tr("Lancé {direOrigine}, {valeur}.", { direOrigine: direOrigine(r().origine, r().nom), valeur: new Date(r().debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) })}
                         <Show when={r().rejoue}>
                           {(j) => (
                             <>
-                              {" "}
-                              Rejoue{" "}
-                              <button class="lien-fichier" onClick={() => props.onSuivre(j().execution)}>
-                                une exécution d'avant
-                              </button>
+                              {tr("Rejoue")}
+                              <button class="lien-fichier" onClick={() => props.onSuivre(j().execution)}>{tr("une exécution d'avant")}</button>
                               {definition()?.noeuds.find((n) => n.id === j().depuis) ? `, à partir de « ${definition()!.noeuds.find((n) => n.id === j().depuis)!.nom} »` : ""}.
                             </>
                           )}
                         </Show>
                       </p>
-                      <Valeur nom="Pourquoi" valeur={r().erreur} erreur />
-                      <Valeur nom="Résultat" valeur={detail()?.sortie ?? r().sortie} titre={titre} />
-                      <Valeur nom="Au lancement" valeur={recu(detail()?.entree, true)} />
-                      <p class="muted small">Choisis une étape pour voir ce qu'elle a reçu et donné.</p>
+                      <Valeur nom={tr("Pourquoi")} valeur={r().erreur} erreur />
+                      <Valeur nom={tr("Résultat")} valeur={detail()?.sortie ?? r().sortie} titre={titre} />
+                      <Valeur nom={tr("Au lancement")} valeur={recu(detail()?.entree, true)} />
+                      <p class="muted small">{tr("Choisis une étape pour voir ce qu'elle a reçu et donné.")}</p>
                     </>
                   )}
                 </Show>
@@ -275,12 +265,12 @@ export default function SuiviFlux(props: {
           >
             {(n) => (
               <>
-                <TetePanneau titre={n().nom} aide={etats()[n().id] ? direEtape(etats()[n().id]) : "Pas encore passé par là"} onFermer={() => setChoisie(null)} />
+                <TetePanneau titre={n().nom} aide={etats()[n().id] ? direEtape(etats()[n().id]) : tr("Pas encore passé par là")} onFermer={() => setChoisie(null)} />
                 <div class="flux-panneau-corps">
                   <For each={siennes().filter((q) => q.etape === n().id)}>{(q) => <QuestionFlux sync={sync} question={q} />}</For>
                   <Show when={attendent().find((e) => e.id === n().id)}>{(e) => <Prete etape={e()} />}</Show>
                   <Show when={passages().length > 1}>
-                    <span class="flux-puces" role="group" aria-label="Passages">
+                    <span class="flux-puces" role="group" aria-label={tr("Passages")}>
                       <For each={passages()}>
                         {(_, i) => (
                           <button class="puce" aria-pressed={i() === (passage() ?? passages().length - 1) ? "true" : "false"} onClick={() => setPassage(i())}>
@@ -294,21 +284,19 @@ export default function SuiviFlux(props: {
                     {(p) => (
                       <>
                         <span class="muted small">
-                          {p().repris ? "Repris tel quel : elle ne s'est pas refaite." : p().duree === undefined ? `Depuis ${dureeDe(p(), heure())}` : `En ${direDuree(p().duree!)}`}
+                          {p().repris ? tr("Repris tel quel : elle ne s'est pas refaite.") : p().duree === undefined ? tr("Depuis {dureeDe}", { dureeDe: dureeDe(p(), heure()) }) : tr("En {direDuree}", { direDuree: direDuree(p().duree!) })}
                         </span>
-                        <Valeur nom="Pourquoi" valeur={p().erreur} erreur />
+                        <Valeur nom={tr("Pourquoi")} valeur={p().erreur} erreur />
                         <Show when={p().sortie === undefined && !p().erreur}>
-                          <Valeur nom="Elle écrit" valeur={ecrit()} />
+                          <Valeur nom={tr("Elle écrit")} valeur={ecrit()} />
                         </Show>
-                        <Valeur nom="Donné" valeur={p().sortie} titre={titre} />
-                        <Valeur nom="Reçu" valeur={recu(p().entree)} />
+                        <Valeur nom={tr("Donné")} valeur={p().sortie} titre={titre} />
+                        <Valeur nom={tr("Reçu")} valeur={recu(p().entree)} />
                       </>
                     )}
                   </Show>
                   <Show when={rejouable() && departsPossibles(actuel()!, detail()!.etapes).some((e) => e.id === n().id)}>
-                    <button class="petit" onClick={() => setRejeu({ depuis: n().id })}>
-                      Repartir d'ici
-                    </button>
+                    <button class="petit" onClick={() => setRejeu({ depuis: n().id })}>{tr("Repartir d'ici")}</button>
                   </Show>
                 </div>
               </>

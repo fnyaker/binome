@@ -14,6 +14,7 @@ import {
   channelRecipients,
   recipients,
 } from "./chat";
+import { tr } from "./langues/langue";
 
 export type Outil = Extract<Activity, { kind: "tool" }>;
 
@@ -52,7 +53,7 @@ export const planDe = (m: Pick<ChatMessage, "activities">): PlanEntry[] =>
 export function etapeDuPlan(m: Pick<ChatMessage, "activities">): string | null {
   const plan = planDe(m);
   const i = plan.findIndex((e) => e.status === "in_progress");
-  return i < 0 ? null : `Étape ${i + 1} sur ${plan.length} : ${plan[i].content}`;
+  return i < 0 ? null : tr("Étape {valeur} sur {length} : {content}", { valeur: i + 1, length: plan.length, content: plan[i].content });
 }
 
 /** L'outil en cours d'un message, le dernier s'il y en a plusieurs. */
@@ -65,7 +66,7 @@ export function faitMaintenant(m: Pick<ChatMessage, "text" | "activities">): str
   const actif = outilEnCours(m);
   if (actif) return actif.title;
   const derniere = etapes(m).at(-1);
-  return derniere?.t === "texte" ? "Écrit" : "Réfléchit";
+  return derniere?.t === "texte" ? tr("Écrit") : tr("Réfléchit");
 }
 
 const PENSEE_MAX = 240;
@@ -90,9 +91,9 @@ export function duree(ms: number): string {
 
 /** L'état d'un outil, en mots ; un outil réussi n'a rien à dire. */
 export function etatOutil(o: Outil, fini: boolean): string | null {
-  if (o.status === "failed") return "échec";
+  if (o.status === "failed") return tr("échec");
   if (o.status === "completed") return null;
-  return fini ? "arrêté" : "en cours";
+  return fini ? tr("arrêté") : tr("en cours");
 }
 
 /** Une ligne d'un changement de fichier : ajoutée, retirée, ou autre. */
@@ -126,19 +127,19 @@ export interface EnActivite {
 /** Ce que devient un message de l'humain : l'agent s'y met, ou le lira. */
 export function suiteDuMessage(a: EnActivite | undefined): string | null {
   if (!a?.actif) return null;
-  return a.attente > 0 ? `${a.nom} le lira à la fin de ce tour.` : `${a.nom} : ${a.quoi}`;
+  return a.attente > 0 ? tr("{nom} le lira à la fin de ce tour.", { nom: a.nom }) : `${a.nom} : ${a.quoi}`;
 }
 
-const EN_PAUSE: Record<Pause, string> = { human: "en pause", budget: "budget atteint", economy: "en mode économie" };
+const EN_PAUSE: Record<Pause, string> = { human: tr("en pause"), budget: tr("budget atteint"), economy: tr("en mode économie") };
 
 /** Ce qu'une pause change pour l'humain. */
 export function phrasePause(p: Pause, auTravail: boolean): string {
-  if (p === "economy") return "Mode économie : il te répond, mais les autres agents attendent.";
+  if (p === "economy") return tr("Mode économie : il te répond, mais les autres agents attendent.");
   if (p === "budget")
     return auTravail
-      ? "Budget atteint : il s'arrête à la fin de ce tour."
-      : "Budget atteint : tes messages l'attendent. Reprendre remet le compteur à zéro.";
-  return auTravail ? "En pause à la fin de ce tour." : "En pause : tes messages l'attendent.";
+      ? tr("Budget atteint : il s'arrête à la fin de ce tour.")
+      : tr("Budget atteint : tes messages l'attendent. Reprendre remet le compteur à zéro.");
+  return auTravail ? tr("En pause à la fin de ce tour.") : tr("En pause : tes messages l'attendent.");
 }
 
 /** Ce que fait chaque agent du projet, dans l'ordre du projet. */

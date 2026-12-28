@@ -5,6 +5,7 @@ import { Show, createEffect, createSignal, onCleanup } from "solid-js";
 
 import { actionDe, regles } from "../raccourcis";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Le temps de lire un avis et d'annuler. */
 const AVIS_MS = 12_000;
@@ -55,7 +56,7 @@ export function AvisCarte(props: { a: ReturnType<typeof creerAvis> }) {
               </button>
             )}
           </Show>
-          <button class="icon" aria-label="Fermer l'avis" onClick={effacer}>
+          <button class="icon" aria-label={tr("Fermer l'avis")} onClick={effacer}>
             <Icone nom="fermer" taille={14} />
           </button>
         </p>

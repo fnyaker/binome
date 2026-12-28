@@ -47,10 +47,12 @@ export async function ouvrirLangue(voulue: string) {
 
 /** Les valeurs qu'un texte attend : une par nom entre accolades. */
 type Noms<T extends string> = string extends T ? string : T extends `${string}{${infer N}}${infer R}` ? N | Noms<R> : never;
-type Valeurs<N extends string> = Record<N, string | number>;
+/** Une valeur absente ne montre rien, comme dans une balise. */
+type Valeur = string | number | null | undefined;
+type Valeurs<N extends string> = Record<N, Valeur>;
 
-const poser = (texte: string, valeurs: Partial<Record<string, string | number>>) =>
-  texte.replace(/\{(\w+)\}/g, (tout, nom: string) => String(valeurs[nom] ?? tout));
+const poser = (texte: string, valeurs: Record<string, Valeur>) =>
+  texte.replace(/\{(\w+)\}/g, (tout, nom: string) => (Object.hasOwn(valeurs, nom) ? String(valeurs[nom] ?? "") : tout));
 
 /** Le texte sans ce qui précise son sens : « Passé||verbe » se lit « Passé ». */
 const lisible = (texte: string) => texte.split("||")[0];

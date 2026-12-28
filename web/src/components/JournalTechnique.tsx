@@ -7,6 +7,7 @@ import { poids } from "../entretien";
 import { FILTRES, type Filtre, lignesMontrees, nomExport } from "../journalTechnique";
 import { Choix, Confirmer, Nombre } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Le journal technique du moteur, sous le diagnostic (docs/entretien.md § 3) :
  * le lire, l'exporter, l'effacer. Il ne part jamais seul. */
@@ -43,13 +44,13 @@ export default function JournalTechnique(props: { settings: Settings; save: (s: 
 
   return (
     <Groupe
-      titre="Journal technique"
+      titre={tr("Journal technique")}
       class="journal-technique"
-      aide="Ce que le moteur a fait, gardé sur ce PC et jamais envoyé. Secrets et dossier personnel y sont masqués ; relis-le tout de même avant de le donner."
+      aide={tr("Ce que le moteur a fait, gardé sur ce PC et jamais envoyé. Secrets et dossier personnel y sont masqués ; relis-le tout de même avant de le donner.")}
       nu
     >
       <div class="groupe-lignes">
-        <Ligne nom="Place du journal technique (Mo, 0 : pas de journal)">
+        <Ligne nom={tr("Place du journal technique (Mo, 0 : pas de journal)")}>
           {(l) => (
             <Nombre
               {...l}
@@ -65,16 +66,12 @@ export default function JournalTechnique(props: { settings: Settings; save: (s: 
         </Ligne>
       </div>
       <div class="journal-outils">
-        <Choix label="Montrer dans le journal technique" valeur={filtre()} options={FILTRES} onChange={(v) => setFiltre(v as Filtre)} />
-        <button class="petit" disabled={lu.loading} onClick={() => void refetch()}>
-          Relire
-        </button>
-        <button class="petit" disabled={!journal()?.lignes.length} onClick={() => void exporter()}>
-          Exporter
-        </button>
+        <Choix label={tr("Montrer dans le journal technique")} valeur={filtre()} options={FILTRES} onChange={(v) => setFiltre(v as Filtre)} />
+        <button class="petit" disabled={lu.loading} onClick={() => void refetch()}>{tr("Relire")}</button>
+        <button class="petit" disabled={!journal()?.lignes.length} onClick={() => void exporter()}>{tr("Exporter")}</button>
         <Confirmer
-          nom="Effacer"
-          confirme="Effacer le journal"
+          nom={tr("Effacer")}
+          confirme={tr("Effacer le journal")}
           disabled={!journal()?.lignes.length}
           onOui={() => void agir(async () => (await api.viderJournalTechnique(), await refetch()))}
         />
@@ -89,14 +86,14 @@ export default function JournalTechnique(props: { settings: Settings; save: (s: 
       <Show when={journal()}>
         {(j) => (
           <>
-            <div class="journal-lignes mono" role="region" aria-label="Journal technique du moteur" tabindex="0" ref={cadre}>
-              <For each={lignes()} fallback={<p class="muted">{props.settings.journalSize === 0 ? "Le journal est éteint." : "Rien à montrer."}</p>}>
+            <div class="journal-lignes mono" role="region" aria-label={tr("Journal technique du moteur")} tabindex="0" ref={cadre}>
+              <For each={lignes()} fallback={<p class="muted">{props.settings.journalSize === 0 ? tr("Le journal est éteint.") : tr("Rien à montrer.")}</p>}>
                 {(l) => <p class={l.niveau ?? undefined}>{l.texte}</p>}
               </For>
             </div>
             <p class="ligne-aide">
               {j().coupe ? "Les 500 dernières lignes ; l'export a tout. " : ""}
-              {j().octets > 0 ? `En tout : ${poids(j().octets)}.` : ""}
+              {j().octets > 0 ? tr("En tout : {poids}.", { poids: poids(j().octets) }) : ""}
             </p>
           </>
         )}

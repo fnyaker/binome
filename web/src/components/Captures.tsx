@@ -10,6 +10,7 @@ import { ProjectSync } from "../sync";
 import EditeurImage from "./EditeurImage";
 import Icone, { type NomIcone } from "./Icone";
 import { Partage, filmer, lireImage, partagePossible, partager, photoPossible, photographier } from "./imagesNavigateur";
+import { tr } from "../langues/langue";
 
 /** Une image jointe au message en cours. Elle reste dans la page, retouches
  * comprises, jusqu'à l'envoi : l'original d'une image floutée ne part jamais. */
@@ -89,7 +90,7 @@ export function creerCaptures(props: {
     }
     if (chemins.length > 0) {
       props.inserer(citer(chemins));
-      setNote("Copié dans le dossier de travail, où l'agent peut le lire. L'envoi du message lui en donne le chemin.");
+      setNote(tr("Copié dans le dossier de travail, où l'agent peut le lire. L'envoi du message lui en donne le chemin."));
     }
     for (const f of prises) {
       await essayer(async () => {
@@ -137,7 +138,7 @@ export function creerCaptures(props: {
       }
       return refs;
     } catch (e) {
-      setAvis(`Message non envoyé : ${errorText(e)}`);
+      setAvis(tr("Message non envoyé : {errorText}", { errorText: errorText(e) }));
       return null;
     } finally {
       setEnvoi(false);
@@ -162,7 +163,7 @@ export function creerCaptures(props: {
       props.ouvrir();
       const prises = neuves.slice(0, Math.max(0, untrack(libres)));
       if (prises.length < neuves.length) {
-        setAvis("Une capture attend : envoie ou retire d'abord des images déjà jointes.");
+        setAvis(tr("Une capture attend : envoie ou retire d'abord des images déjà jointes."));
       }
       for (const c of prises) {
         vues.add(c.id);
@@ -190,7 +191,7 @@ export function creerCaptures(props: {
       setPartage(await partager(() => setPartage(null)));
       props.ouvrir();
     } catch {
-      setAvis("Partage refusé ou annulé : rien n'est capturé.");
+      setAvis(tr("Partage refusé ou annulé : rien n'est capturé."));
     } finally {
       ouverture = false;
     }
@@ -296,27 +297,21 @@ export function TemoinPartage(props: { c: Captures }) {
   return (
     <Show when={props.c.partage()}>
       {(p) => (
-        <div class="partage" role="status" aria-label="Écran partagé">
-          <span class="partage-texte">{props.c.clip() ? "Clip en cours…" : "Écran partagé"}</span>
+        <div class="partage" role="status" aria-label={tr("Écran partagé")}>
+          <span class="partage-texte">{props.c.clip() ? tr("Clip en cours…") : tr("Écran partagé")}</span>
           <button
             class="small"
             title={props.c.limites().shortcut}
             disabled={props.c.clip()}
             onClick={() => void props.c.capturer()}
-          >
-            Capturer
-          </button>
+          >{tr("Capturer")}</button>
           <button
             class="ghost small"
-            title={`${props.c.limites().clipSeconds} s, les images où l'écran change`}
+            title={tr("{clipSeconds} s, les images où l'écran change", { clipSeconds: props.c.limites().clipSeconds })}
             disabled={props.c.clip()}
             onClick={() => void props.c.lancerClip()}
-          >
-            Clip
-          </button>
-          <button class="ghost small" aria-label="Arrêter le partage" onClick={() => p().arreter()}>
-            Arrêter
-          </button>
+          >{tr("Clip")}</button>
+          <button class="ghost small" aria-label={tr("Arrêter le partage")} onClick={() => p().arreter()}>{tr("Arrêter")}</button>
         </div>
       )}
     </Show>
@@ -333,16 +328,14 @@ export function ImagesJointes(props: {
   return (
     <>
       <Show when={c.jointes().length > 0}>
-        <ul class="images-jointes" aria-label="Images à joindre">
+        <ul class="images-jointes" aria-label={tr("Images à joindre")}>
           <For each={c.jointes()}>
             {(j) => (
               <li>
                 <img src={j.url} alt={j.nom} />
                 <span class="small">
-                  <button class="link small" aria-label={`Retoucher ${j.nom}`} disabled={c.envoi()} onClick={() => c.setRetouche(j)}>
-                    Retoucher
-                  </button>
-                  <button class="chip-remove" aria-label={`Retirer ${j.nom}`} disabled={c.envoi()} onClick={() => c.retirer(j)}>
+                  <button class="link small" aria-label={tr("Retoucher {nom}", { nom: j.nom })} disabled={c.envoi()} onClick={() => c.setRetouche(j)}>{tr("Retoucher")}</button>
+                  <button class="chip-remove" aria-label={tr("Retirer {nom}", { nom: j.nom })} disabled={c.envoi()} onClick={() => c.retirer(j)}>
                     <Icone nom="fermer" taille={14} />
                   </button>
                 </span>
@@ -359,7 +352,7 @@ export function ImagesJointes(props: {
               <div class="permission-actions">
                 {/* Dans un canal privé, tous les membres reçoivent : on ne détourne pas le message. */}
                 <For each={c.canal() === FIL ? c.lue().proposes : []}>
-                  {(a) => <button onClick={() => props.envoyer(c.adresser(a.name))}>Envoyer à {a.name}</button>}
+                  {(a) => <button onClick={() => props.envoyer(c.adresser(a.name))}>{tr("Envoyer à {name}", { name: a.name })}</button>}
                 </For>
                 <button
                   class="ghost"
@@ -367,9 +360,7 @@ export function ImagesJointes(props: {
                     c.accepter();
                     props.envoyer();
                   }}
-                >
-                  Envoyer quand même
-                </button>
+                >{tr("Envoyer quand même")}</button>
               </div>
             </Show>
           </div>
@@ -405,7 +396,7 @@ export function BoutonsImage(props: { c: Captures }) {
     let champ: HTMLInputElement | undefined;
     return (
       <>
-        <button class="icon" aria-label={p.nom} title={`Joindre une ${p.nom.toLowerCase()}`} onClick={() => champ?.click()}>
+        <button class="icon" aria-label={p.nom} title={tr("Joindre une {nom}", { nom: p.nom.toLowerCase() })} onClick={() => champ?.click()}>
           <Icone nom={p.icone} />
         </button>
         <input
@@ -415,7 +406,7 @@ export function BoutonsImage(props: { c: Captures }) {
           multiple={!p.photo}
           capture={p.photo ? "environment" : undefined}
           hidden
-          aria-label={`${p.nom} à joindre`}
+          aria-label={tr("{nom} à joindre", { nom: p.nom })}
           onChange={(e) => {
             const fichiers = [...(e.currentTarget.files ?? [])];
             // Choisir deux fois le même fichier doit marcher.
@@ -428,15 +419,15 @@ export function BoutonsImage(props: { c: Captures }) {
   };
   return (
     <div class="chat-images">
-      <Choix nom="Image" icone="image" />
+      <Choix nom={tr("Image")} icone="image" />
       <Show when={photoPossible()}>
-        <Choix nom="Photo" icone="camera" photo />
+        <Choix nom={tr("Photo")} icone="camera" photo />
       </Show>
       <Show when={partagePossible() && !props.c.partage()}>
         <button
           class="icon"
-          aria-label="Partager l'écran"
-          title={`Partager l'écran (${props.c.limites().shortcut})`}
+          aria-label={tr("Partager l'écran")}
+          title={tr("Partager l'écran ({shortcut})", { shortcut: props.c.limites().shortcut })}
           onClick={() => void props.c.ouvrirPartage()}
         >
           <Icone nom="ecran" />

@@ -2,6 +2,7 @@
 // réglages et des réglages du projet (voir docs/dossiers.md).
 
 import type { ExtraFolder, ProjectAgent } from "./api";
+import { tr } from "./langues/langue";
 
 /** Miroir de `binome_store::folders::FOLDER_NAME_LIMIT`. */
 export const FOLDER_NAME_LIMIT = 64;
@@ -16,13 +17,13 @@ const FORBIDDEN = /[/\\:,\p{Cc}]/u;
  * Miroir de `binome_store::folders::validate_name` et de l'unicité. */
 export function folderNameError(list: ExtraFolder[], index: number, name: string): string | null {
   const n = name.trim();
-  if (n === "") return "un dossier doit avoir un nom";
-  if ([...n].length > FOLDER_NAME_LIMIT) return `le nom de dossier « ${n} » dépasse ${FOLDER_NAME_LIMIT} caractères`;
-  if (n.startsWith(".")) return `le nom de dossier « ${n} » ne peut pas commencer par un point`;
+  if (n === "") return tr("un dossier doit avoir un nom");
+  if ([...n].length > FOLDER_NAME_LIMIT) return tr("le nom de dossier « {n} » dépasse {FOLDER_NAME_LIMIT} caractères", { n, FOLDER_NAME_LIMIT });
+  if (n.startsWith(".")) return tr("le nom de dossier « {n} » ne peut pas commencer par un point", { n });
   if (FORBIDDEN.test(n)) {
-    return `le nom de dossier « ${n} » ne peut contenir ni / ni \\ ni : ni , ni caractère de contrôle`;
+    return tr("le nom de dossier « {n} » ne peut contenir ni / ni \\ ni : ni , ni caractère de contrôle", { n });
   }
-  if (list.some((f, i) => i !== index && key(f.name) === key(n))) return `deux dossiers s'appellent « ${key(n)} »`;
+  if (list.some((f, i) => i !== index && key(f.name) === key(n))) return tr("deux dossiers s'appellent « {key} »", { key: key(n) });
   return null;
 }
 
@@ -37,7 +38,7 @@ export function safeName(raw: string): string {
   const name = [...raw.replace(new RegExp(FORBIDDEN.source, "gu"), "-").replace(/^\.+/, "").trim()]
     .slice(0, FOLDER_NAME_LIMIT)
     .join("");
-  return name === "" ? "Dossier" : name;
+  return name === "" ? tr("Dossier") : name;
 }
 
 /** `wanted`, sinon `wanted 2`, `wanted 3`… : un nom libre dans la liste. */
@@ -114,12 +115,12 @@ export function renameInSelections(agents: ProjectAgent[], from: string, to: str
 }
 
 export function rightLabel(write: boolean): string {
-  return write ? "lecture et écriture" : "lecture seule";
+  return write ? tr("lecture et écriture") : tr("lecture seule");
 }
 
 /** Le dossier de travail d'un projet, en mots. */
 export function workdirLabel(workdir: string | null | undefined): string {
-  return workdir ?? "espace-agents, dans le dossier du projet";
+  return workdir ?? tr("espace-agents, dans le dossier du projet");
 }
 
 /** Le message d'une erreur du moteur, sans son code HTTP. */

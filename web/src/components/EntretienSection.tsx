@@ -7,6 +7,7 @@ import { dateHeure } from "../dates";
 import { type EtatVersion, detail, etatBinome, etatHarness, poids, rendu, resumePlace, versDerniere, versOrigine } from "../entretien";
 import { Choix } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Rubrique « Entretien » des réglages (docs/entretien.md). */
 export default function EntretienSection(props: { settings: Settings; save: (s: Settings) => Promise<unknown> }) {
@@ -19,8 +20,8 @@ export default function EntretienSection(props: { settings: Settings; save: (s: 
 }
 
 const VERIFICATIONS = [
-  { valeur: "daily", libelle: "Une fois par jour" },
-  { valeur: "manual", libelle: "Quand je le demande" },
+  { valeur: "daily", libelle: tr("Une fois par jour") },
+  { valeur: "manual", libelle: tr("Quand je le demande") },
 ];
 
 const Pastille = (p: { etat: EtatVersion }) => <span class={`chip ${p.etat.classe}`}>{p.etat.nom}</span>;
@@ -47,17 +48,17 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
     setOccupe(false);
   };
   const quand = () => {
-    if (occupe()) return "Binome regarde…";
+    if (occupe()) return tr("Binome regarde…");
     if (message()) return message();
     const q = etat()?.quand;
-    return q ? `Vérifié le ${dateHeure(q)}.` : "Jamais vérifié.";
+    return q ? tr("Vérifié le {dateHeure}.", { dateHeure: dateHeure(q) }) : tr("Jamais vérifié.");
   };
   const copier = async (commandes: string[]) => {
     try {
       await navigator.clipboard.writeText(commandes.join("\n"));
       setCopie(true);
     } catch {
-      setErreur("Le navigateur a refusé la copie.");
+      setErreur(tr("Le navigateur a refusé la copie."));
     }
   };
 
@@ -67,7 +68,7 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
         <span>
           {h.nom} <Pastille etat={etatHarness(h)} />
         </span>
-        <For each={h.paquets} fallback={<span class="ligne-aide">Binome ne l'installe pas : il se met à jour par ses propres moyens.</span>}>
+        <For each={h.paquets} fallback={<span class="ligne-aide">{tr("Binome ne l'installe pas : il se met à jour par ses propres moyens.")}</span>}>
           {(p) => (
             <span class="ligne-aide">
               <span class="mono">{p.nom}</span> {p.version}
@@ -76,7 +77,7 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
           )}
         </For>
         <Show when={h.pcAncien}>
-          <span class="ligne-aide">Celui de ton PC est en {h.surCePc} : il se met à jour à part.</span>
+          <span class="ligne-aide">{tr("Celui de ton PC est en {surCePc} : il se met à jour à part.", { surCePc: h.surCePc })}</span>
         </Show>
       </div>
       <div class="element-actions">
@@ -84,47 +85,39 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
           <button
             class="petit discret"
             disabled={occupe()}
-            aria-label={`Revenir aux versions d'origine de ${h.nom}`}
-            onClick={() => void agir(() => api.choisirVersions(h.id, versOrigine(h)), `${h.nom} revient aux versions d'origine à sa prochaine session.`)}
-          >
-            Version d'origine
-          </button>
+            aria-label={tr("Revenir aux versions d'origine de {nom}", { nom: h.nom })}
+            onClick={() => void agir(() => api.choisirVersions(h.id, versOrigine(h)), tr("{nom} revient aux versions d'origine à sa prochaine session.", { nom: h.nom }))}
+          >{tr("Version d'origine")}</button>
         </Show>
         <Show when={Object.keys(versDerniere(h)).length > 0}>
           <button
             class="petit"
             disabled={occupe()}
-            aria-label={`Passer ${h.nom} à la dernière version`}
+            aria-label={tr("Passer {nom} à la dernière version", { nom: h.nom })}
             onClick={() =>
               void agir(
                 () => api.choisirVersions(h.id, versDerniere(h)),
-                `${h.nom} prendra cette version à sa prochaine session. Son image se reconstruit : quelques minutes.`,
+                tr("{nom} prendra cette version à sa prochaine session. Son image se reconstruit : quelques minutes.", { nom: h.nom }),
               )
             }
-          >
-            Passer à la dernière
-          </button>
+          >{tr("Passer à la dernière")}</button>
         </Show>
       </div>
     </li>
   );
 
   return (
-    <Groupe titre="Mises à jour" nu>
+    <Groupe titre={tr("Mises à jour")} nu>
       <div class="entretien-tete" aria-busy={occupe() || lu.loading}>
-        <p role="status">{etat() ? quand() : lu.error ? "" : "Chargement…"}</p>
-        <button disabled={occupe()} onClick={() => void agir(api.verifierMisesAJour, "")}>
-          Vérifier maintenant
-        </button>
+        <p role="status">{etat() ? quand() : lu.error ? "" : tr("Chargement…")}</p>
+        <button disabled={occupe()} onClick={() => void agir(api.verifierMisesAJour, "")}>{tr("Vérifier maintenant")}</button>
       </div>
       <Show when={erreur() ?? (lu.error && errorText(lu.error))}>
         {(texte) => (
           <div class="error small" role="alert">
             {texte()}{" "}
             <Show when={lu.error}>
-              <button class="petit discret" onClick={() => void refetch()}>
-                Réessayer
-              </button>
+              <button class="petit discret" onClick={() => void refetch()}>{tr("Réessayer")}</button>
             </Show>
           </div>
         )}
@@ -132,8 +125,8 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
       <For each={etat()?.erreurs}>{(e) => <p class="error small">{e}</p>}</For>
       <div class="groupe-lignes">
         <Ligne
-          nom="Chercher des mises à jour"
-          aide="Binome lit le dépôt GitHub et le registre npm, avec les mêmes demandes chez tout le monde : rien sur toi, ni sur ce que tu utilises. Il n'installe jamais rien seul."
+          nom={tr("Chercher des mises à jour")}
+          aide={tr("Binome lit le dépôt GitHub et le registre npm, avec les mêmes demandes chez tout le monde : rien sur toi, ni sur ce que tu utilises. Il n'installe jamais rien seul.")}
         >
           {(l) => (
             <Choix
@@ -151,22 +144,20 @@ function Versions(props: { settings: Settings; save: (s: Settings) => Promise<un
             <li data-version-binome>
               <div class="element-texte">
                 <span>
-                  Binome <Pastille etat={etatBinome(m().binome)} />
+                  {tr("Binome")}{" "}<Pastille etat={etatBinome(m().binome)} />
                 </span>
                 <span class="ligne-aide">{etatBinome(m().binome).detail}</span>
               </div>
               <details class="versions-marche" open={m().binome.etat === "nouvelle"}>
-                <summary>Mettre Binome à jour</summary>
-                <p class="ligne-aide">
-                  Arrête Binome (Ctrl+C dans son terminal), puis tape ces commandes. Tes projets restent ; un projet à convertir est sauvegardé juste avant.
-                </p>
+                <summary>{tr("Mettre Binome à jour")}</summary>
+                <p class="ligne-aide">{tr("Arrête Binome (Ctrl+C dans son terminal), puis tape ces commandes. Tes projets restent ; un projet à convertir est sauvegardé juste avant.")}</p>
                 <pre class="mono">{m().binome.marche.join("\n")}</pre>
                 <button class="petit" onClick={() => void copier(m().binome.marche)}>
-                  {copie() ? "Commandes copiées" : "Copier les commandes"}
+                  {copie() ? tr("Commandes copiées") : tr("Copier les commandes")}
                 </button>
               </details>
             </li>
-            <For each={m().harness} fallback={<li class="muted small">Aucun harness actif sur ce PC.</li>}>
+            <For each={m().harness} fallback={<li class="muted small">{tr("Aucun harness actif sur ce PC.")}</li>}>
               {harness}
             </For>
           </ul>
@@ -198,7 +189,7 @@ function PlaceDisque() {
     setMessage("");
     try {
       await api.nettoyer(l.cle);
-      setMessage(`${l.nom} : c'est nettoyé.`);
+      setMessage(tr("{nom} : c'est nettoyé.", { nom: l.nom }));
     } catch (e) {
       setErreur(errorText(e));
     }
@@ -215,21 +206,17 @@ function PlaceDisque() {
       </div>
       <Show when={!l.sert && demandee() !== l.cle}>
         <div class="element-actions">
-          <button class="petit discret" disabled={occupe()} aria-label={`Nettoyer ${l.nom}`} onClick={() => setDemandee(l.cle)}>
-            Nettoyer
-          </button>
+          <button class="petit discret" disabled={occupe()} aria-label={tr("Nettoyer {nom}", { nom: l.nom })} onClick={() => setDemandee(l.cle)}>{tr("Nettoyer")}</button>
         </div>
       </Show>
       <Show when={demandee() === l.cle}>
-        <div class="place-perte" role="group" aria-label={`Nettoyer ${l.nom} ?`}>
+        <div class="place-perte" role="group" aria-label={tr("Nettoyer {nom} ?", { nom: l.nom })}>
           <p>
             <strong>Ce qui sera perdu.</strong> {l.perte} Le nettoyage {rendu(l)}.
           </p>
-          <button class="petit" disabled={occupe()} ref={(b) => queueMicrotask(() => b.focus())} onClick={() => setDemandee(null)}>
-            Garder
-          </button>
+          <button class="petit" disabled={occupe()} ref={(b) => queueMicrotask(() => b.focus())} onClick={() => setDemandee(null)}>{tr("Garder")}</button>
           <button class="petit danger" disabled={occupe()} onClick={() => void nettoyer(l)}>
-            {occupe() ? "Nettoyage…" : "Nettoyer pour de bon"}
+            {occupe() ? tr("Nettoyage…") : tr("Nettoyer pour de bon")}
           </button>
         </div>
       </Show>
@@ -237,12 +224,10 @@ function PlaceDisque() {
   );
 
   return (
-    <Groupe cle="Place sur le disque" titre="Place sur le disque" nu>
+    <Groupe cle={tr("Place sur le disque")} titre={tr("Place sur le disque")} nu>
       <div class="entretien-tete" aria-busy={lu.loading}>
-        <p role="status">{message() || (place() ? resumePlace(place()!) : lu.error ? "" : "Binome pèse ce qu'il garde…")}</p>
-        <button onClick={() => void relire()} disabled={occupe() || lu.loading}>
-          Peser à nouveau
-        </button>
+        <p role="status">{message() || (place() ? resumePlace(place()!) : lu.error ? "" : tr("Binome pèse ce qu'il garde…"))}</p>
+        <button onClick={() => void relire()} disabled={occupe() || lu.loading}>{tr("Peser à nouveau")}</button>
       </div>
       <Show when={erreur() ?? (lu.error && errorText(lu.error))}>
         {(texte) => (
@@ -264,7 +249,7 @@ function PlaceDisque() {
                 {(e) => <p class="place-aide">{e}</p>}
               </For>
               <ul class="liste-sauvegardes" role="list">
-                <For each={p().lignes} fallback={<li class="muted small">Rien pour l'instant.</li>}>
+                <For each={p().lignes} fallback={<li class="muted small">{tr("Rien pour l'instant.")}</li>}>
                   {ligne}
                 </For>
               </ul>

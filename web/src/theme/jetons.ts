@@ -5,6 +5,8 @@
 // light-dark(), color-mix() en sRGB). Il sert aux tests de contraste (COL-05)
 // et à la correction d'un accent propre (COL-04).
 
+import { tr } from "../langues/langue";
+
 /** Couleur : canaux 0 à 255 (non arrondis), opacité 0 à 1. */
 export interface Rgba {
   r: number;
@@ -52,7 +54,7 @@ export function separer(args: string): string[] {
 
 export function hex(valeur: string): Rgba {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(valeur.trim());
-  if (!m) throw new Error(`couleur illisible : ${valeur}`);
+  if (!m) throw new Error(tr("couleur illisible : {valeur}", { valeur }));
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
   return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 };
 }
@@ -101,13 +103,13 @@ export function evaluer(valeur: string, jetons: Map<string, string>, theme: NomT
   if (v === "transparent") return { ...TRANSPARENT };
   if (v.startsWith("#")) return hex(v);
   const f = /^([\w-]+)\(([\s\S]*)\)$/.exec(v);
-  if (!f) throw new Error(`forme de couleur non prise en charge : ${v}`);
+  if (!f) throw new Error(tr("forme de couleur non prise en charge : {v}", { v }));
   const [, fonction, interieur] = f;
   const args = separer(interieur);
   if (fonction === "var") {
     const nom = args[0].slice(2);
     const brut = jetons.get(nom);
-    if (brut === undefined) throw new Error(`jeton absent : ${nom}`);
+    if (brut === undefined) throw new Error(tr("jeton absent : {nom}", { nom }));
     return evaluer(brut, jetons, theme);
   }
   if (fonction === "light-dark") return evaluer(args[theme === "papier" ? 0 : 1], jetons, theme);
@@ -120,7 +122,7 @@ export function evaluer(valeur: string, jetons: Map<string, string>, theme: NomT
     const p = x.p ?? (y.p === null ? 0.5 : 1 - y.p);
     return melanger(evaluer(x.c, jetons, theme), evaluer(y.c, jetons, theme), p);
   }
-  throw new Error(`forme de couleur non prise en charge : ${v}`);
+  throw new Error(tr("forme de couleur non prise en charge : {v}", { v }));
 }
 
 /** Couleur du jeton `--nom` dans un thème. */

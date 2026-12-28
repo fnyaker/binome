@@ -13,6 +13,7 @@ import SansInternet from "./SansInternet";
 import { Cloche, FenetreNouvelles, allerVoir } from "./Nouvelles";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
+import { tr } from "../langues/langue";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [projects, { refetch }] = createResource(api.listProjects);
@@ -38,41 +39,41 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       const p = await api.createProject(name());
       props.onOpen(p.id);
     } catch (e) {
-      setEchec(`Création impossible : ${errorText(e)}`);
+      setEchec(tr("Création impossible : {errorText}", { errorText: errorText(e) }));
     }
   };
 
   return (
     <main class="home">
       <header>
-        <h1>Binome</h1>
+        <h1>{tr("Binome")}</h1>
         <BoutonPalette />
         <SansInternet />
         <Cloche onOuvrir={() => setNouvelles(true)} />
-        <button class="ghost settings-button" title="Réglages" onClick={() => setReglages({})}>
+        <button class="ghost settings-button" title={tr("Réglages")} onClick={() => setReglages({})}>
           <Icone nom="reglages" />
-          Réglages
+          {tr("Réglages")}
         </button>
       </header>
 
       <form class="new-project" onSubmit={create}>
         <input
           ref={champNom}
-          aria-label="Nom du nouveau projet"
-          placeholder="Nom du nouveau projet"
+          aria-label={tr("Nom du nouveau projet")}
+          placeholder={tr("Nom du nouveau projet")}
           value={name()}
           onInput={(e) => setName(e.currentTarget.value)}
         />
-        <button type="submit" class="primary">Créer</button>
+        <button type="submit" class="primary">{tr("Créer")}</button>
       </form>
       <div class="departs">
         <button class="depart-modele" onClick={() => setAvecModele(true)}>
           <Icone nom="modele" />
-          Partir d'un modèle…
+          {tr("Partir d'un modèle…")}
         </button>
         <button class="depart-modele" onClick={() => setImporter(true)}>
           <Icone nom="dossier" />
-          Importer un projet…
+          {tr("Importer un projet…")}
         </button>
       </div>
       <Show when={echec()}>
@@ -80,21 +81,21 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       </Show>
 
       <section>
-        <h2 class="etiquette">Projets</h2>
+        <h2 class="etiquette">{tr("Projets")}</h2>
         <Show
           when={!projects.error}
           fallback={
             <div class="erreur" role="alert">
-              <strong>Projets inaccessibles</strong>
-              <p>Le moteur refuse l'accès ou ne répond pas. Ouvre Binome depuis le lien affiché dans le terminal.</p>
-              <button onClick={() => void refetch()}>Réessayer</button>
+              <strong>{tr("Projets inaccessibles")}</strong>
+              <p>{tr("Le moteur refuse l'accès ou ne répond pas. Ouvre Binome depuis le lien affiché dans le terminal.")}</p>
+              <button onClick={() => void refetch()}>{tr("Réessayer")}</button>
             </div>
           }
         >
-          <Show when={projects()} fallback={<p class="muted">Chargement…</p>}>
+          <Show when={projects()} fallback={<p class="muted">{tr("Chargement…")}</p>}>
             {(liste) => (
               <ul class="projects">
-                <For each={liste()} fallback={<li class="vide">Aucun projet</li>}>
+                <For each={liste()} fallback={<li class="vide">{tr("Aucun projet")}</li>}>
                   {(p) => (
                     <li>
                       <button
@@ -106,14 +107,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
                         <span class="projet-nom" id={`nom-${p.id}`}>{p.name}</span>
                         <span class="projet-etat" id={`etat-${p.id}`}>
                           <Show when={p.archived}>
-                            <span class="chip">archivé</span>
+                            <span class="chip">{tr("archivé")}</span>
                           </Show>
                           <time class="muted" datetime={p.updatedAt} title={new Date(p.updatedAt).toLocaleString("fr-FR")}>
                             {ilYA(p.updatedAt, Date.now())}
                           </time>
                         </span>
                       </button>
-                      <button class="icon" title={`Supprimer ${p.name}`} aria-label={`Supprimer ${p.name}`} onClick={() => setDeleting(p)}>
+                      <button class="icon" title={tr("Supprimer {name}", { name: p.name })} aria-label={tr("Supprimer {name}", { name: p.name })} onClick={() => setDeleting(p)}>
                         <Icone nom="supprimer" />
                       </button>
                     </li>
@@ -126,12 +127,12 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       </section>
 
       <section>
-        <h2 class="etiquette">Harness de ce PC</h2>
+        <h2 class="etiquette">{tr("Harness de ce PC")}</h2>
         <HarnessPanel />
       </section>
 
       <label class="me">
-        Ton nom
+        {tr("Ton nom")}
         <input
           value={me()}
           onChange={(e) => {

@@ -2,6 +2,7 @@
 // passage complet, et les bugs qu'ils ont laissé passer.
 
 import { direDuree } from "./flux/recits";
+import { tr } from "./langues/langue";
 
 export type GenreBug = "inconnu" | "exemple" | "limites" | "parcours" | "image" | "moment" | "autre";
 
@@ -39,27 +40,27 @@ export const BARRES_MAX = 40;
 
 /** Quelle sorte de test aurait dû attraper un bug. */
 export const GENRES: Record<GenreBug, string> = {
-  inconnu: "pas encore dit",
-  exemple: "un exemple simple",
-  limites: "une valeur limite ou au hasard",
-  parcours: "un parcours complet",
-  image: "une image comparée",
-  moment: "l'ordre ou les délais",
-  autre: "autre chose",
+  inconnu: tr("pas encore dit"),
+  exemple: tr("un exemple simple"),
+  limites: tr("une valeur limite ou au hasard"),
+  parcours: tr("un parcours complet"),
+  image: tr("une image comparée"),
+  moment: tr("l'ordre ou les délais"),
+  autre: tr("autre chose"),
 };
 
 /** Cette carte montre-t-elle la qualité des tests ? */
 export const estQualite = (el: { manifeste?: unknown }): boolean =>
   (el.manifeste as { qualite?: unknown } | null | undefined)?.qualite === true;
 
-const direLa = (secondes: number) => (secondes < 1 ? "moins d'une seconde" : direDuree(secondes));
+const direLa = (secondes: number) => (secondes < 1 ? tr("moins d'une seconde") : direDuree(secondes));
 
 export function direMesure(m: Mesure): string {
-  return `${m.etat === "reussis" ? "Réussis" : "Échoués"} en ${direLa(m.duree)}${m.instable ? ", autre résultat sur le même code" : ""}`;
+  return `${m.etat === "reussis" ? tr("Réussis") : tr("Échoués")} en ${direLa(m.duree)}${m.instable ? ", autre résultat sur le même code" : ""}`;
 }
 
 const direTestsDesBugs = (bugs: number, nus: number): string =>
-  !bugs ? "aucun signalé" : nus ? `dont ${nus} sans test` : "attrapés par un test depuis";
+  !bugs ? tr("aucun signalé") : nus ? tr("dont {nus} sans test", { nus }) : tr("attrapés par un test depuis");
 
 /** Les chiffres du haut de la carte, chacun avec ce qu'il veut dire. */
 export function chiffres(q: Qualite): { nom: string; valeur: string; detail: string }[] {
@@ -69,15 +70,15 @@ export function chiffres(q: Qualite): { nom: string; valeur: string; detail: str
   const eprouvee = q.mesures.findLast((m) => m.defauts > 0);
   const nus = q.bugs.filter((b) => !b.test).length;
   return [
-    { nom: "Tests", valeur: derniere ? `${derniere.tests}` : "?", detail: derniere ? direMesure(derniere) : "jamais lancés" },
-    { nom: "Semblent creux", valeur: derniere ? `${derniere.creux}` : "?", detail: "ne vérifient rien" },
+    { nom: tr("Tests"), valeur: derniere ? `${derniere.tests}` : "?", detail: derniere ? direMesure(derniere) : tr("jamais lancés") },
+    { nom: tr("Semblent creux"), valeur: derniere ? `${derniere.creux}` : "?", detail: tr("ne vérifient rien") },
     {
-      nom: "Défauts attrapés",
+      nom: tr("Défauts attrapés"),
       valeur: eprouvee ? `${eprouvee.defauts - eprouvee.survivants} sur ${eprouvee.defauts}` : "?",
-      detail: eprouvee ? "glissés dans le code changé" : "pas encore essayé",
+      detail: eprouvee ? tr("glissés dans le code changé") : tr("pas encore essayé"),
     },
-    { nom: "Résultats instables", valeur: `${instables}`, detail: `sur ${recentes.length} passage${recentes.length > 1 ? "s" : ""}` },
-    { nom: "Bugs échappés", valeur: `${q.bugs.length}`, detail: direTestsDesBugs(q.bugs.length, nus) },
+    { nom: tr("Résultats instables"), valeur: `${instables}`, detail: `sur ${recentes.length} passage${recentes.length > 1 ? "s" : ""}` },
+    { nom: tr("Bugs échappés"), valeur: `${q.bugs.length}`, detail: direTestsDesBugs(q.bugs.length, nus) },
   ];
 }
 

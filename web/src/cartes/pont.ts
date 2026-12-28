@@ -7,6 +7,7 @@
 import type { Point } from "../gestes";
 import type { Molette } from "../molette";
 import type { ErreurCarte } from "./pont-carte";
+import { tr } from "../langues/langue";
 
 /** Un élément tel que `binome.canevas.lire` le rend. */
 export interface ElementLu {
@@ -98,18 +99,18 @@ const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
 class Refus extends Error {}
 
 const texteNonVide = (v: unknown, nom: string): string => {
-  if (typeof v !== "string" || v === "") throw new Refus(`« ${nom} » doit être un texte non vide.`);
+  if (typeof v !== "string" || v === "") throw new Refus(tr("« {nom} » doit être un texte non vide.", { nom }));
   return v;
 };
 
 const lirePortee = (v: unknown): string | undefined => {
-  if (v !== undefined && typeof v !== "string") throw new Refus("« portee » doit être un texte.");
+  if (v !== undefined && typeof v !== "string") throw new Refus(tr("« portee » doit être un texte."));
   return v;
 };
 
 const entierAttendu = (v: unknown, nom: string): number => {
   const n = entierPositif(v);
-  if (n === undefined) throw new Refus(`« ${nom} » doit être un entier positif.`);
+  if (n === undefined) throw new Refus(tr("« {nom} » doit être un entier positif.", { nom }));
   return n;
 };
 
@@ -169,10 +170,10 @@ export function creerPontHote(
       case "etat.ecrire": {
         const cle = a.cle;
         if (typeof cle !== "string" || cle === "" || [...cle].length > MAX_CLE)
-          throw new Refus(`La clé d'état doit faire de 1 à ${MAX_CLE} caractères.`);
+          throw new Refus(tr("La clé d'état doit faire de 1 à {MAX_CLE} caractères.", { MAX_CLE }));
         const valeur = a.valeur ?? null;
         if (new TextEncoder().encode(JSON.stringify(valeur)).length > MAX_VALEUR)
-          throw new Refus("La valeur d'état dépasse 64 Kio une fois en JSON.");
+          throw new Refus(tr("La valeur d'état dépasse 64 Kio une fois en JSON."));
         hote.ecrireEtat(cle, valeur);
         return null;
       }
@@ -180,22 +181,22 @@ export function creerPontHote(
         const id = texteNonVide(a.id, "id");
         const m = hote.manifeste();
         if (!m.lit.includes(id) && !m.modifie.includes(id))
-          throw new Refus(`La carte n'a pas le droit de lire « ${id} » : ajoute-le à manifeste.lit.`);
+          throw new Refus(tr("La carte n'a pas le droit de lire « {id} » : ajoute-le à manifeste.lit.", { id }));
         const e = hote.lireElement(id);
-        if (!e) throw new Refus(`Élément introuvable : « ${id} ».`);
+        if (!e) throw new Refus(tr("Élément introuvable : « {id} ».", { id }));
         return e;
       }
       case "canevas.modifier": {
         const id = texteNonVide(a.id, "id");
         if (!hote.manifeste().modifie.includes(id))
-          throw new Refus(`La carte n'a pas le droit de modifier « ${id} » : ajoute-le à manifeste.modifie.`);
-        if (typeof a.champs !== "object" || a.champs === null) throw new Refus("« champs » doit être un objet.");
+          throw new Refus(tr("La carte n'a pas le droit de modifier « {id} » : ajoute-le à manifeste.modifie.", { id }));
+        if (typeof a.champs !== "object" || a.champs === null) throw new Refus(tr("« champs » doit être un objet."));
         await aLaSuite(op, () => hote.modifier(id, a.champs as Record<string, unknown>));
         return null;
       }
       case "demander": {
-        if (typeof a.question !== "string") throw new Refus("« question » doit être un texte.");
-        if (a.agent !== undefined && typeof a.agent !== "string") throw new Refus("« agent » doit être un texte.");
+        if (typeof a.question !== "string") throw new Refus(tr("« question » doit être un texte."));
+        if (a.agent !== undefined && typeof a.agent !== "string") throw new Refus(tr("« agent » doit être un texte."));
         await hote.demander(a.question, a.agent as string | undefined);
         return null;
       }
@@ -237,12 +238,12 @@ export function creerPontHote(
         const { texte, base64 } = a;
         if (typeof texte === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, texte }));
         else if (typeof base64 === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, base64 }));
-        else throw new Refus("« texte » ou « base64 » doit être un texte.");
+        else throw new Refus(tr("« texte » ou « base64 » doit être un texte."));
         return null;
       }
       case "taille": {
         if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))
-          throw new Refus("La taille va de 120 à 4000 × 60 à 4000 pixels.");
+          throw new Refus(tr("La taille va de 120 à 4000 × 60 à 4000 pixels."));
         hote.taille(a.largeur as number, a.hauteur as number);
         return null;
       }
@@ -250,7 +251,7 @@ export function creerPontHote(
         hote.reglages();
         return null;
       default:
-        throw new Refus(`Opération inconnue : « ${op} ».`);
+        throw new Refus(tr("Opération inconnue : « {op} ».", { op }));
     }
   };
 
@@ -265,7 +266,7 @@ export function creerPontHote(
 
   const appel = (n: number, op: string, args: unknown) => {
     if (!LIMITES_PAR_LE_MOTEUR.includes(op) && tropDAppels()) {
-      envoyer({ n, ok: false, erreur: `Trop d'appels : ${MAX_APPELS_PAR_SECONDE} par seconde au plus.` });
+      envoyer({ n, ok: false, erreur: tr("Trop d'appels : {MAX_APPELS_PAR_SECONDE} par seconde au plus.", { MAX_APPELS_PAR_SECONDE }) });
       return;
     }
     const a = (typeof args === "object" && args !== null ? args : {}) as Record<string, unknown>;

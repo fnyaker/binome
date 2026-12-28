@@ -12,6 +12,7 @@ import type {
   Theme,
 } from "./api";
 import { donnerRole } from "./roles";
+import { tr } from "./langues/langue";
 
 /** Phrase à taper pour supprimer un projet. Miroir de
  * `binome_store::settings::delete_phrase`. */
@@ -43,8 +44,8 @@ export function withHarnessPrefs(s: Settings, id: string, patch: Partial<Harness
 
 /** Pourquoi un harness ne propose pas de choix (modèle, effort) à cet instant. */
 export function absenceOption(h: Harness | undefined): string {
-  if (!h) return "Absent de ce PC";
-  return { detected: "Non connecté", connecting: "Connexion…", ready: "Aucun choix proposé", failed: "Injoignable" }[h.status.state];
+  if (!h) return tr("Absent de ce PC");
+  return { detected: tr("Non connecté"), connecting: tr("Connexion…"), ready: tr("Aucun choix proposé"), failed: tr("Injoignable") }[h.status.state];
 }
 
 /** Nouveaux réglages avec le garde-fou `relayLimit` (entier ≥ 1) ; une valeur
@@ -59,10 +60,10 @@ export function withRelayLimit(s: Settings, value: number): Settings {
 export const DEFAULT_CONTAINERS: ContainerPref = "auto";
 
 export const CONTAINER_CHOICES: { value: ContainerPref; label: string }[] = [
-  { value: "auto", label: "Automatique (Podman, sinon Docker)" },
-  { value: "podman", label: "Podman" },
-  { value: "docker", label: "Docker" },
-  { value: "off", label: "Sur le PC, sans conteneur" },
+  { value: "auto", label: tr("Automatique (Podman, sinon Docker)") },
+  { value: "podman", label: tr("Podman") },
+  { value: "docker", label: tr("Docker") },
+  { value: "off", label: tr("Sur le PC, sans conteneur") },
 ];
 
 /** Nouveaux réglages avec le moteur de conteneurs choisi. */
@@ -72,9 +73,9 @@ export function withContainers(s: Settings, containers: ContainerPref): Settings
 
 /** Les moteurs de conteneurs détectés, en une phrase. */
 export function containerStatus(runtimes: ContainerRuntime[]): string {
-  if (runtimes.length === 0) return "Aucun moteur de conteneurs détecté";
-  const name = { podman: "Podman", docker: "Docker" };
-  return runtimes.map((r) => `${name[r.kind]} détecté : ${r.path}`).join(" ; ");
+  if (runtimes.length === 0) return tr("Aucun moteur de conteneurs détecté");
+  const name = { podman: tr("Podman"), docker: tr("Docker") };
+  return runtimes.map((r) => tr("{valeur} détecté : {path}", { valeur: name[r.kind], path: r.path })).join(" ; ");
 }
 
 /** Nouveaux réglages avec le plafond `subagentLimit` (entier ≥ 0) ; une valeur
@@ -114,7 +115,7 @@ export function optionOf(h: Harness, category: string): ConfigOption | undefined
 }
 
 /** Nom de l'agent par défaut. Miroir de `binome_store::settings::DEFAULT_AGENT_NAME`. */
-export const DEFAULT_AGENT_NAME = "Assistant";
+export const DEFAULT_AGENT_NAME = tr("Assistant");
 
 const key = (name: string) => name.trim().toLowerCase();
 
@@ -146,8 +147,8 @@ export function addAgent(
  * `binome_store::settings::validate_agents`. */
 export function agentNameError(list: ProjectAgent[], id: string, name: string): string | null {
   const k = key(name);
-  if (k === "") return "un agent doit avoir un nom";
-  if (list.some((a) => a.id !== id && key(a.name) === k)) return `deux agents s'appellent « ${k} »`;
+  if (k === "") return tr("un agent doit avoir un nom");
+  if (list.some((a) => a.id !== id && key(a.name) === k)) return tr("deux agents s'appellent « {k} »", { k });
   return null;
 }
 
@@ -184,8 +185,8 @@ export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
 /** Libellé de rôle : « sous-agent de {créateur} » (son id s'il n'existe plus),
  * « dupliquable », ou `null`. */
 export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
-  if (a.spawnedBy?.startsWith("flux:tournoi-")) return "dans un tournoi";
-  if (a.spawnedBy?.startsWith("flux:")) return "créé par un flux";
+  if (a.spawnedBy?.startsWith("flux:tournoi-")) return tr("dans un tournoi");
+  if (a.spawnedBy?.startsWith("flux:")) return tr("créé par un flux");
   if (a.spawnedBy) return `sous-agent de ${list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy}`;
   return a.duplicable ? "dupliquable" : null;
 }
@@ -206,9 +207,9 @@ export function normalizeTheme(raw: string | null | undefined): Theme {
 }
 
 export const THEME_CHOICES: { value: Theme; label: string }[] = [
-  { value: "system", label: "Système" },
-  { value: "encre", label: "Encre (sombre)" },
-  { value: "papier", label: "Papier (clair)" },
+  { value: "system", label: tr("Système") },
+  { value: "encre", label: tr("Encre (sombre)") },
+  { value: "papier", label: tr("Papier (clair)") },
 ];
 
 const THEME_KEY = "binome.theme";

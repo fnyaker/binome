@@ -16,9 +16,10 @@ import { Echec, type SourceDiff } from "./CodeDifference";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 /** Le réglage qui donne sa copie à un agent, tel qu'il s'appelle. */
-const REGLAGE = "Dossier de travail des agents";
+const REGLAGE = tr("Dossier de travail des agents");
 
 /** Les copies du projet, relues quand l'une change ou qu'un agent commence ou finit. */
 export function suivreCopies(sync: ProjectSync, api: CodeApi) {
@@ -69,7 +70,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     ctx.dire(
       `${faits.length === 1 ? `${nomDe(faits[0])} est repris` : `${compter(faits.length, "fichier")} repris`} dans le projet.`,
       version && {
-        libelle: "Annuler",
+        libelle: tr("Annuler"),
         agir: () =>
           void faire(async () => {
             const { refuses } = await ctx.api.annuler(version.id, null);
@@ -87,8 +88,8 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
         suite === null
           ? undefined
           : {
-              libelle: `Les confier à ${c.nom}`,
-              agir: () => !ctx.sync.say(suite, FIL) && ctx.echouer(new Error("Binome ne répond pas : rien n'est parti.")),
+              libelle: tr("Les confier à {nom}", { nom: c.nom }),
+              agir: () => !ctx.sync.say(suite, FIL) && ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti."))),
             },
       );
     });
@@ -126,21 +127,19 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
   return (
     <div class="code-liste">
       <Show when={erreur()}>{(e) => <Echec texte={e()} onReessayer={lire} />}</Show>
-      <Show when={liste()} fallback={<Show when={!erreur()}>{<p class="code-attente">Chargement…</p>}</Show>}>
+      <Show when={liste()} fallback={<Show when={!erreur()}>{<p class="code-attente">{tr("Chargement…")}</p>}</Show>}>
         <For
           each={liste()!.map((c) => c.id)}
           fallback={
             <div class="code-vide vide">
-              <p>{ctx.enCopie() ? "Aucune copie pour l'instant." : "Les agents travaillent tous dans le dossier du projet."}</p>
+              <p>{ctx.enCopie() ? tr("Aucune copie pour l'instant.") : tr("Les agents travaillent tous dans le dossier du projet.")}</p>
               <p class="small muted">
                 {ctx.enCopie()
-                  ? "Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici."
-                  : "Donne à chacun sa copie : ils avancent en même temps sans se gêner, et leur travail n'entre dans le projet qu'une fois relu."}
+                  ? tr("Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici.")
+                  : tr("Donne à chacun sa copie : ils avancent en même temps sans se gêner, et leur travail n'entre dans le projet qu'une fois relu.")}
               </p>
               <Show when={!ctx.seule()}>
-                <button class="court" classList={{ primary: !ctx.enCopie() }} onClick={() => ctx.regler(REGLAGE)}>
-                  Régler les copies
-                </button>
+                <button class="court" classList={{ primary: !ctx.enCopie() }} onClick={() => ctx.regler(REGLAGE)}>{tr("Régler les copies")}</button>
               </Show>
             </div>
           }
@@ -174,9 +173,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
                     </p>
                   </Show>
                   <Show when={c().occupe}>
-                    <p class="code-copie-dit small" role="status">
-                      {c().nom} y travaille : attends la fin de son tour pour agir.
-                    </p>
+                    <p class="code-copie-dit small" role="status">{tr("{nom} y travaille : attends la fin de son tour pour agir.", { nom: c().nom })}</p>
                   </Show>
                   <Show when={!ctx.seule()}>
                     <div class="code-copie-gestes">
@@ -184,26 +181,22 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
                         <button
                           class="court primary"
                           disabled={bloque()}
-                          title="Fait entrer tout ce travail dans le projet"
+                          title={tr("Fait entrer tout ce travail dans le projet")}
                           onClick={() => faire(() => reprendre(c(), null, c().sceau))}
-                        >
-                          Tout reprendre
-                        </button>
+                        >{tr("Tout reprendre")}</button>
                       </Show>
                       <Show when={c().retard > 0}>
                         <button
                           class="court"
                           disabled={bloque()}
-                          title="Apporte dans la copie ce qui a changé dans le projet"
+                          title={tr("Apporte dans la copie ce qui a changé dans le projet")}
                           onClick={() => mettreAJour(c())}
-                        >
-                          Mettre à jour
-                        </button>
+                        >{tr("Mettre à jour")}</button>
                       </Show>
                       <button
                         class="icon"
-                        aria-label="Effacer la copie"
-                        title="Effacer la copie"
+                        aria-label={tr("Effacer la copie")}
+                        title={tr("Effacer la copie")}
                         disabled={bloque()}
                         onClick={() => (c().fichiers.length > 0 || c().probleme ? setAEffacer(c()) : void effacer(c()))}
                       >
@@ -225,12 +218,8 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
               onClose={() => setAEffacer(null)}
               pied={
                 <>
-                  <button autofocus onClick={() => setAEffacer(null)}>
-                    Annuler
-                  </button>
-                  <button class="danger" onClick={() => (setAEffacer(null), void effacer(c))}>
-                    Effacer
-                  </button>
+                  <button autofocus onClick={() => setAEffacer(null)}>{tr("Annuler")}</button>
+                  <button class="danger" onClick={() => (setAEffacer(null), void effacer(c))}>{tr("Effacer")}</button>
                 </>
               }
             >

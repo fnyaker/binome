@@ -2,6 +2,7 @@ import { Show, createSignal, onMount } from "solid-js";
 
 import { SANS_NOM, localActor } from "../api";
 import { associer, grouper, nomAppareil } from "../acces";
+import { tr } from "../langues/langue";
 
 /** Le premier écran d'un appareil inconnu : il échange un code, montré par le
  * PC, contre son propre jeton (docs/acces-distant.md). */
@@ -31,16 +32,13 @@ export default function EcranAssociation(props: { code: string | null; retire: b
   return (
     <main class="association">
       <form onSubmit={valider}>
-        <h1>Associer cet appareil</h1>
+        <h1>{tr("Associer cet appareil")}</h1>
         <Show when={props.retire}>
-          <p role="status">Cet appareil n'est plus associé à ce PC.</p>
+          <p role="status">{tr("Cet appareil n'est plus associé à ce PC.")}</p>
         </Show>
-        <p class="muted">
-          Sur le PC, ouvre les réglages de Binome, « Accès depuis un téléphone », puis « Associer un appareil ». Le code
-          affiché vaut cinq minutes.
-        </p>
+        <p class="muted">{tr("Sur le PC, ouvre les réglages de Binome, « Accès depuis un téléphone », puis « Associer un appareil ». Le code affiché vaut cinq minutes.")}</p>
         <label>
-          Code
+          {tr("Code")}
           <input
             ref={champ}
             class="mono"
@@ -53,18 +51,18 @@ export default function EcranAssociation(props: { code: string | null; retire: b
           />
         </label>
         <label>
-          Ton nom
+          {tr("Ton nom")}
           <input
             required
             maxLength={60}
             autocomplete="given-name"
-            placeholder="Celui que les autres verront"
+            placeholder={tr("Celui que les autres verront")}
             value={personne()}
             onInput={(e) => setPersonne(e.currentTarget.value)}
           />
         </label>
         <label>
-          Nom de cet appareil
+          {tr("Nom de cet appareil")}
           <input required maxLength={60} value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
         </label>
         <Show when={erreur()}>
@@ -72,9 +70,7 @@ export default function EcranAssociation(props: { code: string | null; retire: b
             {erreur()}
           </p>
         </Show>
-        <button type="submit" class="primary" disabled={occupe()}>
-          Associer
-        </button>
+        <button type="submit" class="primary" disabled={occupe()}>{tr("Associer")}</button>
       </form>
     </main>
   );

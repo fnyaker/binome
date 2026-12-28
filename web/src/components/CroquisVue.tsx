@@ -23,6 +23,7 @@ import { Bouton } from "./fichier/Outils";
 import "../code.css";
 import "../fichier.css";
 import "../croquis.css";
+import { tr } from "../langues/langue";
 
 /** L'image de fond en adresse lisible ; elle se relit quand elle change. */
 function creerFond(sync: ProjectSync, id: string, chemin: () => string, echouer: (e: Error) => void) {
@@ -41,7 +42,7 @@ function creerFond(sync: ProjectSync, id: string, chemin: () => string, echouer:
       const b = await api.octets(chemin());
       if (n === tour) poser(URL.createObjectURL(b));
     } catch (e) {
-      if (n === tour) (poser(null), echouer(new Error(`Image de fond : ${(e as Error).message}`)));
+      if (n === tour) (poser(null), echouer(new Error(tr("Image de fond : {message}", { message: (e as Error).message }))));
     }
   };
   createEffect(on(chemin, () => void lire()));
@@ -96,14 +97,14 @@ export default function CroquisVue(props: {
     setStyle: (plus) => {
       setStyle((s) => ({ ...s, ...plus }));
       const t = c.choisi();
-      if (t) c.changer({ ...t, ...plus }, "forme modifiée");
+      if (t) c.changer({ ...t, ...plus }, tr("forme modifiée"));
     },
     choisi: createMemo(() => traits().find((t) => t.id === idChoisi()) ?? null),
     choisir: setChoisi,
     mesurer: creerMesure(() => (carte ? getComputedStyle(carte).fontFamily : "sans-serif")),
     ajouter: (f, s = style()) => {
       if (traits().length >= MAX_TRAITS) {
-        avis.echouer(new Error(`Cette feuille porte ses ${MAX_TRAITS} traits : efface-en, ou prends un autre croquis.`));
+        avis.echouer(new Error(tr("Cette feuille porte ses {MAX_TRAITS} traits : efface-en, ou prends un autre croquis.", { MAX_TRAITS })));
         return null;
       }
       const t = crypto.randomUUID().slice(0, 13);
@@ -126,7 +127,7 @@ export default function CroquisVue(props: {
     const avant = traits();
     c.effacer(avant.map((t) => t.id));
     avis.dire(`${compter(avant.length, "forme")} : tout est effacé.`, {
-      libelle: "Annuler",
+      libelle: tr("Annuler"),
       agir: () => ecrire(avant.map((t) => [t.id, t]), "croquis remis"),
     });
   };
@@ -149,14 +150,14 @@ export default function CroquisVue(props: {
             <div class="croquis-barre">
               <Outils c={c} />
               <span class="croquis-groupe">
-                <Bouton nom="annuler" libelle="Annuler" touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
-                <Bouton nom="retablir" libelle="Rétablir" touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
-                <MenuBouton icone="points" libelle="Options du croquis" taille={16}>
+                <Bouton nom="annuler" libelle={tr("Annuler")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
+                <Bouton nom="retablir" libelle={tr("Rétablir")} touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
+                <MenuBouton icone="points" libelle={tr("Options du croquis")} taille={16}>
                   {(fermer) => (
                     <>
-                      <GesteMenu nom="Image de fond…" fermer={fermer} agir={props.onReglages} />
+                      <GesteMenu nom={tr("Image de fond…")} fermer={fermer} agir={props.onReglages} />
                       <Show when={traits().length > 0}>
-                        <GesteMenu nom="Tout effacer" danger fermer={fermer} agir={toutEffacer} />
+                        <GesteMenu nom={tr("Tout effacer")} danger fermer={fermer} agir={toutEffacer} />
                       </Show>
                     </>
                   )}
@@ -165,14 +166,14 @@ export default function CroquisVue(props: {
               <Show when={props.agents.length > 0}>
                 <button
                   class="court croquis-envoyer"
-                  aria-label="Envoyer à l'agent"
-                  title="Envoyer à l'agent, avec l'image et les textes"
+                  aria-label={tr("Envoyer à l'agent")}
+                  title={tr("Envoyer à l'agent, avec l'image et les textes")}
                   aria-expanded={envoi()}
                   disabled={traits().length === 0 && !fond()}
                   onClick={() => setEnvoi(!envoi())}
                 >
                   <Icone nom="envoyer" taille={14} />
-                  Envoyer
+                  {tr("Envoyer")}
                 </button>
               </Show>
             </div>
@@ -181,13 +182,13 @@ export default function CroquisVue(props: {
             <Envoyer
               sync={sync}
               id={id}
-              titre={el().text.trim() || "Croquis"}
+              titre={el().text.trim() || tr("Croquis")}
               agents={props.agents}
               image={(max) => imageDe(carte.querySelector<HTMLElement>(".croquis-papier")!, traits(), fond(), "croquis.png", max)}
               onFermer={() => setEnvoi(false)}
               onEnvoye={(a) => {
                 setEnvoi(false);
-                avis.dire(`Envoyé à ${a.name}, dans le fil.`);
+                avis.dire(tr("Envoyé à {name}, dans le fil.", { name: a.name }));
               }}
               onEchec={avis.echouer}
             />

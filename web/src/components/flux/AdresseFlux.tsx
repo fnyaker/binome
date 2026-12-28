@@ -6,6 +6,7 @@ import { For, Show, createResource, createSignal } from "solid-js";
 import { type AdresseNeuve, api } from "../../api";
 import { ilYA } from "../../quand";
 import BoutonCopier from "../BoutonCopier";
+import { tr } from "../../langues/langue";
 
 export default function AdresseFlux(props: { projet: string; flux: string }) {
   const [connue, { mutate }] = createResource(() => api.flux.adresse(props.projet, props.flux).catch(() => null));
@@ -44,26 +45,24 @@ export default function AdresseFlux(props: { projet: string; flux: string }) {
       <Show
         when={connue()}
         fallback={
-          <button class="petit" onClick={creer}>
-            Créer l'adresse
-          </button>
+          <button class="petit" onClick={creer}>{tr("Créer l'adresse")}</button>
         }
       >
         {(a) => (
           <>
             <Show when={neuve()}>
               {(n) => (
-                <div class="flux-valeurs" role="group" aria-label="Adresse à copier">
-                  <span class="small">Copie-la maintenant : son secret ne sera plus montré.</span>
+                <div class="flux-valeurs" role="group" aria-label={tr("Adresse à copier")}>
+                  <span class="small">{tr("Copie-la maintenant : son secret ne sera plus montré.")}</span>
                   <For each={n().adresses}>
                     {(adresse) => (
                       <span class="flux-rangee">
                         <code class="flux-adresse small">{adresse}</code>
-                        <BoutonCopier texte={() => adresse} libelle={adresse.startsWith("https:") ? "Copier l'adresse distante" : "Copier l'adresse"} />
+                        <BoutonCopier texte={() => adresse} libelle={adresse.startsWith("https:") ? tr("Copier l'adresse distante") : tr("Copier l'adresse")} />
                       </span>
                     )}
                   </For>
-                  <span class="muted small">En POST, avec un corps JSON si le flux attend des valeurs.</span>
+                  <span class="muted small">{tr("En POST, avec un corps JSON si le flux attend des valeurs.")}</span>
                 </div>
               )}
             </Show>
@@ -74,23 +73,17 @@ export default function AdresseFlux(props: { projet: string; flux: string }) {
               when={sur()}
               fallback={
                 <span class="flux-gestes">
-                  <button class="petit" onClick={() => setSur("changer")}>
-                    Changer d'adresse
-                  </button>
-                  <button class="petit danger" onClick={() => setSur("retirer")}>
-                    Retirer l'adresse
-                  </button>
+                  <button class="petit" onClick={() => setSur("changer")}>{tr("Changer d'adresse")}</button>
+                  <button class="petit danger" onClick={() => setSur("retirer")}>{tr("Retirer l'adresse")}</button>
                 </span>
               }
             >
-              <span class="small">Ce qui appelle l'adresse actuelle ne marchera plus.</span>
+              <span class="small">{tr("Ce qui appelle l'adresse actuelle ne marchera plus.")}</span>
               <span class="flux-gestes">
                 <button class="petit danger" onClick={() => (sur() === "changer" ? creer() : retirer())}>
-                  {sur() === "changer" ? "Changer quand même" : "Retirer quand même"}
+                  {sur() === "changer" ? tr("Changer quand même") : tr("Retirer quand même")}
                 </button>
-                <button class="petit" onClick={() => setSur(null)}>
-                  Annuler
-                </button>
+                <button class="petit" onClick={() => setSur(null)}>{tr("Annuler")}</button>
               </span>
             </Show>
           </>

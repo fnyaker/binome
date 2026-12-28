@@ -8,6 +8,7 @@ import { Choix } from "./Champs";
 import Modal from "./Modal";
 
 import "../reglages.css";
+import { tr } from "../langues/langue";
 
 /** Entrées lues à la fois. */
 const PAGE = 100;
@@ -51,26 +52,26 @@ export default function JournalAudit(props: { projectId: string; agents: Project
   };
 
   return (
-    <Modal title="Journal d'audit" onClose={props.onClose} rubriques>
+    <Modal title={tr("Journal d'audit")} onClose={props.onClose} rubriques>
       <div class="audit">
         <div class="audit-filtres">
           <input
             type="search"
-            aria-label="Rechercher"
-            placeholder="Rechercher"
+            aria-label={tr("Rechercher")}
+            placeholder={tr("Rechercher")}
             onInput={(e) => cherche(e.currentTarget.value, true)}
             onChange={(e) => cherche(e.currentTarget.value, false)}
           />
           <Choix
-            label="Agent"
+            label={tr("Agent")}
             valeur={filtre().agent ?? ""}
-            options={[{ valeur: "", libelle: "Tous les agents" }, ...props.agents.map((a) => ({ valeur: a.id, libelle: a.name }))]}
+            options={[{ valeur: "", libelle: tr("Tous les agents") }, ...props.agents.map((a) => ({ valeur: a.id, libelle: a.name }))]}
             onChange={(agent) => changer({ agent })}
           />
           <Choix
-            label="Sorte"
+            label={tr("Sorte")}
             valeur={filtre().kind ?? ""}
-            options={[{ valeur: "", libelle: "Toutes les sortes" }, ...AUDIT_KINDS.map((k) => ({ valeur: k.kind, libelle: k.label }))]}
+            options={[{ valeur: "", libelle: tr("Toutes les sortes") }, ...AUDIT_KINDS.map((k) => ({ valeur: k.kind, libelle: k.label }))]}
             onChange={(kind) => changer({ kind: kind as AuditKind | "" })}
           />
         </div>
@@ -83,11 +84,11 @@ export default function JournalAudit(props: { projectId: string; agents: Project
           <table class="audit-table">
             <thead>
               <tr>
-                <th>Quand</th>
-                <th>Agent</th>
-                <th>Action</th>
-                <th>Détail</th>
-                <th>Résultat</th>
+                <th>{tr("Quand")}</th>
+                <th>{tr("Agent")}</th>
+                <th>{tr("Action")}</th>
+                <th>{tr("Détail")}</th>
+                <th>{tr("Résultat")}</th>
               </tr>
             </thead>
             <tbody aria-busy={page.loading}>
@@ -96,7 +97,7 @@ export default function JournalAudit(props: { projectId: string; agents: Project
                 fallback={
                   <tr>
                     <td colSpan={5} class="liste-vide">
-                      {page.loading ? "Chargement…" : page.error ? "" : filtre().agent || filtre().kind || filtre().q ? "Rien ne correspond à ces filtres." : "Rien encore : ce que font les agents s'écrit ici."}
+                      {page.loading ? tr("Chargement…") : page.error ? "" : filtre().agent || filtre().kind || filtre().q ? tr("Rien ne correspond à ces filtres.") : tr("Rien encore : ce que font les agents s'écrit ici.")}
                     </td>
                   </tr>
                 }
@@ -119,9 +120,7 @@ export default function JournalAudit(props: { projectId: string; agents: Project
             </tbody>
           </table>
           <Show when={!fin() && entrees().length > 0}>
-            <button class="audit-suite" onClick={suite}>
-              Entrées plus anciennes
-            </button>
+            <button class="audit-suite" onClick={suite}>{tr("Entrées plus anciennes")}</button>
           </Show>
         </div>
       </div>
@@ -152,7 +151,7 @@ function Detail(props: { detail: string }) {
       </div>
       <Show when={long()}>
         <button class="petit discret" aria-expanded={deplie()} onClick={() => setDeplie(!deplie())}>
-          {deplie() ? "Replier" : "Tout montrer"}
+          {deplie() ? tr("Replier") : tr("Tout montrer")}
         </button>
       </Show>
     </>

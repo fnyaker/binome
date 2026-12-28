@@ -9,6 +9,7 @@ import type { Endroit } from "./fichier";
 import { compter } from "./mots";
 import { ilYA } from "./quand";
 import type { SouvenirJSON } from "./schema";
+import { tr } from "./langues/langue";
 
 export type TypeSource = "fichier" | "carte" | "document" | "message" | "memoire";
 
@@ -53,11 +54,11 @@ export interface MessageConnaissances {
 }
 
 export const SOURCES: { type: TypeSource; nom: string; icone: NomIcone }[] = [
-  { type: "fichier", nom: "Fichiers", icone: "document" },
-  { type: "carte", nom: "Cartes", icone: "carte" },
-  { type: "document", nom: "Documents", icone: "journal" },
-  { type: "message", nom: "Messages", icone: "fil" },
-  { type: "memoire", nom: "Mémoire", icone: "idee" },
+  { type: "fichier", nom: tr("Fichiers"), icone: "document" },
+  { type: "carte", nom: tr("Cartes"), icone: "carte" },
+  { type: "document", nom: tr("Documents"), icone: "journal" },
+  { type: "message", nom: tr("Messages"), icone: "fil" },
+  { type: "memoire", nom: tr("Mémoire"), icone: "idee" },
 ];
 
 export function estConnaissances(el: { manifeste?: unknown }): boolean {
@@ -100,7 +101,7 @@ interface Fil {
   channels: { id: string; name: string }[];
 }
 
-const nomme = (o: { name: string } | undefined, sinon: string) => (o ? o.name || "Sans nom" : sinon);
+const nomme = (o: { name: string } | undefined, sinon: string) => (o ? o.name || tr("Sans nom") : sinon);
 
 /** Où se trouve un résultat, en une ligne. */
 export function placeDe(r: Resultat, p: Projet, fil: Fil, maintenant = Date.now()): string {
@@ -110,10 +111,10 @@ export function placeDe(r: Resultat, p: Projet, fil: Fil, maintenant = Date.now(
     return r.page ? `${r.chemin} p.${r.page}` : r.chemin;
   }
   const cible = r.cible ?? "";
-  if (r.type === "carte") return nomme(p.canvases[r.canevas ?? ""], "Carte");
-  if (r.type === "document") return nomme(p.sections[p.documents[cible]?.section], "Document");
+  if (r.type === "carte") return nomme(p.canvases[r.canevas ?? ""], tr("Carte"));
+  if (r.type === "document") return nomme(p.sections[p.documents[cible]?.section], tr("Document"));
   const canal = fil.messages.find((m) => m.id === cible)?.channel;
-  const lieu = r.type === "memoire" ? "Mémoire" : canal === FIL ? "Fil" : nomme(fil.channels.find((c) => c.id === canal), "Conversation");
+  const lieu = r.type === "memoire" ? tr("Mémoire") : canal === FIL ? tr("Fil") : nomme(fil.channels.find((c) => c.id === canal), tr("Conversation"));
   return [lieu, r.auteur, r.quand && ilYA(r.quand, maintenant)].filter(Boolean).join(" · ");
 }
 
@@ -135,14 +136,14 @@ export function absente(
   c: Cible,
   la: { elements: Record<string, unknown>; documents: Record<string, unknown> },
 ): string | null {
-  if (c.t === "carte" && !la.elements[c.id]) return "Cette carte n'existe plus.";
-  if (c.t === "document" && !la.documents[c.id]) return "Ce document n'existe plus.";
+  if (c.t === "carte" && !la.elements[c.id]) return tr("Cette carte n'existe plus.");
+  if (c.t === "document" && !la.documents[c.id]) return tr("Ce document n'existe plus.");
   return null;
 }
 
 /** Le passage à joindre au message, avec de quoi en lire la suite. */
 export function citerResultat(r: Resultat): ContextItem {
-  const text = `${r.extrait}\n(Source : ${r.ref} ; lire_source donne la suite.)`;
+  const text = tr("{extrait}\n(Source : {ref} ; lire_source donne la suite.)", { extrait: r.extrait, ref: r.ref });
   if (r.type === "fichier" && r.chemin) return { id: r.ref, kind: "code", title: etiquette(r.chemin, lieuDans(r)), text };
   return { id: r.ref, kind: r.type === "document" ? "document" : "note", title: r.titre || r.ref, text };
 }
@@ -150,8 +151,8 @@ export function citerResultat(r: Resultat): ContextItem {
 // ---- L'état de l'index ------------------------------------------------------
 
 export function phraseEtat(e: EtatConnaissances): string {
-  const reste = e.reste > 0 && !e.plein ? `en cours (reste ${e.reste})` : "";
-  if (e.passages === 0) return reste ? `Lecture du projet ${reste}` : "Rien à chercher pour l'instant";
+  const reste = e.reste > 0 && !e.plein ? tr("en cours (reste {reste})", { reste: e.reste }) : "";
+  if (e.passages === 0) return reste ? tr("Lecture du projet {reste}", { reste }) : tr("Rien à chercher pour l'instant");
   const passages = `${e.passages.toLocaleString("fr-FR")} passage${e.passages > 1 ? "s" : ""}`;
   if (e.plein) return `${passages}, index plein`;
   return reste ? `${passages}, lecture ${reste}` : passages;
@@ -159,8 +160,8 @@ export function phraseEtat(e: EtatConnaissances): string {
 
 /** Comment la recherche trouve, en ce moment. */
 export function phraseSens(e: EtatConnaissances): string {
-  if (e.sens === "calcul") return `sens en préparation (reste ${e.sensReste})`;
-  return e.sens === "pret" ? "par mots et par sens" : "par mots";
+  if (e.sens === "calcul") return tr("sens en préparation (reste {sensReste})", { sensReste: e.sensReste });
+  return e.sens === "pret" ? tr("par mots et par sens") : tr("par mots");
 }
 
 /** Une raison d'écarter, et combien de fichiers. */
@@ -239,9 +240,9 @@ const longueur = (t: string) => [...t.trim()].length;
 /** Pourquoi une note ne peut pas se garder ; `null` : elle le peut. Pour une
  * nouvelle, `deja` : combien il y en a. */
 export function refusNote(titre: string, texte: string, deja = 0): string | null {
-  if (deja >= NOTES_MAX) return `La mémoire est pleine (${NOTES_MAX} notes) : corrige ou oublie une note d'abord.`;
-  if (!titre.trim()) return "Donne-lui un titre.";
-  if (!texte.trim()) return "Écris ce qu'il faut retenir.";
+  if (deja >= NOTES_MAX) return tr("La mémoire est pleine ({NOTES_MAX} notes) : corrige ou oublie une note d'abord.", { NOTES_MAX });
+  if (!titre.trim()) return tr("Donne-lui un titre.");
+  if (!texte.trim()) return tr("Écris ce qu'il faut retenir.");
   if (longueur(titre) > TITRE_MAX) return `Titre trop long : ${compter(TITRE_MAX, "caractère")} au plus.`;
   return longueur(texte) > TEXTE_MAX ? `Texte trop long : ${compter(TEXTE_MAX, "caractère")} au plus.` : null;
 }

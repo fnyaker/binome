@@ -6,6 +6,7 @@ import { absenceOption, harnessPrefs, optionOf, withHarnessPrefs } from "../sett
 import ChampContexte from "./ChampContexte";
 import { Choix } from "./Champs";
 import { Champ, Groupe, type Lien } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Relit les harness tant qu'une détection ou une connexion est en cours. */
 export function suivreHarness(lire: () => Discovery | undefined, relire: () => unknown) {
@@ -45,7 +46,7 @@ export function OptionSelect(
           label={props.label}
           valeur={props.value ?? ""}
           options={[
-            { valeur: "", libelle: `Par défaut (${parDefaut(o())})` },
+            { valeur: "", libelle: tr("Par défaut ({parDefaut})", { parDefaut: parDefaut(o()) }) },
             ...o().values.map((v) => ({ valeur: v.value, libelle: v.name })),
           ]}
           onChange={(v) => props.onChange(v || null)}
@@ -55,7 +56,7 @@ export function OptionSelect(
   );
 }
 
-const ETATS = { detected: "Détecté", connecting: "Connexion…", ready: "Connecté", failed: "Injoignable" };
+const ETATS = { detected: tr("Détecté"), connecting: tr("Connexion…"), ready: tr("Connecté"), failed: tr("Injoignable") };
 
 /** Les harness du PC, une fiche chacun : utilisé ou non, modèle et effort par
  * défaut, contexte de chaque modèle (docs/contexte.md). */
@@ -82,7 +83,7 @@ export default function HarnessSection(props: {
           <label class="fiche-nom">
             <input
               type="checkbox"
-              aria-label={`Utiliser ${a().name}`}
+              aria-label={tr("Utiliser {name}", { name: a().name })}
               checked={prefs().enabled}
               onChange={(e) => props.save(withHarnessPrefs(s(), id, { enabled: e.currentTarget.checked }))}
             />
@@ -90,29 +91,29 @@ export default function HarnessSection(props: {
           </label>
           <span class="mono small muted fiche-version">{a().version ?? a().vendor}</span>
           <span class="chip" classList={{ [a().status.state]: prefs().enabled }}>
-            {prefs().enabled ? ETATS[a().status.state] : "Désactivé"}
+            {prefs().enabled ? ETATS[a().status.state] : tr("Désactivé")}
           </span>
           <label class="fiche-defaut">
             <input
               type="radio"
               name="default-harness"
-              aria-label={`${a().name} par défaut`}
+              aria-label={tr("{name} par défaut", { name: a().name })}
               disabled={!prefs().enabled}
               checked={s().defaultHarness === id}
               onChange={() => props.save({ ...s(), defaultHarness: id })}
             />
-            Par défaut
+            {tr("Par défaut")}
           </label>
         </header>
         <Show when={prefs().enabled && panne()}>
           <p class="error small fiche-panne">{panne()}</p>
         </Show>
         <div class="fiche-champs">
-          <Champ nom="Modèle">
+          <Champ nom={tr("Modèle")}>
             {(l) => (
               <OptionSelect
                 {...l}
-                label={`Modèle de ${a().name}`}
+                label={tr("Modèle de {name}", { name: a().name })}
                 harness={a()}
                 categorie="model"
                 value={prefs().model}
@@ -120,11 +121,11 @@ export default function HarnessSection(props: {
               />
             )}
           </Champ>
-          <Champ nom="Effort">
+          <Champ nom={tr("Effort")}>
             {(l) => (
               <OptionSelect
                 {...l}
-                label={`Effort de ${a().name}`}
+                label={tr("Effort de {name}", { name: a().name })}
                 harness={a()}
                 categorie="thought_level"
                 value={prefs().effort}
@@ -141,9 +142,9 @@ export default function HarnessSection(props: {
             <table>
               <thead>
                 <tr>
-                  <th>Modèle</th>
-                  <th>Contexte max (jetons)</th>
-                  <th>Compacter à (%, 0 : jamais)</th>
+                  <th>{tr("Modèle")}</th>
+                  <th>{tr("Contexte max (jetons)")}</th>
+                  <th>{tr("Compacter à (%, 0 : jamais)")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -156,16 +157,16 @@ export default function HarnessSection(props: {
                         <td>{nom()}</td>
                         <td>
                           <ChampContexte
-                            label={`Contexte max de ${a().name} ${nom()}`}
+                            label={tr("Contexte max de {name} {nom}", { name: a().name, nom: nom() })}
                             cle="contextMax"
                             value={m().contextMax}
-                            placeholder="annoncé"
+                            placeholder={tr("annoncé")}
                             onChange={(contextMax) => props.save(avecContexteModele(s(), id, modele, { contextMax }))}
                           />
                         </td>
                         <td>
                           <ChampContexte
-                            label={`Compacter ${a().name} ${nom()} à`}
+                            label={tr("Compacter {name} {nom} à", { name: a().name, nom: nom() })}
                             cle="compactAt"
                             value={m().compactAt}
                             placeholder={`${COMPACTER_A} %`}
@@ -187,8 +188,8 @@ export default function HarnessSection(props: {
   return (
     <Groupe
       nu
-      titre="Harness"
-      aide="Celui par défaut fournit l'agent « Assistant » des nouveaux projets."
+      titre={tr("Harness")}
+      aide={tr("Celui par défaut fournit l'agent « Assistant » des nouveaux projets.")}
       action={
         <button
           class="petit discret"
@@ -198,13 +199,13 @@ export default function HarnessSection(props: {
             await props.relire();
           }}
         >
-          {props.discovery?.scanning ? "Détection en cours…" : "Relancer la détection"}
+          {props.discovery?.scanning ? tr("Détection en cours…") : tr("Relancer la détection")}
         </button>
       }
     >
       <For
         each={harness().map((h) => h.id)}
-        fallback={<p class="liste-vide">{props.discovery && !props.discovery.scanning ? "Aucun harness trouvé sur ce PC." : "Détection en cours…"}</p>}
+        fallback={<p class="liste-vide">{props.discovery && !props.discovery.scanning ? tr("Aucun harness trouvé sur ce PC.") : tr("Détection en cours…")}</p>}
       >
         {fiche}
       </For>

@@ -8,6 +8,7 @@ import { type Objet, direDeja, echangeApi, libelleGenre, lireFichier } from "../
 import { ChoixFichier } from "./ChoixFichier";
 import Modal from "./Modal";
 import "../echange.css";
+import { tr } from "../langues/langue";
 
 interface Lu {
   fichier: unknown;
@@ -60,14 +61,12 @@ export default function OuvrirPartage(props: {
   const desModeles = () => lu()?.objets.some((o) => o.genre !== "role") ?? false;
   return (
     <Modal
-      title="Ouvrir un fichier partagé"
+      title={tr("Ouvrir un fichier partagé")}
       onClose={props.onClose}
       pied={
         lu() && (
-          <Show when={!poses()} fallback={<button onClick={props.onClose}>Fermer</button>}>
-            <button class="primary" disabled={occupe() || choisis().length === 0} onClick={garder}>
-              Garder ({choisis().length})
-            </button>
+          <Show when={!poses()} fallback={<button onClick={props.onClose}>{tr("Fermer")}</button>}>
+            <button class="primary" disabled={occupe() || choisis().length === 0} onClick={garder}>{tr("Garder ({length})", { length: choisis().length })}</button>
           </Show>
         )
       }
@@ -80,20 +79,20 @@ export default function OuvrirPartage(props: {
       <Show when={poses()}>
         {(p) => (
           <p role="status">
-            {p().length === 0 ? "Tout y était déjà." : `Gardés : ${p().join(", ")}.`}
+            {p().length === 0 ? tr("Tout y était déjà.") : tr("Gardés : {p}.", { p: p().join(", ") })}
             <Show when={desModeles() && p().length > 0}>{" Les cartes se posent depuis « Modèles », les flux depuis « Nouveau flux »."}</Show>
           </p>
         )}
       </Show>
       <Show when={!lu()}>
-        <p class="muted">Des cartes, des canevas, des flux ou des rôles qu'on t'a donnés. Tu vois ce que contient le fichier avant d'en garder.</p>
-        <ChoixFichier accepte=".json,application/json" occupe={occupe()} enCours="Lecture…" onFichier={ouvrir} />
+        <p class="muted">{tr("Des cartes, des canevas, des flux ou des rôles qu'on t'a donnés. Tu vois ce que contient le fichier avant d'en garder.")}</p>
+        <ChoixFichier accepte=".json,application/json" occupe={occupe()} enCours={tr("Lecture…")} onFichier={ouvrir} />
       </Show>
       <Show when={!poses() && lu()}>
         {(l) => (
           <>
             <ul class="partage-objets" role="list">
-              <For each={l().objets} fallback={<li class="vide">Rien d'utilisable dans ce fichier.</li>}>
+              <For each={l().objets} fallback={<li class="vide">{tr("Rien d'utilisable dans ce fichier.")}</li>}>
                 {(o) => (
                   <li>
                     <label>
@@ -106,7 +105,7 @@ export default function OuvrirPartage(props: {
                           <span class="muted small">{o.description}</span>
                         </Show>
                         <Show when={o.reseau?.length}>
-                          <span class="small">Demandera à joindre : {o.reseau!.join(", ")}</span>
+                          <span class="small">{tr("Demandera à joindre : {reseau}", { reseau: o.reseau!.join(", ") })}</span>
                         </Show>
                         <Show when={o.deja}>
                           <span class="muted small">{direDeja(o.deja)}</span>
@@ -119,7 +118,7 @@ export default function OuvrirPartage(props: {
             </ul>
             <Show when={l().ecarts.length > 0}>
               <details>
-                <summary>Illisible, laissé de côté ({l().ecarts.length})</summary>
+                <summary>{tr("Illisible, laissé de côté ({length})", { length: l().ecarts.length })}</summary>
                 <ul class="small">
                   <For each={l().ecarts}>{(t) => <li>{t}</li>}</For>
                 </ul>
@@ -128,7 +127,7 @@ export default function OuvrirPartage(props: {
             <Show when={props.projet && desModeles()}>
               <label class="param-case">
                 <input type="checkbox" checked={commun()} onChange={(e) => setCommun(e.currentTarget.checked)} />
-                Disponible dans tous les projets
+                {tr("Disponible dans tous les projets")}
               </label>
             </Show>
           </>

@@ -9,6 +9,7 @@ import { compter } from "./mots";
 import type { AgentNomme } from "./notifier";
 import { nomJour } from "./quand";
 import type { MessageBus } from "./sync";
+import { tr } from "./langues/langue";
 
 export interface Auteur {
   sorte: "agent" | "humain" | "dehors";
@@ -146,12 +147,12 @@ export function dossiersVers(chemin: string): string[] {
 export function cheminSaisi(brut: string): { chemin: string } | { erreur: string } {
   const texte = brut.trim();
   const noms = texte.split("/").filter((n) => n !== "" && n !== ".");
-  if (noms.length === 0) return { erreur: "Donne un nom au fichier." };
-  if (noms.includes("..")) return { erreur: "« .. » ne marche pas ici : écris le chemin depuis le dossier du projet." };
-  if (texte.endsWith("/")) return { erreur: `Il manque le nom du fichier après « ${texte} ».` };
+  if (noms.length === 0) return { erreur: tr("Donne un nom au fichier.") };
+  if (noms.includes("..")) return { erreur: tr("« .. » ne marche pas ici : écris le chemin depuis le dossier du projet.") };
+  if (texte.endsWith("/")) return { erreur: tr("Il manque le nom du fichier après « {texte} ».", { texte }) };
   if (!texte.startsWith("/")) return { chemin: noms.join("/") };
   if (!texte.startsWith(SUPPLEMENTAIRE) || noms.length < 3)
-    return { erreur: "Le chemin part du dossier du projet, ou de /dossiers/<nom>." };
+    return { erreur: tr("Le chemin part du dossier du projet, ou de /dossiers/<nom>.") };
   return { chemin: `/${noms.join("/")}` };
 }
 
@@ -203,7 +204,7 @@ export function langueDe(chemin: string): Langue | null {
 
 /** « 12 o », « 1,5 Kio », « 3,2 Mio ». */
 export function taille(octets: number): string {
-  const [n, unite] = octets < 1024 ? [octets, "o"] : octets < 1024 ** 2 ? [octets / 1024, "Kio"] : [octets / 1024 ** 2, "Mio"];
+  const [n, unite] = octets < 1024 ? [octets, "o"] : octets < 1024 ** 2 ? [octets / 1024, tr("Kio")] : [octets / 1024 ** 2, tr("Mio")];
   return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unite}`;
 }
 
@@ -224,19 +225,19 @@ export function lireCitation(titre: string): { chemin: string; de: number; a: nu
 export function citer(chemin: string, texte: string, de: number, a: number): ContextItem {
   const id = citation(chemin, de, a);
   const passage = lignes(texte).slice(de - 1, a).join("\n");
-  const text = passage.length > PASSAGE_MAX ? `${passage.slice(0, PASSAGE_MAX)}\n… (passage coupé)` : passage;
+  const text = passage.length > PASSAGE_MAX ? tr("{passage}\n… (passage coupé)", { passage: passage.slice(0, PASSAGE_MAX) }) : passage;
   return { id, kind: "code", title: id, text };
 }
 
-export const compteLignes = (de: number, a: number): string => (a > de ? `Lignes ${de} à ${a}` : `Ligne ${de}`);
+export const compteLignes = (de: number, a: number): string => (a > de ? tr("Lignes {de} à {a}", { de, a }) : tr("Ligne {de}", { de }));
 
 // ---- Auteurs et versions ----------------------------------------------------
 
 /** Le nom d'un auteur vu de `moi` ; une version sans nom est à qui regarde. */
 export function auteurDe(a: Auteur, moi?: string): string {
-  if (a.sorte === "humain") return [moi ?? localActor().name, SANS_NOM, ""].includes(a.nom) ? "Toi" : a.nom;
-  if (a.sorte === "dehors") return "Hors de Binome";
-  return a.id === null ? "Plusieurs agents" : a.nom;
+  if (a.sorte === "humain") return [moi ?? localActor().name, SANS_NOM, ""].includes(a.nom) ? tr("Toi") : a.nom;
+  if (a.sorte === "dehors") return tr("Hors de Binome");
+  return a.id === null ? tr("Plusieurs agents") : a.nom;
 }
 
 /** L'agent à qui parler d'un fichier : le dernier qui l'a changé, sinon celui
@@ -247,11 +248,11 @@ export function destinataire(dernier: Auteur | null, agents: AgentNomme[]): stri
 }
 
 export const GENRES: Record<FichierGit["genre"], { lettre: string; mot: string }> = {
-  cree: { lettre: "A", mot: "créé" },
-  modifie: { lettre: "M", mot: "modifié" },
-  supprime: { lettre: "S", mot: "supprimé" },
-  renomme: { lettre: "R", mot: "renommé" },
-  conflit: { lettre: "C", mot: "en conflit" },
+  cree: { lettre: "A", mot: tr("créé") },
+  modifie: { lettre: "M", mot: tr("modifié") },
+  supprime: { lettre: "S", mot: tr("supprimé") },
+  renomme: { lettre: "R", mot: tr("renommé") },
+  conflit: { lettre: "C", mot: tr("en conflit") },
 };
 
 /** Ce que fait une version : le nom de son fichier, ou combien elle en a. */
@@ -373,12 +374,12 @@ export function decouperTitre(titre: string, fichiers: string[] = []): { morceau
 
 /** Où en est la branche par rapport au dépôt distant. */
 export function situation(g: EtatGit): string {
-  if (!g.distant) return "Pas d'adresse où pousser";
+  if (!g.distant) return tr("Pas d'adresse où pousser");
   const parts = [
     g.avance > 0 ? `${compter(g.avance, "commit")} à pousser` : "",
     g.retard > 0 ? `${compter(g.retard, "commit")} à récupérer` : "",
   ].filter(Boolean);
-  return parts.join(" · ") || `À jour avec ${g.distant.nom}`;
+  return parts.join(" · ") || tr("À jour avec {nom}", { nom: g.distant.nom });
 }
 
 export function pousserPossible(g: EtatGit): boolean {
@@ -393,7 +394,7 @@ export const recuperable = (g: EtatGit): boolean => g.distant !== null && g.bran
 export const diverge = (g: EtatGit): boolean => g.avance > 0 && g.retard > 0;
 
 /** Ce qui se dit quand la branche a suivi le distant. */
-export const bilanRecuperer = (n: number): string => (n > 0 ? `${compter(n, "commit")} récupéré${n > 1 ? "s" : ""}.` : "Rien de neuf à récupérer.");
+export const bilanRecuperer = (n: number): string => (n > 0 ? `${compter(n, "commit")} récupéré${n > 1 ? "s" : ""}.` : tr("Rien de neuf à récupérer."));
 
 /** Le message qui confie la fusion à un agent. */
 export function demandeFusion(agent: string, g: EtatGit): string {
@@ -420,11 +421,11 @@ export function identiteDe(nom: string, email: string): { name: string; email: s
 /** Ce qui manque pour commiter, ou `null`. */
 export function bilanCommit(fichiers: FichierGit[], choisis: string[], message: string, identite: Identite): string | null {
   const pris = fichiers.filter((f) => choisis.includes(f.chemin));
-  if (pris.length === 0) return "Choisis au moins un fichier.";
+  if (pris.length === 0) return tr("Choisis au moins un fichier.");
   const conflit = pris.find((f) => f.genre === "conflit");
-  if (conflit) return `Règle d'abord le conflit de « ${conflit.chemin} ».`;
-  if (!message.trim()) return "Écris un message.";
-  if (!identite.nom.trim() || !identite.email.includes("@")) return "Donne ton nom et ton adresse : ils signent le commit.";
+  if (conflit) return tr("Règle d'abord le conflit de « {chemin} ».", { chemin: conflit.chemin });
+  if (!message.trim()) return tr("Écris un message.");
+  if (!identite.nom.trim() || !identite.email.includes("@")) return tr("Donne ton nom et ton adresse : ils signent le commit.");
   return null;
 }
 

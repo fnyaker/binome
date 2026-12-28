@@ -5,6 +5,7 @@ import { errorText } from "../dossiers";
 import { applyProgress, modelesDeLecture, proposals, toolHint } from "../voix";
 import Icone from "./Icone";
 import Modeles, { suivreProgression } from "./Modeles";
+import { tr } from "../langues/langue";
 
 /** « Il manque un modèle » : l'installer en un clic, avec la progression, ou
  * dicter avec l'outil du PC (docs/voix.md). `onPret` : le micro peut servir. */
@@ -45,32 +46,32 @@ export default function PropositionModele(props: {
     <div
       class="micro-proposition"
       role="dialog"
-      aria-label={lire() ? "Installer une voix" : "Installer un modèle de transcription"}
+      aria-label={lire() ? tr("Installer une voix") : tr("Installer un modèle de transcription")}
       onKeyDown={(e) => e.key === "Escape" && props.onFermer()}
     >
       <div class="proposition-tete">
-        <h3>{lire() ? "Pour lire à voix haute, il manque une voix" : `Pour ${props.but}, il manque un modèle`}</h3>
-        <button class="icon" title="Fermer" onClick={props.onFermer}>
+        <h3>{lire() ? tr("Pour lire à voix haute, il manque une voix") : tr("Pour {but}, il manque un modèle", { but: props.but })}</h3>
+        <button class="icon" title={tr("Fermer")} onClick={props.onFermer}>
           <Icone nom="fermer" />
         </button>
       </div>
       <p class="small">
         <Show
           when={lire() || etat()?.settings.engine !== "tool"}
-          fallback="Les réglages demandent l'outil de dictée du PC, et aucun ne marche. Répare-le, ou choisis « par Binome » dans Réglages, Voix."
+          fallback={tr("Les réglages demandent l'outil de dictée du PC, et aucun ne marche. Répare-le, ou choisis « par Binome » dans Réglages, Voix.")}
         >
           <Show
             when={!lire() && choisi()}
-            fallback={lire() ? "Elle se télécharge une fois ; les messages se lisent ensuite sur ce PC, sans Internet." : "Il se télécharge une fois ; ta voix reste ensuite sur ce PC."}
+            fallback={lire() ? tr("Elle se télécharge une fois ; les messages se lisent ensuite sur ce PC, sans Internet.") : tr("Il se télécharge une fois ; ta voix reste ensuite sur ce PC.")}
           >
-            {(m) => <>Les réglages demandent {m().name}, qui n'est pas prêt. Installe-le, ou choisis-en un autre dans Réglages, Voix.</>}
+            {(m) => <>{tr("Les réglages demandent {name}, qui n'est pas prêt. Installe-le, ou choisis-en un autre dans Réglages, Voix.", { name: m().name })}</>}
           </Show>
         </Show>
       </p>
       <Show when={etat() && (lire() || etat()!.settings.engine !== "tool")}>
         <Show
           when={modeles().length > 0}
-          fallback={<p class="error small">Ce PC ne sait lire aucun modèle : la raison est dans Réglages, Voix.</p>}
+          fallback={<p class="error small">{tr("Ce PC ne sait lire aucun modèle : la raison est dans Réglages, Voix.")}</p>}
         >
           <Modeles
             models={modeles()}
@@ -86,7 +87,7 @@ export default function PropositionModele(props: {
         </p>
       </Show>
       <Show when={outils().length > 0}>
-        <p class="small">Ou dicte avec un outil déjà sur ce PC :</p>
+        <p class="small">{tr("Ou dicte avec un outil déjà sur ce PC :")}</p>
         <ul class="outils-voix">
           <For each={outils()}>
             {(t) => (
@@ -99,9 +100,7 @@ export default function PropositionModele(props: {
                       props.onFocus!();
                       agir(() => api.toggleTool(t.id));
                     }}
-                  >
-                    Dicter avec {t.name}
-                  </button>
+                  >{tr("Dicter avec {name}", { name: t.name })}</button>
                 </Show>
               </li>
             )}

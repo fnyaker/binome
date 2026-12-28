@@ -5,6 +5,7 @@ import type { Evenement } from "./cartes/pont-carte";
 import { type Auteur, type Changement, SUJET_FICHIER, type Version, auteurDe, dossierDe, nomDe } from "./code";
 import type { Plage } from "./liaisonCode";
 import type { MessageBus } from "./sync";
+import { tr } from "./langues/langue";
 
 export type Vue =
   | "markdown"
@@ -110,23 +111,23 @@ export function titreFichier(titre: string, avant: string | null, apres: string)
 // ---- Comment montrer --------------------------------------------------------
 
 export type Mode = "rendu" | "deux" | "source";
-const RENDU = { id: "rendu", libelle: "Lecture", titre: "Le document mis en forme" } as const;
-const DEUX = { id: "deux", libelle: "Les deux", titre: "La source et le résultat, côte à côte" } as const;
-const SOURCE = { id: "source", libelle: "Source", titre: "Le texte, pour le modifier" } as const;
+const RENDU = { id: "rendu", libelle: tr("Lecture"), titre: tr("Le document mis en forme") } as const;
+const DEUX = { id: "deux", libelle: tr("Les deux"), titre: tr("La source et le résultat, côte à côte") } as const;
+const SOURCE = { id: "source", libelle: tr("Source"), titre: tr("Le texte, pour le modifier") } as const;
 
 /** Les façons de montrer un texte qui se dessine ; vide : il n'y en a qu'une. */
 export function modesDe(vue: Vue): { id: Mode; libelle: string; titre: string }[] {
   if (vue === "markdown" || vue === "mermaid") return [RENDU, DEUX, SOURCE];
-  return vue === "html" ? [{ ...RENDU, libelle: "Page", titre: "La page, isolée et sans réseau" }, SOURCE] : [];
+  return vue === "html" ? [{ ...RENDU, libelle: tr("Page"), titre: tr("La page, isolée et sans réseau") }, SOURCE] : [];
 }
 
 /** Il se modifie dans l'éditeur de la carte Code. */
 export const estTexte = (vue: Vue): boolean => vue === "texte" || modesDe(vue).length > 0;
 
 const MODELES: Record<string, { nom: string; ici: string }> = {
-  "vue-3d": { nom: "Vue 3D", ici: "dans Vue 3D" },
-  "vue-2d": { nom: "Vue 2D", ici: "dans Vue 2D" },
-  electronique: { nom: "Électronique", ici: "dans Électronique" },
+  "vue-3d": { nom: tr("Vue 3D"), ici: tr("dans Vue 3D") },
+  "vue-2d": { nom: tr("Vue 2D"), ici: tr("dans Vue 2D") },
+  electronique: { nom: tr("Électronique"), ici: tr("dans Électronique") },
 };
 
 /** Le modèle de carte qui montre déjà ce genre de fichier. */
@@ -235,11 +236,11 @@ export function rangees(versions: Version[], chemin: string, toutes: boolean): R
 }
 
 const parQui = (a: Auteur) =>
-  a.sorte === "dehors" ? "hors de Binome" : `par ${["Toi", "Plusieurs agents"].includes(auteurDe(a)) ? auteurDe(a).toLowerCase() : auteurDe(a)}`;
+  a.sorte === "dehors" ? tr("hors de Binome") : `par ${["Toi", "Plusieurs agents"].includes(auteurDe(a)) ? auteurDe(a).toLowerCase() : auteurDe(a)}`;
 
 /** « Version de 14:32, par Assistant » : ce que dit le bandeau. */
 export function apresVersion(r: RangVersion, maintenant = Date.now()): string {
-  if (r.origine) return "Avant le premier changement connu";
+  if (r.origine) return tr("Avant le premier changement connu");
   const d = new Date(r.version.quand);
   const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   const jour = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });

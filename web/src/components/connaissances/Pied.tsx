@@ -8,6 +8,7 @@ import { type EtatConnaissances, modeleSens, phraseEcart, phraseEtat, phraseSens
 import { formatSize } from "../../voix";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import ModeleSens from "../ModeleSens";
+import { tr } from "../../langues/langue";
 
 export default function Pied(props: {
   etat: EtatConnaissances;
@@ -28,20 +29,18 @@ export default function Pied(props: {
   return (
     <footer class="conn-pied">
       <Show when={ouvert() === "ecartes"}>
-        <div class="conn-volet" role="group" aria-label="Ce qui n'est pas dans l'index">
+        <div class="conn-volet" role="group" aria-label={tr("Ce qui n'est pas dans l'index")}>
           <ul role="list">
             <For each={props.etat.ecartes}>
               {(e) => <li>{phraseEcart(e)}</li>}
             </For>
           </ul>
-          <button class="court" onClick={() => props.onRegler("Dossiers et motifs écartés de la recherche")}>
-            Choisir ce qui est écarté
-          </button>
+          <button class="court" onClick={() => props.onRegler(tr("Dossiers et motifs écartés de la recherche"))}>{tr("Choisir ce qui est écarté")}</button>
         </div>
       </Show>
       <Show when={ouvert() === "sens"}>
-        <div class="conn-volet" role="group" aria-label="Recherche par le sens">
-          <p>Un petit modèle trouve aussi un passage qui dit la même chose avec d'autres mots. Il se télécharge une fois ; rien ne quitte ensuite ce PC.</p>
+        <div class="conn-volet" role="group" aria-label={tr("Recherche par le sens")}>
+          <p>{tr("Un petit modèle trouve aussi un passage qui dit la même chose avec d'autres mots. Il se télécharge une fois ; rien ne quitte ensuite ce PC.")}</p>
           <ModeleSens />
         </div>
       </Show>
@@ -61,20 +60,20 @@ export default function Pied(props: {
               <button
                 class="court"
                 aria-expanded={ouvert() === "sens"}
-                title={`${m().name}, ${formatSize(m().size)}, licence ${m().license}`}
+                title={tr("{name}, {formatSize}, licence {license}", { name: m().name, formatSize: formatSize(m().size), license: m().license })}
                 onClick={() => basculer("sens")}
               >
-                {props.etat.sens === "installation" ? "Installation…" : "Chercher aussi par le sens"}
+                {props.etat.sens === "installation" ? tr("Installation…") : tr("Chercher aussi par le sens")}
               </button>
             )}
           </Show>
-          <MenuBouton icone="points" libelle="Options de la recherche" taille={16}>
+          <MenuBouton icone="points" libelle={tr("Options de la recherche")} taille={16}>
             {(fermer) => (
               <>
                 <Show when={!props.seule}>
-                  <GesteMenu fermer={fermer} nom="Refaire l'index" agir={props.onRefaire} />
+                  <GesteMenu fermer={fermer} nom={tr("Refaire l'index")} agir={props.onRefaire} />
                 </Show>
-                <GesteMenu fermer={fermer} nom="Réglages de la recherche" agir={() => props.onRegler("Recherche dans le projet")} />
+                <GesteMenu fermer={fermer} nom={tr("Réglages de la recherche")} agir={() => props.onRegler(tr("Recherche dans le projet"))} />
               </>
             )}
           </MenuBouton>

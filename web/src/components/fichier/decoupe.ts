@@ -1,13 +1,14 @@
 // L'image d'une zone : ce que l'agent verra d'une annotation.
 
 import { type Zone, coupe } from "../../annotations";
+import { tr } from "../../langues/langue";
 
 /** Le plus long côté, en pixels : de quoi lire, sans alourdir le message. */
 export const COTE_MAX = 1600;
 
 export function enPng(toile: HTMLCanvasElement): Promise<Blob> {
   return new Promise((ok, non) => {
-    const refus = () => non(new Error("Cette image ne se laisse pas découper."));
+    const refus = () => non(new Error(tr("Cette image ne se laisse pas découper.")));
     try {
       toile.toBlob((b) => (b ? ok(b) : refus()), "image/png");
     } catch {

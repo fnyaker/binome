@@ -9,6 +9,7 @@ import { type Rubrique, plier } from "./rubriques";
 import { type ProjectJSON, ROOT_CANVAS } from "./schema";
 import { lister } from "./signets";
 import { type Pression, ecritUnSigne } from "./touches";
+import { tr } from "./langues/langue";
 
 const ARRET = "action:arret";
 
@@ -168,20 +169,20 @@ export const cleLieu = (projet: string, sorte: keyof Aller, id: string) => `${so
  * par leur nom. Un sous-canevas y est une fois : sa tuile n'est pas une carte de plus.
  * Une autre sorte d'endroit s'ajoute ici, avec son geste dans `Aller`. */
 export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: string; doc: string | null }, aller: Aller): Entree[] {
-  const nomCanevas = (id: string | null) => (id && st.canvases[id]?.name) || "Sans nom";
+  const nomCanevas = (id: string | null) => (id && st.canvases[id]?.name) || tr("Sans nom");
   const canevas = Object.entries(st.canvases).map(([id, c]): Entree => ({
     cle: cleLieu(projet, "canevas", id),
     nom: nomCanevas(id),
     icone: "sousCanevas",
-    detail: id === ROOT_CANVAS ? "Canevas" : `Canevas dans ${nomCanevas(c.parent)}`,
+    detail: id === ROOT_CANVAS ? tr("Canevas") : tr("Canevas dans {nomCanevas}", { nomCanevas: nomCanevas(c.parent) }),
     ici: id === ou.canevas,
     agir: () => aller.canevas(id),
   }));
   const signets = lister(st).map(([id, s]): Entree => ({
     cle: cleLieu(projet, "signet", id),
-    nom: s.nom || "Sans nom",
+    nom: s.nom || tr("Sans nom"),
     icone: "signet",
-    detail: `Signet dans ${nomCanevas(s.canevas)}`,
+    detail: tr("Signet dans {nomCanevas}", { nomCanevas: nomCanevas(s.canevas) }),
     agir: () => aller.signet(id),
   }));
   const cartes = Object.entries(st.elements)
@@ -195,9 +196,9 @@ export function lieuxDuProjet(projet: string, st: ProjectJSON, ou: { canevas: st
     }));
   const documents = Object.entries(st.documents).map(([id, d]): Entree => ({
     cle: cleLieu(projet, "document", id),
-    nom: d.title || "Sans titre",
+    nom: d.title || tr("Sans titre"),
     icone: "journal",
-    detail: st.sections[d.section]?.name || "Document",
+    detail: st.sections[d.section]?.name || tr("Document"),
     ici: id === ou.doc,
     agir: () => aller.document(id),
   }));

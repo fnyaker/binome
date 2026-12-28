@@ -6,6 +6,7 @@ import { confirmsDelete, deletePhrase } from "../settings";
 import Modal from "./Modal";
 
 import "../reglages.css";
+import { tr } from "../langues/langue";
 
 /** Suppression d'un projet : il faut taper la phrase affichée. */
 export default function DeleteProjectDialog(props: { project: ProjectInfo; onDeleted: () => void; onClose: () => void }) {
@@ -30,30 +31,26 @@ export default function DeleteProjectDialog(props: { project: ProjectInfo; onDel
 
   return (
     <Modal
-      title={`Supprimer « ${props.project.name} »`}
+      title={tr("Supprimer « {name} »", { name: props.project.name })}
       onClose={props.onClose}
       pied={
         <>
-          <button type="button" onClick={props.onClose}>
-            Annuler
-          </button>
-          <button type="submit" form="supprimer-projet" class="danger" disabled={!ok() || enCours()}>
-            Supprimer le projet
-          </button>
+          <button type="button" onClick={props.onClose}>{tr("Annuler")}</button>
+          <button type="submit" form="supprimer-projet" class="danger" disabled={!ok() || enCours()}>{tr("Supprimer le projet")}</button>
         </>
       }
     >
       <form id="supprimer-projet" class="delete-project" onSubmit={submit}>
-        <p>Le projet part à la corbeille. Il est effacé pour de bon dans 30 jours.</p>
+        <p>{tr("Le projet part à la corbeille. Il est effacé pour de bon dans 30 jours.")}</p>
         <Show when={props.project.secrets?.length}>
-          <p>Les valeurs de ses secrets restent d'ici là dans le trousseau de ce PC, et s'effacent avec lui.</p>
+          <p>{tr("Les valeurs de ses secrets restent d'ici là dans le trousseau de ce PC, et s'effacent avec lui.")}</p>
         </Show>
         <label for="phrase-suppression">
           Pour confirmer, tape <strong class="phrase">{deletePhrase(props.project.name)}</strong>
         </label>
         <input
           id="phrase-suppression"
-          aria-label="Phrase de confirmation"
+          aria-label={tr("Phrase de confirmation")}
           autocomplete="off"
           spellcheck={false}
           autofocus

@@ -2,6 +2,7 @@
 
 import { type ProjectInfo, entetes } from "./api";
 import type { Ajout, ModeleProjet, Plan, Recu } from "./projets";
+import { tr } from "./langues/langue";
 
 /** Une erreur porte la phrase du moteur, telle quelle. */
 async function appeler<T>(method: string, route: string, corps?: unknown): Promise<T> {
@@ -10,10 +11,10 @@ async function appeler<T>(method: string, route: string, corps?: unknown): Promi
     headers: { "content-type": "application/json", ...entetes() },
     body: JSON.stringify(corps),
   }).catch(() => {
-    throw new Error("Binome ne répond pas. Réessaie dans un instant.");
+    throw new Error(tr("Binome ne répond pas. Réessaie dans un instant."));
   });
   const texte = await res.text();
-  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
   return (texte ? JSON.parse(texte) : undefined) as T;
 }
 

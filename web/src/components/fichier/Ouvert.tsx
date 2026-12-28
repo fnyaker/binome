@@ -60,6 +60,7 @@ import { Rien, Segments, Telecharger, telecharger } from "./Outils";
 import VuePage from "./Page";
 import VueTable from "./Table";
 import Versions from "./Versions";
+import { tr } from "../../langues/langue";
 
 const VuePdf = lazy(() => import("./Pdf"));
 const VueBureau = lazy(() => import("./Bureau"));
@@ -159,10 +160,10 @@ export default function Ouvert(props: PropsOuvert) {
         if (ancien) await api.remplacer(chemin, ancien, empreinte);
         else await code.supprimer(chemin);
         await lire();
-        dire("Le fichier est revenu comme avant ce retour.");
+        dire(tr("Le fichier est revenu comme avant ce retour."));
       };
       dire(`${r.origine ? "L'état d'avant le premier changement" : apresVersion(r).replace(/, .*$/, "")} remis.`, {
-        libelle: "Annuler",
+        libelle: tr("Annuler"),
         agir: () => void defaire().catch(echouer),
       });
     } catch (e) {
@@ -185,7 +186,7 @@ export default function Ouvert(props: PropsOuvert) {
     const s = source()!;
     setDiff({
       cle: `vd${s.version}${s.cote}`,
-      titre: `${apresVersion(rang)}, comparé au disque`,
+      titre: tr("{apresVersion}, comparé au disque", { apresVersion: apresVersion(rang) }),
       vivante: true,
       parBloc: true,
       lire: async () => ({
@@ -239,13 +240,13 @@ export default function Ouvert(props: PropsOuvert) {
     }),
   );
   const lieu = (e: Endroit) =>
-    e.page ? `la page ${e.page}` : e.lignes ? `la ligne ${e.lignes.de}` : e.instant !== undefined ? `l'instant ${instantLu(e.instant)}` : "ce fichier";
+    e.page ? tr("la page {page}", { page: e.page }) : e.lignes ? tr("la ligne {de}", { de: e.lignes.de }) : e.instant !== undefined ? tr("l'instant {instantLu}", { instantLu: instantLu(e.instant) }) : tr("ce fichier");
   onCleanup(
     sync.surBus((m) => {
       const e = montrerIci(m, id, chemin);
       if (!e) return;
       if (!props.occupe()) return aller(e);
-      dire(`${(m.evenement.de as { nom: string }).nom} montre ${lieu(e)}.`, { libelle: "Voir", agir: () => aller(e) });
+      dire(tr("{nom} montre {lieu}.", { nom: (m.evenement.de as { nom: string }).nom, lieu: lieu(e) }), { libelle: tr("Voir"), agir: () => aller(e) });
     }),
   );
 
@@ -291,13 +292,13 @@ export default function Ouvert(props: PropsOuvert) {
   const gestes = (_chemin: string, fermer: () => void) => (
     <>
       <Show when={infos()?.existe}>
-        <GesteMenu fermer={fermer} nom={version() ? "Télécharger cette version" : "Télécharger"} agir={() => telecharger(f)} />
+        <GesteMenu fermer={fermer} nom={version() ? tr("Télécharger cette version") : tr("Télécharger")} agir={() => telecharger(f)} />
       </Show>
       <Show when={disque()?.existe && estTexte(disque()!.vue)}>
-        <GesteMenu fermer={fermer} nom="Ouvrir dans la carte Code" agir={() => liaison.ouvrir(chemin)} />
+        <GesteMenu fermer={fermer} nom={tr("Ouvrir dans la carte Code")} agir={() => liaison.ouvrir(chemin)} />
       </Show>
       <Show when={!seule()}>
-        <GesteMenu fermer={fermer} nom="Choisir un autre fichier" agir={props.onAutre} />
+        <GesteMenu fermer={fermer} nom={tr("Choisir un autre fichier")} agir={props.onAutre} />
       </Show>
     </>
   );
@@ -316,9 +317,9 @@ export default function Ouvert(props: PropsOuvert) {
           </span>
         </Show>
         <Show when={!diff() && infos()?.existe}>
-          <div class="fichier-outils" role="toolbar" aria-label="Affichage du fichier">
+          <div class="fichier-outils" role="toolbar" aria-label={tr("Affichage du fichier")}>
             <Show when={modes().length > 1}>
-              <Segments libelle="Façon de le montrer" valeur={mode()} options={modes()} onChange={changerMode} />
+              <Segments libelle={tr("Façon de le montrer")} valeur={mode()} options={modes()} onChange={changerMode} />
             </Show>
             <span
               class="fichier-commandes"
@@ -340,7 +341,7 @@ export default function Ouvert(props: PropsOuvert) {
     );
   };
   const MenuFichier = () => (
-    <MenuBouton icone="points" libelle="Autres gestes sur ce fichier" taille={16}>
+    <MenuBouton icone="points" libelle={tr("Autres gestes sur ce fichier")} taille={16}>
       {(fermer) => gestes(chemin, fermer)}
     </MenuBouton>
   );
@@ -370,7 +371,7 @@ export default function Ouvert(props: PropsOuvert) {
       corps: (p) => <CorpsTexte f={f} mode={mode()} texte={p.texte()} editeur={p.editeur} onChoix={p.onChoix} pied={p.pied} />,
       annoter: (p, extrait) => void annoter.commencer({ lignes: [p.de, p.a] }, extrait),
       annotees: () => annoter.liste().flatMap((a) => (a.etat === "ouverte" && a.ou.lignes ? suite(...a.ou.lignes) : [])),
-      sansTexte: () => <SansVue f={f} mot="Ce texte est trop gros pour s'ouvrir ici." />,
+      sansTexte: () => <SansVue f={f} mot={tr("Ce texte est trop gros pour s'ouvrir ici.")} />,
     },
   };
 
@@ -392,11 +393,11 @@ export default function Ouvert(props: PropsOuvert) {
       {(q) => {
         if (q.startsWith("diff")) return <CodeDifference ctx={ctx} chemin={chemin} source={diff()!} />;
         if (q === "erreur") return <Echec texte={erreur()!} onReessayer={lire} />;
-        if (q === "attente") return <p class="code-attente">Chargement…</p>;
+        if (q === "attente") return <p class="code-attente">{tr("Chargement…")}</p>;
         if (q === "texte") return <CodeFichier ctx={ctx} chemin={chemin} viser={endroit() && { n: endroit()!.n, lignes: endroit()!.endroit.lignes }} />;
         return (
           <>
-            <Tete detail={!version() && !infos().ecriture && infos().existe ? "Lecture seule" : undefined}>
+            <Tete detail={!version() && !infos().ecriture && infos().existe ? tr("Lecture seule") : undefined}>
               <MenuFichier />
             </Tete>
             <Show when={version()}>
@@ -405,39 +406,35 @@ export default function Ouvert(props: PropsOuvert) {
                   <span>
                     <strong>{apresVersion(v().rang)}</strong>
                     <Show when={pareille()}>
-                      <span class="muted"> Le fichier est ainsi en ce moment.</span>
+                      <span class="muted">{" "}{tr("Le fichier est ainsi en ce moment.")}</span>
                     </Show>
                   </span>
                   <span class="code-avis-gestes">
                     <Show when={!pareille() && !seule() && infos().existe}>
                       <button class="court" disabled={remet()} onClick={revenir}>
                         <Icone nom="annuler" taille={14} />
-                        {remet() ? "Un instant…" : "Revenir à cette version"}
+                        {remet() ? tr("Un instant…") : tr("Revenir à cette version")}
                       </button>
                     </Show>
                     <Show when={comparable()}>
                       <button class="court" onClick={comparer}>
-                        {compare() ? "Voir la version" : "Comparer"}
+                        {compare() ? tr("Voir la version") : tr("Comparer")}
                       </button>
                     </Show>
-                    <button class="court" onClick={quitterVersion}>
-                      Fermer
-                    </button>
+                    <button class="court" onClick={quitterVersion}>{tr("Fermer")}</button>
                   </span>
                 </div>
               )}
             </Show>
             <Show when={!version() && infos().vue === "html" && brouillon()}>
               <div class="code-avis attention" role="status">
-                <span>Tu as un texte pas enregistré : la page montre encore celui du disque.</span>
-                <button class="court" onClick={() => changerMode("source")}>
-                  Voir la source
-                </button>
+                <span>{tr("Tu as un texte pas enregistré : la page montre encore celui du disque.")}</span>
+                <button class="court" onClick={() => changerMode("source")}>{tr("Voir la source")}</button>
               </div>
             </Show>
             <Show when={q !== "absent"} fallback={<Absent chemin={chemin} seule={seule()} version={!!version()} onAutre={props.onAutre} />}>
               <Show when={q === "compare"} fallback={<Contenu f={f} mode={mode()} />}>
-                <Suspense fallback={<p class="code-attente">Chargement…</p>}>
+                <Suspense fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
                   <Comparer f={f} empreinteDisque={disque()!.empreinte} />
                 </Suspense>
               </Show>
@@ -461,16 +458,14 @@ export default function Ouvert(props: PropsOuvert) {
 
 function Absent(props: { chemin: string; seule: boolean; version: boolean; onAutre: () => void }) {
   return (
-    <Rien icone="document" titre={`« ${nomDe(props.chemin)} » n'est pas là.`}>
-      <Show when={!props.version} fallback={<p>Le fichier n'existait pas dans cette version.</p>}>
-        <p>La carte l'attend : il s'affichera dès qu'il existera.</p>
+    <Rien icone="document" titre={tr("« {nomDe} » n'est pas là.", { nomDe: nomDe(props.chemin) })}>
+      <Show when={!props.version} fallback={<p>{tr("Le fichier n'existait pas dans cette version.")}</p>}>
+        <p>{tr("La carte l'attend : il s'affichera dès qu'il existera.")}</p>
         <Show when={dossierDe(props.chemin)}>
           <p class="mono small">{props.chemin}</p>
         </Show>
         <Show when={!props.seule}>
-          <button class="court" onClick={props.onAutre}>
-            Choisir un autre fichier
-          </button>
+          <button class="court" onClick={props.onAutre}>{tr("Choisir un autre fichier")}</button>
         </Show>
       </Show>
     </Rien>
@@ -482,7 +477,7 @@ function Contenu(props: { f: ContexteFichier; mode: Mode }) {
   const { f } = props;
   const vue = f.infos().vue;
   return (
-    <Suspense fallback={<p class="code-attente">Chargement…</p>}>
+    <Suspense fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
       <Switch fallback={<SansVue f={f} />}>
         <Match when={vue === "html" && props.mode === "rendu"}>
           <VuePage f={f} />
@@ -585,12 +580,10 @@ function DansModele(props: { f: ContexteFichier; modele: { id: string; nom: stri
     setOccupe(false);
   };
   return (
-    <Rien icone="carte" titre={`Ce fichier s'ouvre ${props.modele.ici}.`}>
-      <p>La carte « {props.modele.nom} » sait le montrer.</p>
+    <Rien icone="carte" titre={tr("Ce fichier s'ouvre {ici}.", { ici: props.modele.ici })}>
+      <p>{tr("La carte « {nom} » sait le montrer.", { nom: props.modele.nom })}</p>
       <Show when={!f.seule()}>
-        <button class="court primary" disabled={occupe()} onClick={ouvrir}>
-          Ouvrir {props.modele.ici}
-        </button>
+        <button class="court primary" disabled={occupe()} onClick={ouvrir}>{tr("Ouvrir {ici}", { ici: props.modele.ici })}</button>
       </Show>
       <Telecharger f={f} />
     </Rien>
