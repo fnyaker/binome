@@ -502,6 +502,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-partage"
+version = "0.1.0"
+dependencies = [
+ "ignore",
+ "memchr",
+ "mutants",
+ "rustix",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "binome-prix"
 version = "0.1.0"
 dependencies = [
