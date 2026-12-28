@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 
 import { type CodeMachine, type EtatMachines, type Machine, api } from "../api";
 import { errorText } from "../dossiers";
-import { arrivee, details, garder as memes } from "../machines";
+import { arrivee, details, garder as memes, sorte } from "../machines";
 import ArretMachine from "./ArretMachine";
 import BoutonCopier from "./BoutonCopier";
 import { Confirmer } from "./Champs";
@@ -11,14 +11,14 @@ import { Groupe } from "./Ligne";
 /** Un PC arrive ou part sans qu'on touche à l'écran. */
 const RELECTURE = 2000;
 
-/** Rubrique « Machines » : les PC reliés à ce Binome, en ajouter, en retirer
+/** Rubrique « Machines » : les PC et les workers reliés à ce Binome, en ajouter, en retirer
  * (docs/connecteur.md). */
 export default function MachinesSection(props: {
   /** Mène au réglage de l'accès, sans lequel aucun PC n'arrive jusqu'ici. */
   ouvrirAcces: () => void;
 }) {
   const [etat, { mutate }] = createResource(() => api.machines());
-  const [ajout, setAjout] = createSignal<{ code: CodeMachine; avant: Machine[] } | null>(null);
+  const [ajout, setAjout] = createSignal<{ code: CodeMachine; worker: boolean; avant: Machine[] } | null>(null);
   const [fait, setFait] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
@@ -63,10 +63,10 @@ export default function MachinesSection(props: {
   }, RELECTURE);
   onCleanup(() => clearInterval(minuteur));
 
-  const ajouter = () =>
+  const ajouter = (worker: boolean) =>
     agir(async () => {
-      const code = await api.codeMachine();
-      setAjout({ code, avant: lu()?.machines ?? [] });
+      const code = await api.codeMachine(worker);
+      setAjout({ code, worker, avant: lu()?.machines ?? [] });
     });
   const retirer = (m: Machine) =>
     agir(async () => {
@@ -90,6 +90,9 @@ export default function MachinesSection(props: {
           <span class="chip" classList={{ ready: m.reliee && !m.arret }}>
             {etiquette(m)}
           </span>
+          <Show when={m.worker}>
+            <span class="chip">Worker</span>
+          </Show>
         </span>
         <span class="ligne-aide">{details(m)}</span>
       </div>
@@ -100,23 +103,23 @@ export default function MachinesSection(props: {
           disabled={occupe()}
           onClick={() => void eteindre(m)}
         >
-          J'éteins ce PC
+          J'éteins ce {sorte(m)}
         </button>
       </Show>
       <Confirmer nom="Retirer" titre={`Retirer ${m.nom}`} confirme="Retirer pour de bon" disabled={occupe()} onOui={() => void retirer(m)} />
       <Show when={m.arret}>
-        {(a) => <ArretMachine nom={m.nom} arret={a()} occupe={occupe()} insister={(f) => void eteindre(m, f)} renoncer={() => void garder(m)} />}
+        {(a) => <ArretMachine nom={m.nom} sorte={sorte(m)} arret={a()} occupe={occupe()} insister={(f) => void eteindre(m, f)} renoncer={() => void garder(m)} />}
       </Show>
     </li>
   );
 
   return (
     <section class="machines">
-      <Groupe titre="PC reliés" aide="Un PC relié met ses cœurs et sa mémoire à disposition de ce Binome. Un agent peut y travailler si ce PC accepte ses projets : choisis la machine sur la fiche de l'agent.">
+      <Groupe titre="Machines reliées" aide="Un PC relié met ses cœurs et sa mémoire à disposition de ce Binome tant que tu l'y laisses. Un worker est une machine à part, un petit serveur par exemple, toujours au service de Binome. Un agent peut y travailler si elle accepte ses projets : choisis la machine sur la fiche de l'agent.">
         <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : "Chargement…"}</p>}>
           {(e) => (
             <>
-              <Show when={e().machines.length > 0} fallback={<p class="liste-vide">Aucun PC relié.</p>}>
+              <Show when={e().machines.length > 0} fallback={<p class="liste-vide">Aucune machine reliée.</p>}>
                 <ul class="machines-liste">
                   <For each={e().machines}>{ligne}</For>
                 </ul>
@@ -125,9 +128,19 @@ export default function MachinesSection(props: {
                 {(a) => (
                   <div class="machines-ajout">
                     <ol>
-                      <li>Sur l'autre PC, installe Binome.</li>
+                      <Show
+                        when={a().worker}
+                        fallback={<li>Sur l'autre PC, installe Binome.</li>}
+                      >
+                        <li>
+                          Prends une machine Linux avec systemd et Podman, au même processeur que ce Binome ({a().code.processeur}), qui n'a pas déjà un
+                          serveur Binome.
+                        </li>
+                      </Show>
                       <li>
-                        Colle cette commande dans un terminal, et laisse-la tourner :
+                        {a().worker
+                          ? "Colle cette commande dans un terminal de cette machine. Elle y installe Binome, qui se relance seul :"
+                          : "Colle cette commande dans un terminal, et laisse-la tourner :"}
                         <div class="machines-commande">
                           <code>{a().code.commande}</code>
                           <BoutonCopier texte={() => a().code.commande} libelle="Copier la commande" />
@@ -135,8 +148,11 @@ export default function MachinesSection(props: {
                       </li>
                     </ol>
                     <p class="muted small">
-                      Elle sert une fois et vaut quinze minutes. Pour que des agents y travaillent, ajoute{" "}
-                      <span class="mono">--projets tous</span>. Pour ne pas tout offrir, ajoute par exemple{" "}
+                      Elle sert une fois et vaut quinze minutes.{" "}
+                      <Show when={a().worker} fallback={<>Pour que des agents y travaillent, ajoute <span class="mono">--projets tous</span>.</>}>
+                        Des agents de tous tes projets pourront y travailler.
+                      </Show>{" "}
+                      Pour ne pas tout offrir, ajoute par exemple{" "}
                       <span class="mono">--coeurs 4 --memoire 8192</span> (en Mo).
                     </p>
                   </div>
@@ -155,7 +171,7 @@ export default function MachinesSection(props: {
                   when={e().adresse}
                   fallback={
                     <>
-                      <p>Ouvre d'abord l'accès depuis un autre appareil, sans lequel aucun PC ne peut joindre ce Binome.</p>
+                      <p>Ouvre d'abord l'accès depuis un autre appareil, sans lequel aucune machine ne peut joindre ce Binome.</p>
                       <button class="primaire" onClick={() => props.ouvrirAcces()}>
                         Ouvrir l'accès
                       </button>
@@ -165,9 +181,14 @@ export default function MachinesSection(props: {
                   <Show
                     when={ajout()}
                     fallback={
-                      <button class="primaire" disabled={occupe()} onClick={ajouter}>
-                        Ajouter un PC
-                      </button>
+                      <>
+                        <button class="primaire" disabled={occupe()} onClick={() => ajouter(false)}>
+                          Ajouter un PC
+                        </button>
+                        <button disabled={occupe()} onClick={() => ajouter(true)}>
+                          Ajouter un worker
+                        </button>
+                      </>
                     }
                   >
                     <button onClick={() => setAjout(null)}>Fermer</button>

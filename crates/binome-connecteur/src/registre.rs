@@ -30,6 +30,9 @@ pub struct Machine {
     pub id: String,
     /// Unique parmi les machines encore inscrites.
     pub nom: String,
+    /// Inscrite sans personne devant elle : un serveur de plus, pas un PC.
+    #[serde(default)]
+    pub worker: bool,
     empreinte: Empreinte,
     pub inscrite_le: String,
     pub vue_le: String,
@@ -147,11 +150,11 @@ impl Registre {
     /// Une machine se présente. `empreinte` est prouvée par TLS.
     ///
     /// Déjà inscrite, elle entre même si elle montre encore son code : la
-    /// réponse à son inscription a pu se perdre.
+    /// réponse à son inscription a pu se perdre. `worker` : personne devant.
     pub(crate) fn presenter(
         &self,
         empreinte: Empreinte,
-        nom: &str,
+        (nom, worker): (&str, bool),
         code: Option<&Code>,
         moyens: Moyens,
     ) -> Result<Machine, Refus> {
@@ -178,6 +181,7 @@ impl Registre {
         let machine = Machine {
             id: uuid::Uuid::new_v4().to_string(),
             nom: nom_libre(nom, &c.machines),
+            worker,
             empreinte,
             inscrite_le: maintenant(),
             vue_le: maintenant(),
@@ -244,40 +248,68 @@ mod tests {
             memoire_mo: 2048,
         };
         let code = r.code(DUREE).unwrap();
-        let m = r.presenter(a, "PC", Some(&code), moyens(8)).unwrap();
+        let m = r
+            .presenter(a, ("PC", false), Some(&code), moyens(8))
+            .unwrap();
         assert_eq!(m.moyens, moyens(8));
         // L'humain a baissé le plafond du PC, qui revient.
-        let m = r.presenter(a, "PC", None, moyens(4)).unwrap();
+        let m = r.presenter(a, ("PC", false), None, moyens(4)).unwrap();
         assert_eq!(m.moyens, moyens(4));
         let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
         assert_eq!(relu.machines(), [m]);
+    }
+
+    /// Elle l'a dit en s'inscrivant : la suite n'y change rien.
+    #[test]
+    fn un_worker_se_retient() {
+        let (d, r) = registre();
+        for (n, worker) in [("a", true), ("b", false)] {
+            let (e, code) = (Empreinte::de(n.as_bytes()), r.code(DUREE).unwrap());
+            let m = r.presenter(e, (n, worker), Some(&code), RIEN).unwrap();
+            assert_eq!(m.worker, worker);
+            let m = r.presenter(e, (n, !worker), None, RIEN).unwrap();
+            assert_eq!(m.worker, worker);
+        }
+        let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
+        assert_eq!(relu.machines(), r.machines());
     }
 
     #[test]
     fn un_code_ne_sert_qu_une_fois() {
         let (d, r) = registre();
         let (a, b) = (Empreinte::de(b"a"), Empreinte::de(b"b"));
-        assert_eq!(r.presenter(a, "PC", None, RIEN), Err(Refus::Inconnue));
+        assert_eq!(
+            r.presenter(a, ("PC", false), None, RIEN),
+            Err(Refus::Inconnue)
+        );
         let faux = Code([0; 16]);
         assert_eq!(
-            r.presenter(a, "PC", Some(&faux), RIEN),
+            r.presenter(a, ("PC", false), Some(&faux), RIEN),
             Err(Refus::CodeInvalide)
         );
 
         let code = r.code(DUREE).unwrap();
-        let m = r.presenter(a, " Mon\n PC ", Some(&code), RIEN).unwrap();
+        let m = r
+            .presenter(a, (" Mon\n PC ", false), Some(&code), RIEN)
+            .unwrap();
         assert_eq!(m.nom, "mon-pc");
         assert!(r.active(&m.id));
         assert_eq!(
-            r.presenter(b, "PC", Some(&code), RIEN),
+            r.presenter(b, ("PC", false), Some(&code), RIEN),
             Err(Refus::CodeInvalide)
         );
         // La réponse s'est perdue : elle revient avec le même code.
-        assert_eq!(r.presenter(a, "PC", Some(&code), RIEN).unwrap().id, m.id);
+        assert_eq!(
+            r.presenter(a, ("PC", false), Some(&code), RIEN).unwrap().id,
+            m.id
+        );
 
         let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
         assert_eq!(relu.machines(), r.machines());
-        assert_eq!(relu.presenter(a, "PC", None, RIEN).unwrap().id, m.id);
+        assert_eq!(
+            relu.presenter(a, ("PC", false), None, RIEN).unwrap().id,
+            m.id
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -287,13 +319,18 @@ mod tests {
         tokio::time::advance(DUREE).await;
         let a = Empreinte::de(b"a");
         assert_eq!(
-            r.presenter(a, "", Some(&vieux), RIEN),
+            r.presenter(a, ("", false), Some(&vieux), RIEN),
             Err(Refus::CodeInvalide)
         );
         // Un nouveau code oublie les périmés, pas les autres.
         r.code(DUREE).unwrap();
         assert_eq!(r.contenu.lock().unwrap().codes.len(), 2);
-        assert_eq!(r.presenter(a, "", Some(&presque), RIEN).unwrap().nom, "pc");
+        assert_eq!(
+            r.presenter(a, ("", false), Some(&presque), RIEN)
+                .unwrap()
+                .nom,
+            "pc"
+        );
     }
 
     #[test]
@@ -301,7 +338,7 @@ mod tests {
         let (d, r) = registre();
         let a = Empreinte::de(b"a");
         let m = r
-            .presenter(a, "PC", Some(&r.code(DUREE).unwrap()), RIEN)
+            .presenter(a, ("PC", false), Some(&r.code(DUREE).unwrap()), RIEN)
             .unwrap();
         assert!(!r.revoquer("autre").unwrap());
         assert!(r.active(&m.id));
@@ -311,14 +348,17 @@ mod tests {
         // Même avec un code neuf.
         let code = r.code(DUREE).unwrap();
         assert_eq!(
-            r.presenter(a, "PC", Some(&code), RIEN),
+            r.presenter(a, ("PC", false), Some(&code), RIEN),
             Err(Refus::Revoquee)
         );
         let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
-        assert_eq!(relu.presenter(a, "PC", None, RIEN), Err(Refus::Revoquee));
+        assert_eq!(
+            relu.presenter(a, ("PC", false), None, RIEN),
+            Err(Refus::Revoquee)
+        );
         // Son nom est libre pour une autre.
         let b = r
-            .presenter(Empreinte::de(b"b"), "PC", Some(&code), RIEN)
+            .presenter(Empreinte::de(b"b"), ("PC", false), Some(&code), RIEN)
             .unwrap();
         assert_eq!(b.nom, "pc");
         assert!(!r.active("inconnue"));
@@ -334,16 +374,16 @@ mod tests {
         std::fs::write(chemin.join("x"), "").unwrap();
         let a = Empreinte::de(b"a");
         assert_eq!(
-            r.presenter(a, "PC", Some(&code), RIEN),
+            r.presenter(a, ("PC", false), Some(&code), RIEN),
             Err(Refus::Indisponible)
         );
         assert!(r.machines().is_empty());
         std::fs::remove_dir_all(&chemin).unwrap();
-        let m = r.presenter(a, "PC", Some(&code), RIEN).unwrap();
+        let m = r.presenter(a, ("PC", false), Some(&code), RIEN).unwrap();
         // Déjà inscrite, elle entre même si la date ne se garde pas.
         std::fs::remove_file(&chemin).unwrap();
         std::fs::create_dir(&chemin).unwrap();
-        assert_eq!(r.presenter(a, "PC", None, RIEN).unwrap().id, m.id);
+        assert_eq!(r.presenter(a, ("PC", false), None, RIEN).unwrap().id, m.id);
         assert!(r.vue(&m.id).is_err());
         assert!(r.revoquer(&m.id).is_err());
         assert!(!r.active(&m.id));
@@ -363,7 +403,7 @@ mod tests {
         let (_d, r) = registre();
         for n in ["a", "b"] {
             let code = r.code(DUREE).unwrap();
-            r.presenter(Empreinte::de(n.as_bytes()), n, Some(&code), RIEN)
+            r.presenter(Empreinte::de(n.as_bytes()), (n, false), Some(&code), RIEN)
                 .unwrap();
         }
         let avant = r.machines();
@@ -372,7 +412,8 @@ mod tests {
         let apres = r.machines();
         assert_eq!(apres[0], avant[0]);
         assert!(apres[1].vue_le > avant[1].vue_le);
-        r.presenter(Empreinte::de(b"a"), "a", None, RIEN).unwrap();
+        r.presenter(Empreinte::de(b"a"), ("a", false), None, RIEN)
+            .unwrap();
         assert!(r.machines()[0].vue_le > avant[0].vue_le);
     }
 
@@ -394,7 +435,7 @@ mod tests {
         .enumerate()
         {
             let code = r.code(DUREE).unwrap();
-            let m = r.presenter(Empreinte::de(&[i as u8]), voulu, Some(&code), RIEN);
+            let m = r.presenter(Empreinte::de(&[i as u8]), (voulu, false), Some(&code), RIEN);
             let nom = m.unwrap().nom;
             assert_eq!(nom, eu);
             assert!(nom.len() <= 40);

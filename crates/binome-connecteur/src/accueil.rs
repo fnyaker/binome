@@ -115,15 +115,18 @@ impl Accueil {
         let Bonjour {
             version,
             nom,
+            worker,
             code,
             permis,
             moyens,
         } = message::lire(&mut flux).await?;
         let avis = if version == VERSION {
             let registre = self.registre.clone();
-            spawn_blocking(move || registre.presenter(empreinte, &nom, code.as_ref(), moyens))
-                .await
-                .unwrap_or(Err(Refus::Indisponible))
+            spawn_blocking(move || {
+                registre.presenter(empreinte, (&nom, worker), code.as_ref(), moyens)
+            })
+            .await
+            .unwrap_or(Err(Refus::Indisponible))
         } else {
             Err(Refus::Version)
         };
@@ -244,6 +247,7 @@ mod tests {
                 let bonjour = Bonjour {
                     version,
                     nom: "PC".into(),
+                    worker: false,
                     code: Some(invitation.code.clone()),
                     permis: Permis::default(),
                     moyens: Moyens::default(),

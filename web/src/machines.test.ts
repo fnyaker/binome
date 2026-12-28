@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type ArretMachine, type Machine, api } from "./api";
-import { arrivee, details, garder, vueArret } from "./machines";
+import { arrivee, details, garder, sorte, vueArret } from "./machines";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,6 +11,7 @@ const m = (id: string, reliee = true): Machine => ({
   inscriteLe: "2026-12-28T10:00:00Z",
   vueLe: "2026-12-28T11:00:00Z",
   reliee,
+  worker: false,
   moyens: { coeurs: 8, memoireMo: 16_384 },
   arret: null,
 });
@@ -20,10 +21,11 @@ describe("les machines", () => {
     const appel = vi.fn(async (_u: string, _i: RequestInit) => Response.json({}));
     vi.stubGlobal("fetch", appel);
     await api.machines();
-    await api.codeMachine();
+    await api.codeMachine(true);
     await api.retirerMachine("m1");
     await api.eteindreMachine("m1", true);
     await api.garderMachine("m1");
+    expect(appel.mock.calls[1][1].body).toBe('{"worker":true}');
     expect(appel.mock.calls[3][1].body).toBe('{"forcer":true}');
     expect(appel.mock.calls.map(([u, i]) => [i.method, u])).toEqual([
       [undefined, "/api/machines"],
@@ -47,6 +49,11 @@ describe("les machines", () => {
     expect(dit(0, 0, false)).toBe("vu il y a 1 h");
   });
 
+  it("portent leur nom : un PC, ou un worker", () => {
+    expect(sorte(m("a"))).toBe("PC");
+    expect(sorte({ ...m("a"), worker: true })).toBe("worker");
+  });
+
   it("se reconnaissent à leur arrivée", () => {
     expect(arrivee([m("a")], [m("a"), m("b")])?.id).toBe("b");
     expect(arrivee([m("a")], [m("a")])).toBeNull();
@@ -67,7 +74,7 @@ describe("les machines", () => {
   it("disent où en est leur arrêt", () => {
     const debut = "2026-12-28T12:00:00Z";
     const a: ArretMachine = { etape: { genre: "enCours" }, projet: "Site", faits: 1, total: 3, depuis: debut, restes: [] };
-    const apres = (ms: number, autre: Partial<ArretMachine> = {}) => vueArret({ ...a, ...autre }, Date.parse(debut) + ms);
+    const apres = (ms: number, autre: Partial<ArretMachine> = {}) => vueArret({ ...a, ...autre }, "PC", Date.parse(debut) + ms);
     expect(apres(14_999)).toEqual({ texte: "Dernier envoi du projet « Site » (2 sur 3)…", bloque: false, forcer: false, pret: false, restes: [] });
     // Un envoi qui traîne : on peut s'en passer.
     expect(apres(15_000)).toMatchObject({ texte: "Dernier envoi du projet « Site » (2 sur 3), depuis 15 s…", forcer: true });

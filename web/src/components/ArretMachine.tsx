@@ -7,6 +7,8 @@ import { vueArret } from "../machines";
  * l'humain peut y faire (docs/eteindre.md). */
 export default function ArretMachine(props: {
   nom: string;
+  /** « PC » ou « worker ». */
+  sorte: string;
   arret: Arret;
   occupe: boolean;
   /** Réessayer, ou `forcer` : se passer de ce qui bloque. */
@@ -16,20 +18,20 @@ export default function ArretMachine(props: {
   const [maintenant, setMaintenant] = createSignal(Date.now());
   const horloge = setInterval(() => setMaintenant(Date.now()), 1000);
   onCleanup(() => clearInterval(horloge));
-  const vue = () => vueArret(props.arret, maintenant());
+  const vue = () => vueArret(props.arret, props.sorte, maintenant());
   return (
     <div class="machines-arret">
       <p role={vue().bloque ? "alert" : "status"} classList={{ error: vue().bloque, "machines-pret": vue().pret }}>
         {vue().texte}
       </p>
       <Show when={vue().restes.length > 0}>
-        <p class="muted small">Reste sur ce PC :</p>
+        <p class="muted small">Reste sur ce {props.sorte} :</p>
         <ul class="muted small">
           <For each={vue().restes}>{(r) => <li>{r}</li>}</For>
         </ul>
       </Show>
       <Show when={vue().forcer}>
-        <p class="muted small">Arrêter quand même ne perd rien : ce qui n'est pas parti reviendra quand ce PC sera rallumé.</p>
+        <p class="muted small">Arrêter quand même ne perd rien : ce qui n'est pas parti reviendra quand ce {props.sorte} sera rallumé.</p>
       </Show>
       <div class="machines-arret-actions">
         <Show when={vue().bloque}>

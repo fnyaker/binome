@@ -11,6 +11,7 @@ mod capture;
 mod carte;
 mod connecter;
 mod serveur;
+mod worker;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -107,6 +108,10 @@ enum Command {
     /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
     /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
     Connecter(connecter::Options),
+    /// Fait de cette machine Linux un worker d'un serveur Binome : l'installe en
+    /// service et l'inscrit (docs/workers.md). La commande entière se copie
+    /// depuis Réglages, « Machines ».
+    Worker(worker::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -162,7 +167,18 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
         return associer::lancer(options, args.port, args.token).await;
     }
     if let Some(Command::Connecter(options)) = args.command {
-        return connecter::lancer(options).await;
+        let fin = connecter::lancer(options).await;
+        if let Err(e) = &fin
+            && e.is::<connecter::Definitif>()
+        {
+            eprintln!("Error: {e}");
+            std::process::exit(connecter::Definitif::CODE);
+        }
+        return fin;
+    }
+    if let Some(Command::Worker(options)) = args.command {
+        let fin = worker::lancer(options)?;
+        std::process::exit(fin.code().unwrap_or(1));
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

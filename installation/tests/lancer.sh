@@ -52,11 +52,12 @@ machine() { # une machine Debian saine, avec Podman, sans Binome
       disable-linger) rm -f "$R/var/lib/systemd/linger/$2" ;; esac'
   fausse systemctl 'case "$*" in
       --version) echo "systemd ${FAUX_SYSTEMD:-257} (257.1)" ;;
-      "restart binome.service") echo $(( $(cat "$R/pid") + 1 )) > "$R/pid"; touch "$R/lance" ;;
-      "disable --now binome.service"|"stop binome.service") rm -f "$R/lance" ;;
+      "start "*) touch "$R/lance" ;;
+      "restart "*) echo $(( $(cat "$R/pid") + 1 )) > "$R/pid"; touch "$R/lance" ;;
+      "disable --now "*|"stop "*) rm -f "$R/lance" ;;
       "is-active "*) [ -e "$R/lance" ] && ! grep -q PLANTE "$R/usr/local/bin/binome" ;;
       "is-failed "*) grep -q PLANTE "$R/usr/local/bin/binome" ;;
-      "show -p MainPID --value binome.service") cat "$R/pid" ;; esac'
+      "show -p MainPID --value "*) cat "$R/pid" ;; esac'
   fausse curl '[ -e "$R/lance" ] && ! grep -q CASSE "$R/usr/local/bin/binome"'
   fausse runuser 'shift 3; exec "$@"'
   fausse chown ':'
@@ -74,7 +75,7 @@ machine() { # une machine Debian saine, avec Podman, sans Binome
 }
 
 binaire() { # binaire <nom> <marque>
-  printf '#!/bin/bash\n# %s\n[ "$1" != associer ] || { echo "associe: $* port=$BINOME_PORT jeton=$BINOME_TOKEN dossier=$PWD"; exit "${FAUX_ASSOCIER:-0}"; }\necho binome 0.1.0\n' "$2" > "$R/$1"
+  printf '#!/bin/bash\n# %s\n[ "$1" != associer ] || { echo "associe: $* port=$BINOME_PORT jeton=$BINOME_TOKEN dossier=$PWD"; exit "${FAUX_ASSOCIER:-0}"; }\n[ "$1" != connecter ] || { shift; echo "connecte: $* maison=$HOME session=$XDG_RUNTIME_DIR dossier=$PWD"; exit "${FAUX_CONNECTER:-0}"; }\necho binome 0.1.0\n' "$2" > "$R/$1"
   chmod 755 "$R/$1"
 }
 
@@ -84,6 +85,8 @@ lance() { # lance <script> [options] : sortie dans $R/sortie, code rendu
   PATH=$R/bin BINOME_RACINE=$R bash "$ICI/$script" "$@" > "$R/sortie" 2>&1
 }
 installer() { lance installer.sh --binaire "$R/neuf" "$@"; }
+worker() { installer --worker "$@"; }
+inscrit() { mkdir -p "$R/var/lib/binome/Binome/connecteur"; : > "$R/var/lib/binome/Binome/connecteur/machine.json"; }
 
 # --- Affirmations -------------------------------------------------------------
 
@@ -448,6 +451,120 @@ t_installer_ne_change_pas_les_droits_a_travers_un_lien() {
   appelle 'runuser -u binome -- mkdir -p'
 }
 
+# --- Worker -------------------------------------------------------------------
+
+t_worker_s_installe() {
+  vrai worker 'https://a.b#code' --coeurs 4
+  # Avec les droits du compte et sa session, que Podman demande.
+  dit "connecte: https://a.b#code --coeurs 4 --worker maison=/var/lib/binome session=/run/user/990 dossier=/"
+  appelle 'runuser -u binome --'
+  vrai grep -q '^binome:165536:65536$' "$R/etc/subuid"
+  appelle 'loginctl enable-linger binome'
+  mode 700 /var/lib/binome
+  vrai cmp -s "$R/neuf" "$R/usr/local/bin/binome"
+  vrai grep -q 'XDG_RUNTIME_DIR=/run/user/990$' "$R/etc/systemd/system/binome-worker.service"
+  appelle 'systemctl enable --quiet binome-worker.service'
+  appelle 'systemctl restart binome-worker.service'
+  ignore curl
+  dit 'Ce worker tourne'
+  # Rien de ce qui fait un serveur.
+  for f in etc/binome etc/systemd/system/binome.service var/lib/binome/projets var/lib/binome/coffre; do
+    faux test -e "$R/$f"
+  done
+}
+t_worker_se_passe_de_ce_qui_sert_au_serveur() {
+  rm "$R/bin/curl" "$R/bin/npm"
+  vrai worker 'https://a.b#code'
+  tait 'Node.js'
+  tait 'Compose'
+}
+t_worker_demande_un_podman_recent() {
+  FAUX_PODMAN=4.9.3 faux worker 'https://a.b#code'
+  dit '[bloquant] Podman 4.9.3'
+  dit 'Debian 13'
+  ignore useradd
+  # Un serveur s'en contente.
+  FAUX_PODMAN=4.9.3 vrai lance verifier.sh --machine
+}
+t_worker_avec_docker() {
+  rm "$R/bin/podman"
+  fausse docker 'case "$*" in *SecurityOptions*) echo "[name=rootless]" ;; compose*) : ;; *) echo ${FAUX_DOCKER:-29.1.0} ;; esac'
+  FAUX_DOCKER=25.0.1 faux worker 'https://a.b#code'
+  dit '[bloquant] Docker 25.0.1'
+  vrai worker 'https://a.b#code'
+}
+t_worker_se_met_a_jour_sans_invitation() {
+  faux worker
+  dit 'Ajouter un worker'
+  vrai worker 'https://a.b#code'
+  inscrit
+  local avant
+  avant=$(empreinte)
+  : > "$R/appels"
+  vrai worker
+  vrai [ "$avant" = "$(empreinte)" ]
+  ignore 'systemctl restart'
+  binaire neuf v2
+  vrai worker
+  tait 'connecte:'
+  vrai grep -q v2 "$R/usr/local/bin/binome"
+  binaire neuf PLANTE
+  faux worker
+  vrai grep -q v2 "$R/usr/local/bin/binome"
+  dit 'journalctl -u binome-worker'
+}
+t_worker_non_inscrit_ne_change_rien() {
+  FAUX_CONNECTER=78 faux worker 'https://a.b#code'
+  faux test -e "$R/usr/local/bin/binome"
+  faux test -e "$R/etc/systemd/system/binome-worker.service"
+  ignore 'systemctl enable'
+  dit "n'est pas inscrit"
+  vrai worker 'https://a.b#code'
+  binaire neuf v2
+  : > "$R/appels"
+  FAUX_CONNECTER=1 faux worker 'https://c.d#code'
+  vrai grep -q v1 "$R/usr/local/bin/binome"
+  # Arrêté le temps de l'essai, il reprend avec son ancien serveur.
+  vrai test -e "$R/lance"
+  vrai worker 'https://c.d#code'
+  appelle 'systemctl stop binome-worker.service'
+  vrai test -e "$R/lance"
+}
+t_worker_ou_serveur_mais_pas_les_deux() {
+  vrai installer
+  faux worker 'https://a.b#code'
+  dit 'déjà un serveur'
+  vrai lance retirer.sh
+  vrai worker 'https://a.b#code'
+  faux installer
+  dit 'déjà un worker'
+}
+t_worker_essai_ne_fait_rien() {
+  local avant
+  avant=$(empreinte)
+  vrai installer --essai --worker 'https://a.b#code'
+  vrai [ "$avant" = "$(empreinte)" ]
+  dit 'inscrire ce worker'
+  dit 'systemctl restart binome-worker.service'
+  tait 'coffre'
+  ignore runuser
+}
+t_worker_se_retire() {
+  vrai worker 'https://a.b#code'
+  inscrit
+  vrai lance retirer.sh --essai
+  vrai test -e "$R/etc/systemd/system/binome-worker.service"
+  dit 'Essai seulement'
+  vrai lance retirer.sh
+  faux test -e "$R/etc/systemd/system/binome-worker.service"
+  faux test -e "$R/usr/local/bin/binome"
+  vrai test -e "$R/var/lib/binome/Binome/connecteur/machine.json"
+  dit 'Machines'
+  tait 'coffre'
+  vrai lance retirer.sh --effacer-donnees-et-cle
+  faux test -e "$R/var/lib/binome"
+}
+
 # --- Retrait ------------------------------------------------------------------
 
 t_retirer_garde_les_donnees() {
@@ -494,7 +611,13 @@ t_retirer_sans_root() {
 # --- Le service ---------------------------------------------------------------
 
 t_service_contrat() {
-  local u=$ICI/binome.service l
+  local u=$ICI/binome.service w=$ICI/binome-worker.service l
+  for l in User=binome 'ExecStart=/usr/local/bin/binome connecter' 'ExecStop=-/usr/local/bin/binome connecter --eteindre' \
+    RestartPreventExitStatus=78 Restart=on-failure WantedBy=multi-user.target; do
+    grep -qxF -- "$l" "$w" || rate "l'unité du worker devrait avoir « $l »"
+  done
+  # Le même durcissement, sauf ce qui casse Podman.
+  vrai [ "$(grep -E '^(Protect|Inaccessible|Private|NoNew|Restrict|Capab)' "$u")" = "$(grep -E '^(Protect|Inaccessible|Private|NoNew|Restrict|Capab)' "$w")" ]
   for l in User=binome 'LoadCredential=coffre-cle:/etc/binome/coffre.cle' Environment=BINOME_TROUSSEAU=fichier \
     Environment=BINOME_COFFRE=/var/lib/binome/coffre/secrets.json Environment=BINOME_DATA=/var/lib/binome/projets \
     "ExecStopPost=-/bin/sh -c 'podman ps -aq --filter label=fr.binome.projet | xargs -r podman rm -f'" \

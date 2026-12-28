@@ -1,9 +1,12 @@
-// Les PC reliés à ce Binome (docs/connecteur.md) : ce que montre la rubrique
+// Les machines reliées à ce Binome (docs/connecteur.md) : ce que montre la rubrique
 // « Machines » des réglages.
 
 import { vuIlYA } from "./acces";
 import { duree } from "./activite";
 import type { ArretMachine, Machine } from "./api";
+
+/** Un worker est une machine sans personne devant (docs/workers.md). */
+export const sorte = (m: Machine) => (m.worker ? "worker" : "PC");
 
 /** Ce qu'offre une machine, s'il est connu, et quand elle était là si elle n'y
  * est plus. */
@@ -43,14 +46,14 @@ export interface VueArret {
   restes: string[];
 }
 
-export function vueArret(a: ArretMachine, maintenant = Date.now()): VueArret {
+export function vueArret(a: ArretMachine, quoi: string, maintenant = Date.now()): VueArret {
   const depuis = maintenant - Date.parse(a.depuis);
   const { etape } = a;
   const bloque = etape.genre === "bloque";
   const envoi = a.projet
     ? `Dernier envoi du projet « ${a.projet} »${a.total > 1 ? ` (${a.faits + 1} sur ${a.total})` : ""}`
     : "Arrêt de ce qui y tourne";
-  let texte = "Tu peux éteindre ce PC.";
+  let texte = `Tu peux éteindre ce ${quoi}.`;
   if (etape.genre === "bloque") texte = `${envoi} bloqué : ${etape.raison}`;
   else if (etape.genre === "enCours") texte = depuis >= LONG ? `${envoi}, depuis ${duree(depuis)}…` : `${envoi}…`;
   return {

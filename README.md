@@ -60,6 +60,8 @@ Binome s'installe aussi sur un serveur Linux toujours allumé, avec son propre c
 
 Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Un agent peut y travailler, dans une copie du dossier du projet que Binome tient à jour. Voir [docs/connecteur.md](docs/connecteur.md) et [docs/conteneurs-distants.md](docs/conteneurs-distants.md). « J'éteins ce PC » lui fait rendre son travail avant de l'éteindre : [docs/eteindre.md](docs/eteindre.md).
 
+Une machine Linux à part devient un **worker** avec une seule commande, copiée au même endroit : elle s'installe, démarre seule et sert tous les projets. Voir [docs/workers.md](docs/workers.md).
+
 ## Développer
 
 ```sh
@@ -124,6 +126,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Machines reliées | `cargo test -p binome-connecteur`, `cargo test -p binome-server --test chat machines`, `cargo test -p binome --test connecter`, `web/src/machines.test.ts`, `web/e2e/machines.spec.ts` | Un PC s'inscrit avec un code, se voit partir et revenir, se retire ; code déjà pris, serveur imité, coupures, accès fermé, appareil sans droit, avec la vraie commande `binome connecter` (voir [docs/connecteur.md](docs/connecteur.md)) |
 | Conteneurs distants | `cargo test -p binome-distant`, `cargo test -p binome --test connecter` | Un conteneur lancé sur un PC relié : entrée, sortie, code, arrêt, coupure, limites et projets du PC, secrets, sockets du filtre, contre un faux moteur ; un agent sur un PC, son travail et son retour après une coupure, le PC éteint ou tué en plein tour ([docs/eteindre.md](docs/eteindre.md)), entre deux programmes ; essai avec un vrai Podman ignoré d'office (voir [docs/conteneurs-distants.md](docs/conteneurs-distants.md)) |
 | Installation sur un serveur | `installation/tests/lancer.sh`, `cd installation && shellcheck -x *.sh tests/*.sh`, `cargo test -p binome --test serveur` | Installer, mettre à jour et retirer dans un faux système, sans droits ; le moteur lancé comme par systemd garde ses secrets (voir [docs/installation-serveur.md](docs/installation-serveur.md)) |
+| Workers | `installation/tests/lancer.sh worker`, `cargo test -p binome worker`, `cargo test -p binome-server programme`, `web/e2e/machines.spec.ts` | La commande copiée télécharge le programme, vérifie son empreinte et inscrit la machine ; service, mise à jour, inscription ratée et retrait dans un faux système (voir [docs/workers.md](docs/workers.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 

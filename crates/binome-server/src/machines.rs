@@ -7,6 +7,7 @@ mod arret;
 #[cfg(test)]
 mod essai;
 pub(crate) mod miroirs;
+pub(crate) mod programme;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, Weak};
@@ -50,6 +51,7 @@ pub(crate) struct Machines {
     /// Les machines qui s'éteignent, par leur id. Verrou pris avant celui des
     /// `travaux` : un agent ne s'y glisse pas entre les deux.
     arrets: Mutex<HashMap<String, Arc<Arret>>>,
+    programme: programme::Programme,
 }
 
 impl Default for Machines {
@@ -64,6 +66,7 @@ impl Default for Machines {
             miroirs: Arc::default(),
             travaux: Mutex::default(),
             arrets: Mutex::default(),
+            programme: Default::default(),
         }
     }
 }
@@ -281,7 +284,8 @@ pub(crate) fn routes() -> Router<AppState> {
 fn vue(m: &Machine, reliee: bool, arret: Option<&Arc<Arret>>) -> Value {
     json!({
         "arret": arret.map(|a| a.etat()),
-        "id": m.id, "nom": m.nom, "inscriteLe": m.inscrite_le, "vueLe": m.vue_le,
+        "id": m.id, "nom": m.nom, "worker": m.worker,
+        "inscriteLe": m.inscrite_le, "vueLe": m.vue_le,
         "reliee": reliee, "moyens": m.moyens,
     })
 }
@@ -306,22 +310,48 @@ async fn lister(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
     Ok(etat(&s, &accueil))
 }
 
-/// `POST /api/machines/code` : la commande à coller sur le PC à relier.
-async fn inviter(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
+#[derive(Default, serde::Deserialize)]
+struct DemandeCode {
+    #[serde(default)]
+    worker: bool,
+}
+
+/// `POST /api/machines/code` : la commande à coller sur le PC à relier, ou,
+/// `worker`, sur la machine à installer (`docs/workers.md`).
+async fn inviter(
+    State(s): State<AppState>,
+    corps: Option<Json<DemandeCode>>,
+) -> Result<Json<Value>, ApiError> {
     let accueil = s.machines().accueil(s.store())?;
     let adresse = adresse(&s).ok_or_else(|| {
         ApiError::Conflict(
             "Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».".into(),
         )
     })?;
+    let telecharger = if corps.is_some_and(|Json(c)| c.worker) {
+        Some(s.machines().programme.offrir(VIE_CODE).await?)
+    } else {
+        None
+    };
     let invitation = adresse
         .parse()
         .and_then(|a| accueil.inviter(a, VIE_CODE))
         .map_err(|e| ApiError::Internal(e.into()))?
         .to_string();
+    // Entre apostrophes : certains terminaux donnent un sens au « # ».
+    let commande = match telecharger {
+        None => format!("binome connecter '{invitation}'"),
+        // « -k » : le certificat peut être fait maison. L'empreinte, qui vient
+        // de cet écran, dit si le programme est le bon.
+        Some((jeton, empreinte)) => format!(
+            "curl -fSko binome-worker '{adresse}/api/machines/programme/{jeton}' && \
+             echo '{empreinte}  binome-worker' | sha256sum -c && \
+             chmod +x binome-worker && sudo ./binome-worker worker '{invitation}'"
+        ),
+    };
     Ok(Json(json!({
-        // Entre apostrophes : certains terminaux donnent un sens au « # ».
-        "commande": format!("binome connecter '{invitation}'"),
+        "commande": commande,
+        "processeur": std::env::consts::ARCH,
         "invitation": invitation,
         "secondes": VIE_CODE.as_secs(),
     })))

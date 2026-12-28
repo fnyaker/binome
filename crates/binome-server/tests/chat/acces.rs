@@ -98,7 +98,7 @@ impl Loin {
     }
 
     /// Une requête de l'appareil, telle que Tailscale Serve la transmet.
-    fn depuis(&self, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
+    pub(super) fn depuis(&self, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
         self.vers(&format!("{NOM}:{port}"), methode, port, chemin)
     }
 

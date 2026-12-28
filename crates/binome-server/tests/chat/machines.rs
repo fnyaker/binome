@@ -91,6 +91,50 @@ fn lancer_avec(l: &Loin, chemin: PathBuf, permis: Permis) -> Connecteur {
     Connecteur::lancer(chemin, Relais(l.port), MOYENS, permis, delais).unwrap()
 }
 
+/// La commande d'un worker télécharge ce Binome, et seulement avec son secret.
+#[tokio::test]
+async fn un_worker_recoit_le_programme_qui_tourne_ici() {
+    let l = loin().await;
+    l.activer().await;
+    let demande = |corps: Value| {
+        let url = format!("http://{}/api/machines/code", l.e.host);
+        let r = http()
+            .post(url)
+            .header("x-binome-token", TOKEN)
+            .json(&corps);
+        async { json_de(&r.send().await.unwrap().text().await.unwrap()) }
+    };
+    let de_loin = |chemin: &str| l.depuis("GET", l.port, chemin).send();
+    for sans in [json!({}), json!({ "worker": false })] {
+        let c = demande(sans).await;
+        assert!(
+            c["commande"]
+                .as_str()
+                .unwrap()
+                .starts_with("binome connecter")
+        );
+    }
+    let c = demande(json!({ "worker": true })).await;
+    assert_eq!(c["processeur"], std::env::consts::ARCH);
+    let mots: Vec<&str> = c["commande"].as_str().unwrap().split('\'').collect();
+    let [_, adresse, _, verifier, _, invitation, ""] = mots[..] else {
+        panic!("{mots:?}");
+    };
+    assert_eq!(invitation, c["invitation"]);
+    let chemin = adresse.strip_prefix(&format!("https://{NOM}:{}", l.port));
+    let chemin = chemin.expect("à la même adresse que l'invitation");
+    // De loin, sans être un appareil associé.
+    let r = de_loin(chemin).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let recu = r.bytes().await.unwrap();
+    let ici = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    assert!(recu == ici);
+    let empreinte = binome_connecteur::Empreinte::de(&ici);
+    assert_eq!(verifier, format!("{empreinte}  binome-worker"));
+    let faux = de_loin("/api/machines/programme/autre").await.unwrap();
+    assert_eq!(faux.status(), 404);
+}
+
 #[tokio::test]
 async fn un_pc_se_relie_revient_et_se_retire() {
     let l = loin().await;
@@ -119,7 +163,10 @@ async fn un_pc_se_relie_revient_et_se_retire() {
         .unwrap();
     let pc = lancer(&l, chemin);
     let m = voir_reliee(&l, true).await;
-    assert_eq!(m["nom"], "tour-de-lea");
+    assert_eq!(
+        (&m["nom"], &m["worker"]),
+        (&json!("tour-de-lea"), &json!(false))
+    );
     assert_eq!(m["moyens"], json!({ "coeurs": 12, "memoireMo": 32_000 }));
     let mut cles: Vec<&String> = m.as_object().unwrap().keys().collect();
     cles.sort();
@@ -133,7 +180,8 @@ async fn un_pc_se_relie_revient_et_se_retire() {
             "moyens",
             "nom",
             "reliee",
-            "vueLe"
+            "vueLe",
+            "worker"
         ]
     );
 
