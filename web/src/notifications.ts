@@ -29,6 +29,9 @@ export async function activerNotifications(): Promise<NotificationPermission> {
   return reponse;
 }
 
+/** Le moteur prévient cet appareil lui-même, Binome ouvert ou fermé (sonnerie.ts). */
+export const sonnerieAllumee = (): boolean => localStorage.getItem("binome.sonnerie") === "1" && notificationsActives();
+
 export function desactiverNotifications() {
   localStorage.removeItem(CLE);
 }
@@ -115,9 +118,10 @@ export const attentesFlux = (recits: Recit[], fiches: Fiche[]): Avis[] => [
 export const nouveaux = (avant: Avis[], apres: Avis[]): Avis[] => apres.filter((a) => !avant.some((b) => b.etiquette === a.etiquette));
 
 /** Montre cet avis, si l'humain les a allumés et ne regarde pas la page.
- * `adresse` : la page à rouvrir. */
+ * `adresse` : la page à rouvrir. Si le moteur prévient déjà cet appareil, rien
+ * ici : la même chose sonnerait deux fois. */
 export async function prevenir(a: Avis, projet: string, regardee: boolean, adresse = location.pathname + location.search): Promise<void> {
-  if (regardee || !notificationsActives()) return;
+  if (regardee || !notificationsActives() || sonnerieAllumee()) return;
   // Sur téléphone, seul le service worker peut notifier ; il rouvre la page.
   const sw = await navigator.serviceWorker?.getRegistration();
   const options = { body: a.texte, tag: a.etiquette, data: adresse };

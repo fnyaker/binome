@@ -148,6 +148,11 @@ async fn lancer() -> anyhow::Result<()> {
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
         },
     );
+    // Un faux service de notifications (tests).
+    if let Ok(debut) = std::env::var("BINOME_SONNERIE") {
+        tracing::warn!("notifications permises vers {debut} (BINOME_SONNERIE)");
+        state.set_sonnerie_essai(debut);
+    }
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
     // (les secrets disparaissent à l'arrêt).
     if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {

@@ -115,7 +115,7 @@ fn nom(texte: &str) -> String {
 impl Faits {
     /// Un nom tel qu'il se montre. Masqué d'abord : coupé, un secret ne se
     /// reconnaîtrait plus, et son début resterait lisible.
-    fn nom(&self, texte: &str) -> String {
+    pub(crate) fn nom(&self, texte: &str) -> String {
         nom(&self.masque.mask(texte))
     }
 }

@@ -23,7 +23,7 @@ Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès de
 
 L'adresse d'un flux (déclencheur « appel depuis l'extérieur ») répond aussi par l'accès ouvert, sans appareil associé : son secret en tient lieu, et ne permet que de lancer ce flux.
 
-Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer », confirmé par un second appui, ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi. Tout ce que l'appareil connaissait s'éteint avec lui : voir « Cartes et aperçus ».
+Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Retirer », confirmé par un second appui, ferme aussitôt les connexions de l'appareil ; fermer l'accès les ferme toutes. Une connexion s'abonne à ces coupures, puis revérifie l'appareil : une révocation faite pendant qu'elle s'ouvre l'arrête aussi. Son abonnement aux notifications ([sonner.md](sonner.md)) est effacé avec lui ; l'accès fermé, aucun appareil ne sonne. Tout ce que l'appareil connaissait s'éteint avec lui : voir « Cartes et aperçus ».
 
 ## Ce qu'un appareil peut faire
 

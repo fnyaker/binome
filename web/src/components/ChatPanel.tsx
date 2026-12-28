@@ -264,7 +264,7 @@ export default function ChatPanel(props: {
   open: boolean;
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
-  attach?: { n: number; items: ContextItem[]; images?: File[] } | null;
+  attach?: { n: number; items: ContextItem[]; images?: File[]; texte?: string } | null;
   /** Un message à amener sous les yeux, dans son onglet ; `n` change à chaque demande. */
   viser?: { n: number; id: string } | null;
   /** Les avis que des agents attendent sur l'aperçu. */
@@ -371,6 +371,7 @@ export default function ChatPanel(props: {
         const items = props.attach?.items;
         if (!items) return;
         setContext((cur) => [...cur.filter((c) => !items.some((i) => i.id === c.id)), ...items]);
+        if (props.attach?.texte) reprendre(props.attach.texte);
         if (props.attach?.images?.length) void captures.joindre(props.attach.images);
         // Le champ n'existe qu'une fois le panneau ouvert.
         queueMicrotask(() => input?.focus());

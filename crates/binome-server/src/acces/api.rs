@@ -191,7 +191,8 @@ pub(crate) async fn revoquer(
     s.acces()
         .changer(s.store(), |l| l.retain(|a| a.id != id))
         .map_err(ApiError::Unavailable)?;
-    let _ = s.acces().coupures.send(Some(id));
+    let _ = s.acces().coupures.send(Some(id.clone()));
+    s.sonnerie().oublier_appareil(&id)?;
     etat(&s).await
 }
 

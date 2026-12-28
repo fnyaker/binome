@@ -340,3 +340,7 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 .champ-budget label { display: grid; gap: var(--space-4); min-width: 0; }
 .champ-budget :is(input, select) { width: 100%; min-width: 0; }
 .champ-budget > .error { grid-column: 1 / -1; margin: 0; }
+
+/* « Même quand Binome est fermé » : l'essai à côté de la case. */
+.sonnerie { display: flex; margin-left: auto; align-items: center; gap: var(--space-12); }
+.sonnerie-mot { display: block; margin-top: var(--space-4); }

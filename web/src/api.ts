@@ -4,6 +4,7 @@ import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
+import { sonnerieAllumee } from "./notifications";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
@@ -974,6 +975,20 @@ export interface Discovery {
   scanning: boolean;
 }
 
+/** Les abonnements de cet appareil aux notifications (docs/sonner.md). */
+export interface EtatSonnerie {
+  /** La clé de Binome, à donner au navigateur. */
+  cle: string;
+  /** `erreur` : ce que le service a répondu au dernier envoi raté. */
+  abonnements: { adresse: string; erreur: string | null }[];
+}
+
+export interface AbonnementSonnerie {
+  adresse: string;
+  p256dh: string;
+  auth: string;
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -1368,7 +1383,19 @@ export const api = {
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
   diagnostic: () => call<Diagnostic>("/api/diagnostic"),
-  notifications: () => call<DuProjet[]>("/api/notifications"),
+  notifications: () => {
+    // Cet appareil ne sonne pas tant qu'il montre Binome (docs/sonner.md).
+    const regarde = document.visibilityState === "visible" && document.hasFocus();
+    return call<DuProjet[]>(`/api/notifications${sonnerieAllumee() ? `?regarde=${regarde}` : ""}`);
+  },
+  sonnerie: {
+    etat: () => call<EtatSonnerie>("/api/sonnerie"),
+    abonner: (a: AbonnementSonnerie) => call<void>("/api/sonnerie", { method: "PUT", body: JSON.stringify(a) }),
+    desabonner: (adresse: string) => call<void>("/api/sonnerie", { method: "DELETE", body: JSON.stringify({ adresse }) }),
+    essayer: (adresse: string) => call<void>("/api/sonnerie/essai", { method: "POST", body: JSON.stringify({ adresse }) }),
+    /** L'écran s'éteint ou montre autre chose : la page n'attend pas de réponse. */
+    partir: () => void call("/api/notifications?regarde=false", { keepalive: true }).catch(() => undefined),
+  },
   /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
   resume: (id: string, depuis?: string) => {
     const { id: moi, name } = localActor();

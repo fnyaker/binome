@@ -204,7 +204,7 @@ impl Acces {
     }
 
     /// Cet appareil est-il encore associé, et l'accès ouvert ?
-    fn admet(&self, id: &str) -> bool {
+    pub(crate) fn admet(&self, id: &str) -> bool {
         let appareils = self.appareils.lock().unwrap();
         self.actif().is_some()
             && appareils

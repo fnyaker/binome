@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 
-it("aucune dictée n'est demandée au départ", () => expect(appelee()).toBe(false));
+it("aucune dictée n'est demandée au départ", () => expect(appelee()).toBeNull());
 
 describe("le micro ouvert en continu", () => {
   it("nettoie le son, le prend à 16 kHz et le rend tel quel", async () => {

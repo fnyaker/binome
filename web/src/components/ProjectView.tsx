@@ -31,7 +31,9 @@ import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
 import { vouloirFlux } from "../flux/voulu";
 import { type Ou, cible, relireCentre, setCible } from "../nouvelles";
+import { appelee, setAppelee } from "../micro";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
+import { aJoindre, setAJoindre } from "../partageRecu";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
@@ -70,11 +72,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [canvas, setCanvas] = createSignal(lieu.canevas ?? S.ROOT_CANVAS);
   const [openDoc, setOpenDoc] = createSignal(lieu.doc);
   createEffect(() => garderLieu(props.projectId, { canevas: canvas(), doc: openDoc() }));
-  const [chatOpen, setChatOpen] = createSignal(innerWidth > FIL_OUVERT);
+  // Un partage ou le raccourci « Dicter » arrive dans le fil.
+  const versLeFil = appelee() !== null || aJoindre()?.projet === props.projectId;
+  onCleanup(() => setAppelee(null));
+  const [chatOpen, setChatOpen] = createSignal(versLeFil || innerWidth > FIL_OUVERT);
 
   // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
   // par-dessus se ferme par le bouton retour du navigateur.
-  const [vue, setVue] = createSignal<Vue>(lireAppareil().vue);
+  const [vue, setVue] = createSignal<Vue>(versLeFil ? "fil" : lireAppareil().vue);
   const couches = creerCouches(window);
   onCleanup(couches.arreter);
   /** L'id de ce qui est ouvert de cette sorte, sur téléphone. */
@@ -94,7 +99,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
-  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[]; images?: File[] } | null>(null);
+  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[]; images?: File[]; texte?: string } | null>(null);
   const ask = (ids: string[]) => {
     const items = contextFromSelection(st, ids);
     if (items.length === 0) return;
@@ -184,11 +189,18 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       poseEnCours = false;
     }
   };
-  const joindre = (items: ContextItem[], images: File[] = []) => {
+  const joindre = (items: ContextItem[], images: File[] = [], texte?: string) => {
     if (etroite()) allerA("fil");
     setChatOpen(true);
-    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items, images }));
+    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items, images, texte }));
   };
+  // Ce qu'une autre application a partagé vers ce projet.
+  createEffect(() => {
+    const p = aJoindre();
+    if (p?.projet !== props.projectId || !sync.ready() || !info()) return;
+    setAJoindre(null);
+    untrack(() => joindre([], p.fichiers, p.texte));
+  });
   /** La carte de ce modèle livré qui montre déjà ce fichier. */
   const carteModele = (id: string, chemin: string) =>
     Object.keys(st.elements).find((c) => {

@@ -8,8 +8,9 @@ export const [microTenu, tenirMicro] = createSignal<"dictee" | "conversation" | 
 export const [propose, setPropose] = createSignal<"dicter" | "converser" | null>(null);
 
 /** La touche « maintenir pour parler » a rouvert le fil replié : la dictée
- * commence dès qu'il est là. */
-export const [appelee, setAppelee] = createSignal(false);
+ * commence dès qu'il est là. De même avec le raccourci de l'icône, sans touche
+ * à relâcher. */
+export const [appelee, setAppelee] = createSignal<"touche" | "raccourci" | null>(null);
 
 export interface MicroOuvert {
   frequence: number;

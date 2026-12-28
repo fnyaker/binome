@@ -253,6 +253,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
       { nom: "Défilement sur le canevas", mots: "molette touchpad pavé tactile souris trackpad zoom pincer deux doigts" },
       { nom: "Me prévenir quand les agents ont fini ou m'attendent", mots: "notification alerte approbation accord avis navigateur" },
+      { nom: "Même quand Binome est fermé", mots: "notification push sonner téléphone prévenir alerte écran verrouillé" },
       { nom: "Résumé à mon retour", mots: "absence nouveautés notifications bilan pause" },
       ACCES,
     ],

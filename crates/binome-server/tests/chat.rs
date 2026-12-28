@@ -23,6 +23,8 @@ mod resume;
 mod roles;
 #[path = "chat/securite.rs"]
 mod securite;
+#[path = "chat/sonner.rs"]
+mod sonner;
 
 #[path = "chat/reseau.rs"]
 mod reseau;

@@ -47,6 +47,7 @@ libc.workspace = true
 pty-process.workspace = true
 regex.workspace = true
 rcgen.workspace = true
+ring.workspace = true
 rustls.workspace = true
 tokio-rustls.workspace = true
 qrcode.workspace = true

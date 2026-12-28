@@ -487,6 +487,46 @@ describe("entretien et nouvelles", () => {
     ]);
   });
 
+  it("s'abonne aux notifications, et dit si l'écran montre Binome", async () => {
+    const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const a = { adresse: "https://s/1", p256dh: "p", auth: "a" };
+    await api.sonnerie.etat();
+    await api.sonnerie.abonner(a);
+    await api.sonnerie.desabonner("https://s/1");
+    await api.sonnerie.essayer("https://s/1");
+    api.sonnerie.partir();
+    vi.stubGlobal("Notification", Object.assign(class {}, { permission: "granted" }));
+    localStorage.setItem("binome.notifications", "1");
+    localStorage.setItem("binome.sonnerie", "1");
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const devant = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    await api.notifications();
+    devant.mockReturnValue(false);
+    await api.notifications();
+    devant.mockReturnValue(true);
+    visible.mockReturnValue("hidden");
+    await api.notifications();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    expect(fetch.mock.calls.map(([u, i]) => [i.method, u, i.body, i.keepalive])).toEqual([
+      [undefined, "/api/sonnerie", undefined, undefined],
+      ["PUT", "/api/sonnerie", JSON.stringify(a), undefined],
+      ["DELETE", "/api/sonnerie", '{"adresse":"https://s/1"}', undefined],
+      ["POST", "/api/sonnerie/essai", '{"adresse":"https://s/1"}', undefined],
+      [undefined, "/api/notifications?regarde=false", undefined, true],
+      [undefined, "/api/notifications?regarde=true", undefined, undefined],
+      [undefined, "/api/notifications?regarde=false", undefined, undefined],
+      [undefined, "/api/notifications?regarde=false", undefined, undefined],
+    ]);
+  });
+
+  it("quitter la page sans réseau ne dit rien", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("hors ligne"))));
+    expect(api.sonnerie.partir()).toBeUndefined();
+    await new Promise((r) => setTimeout(r));
+  });
+
   it("exporte le journal technique en texte, ou dit pourquoi pas", async () => {
     sessionStorage.setItem("binome.token", "tok");
     const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response("ligne 1\nligne 2", { status: 200 }));
