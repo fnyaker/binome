@@ -372,6 +372,11 @@ mod tests {
     /// Ce que lit le PC qui a demandé son arrêt, mot à mot.
     #[tokio::test]
     async fn le_pc_lit_chaque_etape_une_seule_fois() {
+        let essai = tokio::time::timeout(DELAI, chaque_etape_est_lue());
+        essai.await.expect("le PC lit jusqu'au bout");
+    }
+
+    async fn chaque_etape_est_lue() {
         let raconter = async |arret: Arc<Arret>, ordres: fn(&Arret, usize) -> bool| {
             let (mut ici, mut la_bas) = tokio::io::duplex(4096);
             let conte = arret.clone();
@@ -413,7 +418,7 @@ mod tests {
             }
             true
         });
-        let lu = tokio::time::timeout(DELAI, lu).await.unwrap();
+        let lu = lu.await;
         assert_eq!(
             lu,
             [
