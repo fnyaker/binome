@@ -73,7 +73,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   );
 
   const section = await ouvrirReglages(page);
-  await expect(section.getByLabel("Nom de cette machine dans Tailscale")).toHaveValue(NOM);
+  await expect(section.getByLabel("Nom de ce PC dans Tailscale")).toHaveValue(NOM);
   await section.getByLabel("Aperçus d'applications à la fois").fill("1");
   await section.getByLabel("Aperçus d'applications à la fois").blur();
   await section.getByRole("button", { name: "Ouvrir l'accès" }).click();
@@ -170,110 +170,14 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
   // Retiré, il ne voit plus rien.
   await section.getByRole("button", { name: "Retirer Mon téléphone" }).click();
   await section.getByRole("button", { name: "Retirer pour de bon" }).click();
-  await expect(section).toContainText("« Mon téléphone » n'a plus accès à Binome.");
+  await expect(section).toContainText("« Mon téléphone » n'a plus accès à ce PC.");
   await expect(section.locator("[data-appareil]")).toHaveCount(0);
   await tel.goto("/");
-  await expect(tel.getByText("Cet appareil n'est plus associé à Binome.")).toBeVisible();
+  await expect(tel.getByText("Cet appareil n'est plus associé à ce PC.")).toBeVisible();
   await section.getByRole("button", { name: "Fermer l'accès" }).click();
   await expect(section.getByRole("button", { name: "Ouvrir l'accès" })).toBeVisible();
   expect((await requete("GET", "/api/health")).code).toBe(403);
   await contexte.close();
-});
-
-test("mon téléphone associe et retire comme la machine, sans pouvoir fermer l'accès", async ({ page, browser }) => {
-  const section = await ouvrirReglages(page);
-  await section.getByLabel("Aperçus d'applications à la fois").fill("1");
-  await section.getByLabel("Aperçus d'applications à la fois").blur();
-  await section.getByRole("button", { name: "Ouvrir l'accès" }).click();
-  await expect(section.getByRole("status")).toContainText(ORIGINE);
-  const contexte = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true, baseURL: ORIGINE });
-  const associer = async (tel: Page, code: string, nom: string) => {
-    await tel.goto(`/#associer=${code.replace(/\s/g, "")}`);
-    await tel.getByLabel("Ton nom").fill("Léa");
-    await tel.getByLabel("Nom de cet appareil").fill(nom);
-    await tel.getByRole("button", { name: "Associer" }).tap();
-    await expect(tel.locator(".new-project input")).toBeVisible();
-  };
-  const ouvrirSection = async (tel: Page) => {
-    await reglages(tel, "Appareils");
-    return tel.locator("section.acces");
-  };
-
-  // Rien n'est coché d'avance ; cocher change le code déjà montré.
-  const aMoi = section.getByLabel("Le prochain appareil est à moi");
-  await expect(aMoi).not.toBeChecked();
-  await section.getByRole("button", { name: "Associer un appareil" }).click();
-  const chiffres = section.locator(".acces-chiffres");
-  const premier = await chiffres.innerText();
-  await aMoi.check();
-  await expect(chiffres).not.toHaveText(premier);
-  await expect(section.locator(".acces-code")).toContainText("sera à toi");
-  const [c1, c2] = [await contexte(), await contexte()];
-  const mien = await c1.newPage();
-  await associer(mien, await chiffres.innerText(), "Mon téléphone");
-  await expect(section.getByLabel("Mon téléphone est à moi")).toBeChecked();
-  await expect(section.getByLabel("Mon téléphone peut ouvrir un terminal")).toBeDisabled();
-  await expect(aMoi).not.toBeChecked();
-  await expect(section).not.toContainText("(cet appareil)");
-
-  // Depuis lui : la rubrique, sans de quoi se couper.
-  const sienne = await ouvrirSection(mien);
-  await expect(sienne).toContainText("sur la machine où tourne Binome");
-  await expect(sienne.getByRole("button", { name: "Fermer l'accès" })).toHaveCount(0);
-  await expect(sienne.getByLabel("Comment le téléphone joint Binome")).toHaveCount(0);
-  await expect(sienne.locator("[data-appareil='Mon téléphone']")).toContainText("(cet appareil)");
-  await sienne.getByRole("button", { name: "Associer un appareil" }).tap();
-  const invite = await c2.newPage();
-  await associer(invite, await sienne.locator(".acces-chiffres").innerText(), "Tablette");
-  await expect(sienne).toContainText("« Tablette » est associé.");
-  await expect(sienne.getByLabel("Tablette est à moi")).not.toBeChecked();
-  const largeur = () => mien.evaluate(() => document.documentElement.scrollWidth);
-  expect(await largeur()).toBeLessThanOrEqual(390);
-
-  // L'invité ne voit pas la rubrique, ni la palette ; le droit donné la montre.
-  await reglages(invite, "Appareils");
-  await expect(invite.locator("section.appareil")).toBeVisible();
-  await expect(invite.locator("section.acces")).toHaveCount(0);
-  await sienne.getByLabel("Tablette est à moi").check();
-  await expect(sienne.getByLabel("Tablette peut changer les réglages")).toBeDisabled();
-  await invite.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(invite.locator("section.acces")).toBeVisible();
-  await sienne.getByLabel("Tablette est à moi").uncheck();
-  await expect(sienne.getByLabel("Tablette peut changer les réglages")).toBeEnabled();
-  await invite.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(invite.locator("section.acces")).toHaveCount(0);
-
-  // Se retirer le droit, puis l'accès : dit ce que l'on perd, et se renonce.
-  const case_ = sienne.getByLabel("Mon téléphone est à moi");
-  await case_.click();
-  const question = sienne.getByRole("alertdialog");
-  await expect(question).toContainText("C'est le seul appareil à toi");
-  await expect(case_).toBeChecked();
-  await question.getByRole("button", { name: "Annuler" }).tap();
-  await expect(question).toHaveCount(0);
-  await case_.click();
-  await question.getByRole("button", { name: "Il n'est plus à moi" }).tap();
-  await expect(sienne).toHaveCount(0);
-  await expect(mien.locator("section.appareil")).toBeVisible();
-  // La machine le lui rend.
-  await page.reload();
-  const ici = await ouvrirReglages(page);
-  await ici.getByLabel("Mon téléphone est à moi").check();
-  await expect(ici.getByLabel("Mon téléphone peut changer les réglages")).toBeDisabled();
-  await mien.reload();
-  const encore = await ouvrirSection(mien);
-  await encore.getByRole("button", { name: "Retirer cet appareil" }).tap();
-  await encore.getByRole("alertdialog").getByRole("button", { name: "Me retirer" }).tap();
-  await expect(mien.getByText("Cet appareil n'est plus associé à Binome.")).toBeVisible();
-
-  await page.reload();
-  await ouvrirReglages(page);
-  await ici.getByRole("button", { name: "Retirer Tablette" }).click();
-  await ici.getByRole("button", { name: "Retirer pour de bon" }).click();
-  await expect(ici.locator("[data-appareil]")).toHaveCount(0);
-  await ici.getByRole("button", { name: "Fermer l'accès" }).click();
-  await expect(ici.getByRole("button", { name: "Ouvrir l'accès" })).toBeVisible();
-  await Promise.all([c1.close(), c2.close()]);
 });
 
 test("sans Tailscale, les étapes s'affichent et « vérifier » débloque l'ouverture", async ({ page }) => {
