@@ -130,7 +130,7 @@ impl Vivant {
             ordre: watch::Sender::new(false),
             lien: watch::Sender::new(None),
             appels: Mutex::default(),
-            suite: AtomicU64::new(0),
+            suite: AtomicU64::new(1),
             abonnes: Mutex::default(),
             questions: Mutex::default(),
             usages: Mutex::new(Usages {
@@ -280,7 +280,7 @@ impl Room {
         if self.backend_de(carte).is_none() {
             return Err("Cette carte n'a pas de back-end : ajoute « backend » à son manifeste et son code dans le champ backend.".into());
         }
-        let (Some(room), false) = (self.me.upgrade(), self.fige() || self.is_closed()) else {
+        let (Some(room), false) = (self.me.upgrade(), self.fige()) else {
             return Err("Le back-end ne part pas : le projet est archivé ou fermé.".into());
         };
         if self.backends.suspendus.lock().unwrap().contains(carte) {
@@ -332,7 +332,7 @@ impl Room {
                 )));
             }
             let (tx, rx) = oneshot::channel();
-            let n = v.suite.fetch_add(1, Ordering::Relaxed) + 1;
+            let n = v.suite.fetch_add(1, Ordering::Relaxed);
             appels.insert(n, tx);
             (n, rx)
         };
