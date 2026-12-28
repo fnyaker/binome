@@ -632,7 +632,9 @@ impl Publication {
             ligne("meteo", format!("{}/meteo-{version}.zip", self.base)),
             ligne("ailleurs", "https://a.fr/x.zip".into())
         ]);
-        self.poser("/catalogue.json", l.to_string().into_bytes());
+        // Un catalogue bien rempli passe aussi.
+        let texte = l.to_string() + &" ".repeat(4096);
+        self.poser("/catalogue.json", texte.into_bytes());
     }
 }
 

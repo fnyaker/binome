@@ -57,6 +57,7 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   await expect(app).toHaveCount(0);
 
   // Éteint, il n'apporte rien ; allumé dans le projet, sa carte se pose.
+  await page.getByRole("button", { name: "opencode", exact: true }).click();
   const reglagesDuProjet = await reglagesProjet(page, "Plugins");
   const caseDuProjet = reglagesDuProjet.getByRole("checkbox", { name: `${nom} dans ce projet` });
   await expect(caseDuProjet).not.toBeChecked();
@@ -68,7 +69,7 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   const outils = reglagesDuProjet.locator(`[data-serveur="${nom}-outils"]`);
   await expect(outils).toContainText(`Plugin ${nom}`);
   await expect(outils.getByRole("button")).toHaveCount(0);
-  const recoit = outils.getByLabel(`Assistant reçoit ${nom}-outils`);
+  const recoit = outils.getByRole("checkbox", { name: new RegExp(`reçoit ${nom}-outils`) });
   await expect(recoit).toBeChecked();
   await page.screenshot({ path: info.outputPath("plugins-outils.png") });
   await recoit.click();
