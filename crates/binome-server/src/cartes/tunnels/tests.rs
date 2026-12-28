@@ -466,15 +466,16 @@ async fn a_slow_back_end_holds_the_page() {
         lus += page.texte().await["lus"].as_u64().unwrap();
     }
     // Une page qui n'attend jamais est coupée.
-    let mut coupee = false;
-    for _ in 0..40 {
-        let m = Trame::Binary(vec![0; 1 << 20].into());
-        coupee |= timeout(LONG, page.0.send(m)).await.unwrap().is_err();
-    }
-    if !coupee {
-        page.0.flush().await.ok();
-        while let Ok(Some(Ok(Trame::Text(_)))) = timeout(LONG, page.0.next()).await {}
-    }
+    let inonder = async {
+        for _ in 0..40 {
+            let m = Trame::Binary(vec![0; 1 << 20].into());
+            if page.0.send(m).await.is_err() {
+                return;
+            }
+        }
+        while let Some(Ok(_)) = page.0.next().await {}
+    };
+    timeout(LONG, inonder).await.expect("elle est coupée");
     let mut seconde = e.page(&c, "ecran").await;
     seconde.ouvert(true).await;
 }
