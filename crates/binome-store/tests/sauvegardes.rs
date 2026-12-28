@@ -486,3 +486,34 @@ fn only_automatic_backups_before_the_last_one_are_old() {
     // Un nom qui remonte n'est pas un projet.
     assert_eq!(b.depot.anciennes(".."), []);
 }
+
+#[test]
+fn the_imported_conversations_are_backed_up_once() {
+    use binome_core::historique::{Conversation, Message, Service};
+    let b = Banc::new();
+    b.faire(Raison::Automatique, 0).unwrap();
+    let c = Conversation {
+        service: Service::Claude,
+        origine: "o".into(),
+        titre: "Une idée".into(),
+        cree: "2025-01-01T00:00:00Z".into(),
+        modifie: "2025-01-01T00:00:00Z".into(),
+        messages: vec![Message {
+            humain: true,
+            quand: None,
+            texte: "Bonjour".into(),
+            pieces: vec![],
+        }],
+    };
+    let mut h = b.store.historique_a_remplir(&b.id).unwrap();
+    let mut i = h.importer().unwrap();
+    i.ranger(&c).unwrap();
+    i.finir("2026-12-22T00:00:00Z").unwrap();
+    let s = b.faire(Raison::Automatique, 24).expect("du nouveau");
+    assert!(b.faire(Raison::Automatique, 48).is_none(), "plus rien");
+    h.effacer(Service::Claude).unwrap();
+    drop(h);
+    b.store.restaurer(&b.depot, &b.id, &s.nom).unwrap();
+    let h = b.store.historique(&b.id).unwrap().unwrap();
+    assert_eq!(h.liste(None, 0, 10).unwrap()[0].titre, "Une idée");
+}

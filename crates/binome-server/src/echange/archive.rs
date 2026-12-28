@@ -12,7 +12,7 @@ use zip::{ZipArchive, ZipWriter};
 
 /// Ce qu'une archive peut contenir.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Bornes {
+pub(crate) struct Bornes {
     pub entrees: usize,
     /// Un fichier, décompressé.
     pub fichier: u64,
@@ -26,7 +26,7 @@ pub(super) struct Bornes {
 
 const MIO: u64 = 1 << 20;
 
-pub(super) const BORNES: Bornes = Bornes {
+pub(crate) const BORNES: Bornes = Bornes {
     entrees: 50_000,
     fichier: 512 * MIO,
     total: 3 * 1024 * MIO,
@@ -35,14 +35,14 @@ pub(super) const BORNES: Bornes = Bornes {
 };
 
 /// Le fichier reçu lui-même.
-pub(super) const MAX_RECU: u64 = 2 * 1024 * MIO;
+pub(crate) const MAX_RECU: u64 = 2 * 1024 * MIO;
 
 /// La fin d'un zip, avec de la marge : 22 octets, au plus 65 535 de
 /// commentaire, et avant eux le renvoi d'un « zip64 ». Le lecteur ne cherche pas
 /// plus haut.
 const FIN: u64 = 131_072;
 
-pub(super) struct Archive<R> {
+pub(crate) struct Archive<R> {
     zip: ZipArchive<R>,
     b: Bornes,
     /// Ce qui peut encore être décompressé.
@@ -97,20 +97,35 @@ fn annoncees<R: Read + Seek>(source: &mut R) -> Result<usize, String> {
 }
 
 impl<R: Read + Seek> Archive<R> {
-    pub fn ouvrir(mut source: R, b: Bornes) -> Result<Self, String> {
+    pub fn ouvrir(source: R, b: Bornes) -> Result<Self, String> {
+        let mut a = Self::parcourir(source, b)?;
+        a.verifier_noms()?;
+        Ok(a)
+    }
+
+    /// Sans regarder les noms de ses fichiers : seulement pour une archive dont
+    /// rien n'est écrit sur le disque sous ces noms.
+    pub fn parcourir(mut source: R, b: Bornes) -> Result<Self, String> {
         if annoncees(&mut source)? > b.entrees {
             return Err(trop_gros());
         }
         let taille = source.seek(SeekFrom::End(0)).map_err(illisible)?;
         source.rewind().map_err(illisible)?;
-        let mut zip = ZipArchive::new(source).map_err(illisible)?;
+        let zip = ZipArchive::new(source).map_err(illisible)?;
         // Sa vraie liste, quoi qu'elle ait annoncé.
         if zip.len() > b.entrees {
             return Err(trop_gros());
         }
+        let reste = b
+            .total
+            .min(b.plancher.max(taille.saturating_mul(b.rapport)));
+        Ok(Self { zip, b, reste })
+    }
+
+    fn verifier_noms(&mut self) -> Result<(), String> {
         let mut vus = HashSet::new();
-        for i in 0..zip.len() {
-            let e = zip.by_index_raw(i).map_err(illisible)?;
+        for i in 0..self.zip.len() {
+            let e = self.zip.by_index_raw(i).map_err(illisible)?;
             let nom = e.name().map_err(illisible)?.to_string();
             let genre = e.unix_mode().unwrap_or(0) & 0o170_000;
             // Ni lien, ni périphérique : un fichier ou un dossier.
@@ -126,10 +141,34 @@ impl<R: Read + Seek> Archive<R> {
                 return Err(format!("« {nom} » y est deux fois : import refusé."));
             }
         }
-        let reste = b
-            .total
-            .min(b.plancher.max(taille.saturating_mul(b.rapport)));
-        Ok(Self { zip, b, reste })
+        Ok(())
+    }
+
+    /// Les entrées dont le nom convient, dans l'ordre de leurs noms.
+    pub fn choisir(&self, convient: impl Fn(&str) -> bool) -> Vec<usize> {
+        let noms = self.zip.file_names().enumerate();
+        let mut noms: Vec<_> = noms
+            .filter_map(|(i, n)| Some((n.ok()?, i)))
+            .filter(|(n, _)| convient(n))
+            .collect();
+        noms.sort_unstable();
+        noms.into_iter().map(|(_, i)| i).collect()
+    }
+
+    /// Fait lire une entrée au fil de l'eau par `f`, dans ce qui reste permis.
+    pub fn suivre(
+        &mut self,
+        i: usize,
+        f: impl FnOnce(&mut dyn Read) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let permis = self.b.fichier.min(self.reste);
+        let mut entree = self.zip.by_index(i).map_err(illisible)?.take(permis + 1);
+        let lue = f(&mut entree);
+        if entree.limit() == 0 {
+            return Err(trop_gros());
+        }
+        self.reste = entree.limit() - 1 + (self.reste - permis);
+        lue
     }
 
     /// Décompresse une entrée, dans ce qui reste permis.
@@ -200,7 +239,7 @@ impl<R: Read + Seek> Archive<R> {
 
 /// Une archive qu'on écrit, dans les mêmes bornes : ce qui sort de Binome doit
 /// pouvoir y revenir.
-pub(super) struct Ecriture<W: Write + Seek> {
+pub(crate) struct Ecriture<W: Write + Seek> {
     zip: ZipWriter<W>,
     b: Bornes,
     entrees: usize,
@@ -443,6 +482,33 @@ mod tests {
         };
         let mut a = ouvrir(zip(&[("a", &[0; 100_000])]), serre).unwrap();
         assert_eq!(a.octets("a", 1 << 20), Err(trop_gros()));
+    }
+
+    #[test]
+    fn an_entry_is_followed_within_the_limits() {
+        let (cent, moitie) = ([b'a'; 100], [b'b'; 50]);
+        let z = || zip(&[("z/b", &cent), ("a\nb", &moitie), ("c", b"x")]);
+        // Un nom interdit ne gêne pas : rien ne sera écrit sous ce nom.
+        assert!(refus(z(), BORNES).contains("interdit"));
+        let mut a = Archive::parcourir(Cursor::new(z()), PETITES).unwrap();
+        assert_eq!(a.choisir(|n| n != "c"), [1, 0]);
+        let mut lire = |i: usize, combien: u64| {
+            let mut lus = Vec::new();
+            a.suivre(i, |r| {
+                r.take(combien).read_to_end(&mut lus).unwrap();
+                Ok(())
+            })
+            .map(|()| lus.len())
+        };
+        assert_eq!(lire(0, 1000), Ok(100));
+        assert_eq!(lire(1, 10), Ok(10));
+        assert_eq!(lire(1, 1000).unwrap_err(), trop_gros());
+        assert_eq!(lire(2, 1000), Ok(1));
+        assert_eq!(a.suivre(2, |_| Err("non".into())), Err("non".into()));
+        let mut a = Archive::parcourir(Cursor::new(zip(&[("a", &[0; 101])])), PETITES).unwrap();
+        let tout = |r: &mut dyn Read| r.read_to_end(&mut Vec::new()).map(drop).map_err(illisible);
+        assert_eq!(a.suivre(0, tout), Err(trop_gros()));
+        assert!(Archive::parcourir(Cursor::new(b"rien".to_vec()), BORNES).is_err());
     }
 
     #[test]

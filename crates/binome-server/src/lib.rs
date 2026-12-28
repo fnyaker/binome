@@ -32,6 +32,7 @@
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/methodes/…` — manières de faire (voir `docs/methodes.md`)
+//! - `/api/projects/{id}/historique/…` — conversations importées (voir `docs/historique.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
@@ -64,6 +65,7 @@ mod diagnostic;
 mod documents;
 mod echange;
 mod entretien;
+mod historique;
 pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
@@ -832,6 +834,7 @@ pub fn router(state: AppState) -> Router {
         )
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(historique::routes())
         .merge(methodes::api::routes())
         .merge(croquis::routes())
         .merge(moments::routes())

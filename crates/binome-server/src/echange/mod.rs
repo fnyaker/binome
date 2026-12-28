@@ -1,7 +1,7 @@
 //! Sortir un projet, des cartes, des flux ou des rôles de Binome, et les y
 //! faire entrer (voir `docs/partage.md`). Un fichier reçu n'est jamais sûr.
 
-mod archive;
+pub(crate) mod archive;
 mod partage;
 mod projet;
 
@@ -265,7 +265,7 @@ fn nom_de_fichier(nom: &str, extension: &str) -> String {
 }
 
 /// Écrit dans `vers` le fichier que quelqu'un envoie, d'au plus `max` octets.
-async fn recevoir(corps: Body, vers: File, max: u64) -> Result<File, Refus> {
+pub(crate) async fn recevoir(corps: Body, vers: File, max: u64) -> Result<File, Refus> {
     let mut vers = tokio::fs::File::from_std(vers);
     let mut recus: u64 = 0;
     let mut morceaux = corps.into_data_stream();

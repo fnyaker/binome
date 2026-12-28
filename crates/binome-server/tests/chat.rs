@@ -78,6 +78,8 @@ mod file;
 mod flux;
 #[path = "chat/graphique.rs"]
 mod graphique;
+#[path = "chat/historique.rs"]
+mod historique;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]

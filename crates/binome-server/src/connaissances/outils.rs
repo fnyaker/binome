@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use super::Etat;
 use super::api::{lire_types, trouver};
 use super::resultats::{Resultat, portees, reference_fichier};
-use super::sources::{self, CARTE, DOCUMENT, Donnees, FICHIER, GENRES, MEMOIRE, MESSAGE};
+use super::sources::{
+    self, CARTE, CONVERSATION, DOCUMENT, Donnees, FICHIER, GENRES, MEMOIRE, MESSAGE,
+};
 use crate::chat::now_rfc3339;
 use crate::code::arbre;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
@@ -38,7 +40,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "chercher",
-            "description": "Cherche dans tout le projet, par les mots et par le sens : fichiers, cartes, documents, messages, mémoire du projet. Rend des passages avec leur référence, à lire avec lire_source et à citer. À faire avant de créer quelque chose ou d'affirmer que cela n'existe pas.",
+            "description": "Cherche dans tout le projet, par les mots et par le sens : fichiers, cartes, documents, messages, mémoire du projet, et les anciennes conversations avec ChatGPT ou Claude que l'humain a importées et ouvertes aux agents. Rend des passages avec leur référence, à lire avec lire_source et à citer. À faire avant de créer quelque chose ou d'affirmer que cela n'existe pas.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -56,7 +58,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "ref": { "type": "string", "description": "La référence : src/a.rs:10-24, rapport.pdf p.3, carte:<id>, document:<id>, message:<id>, memoire:<id>. Sans ligne ni page : depuis le début." },
+                    "ref": { "type": "string", "description": "La référence : src/a.rs:10-24, rapport.pdf p.3, carte:<id>, document:<id>, message:<id>, memoire:<id>, conversation:<id> p.12 (le 12e message). Sans ligne ni page : depuis le début." },
                     "autour": { "type": "integer", "minimum": 0, "maximum": MAX_AUTOUR, "default": AUTOUR, "description": "Passages ajoutés avant et après." }
                 },
                 "required": ["ref"]
@@ -253,7 +255,7 @@ fn trouver_source(
     reference: &str,
 ) -> Result<(Source, Endroit), String> {
     for (nom, endroit) in lire_ref(reference) {
-        let autre = [CARTE, DOCUMENT, MESSAGE, MEMOIRE]
+        let autre = [CARTE, DOCUMENT, MESSAGE, MEMOIRE, CONVERSATION]
             .iter()
             .any(|g| nom.starts_with(&format!("{g}:")));
         let mut cles = Vec::new();
@@ -305,6 +307,7 @@ fn passage(s: &Source, i: usize, premier: bool) -> String {
     let mut place: Vec<String> = Vec::new();
     match (p.lignes, p.page) {
         (Some((a, b)), _) => place.push(format!("lignes {a} à {b}")),
+        (None, Some(n)) if s.genre == CONVERSATION => place.push(format!("message {n}")),
         (None, Some(n)) => place.push(format!("page {n}")),
         _ => {}
     }
@@ -375,7 +378,8 @@ fn montrer(s: &Source, endroit: Endroit, autour: usize) -> Result<String, String
             .passages
             .get(b + 1)
             .filter(|p| p.lignes.is_some() || p.page.is_some());
-        if let (Some(f), Some(p)) = (fichier, suite) {
+        let citable = fichier.or((s.genre == CONVERSATION).then_some(s.cle.as_str()));
+        if let (Some(f), Some(p)) = (citable, suite) {
             out += &format!(" La suite : {}.", reference_fichier(f, p.lignes, p.page));
         }
         out.push(')');
@@ -664,6 +668,34 @@ mod tests {
         let t = montrer(&s, Endroit::Page(1), 9).unwrap();
         let attendu = "[page 1, A]\np0\n[page 2]\np1\n[page 3, B]\np2";
         assert_eq!(t, format!("r.pdf. {DONNEE}\n\n{attendu}"));
+    }
+
+    #[test]
+    fn a_conversation_is_read_by_message_and_says_how_to_go_on() {
+        let p = |page, titre: &str| Passage {
+            titre: titre.into(),
+            texte: format!("texte {page}"),
+            lignes: None,
+            page: Some(page),
+        };
+        let mut s = Source {
+            cle: "conversation:7".into(),
+            genre: CONVERSATION.into(),
+            portee: "historique:claude".into(),
+            titre: "Une idée".into(),
+            donnees: String::new(),
+            passages: vec![p(1, "Question"), p(2, "Réponse"), p(3, "Question")],
+        };
+        let lu = montrer(&s, Endroit::Page(2), 0).unwrap();
+        assert!(lu.starts_with("Une idée. "), "{lu}");
+        assert!(lu.contains("[message 2, Réponse]\ntexte 2"), "{lu}");
+        assert!(
+            lu.ends_with("sur 3. La suite : conversation:7 p.3.)"),
+            "{lu}"
+        );
+        s.genre = DOCUMENT.into();
+        let lu = montrer(&s, Endroit::Page(2), 0).unwrap();
+        assert!(lu.contains("[page 2") && !lu.contains("La suite"), "{lu}");
     }
 
     #[test]
