@@ -249,6 +249,7 @@ describe("micro et outils", () => {
     expect(enAttente(1, true)).toBe("1 dictée gardée sur cet appareil : elle part dès que le PC répond.");
     expect(enAttente(2, true)).toBe("2 dictées gardées sur cet appareil : elles partent dès que le PC répond.");
     expect(enAttente(1, false)).toBe("1 dictée gardée sur cet appareil.");
+    expect(enAttente(2, false)).toBe("2 dictées gardées sur cet appareil.");
   });
 });
 afterEach(() => vi.unstubAllGlobals());

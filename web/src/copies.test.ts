@@ -34,6 +34,9 @@ describe("ce qu'une mise à jour a fait", () => {
   it("le dit en une phrase par cas", () => {
     expect(bilanMiseAJour("Ada", vide)).toBe("La copie d'Ada est déjà à jour.");
     expect(bilanMiseAJour("Ada", { ...vide, repris: ["a"] })).toBe("La copie d'Ada est à jour : 1 fichier repris du projet.");
+    expect(bilanMiseAJour("Bob", vide)).toBe("La copie de Bob est déjà à jour.");
+    expect(bilanMiseAJour("Bob", { ...vide, repris: ["a"] })).toBe("La copie de Bob est à jour : 1 fichier repris du projet.");
+    expect(bilanMiseAJour("Bob", { ...vide, repris: ["a", "b"] })).toBe("La copie de Bob est à jour : 2 fichiers repris du projet.");
     expect(bilanMiseAJour("Ada", { repris: ["a", "b"], conflits: ["src/c"], gardes: ["d", "e"] })).toBe(
       "La copie d'Ada est à jour : 2 fichiers repris du projet. Conflits marqués dans src/c. Gardé de la copie, sans fusion possible : d, e.",
     );

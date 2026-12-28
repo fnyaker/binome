@@ -58,6 +58,7 @@ describe("les versions montrées", () => {
       [
         d({ etat: "en-cours", prevus: 0, essayes: 0 }),
         d({ etat: "en-cours", essayes: 1 }),
+        d({ etat: "en-cours", prevus: 1, essayes: 0 }),
         d({ etat: "coupee" }),
         d({ etat: "absente", raison: "pas de Git." }),
         d({}),
@@ -68,6 +69,7 @@ describe("les versions montrées", () => {
     ).toEqual([
       "Les tests vont être mis à l'épreuve…",
       "Les tests sont mis à l'épreuve : 1 sur 3 petits défauts.",
+      "Les tests sont mis à l'épreuve : 0 sur 1 petit défaut.",
       "La mise à l'épreuve des tests est arrêtée.",
       "Tests pas mis à l'épreuve : pas de Git.",
       "Les tests attrapent les 3 petits défauts glissés dans les lignes changées.",
@@ -98,6 +100,8 @@ describe("les versions montrées", () => {
     // Finis en moins d'une seconde : « en 0 s » ne dit rien.
     expect(dit("reussis", { duree: 0.9 })).toBe("Les tests complets ont réussi.");
     expect(dit("echoues")).toBe("Les tests complets ont échoué. Assistant est prévenu.");
+    expect(dit("echoues", { duree: 12 })).toBe("Les tests complets ont échoué en 12 s. Assistant est prévenu.");
+    expect(dit("reussis", {}, { avis: avis("bon") })).toBe("Prête à commiter : tu l'as trouvée bonne, ses tests ont réussi.");
     expect(dit("coupes", { raison: "Tu as rejeté cette version." })).toBe("Tests arrêtés. Tu as rejeté cette version.");
     expect(dit("absents", { raison: "pas de recette." })).toBe("Pas de tests complets : pas de recette.");
     expect(dit("absents")).toBeNull();
