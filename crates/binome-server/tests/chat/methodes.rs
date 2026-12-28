@@ -104,6 +104,8 @@ async fn an_agent_gets_the_index_then_the_closest_names() {
     let souder = premier.find("- souder : Souder proprement.").unwrap();
     let expliquer = premier.find("- expliquer : Présenter un cours").unwrap();
     assert!(souder < expliquer, "{premier}");
+    // Rien d'écarté ni d'à relire : rien à en dire.
+    assert!(!premier.contains("de plus"), "{premier}");
     assert!(premier.contains("lire_methode"), "{premier}");
     assert!(!premier.contains("les plus proches"), "{premier}");
 
@@ -716,4 +718,21 @@ async fn a_flow_step_only_gets_its_instruction() {
     e.quiet().await;
     let dit = e.prompts_of("Assistant").last().unwrap().concat();
     assert!(dit.contains("corriger-un-bug"), "{dit}");
+}
+
+#[tokio::test]
+async fn an_index_that_just_fits_is_whole() {
+    let e = env_mcp(two_agents()).await;
+    // Vingt lignes de 300 caractères : 6 000 tout juste.
+    for i in 0..20 {
+        let description = "é".repeat(300 - "\n- a00 : ".len());
+        e.methode(&format!("a{i:02}"), json!({ "description": description }))
+            .await;
+    }
+    let mut c = e.join("Maître").await;
+    let recu = tour(&e, &mut c, "Bonjour").await;
+    assert!(
+        recu.contains("\n- a19 : é") && recu.contains("(Et 5 de plus"),
+        "{recu}"
+    );
 }
