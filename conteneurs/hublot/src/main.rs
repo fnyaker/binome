@@ -19,7 +19,7 @@ use binome_hublot::clavier::{Clavier, Envoi};
 use binome_hublot::gestes::{self, Pas};
 use binome_hublot::messages::{Refus, VersBureau, VersPage, Zone, borner_taille};
 use binome_hublot::touches::{Touche, code_evdev};
-use binome_hublot::trames::{Decoupeur, encadrer};
+use binome_hublot::trames::{Decoupeur, LONGUEUR_MAX, encadrer};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use bureau::{Bureau, Image};
@@ -365,7 +365,12 @@ impl Ecran {
                 if zone[2] == 0 || zone[3] == 0 {
                     return Err(format!("La zone est hors de l'écran ({l} × {h})."));
                 }
-                video::png(points, zone)
+                let png = video::png(points, zone)?;
+                // Trop long, le message ferait fermer la socket.
+                if png.len() + 5 > LONGUEUR_MAX {
+                    return Err("Capture trop lourde : demander une zone plus petite.".into());
+                }
+                Ok(png)
             });
         match png {
             Ok(png) => self.envoyer(&VersPage::Capture {
