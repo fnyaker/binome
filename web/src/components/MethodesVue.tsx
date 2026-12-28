@@ -180,7 +180,10 @@ export default function MethodesVue(props: {
                     etat={e()}
                     annonce={annonce()}
                     edition={vue().edition && !seule()}
-                    onEdition={(edition) => changer({ edition })}
+                    onEdition={(edition) => {
+                      if (edition) avis.effacer();
+                      changer({ edition });
+                    }}
                     onRetour={fermer}
                     onOuvrir={ouvrir}
                     onEnregistree={enregistree}
