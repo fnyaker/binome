@@ -30,7 +30,7 @@ use crate::room::Room;
 /// Ce qui attend de partir vers le bureau ; au-delà, il ne lit plus.
 const VERS_BUREAU: usize = 4096;
 /// Ce qu'une page peut avoir à lire, en octets, avant de sauter des images.
-const RETARD_PAGE: usize = 4 * 1024 * 1024;
+const RETARD_PAGE: usize = 4_194_304;
 /// Ce qui change avec le temps (un agent qui a fini) se redit à ce rythme.
 const REDIRE: Duration = Duration::from_secs(1);
 

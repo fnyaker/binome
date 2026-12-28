@@ -19,7 +19,7 @@ use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
 /// Un texte collé peut être long, pas plus.
-const MESSAGE_MAX: usize = 1024 * 1024;
+const MESSAGE_MAX: usize = 1_048_576;
 const NOM_MAX: usize = 80;
 
 #[derive(Deserialize)]
