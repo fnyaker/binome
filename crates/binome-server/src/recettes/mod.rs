@@ -645,4 +645,25 @@ mod tests {
             .collect();
         assert_eq!(vus, ["", "src", "src/a", "web"]);
     }
+
+    #[tokio::test]
+    async fn copies_left_by_a_crash_go_at_the_start() {
+        let d = tempfile::tempdir().unwrap();
+        let conteneurs = d.path().join(".conteneurs");
+        let (reste, caches) = (conteneurs.join("fabrique/x"), conteneurs.join("caches/p"));
+        for dossier in [&reste, &caches] {
+            std::fs::create_dir_all(dossier).unwrap();
+        }
+        let store = Store::open(d.path()).unwrap();
+        let ailleurs = Search {
+            dirs: vec![],
+            home: None,
+            servers: Vec::new(),
+        };
+        let agents = Agents::with_search(store.root(), ailleurs);
+        crate::AppState::with_agents(store, "j", agents)
+            .init()
+            .await;
+        assert!(!reste.exists() && caches.exists());
+    }
 }

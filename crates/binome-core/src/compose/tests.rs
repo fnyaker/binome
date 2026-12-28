@@ -410,6 +410,7 @@ fn harmless_settings_pass() {
     );
     let c = lire("version: '3'\nname: x\nvolumes: { v: { external: false, driver: local, name: z } }\nnetworks: { n: { external: false, driver: bridge, ipam: {} } }\nservices: { a: { image: b, networks: [n, default], volumes: [{ type: volume, source: v, target: /v, volume: { nocopy: true } }, { type: tmpfs, target: /t }, /seul] } }").unwrap();
     assert_eq!(c.notes.len(), 2, "{:?}", c.notes);
+    assert!(c.partiels().is_empty(), "un volume n'est pas au projet");
     assert_eq!(
         corps(&c)["volumes"],
         json!([{ "type": "volume", "source": "v", "target": "/v" }, { "type": "tmpfs", "target": "/t" },

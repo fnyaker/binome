@@ -12,9 +12,13 @@ test("grouper, déplacer, plier, annuler, au clavier et à la souris", async ({ 
   await expect(page.locator(".element")).toHaveCount(3);
   await la(page, a).locator(".handle").click({ position: { x: 150, y: 10 } });
   await la(page, b).locator(".handle").click({ position: { x: 150, y: 10 }, modifiers: ["Shift"] });
-  await page.keyboard.press("Control+g");
+  // Le titre a la main dans l'instant : sans quoi les premières lettres se perdent.
+  const tenu = await page.evaluate(() => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "g", ctrlKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement!.getAttribute("aria-label");
+  });
+  expect(tenu).toBe("Titre du cadre");
   const cadre = page.locator(".cadre");
-  await expect(cadre.getByLabel("Titre du cadre")).toBeFocused();
   await page.keyboard.type("Idées");
   await expect(cadre).toHaveAccessibleName("Cadre : Idées, 2 éléments");
   await page.keyboard.press("Enter");

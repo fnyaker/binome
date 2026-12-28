@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "./api";
-import { type Point, bilan, parGroupe, rapport, redetecter } from "./diagnostic";
+import { ETATS, type Point, bilan, parGroupe, rapport, redetecter } from "./diagnostic";
 
 const point = (nom: string, etat: Point["etat"], plus: Partial<Point> = {}): Point => ({ groupe: "Outils", nom, etat, detail: "vu", ...plus });
 
@@ -11,6 +11,14 @@ describe("le diagnostic", () => {
   it("range les points par sujet, dans l'ordre", () => {
     const [a, b, c] = [point("a", "bon"), point("b", "bon", { groupe: "Voix" }), point("c", "bon")];
     expect(parGroupe([a, b, c])).toEqual([["Outils", [a, c]], ["Voix", [b]]]);
+  });
+
+  it("nomme chaque état, avec sa couleur", () => {
+    expect(ETATS).toEqual({
+      bon: { nom: "Marche", classe: "ready" },
+      absent: { nom: "Absent", classe: "" },
+      probleme: { nom: "Problème", classe: "failed" },
+    });
   });
 
   it("ne compte que les problèmes", () => {
@@ -40,5 +48,19 @@ describe("le diagnostic", () => {
     attendre.mockClear();
     await redetecter(attendre);
     expect(attendre).toHaveBeenCalledTimes(120);
+  });
+
+  it("attend tant qu'un seul agent se connecte, une demi-seconde à la fois", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, "scanHarnesses").mockResolvedValue(undefined);
+    const lu = (...etats: string[]) => ({ harnesses: etats.map((state) => ({ status: { state } })), scanning: false }) as never;
+    const lire = vi.spyOn(api, "harnesses").mockResolvedValueOnce(lu("ready", "connecting")).mockResolvedValue(lu("ready"));
+    const fini = redetecter();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(lire).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await fini;
+    expect(lire).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 });

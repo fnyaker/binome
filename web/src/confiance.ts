@@ -11,8 +11,8 @@ export interface Badge {
   sources: string[];
 }
 
-const LIGNE = /^Confiance\s*: (haute|moyenne|basse)(?:\. *(?:Incertain\s*: *(.*?))?(?:(?:^|\. *| *)Sources?\s*: *(.*?))?)?\.?$/i;
-const VIDES = ["", "rien", "aucune", "aucun"];
+const LIGNE = /^Confiance\s*: *(haute|moyenne|basse)(?:\. *(?:Incertain\s*: *(.*?))?(?:\.? *Sources?\s*: *(.*?))?)?\.?$/i;
+const VIDES = ["rien", "aucune", "aucun"];
 
 /** Sans le point final ni les mots qui disent qu'il n'y a rien. */
 const utile = (texte = "") => (VIDES.includes(texte.trim().toLowerCase()) ? "" : texte.trim());

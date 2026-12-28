@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTIONS, type Action, type Regles } from "./actions";
 import type { Settings } from "./api";
 import { api } from "./api";
-import { REGLABLES, actionDe, avecTouches, combinaisonsPour, conflitDe, raccourcis, regler, suivreRegles, touchesVues } from "./raccourcis";
+import { REGLABLES, actionDe, avecTouches, combinaisonsDe, combinaisonsPour, conflitDe, raccourcis, regler, suivreRegles, touchesVues } from "./raccourcis";
 import { REGLAGES_CHANGES } from "./securite";
 
 const REGLES: Regles = { emergencyShortcut: "Ctrl+Shift+Backspace", voiceShortcut: "Ctrl+Space", captureShortcut: "Ctrl+Alt+C", shortcuts: {} };
@@ -152,5 +152,17 @@ describe("ce que l'interface en montre", () => {
       expect(touchesVues("annuler")).toBe("Alt+N");
       fermer();
     });
+  });
+});
+
+describe("ce qui n'a pas de touches à soi", () => {
+  it("un geste de la main, ou un raccourci pas encore lu, n'a aucune combinaison", () => {
+    expect(combinaisonsDe(de("note"), REGLES)).toEqual([]);
+    expect(combinaisonsDe(de("reglages"), REGLES)).toEqual([]);
+    expect(combinaisonsDe(de("arret"), null)).toEqual([]);
+  });
+
+  it("une action sans touches ne montre rien", () => {
+    expect(touchesVues("reglages")).toBe("");
   });
 });

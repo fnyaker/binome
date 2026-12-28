@@ -109,6 +109,11 @@ describe("précédente et suivante", () => {
 });
 
 describe("l'icône d'une carte", () => {
+  it("est celle d'un terminal pour une carte Terminal, qui se dit telle", () => {
+    const t = el({ kind: "carte", text: "Shell", manifeste: { terminal: true } });
+    expect(listeCartes({ t }, "root")[0]).toMatchObject({ icone: "terminal", type: "Terminal" });
+  });
+
   it("est celle de son modèle, sinon celle d'une carte", () => {
     const modele = { id: "kanban", niveau: "livre", version: 1, params: {} } as never;
     expect(iconeDe({ kind: "carte", modele })).toBe("colonnes");
