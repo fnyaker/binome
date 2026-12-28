@@ -155,6 +155,15 @@ async fn the_owner_pairs_a_device_from_the_server_and_only_https_leaves_it() {
     let etat = acces(Method::GET, Value::Null).await;
     assert_eq!(etat["appareils"][0]["proprietaire"], true);
 
+    // Déjà ouvert : un autre code, sans rien rouvrir. Un choix qui ne marche pas
+    // dit pourquoi, sans parler de Tailscale quand il n'y est pour rien.
+    let (bon, dit) = associer(port, JETON, &["--mode", "tailscale"]);
+    assert!(bon && dit.contains(&origine), "{dit}");
+    assert!(!dit.contains("Ouverture"), "{dit}");
+    let (bon, dit) = associer(port, JETON, &["--nom", "8.8.8.8"]);
+    assert!(!bon && dit.contains("réseau privé"), "{dit}");
+    assert!(!dit.contains("--operator="), "{dit}");
+
     // Rien n'écoute ailleurs que sur la machine elle-même : Tailscale relie.
     let ailleurs = std::net::TcpStream::connect(("127.0.0.2", port));
     assert!(ailleurs.is_err(), "le moteur n'écoute que sur 127.0.0.1");

@@ -92,6 +92,15 @@ const ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const REPRISE: Duration = Duration::from_secs(1);
 const REPRISE_MAX: Duration = Duration::from_secs(60);
 
+fn delai_suivant(delai: Duration) -> Duration {
+    (delai * 2).min(REPRISE_MAX)
+}
+
+/// L'erreur à écrire au journal : un nouvel essai qui rate pareil ne le remplit pas.
+fn a_journaliser<'a>(dite: Option<&String>, erreur: Option<&'a String>) -> Option<&'a String> {
+    erreur.filter(|e| dite != Some(e))
+}
+
 struct Code {
     code: String,
     fin: Instant,
@@ -501,7 +510,7 @@ impl AppState {
         let mut delai = REPRISE;
         loop {
             tokio::time::sleep(delai).await;
-            delai = (delai * 2).min(REPRISE_MAX);
+            delai = delai_suivant(delai);
             let _seul = self.acces().reglage.lock().await;
             let voulu = self.store().settings().is_ok_and(|s| s.remote.actif);
             if !voulu || self.acces().actif().is_some() {
@@ -525,8 +534,7 @@ impl AppState {
             None
         };
         let mut dite = self.acces().erreur.lock().unwrap();
-        // Un nouvel essai qui rate pareil ne remplit pas le journal.
-        if let Some(e) = erreur.as_ref().filter(|e| dite.as_ref() != Some(e)) {
+        if let Some(e) = a_journaliser(dite.as_ref(), erreur.as_ref()) {
             tracing::warn!("accès distant fermé : {e}");
         }
         *dite = erreur;
@@ -787,6 +795,36 @@ mod tests {
         };
         let (l, ()) = tokio::join!(attacher(adresse), lacher);
         assert_eq!(l.unwrap().local_addr().unwrap(), adresse);
+    }
+
+    #[test]
+    fn les_essais_s_espacent_et_ne_se_repetent_pas_au_journal() {
+        let mut delais = vec![REPRISE.as_secs()];
+        for _ in 0..7 {
+            delais.push(delai_suivant(Duration::from_secs(*delais.last().unwrap())).as_secs());
+        }
+        assert_eq!(delais, [1, 2, 4, 8, 16, 32, 60, 60]);
+        let (a, b) = ("a".to_string(), "b".to_string());
+        assert_eq!(a_journaliser(None, Some(&a)), Some(&a));
+        assert_eq!(a_journaliser(Some(&b), Some(&a)), Some(&a));
+        assert_eq!(a_journaliser(Some(&a), Some(&a)), None);
+        assert_eq!(a_journaliser(Some(&a), None), None);
+    }
+
+    /// Ouvert entre-temps par l'humain, l'accès n'est ni rouvert ni coupé.
+    #[tokio::test]
+    async fn un_nouvel_essai_ne_touche_pas_a_un_acces_deja_ouvert() {
+        let (_d, store, _) = acces();
+        let mut reglages = store.settings().unwrap();
+        reglages.remote.actif = true;
+        store.save_settings(&reglages).unwrap();
+        let state = AppState::new(store, "jeton");
+        ouvrir(state.acces());
+        let mut coupures = state.acces().coupures.subscribe();
+        let fini = tokio::time::timeout(Duration::from_secs(10), state.clone().reessayer());
+        fini.await.expect("il n'y a plus rien à faire");
+        assert!(coupures.try_recv().is_err());
+        assert!(state.acces().actif().is_some());
     }
 
     #[tokio::test]
