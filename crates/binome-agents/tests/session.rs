@@ -1713,3 +1713,17 @@ sleep 30
         assert!(Session::start(c).await.is_ok(), "{voulu}");
     }
 }
+
+#[tokio::test]
+async fn an_update_without_options_changes_none() {
+    const OUVERTE: &str = r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"m","type":"select","category":"model","currentValue":"fort","options":[]}]}}'
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let vide = update(r#"{"sessionUpdate":"config_option_update"}"#);
+    let corps = format!("{INIT}{OUVERTE}{READ_PROMPT}echo '{vide}'\n{END}");
+    let session = Session::start(config(script(dir.path(), "vide", &corps)))
+        .await
+        .unwrap();
+    turn(&session, "x").await.0.unwrap();
+    assert_eq!(session.model().as_deref(), Some("fort"));
+}
