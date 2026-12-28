@@ -156,7 +156,6 @@ impl Arret {
 
     /// Vide la machine. Ses conteneurs restent figés tant que ce qui est rendu
     /// n'est pas lâché : rien ne s'y écrit après le dernier échange.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn vider(
         &self,
         s: &AppState,
@@ -260,7 +259,6 @@ impl Arret {
     }
 }
 
-#[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
 fn arreter(travaux: &[Arc<Distance>]) {
     for t in travaux {
         t.chez.arreter();

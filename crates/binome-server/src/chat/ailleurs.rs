@@ -119,19 +119,16 @@ fn consignes(pc: &Path, login: &Login) -> Vec<BTreeMap<String, String>> {
 }
 
 impl Inner {
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) fn donner_machines(&self, machines: Arc<Machines>) {
         let _ = self.machines.set(machines);
     }
 
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) fn secrets_du_projet(&self) -> Vec<String> {
         self.masque().valeurs()
     }
 
     /// Prépare le conteneur d'un agent sur la machine de `sur_la_machine` : son
     /// dossier d'abord, puis l'image, que ce PC fabrique, et sa connexion.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn lancer_ailleurs(
         self: &Arc<Self>,
         agent: &ProjectAgent,
@@ -220,7 +217,6 @@ impl Inner {
 
     /// Range sur le PC les consignes de l'humain et le jeton court du harness,
     /// remplacé là-bas dès qu'il change ici.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     async fn installer(
         &self,
         plan: &ContainerPlan,
@@ -266,7 +262,6 @@ impl Inner {
     }
 
     /// Un échange pendant qu'un agent travaille là-bas ; `None` : tout va bien.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn echanger(&self, agent: &ProjectAgent, d: &Distance) -> Option<String> {
         let fait = d.echanger(&agent.name, self.secrets_du_projet()).await;
         let e = fait.err()?;
@@ -276,7 +271,6 @@ impl Inner {
 
     /// La machine `nom` est revenue : ce qu'un tour coupé y a laissé entre dans
     /// le projet.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn rattraper(self: &Arc<Self>, nom: &str) {
         let Ok((dossier, _)) =
             super::code::lieux(&self.store, &self.agents, &self.project_id, None)

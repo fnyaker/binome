@@ -23,6 +23,17 @@ exclude_globs = [
     "crates/binome-connaissances/src/granite.rs",
 ]
 
+# Un agent sur un PC relié demande les deux programmes : seul le test
+# `connecter` de la crate binome l'exerce, et un mutant n'a droit qu'aux tests de
+# sa crate. mutants-connecter.toml, lancé à part, reprend ces fonctions : les deux
+# listes vont ensemble.
+exclude_re = [
+    'src/chat/ailleurs\.rs:.* Inner::',
+    'src/chat\.rs:.* Chat::(donner_machines|rattraper|secrets)( |$)',
+    'src/machines\.rs:.* Machines::repondre( |$)',
+    'src/machines/arret\.rs:.* (Arret::vider|arreter)( |$)',
+]
+
 # Les tests de conversation attendent surtout des processus : sous un mutant
 # qui bloque la remise des messages, chacun attend son échéance. En parallèle
 # large, ces échecs arrivent en ~30 s au lieu de dépasser le délai par mutant

@@ -131,7 +131,9 @@ D'un envoi à l'autre d'une même PR, la CI ne remute que ce qui n'est pas déj�
 
 Ce raccourci peut laisser passer, jusqu'à la mutation complète sur `main` : un mutant Rust déjà tué dont le test a été affaibli ou supprimé depuis, ou dont le résultat dépend de code changé hors de sa fonction (une fonction appelée, un type, une constante) ; un mutant tué par hasard, par un test instable ; côté front, un changement dans un fichier autre que le fichier muté et ses tests. Pour tout remuter sur une PR, supprimer ses caches `mutants-<numéro>-…` et `stryker-<numéro>-…` (onglet Actions, « Caches »).
 
-Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust. Une fonction Rust que seul le test d'une autre crate exerce l'est aussi, avec le chemin de ce test : `cargo mutants` ne lance que ceux de la crate mutée.
+Un mutant équivalent (qui ne change pas le comportement) est marqué dans le code avec la raison : `// Stryker disable next-line …` côté TypeScript, `#[mutants::skip]` côté Rust.
+
+`cargo mutants` ne lance que les tests de la crate mutée. Quelques fonctions du serveur font travailler un agent sur un PC relié, et seul le test entre les deux programmes (`crates/binome/tests/connecter.rs`) les exerce : le travail `mutants-connecter` les mute à part, avec ce test. Leur liste et la commande sont dans `.cargo/mutants-connecter.toml`.
 
 ## Organisation
 
