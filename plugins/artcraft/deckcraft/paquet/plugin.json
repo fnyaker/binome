@@ -1,12 +1,12 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "deckcraft",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Ouvrir et modifier une présentation PowerPoint (.pptx) du projet avec DeckCraft, dans une carte. Paquet d'essai non officiel.",
   "author": {
     "name": "ArtCraft Team and the DeckCraft contributors"
   },
-  "license": "MIT OR Apache-2.0",
+  "license": "(MIT OR Apache-2.0) AND AGPL-3.0-only",
   "repository": "https://github.com/storytold/deckcraft",
   "keywords": [
     "présentation",

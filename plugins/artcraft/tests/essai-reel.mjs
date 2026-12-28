@@ -84,7 +84,8 @@ try {
   await api("POST", "/api/plugins/installer", { empreinte: examen.plugin.empreinte, projet });
   const profil = join(racine, "profil");
   navigateur = await chromium.launchPersistentContext(profil, {
-    executablePath: process.env.PW_CHROMIUM || undefined,
+    // Le Chromium complet : sa version sans fenêtre dessine autrement.
+    ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : { channel: "chromium" }),
     // L'échelle par le navigateur : celle qu'émule Playwright n'atteint pas le
     // cadre des cartes, qui est dans un autre processus.
     args: [...(process.env.SANS_WEBGL ? ["--disable-3d-apis"] : []), "--force-device-scale-factor=2", `--window-size=${process.env.TELEPHONE ? "390,844" : "1440,1000"}`, "--site-per-process", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
@@ -175,15 +176,17 @@ try {
   const boite = await cadre.locator(`#${appli}_canvas`).boundingBox();
   // Une diapositive n'a pas de texte en son milieu : on vise son sous-titre.
   if (appli === "deckcraft") await page.mouse.dblclick(boite.x + boite.width * 0.65, boite.y + boite.height * 0.6);
-  else await page.mouse.click(boite.x + boite.width / 2, boite.y + boite.height * 0.55);
+  // Le logiciel lit la souris image par image : un clic instantané peut lui échapper.
+  else await page.mouse.click(boite.x + boite.width / 2, boite.y + boite.height * 0.55, { delay: 150 });
   await page.waitForTimeout(500);
   await page.keyboard.type("Zoé", { delay: 60 });
   if (appli === "gridcraft") await page.keyboard.press("Enter");
   await page.waitForTimeout(1000);
   dire("au clavier :", await texte("#statut"));
   await page.keyboard.press("Control+s");
-  await page.waitForTimeout(3000);
-  dire("Ctrl+S :", await texte("#statut"), "; « Zoé » est dans le fichier :", contient("Zoé"));
+  await attendre("« Zoé » dans le fichier", async () => contient("Zoé"), 20_000);
+  await statut("Enregistré");
+  dire("Ctrl+S :", await texte("#statut"));
 
   await image("8-clavier");
 
@@ -211,7 +214,7 @@ try {
   await cadre.getByRole("button", { name: "Garder ma version" }).click();
   await cadre.locator("#enregistrer").click();
   await statut("Enregistré");
-  dire("gardé puis enregistré :", contient(TEXTE));
+  assert.ok(contient(TEXTE), "gardé puis enregistré");
   writeFileSync(surDisque, readFileSync(fichier));
   await cadre.getByRole("button", { name: "Recharger" }).click();
   await cadre.locator("#voile").waitFor();

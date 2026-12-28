@@ -6,7 +6,7 @@
   "author": {
     "name": "ArtCraft Team and the GridCraft contributors"
   },
-  "license": "MIT OR Apache-2.0",
+  "license": "(MIT OR Apache-2.0) AND AGPL-3.0-only",
   "repository": "https://github.com/storytold/gridcraft",
   "keywords": [
     "classeur",

@@ -1,0 +1,170 @@
+# Suit WordCraft, GridCraft et DeckCraft : chaque nouvelle version stable est
+# compilée, emballée, essayée dans Binome, puis publiée avec le catalogue que
+# Binome lit (plugins/artcraft/LISEZ-MOI.md).
+name: Plugins
+
+on:
+  schedule:
+    - cron: "40 9 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/artcraft/**"
+      - "!plugins/artcraft/LISEZ-MOI.md"
+      - "!plugins/artcraft/tests/**"
+      - ".github/workflows/plugins.yml"
+
+permissions:
+  contents: read
+
+# Un passage à la fois, jamais coupé : il écrit le catalogue.
+concurrency:
+  group: plugins
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  GGML_NATIVE: "OFF"
+
+jobs:
+  plan:
+    # Un fork n'a rien à publier.
+    if: github.repository == 'fnyaker/binome' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: plan
+        run: |
+          plan=$(node plugins/artcraft/suivre.mjs plan "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/plugins")
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          echo "À construire : $plan" >> "$GITHUB_STEP_SUMMARY"
+
+  # Le moteur et l'interface de main, pour essayer les paquets : construits une
+  # seule fois, à part de ce qui vient d'ailleurs.
+  binome:
+    needs: plan
+    if: needs.plan.outputs.plan != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: GGML
+      - run: cargo build -p binome
+      # Compilé sans --release, le moteur lit l'interface dans web/dist.
+      - run: tar -czf binome.tgz target/debug/binome web/dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binome
+          path: binome.tgz
+          retention-days: 2
+
+  # Exécute du code qui vient des auteurs des logiciels (build.rs, macros) : ce
+  # job ne peut que lire, et rien ici n'est secret.
+  construire:
+    needs: [plan, binome]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.plan) }}
+    env:
+      APPLI: ${{ matrix.appli }}
+      VERSION: ${{ matrix.version }}
+      COMMIT: ${{ matrix.commit }}
+      BUILD: ${{ github.workspace }}/build
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Compiler
+        run: |
+          node plugins/artcraft/suivre.mjs poser "$APPLI" "$VERSION" "$COMMIT"
+          plugins/artcraft/compiler.sh "$APPLI" "$RUNNER_TEMP/sources" "$BUILD"
+          rm -rf "$RUNNER_TEMP/sources"
+      - name: Emballer
+        run: |
+          node --test plugins/artcraft/tests/*.test.mjs
+          plugins/artcraft/emballer.sh "$APPLI" "$BUILD" "$RUNNER_TEMP/essaye.binome-plugin"
+          sha256sum "$RUNNER_TEMP/essaye.binome-plugin" > "$BUILD/essaye.sha256"
+      - uses: actions/download-artifact@v8
+        with:
+          name: binome
+      - name: Essayer dans Binome
+        run: |
+          tar -xzf binome.tgz
+          (cd web && npm ci && npx playwright install --with-deps chromium)
+          node plugins/artcraft/tests/exemple.mjs "$APPLI" "$RUNNER_TEMP/essai.zip"
+          case $APPLI in wordcraft) f=essai.docx ;; gridcraft) f=essai.xlsx ;; deckcraft) f=essai.pptx ;; esac
+          mv "$RUNNER_TEMP/essai.zip" "$RUNNER_TEMP/$f"
+          node plugins/artcraft/tests/essai-reel.mjs "$APPLI" "$RUNNER_TEMP/essaye.binome-plugin" "$RUNNER_TEMP/$f" captures
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: captures-${{ matrix.appli }}
+          path: captures
+          if-no-files-found: ignore
+          retention-days: 14
+      # Seulement si l'essai a réussi.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.appli }}
+          path: build
+          if-no-files-found: error
+          retention-days: 2
+
+  # Le seul qui écrit, et il n'exécute rien de ce qui a été construit : il refait
+  # les paquets avec les scripts de main. Une appli en échec n'arrête pas les autres.
+  publier:
+    needs: [plan, construire]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != '[]' && needs.construire.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-*
+          path: builds
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          mkdir -p builds
+          printf '%s' "$PLAN" > plan.json
+          plugins/artcraft/publier.sh plan.json builds

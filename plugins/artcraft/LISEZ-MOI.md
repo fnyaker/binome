@@ -7,13 +7,14 @@ officiels**, sans lien avec leurs auteurs (voir `commun/AVIS.md`).
 
 | Chemin | Contenu |
 | --- | --- |
-| `commun/` | la carte, la même pour les trois : `logique.js` (sans page, testée), `carte.{html,css,js}`, l'avis et les licences partagées |
-| `<appli>/appli.json` | ce qui change : noms, formats, mémoire annoncée, commits des sources |
+| `commun/` | la carte, la même pour les trois : `logique.js` (sans page, testée), `carte.{html,css,js}`, et l'avis |
+| `<appli>/appli.json` | ce qui change : noms, formats, mémoire annoncée, commit des sources |
 | `<appli>/paquet/` | le gabarit du paquet : `plugin.json` et le modèle de carte |
-| `<appli>/licences/` | licence MIT, `NOTICE` et `ATTRIBUTION.md` de l'appli, à redistribuer avec elle |
 | `compiler.sh`, `emballer.sh` | des sources au build, du build au `.binome-plugin` |
+| `licences.mjs` | les licences du logiciel et de tout ce qu'il embarque, prises dans ses sources |
+| `suivre.mjs`, `cataloguer.mjs`, `publier.sh` | quelle version sortir, ce que le catalogue en dit, la publication |
 
-Les builds et les paquets (16 à 41 Mo) ne vont pas dans le dépôt.
+Les builds et les paquets (16 à 44 Mo) ne vont pas dans le dépôt.
 
 ```sh
 ./compiler.sh gridcraft /tmp/sources /tmp/build/gridcraft     # un quart d'heure
@@ -21,10 +22,43 @@ Les builds et les paquets (16 à 41 Mo) ne vont pas dans le dépôt.
 ```
 
 `emballer.sh` retire les sections de débogage du WebAssembly et rend, à build
-égal, un fichier identique à l'octet près. `cataloguer.mjs <adresse> <paquet>…`
-écrit ce que `plugins/catalogue.json` dit de ces paquets, une fois publiés à cette adresse. Pour une nouvelle version : changer
-`version` dans `plugin.json`, les commits et `wasmBindgen` dans `appli.json`
-(d'après le `craft-i18n.rev` et le `Cargo.lock` de l'appli), et recopier ses licences.
+égal, un fichier identique à l'octet près. `compiler.sh` installe dans son dossier
+de travail le `wasm-bindgen` que l'appli demande.
+
+## La publication
+
+`.github/workflows/plugins.yml` passe chaque jour, à la demande, et quand `main`
+change ce dossier :
+
+1. **Suivre** : la dernière étiquette stable `vX.Y.Z` de chaque logiciel (jamais
+   une « nightly »), comparée au catalogue publié.
+2. **Construire** ce qui manque : compiler, emballer, puis ouvrir, modifier et
+   enregistrer un vrai fichier dans Binome. Un essai raté : rien ne sort pour
+   cette appli, l'ancienne reste, et le passage est en rouge.
+3. **Publier** dans la release `plugins` du dépôt : les paquets, puis
+   `catalogue.json`. Elle est marquée « prerelease » : Binome ne la prend pas
+   pour une version de lui-même.
+
+Le nom d'un paquet porte sa version, le commit de ses sources et l'empreinte de
+la recette (ce dossier, sans les essais ni ce qui publie) : le même nom, le même
+contenu, qui ne change plus. Changer la carte refait donc les paquets, à la même
+version. Les anciens restent téléchargeables.
+
+Le job qui compile exécute du code des auteurs du logiciel : il ne peut que lire
+le dépôt. Celui qui publie n'en exécute pas, et refait le paquet avec les scripts
+de `main` : un build ne peut changer ni les droits de la carte, ni son code.
+
+**Rester à une version** (la dernière est mauvaise) : `"fixe": "0.20.0"` dans
+`appli.json`. Le catalogue l'annonce de nouveau, pour ceux qui installent ensuite.
+
+**À savoir**
+
+- Personne ne relit une nouvelle version avant sa sortie : seul l'essai la juge,
+  et c'est le bac à sable de la carte qui la contient.
+- Rien n'est signé : la confiance tient à https et au dépôt GitHub.
+- Une licence nouvelle, hors de la liste de `licences.mjs`, arrête la
+  construction : la lire, puis l'ajouter.
+- GitHub suspend les passages quotidiens d'un dépôt sans activité pendant 60 jours.
 
 ## La carte
 
@@ -41,6 +75,7 @@ Les builds et les paquets (16 à 41 Mo) ne vont pas dans le dépôt.
 ## Tests
 
 ```sh
-node --test plugins/artcraft/tests/*.test.mjs          # la logique, l'emballage
+node --test plugins/artcraft/tests/*.test.mjs          # la logique, l'emballage, les licences, la publication
+node plugins/artcraft/tests/exemple.mjs <appli> <fichier>    # un petit document d'essai
 node plugins/artcraft/tests/essai-reel.mjs <appli> <paquet> <fichier> <captures>   # dans le vrai Binome
 ```
