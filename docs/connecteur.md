@@ -2,7 +2,7 @@
 
 Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des conteneurs pour lui. Le **connecteur** est le petit programme qui tourne sur cette machine. Ce document dit comment relier un PC, puis décrit le transport, la crate `binome-connecteur` : s'inscrire, rester relié, ouvrir des flux, envoyer des fichiers.
 
-**Une machine reliée ne reçoit encore aucun travail d'elle-même.** Elle se voit dans les Réglages, mais elle n'est pas dans les places ([machines.md](machines.md)). De quoi y lancer un conteneur existe : [conteneurs-distants.md](conteneurs-distants.md). Le PC refuse tout, tant que son humain n'a pas choisi ses projets.
+**Une machine reliée ne reçoit du travail que si elle accepte des projets** (`--projets`). Elle prend alors rang dans les places ([machines.md](machines.md)), et un agent peut y travailler : [conteneurs-distants.md](conteneurs-distants.md). Sans ce choix, elle se voit seulement dans les Réglages.
 
 ## Relier un PC
 

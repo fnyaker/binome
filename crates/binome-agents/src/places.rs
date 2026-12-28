@@ -432,6 +432,8 @@ mod tests {
         }
         places.regler_machine("pc", pc(true)).unwrap();
         assert_eq!(places.eteinte(&seulement("pc")), None);
+        places.oublier_machine("pc");
+        assert_eq!(places.machines().len(), 1);
     }
 
     #[test]
@@ -483,6 +485,8 @@ mod tests {
         assert_eq!(d.maximum.coeurs, Some(Coeurs::milliemes(4000)));
         assert_eq!(d.maximum.memoire_mo, Some(4096));
         assert_eq!(d.reseau, Reseau::Illimite);
+        // Qui ne sait pas travailler ailleurs reste ici sans le demander.
+        assert_eq!(d.machine, Choix::Seulement(SERVEUR.into()));
         (o.cpus, o.memory, o.network) = (None, None, NetworkPlan::Off);
         let d = o.demande(Genre::Outil, None, "img", Vie::Tour);
         assert_eq!((d.maximum, d.reseau), (Maximum::default(), Reseau::Aucun));

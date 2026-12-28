@@ -373,3 +373,12 @@ fn les_reglages_d_une_machine_se_relisent() {
     let courte: Machine = serde_json::from_str(r#"{"coeurs":1,"memoire_mo":1}"#).unwrap();
     assert!(!courte.allumee && !courte.gpu && courte.projets.is_none());
 }
+
+#[test]
+fn une_machine_oubliee_ne_prend_plus_rien() {
+    let mut p = parc();
+    p.oublier_machine("pc");
+    assert_eq!(p.machines().count(), 1);
+    assert!(p.demander("a", demande("seulement:pc", 1, 1)).is_err());
+    assert_eq!(p.demander("b", demande("prefere:pc", 1, 1)), place(SERVEUR));
+}

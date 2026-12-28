@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
 
 import { type CodeMachine, type EtatMachines, type Machine, api } from "../api";
 import { errorText } from "../dossiers";
@@ -17,7 +17,7 @@ export default function MachinesSection(props: {
   ouvrirAcces: () => void;
 }) {
   const [etat, { mutate }] = createResource(() => api.machines());
-  const [ajout, setAjout] = createSignal<{ code: CodeMachine; avant: Machine[]; fin: number } | null>(null);
+  const [ajout, setAjout] = createSignal<{ code: CodeMachine; avant: Machine[] } | null>(null);
   const [fait, setFait] = createSignal<string | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
   const [occupe, setOccupe] = createSignal(false);
@@ -40,11 +40,20 @@ export default function MachinesSection(props: {
     const a = ajout();
     if (!a) return;
     const venue = arrivee(a.avant, e.machines);
-    if (venue) setFait(`« ${venue.nom} » est relié.`);
-    else if (Date.now() > a.fin) setFait("Cette commande n'est plus valable : demandes-en une autre.");
-    else return;
+    if (!venue) return;
+    setFait(`« ${venue.nom} » est relié.`);
     setAjout(null);
   };
+  // À l'heure dite, sans attendre la relecture.
+  createEffect(() => {
+    const a = ajout();
+    if (!a) return;
+    const perimee = setTimeout(() => {
+      setFait("Cette commande n'est plus valable : demandes-en une autre.");
+      setAjout(null);
+    }, a.code.secondes * 1000);
+    onCleanup(() => clearTimeout(perimee));
+  });
   const minuteur = setInterval(async () => {
     // Une action en cours rendra elle-même la liste à jour.
     if (occupe()) return;
@@ -56,7 +65,7 @@ export default function MachinesSection(props: {
   const ajouter = () =>
     agir(async () => {
       const code = await api.codeMachine();
-      setAjout({ code, avant: lu()?.machines ?? [], fin: Date.now() + code.secondes * 1000 });
+      setAjout({ code, avant: lu()?.machines ?? [] });
     });
   const retirer = (m: Machine) =>
     agir(async () => {
@@ -81,7 +90,7 @@ export default function MachinesSection(props: {
 
   return (
     <section class="machines">
-      <Groupe titre="PC reliés" aide="Un PC relié met ses cœurs et sa mémoire à disposition de ce Binome. Les agents n'y travaillent pas encore, cela viendra dans une prochaine version.">
+      <Groupe titre="PC reliés" aide="Un PC relié met ses cœurs et sa mémoire à disposition de ce Binome. Un agent peut y travailler si ce PC accepte ses projets : choisis la machine sur la fiche de l'agent.">
         <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : "Chargement…"}</p>}>
           {(e) => (
             <>
@@ -104,7 +113,8 @@ export default function MachinesSection(props: {
                       </li>
                     </ol>
                     <p class="muted small">
-                      Elle sert une fois et vaut quinze minutes. Pour ne pas tout offrir, ajoute par exemple{" "}
+                      Elle sert une fois et vaut quinze minutes. Pour que des agents y travaillent, ajoute{" "}
+                      <span class="mono">--projets tous</span>. Pour ne pas tout offrir, ajoute par exemple{" "}
                       <span class="mono">--coeurs 4 --memoire 8192</span> (en Mo).
                     </p>
                   </div>

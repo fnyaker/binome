@@ -484,6 +484,7 @@ mod tests {
     fn every_secret_value_is_masked_the_longest_first() {
         let m = masque();
         assert!(!m.is_empty());
+        assert_eq!(m.valeurs(), ["sk-123456789", "sk-12345"]);
         assert!(Masque::default().is_empty());
         assert!(Masque::new(vec![("X".into(), "abc".into())]).is_empty());
         assert_eq!(

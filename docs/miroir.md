@@ -5,7 +5,7 @@ sur un PC, ils travaillent dans un **miroir** de son dossier, tenu par Binome su
 ce PC. Un **échange** ramène au projet ce qui a changé sur le PC, puis y porte ce
 qui a changé ailleurs.
 
-État : la crate `binome-miroir` est écrite et testée, pas encore branchée.
+C'est ainsi que travaille un agent sur un PC relié : [conteneurs-distants.md](conteneurs-distants.md).
 
 ## Un échange
 
@@ -33,7 +33,7 @@ miroir, l'ancien dossier reste à côté (`ancien-1`…) et un neuf est fait.
 La liaison est coupée à des dizaines d'endroits dans les tests : l'échange
 suivant donne le même résultat que sans coupure.
 
-## Ce qu'appelle la suite
+## Qui l'appelle
 
 - Serveur : `sur_un_flux(flux, |de, vers| echanger(&depot, id, projet, message,
   de, vers))`. `id` nomme le miroir dans le dépôt, un par machine : `pc-<nom>`.
@@ -41,8 +41,10 @@ suivant donne le même résultat que sans coupure.
 - PC : un `Poste` pour tout le programme, puis `sur_un_flux(flux, |de, vers|
   poste.servir(projet, de, vers))`. `poste.dossier(projet)` est le dossier à
   monter dans les conteneurs, une fois le premier échange fini.
-- Quand : avant de lancer un conteneur, à la fin de chaque tour, chaque minute
-  d'un tour long, et une dernière fois quand le PC s'éteint.
+- Quand : avant de lancer un conteneur, au début et à la fin de chaque tour,
+  chaque minute d'un tour long, et au retour d'une machine qui a un miroir. Au
+  serveur, `machines/miroirs.rs` tient le dépôt de chaque projet
+  (`.partage/<projet>`) et un seul échange à la fois par machine et projet.
 
 ## Sécurité
 

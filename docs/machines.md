@@ -123,9 +123,10 @@ son attente. Arrêter, copier les fichiers et relancer reste au moteur.
 `binome-agents/src/places.rs` attend et rend les places : `Places::prendre` donne
 une `Place`, rendue quand on la lâche, avec la session ou l'exécution qu'elle
 sert. `RunOptions::demande` tire la demande des options de lancement. Un agent prend sa
-place avant de préparer son image, car c'est la machine qui la fournit. Une place
-prise ailleurs que sur le serveur est encore refusée (`ailleurs`, dans
-`chat.rs`) : l'exécution sur un PC viendra là.
+place avant de préparer son image, car c'est la machine qui la fournit. Un agent dont
+la place est sur un PC y part par `chat/ailleurs.rs`
+([conteneurs-distants.md](conteneurs-distants.md)). Tout le reste demande le
+serveur : seul un agent sait travailler ailleurs.
 
 | Lancement | Genre |
 | --- | --- |
@@ -138,8 +139,10 @@ prise ailleurs que sur le serveur est encore refusée (`ailleurs`, dans
 Git, les serveurs de langage et la conversion de documents ne prennent pas de
 place : courts et sans réseau, ils ne doivent jamais faire attendre l'écran.
 
-Pour l'instant, une seule machine : le serveur. Deux réglages de l'application
-disent ce qu'il offre à tous les projets ensemble :
+Le serveur est toujours là. Un PC relié s'y ajoute quand il accepte des projets,
+reste « éteinte » quand il part, et disparaît quand on le retire
+(`machines.rs`). Deux réglages de l'application disent ce que le serveur offre à
+tous les projets ensemble :
 
 | Réglage | Automatique | Autres valeurs |
 | --- | --- | --- |

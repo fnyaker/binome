@@ -286,3 +286,90 @@ async fn un_conteneur_part_sur_un_pc_relie() {
     let (code, ()) = tokio::join!(suivre, repondre);
     assert_eq!((code, &*sortie), (4, &b"filtre"[..]));
 }
+
+/// Un PC prend rang quand il accepte des projets, reste éteint quand il part, et
+/// disparaît quand on le retire.
+#[tokio::test]
+async fn un_pc_prend_rang_selon_ce_qu_il_accepte() {
+    use binome_distant::{OFFRE, Offre, Trame};
+
+    let l = loin().await;
+    l.activer().await;
+    let d = tempfile::tempdir().unwrap();
+    let inscrire = async |nom: &str| {
+        let (_, c) = machines(&l, "POST", "/code").await;
+        let chemin = d.path().join(nom);
+        let invitation = c["invitation"].as_str().unwrap().parse().unwrap();
+        let inscription = Inscription::nouvelle(invitation, nom).unwrap();
+        inscription.garder(&chemin).unwrap();
+        chemin
+    };
+    let rang = || -> Vec<(String, bool)> {
+        let toutes = l.e.state.agents().places().machines().into_iter();
+        let autres = toutes.filter(|m| m.nom != "serveur");
+        autres.map(|m| (m.nom, m.allumee)).collect()
+    };
+    let attendre = async |voulu: &[(&str, bool)]| {
+        let voulu: Vec<_> = voulu.iter().map(|(n, a)| (n.to_string(), *a)).collect();
+        for _ in 0..500 {
+            if rang() == voulu {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{voulu:?} attendu, vu {:?}", rang());
+    };
+    /// Un PC qui répond ces projets.
+    async fn offrir(pc: &Connecteur, projets: &[&str]) {
+        let lien = pc.relie().await.unwrap();
+        let mut e = lien.accepter().await.unwrap();
+        assert_eq!(e.entete.genre, OFFRE);
+        let projets = Some(projets.iter().map(|p| p.to_string()).collect());
+        let offre = Trame::Offre(Offre { projets });
+        offre.ecrire(&mut e.flux).await.unwrap();
+    }
+
+    // Sans permis, il n'accepte rien : seulement dans la liste.
+    let muet = lancer(&l, inscrire("muet").await);
+    let tour = inscrire("tour").await;
+    let pc = lancer_avec(&l, tour.clone(), Permis::pour([OFFRE]));
+    offrir(&pc, &["p1"]).await;
+    attendre(&[("tour", true)]).await;
+    // Un autre projet n'y va jamais.
+    let demande = binome_agents::container::RunOptions {
+        project: "p2".into(),
+        ..Default::default()
+    };
+    let mut demande = demande.demande(
+        binome_machines::Genre::Fil,
+        None,
+        "i",
+        binome_machines::Vie::Tour,
+    );
+    demande.machine = binome_machines::Choix::Seulement("tour".into());
+    let places = l.e.state.agents().places();
+    let refus = places.prendre(demande.clone(), |_| {}).await.unwrap_err();
+    assert!(refus.contains("n'accepte pas ce projet"), "{refus}");
+    demande.projet = "p1".into();
+    assert!(places.prendre(demande, |_| {}).await.is_ok());
+
+    pc.arreter().await;
+    attendre(&[("tour", false)]).await;
+    // Son humain n'accepte plus rien.
+    let pc = lancer_avec(&l, tour, Permis::pour([OFFRE]));
+    offrir(&pc, &[]).await;
+    attendre(&[]).await;
+    pc.arreter().await;
+    assert_eq!(rang(), []);
+    drop(muet);
+
+    // Au démarrage, les machines connues sont éteintes ; une retirée s'en va.
+    l.e.state.init().await;
+    attendre(&[("muet", false), ("tour", false)]).await;
+    let (_, liste) = machines(&l, "GET", "").await;
+    let connues = liste["machines"].as_array().unwrap();
+    let tour = connues.iter().find(|m| m["nom"] == "tour").unwrap();
+    let id = tour["id"].as_str().unwrap();
+    machines(&l, "DELETE", &format!("/{id}")).await;
+    assert_eq!(rang(), [("muet".to_string(), false)]);
+}

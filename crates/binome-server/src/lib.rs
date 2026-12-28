@@ -407,8 +407,7 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
-        self.machines()
-            .ranger(self.store(), &self.agents().places());
+        self.machines().ranger(self.store(), self.agents().places());
         // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
         let _ = std::fs::remove_dir_all(recettes::dossier_fabriques(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.

@@ -65,7 +65,7 @@ pub(super) fn choix(plan: &ContainerPlan, place: &Place) -> Result<Choix, String
 pub(super) fn au_serveur(machine: &Choix, raison: &str) -> Result<Choix, String> {
     match machine {
         Choix::Seulement(nom) if nom != SERVEUR => Err(format!(
-            "Cet agent ne peut pas travailler sur « {nom} » : {raison}."
+            "il ne peut pas travailler sur « {nom} » : {raison}"
         )),
         _ => Ok(Choix::Seulement(SERVEUR.into())),
     }
@@ -302,7 +302,7 @@ mod tests {
             assert_eq!(au_serveur(&libre, "x"), Ok(ici.clone()));
         }
         let dit = au_serveur(&Choix::Seulement("pc".into()), "x").unwrap_err();
-        assert!(dit.contains("« pc » : x."), "{dit}");
+        assert!(dit.ends_with("« pc » : x"), "{dit}");
     }
 
     #[test]

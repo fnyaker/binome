@@ -21,7 +21,7 @@ fn ecrire(dir: &Path, v: &Value) {
 }
 
 /// Installe un faux `claude` : `auth status` renouvelle la connexion du PC.
-async fn installer(e: &Env, neuf: &Value) {
+pub(super) async fn installer(e: &Env, neuf: &Value) {
     let claude = e.bin.path().join("claude");
     let script = format!(
         "#!/bin/sh\n[ \"$1 $2\" = \"auth status\" ] && echo '{neuf}' > \"$HOME/{FICHIER}\"\nexit 0\n"

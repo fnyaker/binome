@@ -166,7 +166,7 @@ async fn arriver(s: &AppState, m: &Machine, lien: &Lien) {
     if offre.projets.as_ref().is_some_and(|p| p.is_empty()) {
         return places.oublier_machine(&m.nom);
     }
-    placer(&places, m, Some(offre), true);
+    placer(places, m, Some(offre), true);
     let (ici, nom) = (s.clone(), m.nom.clone());
     let projets =
         tokio::task::spawn_blocking(move || ici.machines().miroirs.projets_de(ici.store(), &nom));
@@ -181,8 +181,9 @@ async fn arriver(s: &AppState, m: &Machine, lien: &Lien) {
 fn partir(s: &AppState, accueil: &Accueil, m: &Machine) {
     let places = s.agents().places();
     let connue = places.machines().iter().any(|p| p.nom == m.nom);
-    if connue && accueil.lien(&m.id).is_none() {
-        placer(&places, m, None, false);
+    // L'ancien lien peut y être encore, fini.
+    if connue && accueil.lien(&m.id).is_none_or(|l| l.fini().is_some()) {
+        placer(places, m, None, false);
     }
 }
 

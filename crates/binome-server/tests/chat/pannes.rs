@@ -211,15 +211,15 @@ async fn an_agent_whose_machine_is_off_hands_over_until_it_comes_back() {
     c.say("encore").await;
     assert_eq!(reponse(&mut c).await, "Reçu : encore [modèle fort]");
 
-    // Elle revient : il y retourne au message suivant. Elle ne sait pas encore
-    // faire tourner un agent, et rien ne part ailleurs à sa place.
+    // Elle revient : il y retourne au message suivant. Sa connexion ne peut pas
+    // y aller, et rien ne part ailleurs à sa place.
     e.pc(true);
     c.say("et là").await;
     let retour = |v: &Value| v["type"] == "agentFallback" && v["model"].is_null();
     c.expect("retour", retour).await;
     assert_eq!(
         system_text(&mut c).await,
-        "L'agent « Assistant » n'a pas pu démarrer : « pc » ne sait pas encore faire tourner un agent. Il continue avec fort (opencode), et réessaie rapide (opencode) dans 1 h."
+        "L'agent « Assistant » n'a pas pu démarrer : il ne peut pas travailler sur « pc » : opencode garde une connexion entière, que Binome n'envoie pas à un autre ordinateur. Il continue avec fort (opencode), et réessaie rapide (opencode) dans 1 h."
     );
     assert_eq!(reponse(&mut c).await, "Reçu : et là [modèle fort]");
 }
@@ -228,14 +228,15 @@ async fn an_agent_whose_machine_is_off_hands_over_until_it_comes_back() {
 async fn without_another_model_an_agent_waits_for_its_machine() {
     // Le modèle de secours attend la même machine : il ne sert à rien.
     let reglages = json!({
-        "model": "rapide",
-        "modelFallback": [{ "harness": "opencode", "model": "fort" }]
+        "harness": "claude-code",
+        "modelFallback": [{ "harness": "claude-code", "model": "fort" }]
     });
     let agents = vec![avec("a1", "Assistant", reglages)];
     let e = env_container(agents, ContainerPref::Auto, &["podman"]).await;
+    super::connexion::installer(&e, &json!({})).await;
     let prefs = serde_json::from_value(json!({ "machine": "seulement:pc" })).unwrap();
     let mut reglages = e.state.store().settings().unwrap();
-    reglages.harnesses.insert("opencode".into(), prefs);
+    reglages.harnesses.insert("claude-code".into(), prefs);
     e.state.store().save_settings(&reglages).unwrap();
     e.pc(false);
     let mut c = e.join("Maître").await;

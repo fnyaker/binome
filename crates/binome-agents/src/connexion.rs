@@ -86,7 +86,8 @@ impl Connexion {
     /// La connexion à donner à une autre machine : le compte, sans son jeton de
     /// renouvellement, et rien d'autre du fichier.
     pub fn courte(&self) -> Option<String> {
-        let mut compte = lire(&self.pc.join(self.login.file))?[self.login.key].take();
+        let mut fichier = lire(&self.pc.join(self.login.file))?;
+        let mut compte = fichier.get_mut(self.login.key)?.take();
         compte.as_object_mut()?.remove("refreshToken");
         Some(serde_json::json!({ self.login.key: compte }).to_string())
     }
@@ -167,7 +168,7 @@ fn donner(login: &Login, pc: &Path, copie: &Path) -> std::io::Result<()> {
     let Some(mut voulu) = lire(&source) else {
         return Ok(());
     };
-    if let Some(compte) = voulu[login.key].as_object_mut() {
+    if let Some(Value::Object(compte)) = voulu.get_mut(login.key) {
         compte.remove("refreshToken");
     }
     let egal = lire(&cible).is_some_and(|vu| vu[login.key] == voulu[login.key]);
@@ -420,5 +421,37 @@ mod tests {
         ecrire(e.pc.path(), &compte("a2", "r2", 3600));
         tokio::time::sleep(PAS * 2).await;
         assert_eq!(e.vu()["claudeAiOauth"]["accessToken"], "a1");
+    }
+
+    #[tokio::test]
+    async fn another_machine_gets_the_short_login_and_nothing_else() {
+        let mut pc = compte("a0", "r0", 3600);
+        pc["mcpOAuth"] = json!({ "x": { "refreshToken": "long" } });
+        let e = Essai::new(&pc, None);
+        let courte = e.connexion().courte().unwrap();
+        let lue: Value = serde_json::from_str(&courte).unwrap();
+        pc.as_object_mut().unwrap().remove("mcpOAuth");
+        assert_eq!(lue, sans_renouvellement(&pc));
+
+        let (dire, mut entendre) = tokio::sync::mpsc::unbounded_channel();
+        let connexion = e.connexion();
+        let suivi = connexion.suivre_ailleurs(Some(courte), move |neuve| {
+            let _ = dire.send(neuve);
+            // Le premier envoi n'arrive pas.
+            let arrivee = !std::mem::replace(&mut *RATE.lock().unwrap(), false);
+            async move { arrivee }
+        });
+        static RATE: std::sync::Mutex<bool> = std::sync::Mutex::new(true);
+        ecrire(e.pc.path(), &compte("a1", "r1", 3600));
+        for _ in 0..2 {
+            let neuve = entendre.recv().await.unwrap();
+            assert!(neuve.contains("a1") && !neuve.contains("r1"), "{neuve}");
+        }
+        // Arrivée : elle n'est pas renvoyée tant qu'elle ne change pas.
+        tokio::time::sleep(PAS * 2).await;
+        assert!(entendre.try_recv().is_err());
+        drop(suivi);
+        std::fs::write(e.pc.path().join(FICHIER), "[]").unwrap();
+        assert_eq!(e.connexion().courte(), None);
     }
 }
