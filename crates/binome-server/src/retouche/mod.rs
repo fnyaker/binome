@@ -689,9 +689,9 @@ mod tests {
         etat.room(&id).unwrap()
     }
 
-    fn humain() -> Actor {
-        serde_json::from_value(serde_json::json!({ "id": "h", "name": "Léa", "kind": "human" }))
-            .unwrap()
+    /// Lui écrit sans passer par les fichiers de l'humain, fermés à part.
+    fn agent() -> Actor {
+        serde_json::from_value(json!({ "id": "a", "name": "Ada", "kind": "agent" })).unwrap()
     }
 
     #[tokio::test]
@@ -701,7 +701,7 @@ mod tests {
         let travail = d.path().join(&salle.id).join("espace-agents");
         let lancer = || {
             let n = Nouveau {
-                qui: humain(),
+                qui: agent(),
                 carte: None,
                 quoi: Quoi::Creer,
                 texte: "x".into(),
@@ -712,7 +712,7 @@ mod tests {
         };
         let finir = |id: &str, nom: &str| {
             let fait = Ok((b"png".to_vec(), Cible::Neuf(nom.into())));
-            salle.retouches.finir(&salle, id, &humain(), fait);
+            salle.retouches.finir(&salle, id, &agent(), fait);
             travail.join(nom).exists()
         };
         assert!(finir(&lancer(), "avant.png"));
