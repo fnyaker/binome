@@ -122,6 +122,8 @@ mod reserves;
 mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/services.rs"]
+mod services;
 #[path = "chat/terminal.rs"]
 mod terminal;
 #[path = "chat/tournois.rs"]

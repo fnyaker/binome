@@ -3,6 +3,14 @@
 //! est dans le trousseau ; rien n'en va dans les réglages, et aucune route ne
 //! rend une valeur (voir `docs/securite.md` § 7).
 
+pub(crate) mod api;
+pub(crate) mod catalogue;
+mod liaisons;
+mod oauth;
+pub(crate) mod relais;
+
+pub(crate) use liaisons::Liaisons;
+
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -83,8 +91,12 @@ pub(crate) async fn retirer(coffre: &Coffre, service: &str) -> Result<(), String
 /// Le journal technique n'écrira aucune de ces valeurs.
 fn cacher(coffre: &Coffre, service: &str, c: &Connexion) {
     if let Some(j) = coffre.journal() {
-        let valeurs = [Some(&c.acces), c.rafraichi.as_ref()];
-        let nommer = |v: &String| (service.to_string(), v.clone());
+        let secret = c
+            .oauth
+            .as_ref()
+            .and_then(|o| o["client"]["secret"].as_str());
+        let valeurs = [Some(c.acces.as_str()), c.rafraichi.as_deref(), secret];
+        let nommer = |v: &str| (service.to_string(), v.to_string());
         j.cacher(
             &valeurs
                 .into_iter()
@@ -116,7 +128,7 @@ mod tests {
             expire: Some(1_800_000_000),
             compte: Some("ada".into()),
             portees: vec!["repo".into()],
-            oauth: Some(serde_json::json!({ "client_secret": "tres-secret" })),
+            oauth: Some(serde_json::json!({ "client": { "secret": "tres-secret" } })),
         }
     }
 
@@ -185,10 +197,10 @@ mod tests {
                 t.write("connexion/github", &texte).unwrap();
                 lire(&c, "github").await.unwrap();
             }
-            writeln!(&*journal, "jeton-secret puis suite-secrete").unwrap();
+            writeln!(&*journal, "jeton-secret puis suite-secrete, tres-secret").unwrap();
             let ecrit = journal.lire();
             assert!(
-                ecrit.contains("[secret github] puis [secret github]"),
+                ecrit.contains("[secret github] puis [secret github], [secret github]"),
                 "{ecrit}"
             );
         }

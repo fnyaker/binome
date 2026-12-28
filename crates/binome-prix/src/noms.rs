@@ -7,6 +7,8 @@
 //! - Codex : `gpt-5.6-sol`, parfois suivi de l'effort (`[high]`, `/high`) ;
 //! - opencode et pi : `fournisseur/modèle` ;
 //! - Gemini CLI : `gemini-3.1-pro-preview`, ou `auto`, qui choisit seul ;
+//! - Antigravity : pas encore relevé, il ne montre ses modèles qu'à un compte ;
+//!   un nom inconnu n'a pas de prix ;
 //! - Qwen Code : `modèle(connexion)`, qui ne dit pas qui sert le modèle.
 
 use crate::{Prix, Tarifs};
@@ -25,6 +27,7 @@ pub enum Trouve {
 const MARQUES: &[(&str, &str)] = &[
     ("claude-code", "anthropic"),
     ("codex", "openai"),
+    ("antigravity", "google"),
     ("gemini", "google"),
     ("copilot", "github-copilot"),
     ("grok", "xai"),
@@ -174,6 +177,9 @@ mod tests {
         assert_eq!(entree("claude-code", "claude-opus-5-5"), Some(55));
         assert_eq!(entree("codex", "gpt-5.6-sol"), Some(5));
         assert_eq!(entree("gemini", "gemini-4-neon"), Some(3));
+        assert_eq!(entree("antigravity", "gemini-4-neon"), Some(3));
+        // Antigravity sert aussi des modèles d'autres éditeurs, à ses prix.
+        assert_eq!(entree("antigravity", "claude-opus-5-5"), None);
         assert_eq!(entree("grok", "grok-4.7"), Some(7));
         assert_eq!(entree("copilot", "claude-opus-5.6"), Some(4));
         // Jamais ceux d'un autre.
