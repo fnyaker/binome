@@ -40,7 +40,8 @@ Crate `binome-connaissances`, sans rien savoir du serveur : découper, indexer, 
   fond, par lots, à basse priorité ; seuls les passages changés se recalculent (empreinte). Les vecteurs
   se calculent après les mots : la recherche répond tout de suite, le sens arrive ensuite.
   Les passages se calculent sur la moitié des cœurs, au plus ; une question ne les attend pas.
-  Le modèle quitte la mémoire après 5 minutes sans travail.
+  Le modèle se charge à l'ouverture d'un projet et reste tant que quelqu'un le regarde ; il quitte la mémoire
+  5 minutes après le dernier travail. Il classe aussi les méthodes ([methodes.md](methodes.md)).
 - **PDF** : leur texte se lit dans un autre processus (`binome texte-pdf`), borné en mémoire (2 Gio) et en temps
   (60 s) ; un PDF piégé est écarté, dit, et n'arrête rien. Un document de bureau se lit une fois converti.
 - **Ranger** : `<projet>/connaissances/index.sqlite`, hors des sauvegardes ; une base abîmée ou d'un

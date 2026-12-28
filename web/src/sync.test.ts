@@ -766,6 +766,18 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("annonce que des méthodes ont changé, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surMethodes(recu);
+    ws.receive(JSON.stringify({ type: "methodes" }));
+    expect(recu.mock.calls).toEqual([[]]);
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify({ type: "methodes" }));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
   it("annonce où en est un document de bureau, jusqu'à ce qu'on parte", () => {
     const { sync, ws } = connected();
     const recu = vi.fn();

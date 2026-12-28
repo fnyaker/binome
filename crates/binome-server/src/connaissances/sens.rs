@@ -1,6 +1,6 @@
 //! Le modèle de la recherche par le sens (docs/connaissances.md § 2) : un seul
-//! exemplaire pour toute l'application, chargé au premier besoin, rendu après
-//! cinq minutes sans travail.
+//! exemplaire pour toute l'application, chargé au premier besoin ou quand un
+//! projet s'ouvre, rendu après cinq minutes sans travail ni projet ouvert.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -35,6 +35,9 @@ struct Charge {
     dernier: Instant,
 }
 
+/// Tant qu'il existe, le modèle chargé ne quitte pas la mémoire.
+pub(crate) struct Tenu(#[expect(dead_code, reason = "sa durée compte seule")] Arc<()>);
+
 pub struct MoteurSens {
     modeles: Arc<Manager>,
     charger: RwLock<Charger>,
@@ -42,6 +45,8 @@ pub struct MoteurSens {
     /// Les fils de l'indexation, à basse priorité : une question passe devant.
     fond: OnceLock<Option<ThreadPool>>,
     repos: Duration,
+    /// Partagé par chaque [`Tenu`].
+    tenus: Arc<()>,
 }
 
 fn charger(dossier: &Path) -> Result<Box<dyn Sens>, String> {
@@ -84,7 +89,14 @@ impl MoteurSens {
             charge: Arc::default(),
             fond: OnceLock::new(),
             repos,
+            tenus: Arc::default(),
         }
+    }
+
+    /// Garde le modèle en mémoire, une fois chargé, tant que dure ce qu'on
+    /// rend.
+    pub(crate) fn tenir(&self) -> Tenu {
+        Tenu(Arc::clone(&self.tenus))
     }
 
     pub(crate) fn remplacer(&self, charger: Charger) {
@@ -169,6 +181,7 @@ impl MoteurSens {
     /// Un fil rend le modèle quand il ne sert plus, et finit avec lui.
     fn veiller(&self) {
         let (charge, repos) = (Arc::downgrade(&self.charge), self.repos);
+        let tenus = Arc::downgrade(&self.tenus);
         let fil = std::thread::Builder::new().name("binome-sens".into());
         let lance = fil.spawn(move || {
             let mut attendre = repos;
@@ -179,6 +192,11 @@ impl MoteurSens {
                 };
                 let mut charge = verrou(&charge);
                 let Some(c) = charge.as_ref() else { return };
+                // Quelqu'un d'autre que le moteur le tient.
+                if tenus.strong_count() > 1 {
+                    attendre = repos;
+                    continue;
+                }
                 attendre = repos.saturating_sub(c.dernier.elapsed());
                 if attendre.is_zero() {
                     *charge = None;
@@ -296,6 +314,24 @@ mod tests {
         fs::create_dir(d.path().join("petit")).unwrap();
         fs::write(d.path().join("petit/m"), "abc").unwrap();
         assert_eq!(m.modele(), Modele::Pret(d.path().join("petit")));
+    }
+
+    #[test]
+    fn someone_who_holds_it_keeps_it_in_memory() {
+        let d = tempfile::tempdir().unwrap();
+        let (_, m) = moteur(d.path(), Duration::from_millis(20));
+        let (un, deux) = (m.tenir(), m.tenir());
+        assert!(!m.en_memoire(), "tenir ne charge rien");
+        m.question(Path::new("/a"), "x").unwrap();
+        drop(un);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(m.en_memoire());
+        drop(deux);
+        let debut = Instant::now();
+        while m.en_memoire() {
+            assert!(debut.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]

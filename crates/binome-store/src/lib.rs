@@ -477,6 +477,18 @@ impl Store {
         Ok(self.dir(id)?.join("connaissances"))
     }
 
+    /// Ce que Binome retient des méthodes d'un projet (`docs/methodes.md` § 2) :
+    /// empreintes, versions, lectures.
+    pub fn suivi_methodes(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.dir(id)?.join("methodes"))
+    }
+
+    /// Les méthodes de tous les projets, et ce que Binome en retient.
+    pub fn methodes_communes(&self) -> (PathBuf, PathBuf) {
+        let racine = self.root.join("methodes");
+        (racine.join("fiches"), racine)
+    }
+
     /// Dossier d'un projet. Refuse tout identifiant qui sortirait de la racine.
     fn dir(&self, id: &str) -> Result<PathBuf> {
         if !id_valide(id) {
@@ -1199,7 +1211,7 @@ fn now() -> String {
 }
 
 /// Écrit dans un fichier temporaire puis renomme : jamais de fichier à moitié écrit.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(&tmp, path)?;

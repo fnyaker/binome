@@ -63,7 +63,7 @@ test("aucun écran ne demande rien à Internet", async ({ page, context }, info)
   await page.setViewportSize({ width: 1600, height: 1000 });
   const ailleurs = await couper(context);
   const id = await projet(page, `Seul ${info.project.name}`);
-  const modeles = ["code", "kanban", "tableau", "graphique", "croquis", "diagramme", "vue-3d", "fichier", "connaissances", "equipe"];
+  const modeles = ["code", "kanban", "tableau", "graphique", "croquis", "diagramme", "vue-3d", "fichier", "connaissances", "methodes", "equipe"];
   const poses: string[] = [];
   for (const [i, m] of modeles.entries()) {
     const data = { canevas: "root", x: (i % 5) * 460, y: Math.floor(i / 5) * 420 };

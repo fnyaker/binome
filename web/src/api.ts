@@ -192,7 +192,7 @@ export interface Overrides {
   observationDelay?: number | null;
   /** Bus des cartes : événements par seconde et par carte. */
   busRate?: number | null;
-  /** La façon de travailler donnée aux agents ; vide : celle de Binome. */
+  /** Ce que ce niveau ajoute à la consigne de l'application (docs/methodes.md § 5). */
   agentGuidance?: string | null;
   workspace?: Workspace | null;
   /** Les modèles qui prennent le relais, dans l'ordre (docs/pannes.md). */
@@ -238,6 +238,10 @@ export interface Overrides {
   tryFirst?: boolean | null;
   confidenceBadge?: boolean | null;
   projectOptions?: ProjectOptions | null;
+  /** Méthodes (docs/methodes.md § 5). */
+  methods?: boolean | null;
+  projectMethods?: ProjectOptions | null;
+  sharedMethods?: ProjectOptions | null;
   /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
   reserveMinutes?: number | null;
   /** Images jointes et clips, projet seulement (docs/captures.md). */
@@ -538,6 +542,11 @@ export interface Settings {
   confidenceBadge: boolean;
   /** Les options de modèle de projet que veulent ajouter les agents. */
   projectOptions: ProjectOptions;
+  /** Les méthodes sont données aux agents (docs/methodes.md § 5). */
+  methods: boolean;
+  /** Celles que les agents écrivent, pour le projet et pour tous. */
+  projectMethods: ProjectOptions;
+  sharedMethods: ProjectOptions;
   reserveMinutes: number;
   /** Dossier des fichiers déposés ou collés, relatif au dossier de travail. */
   dropFolder: string;

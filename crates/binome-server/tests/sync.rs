@@ -539,6 +539,9 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["knowledgeCitations"], true);
     assert_eq!(initial["agentMemory"], true);
     assert_eq!(initial["projectOptions"], "demander");
+    assert_eq!(initial["methods"], true);
+    assert_eq!(initial["projectMethods"], "autoriser");
+    assert_eq!(initial["sharedMethods"], "demander");
     assert_eq!(initial["explainLevel"], "off");
     assert_eq!(initial["tryFirst"], false);
     assert_eq!(initial["confidenceBadge"], false);
@@ -641,6 +644,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "knowledgeCitations": false,
         "agentMemory": false,
         "projectOptions": "refuser",
+        "methods": false,
+        "projectMethods": "demander",
+        "sharedMethods": "refuser",
         "explainLevel": "detailed",
         "tryFirst": true,
         "confidenceBadge": true
