@@ -209,6 +209,9 @@ test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dan
   await poser(page, "Appareil électronique");
   await expect(page.locator(".element.portal")).toHaveCount(3);
   await entrer(page, "Électronique");
+  // Le canevas s'ouvre en entier, donc réduit : là, Playwright vise à côté
+  // dans une carte.
+  await page.getByRole("button", { name: "Revenir à 100 %" }).click();
   const b = cadre(page, "Brochage");
   await premiereLigne(b, "Broche");
   await b.getByLabel("Broche, ligne 1").fill("PA4");

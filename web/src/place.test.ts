@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { autour, boiteVue, chevauche, montrer, placeLibre } from "./place";
+import { CAMERA_DEPART, toutVoir } from "./gestes";
+import { autour, boiteVue, chevauche, montrer, placeLibre, premiereVue } from "./place";
 
 const b = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
 /** Une vue sans bords : elle ne choisit rien. */
@@ -123,5 +124,27 @@ describe("amener un élément dans la vue", () => {
     const c = montrer({ x: 0, y: 0, z: 1 }, b(0, 0, 1536, 100), vue);
     expect(c.z).toBe(0.5);
     expect(c.x).toBe(16);
+  });
+});
+
+describe("la première vue d'un canevas", () => {
+  it("reste à 100 % quand tout y tient, bords compris", () => {
+    expect(premiereVue([], 800, 600)).toEqual(CAMERA_DEPART);
+    const { x, y, z } = CAMERA_DEPART;
+    const coin = b(-x / z, -y / z);
+    const fond = b((800 - x) / z - 100, (600 - y) / z - 100);
+    expect(premiereVue([coin, fond], 800, 600)).toEqual(CAMERA_DEPART);
+  });
+
+  it("montre l'ensemble dès qu'une carte dépasse, de chaque côté", () => {
+    const { x, y, z } = CAMERA_DEPART;
+    const dedans = b(100, 100);
+    for (const dehors of [
+      b(-x / z - 1, 100),
+      b(100, -y / z - 1),
+      b((800 - x) / z - 99, 100),
+      b(100, (600 - y) / z - 99),
+    ])
+      expect(premiereVue([dedans, dehors], 800, 600)).toEqual(toutVoir([dedans, dehors], 800, 600));
   });
 });
