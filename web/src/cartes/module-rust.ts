@@ -3,8 +3,6 @@
 // `binome` (crates/binome-carte) : chacun écrit dans une place du module, des
 // textes en JSON, ou des nombres tels quels.
 
-import { tr } from "../langues/langue";
-
 /** Les fonctions rendues par `binome::exporter!`. */
 export type ModuleRust = Record<string, (argument?: unknown) => any>;
 
@@ -86,7 +84,7 @@ export async function chargerModule(octets: Uint8Array<ArrayBuffer>, hote: HoteR
     (sujet, fonction) => void hote.ecouter(sujet, (_, evenement) => rappeler(fonction, evenement)),
     (chemin, fonction) =>
       suivre(hote.fichiers.lire(chemin), chemin, fonction, (contenu) =>
-        typeof contenu === "string" ? { contenu } : { erreur: tr("Ce fichier n'est pas un texte.") },
+        typeof contenu === "string" ? { contenu } : { erreur: "Ce fichier n'est pas un texte." },
       ),
     (chemin, reste) => {
       const [contenu, fonction] = JSON.parse(reste) as [string, string];
@@ -103,10 +101,10 @@ export async function chargerModule(octets: Uint8Array<ArrayBuffer>, hote: HoteR
     try {
       sorte = m.binome_appeler(versOctets.encode(nom).length);
     } catch (e) {
-      arrete = tr("Le module Rust s'est arrêté : {valeur}.", { valeur: panique ?? (e as Error).message });
+      arrete = `Le module Rust s'est arrêté : ${panique ?? (e as Error).message}.`;
       throw new Error(arrete);
     }
-    if (sorte === ILLISIBLE) throw new Error(tr("« {nom} » : l'argument ne se lit pas en JSON.", { nom }));
+    if (sorte === ILLISIBLE) throw new Error(`« ${nom} » : l'argument ne se lit pas en JSON.`);
     return LECTURES[sorte](reponse());
   };
   m.binome_noms();
@@ -121,7 +119,7 @@ export function creerRust(donne: RustDeLaPage | undefined, hote: HoteRust, lance
   const demarrer = (): Promise<ModuleRust> => {
     if (donne?.attente) return new Promise(() => {});
     if (donne?.module) return chargerModule(Uint8Array.from(atob(donne.module), (c) => c.charCodeAt(0)), hote, lancer);
-    const p = Promise.reject<ModuleRust>(new Error(donne?.raison ?? tr("Cette carte n'a pas de module Rust.")));
+    const p = Promise.reject<ModuleRust>(new Error(donne?.raison ?? "Cette carte n'a pas de module Rust."));
     // L'en-tête de la carte dit déjà ce qui manque : une seule fois suffit.
     if (donne) p.catch(() => {});
     return p;

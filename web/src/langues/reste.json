@@ -14,6 +14,7 @@
   "src/cartes/canal.ts": 1,
   "src/cartes/isolement.ts": 1,
   "src/cartes/liste.ts": 19,
+  "src/cartes/module-rust.ts": 4,
   "src/cartes/pont-carte.ts": 2,
   "src/chat.ts": 9,
   "src/code.ts": 10,
