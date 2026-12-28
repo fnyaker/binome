@@ -3,6 +3,7 @@ import { For, Show, createEffect, createMemo, createResource, createSignal, on, 
 import { offrir } from "../actions";
 import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
+import { travailEnCours } from "../cartes/travail";
 import { nommerActeurs } from "../couleurs";
 import { corpsDuProjet } from "../heritage";
 import { titreOnglet } from "../onglet";
@@ -68,7 +69,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Le projet se rouvre là où on l'a laissé ; un canevas ou un document disparu
   // entre-temps ramène au canevas principal (currentCanvas, currentDoc).
   const lieu = lieuGarde(props.projectId);
-  const [canvas, setCanvas] = createSignal(lieu.canevas ?? S.ROOT_CANVAS);
+  const [canvas, poserCanvas] = createSignal(lieu.canevas ?? S.ROOT_CANVAS);
+  /** Quitter le canevas ferme ses cartes : si l'une garde un travail pas
+   * enregistré, l'humain confirme. */
+  const [aQuitter, setAQuitter] = createSignal<(() => void) | null>(null);
+  const quitter = (agir: () => void) => void (travailEnCours() ? setAQuitter(() => agir) : agir());
+  const setCanvas = (id: string) => (id === canvas() ? undefined : quitter(() => poserCanvas(id)));
   const [openDoc, setOpenDoc] = createSignal(lieu.doc);
   createEffect(() => garderLieu(props.projectId, { canevas: canvas(), doc: openDoc() }));
   const [chatOpen, setChatOpen] = createSignal(innerWidth > FIL_OUVERT);
@@ -489,7 +495,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       reglagesProjet: { si: () => !!info(), agir: () => ouvrirFenetre("project") },
       audit: () => ouvrirFenetre("audit"),
       nouvelles: () => ouvrirFenetre("avis"),
-      projets: () => props.onLeave(),
+      projets: () => quitter(props.onLeave),
       equipe: { si: () => !enRevue(), agir: () => void ouvrirEquipe() },
       document: { si: () => sync.ready() && !sync.readOnly() && sections().length > 0, agir: () => addDocument(sections()[0][0]) },
       ecrire: { si: () => !info()?.archived, agir: () => joindre([]) },
@@ -572,7 +578,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <aside class="sidebar" classList={{ ouverte: panneau() }}>
         <header class="cote-tete">
           <div class="cote-haut">
-            <button class="ghost back" aria-label="← Projets" onClick={props.onLeave}>
+            <button class="ghost back" aria-label="← Projets" onClick={() => quitter(props.onLeave)}>
               <Icone nom="retour" />
               Projets
             </button>
@@ -839,6 +845,26 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           montrer={aMontrer()}
           onClose={fermerFenetre}
         />
+      </Show>
+      <Show when={aQuitter()} keyed>
+        {(agir) => (
+          <Modal
+            title="Quitter sans enregistrer ?"
+            onClose={() => setAQuitter(null)}
+            pied={
+              <>
+                <button autofocus onClick={() => setAQuitter(null)}>
+                  Rester
+                </button>
+                <button class="danger" onClick={() => (setAQuitter(null), agir())}>
+                  Quitter
+                </button>
+              </>
+            }
+          >
+            <p>Une carte de ce canevas a des changements pas encore enregistrés : ils seront perdus.</p>
+          </Modal>
+        )}
       </Show>
       <Show when={aSupprimer()} keyed>
         {(s) => (

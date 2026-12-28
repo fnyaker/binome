@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use binome_core::loro::LoroDoc;
 use binome_core::modeles::{Modele, Niveau};
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use super::paquet::{self, Fiche};
-use crate::echange::archive::{Archive, BORNES};
+use crate::echange::archive::{Archive, BORNES, Bornes};
 
 const DOSSIER: &str = ".plugins";
 const ATTENTE: &str = ".attente";
@@ -31,6 +31,10 @@ const FICHE: &str = "fiche.json";
 const CONTENU: &str = "contenu";
 /// Un paquet examiné attend sa réponse sept jours.
 const PATIENCE: Duration = Duration::from_secs(7 * 24 * 3600);
+
+fn oubliable(age: Duration) -> bool {
+    age > PATIENCE
+}
 
 /// La version de ce Binome.
 const BINOME: &str = env!("CARGO_PKG_VERSION");
@@ -87,7 +91,7 @@ impl Drop for Brouillon {
 }
 
 /// Copie un dossier du PC, sans son `.git` ; un lien est refusé.
-fn copier(de: &Path, vers: &Path) -> Result<(), String> {
+fn copier(de: &Path, vers: &Path, bornes: &Bornes) -> Result<(), String> {
     let (mut entrees, mut total) = (0, 0);
     let parcours = WalkDir::new(de).min_depth(1).into_iter();
     for e in parcours.filter_entry(|e| e.file_name() != ".git") {
@@ -107,7 +111,7 @@ fn copier(de: &Path, vers: &Path) -> Result<(), String> {
         let taille = e.metadata().map_err(panne)?.len();
         entrees += 1;
         total += taille;
-        if entrees > BORNES.entrees || taille > BORNES.fichier || total > BORNES.total {
+        if entrees > bornes.entrees || taille > bornes.fichier || total > bornes.total {
             return Err("Ce dossier est trop gros pour un plugin.".into());
         }
         fs::copy(e.path(), cible).map_err(panne)?;
@@ -171,7 +175,6 @@ impl<'a> Depot<'a> {
     }
 
     fn oublier_les_vieux(&self) {
-        let limite = SystemTime::now() - PATIENCE;
         for e in fs::read_dir(self.base.join(ATTENTE))
             .into_iter()
             .flatten()
@@ -180,7 +183,7 @@ impl<'a> Depot<'a> {
             let vieux = e
                 .metadata()
                 .and_then(|m| m.modified())
-                .is_ok_and(|t| t < limite);
+                .is_ok_and(|t| t.elapsed().is_ok_and(oubliable));
             if vieux {
                 let _ = fs::remove_dir_all(e.path());
             }
@@ -221,7 +224,7 @@ impl<'a> Depot<'a> {
                 "Ce dossier contient les projets de Binome : choisis celui du plugin.".into(),
             );
         }
-        self.mettre_de_cote(None, |vers| copier(&vrai, vers))
+        self.mettre_de_cote(None, |vers| copier(&vrai, vers, &BORNES))
     }
 
     fn en_attente(&self, empreinte: &str) -> Option<Fiche> {
@@ -671,7 +674,7 @@ mod tests {
             .unwrap()
             .path();
         let dater = |jours: u64| {
-            let t = SystemTime::now() - Duration::from_secs(jours * 24 * 3600);
+            let t = std::time::SystemTime::now() - Duration::from_secs(jours * 24 * 3600);
             fs::File::open(&vieux).unwrap().set_modified(t).unwrap();
             b.depot().examiner_dossier(&b.dossier("neuf", "1")).unwrap();
             vieux.exists()
@@ -742,6 +745,37 @@ mod tests {
                 .unwrap_err()
                 .contains("n'attend plus")
         );
+    }
+
+    #[test]
+    fn a_folder_too_big_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        for (nom, n) in [("a", 3), ("b", 2), ("c", 2)] {
+            fs::write(d.path().join(nom), vec![b'x'; n]).unwrap();
+        }
+        let copie = |entrees, fichier, total| {
+            let vers = tempfile::tempdir().unwrap();
+            let bornes = Bornes {
+                entrees,
+                fichier,
+                total,
+                ..BORNES
+            };
+            copier(d.path(), vers.path(), &bornes).map(|()| {
+                let mut lus = fs::read_dir(vers.path()).unwrap();
+                lus.by_ref().count()
+            })
+        };
+        assert_eq!(copie(3, 3, 7), Ok(3));
+        for (e, f, t) in [(2, 3, 7), (3, 2, 7), (3, 3, 6)] {
+            assert!(copie(e, f, t).unwrap_err().contains("trop gros"));
+        }
+    }
+
+    #[test]
+    fn the_wait_lasts_seven_whole_days() {
+        assert!(!oubliable(PATIENCE));
+        assert!(oubliable(PATIENCE + Duration::from_secs(1)));
     }
 
     #[test]

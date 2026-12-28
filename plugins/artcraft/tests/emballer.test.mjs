@@ -101,3 +101,18 @@ test("un appel faux est refusé avec sa raison, sans rien écrire", () => {
   assert.throws(() => emballer("gridcraft", sortie, tronque), (e) => /WebAssembly/.test(e.stderr));
   assert.throws(() => statSync(sortie));
 });
+
+test("le catalogue dit ce qui sera téléchargé et ce que ça ouvre", () => {
+  const paquet = join(travail, "gridcraft.binome-plugin");
+  emballer("gridcraft", paquet);
+  const [ligne, ...autres] = JSON.parse(
+    execFileSync(process.execPath, [join(ICI, "cataloguer.mjs"), "https://a.fr/plugins/", paquet], { encoding: "utf8" }),
+  );
+  assert.deepEqual(autres, []);
+  assert.match(ligne.empreinte, /^[0-9a-f]{64}$/);
+  assert.deepEqual(
+    [ligne.nom, ligne.titre, ligne.adresse, ligne.poids],
+    ["gridcraft", "GridCraft", "https://a.fr/plugins/gridcraft.binome-plugin", statSync(paquet).size],
+  );
+  assert.deepEqual(ligne.ouvre, [{ motif: "**/*.xlsx", modele: "classeur", parametre: "fichier" }]);
+});

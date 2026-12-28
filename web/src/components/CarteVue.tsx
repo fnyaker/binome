@@ -9,6 +9,7 @@ import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
+import { noterTravail } from "../cartes/travail";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
@@ -97,6 +98,9 @@ export default function CarteVue(props: PropsCarte) {
   const [voirErreurs, setVoirErreurs] = createSignal(false);
   const [rust, setRust] = createSignal<EtatRust | null>(null);
   const [voirRust, setVoirRust] = createSignal(false);
+  /** Elle garde un travail pas enregistré ; et elle devrait se recharger. */
+  const [travail, setTravail] = createSignal(false);
+  const [attendRecharge, setAttendRecharge] = createSignal(false);
   let cadre: HTMLIFrameElement | undefined;
   let chargements = 0;
   let pret = false;
@@ -157,6 +161,9 @@ export default function CarteVue(props: PropsCarte) {
     },
     fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
     ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
+    travail: (enCours) => {
+      if (pret) noter(enCours);
+    },
     echap: () => props.onEchap?.(),
     molette: ({ x, y, ...m }) => {
       if (!cadre) return;
@@ -186,6 +193,8 @@ export default function CarteVue(props: PropsCarte) {
   let attente: ReturnType<typeof setTimeout> | undefined;
   const charger = async (essais = 4) => {
     pret = false;
+    setAttendRecharge(false);
+    noter(false);
     try {
       const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
@@ -214,9 +223,22 @@ export default function CarteVue(props: PropsCarte) {
     setErreurs([]);
     void charger();
   };
+  /** La carte a changé : elle se recharge, sauf si son travail s'y perdrait. */
+  const rechargerSiLibre = () => (travail() ? setAttendRecharge(true) : recharger());
+  function noter(enCours: boolean) {
+    setTravail(enCours);
+    noterTravail(props.id, enCours);
+    if (!enCours && attendRecharge()) recharger();
+  }
 
-  // Son plugin a changé d'état, ici ou dans les réglages.
-  onCleanup(surPlugins(() => plugin() && recharger()));
+  // Son plugin a changé d'état, ici ou dans les réglages ; un autre ne la regarde pas.
+  const suivrePlugin = async () => {
+    const avant = plugin();
+    if (!avant) return;
+    const { plugin: p } = await demanderAdresse(voisinage.gels(props.id)).catch(() => ({ plugin: null }));
+    if (p?.etat !== avant.etat) rechargerSiLibre();
+  };
+  onCleanup(surPlugins(() => void suivrePlugin()));
   const [allumage, setAllumage] = createSignal<string | null>(null);
   const allumer = async (nom: string) => {
     setAllumage(null);
@@ -237,7 +259,7 @@ export default function CarteVue(props: PropsCarte) {
         if (avant === undefined) return void charger();
         setErreurs([]);
         clearTimeout(attente);
-        attente = setTimeout(() => void charger(), 300);
+        attente = setTimeout(rechargerSiLibre, 300);
       },
     ),
   );
@@ -265,7 +287,7 @@ export default function CarteVue(props: PropsCarte) {
     setRust(etat);
     // On regarde après : la page se charge peut-être déjà avec ce module.
     clearTimeout(attenteRust);
-    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && recharger(), 300);
+    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && rechargerSiLibre(), 300);
   });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
@@ -289,6 +311,7 @@ export default function CarteVue(props: PropsCarte) {
     clearTimeout(attenteRust);
     garde.arreter();
     voisinage.sortir(membre);
+    noterTravail(props.id, false);
   });
 
   const marqueReseau = () => libelleReseau(reseau());
@@ -401,6 +424,14 @@ export default function CarteVue(props: PropsCarte) {
                 {compter(erreurs().length, "erreur")}
               </button>
             </Show>
+          </div>
+        </Show>
+        <Show when={attendRecharge()}>
+          <div class="carte-marques" role="status">
+            <span class="small">Cette carte a changé. La recharger perd ce que tu n'y as pas enregistré.</span>
+            <button class="court" onClick={recharger}>
+              Recharger quand même
+            </button>
           </div>
         </Show>
         <Show when={voirRust() && marqueRust(rust())}>

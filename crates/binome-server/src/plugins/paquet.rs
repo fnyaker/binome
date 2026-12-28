@@ -947,6 +947,26 @@ pub(crate) mod tests {
         );
     }
 
+    /// Figée : un projet exporté la garde, un autre Binome la recalcule.
+    #[test]
+    fn the_fingerprint_never_changes_from_one_binome_to_the_next() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("bin")).unwrap();
+        fs::write(d.path().join("a.txt"), "salut").unwrap();
+        fs::write(d.path().join("bin/b"), "").unwrap();
+        let mode = |f: &str, m| {
+            fs::set_permissions(d.path().join(f), fs::Permissions::from_mode(m)).unwrap()
+        };
+        mode("a.txt", 0o644);
+        mode("bin/b", 0o755);
+        assert_eq!(
+            parcourir(d.path()).unwrap().1,
+            "5e2b3e6697a2caef5b048ac7b108e597fb6466c12d9d5ed6db9f4e5f74d80b2e"
+        );
+        assert_eq!(panne("coupé"), "Lecture du plugin impossible : coupé.");
+    }
+
     #[test]
     fn a_file_still_to_choose_is_announced() {
         let b = Banc::new();

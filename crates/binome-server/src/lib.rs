@@ -237,7 +237,7 @@ impl AppState {
         self.inner.plugins_proposes.lock().unwrap().clone()
     }
 
-    /// Un autre catalogue de plugins (tests).
+    /// Un autre catalogue de plugins (essais, `BINOME_PLUGINS_PROPOSES`).
     pub fn set_plugins_proposes(&self, json: &str) -> Result<(), String> {
         let lus: Vec<_> = serde_json::from_str(json).map_err(|e| e.to_string())?;
         *self.inner.plugins_proposes.lock().unwrap() = lus.into();

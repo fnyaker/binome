@@ -685,6 +685,15 @@ describe("Échap", () => {
     expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 1]);
   });
 
+  it("prévient d'un travail pas enregistré", () => {
+    pont.binome.travail(true);
+    pont.binome.travail(undefined as unknown as boolean);
+    expect(signaux("travail")).toEqual([
+      { binome: 1, signal: "travail", enCours: true },
+      { binome: 1, signal: "travail", enCours: false },
+    ]);
+  });
+
   it("rend la carte à sa taille, même quand elle a le focus", () => {
     // Les autres touches restent à la carte.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));

@@ -61,6 +61,8 @@ export interface Binome {
   /** Redimensionne la carte : 120 à 4000 × 60 à 4000 pixels. */
   taille(largeur: number, hauteur: number): Promise<unknown>;
 
+  /** `true` tant qu'un travail n'est pas enregistré : rien ne le perd sans demander. */
+  travail(enCours: boolean): void;
   /** Ouvre les réglages de la carte : pour une carte à qui il manque un réglage. */
   reglages(): Promise<unknown>;
 

@@ -434,3 +434,18 @@ async fn fichier_de_carte(
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ticket_remembers_its_reader() {
+        let b = Mutex::default();
+        let elle = Some(Associe("a1".into()));
+        let billets = [None, elle.clone()].map(|l| billet_de(&b, "p", "c", l));
+        assert_eq!(lecteur_de(&b, &billets[1]), elle);
+        assert_eq!(lecteur_de(&b, &billets[0]), None);
+        assert_eq!(lecteur_de(&b, "inconnu"), None);
+    }
+}

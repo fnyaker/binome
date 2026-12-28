@@ -185,6 +185,7 @@ compilé dans le moteur, dit leur nom, leur version, leur empreinte, leur adress
 leur poids et les fichiers qu'ils ouvrent. Rien ne se télécharge avant qu'on le
 demande ; ce qui arrive doit avoir l'empreinte annoncée, sinon il est refusé.
 Ils s'installent ensuite comme les autres, avec leur fiche.
+`BINOME_PLUGINS_PROPOSES=<fichier>` donne un autre catalogue, pour en essayer un.
 
 `GET /api/plugins` rend en plus `proposes: { nom, titre, version, empreinte,
 description, licence, poids, installe: boolean }[]` ;

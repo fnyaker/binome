@@ -127,6 +127,7 @@ function poserScene() {
 }
 
 function montrerVue({ statut, avis }) {
+  binome.travail(session.aPerdre());
   $("statut").textContent = statut.texte;
   $("statut").dataset.ton = statut.ton;
   $("bandeau").hidden = !avis;

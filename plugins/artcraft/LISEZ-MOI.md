@@ -21,7 +21,8 @@ Les builds et les paquets (16 à 41 Mo) ne vont pas dans le dépôt.
 ```
 
 `emballer.sh` retire les sections de débogage du WebAssembly et rend, à build
-égal, un fichier identique à l'octet près. Pour une nouvelle version : changer
+égal, un fichier identique à l'octet près. `cataloguer.mjs <adresse> <paquet>…`
+écrit ce que `plugins/catalogue.json` dit de ces paquets, une fois publiés à cette adresse. Pour une nouvelle version : changer
 `version` dans `plugin.json`, les commits et `wasmBindgen` dans `appli.json`
 (d'après le `craft-i18n.rev` et le `Cargo.lock` de l'appli), et recopier ses licences.
 
@@ -34,8 +35,8 @@ Les builds et les paquets (16 à 41 Mo) ne vont pas dans le dépôt.
 - Un fichier changé sur le disque : « Recharger » ou « Garder ma version ».
   Enregistrer par-dessus un changement l'emporte, et la carte le dit.
 - « Enregistrer sous » et les exports ne sont pas encore possibles : elle le dit.
-- Le travail non enregistré est perdu si Binome recharge ou retire la carte
-  (réglage changé, autre canevas, page fermée).
+- Un travail pas enregistré (`binome.travail`) : Binome ne recharge plus la carte
+  seul, et demande avant de quitter le canevas, le projet ou la page.
 
 ## Tests
 

@@ -98,6 +98,9 @@ export interface Binome {
   };
   demander(question: string, agent?: string): Promise<unknown>;
   taille(largeur: number, hauteur: number): Promise<unknown>;
+  /** Elle garde un travail pas encore enregistré, ou plus : Binome ne la
+   * recharge pas et ne la quitte pas sans le dire. */
+  travail(enCours: boolean): void;
   /** Ouvre les réglages de la carte : pour une carte qui attend un paramètre. */
   reglages(): Promise<unknown>;
   theme: Theme & {
@@ -440,6 +443,7 @@ export function installerPont(init: Init, env: Environnement) {
     },
     demander: (question, agent) => appeler("demander", agent === undefined ? { question } : { question, agent }),
     taille: (largeur, hauteur) => appeler("taille", { largeur, hauteur }),
+    travail: (enCours) => envoyer({ signal: "travail", enCours: !!enCours }),
     reglages: () => appeler("reglages", {}),
     theme: {
       get nom() {

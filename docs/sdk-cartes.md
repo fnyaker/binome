@@ -81,6 +81,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |
 | `binome.theme` | `nom`, `sombre`, `couleur(jeton)`, `surChangement` |
 | `binome.taille(largeur, hauteur)` | la taille de la carte |
+| `binome.travail(enCours)` | dit qu'un travail n'est pas enregistré : rien ne le perd sans demander |
 
 Une carte type : lire l'état, le montrer, le remontrer à chaque changement.
 
