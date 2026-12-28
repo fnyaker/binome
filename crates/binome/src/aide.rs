@@ -73,6 +73,20 @@ const TEXTES: &[&str] = &[
     texte!(
         "Relie ce PC à un Binome installé sur un serveur, tant que la commande tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines »"
     ),
+    texte!(
+        "Inscrit cette machine comme worker, puis rend la main : un service la garde ensuite reliée (docs/workers.md). Sauf choix contraire, elle accepte tous les projets"
+    ),
+    texte!("Montre ce qui serait fait, sans rien changer"),
+    texte!(
+        "Retire Binome de cette machine. Ce qui n'est pas parti au serveur reste, sauf avec --effacer-donnees-et-cle"
+    ),
+    texte!("Avec --retirer : efface aussi le compte et tout ce qu'il garde"),
+    texte!(
+        "L'invitation donnée par le serveur, puis, au choix, --nom, --coeurs, --memoire et --projets. Rien : met à jour le worker déjà là"
+    ),
+    texte!(
+        "Fait de cette machine Linux un worker d'un serveur Binome : l'installe en service et l'inscrit (docs/workers.md). La commande entière se copie depuis Réglages, « Machines »"
+    ),
     texte!("Binome : collaboration temps réel entre un humain et des LLM"),
 ];
 
