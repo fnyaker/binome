@@ -893,8 +893,9 @@ describe("le script du pont", () => {
       'import { texte } from "./textes-pont";',
     ]);
     for (const copie of ["defiler", "touches"]) expect(readFileSync(`src/${copie}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
-    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler", "../touches"];');
-    // Les petits textes, eux, ne sont à personne dans l'interface.
+    // La construction copie dans /pont.js tout ce qu'il importe, de proche en proche.
+    expect(readFileSync("vite.config.ts", "utf8")).toContain(String.raw`/\/cartes\/pont-entree\.ts$|\?pont$/.test(importer ?? "")`);
+    // Les petits textes ne servent qu'à ce qui se construit à part.
     const imports = (f: string) => [...readFileSync(`src/${f}.ts`, "utf8").matchAll(/^import(?! type) .* from "(.*)";$/gm)].map((m) => m[1]);
     expect(imports("langues/petit")).toEqual([]);
     expect(imports("cartes/textes-pont")).toEqual(["../langues/petit", "./pont.en.json"]);
