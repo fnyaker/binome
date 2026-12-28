@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use serde_json::{Map, Value, json};
 
 use crate::new_id;
@@ -180,34 +180,42 @@ impl Trait {
             "encre" => String::new(),
             c => format!(", {c}"),
         };
-        let epais = if self.epais { ", épais" } else { "" };
-        format!("- {quoi}{couleur}{epais} [{}]", self.id)
+        let mut trait_ = format!("{quoi}{couleur}");
+        if self.epais {
+            trait_ = tr!("{trait_}, épais");
+        }
+        format!("- {trait_} [{}]", self.id)
     }
 }
 
 /// La feuille en mots, pour un agent qui ne voit pas les images. `fond` :
 /// l'image montrée sous le dessin.
 pub fn decrire(traits: &[Trait], fond: &str) -> String {
-    let mut o = tr!("Feuille de {LARGEUR} × {HAUTEUR}, x vers la droite, y vers le bas");
-    if !fond.is_empty() {
-        o += &format!(", sur l'image {fond}");
-    }
+    let feuille = if fond.is_empty() {
+        tr!("Feuille de {LARGEUR} × {HAUTEUR}, x vers la droite, y vers le bas")
+    } else {
+        tr!("Feuille de {LARGEUR} × {HAUTEUR}, x vers la droite, y vers le bas, sur l'image {fond}")
+    };
     if traits.is_empty() {
-        return o + ". Rien n'y est dessiné.";
+        return tr!("{feuille}. Rien n'y est dessiné.");
     }
-    let s = if traits.len() > 1 { "s" } else { "" };
-    o += &format!(". {} forme{s}, du fond au devant :", traits.len());
+    let mut o = trn!(
+        traits.len(),
+        "{feuille}. {n} forme, du fond au devant :",
+        "{feuille}. {n} formes, du fond au devant :"
+    );
     for t in traits.iter().take(MAX_DITES) {
         o += &format!("\n{}", t.dire());
     }
     if let Some(reste) = traits.len().checked_sub(MAX_DITES + 1) {
         let reste = &traits[traits.len() - reste - 1..];
-        o += &tr!("\n({} de plus.)", reste.len());
         // Ce qui est écrit compte plus que le reste.
         let t = textes(reste);
-        if !t.is_empty() {
-            o += &format!(" Leurs textes :\n{t}");
-        }
+        o += &if t.is_empty() {
+            tr!("\n({} de plus.)", reste.len())
+        } else {
+            tr!("\n({} de plus.) Leurs textes :\n{t}", reste.len())
+        };
     }
     o
 }

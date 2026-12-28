@@ -236,15 +236,18 @@ impl ModeleDeProjet {
             .find(|v| !toutes.iter().any(|(r, ..)| r == *v))
         {
             let noms: Vec<&str> = toutes.iter().map(|(r, ..)| r.as_str()).collect();
-            return Err(format!(
-                "Option inconnue : « {x} ». Options de « {} » : {}.",
-                self.nom,
-                if noms.is_empty() {
-                    "aucune".into()
-                } else {
+            return Err(if noms.is_empty() {
+                tr!(
+                    "Option inconnue : « {x} ». Options de « {} » : aucune.",
+                    self.nom
+                )
+            } else {
+                tr!(
+                    "Option inconnue : « {x} ». Options de « {} » : {}.",
+                    self.nom,
                     noms.join(", ")
-                }
-            ));
+                )
+            });
         }
         let mut out = Vec::new();
         for (reference, o, parent) in toutes {

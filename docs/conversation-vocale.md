@@ -45,6 +45,10 @@ Une phrase qui se réduit à une de ces commandes agit tout de suite, sans modè
 | `wait` | « attends », « je continue », « une seconde » | garde la demande ouverte, sans limite ; marche aussi en fin de phrase |
 | `cancel` | « annule », « annule ça », « oublie », « oublie ça » | oublie la demande en cours |
 
+Leurs équivalents anglais (« stop it », « wait », « cancel »…, table dans
+`crates/binome-voix/src/conversation.rs`) commandent aussi, sauf si la dictée est
+réglée sur le français ; un mot retiré des réglages ne revient pas.
+
 Le bouton « Annuler » oublie tout ce qui a été dit avant l'appui, même la phrase
 en cours et celles qui ne sont pas encore transcrites ; « annule », dit à voix
 haute, ne touche pas à ce qui le suit. « Envoyer maintenant » saute la pause, le

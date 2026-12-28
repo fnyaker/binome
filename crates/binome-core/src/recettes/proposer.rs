@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde_json::Value;
 
 use super::{DEPLOYER, DONNEES, MONTRER, Outil, Recette, Recettes, Recharge, SERVICES};
@@ -264,7 +264,7 @@ impl Proposition {
         &mut self,
         outil: &str,
         nom: &str,
-        (version, suite, description): &(&str, &str, &str),
+        (version, suite, description): &(&str, &str, &'static str),
     ) {
         self.outil(Outil::Rust);
         let commande = format!(
@@ -274,7 +274,7 @@ impl Proposition {
             serveur: true,
             delai: DELAI_INSTALLATION,
             recharge: Recharge::Chaud,
-            ..recette(&commande, description)
+            ..recette(&commande, dire(description))
         };
         self.ajouter(nom, r);
     }

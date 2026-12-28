@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde_json::{Map, Value, json};
 
 /// Les noms habituels du fichier, dans l'ordre où Compose les cherche.
@@ -403,7 +403,7 @@ fn danger(cle: &str) -> &'static str {
             tr!("donne au conteneur un appareil du PC")
         }
         "volumes_from" => tr!("reprend les dossiers d'un autre conteneur"),
-        "use_api_socket" => SOCKET,
+        "use_api_socket" => dire(SOCKET),
         "extends" | "include" => {
             tr!("lit un autre fichier, que Binome ne vérifie pas : tout doit être dans celui-ci")
         }
@@ -479,7 +479,7 @@ impl Lecture<'_> {
             "" => tr!("n'est pas connu de Binome, qui ne lance que ce qu'il comprend"),
             r => r,
         };
-        self.refuser(ou, &format!("« {cle} » {raison}"));
+        self.refuser(ou, &tr!("« {} » {raison}", cle));
     }
 
     fn noter(&mut self, ou: &str, cle: &str) {
@@ -755,7 +755,7 @@ impl Lecture<'_> {
     /// Le chemin réel d'un dossier ou d'un fichier du projet.
     fn du_projet(&mut self, ou: &str, chemin: &str) -> Option<String> {
         if chemin.contains("docker.sock") || chemin.contains("podman.sock") {
-            self.refuser(ou, &format!("« {chemin} » {SOCKET}"));
+            self.refuser(ou, &tr!("« {chemin} » {}", dire(SOCKET)));
             return None;
         }
         let trouve = match self.relatif(chemin) {
@@ -769,7 +769,7 @@ impl Lecture<'_> {
         match trouve {
             Ok(c) => Some(c),
             Err(e) => {
-                self.refuser(ou, &format!("« {chemin} » {e}"));
+                self.refuser(ou, &tr!("« {chemin} » {}", e));
                 None
             }
         }
@@ -791,7 +791,7 @@ impl Lecture<'_> {
                 }
                 Ok(t) => vers.extend(lire_env(&t).into_iter().map(|(k, v)| (k, v.into()))),
                 Err(_) if f["required"] == false => {}
-                Err(e) => self.refuser(ou, &format!("« {chemin} » {e}")),
+                Err(e) => self.refuser(ou, &tr!("« {chemin} » {}", e)),
             }
         }
     }

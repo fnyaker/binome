@@ -1,7 +1,7 @@
 //! Apprendre en travaillant, l'humain en juge (voir `docs/apprentissage.md`) :
 //! les réglages, et ce qu'ils ajoutent à la consigne d'un agent.
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde::{Deserialize, Serialize};
 
 /// Le détail d'une justification ; éteint par défaut (une réponse plus longue
@@ -108,6 +108,7 @@ impl Reglages {
         textes
             .into_iter()
             .flatten()
+            .map(dire)
             .collect::<Vec<_>>()
             .join("\n\n")
     }
@@ -156,6 +157,22 @@ mod tests {
                 .iter()
                 .any(|m| m.id == "predictions" && m.nom == "Prédictions")
         );
+    }
+
+    /// `web/src/confiance.ts` lit cette ligne, dans les deux langues.
+    #[test]
+    fn the_confidence_line_has_the_words_the_page_reads() {
+        assert!(CONFIANCE.contains("« Confiance : moyenne. Incertain : "));
+        let anglais = binome_langue::traduit_en("en", CONFIANCE).unwrap();
+        for voulu in [
+            "“Confidence: medium. Uncertain: ",
+            ". Sources: ",
+            "high, medium or low",
+            "“nothing”",
+            "“none”",
+        ] {
+            assert!(anglais.contains(voulu), "{voulu}");
+        }
     }
 
     #[test]

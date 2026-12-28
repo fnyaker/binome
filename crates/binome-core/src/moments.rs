@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use loro::event::Diff;
 use loro::{
     Container, Index, LoroDoc, LoroMap, LoroText, LoroValue, Subscription, ValueOrContainer,
@@ -114,7 +114,7 @@ impl Relecture {
                 .iter()
                 .any(|(pair, &fin)| version.get(pair).copied().unwrap_or(0) < fin)
         {
-            return Err(CoreError::Refus(PERDU.into()));
+            return Err(CoreError::Refus(dire(PERDU).into()));
         }
         self.doc.checkout(&self.doc.vv_to_frontiers(&version))?;
         Ok(std::mem::take(&mut *self.vus.lock().unwrap()))
@@ -210,7 +210,7 @@ pub fn reprendre(doc: &LoroDoc, passe: &LoroDoc, canevas: &str) -> Result<Vec<St
         }
     }
     if !change {
-        return Err(CoreError::Refus(DEJA.into()));
+        return Err(CoreError::Refus(dire(DEJA).into()));
     }
     Ok(ops::elements_of(passe, canevas))
 }

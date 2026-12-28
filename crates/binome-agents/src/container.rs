@@ -982,14 +982,16 @@ pub async fn compose(
     let seul = dossiers.iter().map(|d| d.join("podman-compose"));
     match seul.into_iter().find(|p| p.is_file()) {
         Some(p) if runtime.kind == RuntimeKind::Podman => Ok((p, Vec::new())),
-        _ => Err(format!(
-            "{} ne sait pas lancer un fichier Compose sur ce PC : installe {}.",
-            runtime.kind.title(),
-            match runtime.kind {
-                RuntimeKind::Podman => "docker-compose ou podman-compose",
-                RuntimeKind::Docker => "son extension « compose » (docker-compose-plugin)",
-            }
-        )),
+        _ => Err(match runtime.kind {
+            RuntimeKind::Podman => tr!(
+                "{} ne sait pas lancer un fichier Compose sur ce PC : installe docker-compose ou podman-compose.",
+                runtime.kind.title()
+            ),
+            RuntimeKind::Docker => tr!(
+                "{} ne sait pas lancer un fichier Compose sur ce PC : installe son extension « compose » (docker-compose-plugin).",
+                runtime.kind.title()
+            ),
+        }),
     }
 }
 

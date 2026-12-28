@@ -23,6 +23,7 @@ pub mod transcription;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use binome_langue::{dire, texte, tr};
 use binome_store::{Speech, VoiceEngine};
 use serde::Serialize;
 
@@ -80,6 +81,32 @@ impl ModelEntry {
     pub fn ready(&self) -> bool {
         self.state == State::Installed && self.usable
     }
+}
+
+/// Les textes du catalogue livré, `modeles.json`.
+const DU_CATALOGUE: &[&str] = &[
+    texte!("25 langues européennes"),
+    texte!("Rapide sur processeur, avec la ponctuation ; 5,15 % d'erreurs en français (FLEURS)."),
+    texte!("une centaine"),
+    texte!("Le plus de langues."),
+    texte!("Pour un petit PC."),
+    texte!("Pour essayer : très léger, moins précis."),
+    texte!("toutes"),
+    texte!("Repère la parole mieux que l'énergie seule, avant la transcription."),
+    texte!(
+        "Trouve ce qui veut dire la même chose, même avec d'autres mots, dans toute la recherche du projet."
+    ),
+    texte!("31 langues, dont le français"),
+    texte!(
+        "Dix voix naturelles, rapide sur processeur, sans espeak. Sa licence interdit quelques usages (tromper, nuire)."
+    ),
+];
+
+/// Un texte du catalogue dans la langue de Binome ; celui d'un autre catalogue
+/// reste tel quel.
+fn du_catalogue(ecrit: &str) -> String {
+    let livre = DU_CATALOGUE.iter().find(|t| **t == ecrit);
+    livre.map_or(ecrit, |t| dire(t)).to_string()
 }
 
 /// Ce que fait le bouton micro.
@@ -151,9 +178,14 @@ impl std::fmt::Display for VoiceError {
         match self {
             VoiceError::NoModel => write!(
                 f,
-                "aucun modèle de transcription installé : installe-en un, ou utilise l'outil de dictée du PC"
+                "{}",
+                tr!(
+                    "aucun modèle de transcription installé : installe-en un, ou utilise l'outil de dictée du PC"
+                )
             ),
-            VoiceError::UnknownTool(id) => write!(f, "outil de dictée introuvable : {id}"),
+            VoiceError::UnknownTool(id) => {
+                write!(f, "{}", tr!("outil de dictée introuvable : {id}"))
+            }
             VoiceError::Tool(e) => write!(f, "{e}"),
             VoiceError::Transcribe(e) => write!(f, "{e}"),
         }
@@ -303,9 +335,9 @@ impl Voice {
                 engine: spec.engine,
                 usage: spec.usage,
                 size: spec.size(),
-                languages: spec.languages.clone(),
+                languages: du_catalogue(&spec.languages),
                 license: spec.license.clone(),
-                why: spec.why.clone(),
+                why: du_catalogue(&spec.why),
                 source: None,
                 removable: p.state != State::Absent,
                 state: p.state,

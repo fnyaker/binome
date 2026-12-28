@@ -148,15 +148,15 @@ mod whisper {
     const ABSENT: &str = binome_langue::texte!("Binome a été compilé sans la fonction « whisper »");
 
     pub fn available() -> Result<(), String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load(_: &Path) -> Result<Box<dyn Transcriber>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load_vad(_: &Path) -> Result<Box<dyn SpeechDetector>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 }
 
@@ -196,28 +196,45 @@ mod onnx {
         out
     }
 
+    /// Pourquoi ONNX Runtime ne sert pas. Gardé tel quel : la langue peut
+    /// changer après la recherche.
+    enum Manque {
+        Ancien(u32, std::path::PathBuf),
+        Introuvable,
+    }
+
+    impl Manque {
+        fn dire(&self) -> String {
+            match self {
+                Manque::Ancien(minor, path) => binome_langue::tr!(
+                    "ONNX Runtime 1.{minor} trouvé ({}) : il faut 1.{MIN_MINOR} ou plus",
+                    path.display()
+                ),
+                Manque::Introuvable => binome_langue::tr!(
+                    "ONNX Runtime introuvable : installe le paquet onnxruntime (1.24 ou plus) ou donne son chemin dans ORT_DYLIB_PATH"
+                )
+                .into(),
+            }
+        }
+    }
+
     /// ONNX Runtime, chargé une fois.
-    fn runtime() -> &'static Result<std::path::PathBuf, String> {
-        static RUNTIME: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
+    fn runtime() -> &'static Result<std::path::PathBuf, Manque> {
+        static RUNTIME: OnceLock<Result<std::path::PathBuf, Manque>> = OnceLock::new();
         RUNTIME.get_or_init(|| {
             for path in candidates() {
                 match ort::util::probe(&path) {
                     Some(minor) if minor >= MIN_MINOR => return Ok(path),
-                    Some(minor) => {
-                        return Err(format!(
-                            "ONNX Runtime 1.{minor} trouvé ({}) : il faut 1.{MIN_MINOR} ou plus",
-                            path.display()
-                        ));
-                    }
+                    Some(minor) => return Err(Manque::Ancien(minor, path)),
                     None => continue,
                 }
             }
-            Err("ONNX Runtime introuvable : installe le paquet onnxruntime (1.24 ou plus) ou donne son chemin dans ORT_DYLIB_PATH".into())
+            Err(Manque::Introuvable)
         })
     }
 
     pub fn available() -> Result<(), String> {
-        runtime().as_ref().map(|_| ()).map_err(Clone::clone)
+        runtime().as_ref().map(|_| ()).map_err(Manque::dire)
     }
 
     struct Parakeet {
@@ -225,7 +242,7 @@ mod onnx {
     }
 
     fn environment() -> Result<ort::environment::Environment, String> {
-        let lib = runtime().as_ref().map_err(Clone::clone)?;
+        let lib = runtime().as_ref().map_err(Manque::dire)?;
         ort::init_from(lib)
             .map_err(|e| e.to_string())?
             .build()
@@ -371,14 +388,14 @@ mod onnx {
         binome_langue::texte!("Binome a été compilé sans la fonction « parakeet »");
 
     pub fn available() -> Result<(), String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load(_: &Path) -> Result<Box<dyn Transcriber>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load_synthesizer(_: &Path) -> Result<Box<dyn Synthesizer>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 }

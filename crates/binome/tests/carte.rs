@@ -6,13 +6,17 @@ use std::process::{Child, Command, Output, Stdio};
 
 use serde_json::Value;
 
+/// `binome carte`, en français : sans réglage, il parle anglais.
+fn carte(args: &[&str], ici: &Path) -> Command {
+    std::fs::write(ici.join("reglages.json"), r#"{"language":"fr"}"#).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_binome"));
+    c.arg("carte").args(args);
+    c.env("BINOME_DATA", ici).current_dir(ici);
+    c
+}
+
 fn binome(args: &[&str], ici: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_binome"))
-        .arg("carte")
-        .args(args)
-        .current_dir(ici)
-        .output()
-        .unwrap()
+    carte(args, ici).output().unwrap()
 }
 
 /// Un moteur d'essai, arrêté quoi qu'il arrive.
@@ -23,6 +27,15 @@ impl Drop for Essai {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+#[test]
+fn the_help_is_in_the_language_of_the_settings() {
+    let t = tempfile::tempdir().unwrap();
+    let r = binome(&["--help"], t.path());
+    assert!(r.status.success());
+    let aide = String::from_utf8_lossy(&r.stdout).to_string();
+    assert!(aide.contains("Prépare un dossier"), "{aide}");
 }
 
 #[test]
@@ -55,10 +68,8 @@ fn a_trial_says_what_it_took_from_the_folder() {
     let t = tempfile::tempdir().unwrap();
     assert!(binome(&["nouvelle", "jauge"], t.path()).status.success());
     let mut essai = Essai(
-        Command::new(env!("CARGO_BIN_EXE_binome"))
-            .args(["carte", "essayer", "jauge", "--port-essai", "0"])
+        carte(&["essayer", "jauge", "--port-essai", "0"], t.path())
             .arg("--sans-navigateur")
-            .current_dir(t.path())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
