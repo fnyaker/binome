@@ -6,8 +6,8 @@ const CHAMPS = 'input, textarea, select, [contenteditable="true"]';
 /** Un champ (texte, liste, éditeur de code) a le focus. */
 export const champActif = () => !!document.activeElement?.matches(CHAMPS);
 
-/** Rien ne retient les touches : ni champ, ni fenêtre, ni volet. */
-export const clavierLibre = () => !champActif() && !document.querySelector('[role="dialog"], [role="menu"], .menu-volet');
+/** Rien ne retient les touches : ni champ, ni fenêtre, ni volet, ni ligne du temps. */
+export const clavierLibre = () => !champActif() && !document.querySelector('[role="dialog"], [role="menu"], .menu-volet, .temps');
 
 /** Au-delà, l'humain ne fait plus que regarder ce qu'il a écrit. */
 const PAUSE_MS = 15_000;

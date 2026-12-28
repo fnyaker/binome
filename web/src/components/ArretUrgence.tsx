@@ -1,5 +1,6 @@
 import { Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
+import { offrir } from "../actions";
 import { Settings, api } from "../api";
 import { etroite } from "../ecran";
 import { DEFAULT_SHORTCUT, REGLAGES_CHANGES, matchesShortcut, stopSummary } from "../securite";
@@ -26,6 +27,8 @@ export default function ArretUrgence(props: { projectId: string | null }) {
       setBusy(false);
     }
   };
+
+  offrir({ gestes: { arret: { si: () => !busy(), agir: () => void stop(props.projectId) } } });
 
   const onKey = (e: KeyboardEvent) => {
     if (!matchesShortcut(e, shortcut())) return;

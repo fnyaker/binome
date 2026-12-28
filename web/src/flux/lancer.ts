@@ -1,4 +1,4 @@
-// Lancer un flux et attendre ce qu'il rend (docs/flux.md § 7).
+// Lancer un flux et attendre ce qu'il rend (docs/flux.md § 8).
 
 import { api } from "../api";
 import type { ProjectSync } from "../sync";

@@ -21,6 +21,7 @@ import type { ProjectJSON } from "../../schema";
 import { Choix } from "../Champs";
 import Icone from "../Icone";
 import { Champ as Etiquette, type Lien } from "../Ligne";
+import AdresseFlux from "./AdresseFlux";
 
 /** Un sujet du bus : ceux des cartes du projet se proposent (docs/echanges.md). */
 export function ChoixSujet(props: { lien?: Partial<Lien>; label?: string; projet: ProjectJSON; valeur: string; onChange: (sujet: string) => void }) {
@@ -279,11 +280,15 @@ const GENRES: { valeur: Declencheur["genre"]; libelle: string; aide: string }[] 
   { valeur: "fin_de_tour", libelle: "Un agent finit de répondre", aide: "Un résultat qui refuse renvoie l'agent au travail, avec ce texte." },
   { valeur: "avant_push", libelle: "Du code va partir vers un dépôt distant", aide: "Un résultat qui refuse bloque l'envoi." },
   { valeur: "version_montree", libelle: "Un agent montre une version", aide: "Il travaille pendant que tu regardes, et s'arrête si tu la rejettes. Un résultat qui refuse revient à l'agent." },
+  { valeur: "apres_commit", libelle: "Un commit vient d'être fait", aide: "Depuis Binome, par un agent ou dans un terminal." },
+  { valeur: "appel_exterieur", libelle: "Un appel depuis l'extérieur", aide: "Un autre logiciel appelle l'adresse secrète du flux." },
   { valeur: "minuteur", libelle: "Une heure, ou un rythme", aide: "Tant que Binome est ouvert." },
   { valeur: "evenement", libelle: "Un événement d'une carte", aide: "Un sujet que des cartes publient." },
   { valeur: "element", libelle: "Un élément du canevas change", aide: "Ce que le flux écrit lui-même ne le relance pas." },
   { valeur: "fichier", libelle: "Un fichier du projet change", aide: "Par exemple src/**/*.rs" },
 ];
+/** Un second du même genre ne dirait rien de plus. */
+const SEULS = ["commande", "outil", "avant_push", "version_montree", "apres_commit", "appel_exterieur"];
 const neuf = (genre: Declencheur["genre"]): Declencheur =>
   ({
     fin_de_tour: { genre, agent: "", renvois: 2 },
@@ -294,10 +299,10 @@ const neuf = (genre: Declencheur["genre"]): Declencheur =>
   })[genre as string] as Declencheur | undefined ?? ({ genre } as Declencheur);
 
 /** Ce qui lance le flux, en plus du bouton « Lancer ». */
-export function Declencheurs(props: { flux: Fiche; projet: ProjectJSON; agents: AgentNomme[]; onChange: (l: Declencheur[]) => void }) {
+export function Declencheurs(props: { flux: Fiche; projetId: string; projet: ProjectJSON; agents: AgentNomme[]; onChange: (l: Declencheur[]) => void }) {
   const liste = () => declencheursDe(props.flux);
   const changer = (i: number, d: Record<string, unknown>) => props.onChange(remplace(liste(), i, { ...liste()[i], ...d } as Declencheur));
-  const restants = () => GENRES.filter((g) => !["commande", "outil", "avant_push", "version_montree"].includes(g.valeur) || !liste().some((d) => d.genre === g.valeur));
+  const restants = () => GENRES.filter((g) => !SEULS.includes(g.valeur) || !liste().some((d) => d.genre === g.valeur));
   return (
     <div class="flux-liste">
       <Index each={liste()}>
@@ -390,6 +395,9 @@ export function Declencheurs(props: { flux: Fiche; projet: ProjectJSON; agents: 
                       </Show>
                     </>
                   )}
+                </Match>
+                <Match when={de("appel_exterieur")}>
+                  <AdresseFlux projet={props.projetId} flux={props.flux.id} />
                 </Match>
                 <Match when={de("evenement")}>
                   {(x) => <ChoixSujet label="Sujet" projet={props.projet} valeur={x().sujet} onChange={(sujet) => changer(i, { sujet })} />}

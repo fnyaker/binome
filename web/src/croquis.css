@@ -1,0 +1,69 @@
+/* La carte Croquis (docs/reperes.md § 6). Elle garde les morceaux des cartes
+ * Code et Fichier (code.css, fichier.css). Jetons du thème seulement. */
+
+/* Les cinq encres : celles du thème, lisibles sur la feuille de chacun. */
+.croquis {
+  --croquis-encre: var(--text);
+  --croquis-rouge: var(--danger);
+  --croquis-bleu: light-dark(var(--papier-presence-7), var(--encre-presence-3));
+  --croquis-vert: var(--success);
+  --croquis-ambre: var(--warning);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.carte-ouverte .croquis { border-radius: 0; }
+
+/* ---- La barre ---- */
+.croquis-barre { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line); }
+.croquis-outils { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
+.croquis-groupe { display: inline-flex; align-items: center; gap: var(--space-2); }
+.croquis button.icon[aria-pressed="true"] { background: var(--accent-wash); color: var(--text); }
+.croquis-outils [aria-label="Outil"] button[aria-pressed="true"] { background: var(--accent-surface); color: var(--on-accent); }
+.croquis-couleur > span { width: 14px; height: 14px; border-radius: 50%; }
+/* Sur une image, la barre montre les encres telles qu'elles se posent. */
+.avec-fond .croquis-couleur > span { color-scheme: only light; box-shadow: 0 0 0 1px var(--papier-line); }
+/* La couleur prise porte un anneau : elle ne se lit pas qu'à sa teinte. */
+.croquis button.croquis-couleur[aria-pressed="true"] { background: none; box-shadow: inset 0 0 0 2px var(--text); border-radius: 50%; }
+.croquis-epaisseur > span { width: 16px; height: 2px; border-radius: var(--radius-pill); background: currentColor; }
+.croquis-epaisseur > span.gros { height: 5px; }
+.croquis-envoyer { margin-left: auto; }
+.croquis-envoi > * { min-width: 0; }
+.croquis-envoi .croquis-agent { flex: 0 1 140px; }
+.croquis-envoi .croquis-joint { flex-basis: 100%; }
+
+/* ---- La feuille ---- */
+.croquis-corps { flex: 1; min-height: 0; position: relative; display: flex; border-radius: inherit; overflow: hidden; background: var(--ground); }
+.croquis-scene {
+  flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; display: grid; place-content: safe center;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair;
+}
+.croquis-scene[data-outil="choisir"] { cursor: default; }
+.croquis-scene[data-outil="texte"] { cursor: text; }
+.croquis-papier { position: relative; overflow: hidden; border-radius: var(--space-4); background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); }
+/* Une image du projet est presque toujours claire : l'encre s'y pose en papier,
+ * dans les deux thèmes. */
+.avec-fond .croquis-papier { color-scheme: only light; }
+.croquis-papier > :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.croquis-papier > img { object-fit: contain; }
+.croquis-papier path { stroke-linecap: round; stroke-linejoin: round; }
+.croquis-texte { font-family: inherit; white-space: pre; }
+.croquis-choix { fill: none; stroke: var(--line-strong); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.croquis-coin { fill: var(--surface-1); stroke: var(--text); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.croquis textarea.croquis-saisie {
+  position: absolute; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 1px dashed var(--line-strong); outline-offset: var(--space-4);
+  background: none; font-family: inherit; line-height: 1.2; white-space: pre; overflow: hidden; resize: none; user-select: text; -webkit-user-select: text;
+}
+
+/* ---- Au pied : la forme choisie, le zoom, les touches ---- */
+.croquis-pied { position: absolute; inset: auto var(--space-8) var(--space-8); display: flex; flex-wrap: wrap-reverse; gap: var(--space-8); pointer-events: none; }
+.croquis-gestes { display: inline-flex; align-items: center; padding: var(--space-2); border-radius: var(--radius-pill); background: var(--glass-thick); box-shadow: 0 0 0 1px var(--glass-line); pointer-events: auto; }
+.croquis .croquis-gestes button { border-radius: var(--radius-pill); }
+.croquis p.croquis-touches { position: absolute; inset: auto 0 0; padding: var(--space-4) var(--space-12); background: var(--surface-2); color: var(--text-dim); opacity: 0; pointer-events: none; }
+.croquis-corps:has(.croquis-scene:focus-visible) .croquis-touches { opacity: 1; }
+.croquis-corps:has(.croquis-scene:focus-visible) .croquis-pied { bottom: calc(var(--space-32) + var(--space-4)); }
+.croquis-annonce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (pointer: coarse) {
+  /* Choisie, la carte se dessine au doigt sans s'agrandir. */
+  .viewport:not(.agrandi) .element.selected .croquis { pointer-events: auto; }
+  .croquis-barre, .croquis-outils { gap: var(--space-4) var(--space-8); }
+}

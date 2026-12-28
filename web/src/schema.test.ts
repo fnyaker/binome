@@ -377,6 +377,82 @@ describe("ordre et copie", () => {
   });
 });
 
+describe("les cadres dans les gestes communs", () => {
+  const cadreA = (doc: LoroDoc, x: number, canevas = "root") => S.createElement(doc, canevas, "cadre", x, 0, 400, 400, "C");
+
+  it("un élément créé dedans y entre", () => {
+    const doc = project();
+    const c = cadreA(doc, 0);
+    const [n, k, { portal }] = [S.createNote(doc, "root", 10, 10), S.createCarte(doc, "root", 10, 10), S.createSubcanvas(doc, "root", "S", 10, 60)];
+    const p = json(doc).elements;
+    expect([n, k, portal].map((id) => p[id].cadre)).toEqual([c, c, c]);
+    expect("cadre" in p[c]).toBe(false);
+  });
+
+  it("copié, un cadre vient avec son contenu, qui va dans la copie", () => {
+    const doc = project();
+    const c = cadreA(doc, 0);
+    const n = S.createNote(doc, "root", 10, 10, "dedans");
+    const dehors = S.createNote(doc, "root", 900, 0, "dehors");
+    const copies = S.copier(json(doc), [c, dehors]);
+    expect(copies.map((x) => x.id)).toEqual([c, n, dehors]);
+    const [c2, n2, d2] = S.coller(doc, "root", copies, 5000);
+    const p = json(doc).elements;
+    expect(p[n2]).toMatchObject({ x: 5010, text: "dedans", cadre: c2 });
+    expect("cadre" in p[d2]).toBe(false);
+    expect(p[n].cadre).toBe(c);
+  });
+
+  it("copiée sans son cadre, une carte va dans celui où elle tombe, ou aucun", () => {
+    const doc = project();
+    cadreA(doc, 0);
+    const autre = cadreA(doc, 1000);
+    const n = S.createNote(doc, "root", 10, 10);
+    const copies = S.copier(json(doc), [n]);
+    const [la] = S.coller(doc, "root", copies, 1000);
+    const [nulle] = S.coller(doc, "root", copies, 5000);
+    // Copiées par une version d'avant : sans id.
+    const [ancienne] = S.coller(doc, "root", [{ element: { ...copies[0].element, cadre: undefined } }], 5000);
+    const p = json(doc).elements;
+    expect(p[la].cadre).toBe(autre);
+    expect("cadre" in p[nulle] || "cadre" in p[ancienne]).toBe(false);
+  });
+
+  it("un sous-canevas copié garde ses cadres, et ce qui est posé dessus sans y être", () => {
+    const doc = project();
+    const { canvasId, portal } = S.createSubcanvas(doc, "root", "S", 0, 0);
+    S.createNote(doc, canvasId, 10, 10, "dessus");
+    cadreA(doc, 0, canvasId);
+    S.createNote(doc, canvasId, 20, 20, "dedans");
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [portal]));
+    const p = json(doc);
+    const la = Object.entries(p.elements).filter(([, e]) => e.canvas === p.elements[copie].target);
+    const id = la.find(([, e]) => e.kind === "cadre")![0];
+    expect(la.map(([, e]) => [e.text, e.cadre])).toEqual(expect.arrayContaining([["C", undefined], ["dessus", undefined], ["dedans", id]]));
+    expect(la).toHaveLength(3);
+  });
+
+  it("les cadres s'empilent entre eux", () => {
+    const doc = project();
+    const [a, b] = [cadreA(doc, 0), cadreA(doc, 10)];
+    const [n, m] = [S.createNote(doc, "root", 900, 0), S.createNote(doc, "root", 900, 0)];
+    S.empiler(doc, [n], true);
+    S.empiler(doc, [a, m], true);
+    const z = (id: string) => json(doc).elements[id].z;
+    expect([z(a), z(b), z(n), z(m)]).toEqual([1, undefined, 1, 2]);
+    S.empiler(doc, [a], false);
+    expect(z(a)).toBe(-1);
+  });
+
+  it("effacé seul, un cadre rend ses cartes au canevas", () => {
+    const doc = project();
+    const c = cadreA(doc, 0);
+    const n = S.createNote(doc, "root", 10, 10);
+    S.removeElement(doc, c);
+    expect(Object.keys(json(doc).elements)).toEqual([n]);
+  });
+});
+
 describe("sousCanevas et contenuDe", () => {
   const doc = project();
   const [b, a] = ["Étape 10", "Étape 2"].map((n) => S.createSubcanvas(doc, S.ROOT_CANVAS, n, 0, 0).canvasId);

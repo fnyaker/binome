@@ -3,6 +3,7 @@
 
 import { LoroDoc, LoroMap, LoroText } from "loro-crdt";
 
+import { avecContenu, estCadre, rejoindre } from "./cadres";
 import type { FluxJSON } from "./flux/modele";
 
 export const ROOT_CANVAS = "root";
@@ -17,7 +18,7 @@ export interface CanvasJSON {
 }
 export interface ElementJSON {
   canvas: string;
-  kind: "note" | "portal" | string;
+  kind: "note" | "portal" | "carte" | "cadre" | string;
   x: number;
   y: number;
   w: number;
@@ -26,6 +27,10 @@ export interface ElementJSON {
   /** Son rang quand des éléments se recouvrent : le plus grand est devant. */
   z?: number;
   target?: string;
+  /** Le cadre où il est (docs/reperes.md § 3) ; ce qui compte : `cadreDe` (cadres.ts). */
+  cadre?: string;
+  /** Un cadre qui ne montre que son titre ; absent : déplié. */
+  plie?: boolean;
   /** Une carte (docs/cartes.md) : son code, ses droits et son état. */
   html?: string;
   css?: string;
@@ -63,6 +68,17 @@ export interface ObservationJSON {
   delayMs?: number;
 }
 
+/** Une vue nommée d'un canevas, partagée par le projet (docs/reperes.md § 2). */
+export interface SignetJSON {
+  nom: string;
+  canevas: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  ordre: number;
+}
+
 /** Une note de la mémoire. */
 export interface SouvenirJSON {
   titre: string;
@@ -89,6 +105,8 @@ export interface ProjectJSON {
   memoire?: Record<string, SouvenirJSON>;
   /** Les modèles du projet ; absent tant qu'il n'y en a pas. */
   modeles?: Record<string, { version: number }>;
+  /** Les vues nommées ; absentes tant qu'il n'y en a pas. */
+  signets?: Record<string, SignetJSON>;
 }
 
 export function emptyProject(): ProjectJSON {
@@ -153,6 +171,7 @@ export function deleteDocument(doc: LoroDoc, id: string) {
 
 // ---- Canevas et éléments ------------------------------------------------
 
+/** Un élément neuf ; il entre dans le cadre où il tombe. */
 export function createElement(
   doc: LoroDoc,
   canvas: string,
@@ -173,6 +192,7 @@ export function createElement(
   e.set("h", h);
   const t = e.setContainer("text", new LoroText());
   t.insert(0, text);
+  rejoindre(doc, [id]);
   return id;
 }
 
@@ -269,46 +289,66 @@ export function deleteElement(doc: LoroDoc, id: string) {
 }
 
 /** Met des éléments d'un canevas devant tous les autres, ou derrière ; ils
- * gardent leur ordre entre eux. */
+ * gardent leur ordre entre eux. Les cadres, fonds des autres, s'empilent entre eux. */
 export function empiler(doc: LoroDoc, ids: string[], devant: boolean) {
   const elements = map(doc, "elements").toJSON() as Record<string, ElementJSON>;
   const rang = (id: string) => elements[id].z ?? 0;
   const canevas = elements[ids[0]]?.canvas;
-  const autres = Object.keys(elements).filter((id) => elements[id].canvas === canevas && !ids.includes(id));
-  const tries = ids.filter((id) => elements[id]).sort((a, b) => rang(a) - rang(b));
-  const debut = devant ? Math.max(0, ...autres.map(rang)) + 1 : Math.min(0, ...autres.map(rang)) - tries.length;
-  tries.forEach((id, i) => child(doc, "elements", id).set("z", debut + i));
+  for (const cadres of [true, false]) {
+    const meme = (id: string) => estCadre(elements[id]) === cadres;
+    const autres = Object.keys(elements).filter((id) => elements[id].canvas === canevas && meme(id) && !ids.includes(id));
+    const tries = ids.filter((id) => elements[id] && meme(id)).sort((a, b) => rang(a) - rang(b));
+    const debut = devant ? Math.max(0, ...autres.map(rang)) + 1 : Math.min(0, ...autres.map(rang)) - tries.length;
+    tries.forEach((id, i) => child(doc, "elements", id).set("z", debut + i));
+  }
 }
 
 /** Un élément copié, avec le contenu de son sous-canevas. */
 export interface Copie {
+  /** L'id de l'original : ce qu'il y a dans un cadre s'y retrouve. */
+  id?: string;
   element: ElementJSON;
   sous?: { nom: string; reseau?: string; contenu: Copie[] };
 }
 
-/** Copie ces éléments, tels qu'ils sont. */
+/** Copie ces éléments, tels qu'ils sont ; un cadre vient avec son contenu. */
 export function copier(p: ProjectJSON, ids: string[]): Copie[] {
-  return ids
+  return avecContenu(p.elements, ids)
     .filter((id) => p.elements[id])
     .map((id) => {
       const element = JSON.parse(JSON.stringify(p.elements[id])) as ElementJSON;
       const c = element.target && p.canvases[element.target];
-      if (!c) return { element };
+      if (!c) return { id, element };
       const dedans = Object.keys(p.elements).filter((e) => p.elements[e].canvas === element.target);
-      return { element, sous: { nom: c.name, reseau: c.cardNetwork, contenu: copier(p, dedans) } };
+      return { id, element, sous: { nom: c.name, reseau: c.cardNetwork, contenu: copier(p, dedans) } };
     });
 }
 
 /** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
  * donnés à l'original (le réseau se redemande). */
-const PROPRES = new Set(["canvas", "target", "createur", "reseauAccorde", "reseauRefuse"]);
+const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse"]);
 const TEXTES = new Set(["text", "html", "css", "js"]);
 
-/** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. */
+/** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. Une
+ * copie va dans la copie de son cadre, sinon dans celui où elle tombe. */
 export function coller(doc: LoroDoc, canvas: string, copies: Copie[], dx = 0, dy = 0): string[] {
-  return copies.map(({ element, sous }) => {
-    const id = newId();
-    const e = map(doc, "elements").setContainer(id, new LoroMap());
+  const ids = ecrireCopies(doc, canvas, copies, dx, dy);
+  rejoindre(
+    doc,
+    ids.filter((_, i) => rangDuCadre(copies, copies[i]) < 0),
+  );
+  return ids;
+}
+
+/** La copie du cadre où était celle-ci, copiée avec lui. */
+const rangDuCadre = (copies: Copie[], { element }: Copie) =>
+  copies.findIndex((c) => c.id !== undefined && c.id === element.cadre);
+
+function ecrireCopies(doc: LoroDoc, canvas: string, copies: Copie[], dx: number, dy: number): string[] {
+  const neufs = copies.map(() => newId());
+  copies.forEach((copie, i) => {
+    const { element, sous } = copie;
+    const e = map(doc, "elements").setContainer(neufs[i], new LoroMap());
     e.set("canvas", canvas);
     for (const [cle, valeur] of Object.entries(element)) {
       if (PROPRES.has(cle)) continue;
@@ -320,6 +360,8 @@ export function coller(doc: LoroDoc, canvas: string, copies: Copie[], dx = 0, dy
     }
     e.set("x", element.x + dx);
     e.set("y", element.y + dy);
+    const cadre = rangDuCadre(copies, copie);
+    if (cadre >= 0) e.set("cadre", neufs[cadre]);
     if (sous) {
       const cible = newId();
       const c = map(doc, "canvases").setContainer(cible, new LoroMap());
@@ -328,10 +370,10 @@ export function coller(doc: LoroDoc, canvas: string, copies: Copie[], dx = 0, dy
       // « toutes les cartes ont le réseau » est un accord : il se redonne.
       if (sous.reseau && sous.reseau !== "all") c.set("cardNetwork", sous.reseau);
       e.set("target", cible);
-      coller(doc, cible, sous.contenu);
+      ecrireCopies(doc, cible, sous.contenu, 0, 0);
     }
-    return id;
   });
+  return neufs;
 }
 
 /** Supprime une section et les documents qu'elle contient. */

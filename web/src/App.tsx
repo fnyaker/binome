@@ -3,6 +3,7 @@ import { Show, createSignal } from "solid-js";
 import type { Essai } from "./essai";
 import ArretUrgence from "./components/ArretUrgence";
 import VueEssai from "./components/Essai";
+import Palette from "./components/Palette";
 import ProjectList from "./components/ProjectList";
 import ProjectView from "./components/ProjectView";
 
@@ -25,6 +26,7 @@ export default function App(props: { essai: Essai | null }) {
       <Show when={route()} keyed fallback={<ProjectList onOpen={openProject} />}>
         {(id) => <ProjectView projectId={id} onLeave={() => openProject(null)} />}
       </Show>
+      <Palette projet={route()} onProjet={openProject} />
     </>
   );
 }

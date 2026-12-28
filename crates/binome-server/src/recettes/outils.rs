@@ -174,7 +174,7 @@ fn bilan(e: &Execution) -> String {
 }
 
 /// Le résultat d'une exécution, tel qu'un agent le lit.
-pub(super) fn rapport(e: &Execution) -> String {
+pub(crate) fn rapport(e: &Execution) -> String {
     let resume = e.resume();
     if resume.is_empty() {
         return bilan(e);

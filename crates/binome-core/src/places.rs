@@ -8,7 +8,74 @@ use crate::ops::{self, ElementInfo};
 const GAP: f64 = 40.0;
 /// Largeur d'une rangée d'éléments placés automatiquement : au-delà, on passe
 /// à la ligne.
-const RANGEE: f64 = 1600.0;
+pub(crate) const RANGEE: f64 = 1600.0;
+/// Espace laissé entre deux éléments qu'on range (celui de `web/src/place.ts`).
+pub(crate) const ECART: f64 = 24.0;
+
+/// Une boîte `(x, y, largeur, hauteur)`.
+pub type Boite = (f64, f64, f64, f64);
+
+/// Des éléments posés à la main, dans l'ordre où on les lit : ce qui commence
+/// dans la moitié haute du premier de la rangée en fait partie, puis de gauche
+/// à droite.
+pub(crate) fn lecture(mut l: Vec<ElementInfo>) -> Vec<ElementInfo> {
+    l.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    let mut rangees: Vec<(f64, Vec<ElementInfo>)> = Vec::new();
+    for e in l {
+        match rangees.last_mut() {
+            Some((milieu, rangee)) if e.y < *milieu => rangee.push(e),
+            _ => rangees.push((e.y + e.h / 2.0, vec![e])),
+        }
+    }
+    for (_, rangee) in &mut rangees {
+        rangee.sort_by(|a, b| {
+            a.x.total_cmp(&b.x)
+                .then(a.y.total_cmp(&b.y))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    }
+    rangees.into_iter().flat_map(|(_, r)| r).collect()
+}
+
+/// Les places d'éléments de ces tailles, en rangées de `largeur` au plus à
+/// partir de `coin`, sans toucher les `autres`. Un élément plus large qu'une
+/// rangée a la sienne.
+pub(crate) fn rangees(
+    tailles: &[(f64, f64)],
+    coin: (f64, f64),
+    largeur: f64,
+    autres: &[Boite],
+) -> Vec<(f64, f64)> {
+    let (mut x, mut y) = coin;
+    // Le bas de la rangée : du plus haut de ses éléments ; tant qu'elle est
+    // vide, du premier de ceux qui l'ont empêchée d'en recevoir.
+    let mut bas: Option<f64> = None;
+    let mut gene = f64::INFINITY;
+    let mut places = Vec::with_capacity(tailles.len());
+    // Une rangée passe chacun des autres une fois au plus, et une rangée restée
+    // vide descend sous l'un d'eux pour de bon : ce nombre d'essais suffit.
+    let essais = (autres.len() + 2).pow(2);
+    for &(w, h) in tailles {
+        for _ in 0..essais {
+            if x > coin.0 && x + w > coin.0 + largeur {
+                (x, y) = (coin.0, bas.unwrap_or(gene) + ECART);
+                (bas, gene) = (None, f64::INFINITY);
+            }
+            let Some(o) = autres
+                .iter()
+                .find(|&&o| se_touchent((x, y, w, h), o, ECART))
+            else {
+                break;
+            };
+            x = o.0 + o.2 + ECART;
+            gene = gene.min(o.1 + o.3);
+        }
+        places.push((x, y));
+        bas = Some(bas.map_or(y + h, |b| b.max(y + h)));
+        x += w + ECART;
+    }
+    places
+}
 
 /// Les éléments d'un canevas dans l'ordre de lecture : y, puis x.
 pub fn elements_in_reading_order(doc: &LoroDoc, canvas: &str) -> Vec<ElementInfo> {
@@ -68,7 +135,7 @@ pub fn place(
 }
 
 /// Deux boîtes `(x, y, l, h)` sont à moins de `ecart` l'une de l'autre.
-pub fn se_touchent(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64), ecart: f64) -> bool {
+pub fn se_touchent(a: Boite, b: Boite, ecart: f64) -> bool {
     a.0 < b.0 + b.2 + ecart
         && b.0 < a.0 + a.2 + ecart
         && a.1 < b.1 + b.3 + ecart
@@ -152,6 +219,55 @@ mod tests {
             place(&doc, ROOT_CANVAS, None, Some(0.0), note),
             (1560.0, 0.0)
         );
+    }
+
+    #[test]
+    fn hand_laid_elements_are_read_row_by_row() {
+        let doc = project();
+        let e =
+            |x, y, h| ops::element_info(&doc, &poser(&doc, ROOT_CANVAS, (x, y, 50.0, h))).unwrap();
+        // « b » commence un peu plus haut que « a », dans la même rangée ; « c »
+        // commence pile à la moitié de « b » : c'est la suivante.
+        let (a, b, c, d) = (
+            e(0.0, 9.0, 80.0),
+            e(100.0, 0.0, 40.0),
+            e(-50.0, 20.0, 10.0),
+            e(60.0, 19.0, 10.0),
+        );
+        let ids = |l: Vec<ElementInfo>| l.into_iter().map(|e| e.id).collect::<Vec<_>>();
+        let attendu = [&a, &d, &b, &c].map(|e| e.id.clone());
+        assert_eq!(ids(lecture(vec![a, b, c, d])), attendu);
+        // Au même endroit, l'ordre reste le même d'une fois à l'autre.
+        let (m, n) = (e(0.0, 0.0, 9.0), e(0.0, 0.0, 9.0));
+        let tries = if m.id < n.id { [&m, &n] } else { [&n, &m] }.map(|e| e.id.clone());
+        assert_eq!(ids(lecture(vec![m.clone(), n.clone()])), tries);
+        assert_eq!(ids(lecture(vec![n, m])), tries);
+        assert!(lecture(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn rows_fill_their_width_and_go_around_what_stays() {
+        let trois = [(100.0, 50.0), (100.0, 80.0), (100.0, 20.0)];
+        let r = |largeur, autres: &[Boite]| rangees(&trois, (10.0, 5.0), largeur, autres);
+        // Deux par rangée, pile ; un pixel de moins, un seul.
+        assert_eq!(r(224.0, &[]), [(10.0, 5.0), (134.0, 5.0), (10.0, 109.0)]);
+        assert_eq!(r(223.0, &[]), [(10.0, 5.0), (10.0, 79.0), (10.0, 183.0)]);
+        // Plus large qu'une rangée : sa propre rangée, sans boucler.
+        assert_eq!(
+            rangees(&[(900.0, 10.0), (5.0, 5.0)], (0.0, 0.0), 100.0, &[]),
+            [(0.0, 0.0), (0.0, 34.0)]
+        );
+        // Un élément en place au milieu : on le saute.
+        assert_eq!(
+            r(500.0, &[(134.0, 0.0, 50.0, 30.0)]),
+            [(10.0, 5.0), (208.0, 5.0), (332.0, 5.0)]
+        );
+        // Deux éléments barrent la rangée : elle reprend sous le moins bas.
+        assert_eq!(
+            r(224.0, &[(0.0, 0.0, 60.0, 90.0), (90.0, 0.0, 200.0, 40.0)]),
+            [(84.0, 64.0), (10.0, 138.0), (134.0, 138.0)]
+        );
+        assert!(rangees(&[], (0.0, 0.0), 10.0, &[]).is_empty());
     }
 
     #[test]

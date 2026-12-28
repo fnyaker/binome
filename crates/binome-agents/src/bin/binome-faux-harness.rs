@@ -30,6 +30,8 @@
 //! - `permission:<outil>` demande l'autorisation d'utiliser cet outil, nommé à
 //!   part de son titre ; tout autre message avec `permission` celle d'écrire un
 //!   fichier ;
+//! - `commande:<ligne>` demande l'autorisation de lancer cette commande, avec
+//!   « Autoriser », « Toujours autoriser » et « Refuser » ;
 //! - un message qui contient `raconte` écrit, réfléchit, lit le canevas avec un
 //!   outil de Binome, change un fichier et conclut ; avec `lentement`, une
 //!   pause sépare les étapes ;
@@ -582,6 +584,8 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
         forget_permission(shared)
     } else if text.contains("raconte") {
         tell(shared, text.contains("lentement"))
+    } else if let Some(ligne) = text.strip_prefix("commande:") {
+        ask_command(shared, ligne.lines().next().unwrap_or_default())
     } else if let Some((_, tool)) = text.split_once("permission:") {
         ask_permission(shared, Some(first_word(tool)))
     } else if text.contains("permission") {
@@ -811,8 +815,36 @@ fn tell(shared: &Shared, slowly: bool) -> &'static str {
     "end_turn"
 }
 
+/// Demande à lancer une commande, comme Claude Code : l'outil d'abord, puis
+/// une demande qui ne redit que son titre.
+fn ask_command(shared: &Shared, ligne: &str) -> &'static str {
+    shared.update(json!({
+        "sessionUpdate": "tool_call", "toolCallId": "t-commande", "title": "Terminal",
+        "kind": "execute", "status": "pending", "rawInput": { "command": ligne }
+    }));
+    shared.send(json!({
+        "jsonrpc": "2.0",
+        "id": PERMISSION_REQUEST_ID,
+        "method": "session/request_permission",
+        "params": {
+            "sessionId": SESSION_ID,
+            "toolCall": { "toolCallId": "t-commande", "title": "Terminal", "name": "Bash" },
+            "options": [
+                { "optionId": "toujours", "name": "Toujours autoriser", "kind": "allow_always" },
+                { "optionId": "autoriser", "name": "Autoriser", "kind": "allow_once" },
+                { "optionId": "refuser", "name": "Refuser", "kind": "reject_once" }
+            ]
+        }
+    }));
+    wait_answer(shared)
+}
+
 fn ask_permission(shared: &Shared, tool: Option<&str>) -> &'static str {
     request_permission(shared, tool);
+    wait_answer(shared)
+}
+
+fn wait_answer(shared: &Shared) -> &'static str {
     let answer = shared.replies.lock().unwrap().recv().ok();
     if shared.cancelled.load(Ordering::SeqCst) {
         return "cancelled";

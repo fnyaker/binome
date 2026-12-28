@@ -9,7 +9,7 @@ use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::loro::LoroDoc;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 use binome_core::schema::kind;
-use binome_core::{ActorKind, memoire, ops};
+use binome_core::{ActorKind, croquis, memoire, ops};
 use binome_store::coffre::Masque;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -244,12 +244,15 @@ pub(super) fn annotations_de(carte: &str) -> String {
     format!("{ANNOTATION}{carte}/")
 }
 
+/// La carte, puis ses annotations : l'index les range dans cet ordre, et qui
+/// trouve une annotation peut déjà lire sa carte.
 fn carte(c: &Carte, out: &mut Vec<Brut>) {
+    let mut annotations = Vec::new();
     let mut texte = String::new();
     let mut commun = serde_json::Map::new();
     for (k, v) in &c.etat {
         match k.strip_prefix(ANNOTATION) {
-            Some(id) => out.extend(annotation(c, id, v)),
+            Some(id) => annotations.extend(annotation(c, id, v)),
             None => {
                 commun.insert(k.clone(), v.clone());
             }
@@ -259,7 +262,12 @@ fn carte(c: &Carte, out: &mut Vec<Brut>) {
     if !visible.is_empty() {
         texte = visible + "\n";
     }
-    aplatir("", &Value::Object(commun), &mut texte);
+    if c.manifeste.croquis {
+        // D'un croquis, les mots ; pas les points.
+        texte += &croquis::textes(&croquis::lire(&commun));
+    } else {
+        aplatir("", &Value::Object(commun), &mut texte);
+    }
     if let Some((fin, _)) = texte.char_indices().nth(MAX_CARTE) {
         texte.truncate(fin);
     }
@@ -275,6 +283,7 @@ fn carte(c: &Carte, out: &mut Vec<Brut>) {
             ..Default::default()
         },
     });
+    out.append(&mut annotations);
 }
 
 /// Tout ce que contient le document du projet.
@@ -286,16 +295,20 @@ pub(super) fn du_document(doc: &LoroDoc) -> Vec<Brut> {
             if let Ok(c) = cartes::lire(doc, &e) {
                 carte(&c, &mut out);
             } else if let Ok(e) = ops::element_info(doc, &e) {
-                let portail = e.kind == kind::PORTAL;
+                let sorte = match e.kind.as_str() {
+                    kind::PORTAL => "Sous-canevas ",
+                    kind::CADRE => "Cadre ",
+                    _ => "",
+                };
                 let titre = premiere_ligne(&e.text);
                 out.push(Brut {
                     genre: CARTE,
                     cle: cle(CARTE, &e.id),
                     portee: PROJET.into(),
-                    titre: if portail && !titre.is_empty() {
-                        format!("Sous-canevas {titre}")
-                    } else {
+                    titre: if titre.is_empty() {
                         titre
+                    } else {
+                        format!("{sorte}{titre}")
                     },
                     texte: e.text,
                     donnees: Donnees {
@@ -411,6 +424,7 @@ mod tests {
         let note = ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, "# Budget\n1000 euros").unwrap();
         ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, " ").unwrap();
         let (sous, portail) = ops::create_subcanvas(&doc, ROOT_CANVAS, "Moteur", 0.0, 0.0).unwrap();
+        let cadre = binome_core::cadres::creer(&doc, ROOT_CANVAS, "Idées", &[]).unwrap();
         let dessous = ops::create_note(&doc, &sous, 0.0, 0.0, "dessous").unwrap();
         let s = ops::create_section(&doc, "S", 0.0).unwrap();
         let d = ops::create_document(&doc, &s, "Plan", "# Un\ntexte").unwrap();
@@ -427,7 +441,7 @@ mod tests {
         };
         let m = memoire::retenir(&doc, &n, false).unwrap().id;
         let bruts = du_document(&doc);
-        assert_eq!(bruts.len(), 7, "la note et le document vides n'y sont pas");
+        assert_eq!(bruts.len(), 8, "la note et le document vides n'y sont pas");
         trouve(&bruts, &cle(DOCUMENT, &sans_texte));
         trouve(&bruts, &cle(DOCUMENT, &sans_titre));
         assert!(bruts.iter().all(|b| b.portee == PROJET));
@@ -435,6 +449,7 @@ mod tests {
         assert_eq!((b.genre, b.titre.as_str()), (CARTE, "Budget"));
         assert_eq!(b.donnees.canevas.as_deref(), Some(ROOT_CANVAS));
         assert_eq!(b.donnees.cible.as_deref(), Some(note.as_str()));
+        assert_eq!(trouve(&bruts, &cle(CARTE, &cadre)).titre, "Cadre Idées");
         assert_eq!(b.source(&Masque::default()).passages.len(), 1);
         assert_eq!(
             trouve(&bruts, &cle(CARTE, &portail)).titre,
@@ -481,6 +496,8 @@ mod tests {
             cartes::ecrire_etat(&doc, &id, cle, Some(&v)).unwrap();
         }
         let bruts = du_document(&doc);
+        // La carte d'abord : qui trouve une annotation peut déjà lire sa carte.
+        assert_eq!(bruts[0].cle, cle(CARTE, &id));
         assert_eq!(bruts.len(), 3);
         let a = trouve(&bruts, &format!("annotation:{id}/1"));
         assert_eq!(a.portee, "dossier:Prive");
@@ -498,6 +515,28 @@ mod tests {
         assert!(c.texte.starts_with("Titre visible\n"), "{}", c.texte);
         assert!(c.texte.contains("nom : À faire\n") && c.texte.contains("n : 3\n"));
         assert!(!c.texte.contains("xxx") && !c.texte.contains("caché"));
+    }
+
+    #[test]
+    fn only_the_words_of_a_sketch_are_indexed() {
+        let doc = projet();
+        let m = Manifest::lire(&json!({ "croquis": true })).unwrap();
+        let ou = (0.0, 0.0, 1.0, 1.0);
+        let id = cartes::creer(&doc, ROOT_CANVAS, ou, "Plan", &Code::default(), &m, None).unwrap();
+        for (nom, v) in [
+            (
+                "trait:a",
+                json!({ "forme": "texte", "x": 1, "y": 1, "texte": "Quai nord" }),
+            ),
+            (
+                "trait:b",
+                json!({ "forme": "stylo", "points": "1,1 2,2", "auteur": "moi" }),
+            ),
+        ] {
+            cartes::ecrire_etat(&doc, &id, nom, Some(&v)).unwrap();
+        }
+        let bruts = du_document(&doc);
+        assert_eq!(trouve(&bruts, &cle(CARTE, &id)).texte, "Quai nord");
     }
 
     #[test]

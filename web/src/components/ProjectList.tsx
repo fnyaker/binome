@@ -1,5 +1,6 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
+import { offrir } from "../actions";
 import { ProjectInfo, api, localActor, setLocalName } from "../api";
 import { errorText } from "../dossiers";
 import { ilYA } from "../quand";
@@ -7,16 +8,24 @@ import DeleteProjectDialog from "./DeleteProjectDialog";
 import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
 import NouveauProjet from "./NouveauProjet";
+import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
 
 export default function ProjectList(props: { onOpen: (id: string) => void }) {
   const [projects, { refetch }] = createResource(api.listProjects);
   const [name, setName] = createSignal("");
   const [me, setMe] = createSignal(localActor().name);
-  const [showSettings, setShowSettings] = createSignal(false);
+  /** Le réglage à montrer en ouvrant les réglages, ou aucun en particulier ; `null` : fermés. */
+  const [reglages, setReglages] = createSignal<{ montrer?: string } | null>(null);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
   const [avecModele, setAvecModele] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);
+
+  let champNom!: HTMLInputElement;
+  offrir({
+    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), reglages: () => setReglages({}) },
+    autres: () => reglagesApplication((montrer) => setReglages({ montrer })),
+  });
 
   const create = async (e: Event) => {
     e.preventDefault();
@@ -32,7 +41,8 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
     <main class="home">
       <header>
         <h1>Binome</h1>
-        <button class="ghost settings-button" title="Réglages" onClick={() => setShowSettings(true)}>
+        <BoutonPalette />
+        <button class="ghost settings-button" title="Réglages" onClick={() => setReglages({})}>
           <Icone nom="reglages" />
           Réglages
         </button>
@@ -40,6 +50,7 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
 
       <form class="new-project" onSubmit={create}>
         <input
+          ref={champNom}
           aria-label="Nom du nouveau projet"
           placeholder="Nom du nouveau projet"
           value={name()}
@@ -120,8 +131,8 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       <Show when={avecModele()}>
         <NouveauProjet nom={name()} onNom={setName} onCree={(p) => props.onOpen(p.id)} onClose={() => setAvecModele(false)} />
       </Show>
-      <Show when={showSettings()}>
-        <SettingsDialog onClose={() => setShowSettings(false)} />
+      <Show when={reglages()}>
+        {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}
       </Show>
       <Show when={deleting()} keyed>
         {(p) => (

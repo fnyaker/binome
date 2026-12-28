@@ -5,7 +5,7 @@
 import { createSignal } from "solid-js";
 
 import type { ContextItem } from "./chat";
-import type { Cible } from "./connaissances";
+import { type Cible, type Resultat, absente, cibleDe } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { ProjectSync } from "./sync";
 
@@ -33,7 +33,7 @@ interface Branches {
   sansHistorique: () => boolean;
   /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
   enCarte: (chemin: string, endroit?: Endroit) => void;
-  /** Va à une carte, un document ou un message du projet. */
+  /** Va à une carte, un document, un message ou une note de mémoire du projet. */
   aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
@@ -53,6 +53,7 @@ export interface DemandeFichier {
 function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
   const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
+  const [noteVoulue, setNoteVoulue] = createSignal<{ carte: string; id: string } | null>(null);
   const [aChercher, setAChercher] = createSignal<string | null>(null);
   let branches: Branches | null = null;
   return {
@@ -65,6 +66,9 @@ function creerLiaison() {
     /** La carte Connaissances dont le champ attend la main ; `null` : aucune. */
     aChercher,
     chercherDans: (carte: string | null) => setAChercher(carte),
+    /** La note de mémoire qu'une carte Connaissances doit montrer ; `null` : aucune. */
+    noteVoulue,
+    montrerNote: (n: { carte: string; id: string } | null) => setNoteVoulue(n),
     brancher(b: Branches) {
       branches = b;
     },
@@ -78,6 +82,20 @@ function creerLiaison() {
     enCopie: () => branches?.enCopie() ?? false,
     regler: (reglage: string) => branches?.regler(reglage),
   };
+}
+
+/** Pourquoi un résultat de la recherche ne s'ouvre pas ; `null` : il s'ouvre. */
+export function raisonFermee(sync: ProjectSync, r: Resultat): string | null {
+  const c = cibleDe(r);
+  const { elements, documents } = sync.state;
+  return c ? absente(c, { elements, documents, messages: sync.chat().messages }) : "Cette source ne s'ouvre pas d'ici.";
+}
+
+/** Va à la source d'un résultat. */
+export function ouvrirSource(sync: ProjectSync, r: Resultat) {
+  const c = cibleDe(r)!;
+  if (c.t === "fichier") liaisonDe(sync).enCarte(c.chemin, c.endroit);
+  else liaisonDe(sync).aller(c);
 }
 
 const parProjet = new WeakMap<ProjectSync, ReturnType<typeof creerLiaison>>();

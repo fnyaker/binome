@@ -232,12 +232,15 @@ impl Inner {
             session.asked.lock().unwrap().remove(&host);
             match answer {
                 Ok(Some(choice)) if choice == ALLOW_DOMAIN => {
-                    session.granted.lock().unwrap().insert(host.clone());
-                    if let (true, Some(inner)) = (remember, inner.upgrade())
-                        && let Err(e) = inner.journal.lock().unwrap().grant_domain(&agent, &host)
-                    {
-                        Inner::log_store_error("domaine non retenu", &e);
+                    // Retenu, l'accord n'est qu'au journal : oublié là, il ne
+                    // vaut plus rien, même pour cette session.
+                    if let (true, Some(inner)) = (remember, inner.upgrade()) {
+                        match inner.journal.lock().unwrap().grant_domain(&agent, &host) {
+                            Ok(()) => return,
+                            Err(e) => Inner::log_store_error("domaine non retenu", &e),
+                        }
                     }
+                    session.granted.lock().unwrap().insert(host);
                 }
                 Ok(_) => {
                     session.refused.lock().unwrap().insert(host);

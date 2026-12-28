@@ -6,7 +6,7 @@ import type { Settings } from "../api";
 import type { NomIcone } from "../components/Icone";
 import type { ProjectJSON } from "../schema";
 
-export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory">;
+export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory" | "flowVersions">;
 
 /** Les bornes du moteur (`binome_store::heritage`). */
 export const BORNES_FLUX: Record<ReglageFlux, [min: number, max: number]> = {
@@ -15,6 +15,7 @@ export const BORNES_FLUX: Record<ReglageFlux, [min: number, max: number]> = {
   flowMinutes: [1, 1440],
   flowDepth: [1, 10],
   flowHistory: [1, 1000],
+  flowVersions: [1, 500],
 };
 
 export type Sorte =
@@ -42,7 +43,7 @@ export interface Champ {
 }
 
 export type Declencheur =
-  | { genre: "commande" | "outil" | "avant_push" | "version_montree" }
+  | { genre: "commande" | "outil" | "avant_push" | "version_montree" | "apres_commit" | "appel_exterieur" }
   | { genre: "fin_de_tour"; agent?: string; renvois?: number }
   | { genre: "minuteur"; minutes?: number; heure?: string; jours?: number[] }
   | { genre: "evenement"; sujet: string }
@@ -106,7 +107,7 @@ export const SORTES: Record<Sorte, Description> = {
   depart: { nom: "Départ", icone: "lecture", aide: "Ce que le flux demande et ce qui le lance" },
   agent: { nom: "Agent", icone: "agent", aide: "Un agent travaille avec ses outils, puis répond" },
   modele: { nom: "Modèle", icone: "idee", aide: "Un modèle lit un texte et répond, sans outil" },
-  script: { nom: "Script", icone: "code", aide: "Une commande, du Python ou du JavaScript" },
+  script: { nom: "Script", icone: "code", aide: "Une commande, du Python, du JavaScript ou des recettes" },
   condition: { nom: "Condition", icone: "bifurcation", aide: "Deux chemins, selon une valeur" },
   boucle: { nom: "Boucle", icone: "recharger", aide: "Recommencer un nombre de fois, ou pour chaque élément" },
   reunir: { nom: "Réunir", icone: "reunion", aide: "Attendre que plusieurs branches aient fini" },
@@ -244,7 +245,17 @@ export const LANGAGES = [
   { valeur: "shell", libelle: "Shell" },
   { valeur: "python", libelle: "Python" },
   { valeur: "javascript", libelle: "JavaScript" },
+  { valeur: "recette", libelle: "Recettes du projet" },
 ];
+
+/** Les recettes d'une étape, une par ligne, avec `nom` en plus. */
+export const ajouterRecette = (code: string, nom: string): string => [...lignesDe(code), nom].join("\n");
+/** Celles du projet que l'étape ne lance pas encore ; publier ne part pas d'un flux. */
+export const autresRecettes = (code: string, projet: string[]): string[] => {
+  const la = lignesDe(code).map((l) => l.replace(/\s*\?+$/, ""));
+  return projet.filter((nom) => nom !== "deployer" && !la.includes(nom));
+};
+const lignesDe = (code: string) => code.split("\n").map((l) => l.trim()).filter(Boolean);
 
 /** Les tests d'une condition ; `attend` : comparent à une valeur. */
 export const TESTS: { valeur: string; libelle: string; attend: boolean }[] = [
@@ -283,6 +294,10 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
       return "avant d'envoyer du code";
     case "version_montree":
       return "version montrée";
+    case "apres_commit":
+      return "après un commit";
+    case "appel_exterieur":
+      return "appel de l'extérieur";
     case "fin_de_tour":
       return `fin du tour ${d.agent ? `de ${d.agent}` : "d'un agent"}`;
     case "minuteur":
@@ -305,6 +320,8 @@ export const APPORTE: Record<string, string[]> = {
   fin_de_tour: ["agent", "demande", "reponse"],
   avant_push: ["agent", "depot", "distant", "branche", "commits", "fichiers", "diff"],
   version_montree: ["agent", "version", "recette", "question", "demande"],
+  apres_commit: ["agent", "auteur", "commit", "titre", "message", "branche", "fichiers", "diff"],
+  appel_exterieur: ["corps"],
   minuteur: ["date"],
   evenement: ["sujet", "donnees", "auteur"],
   element: ["element", "titre", "texte"],
@@ -454,12 +471,13 @@ export function paramsNeufs(sorte: Sorte, agent: string | undefined): Params {
   }
 }
 
-/** Le flux d'un modèle prêt à partir : ses étapes sans agent reçoivent celui-ci
- * (`binome_flux::livres::confier`). */
-export function confier(f: Flux, agent: string | undefined): Flux {
-  if (!agent) return f;
-  const sans = (n: Noeud) => n.sorte === "agent" && !texte(n.params.agent) && !texte(n.params.harness);
-  return { ...f, noeuds: f.noeuds.map((n) => (sans(n) ? { ...n, params: { ...n.params, agent } } : n)) };
+/** Le flux d'un modèle prêt à partir : une étape sans agent, ou dont l'agent
+ * n'est pas dans le projet, reçoit le premier (`binome_flux::livres::confier`). */
+export function confier(f: Flux, agents: string[]): Flux {
+  if (agents.length === 0) return f;
+  const connus = agents.map((a) => a.toLowerCase());
+  const sans = (n: Noeud) => n.sorte === "agent" && !texte(n.params.harness) && !connus.includes(texte(n.params.agent).toLowerCase());
+  return { ...f, noeuds: f.noeuds.map((n) => (sans(n) ? { ...n, params: { ...n.params, agent: agents[0] } } : n)) };
 }
 
 /** Un flux neuf : un départ relié à un agent. */

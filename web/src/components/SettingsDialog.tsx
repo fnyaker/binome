@@ -3,6 +3,7 @@ import { For, Match, Show, Switch, createResource, createSignal } from "solid-js
 import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
+import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
@@ -30,7 +31,7 @@ import ConnaissancesSection from "./ConnaissancesSection";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
-import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
+import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
 import HarnessSection, { suivreHarness } from "./HarnessSection";
@@ -51,7 +52,11 @@ const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.l
 /** Réglages de l'application, une rubrique à la fois (rubriques.ts). Tout
  * s'enregistre au changement ; un refus du moteur remet la valeur d'avant et
  * s'affiche. */
-export default function SettingsDialog(props: { onClose: () => void }) {
+export default function SettingsDialog(props: {
+  /** Le réglage ou la rubrique à montrer en ouvrant. */
+  montrer?: string;
+  onClose: () => void;
+}) {
   const [settings, { mutate, refetch: reload }] = createResource(api.settings);
   const [harnesses, { refetch }] = createResource(api.harnesses);
   const [catalogue] = createResource(api.networkLists);
@@ -293,7 +298,21 @@ export default function SettingsDialog(props: { onClose: () => void }) {
 
   const securite = (s: () => Settings) => (
     <section class="securite">
-      <Groupe titre="Approbations">
+      <Groupe titre="Droits des agents" aide="Pour tous les projets ; chaque projet et chaque agent peut les remplacer.">
+        <Ligne nom="Outils de Binome" aide={AIDE_FAMILLES} large sansChamp>
+          {() => <Familles label="Outils de Binome" retirees={s().toolsOff} onChange={(toolsOff) => save({ ...s(), toolsOff })} />}
+        </Ligne>
+        <Ligne nom="Commandes interdites" aide={AIDE_COMMANDES}>
+          {(l) => <Motifs {...l} exemple="docker *" valeur={s().commandBlock} onChange={(commandBlock) => save({ ...s(), commandBlock })} />}
+        </Ligne>
+        <Ligne nom="Commandes toujours demandées" aide={AIDE_DEMANDEES}>
+          {(l) => <Motifs {...l} exemple="git push" valeur={s().commandAsk} onChange={(commandAsk) => save({ ...s(), commandAsk })} />}
+        </Ligne>
+      </Groupe>
+      <Groupe
+        titre="Approbations"
+        aide="Un accord donné « la première fois » est retenu par projet : il s'oublie dans les réglages du projet, «&nbsp;Comportement&nbsp;»."
+      >
         <For each={APPROVAL_KINDS}>
           {(k) => (
             <Ligne nom={k.label} cle={`Approbation : ${k.label}`}>
@@ -522,6 +541,7 @@ export default function SettingsDialog(props: { onClose: () => void }) {
             <Rubriques
               nom="Rubriques des réglages"
               rubriques={rubriquesApplication(local)}
+              depart={props.montrer}
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
             >

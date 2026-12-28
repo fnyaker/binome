@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
@@ -36,16 +37,25 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 pub struct McpLauncher {
     command: Mutex<Option<PathBuf>>,
     port: AtomicU16,
-    token: String,
+    secret: String,
 }
 
 impl McpLauncher {
-    pub fn new(token: &str) -> Self {
+    pub fn new(secret: &str) -> Self {
         Self {
             command: Mutex::new(None),
             port: AtomicU16::new(0),
-            token: token.to_string(),
+            secret: secret.to_string(),
         }
+    }
+
+    /// Le jeton de cet agent, qui n'ouvre que son propre serveur MCP : celui du
+    /// moteur est à l'humain, et ouvrirait tout le reste (les réglages, les
+    /// accords, un terminal).
+    pub(crate) fn jeton(&self, project: &str, agent: &str) -> String {
+        let texte = [&self.secret, project, agent].join("\0");
+        let empreinte = Sha256::digest(texte.as_bytes());
+        empreinte.iter().map(|o| format!("{o:02x}")).collect()
     }
 
     pub fn set_command(&self, command: PathBuf) {
@@ -80,7 +90,7 @@ impl McpLauncher {
             return Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": [url, self.token],
+                "args": [url, self.jeton(project, agent)],
                 "env": []
             }));
         }
@@ -88,7 +98,7 @@ impl McpLauncher {
         Some(json!({
             "name": "binome",
             "command": command.to_string_lossy(),
-            "args": ["mcp", "--url", url, "--token", self.token],
+            "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
             "env": []
         }))
     }
@@ -171,6 +181,8 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
         } else {
             liste.extend(crate::flux::outils::outils_du_projet(room));
         }
+        let propose = room.chat().propose(agent_id);
+        liste.retain(|t| t["name"].as_str().is_some_and(&propose));
     }
     tools
 }
@@ -180,6 +192,7 @@ fn outils_de(room: &Room, agent_id: &str) -> Value {
 fn tool_list(ordinary: bool) -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
+    tools.extend(crate::cadres::tool_list());
     tools.extend(crate::cartes::outils::tool_list());
     tools.extend(crate::cartes::file::tool_list());
     tools.extend(crate::modeles::tool_list());
@@ -190,6 +203,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::code::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
+    tools.extend(crate::croquis::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
@@ -204,7 +218,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 73] = [
+const LIBELLES: [(&str, &str); 77] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -218,6 +232,9 @@ const LIBELLES: [(&str, &str); 73] = [
     ("modifier_element", "Modifie un élément du canevas"),
     ("supprimer_element", "Supprime un élément du canevas"),
     ("creer_sous_canevas", "Crée un sous-canevas"),
+    ("creer_cadre", "Groupe des éléments dans un cadre"),
+    ("modifier_cadre", "Modifie un cadre"),
+    ("ranger", "Range le canevas"),
     ("creer_carte", "Crée une carte"),
     ("modifier_carte", "Modifie une carte"),
     ("lire_carte", "Lit une carte"),
@@ -261,6 +278,7 @@ const LIBELLES: [(&str, &str); 73] = [
     ("finir_tache", "Rend sa tâche"),
     ("reserver_fichier", "Réserve des fichiers"),
     ("liberer_fichier", "Libère des fichiers"),
+    ("dessiner_croquis", "Dessine sur un croquis"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("etat_copie", "Regarde où en est sa copie"),
@@ -319,6 +337,12 @@ pub(crate) fn sans_demande(outil: &str) -> bool {
     outil
         .strip_prefix("mcp__binome__")
         .is_some_and(|nom| libelle_de(nom).is_some() && !AVEC_DEMANDE.contains(&nom))
+}
+
+/// Les noms de tous les outils.
+#[cfg(test)]
+pub(crate) fn noms() -> Vec<&'static str> {
+    LIBELLES.iter().map(|(nom, _)| *nom).collect()
 }
 
 /// Les outils de conversation : écrire, canaux, lecture, agents.
@@ -401,7 +425,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "lire_canevas",
-            "description": "Lit un canevas : une ligne par élément (note ou portail) avec son id, sa position en pixels, sa taille et son texte.",
+            "description": "Lit un canevas : une ligne par élément (note, carte, portail ou cadre) avec son id, sa position en pixels, sa taille, le cadre où il est et son texte.",
             "inputSchema": { "type": "object", "properties": { "canevas": canvas } }
         }),
         json!({
@@ -422,7 +446,7 @@ fn canvas_tools() -> Vec<Value> {
         }),
         json!({
             "name": "modifier_element",
-            "description": "Modifie une note ou un portail : remplace son texte (le titre pour un portail), le déplace ou le redimensionne. Donne au moins un champ en plus de l'id.",
+            "description": "Modifie un élément : remplace son texte (le titre pour un portail ou un cadre), le déplace ou le redimensionne. Un cadre emporte son contenu ; un élément posé dans un cadre y entre. Donne au moins un champ en plus de l'id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -544,7 +568,9 @@ async fn call_tool(
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
+    let retire = chat.outil_retire(agent_id, name);
     let outcome = match name {
+        _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
@@ -577,10 +603,12 @@ async fn call_tool(
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
         other => match canvas::call(room, agent_id, other, args)
+            .or_else(|| crate::cadres::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::montrer::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::annotations::call(room, agent_id, other, args))
             .or_else(|| crate::cartes::file::call(room, agent_id, other, args))
+            .or_else(|| crate::croquis::call(room, agent_id, other, args))
             .or_else(|| crate::modeles::call(room, agent_id, other, args))
             .or_else(|| crate::bus::call(room, agent_id, other, args))
             .or_else(|| observations::call(room, agent_id, other, args))
@@ -753,7 +781,7 @@ mod tests {
                 "command": "/usr/bin/binome",
                 "args": [
                     "mcp", "--url", "http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a1",
-                    "--token", "jeton"
+                    "--token", mcp.jeton("proj-1", "a1")
                 ],
                 "env": []
             }))
@@ -769,6 +797,19 @@ mod tests {
     }
 
     #[test]
+    fn each_agent_has_a_token_of_its_own() {
+        let mcp = McpLauncher::new("secret");
+        let jeton = mcp.jeton("p1", "a1");
+        assert_eq!(jeton.len(), 64);
+        assert!(!jeton.contains("secret"));
+        assert_eq!(jeton, mcp.jeton("p1", "a1"));
+        for (p, a) in [("p1", "a2"), ("p2", "a1"), ("p1a", "1")] {
+            assert_ne!(jeton, mcp.jeton(p, a));
+        }
+        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", "a1"));
+    }
+
+    #[test]
     fn in_a_container_the_server_is_the_node_bridge_of_the_image() {
         let mcp = McpLauncher::new("jeton");
         assert_eq!(mcp.server("p1", "a1", true), None, "pas de port");
@@ -780,7 +821,7 @@ mod tests {
             Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", "jeton"],
+                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", "a b")],
                 "env": []
             }))
         );
@@ -869,12 +910,12 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 68);
-        assert_eq!(names(true).len(), 70);
-        assert_eq!(names(true)[..68], names(false)[..]);
-        assert_eq!(names(true)[68..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 72);
+        assert_eq!(names(true).len(), 74);
+        assert_eq!(names(true)[..72], names(false)[..]);
+        assert_eq!(names(true)[72..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[13..19],
+            names(false)[16..22],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -884,13 +925,13 @@ mod tests {
                 "revenir_carte"
             ]
         );
-        assert_eq!(names(false)[19], "finir_tache");
+        assert_eq!(names(false)[22], "finir_tache");
         assert_eq!(
-            names(false)[20..23],
+            names(false)[23..26],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[23..28],
+            names(false)[26..31],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -900,7 +941,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[31..],
+            names(false)[34..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -924,6 +965,7 @@ mod tests {
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
+                "dessiner_croquis",
                 "chercher",
                 "lire_source",
                 "retenir",
@@ -942,7 +984,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[28..31],
+            names(false)[13..16],
+            ["creer_cadre", "modifier_cadre", "ranger"]
+        );
+        assert_eq!(
+            names(false)[31..34],
             [
                 "observer_element",
                 "ne_plus_observer",
@@ -1002,6 +1048,7 @@ mod tests {
             "pousser",
             "montrer_fichier",
             "repondre_annotation",
+            "dessiner_croquis",
         ] {
             assert!(sans_demande(&format!("mcp__binome__{outil}")), "{outil}");
         }

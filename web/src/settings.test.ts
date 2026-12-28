@@ -53,6 +53,9 @@ const settings = (): Settings => ({
   knowledge: "on",
   knowledgeModel: "auto",
   knowledgeExclude: [],
+  toolsOff: [],
+  commandBlock: [],
+  commandAsk: ["sudo"],
   knowledgeCitations: true,
   agentMemory: true,
   projectOptions: "demander",
@@ -78,6 +81,7 @@ const settings = (): Settings => ({
   flowMinutes: 60,
   flowDepth: 3,
   flowHistory: 50,
+  flowVersions: 30,
   captureShortcut: "Ctrl+Alt+C",
 });
 

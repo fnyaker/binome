@@ -166,9 +166,7 @@ impl Chat {
 
     /// Le nom d'un agent du projet, ou son id s'il n'y est plus.
     pub(crate) fn agent_name(&self, agent_id: &str) -> String {
-        self.project()
-            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
-            .map_or(agent_id.to_string(), |a| a.name)
+        self.inner.nom_agent(agent_id)
     }
 
     /// Un message de Binome dans le fil, que personne ne reçoit.

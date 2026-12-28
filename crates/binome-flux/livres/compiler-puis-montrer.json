@@ -1,0 +1,24 @@
+{
+  "nom": "Compiler puis montrer",
+  "description": "Lance les recettes « construire » puis « montrer » du projet (Rust, Node, Python…) et l'ouvre dans l'aperçu. Si ça casse, un agent corrige et l'on recommence.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "declencheurs": [{ "genre": "commande" }, { "genre": "outil" }] } },
+    { "nom": "Essais", "sorte": "boucle", "params": { "tours": 4 } },
+    { "nom": "Compiler et montrer", "sorte": "script", "params": {
+      "langage": "recette", "code": "construire?\nmontrer?", "delai": 1800 } },
+    { "nom": "Montré", "sorte": "resultat", "params": { "valeur": "{{ compiler-et-montrer.sortie }}" } },
+    { "nom": "Correction", "sorte": "agent", "params": {
+      "consigne": "Le projet ne se compile pas, ou ne démarre pas. Corrige la cause, puis dis en une phrase ce que tu as changé.\n\n{{ compiler-et-montrer.erreur }}" } },
+    { "nom": "Encore cassé", "sorte": "resultat", "params": {
+      "refus": true, "valeur": "{{ compiler-et-montrer.erreur }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Essais" },
+    { "de": "Essais", "sortie": "encore", "vers": "Compiler et montrer" },
+    { "de": "Compiler et montrer", "vers": "Montré" },
+    { "de": "Compiler et montrer", "sortie": "erreur", "vers": "Correction" },
+    { "de": "Correction", "vers": "Essais" },
+    { "de": "Essais", "sortie": "fini", "vers": "Encore cassé" }
+  ]
+}

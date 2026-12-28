@@ -15,7 +15,7 @@ export const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
 ];
 
 /** Les modèles par niveau, sans les niveaux vides. */
-export function parNiveau(modeles: ModeleInfo[]): { titre: string; modeles: ModeleInfo[] }[] {
+export function parNiveau<M extends Pick<ModeleInfo, "niveau">>(modeles: M[]): { titre: string; modeles: M[] }[] {
   return NIVEAUX.map((n) => ({ titre: n.titre, modeles: modeles.filter((m) => m.niveau === n.niveau) })).filter(
     (g) => g.modeles.length > 0,
   );
@@ -35,6 +35,7 @@ const ICONES: Record<string, NomIcone> = {
   kanban: "colonnes",
   tableau: "tableau",
   idees: "idee",
+  croquis: "crayon",
   apercu: "ecran",
   code: "code",
   flux: "flux",

@@ -248,7 +248,7 @@ impl Room {
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         let premier = agents.iter().find(|a| a.spawned_by.is_none());
         let premier = premier.ok_or("Le juge a besoin d'un agent dans le projet.")?;
-        livres::confier(&mut flux, &premier.name);
+        livres::confier(&mut flux, std::slice::from_ref(&premier.name));
         Ok(Some(Fiche {
             id: id.to_string(),
             flux,

@@ -45,6 +45,9 @@ export default function DeleteProjectDialog(props: { project: ProjectInfo; onDel
     >
       <form id="supprimer-projet" class="delete-project" onSubmit={submit}>
         <p>Le projet part à la corbeille. Il est effacé pour de bon dans 30 jours.</p>
+        <Show when={props.project.secrets?.length}>
+          <p>Les valeurs de ses secrets restent d'ici là dans le trousseau de ce PC, et s'effacent avec lui.</p>
+        </Show>
         <label for="phrase-suppression">
           Pour confirmer, tape <strong class="phrase">{deletePhrase(props.project.name)}</strong>
         </label>

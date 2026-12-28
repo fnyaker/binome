@@ -6,6 +6,21 @@ use super::*;
 #[path = "flux/departs.rs"]
 mod departs;
 
+#[path = "flux/appels.rs"]
+mod appels;
+
+#[path = "flux/versions.rs"]
+mod versions;
+
+#[path = "flux/rejouer.rs"]
+mod rejouer;
+
+#[path = "flux/bibliotheque.rs"]
+mod bibliotheque;
+
+#[path = "flux/livres.rs"]
+mod livres;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};
@@ -1193,7 +1208,11 @@ async fn a_flow_is_stopped_with_everything_else_and_said_interrupted_after_a_res
     assert_eq!(e.fini(&x).await["etat"], "arretee");
     // L'humain relance lui-même : tout repart, avec la même entrée.
     let (statut, r) = e
-        .flux_api("POST", &format!("flux/executions/{x}/relancer"), json!({}))
+        .flux_api(
+            "POST",
+            &format!("flux/executions/{x}/relancer"),
+            json!({ "effets": true }),
+        )
         .await;
     assert_eq!(statut, 200, "{r}");
     let y = r["execution"].as_str().unwrap().to_string();
@@ -1277,30 +1296,6 @@ async fn flows_are_checked_and_shared_between_projects() {
             .await
             .0,
         400
-    );
-    let modeles = |methode: &'static str, reste: &'static str, corps: Value| {
-        let url = format!("http://{}/api/flux/modeles{reste}", e.host);
-        async move {
-            let r = http()
-                .request(methode.parse().unwrap(), url)
-                .header("x-binome-token", TOKEN)
-                .json(&corps)
-                .send()
-                .await
-                .unwrap();
-            let statut = r.status().as_u16();
-            (statut, r.json::<Value>().await.unwrap_or_default())
-        }
-    };
-    assert_eq!(modeles("PUT", "", f).await.0, 204);
-    let (_, tous) = modeles("GET", "", Value::Null).await;
-    assert_eq!(tous["livres"].as_array().unwrap().len(), 8);
-    assert_eq!(tous["communs"][0]["id"], "a-garder");
-    assert!(tous["communs"][0]["flux"]["noeuds"][0]["id"].is_string());
-    assert_eq!(modeles("DELETE", "/a-garder", Value::Null).await.0, 204);
-    assert_eq!(
-        modeles("GET", "", Value::Null).await.1["communs"],
-        json!([])
     );
 }
 

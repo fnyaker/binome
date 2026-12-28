@@ -95,7 +95,7 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
         return Err("Le message du commit est vide.".into());
     }
     let voulus = fichiers_arg(args)?;
-    let nom = room.chat().caller(agent)?.1.name;
+    room.chat().caller(agent)?;
     if !room.a_un_depot()? {
         return Err(format!(
             "{ABSENT} L'humain le crée dans la carte Code, onglet Git."
@@ -127,7 +127,7 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
         .await?;
     // Ce que l'humain a lu, et rien de plus.
     let chemins: Vec<String> = choisis.iter().map(|f| f.chemin.clone()).collect();
-    let id = room.commiter(message, &chemins, None, Some(&nom)).await?;
+    let id = room.commiter(message, &chemins, None, Some(agent)).await?;
     let court = id.get(..7).unwrap_or(&id);
     Ok(format!("Commit {court} sur « {sur} » : {combien}."))
 }

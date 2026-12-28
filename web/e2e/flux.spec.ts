@@ -173,7 +173,7 @@ test.describe("à la souris", () => {
       await carte.getByRole("button", { name: "Actions du flux" }).click();
       await carte.locator(".menu-ligne", { hasText: nom }).click();
     };
-    await menu("Garder pour tous les projets");
+    await menu("Garder comme modèle pour tous");
     await expect(carte.getByText(/^Gardé/)).toBeVisible();
     await menu("Dupliquer");
     await expect(carte.getByLabel("Nom du flux")).toHaveValue("Nouveau flux 2");
@@ -252,7 +252,8 @@ test.describe("à la souris", () => {
     await expect(carte.locator(".flux-etat")).toContainText("Réussi");
 
     // Relancé, puis refusé avec un mot.
-    await carte.getByRole("button", { name: "Relancer" }).click();
+    await carte.getByRole("button", { name: "Rejouer" }).click();
+    await carte.getByRole("complementary", { name: "Rejouer" }).getByRole("button", { name: "Rejouer" }).click();
     const ici = carte.locator(".flux-question");
     await ici.getByLabel("titre").fill("Mars");
     await ici.getByLabel("ton").selectOption("savant");

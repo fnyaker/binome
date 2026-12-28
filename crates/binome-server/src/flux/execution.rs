@@ -1,7 +1,8 @@
 //! Une exécution de flux : ce qu'on en garde (l'état, l'entrée et la sortie de
 //! chaque étape), et la boucle qui fait avancer ses étapes.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,10 +19,13 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{oneshot, watch};
 
 use super::etapes;
+use super::rejouer::{Avancee, Geste, Rejeu, Rejoue};
 use crate::room::Room;
 
 /// Une valeur gardée dans l'historique ne dépasse pas 64 Kio.
 const VALEUR_MAX: usize = 65_536;
+/// Ni l'entrée d'un flux 1 Mio : elle sert à le rejouer.
+const ENTREE_MAX: usize = 1_048_576;
 /// Les derniers passages gardés pour une étape répétée.
 const PASSAGES_MAX: usize = 30;
 /// Longueur du résultat montré dans les listes.
@@ -59,6 +63,8 @@ pub(crate) enum EtatEtape {
     EnCours,
     /// Elle attend l'humain.
     Humain,
+    /// Prête : elle partira quand l'humain le dira.
+    Pause,
     Finie,
     Echouee,
     Arretee,
@@ -83,6 +89,12 @@ pub(crate) struct Passage {
     /// Le message où l'agent répond, pour le lire en direct.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) message: Option<String>,
+    /// Elle n'a pas été refaite : c'est ce qu'elle avait donné.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) repris: bool,
+    /// La sortie gardée n'est pas la vraie : coupée, ou un secret masqué.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) infidele: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,8 +153,14 @@ pub(crate) struct Recit {
     pub(crate) origine: Origine,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) parent: Option<String>,
+    /// L'exécution qu'elle rejoue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rejoue: Option<Rejoue>,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub(crate) entree: Value,
+    /// L'entrée gardée n'est pas la vraie : on ne peut pas la rejouer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) entree_infidele: bool,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub(crate) sortie: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +197,19 @@ impl Recit {
         json!(r)
     }
 
+    /// Des étapes attendent l'humain, et aucune autre ne tourne.
+    fn suspendu(&self) -> bool {
+        let mut attend = false;
+        for e in self.etapes.values() {
+            match e.etat {
+                EtatEtape::EnCours => return false,
+                EtatEtape::Humain | EtatEtape::Pause => attend = true,
+                EtatEtape::Finie | EtatEtape::Echouee | EtatEtape::Arretee => {}
+            }
+        }
+        attend
+    }
+
     /// Ferme l'exécution et ce qui y tournait encore.
     pub(crate) fn fermer(&mut self, etat: Etat, duree: Option<f64>) {
         self.etat = etat;
@@ -189,6 +220,15 @@ impl Recit {
                 e.etat = EtatEtape::Arretee;
             }
         }
+        // Celle qui attendait n'est pas partie : ce passage n'a pas eu lieu.
+        self.etapes.retain(|_, e| {
+            if e.etat == EtatEtape::Pause {
+                e.passages.pop();
+                e.fois -= 1;
+                e.etat = EtatEtape::Finie;
+            }
+            e.fois > 0
+        });
     }
 }
 
@@ -207,12 +247,15 @@ fn masquer(v: &Value, masque: &Masque) -> Value {
 
 /// Une valeur telle qu'on la garde : sans secret, et pas trop longue.
 pub(super) fn a_garder(v: &Value, masque: &Masque) -> Value {
-    let v = masquer(v, masque);
-    if v.to_string().len() <= VALEUR_MAX {
+    borner(masquer(v, masque), VALEUR_MAX)
+}
+
+fn borner(v: Value, max: usize) -> Value {
+    if v.to_string().len() <= max {
         return v;
     }
     let texte = gabarit::en_texte(&v);
-    let fin = texte.floor_char_boundary(VALEUR_MAX);
+    let fin = texte.floor_char_boundary(max);
     format!(
         "{}\n… (coupé : {} octets en tout)",
         &texte[..fin],
@@ -243,6 +286,11 @@ pub(crate) struct Execution {
     etat: watch::Sender<Etat>,
     arret: watch::Sender<bool>,
     reponses: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+    pub(super) rejeu: Option<Rejeu>,
+    /// S'arrêter avant chaque étape ?
+    pas: AtomicBool,
+    /// Les étapes prêtes qui attendent l'humain.
+    pauses: Mutex<BTreeMap<String, oneshot::Sender<()>>>,
 }
 
 pub(super) struct Depart {
@@ -255,11 +303,15 @@ pub(super) struct Depart {
     pub(super) bloque: Option<String>,
     pub(super) hors_file: bool,
     pub(super) essai: bool,
+    pub(super) rejeu: Option<Rejeu>,
+    pub(super) pas: bool,
 }
 
 impl Execution {
     pub(super) fn nouvelle(d: Depart, masque: &Masque) -> Arc<Execution> {
         let id = binome_core::new_id();
+        let vraie = d.contexte.get(ENTREE).unwrap_or(&Value::Null);
+        let entree = borner(masquer(vraie, masque), ENTREE_MAX);
         let recit = Recit {
             id: id.clone(),
             flux: d.flux.clone(),
@@ -269,11 +321,16 @@ impl Execution {
             duree: None,
             origine: d.origine.clone(),
             parent: d.parent,
-            entree: a_garder(d.contexte.get(ENTREE).unwrap_or(&Value::Null), masque),
+            rejoue: d.rejeu.as_ref().map(|r| r.de.clone()),
+            entree_infidele: entree != *vraie,
+            entree,
             sortie: Value::Null,
             erreur: None,
             definition: masquer(&d.definition.interne(), masque),
-            etapes: BTreeMap::new(),
+            etapes: d
+                .rejeu
+                .as_ref()
+                .map_or_else(BTreeMap::new, Rejeu::etapes_gardees),
             demandes: Vec::new(),
         };
         Arc::new(Execution {
@@ -293,6 +350,9 @@ impl Execution {
             etat: watch::Sender::new(Etat::Attente),
             arret: watch::Sender::new(false),
             reponses: Mutex::default(),
+            rejeu: d.rejeu,
+            pas: AtomicBool::new(d.pas),
+            pauses: Mutex::default(),
         })
     }
 
@@ -346,13 +406,44 @@ impl Execution {
     /// Tout ce qui tourne attend l'humain : le temps ne compte pas, et la
     /// place est à prendre.
     pub(super) fn suspendue(&self) -> bool {
-        let r = self.recit.lock().unwrap();
-        let mut cours = r
-            .etapes
-            .values()
-            .filter(|e| matches!(e.etat, EtatEtape::EnCours | EtatEtape::Humain))
-            .peekable();
-        cours.peek().is_some() && cours.all(|e| e.etat == EtatEtape::Humain)
+        self.recit.lock().unwrap().suspendu()
+    }
+
+    /// L'étape est prête ; elle partira quand l'humain le dira.
+    fn etape_attend(&self, id: &str) -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        self.passage(id, |e, _| e.etat = EtatEtape::Pause);
+        self.pauses.lock().unwrap().insert(id.to_string(), tx);
+        rx
+    }
+
+    /// L'humain fait partir l'étape `voulue`, ou toutes celles qui attendent ;
+    /// `tout` : plus aucune n'attendra. Rend celles qui partent.
+    pub(super) fn avancer(&self, voulue: Option<&str>, tout: bool) -> BTreeSet<String> {
+        if tout {
+            self.pas.store(false, Ordering::SeqCst);
+        }
+        let mut pauses = self.pauses.lock().unwrap();
+        let ids: Vec<String> = pauses
+            .keys()
+            .filter(|id| voulue.is_none_or(|v| v == id.as_str()))
+            .cloned()
+            .collect();
+        ids.into_iter()
+            .filter(|id| pauses.remove(id).is_some_and(|tx| tx.send(()).is_ok()))
+            .collect()
+    }
+
+    fn etape_part(&self, id: &str) {
+        self.passage(id, |e, p| {
+            e.etat = EtatEtape::EnCours;
+            p.debut = crate::chat::now_rfc3339();
+        });
+    }
+
+    /// L'étape rend ce qu'elle avait donné.
+    fn etape_reprise(&self, id: &str) {
+        self.passage(id, |_, p| p.repris = true);
     }
 
     fn etape_commence(&self, id: &str, entree: Value) {
@@ -375,6 +466,8 @@ impl Execution {
             erreur: None,
             branche: None,
             message: None,
+            repris: false,
+            infidele: false,
         });
     }
 
@@ -396,6 +489,7 @@ impl Execution {
                     e.etat = EtatEtape::Finie;
                     p.branche = Some(branche.clone());
                     p.sortie = a_garder(sortie, masque);
+                    p.infidele = p.sortie != *sortie;
                 }
                 Err(erreur) => {
                     e.etat = EtatEtape::Echouee;
@@ -527,6 +621,7 @@ struct Deroule<'a> {
     contexte: Map<String, Value>,
     boucles: HashMap<String, Tours>,
     derniere: Value,
+    avancee: Avancee,
 }
 
 /// Une étape finie, et depuis quand elle tournait.
@@ -537,11 +632,18 @@ pub(super) async fn derouler(room: &Arc<Room>, e: &Arc<Execution>) -> Fin {
         room,
         e,
         masque: room.chat().masque(),
-        marche: Marche::nouvelle(e.definition.clone()),
+        marche: match &e.rejeu {
+            Some(r) => r.marche(e.definition.clone()),
+            None => Marche::nouvelle(e.definition.clone()),
+        },
         contexte: e.contexte.clone(),
         boucles: HashMap::new(),
         derniere: Value::Null,
+        avancee: Avancee::default(),
     };
+    if let Some(r) = &e.rejeu {
+        d.contexte.extend(r.contexte(&e.definition));
+    }
     let exemple = d.contexte.remove(EXEMPLE);
     let entree = exemple.unwrap_or_else(|| d.contexte.get(ENTREE).cloned().unwrap_or_default());
     if let Some(depart) = e.definition.depart() {
@@ -661,7 +763,34 @@ impl Deroule<'_> {
                     }
                     None => {
                         let (room, e) = (Arc::clone(self.room), Arc::clone(self.e));
+                        let geste = self
+                            .avancee
+                            .geste(e.rejeu.as_ref(), &n, &self.garder(&montre));
+                        let pause = match geste {
+                            Geste::Rendre(issue) => {
+                                e.etape_reprise(&n.id);
+                                return self.finir(&p.id, debut, issue).map(|()| None);
+                            }
+                            Geste::Demander => true,
+                            // Une question attend déjà l'humain.
+                            Geste::Executer => {
+                                let question = matches!(n.sorte, Sorte::Saisie | Sorte::Validation);
+                                !question && e.pas.load(Ordering::SeqCst)
+                            }
+                        };
+                        let feu = pause.then(|| e.etape_attend(&n.id));
                         cours.push(Box::pin(async move {
+                            let mut debut = debut;
+                            if let Some(feu) = feu {
+                                // Une place se libère pendant qu'on attend.
+                                room.flux.appeler_les_suivants();
+                                if feu.await.is_err() {
+                                    return (rendu.id, debut, Err("Retirée.".into()));
+                                }
+                                debut = Instant::now();
+                                e.etape_part(&rendu.id);
+                                room.annoncer_flux(&e);
+                            }
                             let issue = etapes::executer(&room, &e, &rendu, contexte).await;
                             (rendu.id, debut, issue)
                         }));
@@ -713,6 +842,8 @@ impl Deroule<'_> {
         let Some(n) = self.marche.flux().noeud(id).cloned() else {
             return Ok(());
         };
+        let donnee = issue.as_ref().map_or(Value::Null, |(_, s)| self.garder(s));
+        self.avancee.finie(self.e.rejeu.as_ref(), id, &donnee);
         match issue {
             Ok((branche, sortie)) => {
                 self.derniere = sortie.clone();
@@ -822,6 +953,62 @@ mod tests {
         let long = long.as_str().unwrap();
         assert!(long.ends_with(&format!("(coupé : {} octets en tout)", 2 * VALEUR_MAX)));
         assert!(long.len() < VALEUR_MAX + 60);
+    }
+
+    #[test]
+    fn a_run_is_suspended_when_only_the_human_can_move_it() {
+        let suspendu = |etats: &[&str]| {
+            let etapes: Map<String, Value> = etats
+                .iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let etape = json!({ "etat": e, "fois": 1, "passages": [] });
+                    (i.to_string(), etape)
+                })
+                .collect();
+            let r: Recit = serde_json::from_value(json!({
+                "id": "e", "flux": "f", "nom": "F", "etat": "en-cours", "debut": "d",
+                "origine": { "genre": "main" }, "entree": {}, "definition": {},
+                "etapes": etapes,
+            }))
+            .unwrap();
+            r.suspendu()
+        };
+        for oui in [
+            &["humain"][..],
+            &["pause"],
+            &["finie", "pause", "echouee"],
+            &["humain", "pause"],
+        ] {
+            assert!(suspendu(oui), "{oui:?}");
+        }
+        for non in [
+            &[][..],
+            &["finie"],
+            &["en-cours"],
+            &["pause", "en-cours"],
+            &["en-cours", "humain"],
+        ] {
+            assert!(!suspendu(non), "{non:?}");
+        }
+    }
+
+    #[test]
+    fn what_was_ready_but_never_left_is_not_told() {
+        let etape = |etat: &str, fois: u32| {
+            let p = json!({ "debut": "d" });
+            json!({ "etat": etat, "fois": fois, "passages": vec![p; fois as usize] })
+        };
+        let mut r: Recit = serde_json::from_value(json!({
+            "id": "e", "flux": "f", "nom": "F", "etat": "en-cours", "debut": "d",
+            "origine": { "genre": "main" },
+            "etapes": { "a": etape("pause", 1), "b": etape("pause", 3), "c": etape("finie", 1) },
+        }))
+        .unwrap();
+        r.fermer(Etat::Arretee, None);
+        assert_eq!(r.etapes.keys().collect::<Vec<_>>(), ["b", "c"]);
+        let b = &r.etapes["b"];
+        assert_eq!((b.fois, b.passages.len(), b.etat), (2, 2, EtatEtape::Finie));
     }
 
     #[test]
