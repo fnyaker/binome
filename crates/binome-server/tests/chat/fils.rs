@@ -362,6 +362,29 @@ async fn an_agent_works_in_no_more_threads_than_allowed() {
 }
 
 #[tokio::test]
+async fn a_stopped_thread_leaves_the_requests_of_the_others() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let x = fil(&mut c, "Un", &["a2"]).await;
+    let y = fil(&mut c, "Deux", &["a2"]).await;
+    let mut demandes = Vec::new();
+    for f in [&x, &y] {
+        c.say_in(f, "permission").await;
+        let p = c.expect("il demande", |v| v["type"] == "permission").await;
+        demandes.push(p["requestId"].clone());
+    }
+    c.send(json!({ "type": "stop", "agentId": "a2", "thread": x }))
+        .await;
+    c.expect("arrêté", is_message("Critique", "cancelled"))
+        .await;
+    c.send(json!({ "type": "permit", "requestId": demandes[1], "optionId": "autoriser" }))
+        .await;
+    let r = c.expect("réponse", is_message("Critique", "done")).await;
+    assert_eq!(r["message"]["channel"], *y);
+    assert_eq!(r["message"]["text"], "Autorisé");
+}
+
+#[tokio::test]
 async fn an_agent_sees_which_threads_are_at_work() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;

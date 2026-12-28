@@ -2671,30 +2671,43 @@ mod tests {
         }
     }
 
+    fn plan(machine: Choix) -> ContainerPlan {
+        let spec = binome_agents::catalog::agent("opencode").unwrap();
+        ContainerPlan {
+            runtime: Engine::new(container::RuntimeKind::Podman, "podman".into()),
+            harness_id: spec.id,
+            harness_name: spec.name,
+            command: "opencode".into(),
+            recipe: spec.container.unwrap(),
+            pc_home: None,
+            resources: Resources::default(),
+            filtered: false,
+            effective: Settings::default().effective(&Default::default(), None),
+            machine,
+        }
+    }
+
     #[test]
     fn a_plan_is_filtered_by_its_rules_or_by_the_container_of_the_project() {
-        let spec = binome_agents::catalog::agent("opencode").unwrap();
         for (filtered, maitre, attendu) in [
             (false, false, false),
             (true, false, true),
             (false, true, true),
         ] {
-            let mut effective = Settings::default().effective(&Default::default(), None);
-            effective.project_container = maitre;
-            let plan = ContainerPlan {
-                runtime: Engine::new(container::RuntimeKind::Podman, "podman".into()),
-                harness_id: spec.id,
-                harness_name: spec.name,
-                command: "opencode".into(),
-                recipe: spec.container.unwrap(),
-                pc_home: None,
-                resources: Resources::default(),
-                filtered,
-                effective,
-                machine: Choix::Auto,
-            };
+            let mut plan = plan(Choix::Auto);
+            plan.filtered = filtered;
+            plan.effective.project_container = maitre;
             assert_eq!(plan.filtre(), attendu);
         }
+    }
+
+    #[test]
+    fn only_an_agent_tied_to_another_machine_cannot_be_here() {
+        let ici = |machine| peut_etre_ici(&Launch::Container(Box::new(plan(machine))));
+        assert!(ici(Choix::Auto));
+        assert!(ici(Choix::Prefere("portable".into())));
+        assert!(ici(Choix::Seulement(SERVEUR.into())));
+        assert!(!ici(Choix::Seulement("portable".into())));
     }
 
     fn team() -> Vec<ProjectAgent> {
