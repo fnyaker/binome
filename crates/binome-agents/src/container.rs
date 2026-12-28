@@ -1014,6 +1014,20 @@ fn lister(runtime: &Runtime, option: &str, project: Option<&str>, suite: &[&str]
 }
 
 /// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
+/// L'utilisateur à donner à un conteneur sans droits pour que ses fichiers
+/// soient ceux de `moi` (uid et gid), et qu'il puisse écrire dans les siens.
+/// `None` : l'administrateur du conteneur est déjà lui, comme avec Podman ou un
+/// Docker sans administrateur.
+pub async fn utilisateur(runtime: &Runtime, moi: (u32, u32)) -> Option<String> {
+    if runtime.kind != RuntimeKind::Docker || moi.0 == 0 {
+        return None;
+    }
+    let question = ["info", "--format", "{{json .SecurityOptions}}"].map(String::from);
+    let options = engine_output(&runtime.commande(question.to_vec())).await;
+    let autre = options.is_ok_and(|o| !o.contains("name=rootless"));
+    autre.then(|| format!("{}:{}", moi.0, moi.1))
+}
+
 pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String> {
     let mut child = Command::new(&command.program);
     child
@@ -1181,6 +1195,28 @@ mod tests {
     ) -> AcpCommand {
         let run = Run::de(recipe, image, name, project_dir, home_copy);
         run_program(runtime, run, options)
+    }
+
+    #[tokio::test]
+    async fn a_docker_with_an_administrator_runs_a_container_as_the_human() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("docker");
+        let essai = async |kind, dit: &str, uid| {
+            std::fs::write(&path, format!("#!/bin/sh\n{dit}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            utilisateur(&Runtime::new(kind, path.clone()), (uid, 7)).await
+        };
+        let admin =
+            r#"[ "$*" = 'info --format {{json .SecurityOptions}}' ] && echo '["name=cgroupns"]'"#;
+        let sans = r#"echo '["name=seccomp,profile=builtin","name=rootless"]'"#;
+        assert_eq!(
+            essai(RuntimeKind::Docker, admin, 1000).await,
+            Some("1000:7".into())
+        );
+        assert_eq!(essai(RuntimeKind::Docker, admin, 0).await, None);
+        assert_eq!(essai(RuntimeKind::Docker, sans, 1000).await, None);
+        assert_eq!(essai(RuntimeKind::Docker, "exit 1", 1000).await, None);
+        assert_eq!(essai(RuntimeKind::Podman, admin, 1000).await, None);
     }
 
     #[test]

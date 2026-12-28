@@ -42,6 +42,10 @@ Son accord vaut pour cette carte et ces droits : il survit à un nouveau code, p
 un droit de plus. Il ne part ni dans une copie de la carte, ni dans un modèle, ni
 dans un projet exporté. Un refus tient jusqu'à ce que l'humain relance.
 
+Les fichiers qu'il écrit sont à toi, avec Podman comme avec Docker. Une image
+d'ailleurs garde son propre utilisateur, qui peut ne pas pouvoir écrire dans le
+projet.
+
 ### Où il en est
 
 | Phase | |
