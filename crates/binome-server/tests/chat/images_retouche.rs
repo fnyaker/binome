@@ -645,6 +645,23 @@ async fn a_key_is_kept_and_never_given_back() {
 }
 
 #[tokio::test]
+async fn a_closed_keyring_only_stops_what_needs_a_key() {
+    let (e, p, mut c) = atelier().await;
+    e.regler_modeles(&[
+        ("local", "openai", &p.adresse()),
+        ("loin", "openai", "https://images.invalid/v1"),
+    ]);
+    e.state.set_vault(Arc::new(super::coffre::Ferme));
+    let demande =
+        |modele: &str| json!({ "modele": modele, "description": "Un phare", "format": "carre" });
+    let (s, t) = e.retouches("POST", "creer", demande("loin")).await;
+    assert_eq!((s, t.as_str()), (503, "trousseau fermé"));
+    e.image_ok("creer", demande("local")).await;
+    let fin = c.expect("l'image", est_fini).await["travail"].clone();
+    assert_eq!(fin["etat"], "fini", "{fin}");
+}
+
+#[tokio::test]
 async fn a_bad_request_is_refused_before_anything_leaves() {
     let (e, p, _c) = atelier().await;
     let note = second_word(
@@ -871,6 +888,10 @@ async fn without_containers_a_script_never_runs() {
         t.starts_with("Un script ne tourne que dans un conteneur"),
         "{t}"
     );
+    // Un long script tient dans la demande : la limite est d'un Mio.
+    let long = json!({ "chemin": "photos/a.png", "langage": "python", "script": "x".repeat(5000) });
+    let (s, t) = e.retouches("POST", "script", long).await;
+    assert_eq!(s, 409, "{t}");
 }
 
 // --- Les agents ---------------------------------------------------------------------
@@ -895,6 +916,9 @@ async fn an_agent_retouches_with_exact_tools() {
         "« photos/a.png » est écrite : 2000 × 1000 pixels. Elle est réduite ici."
     );
     assert_eq!(vue.dimensions(), (1024, 512));
+    let juste = json!({ "chemin": "photos/a.png", "operations": [{ "op": "redimensionner", "largeur": 1024 }], "vers": "juste.png" });
+    let (texte, _) = e.outil_image("a1", "retoucher_image", juste).await;
+    assert_eq!(texte, "« juste.png » est écrite : 1024 × 512 pixels.");
 
     for (args, dit) in [
         (
@@ -1069,12 +1093,17 @@ async fn an_agent_uses_a_local_model_without_asking() {
 async fn the_human_can_stop_the_image_of_an_agent() {
     let (e, _, _c) = atelier().await;
     let arret = async {
-        let id = loop {
-            if let Some(t) = e.travaux().await.first() {
-                break t["id"].as_str().unwrap().to_string();
+        let attente = async {
+            loop {
+                if let Some(t) = e.travaux().await.first() {
+                    break t["id"].as_str().unwrap().to_string();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
         };
+        let id = tokio::time::timeout(Duration::from_secs(10), attente)
+            .await
+            .expect("un travail");
         e.retouches("DELETE", &format!("travaux/{id}"), json!({}))
             .await
     };

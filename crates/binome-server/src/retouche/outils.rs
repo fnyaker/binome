@@ -25,10 +25,9 @@ use crate::mcp::{opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
 use crate::room::Room;
 
-/// Le pont des agents abandonne à 120 secondes, accord de l'humain compris.
+/// Le pont des agents abandonne à 120 secondes, accord de l'humain compris ;
+/// cet accord, à 100 : il en reste pour rendre au moins l'id du travail.
 const PATIENCE: Duration = Duration::from_secs(110);
-/// Un travail lancé tard laisse quand même le temps de rendre son id.
-const PATIENCE_MIN: Duration = Duration::from_secs(5);
 /// L'image rendue à l'agent, réduite à ce côté.
 const COTE_VU: u32 = 1024;
 
@@ -188,7 +187,6 @@ async fn attendre(
 ) -> Result<Rendu, String> {
     let absent =
         || format!("Pas de travail « {id} » à toi : il a été arrêté, ou il est trop ancien.");
-    let avant = avant.max(Instant::now() + PATIENCE_MIN);
     loop {
         let (t, mut change) = room.retouches.suivre(id, &qui.id).ok_or_else(absent)?;
         match (t.etat, t.chemin) {
