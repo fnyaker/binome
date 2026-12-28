@@ -27,7 +27,7 @@ Le fichier se choisit tel que reçu (`.zip`), plusieurs à la fois si l'archive 
 - Rien n'est extrait sur le disque : chaque conversation se lit, se range, s'oublie. Un fichier refusé ne range
   rien (une seule transaction).
 - Bornes : 2 Gio reçus, 3 Gio une fois décompressés, 65 535 entrées, 256 Mio par conversation, 20 000 messages par
-  conversation (les derniers), 200 000 caractères par texte, 100 pièces par message. Une conversation illisible est
+  conversation (les derniers), 200 000 caractères par texte (coupé entre deux mots), 100 pièces par message. Une conversation illisible est
   comptée, sans arrêter les autres.
 - Le texte reste une donnée : affiché sans HTML, jamais une consigne pour un agent.
 - Une valeur du coffre ([securite.md](securite.md)) est masquée dans l'index comme à l'affichage.

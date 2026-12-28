@@ -290,21 +290,30 @@ fn comprendre(brut: &str) -> Lue {
     })
 }
 
+/// Le début de `t`, coupé entre deux mots s'il dépasse `max` caractères : la
+/// moitié d'un secret du coffre ne se reconnaîtrait plus, et se montrerait.
+fn couper(t: &str, max: usize) -> Option<&str> {
+    let (fin, suivant) = t.char_indices().nth(max)?;
+    let debut = &t[..fin];
+    if suivant.is_whitespace() {
+        return Some(debut);
+    }
+    let mot = debut.rfind(char::is_whitespace).unwrap_or(fin);
+    Some(debut[..mot].trim_end())
+}
+
 /// Un nom sur une ligne, court.
 fn nom(brut: &str) -> String {
-    let net: String = brut
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .take(MAX_NOM)
-        .collect();
-    net.trim().to_string()
+    let net = brut.replace(char::is_control, " ");
+    let net = net.trim();
+    couper(net, MAX_NOM).unwrap_or(net).to_string()
 }
 
 /// Un texte, sans blancs autour, coupé s'il est démesuré.
 fn texte(brut: &str) -> String {
     let net = brut.trim();
-    match net.char_indices().nth(MAX_TEXTE) {
-        Some((fin, _)) => format!("{} […]", &net[..fin]),
+    match couper(net, MAX_TEXTE) {
+        Some(debut) => format!("{debut} […]"),
         None => net.to_string(),
     }
 }

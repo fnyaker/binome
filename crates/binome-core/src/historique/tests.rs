@@ -342,6 +342,13 @@ fn long_things_are_cut() {
     assert!(t.ends_with("é […]"));
     assert_eq!(t.chars().count(), MAX_TEXTE + 4);
     assert_eq!(texte(&"é".repeat(MAX_TEXTE)).chars().count(), MAX_TEXTE);
+    // Entre deux mots : la moitié d'un secret du coffre ne se reconnaîtrait plus.
+    assert_eq!(nom(&format!("un {}", "t".repeat(MAX_NOM))), "un");
+    assert_eq!(
+        nom(&format!("a {} x", "t".repeat(MAX_NOM - 2))).len(),
+        MAX_NOM
+    );
+    assert_eq!(texte(&format!("un\n{}", "é".repeat(MAX_TEXTE))), "un […]");
     // Trop de messages : les derniers restent.
     let beaucoup: Vec<Value> = (0..=MAX_MESSAGES)
         .map(|i| json!({ "sender": "human", "text": i.to_string() }))
