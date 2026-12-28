@@ -1,13 +1,14 @@
-# WordCraft, GridCraft et DeckCraft dans une carte
+# WordCraft, GridCraft, DeckCraft et PhotoCraft dans une carte
 
-Trois plugins de Binome ([docs/plugins.md](../../docs/plugins.md)), un par
-logiciel de la suite ArtCraft : un document, un classeur ou une présentation du
-projet s'ouvre, se modifie et s'enregistre dans une carte. **Essais non
+Quatre plugins de Binome ([docs/plugins.md](../../docs/plugins.md)), un par
+logiciel de la suite ArtCraft : un document, un classeur, une présentation ou une
+image du projet s'ouvre, se modifie et s'enregistre dans une carte. **Essais non
 officiels**, sans lien avec leurs auteurs (voir `commun/AVIS.md`).
 
 | Chemin | Contenu |
 | --- | --- |
-| `commun/` | la carte, la même pour les trois : `logique.js` (sans page, testée), `carte.{html,css,js}`, et l'avis |
+| `commun/` | la carte, la même pour tous : `logique.js` (sans page, testée), `pont.js` (parler au logiciel), `carte.{html,css,js}`, et l'avis |
+| `photocraft/pont.js` | celui de PhotoCraft, qui n'offre rien à la page qui le porte |
 | `<appli>/appli.json` | ce qui change : noms, formats, mémoire annoncée, commit des sources |
 | `<appli>/paquet/` | le gabarit du paquet : `plugin.json` et le modèle de carte |
 | `compiler.sh`, `emballer.sh` | des sources au build, du build au `.binome-plugin` |
@@ -64,13 +65,27 @@ de `main` : un build ne peut changer ni les droits de la carte, ni son code.
 
 - Rien ne se charge avant le clic sur « Ouvrir ». « Fermer le logiciel »
   recharge la page de la carte : la mémoire est rendue.
-- Elle ne lit et n'écrit que le fichier de son réglage. L'accord que Binome
-  demande à chaque écriture d'une carte (réglage « card ») vaut ici aussi.
+- Elle ne lit et n'écrit que le fichier de son réglage. Choisi par l'humain, il
+  s'enregistre sans rien demander ; sinon, l'accord « card » vaut ici aussi.
 - Un fichier changé sur le disque : « Recharger » ou « Garder ma version ».
   Enregistrer par-dessus un changement l'emporte, et la carte le dit.
 - « Enregistrer sous » et les exports ne sont pas encore possibles : elle le dit.
 - Un travail pas enregistré (`binome.travail`) : Binome ne recharge plus la carte
   seul, et demande avant de quitter le canevas, le projet ou la page.
+
+## PhotoCraft
+
+- Ouvrir passe par un fichier déposé, enregistrer par ses téléchargements, que la
+  carte prend au passage. Une version qui changerait cela échoue à l'essai réel, et
+  ne sort pas.
+- « Enregistrer » (ou Ctrl+S) écrit l'image à plat à sa place, dans son format, et
+  ses calques à côté dans `<image>.psd` dès qu'elle en a. La carte propose ensuite de
+  rouvrir avec eux. Un .psd s'enregistre lui-même.
+- Un JPEG ou un WebP est réécrit par le navigateur (qualité 92, sRVB) : ses
+  métadonnées et son profil de couleurs sont perdus. 64 Mio au plus par fichier.
+- Le .psd ne suit pas une image changée ailleurs, par un agent par exemple.
+- « Modifié » se devine : un geste dans le logiciel depuis le dernier
+  enregistrement, même un simple zoom sur une image déjà modifiée, suffit.
 
 ## Tests
 

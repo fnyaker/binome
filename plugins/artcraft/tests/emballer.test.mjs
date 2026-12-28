@@ -12,7 +12,7 @@ import { ALLEGE, LICENCES, faireBuild } from "./faux-build.mjs";
 
 const ICI = fileURLToPath(new URL("..", import.meta.url));
 const PART = "io.github.fnyaker.binome";
-const APPLIS = ["wordcraft", "gridcraft", "deckcraft"];
+const APPLIS = ["wordcraft", "gridcraft", "deckcraft", "photocraft"];
 const travail = mkdtempSync(join(tmpdir(), "artcraft-"));
 after(() => rmSync(travail, { recursive: true }));
 
@@ -44,16 +44,18 @@ for (const appli of APPLIS)
     assert.equal(modele.id, regle.modele);
     const [parametre] = modele.parametres;
     assert.deepEqual([parametre.nom, parametre.sorte, parametre.motif], [regle.parametre, "fichier", regle.motif]);
-    assert.deepEqual(modele.manifeste, { fichiers: ["{{fichier}}"], fichiersEcrits: ["{{fichier}}"] });
+    const siens = reglages.calques ? ["{{fichier}}", "{{fichier}}.psd"] : ["{{fichier}}"];
+    assert.deepEqual(modele.manifeste, { fichiers: siens, fichiersEcrits: siens });
     for (const f of reglages.formats) assert.ok(regle.motif.includes(f));
 
     const js = lire(`${carte}/carte.js`);
-    const { APPLI, Logique } = new Function(`${js.split("// Un logiciel ArtCraft")[0]}\nreturn { APPLI, Logique };`)();
+    const { APPLI, Logique, Pont } = new Function(`${js.split("// Un logiciel ArtCraft")[0]}\nreturn { APPLI, Logique, Pont };`)();
     const wasm = `${PART}/fichiers/${appli}-web_bg.wasm`;
     assert.equal(APPLI.id, appli);
     assert.equal(APPLI.poids, statSync(join(d, wasm)).size);
     assert.ok(APPLI.memoire > 0);
     assert.equal(typeof Logique.creerSession, "function");
+    assert.deepEqual([APPLI.calques, "creerReception" in Pont], reglages.calques ? [true, true] : [undefined, false]);
     assert.ok(js.length < 2 ** 21);
 
     // Sans les sections de débogage, et rien d'autre en moins.

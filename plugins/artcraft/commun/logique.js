@@ -2,7 +2,7 @@
 // et ce que devient un enregistrement. Essayé par tests/logique.test.mjs.
 const Logique = (() => {
   /** Ce que Binome écrit d'un coup, au plus (docs/cartes.md § 14). */
-  const MAX_ECRITURE = 16 * 1024 * 1024;
+  const MAX_ECRITURE = 64 * 1024 * 1024;
 
   const nomDe = (chemin) => chemin.slice(chemin.lastIndexOf("/") + 1);
   const extension = (nom) => {
@@ -19,7 +19,7 @@ const Logique = (() => {
   const pareils = (a, b) => a.length === b.length && a.every((o, i) => o === b[i]);
 
   /** Ce que montre la carte avant d'ouvrir le logiciel. */
-  function repos({ fichier, trouves, appli }) {
+  function repos({ fichier, trouves, appli, rangee = false }) {
     const voulu = (fichier ?? "").trim();
     if (!voulu) return { sorte: "choisir", texte: `Choisis ${appli.exemple} du projet, et cette carte l'ouvrira avec ${appli.nom}.` };
     if (trouves.length === 0)
@@ -30,18 +30,20 @@ const Logique = (() => {
     let avis = "";
     if (!appli.formats.includes(ext))
       avis = `${appli.nom} pourra peut-être le montrer, mais pas l'enregistrer ${ext ? `en .${ext}` : "dans ce format"}.`;
-    else if (poids > MAX_ECRITURE) avis = "Il fait plus de 16 Mio : tu pourras le lire, mais Binome ne pourra pas l'enregistrer.";
-    return { sorte: "pret", chemin, nom: nomDe(chemin), taille: taille(poids), avis };
+    else if (poids > MAX_ECRITURE) avis = "Il fait plus de 64 Mio : tu pourras le lire, mais Binome ne pourra pas l'enregistrer.";
+    if (rangee) avis = "Ses calques sont rangés à côté. Ouvrir l'image seule puis l'enregistrer les remplace.";
+    return { sorte: "pret", chemin, nom: nomDe(chemin), taille: taille(poids), avis, rangee };
   }
 
   /**
    * Un fichier ouvert dans le logiciel, et ce qu'il devient. `lire()` et
-   * `ecrire(octets)` vont au disque ; `changer(vue)` dit que la vue a changé.
+   * `ecrire(octets)` vont au disque, `ranger(calques)` y met les calques d'une
+   * image, à côté d'elle ; `changer(vue)` dit que la vue a changé.
    * Le logiciel se croit enregistré dès qu'il a donné ses octets : ici, un
    * fichier est enregistré quand il est écrit. Une écriture qui dure plus que
    * `patience` (ms) attend sans doute l'accord de l'humain.
    */
-  function creerSession({ chemin, lire, ecrire, changer, patience = 1500 }) {
+  function creerSession({ chemin, lire, ecrire, ranger, changer, patience = 1500 }) {
     const nom = nomDe(chemin);
     /** Les noms sous lesquels le logiciel enregistre ce fichier. */
     const noms = new Set([nom.trim()]);
@@ -72,7 +74,7 @@ const Logique = (() => {
           texte: "Fermer maintenant perd ce que tu n'as pas enregistré.",
           actions: [{ id: "quitter", texte: "Fermer quand même" }, { id: "rester", texte: "Rester" }],
         };
-      if (echec) return { texte: `« ${nom} » n'est pas enregistré : ${echec.raison}`, actions: [{ id: "reessayer", texte: "Réessayer" }] };
+      if (echec) return { texte: `« ${nom} » n'est pas enregistré : ${echec.raison}`, actions: [{ id: echec.octets ? "reessayer" : "enregistrer", texte: "Réessayer" }] };
       if (ailleurs === "absent")
         return { texte: `« ${nom} » n'est plus sur le disque. Enregistre pour l'y remettre.`, actions: [{ id: "enregistrer", texte: "Enregistrer" }] };
       if (ailleurs)
@@ -106,7 +108,7 @@ const Logique = (() => {
     let file = Promise.resolve();
     const suite = (f) => (file = file.then(f));
 
-    const ecrireTout = (octets) =>
+    const ecrireTout = (octets, calques) =>
       suite(async () => {
         ecriture = true;
         retenu = true;
@@ -118,7 +120,10 @@ const Logique = (() => {
           dire();
         }, patience);
         try {
-          if (octets.length > MAX_ECRITURE) throw new Error(`il fait ${taille(octets.length)}, et Binome écrit 16 Mio au plus.`);
+          if (octets.length > MAX_ECRITURE) throw new Error(`il fait ${taille(octets.length)}, et Binome écrit 64 Mio au plus.`);
+          if (calques?.length > MAX_ECRITURE) throw new Error(`ses calques font ${taille(calques.length)}, et Binome écrit 64 Mio au plus.`);
+          // D'abord eux : si la suite échoue, l'image d'avant est encore là.
+          if (calques) await ranger(calques);
           const avant = await lire().catch(() => null);
           await ecrire(octets);
           remplace = avant !== null && !pareils(avant, connu);
@@ -127,7 +132,7 @@ const Logique = (() => {
           retenu = false;
           dejaEcrit = true;
         } catch (e) {
-          echec = { raison: e.message, octets };
+          echec = { raison: e.message, octets, calques };
         }
         clearTimeout(minuterie);
         [ecriture, attend] = [false, false];
@@ -137,7 +142,7 @@ const Logique = (() => {
     async function enregistrer(detail) {
       const octets = new Uint8Array(detail.bytes);
       const sien = noms.has(detail.name) && !detail.export;
-      if (sien) return ecrireTout(octets);
+      if (sien) return ecrireTout(octets, detail.calques);
       const memeFormat = extension(detail.name) === extension(nom);
       const copie = !!detail.export || (!detail.saveAs && !memeFormat);
       refus = { nom: detail.name, copie, ici: !copie && memeFormat, octets };
@@ -146,7 +151,7 @@ const Logique = (() => {
     }
 
     const actions = {
-      reessayer: () => ecrireTout(echec.octets),
+      reessayer: () => ecrireTout(echec.octets, echec.calques),
       ici: () => {
         noms.add(refus.nom);
         return ecrireTout(refus.octets);
@@ -172,6 +177,11 @@ const Logique = (() => {
       },
       modifie(oui) {
         modifie = oui;
+        dire();
+      },
+      /** Le logiciel n'a rien donné à enregistrer. */
+      manque(raison) {
+        echec = { raison };
         dire();
       },
       /** Le fichier a peut-être changé sur le disque. */

@@ -1,4 +1,4 @@
-# Suit WordCraft, GridCraft et DeckCraft : chaque nouvelle version stable est
+# Suit WordCraft, GridCraft, DeckCraft et PhotoCraft : chaque nouvelle version stable est
 # compilée, emballée, essayée dans Binome, puis publiée avec le catalogue que
 # Binome lit (plugins/artcraft/LISEZ-MOI.md).
 name: Plugins
@@ -124,7 +124,7 @@ jobs:
           tar -xzf binome.tgz
           (cd web && npm ci && npx playwright install --with-deps chromium)
           node plugins/artcraft/tests/exemple.mjs "$APPLI" "$RUNNER_TEMP/essai.zip"
-          case $APPLI in wordcraft) f=essai.docx ;; gridcraft) f=essai.xlsx ;; deckcraft) f=essai.pptx ;; esac
+          case $APPLI in wordcraft) f=essai.docx ;; gridcraft) f=essai.xlsx ;; deckcraft) f=essai.pptx ;; photocraft) f=essai.png ;; esac
           mv "$RUNNER_TEMP/essai.zip" "$RUNNER_TEMP/$f"
           node plugins/artcraft/tests/essai-reel.mjs "$APPLI" "$RUNNER_TEMP/essaye.binome-plugin" "$RUNNER_TEMP/$f" captures
       - if: always()

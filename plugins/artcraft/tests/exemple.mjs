@@ -1,10 +1,11 @@
 // Un petit document pour essai-reel.mjs, écrit sans aucun logiciel :
-//   node exemple.mjs <wordcraft|gridcraft|deckcraft> <sortie>
+//   node exemple.mjs <wordcraft|gridcraft|deckcraft|photocraft> <sortie>
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 
 const OD = "http://schemas.openxmlformats.org/officeDocument/2006";
 const PAQUET = "http://schemas.openxmlformats.org/package/2006";
@@ -65,7 +66,28 @@ const DOCUMENTS = {
   },
 };
 
+/** Une image PNG : un fond bleu, un carré blanc. */
+function png(largeur, hauteur) {
+  const bloc = (nom, corps) => {
+    const b = Buffer.concat([Buffer.alloc(4), Buffer.from(nom), corps, Buffer.alloc(4)]);
+    b.writeUInt32BE(corps.length, 0);
+    b.writeUInt32BE(crc32(b.subarray(4, -4)), b.length - 4);
+    return b;
+  };
+  const entete = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  entete.writeUInt32BE(largeur, 0);
+  entete.writeUInt32BE(hauteur, 4);
+  const lignes = Buffer.alloc(hauteur * (1 + largeur * 3));
+  for (let y = 0; y < hauteur; y++)
+    for (let x = 0; x < largeur; x++) {
+      const dedans = x > largeur / 4 && x < largeur * 0.75 && y > hauteur / 4 && y < hauteur * 0.75;
+      lignes.set(dedans ? [255, 255, 255] : [37, 99, 235], y * (1 + largeur * 3) + 1 + x * 3);
+    }
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), bloc("IHDR", entete), bloc("IDAT", deflateSync(lignes)), bloc("IEND", Buffer.alloc(0))]);
+}
+
 export function exemple(appli, sortie) {
+  if (appli === "photocraft") return writeFileSync(sortie, png(800, 600));
   const d = mkdtempSync(join(tmpdir(), "exemple-"));
   try {
     const noms = Object.keys(DOCUMENTS[appli]);

@@ -451,7 +451,8 @@ restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de 
 
 **Enregistrer un fichier** (`fichiersEcrits`) demande l'accord `card`, sauf si
 l'humain a choisi lui-même ce fichier pour cette carte, en la posant ou dans ses
-réglages (`fichiersConfies`), et que la carte a encore exactement le code et le
+réglages (`fichiersConfies`, avec ce que le modèle range à côté sous le même nom,
+comme `{{fichier}}.psd`), et que la carte a encore exactement le code et le
 manifeste de son modèle. Dès qu'on change l'un des deux, ou pour tout autre fichier,
 elle redemande. Ce choix ne se copie, ne s'exporte et ne se restaure pas ; un agent
 ne peut pas le donner.
@@ -793,7 +794,7 @@ Routes de l'interface (le pont de l'interface les appelle pour la carte) :
 | `GET …/fichiers/url?chemin=` | `{ url }` |
 | `GET …/fichiers/lister?motif=` | `{ fichiers: [{ chemin, taille }] }` |
 | `GET …/fichiers/motif?motif=` | `{ motif, expression }` |
-| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 16 Mio au plus |
+| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 64 Mio au plus |
 
 Lire ou lister hors des motifs : 403 « La carte n'a pas le droit de lire « x » :
 ajoute un motif à manifeste.fichiers. » ; un fichier absent : 404.

@@ -1,0 +1,29 @@
+{
+  "id": "image",
+  "nom": "Image PhotoCraft",
+  "version": 1,
+  "description": "Une image du projet, retouchée avec PhotoCraft : calques, texte, sélections, filtres.",
+  "aide": "Le paramètre fichier est le chemin d'une seule image du projet (.png, .jpg, .webp ou .psd). La carte ne charge PhotoCraft que quand l'humain clique « Ouvrir » ; elle ne met rien dans l'état et n'écrit que quand l'humain enregistre : l'image à plat à sa place et, si elle a des calques, un .psd à côté (photo.png.psd). Tu peux modifier l'image toi-même : une carte ouverte prévient l'humain. Le .psd ne suit pas ce que tu changes dans l'image.",
+  "largeur": 1100,
+  "hauteur": 720,
+  "parametres": [
+    {
+      "nom": "fichier",
+      "libelle": "Image",
+      "sorte": "fichier",
+      "motif": "**/*.{png,jpg,jpeg,webp,psd}",
+      "defaut": "",
+      "aide": "L'image du projet à ouvrir. La carte ne peut lire et écrire qu'elle, et ses calques rangés à côté."
+    }
+  ],
+  "manifeste": {
+    "fichiers": [
+      "{{fichier}}",
+      "{{fichier}}.psd"
+    ],
+    "fichiersEcrits": [
+      "{{fichier}}",
+      "{{fichier}}.psd"
+    ]
+  }
+}

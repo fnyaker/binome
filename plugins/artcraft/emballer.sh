@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assemble un .binome-plugin à partir du gabarit d'une appli et de son build.
-# Usage : emballer.sh <wordcraft|gridcraft|deckcraft> <dossier du build> <sortie.binome-plugin>
+# Usage : emballer.sh <wordcraft|gridcraft|deckcraft|photocraft> <dossier du build> <sortie.binome-plugin>
 # Le build est ce que rend compiler.sh : <appli>-web.js, <appli>-web_bg.wasm, snippets/, licences/.
 set -euo pipefail
 
@@ -38,12 +38,13 @@ sed -e "s|@NOM@|$(champ "$ici/$appli/appli.json" nom)|g" \
 carte=$paquet/$part/modeles/$(champ "$ici/$appli/appli.json" modele)
 cp "$ici/commun/carte.html" "$ici/commun/carte.css" "$carte/"
 node - "$ici" "$appli" "$fichiers/$appli-web_bg.wasm" >"$carte/carte.js" <<'JS'
-const { readFileSync, statSync } = require("fs");
+const { existsSync, readFileSync, statSync } = require("fs");
 const [, , ici, appli, wasm] = process.argv;
-const { id, nom, formats, exemple, memoire } = JSON.parse(readFileSync(`${ici}/${appli}/appli.json`, "utf8"));
+const { id, nom, formats, exemple, memoire, calques } = JSON.parse(readFileSync(`${ici}/${appli}/appli.json`, "utf8"));
 const commun = (f) => readFileSync(`${ici}/commun/${f}`, "utf8");
-process.stdout.write(`const APPLI = ${JSON.stringify({ id, nom, formats, exemple, memoire, poids: statSync(wasm).size })};\n`);
-process.stdout.write(commun("logique.js") + commun("carte.js"));
+process.stdout.write(`const APPLI = ${JSON.stringify({ id, nom, formats, exemple, memoire, calques, poids: statSync(wasm).size })};\n`);
+const pont = `${ici}/${appli}/pont.js`;
+process.stdout.write(commun("logique.js") + (existsSync(pont) ? readFileSync(pont, "utf8") : commun("pont.js")) + commun("carte.js"));
 JS
 
 # Le même build donne le même fichier : dates, droits et ordre fixes.

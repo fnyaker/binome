@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compile une appli pour le web depuis ses sources, au commit de son appli.json.
-# Usage : compiler.sh <wordcraft|gridcraft|deckcraft> <dossier de travail> <sortie>
+# Usage : compiler.sh <wordcraft|gridcraft|deckcraft|photocraft> <dossier de travail> <sortie>
 #
 # Compter un quart d'heure et une dizaine de Gio de disque par appli. Il faut git,
 # node, et Rust 1.95 ou plus (rustup target add wasm32-unknown-unknown).
@@ -16,7 +16,7 @@ appli=$1
 mkdir -p "$2" "$3"
 travail=$(cd "$2" && pwd) sortie=$(cd "$3" && pwd)
 
-champ() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]' "$ici/$appli/appli.json" "$1"; }
+champ() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]] ?? ""' "$ici/$appli/appli.json" "$1"; }
 
 # Un dépôt à un commit fixe, sans son histoire.
 prendre() {
@@ -51,7 +51,10 @@ export PATH=$travail/outils/bin:$PATH
 rm -rf "$sortie/snippets" "$sortie/licences"
 # Avant de compiler : une licence à lire arrête tout, autant le savoir tout de suite.
 node "$ici/licences.mjs" "$sources" "$i18n" "$appli-web" "$sortie/licences"
-(cd "$sources" && cargo build --release --locked --target wasm32-unknown-unknown -p "$appli-web")
+# `profil` : celui que ses auteurs prennent pour le navigateur, s'il n'est pas « release ».
+profil=$(champ profil)
+[[ $profil =~ ^[a-z-]*$ ]] || non "Profil illisible : « $profil »."
+(cd "$sources" && cargo build --profile "${profil:-release}" --locked --target wasm32-unknown-unknown -p "$appli-web")
 wasm-bindgen --target web --weak-refs --no-typescript --out-dir "$sortie" \
-  "$sources/target/wasm32-unknown-unknown/release/$appli-web.wasm"
+  "$sources/target/wasm32-unknown-unknown/${profil:-release}/$appli-web.wasm"
 echo "Fait. Ensuite : $ici/emballer.sh $appli $sortie <sortie.binome-plugin>"

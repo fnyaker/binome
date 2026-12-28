@@ -1,0 +1,17 @@
+{
+  "id": "photocraft",
+  "nom": "PhotoCraft",
+  "modele": "image",
+  "formats": [
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+    "psd"
+  ],
+  "exemple": "une image (.png, .jpg, .webp, .psd)",
+  "memoire": 500,
+  "calques": true,
+  "profil": "wasm-release",
+  "commit": "3d66f4ef4448acd3ff969884df052d4b8cacf2f7"
+}

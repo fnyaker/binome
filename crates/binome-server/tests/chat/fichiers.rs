@@ -557,7 +557,7 @@ async fn an_automatic_card_approval_writes_at_once() {
         std::fs::read_to_string(e.travail().join("a.txt")).unwrap(),
         "vite"
     );
-    // 16 Mio tout juste passent, un octet de plus non.
+    // 64 Mio tout juste passent, un octet de plus non.
     let ecrire = |texte: String| {
         http()
             .post(e.fichiers_url(&id, "ecrire"))
@@ -565,17 +565,17 @@ async fn an_automatic_card_approval_writes_at_once() {
             .json(&json!({ "chemin": "a.txt", "texte": texte }))
             .send()
     };
-    let res = ecrire("x".repeat(16 * 1024 * 1024)).await.unwrap();
+    let res = ecrire("x".repeat(64 * 1024 * 1024)).await.unwrap();
     assert_eq!(res.status(), 204);
     assert_eq!(
         std::fs::metadata(e.travail().join("a.txt")).unwrap().len(),
-        16 * 1024 * 1024
+        64 * 1024 * 1024
     );
-    let res = ecrire("x".repeat(16 * 1024 * 1024 + 1)).await.unwrap();
+    let res = ecrire("x".repeat(64 * 1024 * 1024 + 1)).await.unwrap();
     assert_eq!(res.status(), 413);
     assert_eq!(
         res.text().await.unwrap(),
-        "Un fichier écrit par une carte fait 16 Mio au plus."
+        "Un fichier écrit par une carte fait 64 Mio au plus."
     );
 }
 
