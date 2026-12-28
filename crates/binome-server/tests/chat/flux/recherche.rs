@@ -180,7 +180,12 @@ async fn an_open_web_spares_the_questions_about_public_sites_only() {
     // Sans l'accord, tout se demande comme d'habitude.
     assert_eq!(e.dit_le_chercheur(cherche, false).await, None);
     assert_eq!(e.dit_le_chercheur(lit, false).await, None);
-    // Avec lui, le PC, le réseau local et le reste se demandent encore.
+    // Avec lui, le PC, le réseau local, un site que cet agent n'a pas le droit
+    // de lire et les autres outils se demandent encore.
+    let [mut assistant, critique] = <[Value; 2]>::try_from(two_agents()).unwrap();
+    assistant["network"] = json!("blocklist");
+    assistant["networkBlock"] = json!(["bloque.invalid"]);
+    e.set_agents(vec![critique, assistant]).await;
     for reste in [
         "permission:WebFetch|http://localhost:8080/",
         "permission:WebFetch|http://192.168.1.1/",
@@ -188,11 +193,6 @@ async fn an_open_web_spares_the_questions_about_public_sites_only() {
         "permission:WebFetch",
         "permission:Bash|https://libre.invalid/",
     ] {
-        e.set_agents_and(
-            two_agents(),
-            json!({ "network": "blocklist", "networkBlock": ["bloque.invalid"] }),
-        )
-        .await;
         assert_eq!(e.dit_le_chercheur(reste, true).await, None, "{reste}");
     }
 }

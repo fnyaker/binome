@@ -49,9 +49,12 @@ function flux(dit: Record<string, unknown>) {
 /** Un projet, ce flux et une carte Recherche. */
 async function ouvrir(page: Page, nom: string, dit: Record<string, unknown> = {}) {
   const agent = await projet(page, nom);
+  // Validé d'avance, le temps de le créer : les essais suivants gardent leurs réglages.
   const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
-  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, approvals: { ...reglages.approvals, flow: "auto" } } });
+  const regler = (data: object) => page.request.put("/api/settings", { headers: entetes, data });
+  await regler({ ...reglages, approvals: { ...reglages.approvals, flow: "auto" } });
   await outil(page, agent, "creer_flux", { flux: flux(dit) });
+  await regler(reglages);
   const id = (await outil(page, agent, "creer_carte", { modele: "recherche", x: 40, y: 40 })).split(" ")[1];
   const c = la(page, id);
   await expect(c.getByLabel("Ce que tu veux savoir")).toBeVisible();

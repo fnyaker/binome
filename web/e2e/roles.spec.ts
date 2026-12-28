@@ -30,7 +30,7 @@ async function projet(p: Page, nom: string) {
 test("un rôle s'écrit dans les Réglages et se donne à un agent", async ({ page }) => {
   await projet(page, "Rôles");
   const dialogue = await reglages(page, "Rôles");
-  await expect(dialogue.locator("[data-role]")).toHaveCount(4);
+  await expect(dialogue.locator("[data-role]")).toHaveCount(5);
   await capture(page, "roles");
   await dialogue.getByRole("button", { name: "Ajouter un rôle" }).click();
   const nom = dialogue.getByLabel("Nom du rôle Nouveau rôle");
@@ -65,7 +65,7 @@ test("un rôle s'écrit dans les Réglages et se donne à un agent", async ({ pa
   await reglages(page, "Rôles");
   await dialogue.getByRole("button", { name: "Retirer le rôle Poète" }).click();
   await dialogue.getByRole("button", { name: "Retirer de tous les projets" }).click();
-  await expect(dialogue.locator("[data-role]")).toHaveCount(4);
+  await expect(dialogue.locator("[data-role]")).toHaveCount(5);
   await page.keyboard.press("Escape");
   await expect(page.locator(".project-agents li").first()).not.toContainText("Poète");
 });
