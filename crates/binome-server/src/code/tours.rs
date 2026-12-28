@@ -345,6 +345,7 @@ impl EnTour {
     }
 
     /// Attend (peu) la mesure du début, sans rien en dire.
+    #[mutants::skip] // sans cette attente, seul un disque lent changerait le résultat
     pub(crate) async fn mesurer_avant(&mut self) {
         if let Some(debut) = self.debut.take() {
             let _ = tokio::time::timeout(ATTENTE, debut).await;

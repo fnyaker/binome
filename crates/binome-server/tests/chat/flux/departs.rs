@@ -416,12 +416,18 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
         json!({}),
         vec![demande("Dit", "Critique", "sois lent")],
     ));
+    c.say("dis:pret").await;
+    c.expect("prêt", is_message("Assistant", "done")).await;
     for retirer in [false, true] {
         let x = e.lancer(&f, json!({})).await;
         c.expect("premier point", |v| v["type"] == "chunk").await;
         if retirer {
             e.set_agents(vec![agent("a1", "Assistant")]).await;
         } else {
+            // En arrêter un autre n'y change rien.
+            c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert_eq!(e.recit(&x).await["etat"], "en-cours");
             c.send(json!({ "type": "stop", "agentId": "a2" })).await;
         }
         let r = e.fini(&x).await;
