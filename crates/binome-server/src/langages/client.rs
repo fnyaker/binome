@@ -278,7 +278,8 @@ impl Client {
         mut a_dire: mpsc::Receiver<Value>,
     ) {
         let entrants = async {
-            while let Some(m) = trame::lire(&mut lire).await {
+            // Autre chose qu'un objet n'est pas un message : on n'écoute plus.
+            while let Some(m) = trame::lire(&mut lire).await.filter(Value::is_object) {
                 if let Some(r) = reponse(&m) {
                     let _ = self.envois.send(r).await;
                 } else {
