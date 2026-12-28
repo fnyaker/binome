@@ -174,4 +174,36 @@ mod tests {
             "{t}"
         );
     }
+
+    /// Un moteur qui n'a que les images qu'il a construites.
+    #[tokio::test]
+    async fn only_what_a_card_adds_is_built_apart() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("podman");
+        let script = r#"#!/bin/sh
+d=$(dirname "$0")
+case "$1" in
+  image) for i; do :; done; grep -qx "$i" "$d/images" ;;
+  build) while [ "$1" != -t ]; do shift; done; echo "$2" >> "$d/images" ;;
+esac
+"#;
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(d.path().join("images"), "").unwrap();
+        let moteur = Runtime::new(container::RuntimeKind::Podman, path);
+        let faites = || std::fs::read_to_string(d.path().join("images")).unwrap();
+        let nue = ensure_hublot_image(&moteur, &[], false, |_| {}).await;
+        let nue = nue.unwrap();
+        assert!(nue.starts_with("binome-hublot:"), "{nue}");
+        assert_eq!(faites(), format!("{nue}\n"));
+        let gimp = ["gimp".to_string()];
+        for (paquets, reseau) in [(&gimp[..], false), (&[], true)] {
+            let image = ensure_hublot_image(&moteur, paquets, reseau, |_| {}).await;
+            let image = image.unwrap();
+            assert_ne!(image, nue);
+            assert_eq!(faites().lines().last(), Some(&*image));
+        }
+        assert_eq!(faites().lines().count(), 3);
+    }
 }
