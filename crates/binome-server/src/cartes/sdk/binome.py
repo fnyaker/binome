@@ -26,6 +26,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import binome_documents as documents  # noqa: F401 : `binome.documents`
+import binome_tunnel as _tunnel
 
 DOSSIER = os.environ.get("BINOME_CARTE", "/run/carte")
 _FICHIER = os.path.join(DOSSIER, "code", "principal.py")
@@ -281,6 +282,11 @@ def repondre(sujet, f=None):
     _repondeurs[sujet] = f
     _operation("bus.ecouter", sujet=sujet)
     return f
+
+
+# `tunnel(nom, sur_message, sur_ouverture, sur_fermeture)` : des octets vers la page.
+tunnel = _tunnel.tunnel
+_tunnel.signaler = _signaler
 
 
 def demander(question, agent=None):

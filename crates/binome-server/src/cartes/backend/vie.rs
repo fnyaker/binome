@@ -18,7 +18,7 @@ use tokio::process::Command;
 
 use super::{Etat, Phase, Vivant, cle, droit_en_mots, droits_manquants, empreinte, messages};
 use crate::cartes::prise::Prise;
-use crate::cartes::{Erreur, pieces};
+use crate::cartes::{Erreur, pieces, tunnels};
 use crate::recettes::execution::{retirer_conteneur, signaler};
 use crate::reseau::Tache;
 use crate::room::Room;
@@ -35,12 +35,13 @@ const SOCKET: &str = "carte.sock";
 const LIGNE_MAX: u64 = 65_536;
 
 /// Ce que la bibliothèque de Binome pose à côté du code.
-const SDK: [(&str, &str); 7] = [
+const SDK: [(&str, &str); 9] = [
     ("binome.py", include_str!("../sdk/binome.py")),
     (
         "binome_documents.py",
         include_str!("../sdk/binome_documents.py"),
     ),
+    ("binome_tunnel.py", include_str!("../sdk/binome_tunnel.py")),
     ("lancer.py", include_str!("../sdk/lancer.py")),
     ("lancer.mjs", include_str!("../sdk/lancer.mjs")),
     (
@@ -50,6 +51,10 @@ const SDK: [(&str, &str); 7] = [
     (
         "node_modules/binome/documents.mjs",
         include_str!("../sdk/documents.mjs"),
+    ),
+    (
+        "node_modules/binome/tunnel.mjs",
+        include_str!("../sdk/tunnel.mjs"),
     ),
     (
         "node_modules/binome/package.json",
@@ -273,6 +278,7 @@ struct Lance {
     lecteurs: [tokio::task::JoinHandle<()>; 2],
     _socket: Tache,
     _documents: pieces::Garde,
+    _tunnels: tunnels::Garde,
     _lancement: crate::chat::backend::Lancement,
     _prise: crate::chat::backend::DossierDePrise,
 }
@@ -298,9 +304,13 @@ async fn preparer(
             dossier: dossier.to_path_buf(),
         };
         poser_le_code(dossier, b, &c.code.backend)?;
-        Ok((prise.ecouter(SOCKET)?, pieces::servir(&prise)?))
+        Ok((
+            prise.ecouter(SOCKET)?,
+            pieces::servir(&prise)?,
+            tunnels::servir(&prise)?,
+        ))
     };
-    let (lancement, prise, (ecoute, documents)) = salle
+    let (lancement, prise, (ecoute, documents, tunnels)) = salle
         .chat()
         .preparer_backend(b, c.createur.as_deref(), &cle(&v.carte), ouvrir, |etape| {
             dire(room, v, Phase::Preparation, etape)
@@ -328,6 +338,7 @@ async fn preparer(
         lecteurs,
         _socket: socket,
         _documents: documents,
+        _tunnels: tunnels,
         _lancement: lancement,
         _prise: prise,
     })

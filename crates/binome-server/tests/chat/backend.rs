@@ -421,3 +421,109 @@ binome.repondreA("compter", async (r) => (await binome.documents.lire(r)).length
     let lu = e.backend(&lit, "compter", r["donnees"].clone()).await;
     assert_eq!(lu, (200, json!({ "donnees": 3_000_000 })));
 }
+
+type PageDeTunnel = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// La page d'une carte qui ouvre un tunnel ; rendue quand son back-end est relié.
+async fn relier(e: &Env, id: &str, nom: &str, mode: &str) -> PageDeTunnel {
+    let url = format!(
+        "ws://{}/api/projects/{}/cartes/{id}/tunnels?nom={nom}&token={TOKEN}",
+        e.host, e.project
+    );
+    let (mut page, _) = connect_async(url).await.unwrap();
+    let dit = Message::Text(json!({ "mode": mode }).to_string().into());
+    assert_eq!(trame(&mut page).await, dit);
+    let dit = Message::Text(r#"{"ouvert":true}"#.into());
+    assert_eq!(trame(&mut page).await, dit);
+    page
+}
+
+async fn trame(page: &mut PageDeTunnel) -> Message {
+    let t = tokio::time::timeout(Duration::from_secs(20), page.next()).await;
+    t.expect("une trame").unwrap().unwrap()
+}
+
+/// La page n'appelle rien : ouvrir son tunnel fait partir le back-end, qui lui
+/// répond, et ses erreurs reviennent à la carte.
+async fn essayer_le_tunnel(langage: &str, code: &str) {
+    let e = Env::avec_moteur().await;
+    let manifeste = json!({ "backend": { "langage": langage }, "tunnels": { "a/b": "complet" } });
+    let id = e.carte_backend(code, manifeste).await;
+    let mut page = relier(&e, &id, "a/b", "complet").await;
+    for (message, retour) in [("abc", Some("cba")), ("erreur", None), ("de", Some("ed"))] {
+        page.send(Message::Binary(message.into())).await.unwrap();
+        while let Some(retour) = retour {
+            if let Message::Binary(b) = trame(&mut page).await {
+                assert_eq!(b, retour);
+                break;
+            }
+        }
+    }
+    e.attendre_phase(&id, "marche").await;
+    for _ in 0..100 {
+        let lu = e.ok("a1", "lire_carte", json!({ "id": id })).await;
+        if lu.contains("exprès") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("l'erreur n'est pas dans la carte");
+}
+
+#[tokio::test]
+async fn a_tunnel_wakes_the_python_of_its_card() {
+    let code = r#"
+import binome
+
+def recu(m):
+    if m == b"erreur":
+        raise ValueError("exprès")
+    t.envoyer(m[::-1])
+
+t = binome.tunnel("a/b", sur_message=recu)
+"#;
+    essayer_le_tunnel("python", code).await;
+}
+
+#[tokio::test]
+async fn a_tunnel_wakes_the_javascript_of_its_card() {
+    let code = r#"
+import binome from "binome";
+const t = binome.tunnel("a/b");
+t.surMessage = (m) => {
+  if (new TextDecoder().decode(m) === "erreur") throw new Error("exprès");
+  t.envoyer(m.reverse());
+};
+"#;
+    essayer_le_tunnel("javascript", code).await;
+}
+
+/// La carte d'exemple (`web/e2e/exemples/tunnel`) : son back-end calcule une
+/// courbe à la fréquence que demande sa page.
+#[tokio::test]
+async fn the_example_back_end_draws_what_its_page_asks() {
+    let e = Env::avec_moteur().await;
+    let code = include_str!("../../../../web/e2e/exemples/tunnel/backend.py");
+    let manifeste =
+        json!({ "backend": { "langage": "python" }, "tunnels": { "mesures": "direct" } });
+    let id = e.carte_backend(code, manifeste).await;
+    let mut page = relier(&e, &id, "mesures", "direct").await;
+    let demande = 7f64.to_le_bytes().to_vec();
+    page.send(Message::Binary(demande.into())).await.unwrap();
+    let b = loop {
+        if let Message::Binary(b) = trame(&mut page).await {
+            page.send(Message::Text(r#"{"lus":1}"#.into()))
+                .await
+                .unwrap();
+            assert_eq!(b.len(), 8 + 4 * 200);
+            if b[..8] == 7f64.to_le_bytes() {
+                break b;
+            }
+        }
+    };
+    let (points, _) = b[8..].as_chunks::<4>();
+    let points: Vec<f32> = points.iter().map(|p| f32::from_le_bytes(*p)).collect();
+    // Sept périodes par seconde, une seconde de points : quatorze passages par zéro.
+    let zeros = points.windows(2).filter(|p| p[0] * p[1] < 0.0).count();
+    assert!((13..=14).contains(&zeros), "{zeros}");
+}

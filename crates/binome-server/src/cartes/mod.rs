@@ -14,6 +14,7 @@ mod pages;
 pub(crate) mod pieces;
 pub(crate) mod prise;
 mod suivi;
+pub(crate) mod tunnels;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;

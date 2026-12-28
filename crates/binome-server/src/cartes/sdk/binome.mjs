@@ -8,6 +8,7 @@
 
 import { createConnection } from "node:net";
 import { join } from "node:path";
+import { suites, tunnel } from "./tunnel.mjs";
 
 import * as documents from "./documents.mjs";
 
@@ -42,6 +43,8 @@ export const _signaler = (e) => {
   const ligne = /principal\.mjs(?:\?[^:]*)?:(\d+)/.exec(pile)?.[1];
   return envoyer({ signal: "erreur", erreur: { message: String(e), pile, ligne: ligne && Number(ligne) } });
 };
+
+suites.erreur = _signaler;
 
 const proteger = async (f, ...args) => {
   try {
@@ -123,6 +126,8 @@ const binome = {
     repondeurs.set(sujet, f);
     await operation("bus.ecouter", { sujet });
   },
+  /** Un canal d'octets vers la page : `surMessage`, `surOuverture`, `surFermeture`. */
+  tunnel,
   demander: (question, agent) => operation("demander", { question, agent }),
   canevas: {
     lire: (id) => operation("canevas.lire", { id }),

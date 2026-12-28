@@ -36,6 +36,22 @@ export interface ReferenceDocument {
   taille: number;
 }
 
+/** Un canal d'octets, le même dans un back-end (docs/back-end.md § 4). Pose ses
+ * fonctions aussitôt : un message reçu avant est perdu. */
+export interface Tunnel {
+  readonly nom: string;
+  /** Un message de 16 Mio au plus. Tenue quand il est parti : en `complet`,
+   * l'attendre suit le rythme de l'autre bout. Rejetée si le tunnel n'est pas ouvert. */
+  envoyer(octets: ArrayBuffer | ArrayBufferView): Promise<void>;
+  surMessage: ((octets: Uint8Array<ArrayBuffer>) => void) | null;
+  /** Quelqu'un est en face, la première fois ou de nouveau. */
+  surOuverture: (() => void) | null;
+  /** Plus personne n'est en face ; le tunnel se rouvre tout seul. */
+  surFermeture: (() => void) | null;
+  /** Ferme pour de bon, sans appeler `surFermeture`. */
+  fermer(): void;
+}
+
 export interface Theme {
   /** `encre`, `papier` ou `systeme`. */
   nom: string;
@@ -106,6 +122,9 @@ export interface Binome {
    * conteneur (`manifeste.backend`, docs/back-end.md). `appeler` attend la réponse
    * de la fonction déclarée par `repondre_a(nom)` ; `delai` en millisecondes. */
   backend: { appeler(nom: string, donnees?: unknown, options?: { delai?: number }): Promise<unknown> };
+  /** Un canal d'octets nommé dans `manifeste.tunnels`, vers le back-end de la
+   * carte, ou vers les autres cartes pour `projet/…` et `canevas/…`. */
+  tunnel(nom: string): Tunnel;
 
   /** Lance un flux nommé dans `manifeste.flux` et rend son résultat. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };

@@ -7,6 +7,7 @@ import { pressee } from "../touches";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
 import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
+import { type Tunnel, creerTunnelsCarte } from "./tunnel-carte";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
 export interface Init {
@@ -135,6 +136,9 @@ export interface Binome {
   /** Répond aux questions d'un sujet : ce que rend `f`, ou son erreur, part
    * vers la carte qui demande. Rend de quoi cesser de répondre. */
   repondre(sujet: string, f: Repondeur): Promise<() => void>;
+  /** Un canal d'octets de `manifeste.tunnels` (docs/back-end.md § 4) : vers son
+   * back-end, ou d'autres cartes pour `projet/…` et `canevas/…`. */
+  tunnel(nom: string): Tunnel;
   /** Les fichiers du manifeste (docs/cartes.md § 14). */
   fichiers: {
     /** Un texte, ou un ArrayBuffer pour un binaire. */
@@ -165,7 +169,7 @@ export type Fenetre = Window & typeof globalThis;
 
 export interface Environnement {
   fenetre: Fenetre;
-  parent: { postMessage(message: unknown, cible: string): void };
+  parent: { postMessage(message: unknown, cible: string, transfert?: Transferable[]): void };
   /** Charge une adresse (un gros fichier) ; le `fetch` de la fenêtre par défaut. */
   charger?: (url: string) => Promise<Reponse>;
 }
@@ -229,7 +233,8 @@ export function installerPont(init: Init, env: Environnement) {
   const charger = env.charger ?? ((url: string) => fenetre.fetch(url));
   const absolue = (url: string) => new URL(url, fenetre.location.href).href;
 
-  const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
+  const envoyer = (message: Record<string, unknown>, transfert?: Transferable[]) =>
+    parent.postMessage({ binome: 1, ...message }, "*", transfert);
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
   const rendreIsolement = isoler(fenetre, (message) => signaler({ message, champ: "html" }));
   const appeler = (op: string, args: Record<string, unknown>) =>
@@ -275,7 +280,8 @@ export function installerPont(init: Init, env: Environnement) {
     if (ev.source !== parent) return;
     const m = ev.data as Record<string, unknown> | null;
     if (m?.binome !== 1) return;
-    if (typeof m.n === "number") {
+    if (typeof m.tunnel === "number") tunnels.recevoir(m);
+    else if (typeof m.n === "number") {
       const a = attente.get(m.n);
       // Stryker disable next-line CallExpression: équivalent, une promesse tenue ignore une seconde réponse ; la suppression ne fait que libérer la mémoire.
       attente.delete(m.n);
@@ -415,12 +421,18 @@ export function installerPont(init: Init, env: Environnement) {
     p.catch(() => {});
     return p;
   };
+  const proteger = (f: () => void) => prevenir(new Set([f]), () => undefined);
+  const tunnels = creerTunnelsCarte({
+    dire: envoyer,
+    proteger,
+    signaler: (message) => signaler({ message, champ: "js" }),
+  });
   const lien = {
     garder: (sujet: string, donnees: unknown, portee?: string) => envoyer({ signal: "garder", sujet, donnees, portee }),
     carte: init.carte,
     emettre,
     ecouter,
-    proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
+    proteger,
   };
   const urlDocument = async ({ document, nom, type }: ReferenceDocument) =>
     absolue(((await appeler("documents.url", { document, nom, type })) as { url: string }).url);
@@ -497,6 +509,7 @@ export function installerPont(init: Init, env: Environnement) {
     backend: {
       appeler: (nom, donnees, { delai } = {}) => appeler("backend.appeler", { nom, donnees: donnees ?? null, delai }),
     },
+    tunnel: (nom) => tunnels.ouvrir(nom),
     rust: () => moduleRust(),
     memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
     flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },

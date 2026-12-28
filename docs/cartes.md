@@ -70,6 +70,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   sans espace ; un schéma est vérifié à l'écriture du manifeste (« manifeste.ecoute :
   le schéma de « x » est invalide : … »). Normalisé : une liste s'il n'y a aucun
   schéma, sinon un objet ;
+- `tunnels` : les canaux d'octets de la carte, un objet nom → mode (`"complet"` ou
+  `"direct"`), 20 au plus (voir [back-end.md](back-end.md) § 4) ;
 - `fichiers`, `fichiersEcrits` : les motifs des fichiers que la carte lit, et
   ceux qu'elle écrit (écrire permet aussi de lire), 50 au plus chacun (§ 14) ;
   un motif est vérifié et normalisé à l'écriture du manifeste
@@ -95,8 +97,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
-  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
+  possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels,
+  fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
   qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux. »), pour qu'une faute
   de frappe ne passe pas inaperçue.
 
@@ -294,6 +296,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.canal(sujet)` | une valeur partagée : `{ lire, ecrire, surChangement, fermer }` ([echanges.md](echanges.md) § 2) |
 | `binome.appeler(sujet, donnees?, { portee, delai }?)`, `binome.repondre(sujet, f)` | une question à une autre carte et sa réponse ([echanges.md](echanges.md) § 3) |
 | `binome.backend.appeler(nom, donnees?, { delai }?)` | une fonction du back-end de la carte et sa réponse ([back-end.md](back-end.md) § 3) |
+| `binome.tunnel(nom)` | un canal d'octets de `tunnels` : `{ envoyer, surMessage, surOuverture, surFermeture, fermer }` ([back-end.md](back-end.md) § 4) |
 | `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
 | `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
 | `binome.documents.deposer`, `.lire`, `.url` | un gros contenu à passer à une autre carte par sa référence ([back-end.md](back-end.md) § 5) |
@@ -314,6 +317,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
+| les deux | `{ tunnel, … }` : un tunnel, désigné par un nombre que la carte choisit. De la carte : `ouvrir` (un nom), `n` et `octets`, `lu`, `fermer`. De l'interface : `ouvert`, `octets`, `parti` ou `perdu` (le `n` d'un envoi), `refus` |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
@@ -406,7 +410,8 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `essayer_carte { id, avec?, gestes?, taille?, theme?, attendre? }` : ouvre la
   carte **pour de vrai**, dans l'interface de Binome et dans le projet, y fait
   des gestes et rend l'image, le résultat de chaque geste, les erreurs, la
-  console, les événements échangés pendant l'essai et le texte affiché. Rien
+  console, les événements échangés pendant l'essai, ce qui est passé dans les
+  tunnels et le texte affiché. Rien
   n'imite le canevas, donc un agent n'a pas à fabriquer de banc d'essai.
   - `avec` : jusqu'à 3 autres cartes, ouvertes à côté, pour essayer un échange ;
   - `gestes` : 30 au plus, dans l'ordre : `cliquer`, `double_cliquer`,

@@ -11,6 +11,7 @@ import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import type { ErreurCarte } from "../cartes/pont-carte";
+import { urlTunnel } from "../cartes/tunnels";
 import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
@@ -126,6 +127,7 @@ export default function CarteVue(props: PropsCarte) {
     if (chargements !== vus[0] || voisinage.gels(props.id) !== vus[1]) return;
     if (isolable && !voisinage.geler(membre)) return;
     setFige(true);
+    pont.nouveauChargement();
     hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
   };
 
@@ -136,6 +138,7 @@ export default function CarteVue(props: PropsCarte) {
   };
   const hote: Hote = {
     manifeste: () => manifesteDe(el() ?? {}),
+    relierTunnel: (nom) => new WebSocket(urlTunnel(sync.projectId, props.id, nom)),
     ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte", props.id),
     lireElement: (id) => lireElement(sync, id),
     reglages: () => props.onReglages(),
@@ -211,7 +214,10 @@ export default function CarteVue(props: PropsCarte) {
     } catch (e) {
       // Une carte neuve (posée, collée, rétablie) peut n'être pas encore arrivée au moteur.
       if (essais > 0) attente = setTimeout(() => void charger(essais - 1), 250);
-      else setIndisponible((e as Error).message);
+      else {
+        setIndisponible((e as Error).message);
+        pont.nouveauChargement();
+      }
     }
   };
   const recharger = () => {

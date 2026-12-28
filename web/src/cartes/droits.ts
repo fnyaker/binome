@@ -52,6 +52,8 @@ export interface Manifeste {
   modifie: string[];
   reseau: string[];
   bibliotheques: string[];
+  /** Les noms des tunnels. */
+  tunnels: string[];
 }
 
 /** Le manifeste rangé dans un élément ; une liste mal formée compte comme vide. */
@@ -59,5 +61,6 @@ export function manifesteDe(el: { manifeste?: unknown }): Manifeste {
   const m = (typeof el.manifeste === "object" && el.manifeste !== null ? el.manifeste : {}) as Record<string, unknown>;
   const liste = (cle: string) =>
     Array.isArray(m[cle]) ? (m[cle] as unknown[]).filter((v): v is string => typeof v === "string") : [];
-  return { lit: liste("lit"), modifie: liste("modifie"), reseau: liste("reseau"), bibliotheques: liste("bibliotheques") };
+  const tunnels = Object.keys(Object(m.tunnels));
+  return { tunnels, lit: liste("lit"), modifie: liste("modifie"), reseau: liste("reseau"), bibliotheques: liste("bibliotheques") };
 }

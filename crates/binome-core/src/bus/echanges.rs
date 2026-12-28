@@ -145,6 +145,7 @@ mod tests {
             "documents.deposer",
             "documents.lire",
             "documents.url",
+            "tunnel",
         ] {
             assert!(guide.contains(&format!("binome.{f}")), "{f}");
         }

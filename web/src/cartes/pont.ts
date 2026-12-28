@@ -7,6 +7,7 @@
 import type { Point } from "../gestes";
 import type { Molette } from "../molette";
 import type { ErreurCarte } from "./pont-carte";
+import { type Prise, creerTunnels } from "./tunnels";
 
 /** Un élément tel que `binome.canevas.lire` le rend. */
 export interface ElementLu {
@@ -22,7 +23,9 @@ export interface ElementLu {
 
 /** Ce que l'interface fait pour une carte. */
 export interface Hote {
-  manifeste(): { lit: string[]; modifie: string[] };
+  manifeste(): { lit: string[]; modifie: string[]; tunnels: string[] };
+  /** Relie un tunnel au moteur. */
+  relierTunnel(nom: string): Prise;
   /** `null` retire la clé. */
   ecrireEtat(cle: string, valeur: unknown): void;
   lireElement(id: string): ElementLu | null;
@@ -140,7 +143,7 @@ export function nettoyerErreur(brute: unknown): ErreurCarte | null {
 
 export function creerPontHote(
   hote: Hote,
-  cadre: () => { postMessage(m: unknown, cible: string): void } | null,
+  cadre: () => { postMessage(m: unknown, cible: string, transfert?: Transferable[]): void } | null,
   maintenant: () => number = Date.now,
 ) {
   const appels: number[] = [];
@@ -151,6 +154,13 @@ export function creerPontHote(
   // copie pas.
   const envoyer = (m: Record<string, unknown>) =>
     cadre()?.postMessage(JSON.parse(JSON.stringify({ binome: 1, ...m })), "*");
+
+  // Sans copie, elle : les octets d'un tunnel passent par transfert.
+  const tunnels = creerTunnels({
+    dire: (m, transfert) => cadre()?.postMessage({ binome: 1, ...m }, "*", transfert),
+    declares: () => hote.manifeste().tunnels,
+    relier: (nom) => hote.relierTunnel(nom),
+  });
 
   // Deux écritures de suite partent dans des requêtes différentes : sans file,
   // la plus ancienne peut arriver la dernière et l'emporter. Une file par
@@ -305,6 +315,7 @@ export function creerPontHote(
   };
 
   const nouveauChargement = () => {
+    tunnels.fermer();
     erreurs = new Set();
   };
 
@@ -314,7 +325,8 @@ export function creerPontHote(
       if (!source || ev.source !== source) return;
       const m = ev.data as Record<string, unknown> | null;
       if (m?.binome !== 1) return;
-      if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
+      if (typeof m.tunnel === "number") tunnels.recevoir(m);
+      else if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
       else if (m.signal === "echap") hote.echap();
       else if (m.signal === "molette") {
@@ -340,8 +352,10 @@ export function creerPontHote(
       for (const [sujet, [donnees, portee]] of gardees)
         aLaSuite("bus.emettre", () => hote.emettre(sujet, donnees, portee)).catch(() => {});
       gardees.clear();
+      tunnels.fermer();
     },
-    /** La carte se recharge : ses erreurs se comptent à nouveau. */
+    /** La carte se recharge, ou sa page est retirée : ses tunnels se ferment et
+     * ses erreurs se comptent à nouveau. */
     nouveauChargement,
   };
 }

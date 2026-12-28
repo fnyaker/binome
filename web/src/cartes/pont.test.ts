@@ -9,14 +9,17 @@ let recu: unknown[];
 let cadre: { postMessage: (m: unknown, cible: string) => void };
 let hote: Record<keyof Hote, Mock>;
 let temps: number;
+let prise: { send: Mock; close: Mock; onmessage?: (e: unknown) => void };
 let pont: ReturnType<typeof creerPontHote>;
 
 beforeEach(() => {
   recu = [];
   temps = 1000;
+  prise = { send: vi.fn(), close: vi.fn() };
   cadre = { postMessage: vi.fn((m: unknown, cible: string) => { expect(cible).toBe("*"); recu.push(m); }) };
   hote = {
-    manifeste: vi.fn(() => ({ lit: ["n1"], modifie: ["n2"] })),
+    manifeste: vi.fn(() => ({ lit: ["n1"], modifie: ["n2"], tunnels: ["ecran"] })),
+    relierTunnel: vi.fn(() => prise),
     ecrireEtat: vi.fn(),
     lireElement: vi.fn((id: string) =>
       id === "absent" ? null : { id, sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 },
@@ -513,5 +516,47 @@ describe("les documents", () => {
     await appel(2, "documents.url", { document: "e1" });
     expect(hote.urlDocument).toHaveBeenLastCalledWith({ document: "e1", nom: "", type: "" });
     expect(await appel(3, "documents.url", {})).toEqual(ko(3, "« document » doit être un texte non vide."));
+  });
+});
+
+describe("les tunnels", () => {
+  const dire = (m: object) => pont.recevoir({ source: cadre, data: { binome: 1, ...m } });
+
+  it("passe les octets par transfert, hors de la limite des appels", () => {
+    dire({ tunnel: 1, ouvrir: "ecran" });
+    expect(hote.relierTunnel).toHaveBeenCalledWith("ecran");
+    prise.onmessage!({ data: '{"mode":"complet"}' });
+    prise.onmessage!({ data: '{"ouvert":true}' });
+    expect(recu).toEqual([{ binome: 1, tunnel: 1, ouvert: true }]);
+    const octets = new ArrayBuffer(3);
+    prise.onmessage!({ data: octets });
+    expect(cadre.postMessage).toHaveBeenLastCalledWith({ binome: 1, tunnel: 1, octets }, "*", [octets]);
+    for (let n = 1; n <= 200; n++) dire({ tunnel: 1, n, octets: new ArrayBuffer(1) });
+    expect(prise.send).toHaveBeenCalledTimes(200);
+    expect(recu).toHaveLength(202);
+  });
+
+  it("les ferme quand la carte se recharge ou s'en va", () => {
+    for (const partir of [() => dire({ signal: "pret" }), () => pont.nouveauChargement(), () => pont.fermer()]) {
+      dire({ tunnel: 1, ouvrir: "ecran" });
+      prise.close.mockClear();
+      partir();
+      expect(prise.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("perd ce qui arrive pour une carte retirée", () => {
+    let present = true;
+    const p = creerPontHote(hote as unknown as Hote, () => (present ? cadre : null), () => temps);
+    p.recevoir({ source: cadre, data: { binome: 1, tunnel: 1, ouvrir: "ecran" } });
+    present = false;
+    prise.onmessage!({ data: new ArrayBuffer(1) });
+    expect(recu).toEqual([]);
+  });
+
+  it("refuse un tunnel que le manifeste ne nomme pas", () => {
+    dire({ tunnel: 4, ouvrir: "son" });
+    expect(recu).toEqual([{ binome: 1, tunnel: 4, refus: "La carte n'a pas de tunnel « son » : ajoute-le à manifeste.tunnels." }]);
+    expect(hote.relierTunnel).not.toHaveBeenCalled();
   });
 });
