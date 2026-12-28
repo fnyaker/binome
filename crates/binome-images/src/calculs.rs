@@ -220,7 +220,7 @@ pub(crate) fn tourner(image: &RgbaImage, degres: f64) -> RgbaImage {
         _ => image.clone(),
     };
     let reste = (degres - quarts * 90.0).to_radians();
-    if reste.abs() < 1e-6 {
+    if reste == 0.0 {
         return droite;
     }
     let (l, h) = droite.dimensions();
@@ -545,10 +545,25 @@ mod tests {
         assert_eq!(dedans(500.0, 1000.0, 10f64.to_radians()), (339, 955));
         assert_eq!(dedans(1000.0, 100.0, 30f64.to_radians()), (100, 57));
         assert_eq!(dedans(100.0, 1000.0, 30f64.to_radians()), (57, 100));
+        // De part et d'autre du seuil entre les deux formes : 86,6 pour 100 à 30°.
+        assert_eq!(dedans(100.0, 80.0, 30f64.to_radians()), (80, 46));
+        assert_eq!(dedans(100.0, 87.0, 30f64.to_radians()), (86, 50));
         let blanche = RgbaImage::from_pixel(120, 80, Rgba([255; 4]));
         for d in [-40.0, -3.0, 7.5, 44.0, 95.0, 170.0] {
             let t = tourner(&blanche, d);
             assert!(t.pixels().all(|p| p.0 == [255; 4]), "{d}");
+        }
+        // Autour du centre exact : un dégradé se relit sans décalage.
+        let i = RgbaImage::from_fn(60, 41, |x, y| Rgba([(x * 4) as u8, (y * 6) as u8, 0, 255]));
+        let t = tourner(&i, 20.0);
+        let (sin, cos) = 20f64.to_radians().sin_cos();
+        let (l, h) = (f64::from(t.width()), f64::from(t.height()));
+        for (x, y, p) in t.enumerate_pixels() {
+            let (dx, dy) = (f64::from(x) + 0.5 - l / 2.0, f64::from(y) + 0.5 - h / 2.0);
+            let rouge = 4.0 * (cos * dx + sin * dy + 29.5);
+            let vert = 6.0 * (cos * dy - sin * dx + 20.0);
+            assert!((f64::from(p[0]) - rouge).abs() <= 1.0, "{x} {y}");
+            assert!((f64::from(p[1]) - vert).abs() <= 1.0, "{x} {y}");
         }
         // Dans le sens des aiguilles : un point en haut part à droite.
         let mut i = RgbaImage::from_pixel(101, 101, Rgba([0, 0, 0, 255]));

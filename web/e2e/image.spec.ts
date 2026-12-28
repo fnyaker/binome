@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
+import { plugin } from "./plugin-faux";
+
 // La carte Image (docs/images.md) sur le vrai moteur : créer avec un faux serveur
 // d'images qui parle comme OpenAI, retoucher par des outils exacts, et ne changer
 // qu'une zone avec un modèle. Toute la suite passe dans les deux thèmes.
@@ -242,6 +244,26 @@ test("ne change avec un modèle que la zone tracée", async ({ page }) => {
   // Le milieu de la zone est repeint ; loin d'elle, chaque point est celui d'avant.
   const r = await lire(page, readFileSync(fichier("photos/plage-2.png")), [[100, 50], [100, 180], [300, 50], [399, 199]]);
   expect(r).toEqual({ taille: [400, 200], points: [ROUGE, BLEU, VERT, VERT] });
+});
+
+test("s'ouvre dans la carte d'un plugin, qui reçoit le même fichier", async ({ page }) => {
+  // Un plugin pour « **/*.png », retiré à la fin : les autres essais ne doivent pas le voir.
+  const examen = await page.request.post("/api/plugins/examiner", {
+    headers: { ...entetes, "content-type": "application/octet-stream" },
+    data: plugin("png", "Salut png"),
+  });
+  expect(examen.ok(), await examen.text()).toBe(true);
+  const { empreinte } = (await examen.json()).plugin;
+  expect((await page.request.post("/api/plugins/installer", { headers: entetes, data: { empreinte } })).ok()).toBe(true);
+  try {
+    const { c } = await carteImage(page, "Image et plugin");
+    await c.getByRole("button", { name: "Ouvrir avec Lecteur png" }).click();
+    await expect(page.frameLocator('iframe[title^="plage.png"]').locator("#chemin")).toHaveText("photos/plage.png");
+    // La carte Image reste là, sur la même image.
+    await expect(c.getByText("400 × 200")).toBeVisible();
+  } finally {
+    expect((await page.request.delete(`/api/plugins/png/${empreinte}`, { headers: entetes })).ok()).toBe(true);
+  }
 });
 
 test.describe("au téléphone", () => {

@@ -20,6 +20,7 @@ import { Echec } from "../CodeDifference";
 import { Nombre } from "../Champs";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import type { ContexteFichier } from "../fichier/contexte";
+import { creerOuvrirAvec } from "../fichier/OuvrirAvec";
 import { Loupe } from "../fichier/Image";
 import { Bouton, Rien, Segments } from "../fichier/Outils";
 import CadreZone from "./CadreZone";
@@ -316,6 +317,7 @@ export default function Retouche(props: {
     infos: () => ({ vue: "image", empreinte: "avant" }),
     source: () => ({ version: 0, cote: "avant" }),
     etroit: props.etroit,
+    seule: props.seule,
     barre,
     gardee,
     garder: (plus: VueGardee) => {
@@ -328,6 +330,8 @@ export default function Retouche(props: {
 
   const nomme = () => el()?.text.trim() === nomDe(props.chemin);
   const existe = () => infos()?.existe;
+  /** Un logiciel d'images venu en plugin ouvre le même fichier (docs/plugins.md § 6). */
+  const avec = creerOuvrirAvec(f, () => !props.seule() && !!existe(), avis.effacer);
   return (
     <>
       <header class="code-tete fichier-tete">
@@ -348,6 +352,7 @@ export default function Retouche(props: {
               Comparer
             </button>
           </Show>
+          <avec.Bouton />
           <MenuBouton icone="points" libelle="Autres gestes sur cette image" taille={16}>
             {(fermer) => (
               <>
@@ -376,6 +381,7 @@ export default function Retouche(props: {
           </MenuBouton>
         </span>
       </header>
+      <avec.Avis />
       <Show when={question() === "nom" && !props.seule()}>
         <SousUnNom depart={nomVoisin(props.chemin)} occupe={occupe()} onFermer={() => setQuestion(null)} onEnregistrer={(vers, q) => void enregistrerCopie(vers, q)} />
       </Show>
