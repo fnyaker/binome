@@ -340,3 +340,18 @@ fn an_error_says_its_text() {
         assert_eq!(e("ça".into()).texte(), "ça");
     }
 }
+
+#[test]
+fn a_lost_record_leaves_nothing_in_the_next_versions() {
+    let l = lieu();
+    l.ecrire("a", "un");
+    l.ailleurs("a", "vieux.sh", "echo");
+    l.s.retirer("a").unwrap();
+    fs::remove_file(l._dossier.path().join("suivi/suivi.json")).unwrap();
+    assert!(l.s.retirees().is_empty());
+    l.ecrire("a", "deux");
+    let v = l.s.retirer("a").unwrap();
+    l.s.remettre("a", &v.id, "Ada").unwrap();
+    let lue = l.s.lire("a").unwrap();
+    assert!(lue.connue && lue.fichiers.is_empty(), "{:?}", lue.fichiers);
+}

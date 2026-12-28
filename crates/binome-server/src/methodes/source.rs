@@ -404,11 +404,11 @@ impl Source {
     /// `SKILL.md`.
     fn verser(&self, suivi: &mut Suivi, l: &Lue, entier: bool) -> Fait<Version> {
         let versions = suivi.versions.entry(l.nom.clone()).or_default();
-        let precedente = versions.first().and_then(|(v, _)| v.id.parse().ok());
-        let ici = (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as u64;
-        // Deux dans la même milliseconde, ou une horloge qui recule.
-        let id = precedente.map_or(ici, |p: u64| ici.max(p + 1)).to_string();
+        let derniere = versions.first().and_then(|(v, _)| v.id.parse().ok());
+        let id = (derniere.unwrap_or(0u64) + 1).to_string();
         let place = self.place_version(&l.nom, &id);
+        // Rien n'y reste d'un suivi perdu.
+        let _ = fs::remove_dir_all(&place);
         fs::create_dir_all(&place).map_err(disque)?;
         if entier {
             let dossier = self.dossier().map_err(Erreur::Refus)?;

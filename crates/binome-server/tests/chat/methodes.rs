@@ -483,7 +483,7 @@ async fn the_human_writes_cuts_copies_and_brings_back() {
     for (m, r) in [
         ("GET", ici),
         ("DELETE", ici),
-        ("GET", "/projet/souder/versions/1"),
+        ("GET", "/projet/souder/versions/absente"),
     ] {
         assert_eq!(e.meth(m, r, None).await.0, 404, "{m} {r}");
     }
