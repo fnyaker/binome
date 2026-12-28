@@ -388,7 +388,7 @@ impl Inner {
             let dossier = moi.dossier_de_fil(&fil);
             // Rouvert entre-temps : il sert.
             let range = moi.find_channel(&fil).is_some_and(|f| f.closed);
-            if !range || !dossier.is_dir() {
+            if !range {
                 return;
             }
             if let Err(e) = moi.avec_le_depot(|d| ranger(d, &fil, &dossier)) {
@@ -450,5 +450,41 @@ impl Chat {
             .await;
         fait.map_err(|e| format!("Le partage n'a pas pu se faire : {e}"))?
             .dire()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_cannot_be_made_leaves_the_store_as_it_was() {
+        let ici = tempfile::tempdir().unwrap();
+        let [projet, fils] = ["projet", "fils"].map(|n| ici.path().join(n));
+        std::fs::create_dir_all(&projet).unwrap();
+        std::fs::create_dir_all(&fils).unwrap();
+        std::fs::write(projet.join("a"), "un\n").unwrap();
+        let depot = Depot::ouvrir(&ici.path().join("depot"), Default::default()).unwrap();
+        let connu = || depot.etat(&cle("c1")).unwrap().is_some();
+        let dossier = fils.join("c1");
+        // Un lien mort prend la place : le dossier ne peut pas s'y poser.
+        let boucher = || std::os::unix::fs::symlink("nulle-part", &dossier).unwrap();
+        boucher();
+        assert!(preparer(&depot, "c1", &projet, &dossier).is_err());
+        assert!(!connu(), "à refaire depuis le projet");
+        std::fs::remove_file(&dossier).unwrap();
+        preparer(&depot, "c1", &projet, &dossier).unwrap();
+        std::fs::write(dossier.join("a"), "deux\n").unwrap();
+        ranger(&depot, "c1", &dossier).unwrap();
+        // Déjà connu, son travail reste dans le dépôt.
+        boucher();
+        assert!(preparer(&depot, "c1", &projet, &dossier).is_err());
+        assert!(connu());
+        std::fs::remove_file(&dossier).unwrap();
+        preparer(&depot, "c1", &projet, &dossier).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dossier.join("a")).unwrap(),
+            "deux\n"
+        );
     }
 }

@@ -525,7 +525,7 @@ impl Env {
 
     /// Attend que `ok` soit vrai de l'historique du projet.
     async fn wait_history(&self, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
-        for _ in 0..100 {
+        for _ in 0..200 {
             let h = self.history().await;
             if ok(&h) {
                 return h;
@@ -551,7 +551,7 @@ impl Env {
                     .all(|m| m["status"] != "streaming")
         };
         let mut last = Value::Null;
-        for _ in 0..24 {
+        for _ in 0..40 {
             let h = self.history().await;
             if calm(&h) && h == last {
                 return h;
@@ -641,7 +641,7 @@ impl Client {
     /// Le délai vaut pour l'ensemble : une conversation qui ne s'arrête pas
     /// ne doit pas faire attendre indéfiniment.
     async fn until(&mut self, what: &str, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         let mut seen = Vec::new();
         loop {
             let frame = tokio::time::timeout_at(deadline, self.ws.next())

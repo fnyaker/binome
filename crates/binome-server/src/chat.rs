@@ -2972,6 +2972,35 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_wakes_itself_elsewhere_only_on_purpose() {
+        // a1 écrit depuis le fil principal dans un fil où il travaille.
+        let recu = |members: &[&str], ouvert_par: Option<&str>, text: &str| {
+            let mut fil = private(members);
+            if let Some(agent) = ouvert_par {
+                fil.created_by = agent.into();
+                fil.parent = Some(MAIN_CHANNEL.into());
+            }
+            let mut m = msg(ActorKind::Agent, "a1", text);
+            m.channel = "c1".into();
+            m.thread = Some(MAIN_CHANNEL.into());
+            cles(&channel_recipients(&team(), &fil, &m))
+        };
+        assert_eq!(recu(&["a1", "a2"], None, "bonjour"), ["a2@c1"]);
+        assert_eq!(recu(&["a1", "a2"], Some("a2"), "bonjour"), ["a2@c1"]);
+        assert_eq!(recu(&["a1", "a2"], None, "@Critique ?"), ["a2@c1"]);
+        // Seul là-bas, le fil est à lui, ou il se nomme.
+        assert_eq!(recu(&["a1"], None, "bonjour"), ["a1@c1"]);
+        assert_eq!(
+            recu(&["a1", "a2"], Some("a1"), "bonjour"),
+            ["a1@c1", "a2@c1"]
+        );
+        assert_eq!(
+            recu(&["a1", "a2"], None, "@Assistant ?"),
+            ["a1@c1", "a2@c1"]
+        );
+    }
+
+    #[test]
     fn the_instruction_introduces_everyone() {
         let names = ["Assistant".to_string(), "Critique".to_string()];
         let base = "Tu es l'agent « Critique » du projet Binome « Mon projet ». Participants : l'humain Maître et les agents Assistant, Critique. Pour t'adresser à quelqu'un, écris @Nom ; sans mention, ta réponse reste dans le fil sans réveiller personne.\n\nSois clair.\n\n";

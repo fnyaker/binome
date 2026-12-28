@@ -595,6 +595,101 @@ mod tests {
     }
 
     #[test]
+    fn a_big_ratio_has_no_decimals() {
+        let api = |entree| {
+            let base = binome_prix::Tarif {
+                entree,
+                sortie: entree,
+                cache_lu: entree,
+                cache_ecrit: entree,
+            };
+            Trouve::Api(binome_prix::Prix {
+                base,
+                paliers: vec![],
+            })
+        };
+        let dit = |fois: u64| {
+            let un = 1_000_000;
+            dire_le_prix(&api(fois * un), Some(&api(un)), &Tache::default())
+        };
+        assert!(dit(9).ends_with(", 9,0 fois le tien"), "{}", dit(9));
+        assert!(dit(10).ends_with(", 10 fois le tien"), "{}", dit(10));
+    }
+
+    fn assistant() -> ProjectAgent {
+        serde_json::from_value(serde_json::json!({
+            "id": "a1", "name": "Assistant", "harness": "opencode"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_effort_the_harness_does_not_know_is_refused() {
+        let choix = |v: &str| binome_agents::acp::Choice {
+            value: v.into(),
+            name: v.into(),
+        };
+        let effort = binome_agents::acp::ConfigOption {
+            id: "effort".into(),
+            name: "Effort".into(),
+            category: Some("thought_level".into()),
+            current_value: "bas".into(),
+            values: vec![choix("bas"), choix("haut")],
+        };
+        let handshake = binome_agents::acp::Handshake {
+            protocol_version: 1,
+            agent_name: None,
+            agent_version: None,
+            auth_methods: vec![],
+            capabilities: serde_json::Value::Null,
+            options: vec![effort],
+            connected: None,
+        };
+        let vus = Discovery {
+            agents: vec![binome_agents::DetectedAgent {
+                id: "opencode",
+                name: "opencode",
+                vendor: "",
+                path: Default::default(),
+                version: None,
+                acp: None,
+                enabled: true,
+                status: AgentStatus::Ready { handshake },
+            }],
+            ..Default::default()
+        };
+        assert_eq!(juger_effort(&assistant(), "haut", &vus), Ok(None));
+        assert_eq!(
+            juger_effort(&assistant(), "extrême", &vus).unwrap_err(),
+            "« Assistant » ne connaît pas l'effort « extrême ». Choisis : bas, haut."
+        );
+        // Un harness qui ne dit rien de ses efforts les accepte tous.
+        let rien = Discovery::default();
+        assert_eq!(juger_effort(&assistant(), "extrême", &rien), Ok(None));
+    }
+
+    #[test]
+    fn a_thread_changes_where_an_agent_works() {
+        let la = |voulu: Option<bool>, avant: Option<Workspace>| {
+            let mut agent = assistant();
+            agent.overrides.workspace = avant;
+            let fil = ThreadSettings {
+                copy: voulu,
+                ..Default::default()
+            };
+            regler(&mut agent, &fil);
+            agent.overrides.workspace
+        };
+        use Workspace::{Copy, Project, Shared};
+        assert_eq!(la(None, Some(Copy)), Some(Copy));
+        assert_eq!(la(Some(true), Some(Project)), Some(Copy));
+        assert_eq!(la(Some(false), Some(Copy)), Some(Shared));
+        assert_eq!(la(Some(false), None), Some(Shared));
+        // Réglé pour rester dans le projet, il y reste.
+        assert_eq!(la(Some(false), Some(Project)), Some(Project));
+    }
+
+    #[test]
     fn a_range_is_said_in_words() {
         let p = |min: Option<&str>, max: Option<&str>| {
             plage(&EffortRange {

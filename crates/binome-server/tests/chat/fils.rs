@@ -148,7 +148,7 @@ pub(crate) fn du_nom(h: &Value, nom: &str) -> Value {
     trouve.unwrap_or_else(|| panic!("{nom} : {fils:?}")).clone()
 }
 
-fn etat(h: &Value, agent: &str, fil: &str) -> (String, String) {
+pub(super) fn etat(h: &Value, agent: &str, fil: &str) -> (String, String) {
     let tous = h["agents"].as_array().unwrap();
     let la = |a: &&Value| a["agentId"] == agent && a["thread"].as_str().unwrap_or("fil") == fil;
     let a = tous.iter().find(la).unwrap_or_else(|| panic!("{tous:?}"));
@@ -260,6 +260,26 @@ async fn a_thread_has_its_effort_its_role_and_its_copy() {
         assert_eq!(e.fails("a1", "ouvrir_fil", voulu).await, attendu);
     }
     assert_eq!(e.history().await["channels"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_thread_without_a_name_takes_those_of_its_agents() {
+    let e = env(two_agents()).await;
+    for (agents, nom) in [
+        (json!(["moi"]), "Assistant"),
+        (json!(["Critique"]), "Assistant · Critique"),
+    ] {
+        let voulu = json!({ "agents": agents, "mission": "dis:x" });
+        e.ok("a1", "ouvrir_fil", voulu).await;
+        assert_eq!(du_nom(&e.quiet().await, nom)["createdBy"], "a1");
+    }
+    // Nommé deux fois, un agent n'y est qu'une.
+    let voulu = json!({
+        "agents": ["Critique", "moi", "critique"], "mission": "dis:x", "nom": "Tous"
+    });
+    e.ok("a1", "ouvrir_fil", voulu).await;
+    let h = e.quiet().await;
+    assert_eq!(du_nom(&h, "Tous")["members"], json!(["a2", "a1"]));
 }
 
 #[tokio::test]
@@ -428,6 +448,37 @@ async fn an_agent_sees_what_the_others_cost_before_asking_them() {
     let ouvert = json!({ "agents": ["Critique"], "mission": "dis:x" });
     let dit = e.ok("a1", "ouvrir_fil", ouvert).await;
     assert!(dit.contains("« Critique » : environ "), "{dit}");
+    assert!(dit.contains(" fois le tien"), "{dit}");
+
+    // Assez de tours mesurés avec ce modèle : leur moyenne remplace la tâche
+    // supposée, et ceux d'un autre modèle n'y changent rien.
+    let harness = e.state.store().project(&e.project).unwrap().agents[1]
+        .harness
+        .clone();
+    let mesurer = |modele: &str, harness: &str, entree: u64| {
+        let tour = binome_store::conso::Tour {
+            harness: harness.into(),
+            modele: modele.into(),
+            entree,
+            ..Default::default()
+        };
+        let conso = e.state.store().conso().unwrap();
+        for _ in 0..20 {
+            conso
+                .ajouter(&tour, time::OffsetDateTime::now_utc())
+                .unwrap();
+        }
+    };
+    let critique = async || {
+        let dit = e.ok("a1", "lister_agents", json!({})).await;
+        dit.lines().nth(1).unwrap().to_string()
+    };
+    let suppose = critique().await;
+    mesurer("anthropic/claude-opus-5-5", &harness, 50_000_000);
+    mesurer("anthropic/claude-haiku-5-5", "autre", 50_000_000);
+    assert_eq!(critique().await, suppose);
+    mesurer("anthropic/claude-haiku-5-5", &harness, 50_000_000);
+    assert_ne!(critique().await, suppose);
 }
 
 #[tokio::test]

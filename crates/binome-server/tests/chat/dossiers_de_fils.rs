@@ -1,7 +1,7 @@
 //! Le dossier d'un fil (docs/partage-fils.md), de bout en bout : son travail
 //! entre dans le projet à la fin de chaque tour, et celui des autres y arrive.
 
-use super::fils::{du_nom, fil};
+use super::fils::{du_nom, etat, fil};
 use super::recettes::sur_le_pc;
 use super::*;
 
@@ -13,6 +13,17 @@ impl Env {
     /// Ce que contient ce fichier dans le dossier d'un fil.
     fn lu_dans(&self, id: &str, nom: &str) -> Option<String> {
         std::fs::read_to_string(self.dossier_fil(id).join(nom)).ok()
+    }
+
+    /// Attend que ce fichier soit dans le dossier d'un fil.
+    async fn arrive_dans(&self, id: &str, nom: &str) {
+        for _ in 0..500 {
+            if self.lu_dans(id, nom).is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{nom} n'arrive pas");
     }
 }
 
@@ -138,9 +149,16 @@ async fn a_tool_on_the_project_shares_first() {
     e.ecrire_fichier("a.txt", "un\n");
     let mut c = e.join("Maître").await;
     let un = fil(&mut c, "Un", &["a2"]).await;
-    dans(&mut c, &un, "un mot").await;
     let la = format!("a2&fil={un}");
+    // Rien n'y a encore tourné : il n'a pas de dossier.
+    let dans_le_projet =
+        "Tu travailles directement dans le projet : il n'y a rien à partager.".to_string();
+    assert_eq!(e.fails(&la, "partager", json!({})).await, dans_le_projet);
+    dans(&mut c, &un, "un mot").await;
     std::fs::write(e.dossier_fil(&un).join("a.txt"), "deux\n").unwrap();
+    // Sa session fermée, le dossier est toujours le sien.
+    let salle = e.state.room(&e.project).unwrap();
+    salle.chat().fermer_les_sessions_au_repos(Duration::ZERO);
     assert_eq!(
         e.ok(&la, "partager", json!({})).await,
         "Ton travail est dans le projet : a.txt."
@@ -172,10 +190,73 @@ async fn a_tool_on_the_project_shares_first() {
     let ici = tool_names(&e.rpc("a2", list.clone()).await);
     assert!(!ici.contains(&"partager".to_string()));
     assert!(tool_names(&e.rpc(&la, list).await).contains(&"partager".to_string()));
-    assert_eq!(
-        e.fails("a2", "partager", json!({})).await,
-        "Tu travailles directement dans le projet : il n'y a rien à partager."
-    );
+    assert_eq!(e.fails("a2", "partager", json!({})).await, dans_le_projet);
+}
+
+#[tokio::test]
+async fn unfinished_work_of_another_member_stays_out_of_the_project() {
+    let mut agents = two_agents();
+    agents[1]["maxInstances"] = json!(1);
+    let e = env(agents).await;
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a1", "a2"]).await;
+    let deux = fil(&mut c, "Deux", &["a2"]).await;
+    c.say_in(&un, "un mot").await;
+    e.quiet().await;
+    // Critique est pris ailleurs : Assistant commence seul.
+    c.say_in(&deux, "code:ecrit pris p\\n\nattend libre").await;
+    e.arrive_dans(&deux, "pris").await;
+    e.ecrire_fichier("neuf", "n\n");
+    c.say_in(&un, "code:ecrit x x\\n\nattend fini").await;
+    e.arrive_dans(&un, "x").await;
+    // Ce qui se passe dans un autre fil ne l'empêche pas de recevoir.
+    assert_eq!(e.lu_dans(&un, "neuf").as_deref(), Some("n\n"));
+    std::fs::write(e.dossier_fil(&deux).join("libre"), "").unwrap();
+    e.wait_history("Critique le rejoint", |h| {
+        etat(h, "a2", &un).0 == "thinking"
+            && e.prompts_of("Critique")
+                .concat()
+                .iter()
+                .any(|b| b.contains("attend fini"))
+    })
+    .await;
+    assert_eq!(e.lu("pris").as_deref(), Some("p\n"));
+    assert_eq!(e.lu("x"), None);
+    std::fs::write(e.dossier_fil(&un).join("fini"), "").unwrap();
+    e.quiet().await;
+    assert_eq!(e.lu("x").as_deref(), Some("x\n"));
+}
+
+#[tokio::test]
+async fn an_agent_is_told_once_what_does_not_leave_its_folder() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a2"]).await;
+    let prepare = |vues: &[Value]| {
+        vues.iter()
+            .any(|v| v["detail"] == "Préparation du dossier de ce fil…")
+    };
+    c.say_in(&un, "un mot").await;
+    let vues = c
+        .until("il finit", is_done_in("Critique", un.clone()))
+        .await;
+    assert!(prepare(&vues), "{vues:?}");
+    e.quiet().await;
+    std::os::unix::fs::symlink("/etc", e.dossier_fil(&un).join("dehors")).unwrap();
+    c.say_in(&un, "deux mots").await;
+    let vues = c
+        .until("il finit", is_done_in("Critique", un.clone()))
+        .await;
+    assert!(!prepare(&vues), "il est déjà là");
+    dans(&mut c, &un, "trois mots").await;
+    dans(&mut c, &un, "quatre mots").await;
+    let recus = e.prompts_of("Critique").concat();
+    let dits: Vec<_> = recus
+        .iter()
+        .filter(|b| b.contains("restent dans le dossier"))
+        .collect();
+    assert_eq!(dits.len(), 1, "{recus:?}");
+    assert!(dits[0].ends_with(": dehors."), "{dits:?}");
 }
 
 #[tokio::test]
@@ -239,6 +320,23 @@ async fn recipes_of_a_thread_run_in_its_folder() {
         .ok(&la, "lire_journal", json!({ "recette": "tester · Un" }))
         .await;
     assert_eq!(lu.lines().last(), Some("fil"));
+}
+
+#[tokio::test]
+async fn a_closed_thread_stops_the_recipes_of_its_folder() {
+    let e = sur_le_pc().await;
+    let recettes = r#"{ "version": 1, "recettes": { "long": { "commande": "echo $$ > pid; sleep 300 & wait" } } }"#;
+    e.ecrire_fichier(".binome/recettes.json", recettes);
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a2"]).await;
+    dans(&mut c, &un, "un mot").await;
+    let long = json!({ "nom": "long", "attendre": 0 });
+    e.ok(&format!("a2&fil={un}"), "lancer_recette", long).await;
+    e.arrive_dans(&un, "pid").await;
+    c.send(json!({ "type": "closeChannel", "channel": un, "closed": true }))
+        .await;
+    e.attendre_execution("arrêtée", super::recettes::etat("arretee"))
+        .await;
 }
 
 #[tokio::test]

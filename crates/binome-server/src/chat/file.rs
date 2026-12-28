@@ -11,7 +11,7 @@ use binome_core::protocol::AgentState;
 use super::{Chat, Inner, Instance, MAIN_CHANNEL, State};
 
 /// Un fil où rien ne se passe depuis ce temps rend la mémoire de sa session.
-const REPOS: Duration = Duration::from_secs(30 * 60);
+const REPOS: Duration = Duration::from_mins(30);
 
 impl Inner {
     /// Dans combien de fils cet agent travaille au plus à la fois.
