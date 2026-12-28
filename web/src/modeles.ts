@@ -62,6 +62,7 @@ const ICONES: Record<string, NomIcone> = {
   fichier: "document",
   connaissances: "livre",
   methodes: "journal",
+  recherche: "recherche",
 };
 
 /** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */

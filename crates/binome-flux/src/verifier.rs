@@ -221,6 +221,13 @@ impl Avis<'_> {
                 {
                     self.erreur(n, "agent", tr!("Le projet n'a pas d'agent « {agent} »."));
                 }
+                if agent.is_empty() && !n.texte("role").is_empty() {
+                    self.erreur(
+                        n,
+                        "role",
+                        "Un rôle se donne à un agent du projet : choisis-en un.",
+                    );
+                }
             }
             Sorte::Modele => {
                 self.requis(n, "texte", tr!("Écris ce que le modèle doit lire."));
@@ -557,6 +564,10 @@ mod tests {
                 "e/agent : Le projet n'a pas d'agent « Zoé ».",
             ),
             (
+                json!({ "sorte": "agent", "params": { "consigne": "x", "harness": "opencode", "role": "Chercheur" } }),
+                "e/role : Un rôle se donne à un agent du projet : choisis-en un.",
+            ),
+            (
                 json!({ "sorte": "modele", "params": { "texte": "x" } }),
                 "e/modele : Choisis un modèle.",
             ),
@@ -637,6 +648,7 @@ mod tests {
         }
         for bon in [
             json!({ "sorte": "agent", "params": { "consigne": "x", "harness": "opencode" } }),
+            json!({ "sorte": "agent", "params": { "consigne": "x", "agent": "Critique", "role": "Chercheur" } }),
             json!({ "sorte": "modele", "params": { "texte": "x", "harness": "opencode" } }),
             json!({ "sorte": "script", "params": { "code": "echo '{{'", "langage": "shell" } }),
             json!({ "sorte": "script", "params": { "code": "tester?", "langage": "recette" } }),

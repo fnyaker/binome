@@ -682,6 +682,7 @@ describe("cartes", () => {
     await api.flux.verifier("p 1", f);
     await expect(api.flux.lancer("p1", "f1", { a: 1 })).resolves.toEqual({ execution: "x" });
     await api.flux.deCarte("p1", "c1", "Tri", { a: 1 });
+    await api.flux.rechercher("p1", "c1", "Recherche", { a: 1 }, true);
     await api.flux.essayer("p1", "f1", "e1", exemple);
     await api.flux.valider("p1", "f1", moi);
     await api.flux.executions("p1");
@@ -706,6 +707,7 @@ describe("cartes", () => {
       ["POST", "/api/projects/p%201/flux/verifier", f],
       ["POST", `${p}/f1/lancer`, { entree: { a: 1 } }],
       ["POST", "/api/projects/p1/cartes/c1/flux", { nom: "Tri", entree: { a: 1 } }],
+      ["POST", "/api/projects/p1/cartes/c1/flux", { nom: "Recherche", entree: { a: 1 }, web: true }],
       ["POST", `${p}/f1/etapes/e1/essayer`, exemple],
       ["POST", `${p}/f1/valider`, moi],
       ["GET", `${p}/executions`, undefined],

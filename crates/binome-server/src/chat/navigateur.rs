@@ -232,7 +232,8 @@ impl Inner {
             Verdict::NotListed if acces == BrowserAccess::Open => {
                 Some(tr!("autorisé (navigateur ouvert)"))
             }
-            Verdict::NotListed if mode == ApprovalMode::Auto => Some(tr!("autorisé (automatique)")),
+            Verdict::NotListed if self.web_ouvert(agent_id, host) => Some("autorisé (recherche)"),
+            Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,
         };
         let cible = if pc {

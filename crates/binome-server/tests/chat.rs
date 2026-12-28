@@ -5145,7 +5145,7 @@ async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
     .await;
     assert_eq!(
         e.ok("a1", "lister_agents", json!({})).await,
-        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable."
+        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
     let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
     let seen = e.ok(&copy, "lister_agents", json!({})).await;

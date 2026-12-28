@@ -84,6 +84,7 @@ pub(crate) mod services;
 pub(crate) mod subagents;
 mod terminal;
 pub(crate) mod tools;
+mod web;
 
 /// Le canal principal : l'humain et tous les agents. Les canaux privés ont
 /// chacun leur identifiant.
@@ -106,6 +107,8 @@ struct Inner {
     journal: Mutex<Journal>,
     /// Les agents dont le navigateur montre un site du PC.
     navigue_sur_le_pc: Mutex<HashSet<String>>,
+    /// Les chercheurs à qui l'humain a ouvert le web (`chat/web.rs`).
+    lit_le_web: Mutex<HashSet<String>>,
     state: Mutex<State>,
     /// Un agent vient d'être arrêté : ceux qui attendent une place regardent
     /// si c'est eux.
@@ -370,6 +373,7 @@ impl Chat {
                 tx,
                 journal: Mutex::new(journal),
                 navigue_sur_le_pc: Mutex::default(),
+                lit_le_web: Mutex::default(),
                 state: Mutex::new(State::default()),
                 arrets: Default::default(),
                 mcp,
@@ -2050,6 +2054,17 @@ impl Inner {
                     // Un outil de Binome suit déjà les approbations de Binome :
                     // demander deux fois n'apprend rien à l'humain.
                     let _ = request.reply.send(Some(option));
+                    return;
+                }
+                let web = request
+                    .tool
+                    .as_deref()
+                    .is_some_and(|outil| self.web_accorde(agent_id, outil, &request.title));
+                if web && let Some(option) = securite::allow_option(&request.options) {
+                    let _ = request.reply.send(Some(option));
+                    let label = securite::kind_label(ApprovalKind::Permission);
+                    let title = self.masque().mask(&request.title);
+                    self.audit(agent_id, AuditKind::Approval, &title, label, "automatique");
                     return;
                 }
                 let Some(Demande {

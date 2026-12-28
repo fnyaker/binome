@@ -86,6 +86,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
 - `methodes` : `true` ; l'interface montre alors les méthodes du projet (voir
   [methodes.md](methodes.md)) ;
+- `recherche` : `true` ; l'interface montre alors une recherche sur le web (voir
+  [recherche.md](recherche.md)) ;
 - `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
   [reperes.md](reperes.md) § 6) ;
 - `terminal` : `true` ; la carte est un terminal, que seul l'humain ouvre

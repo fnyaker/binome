@@ -110,6 +110,9 @@ pub(crate) struct Lancement {
     pub(crate) rejeu: Option<rejouer::Rejeu>,
     /// S'arrêter avant chaque étape qui travaille.
     pub(crate) pas: bool,
+    /// L'humain laisse les chercheurs lire le web sans demander chaque site
+    /// (`docs/recherche.md` § 3). Un agent ne peut pas le dire à sa place.
+    pub(crate) web: bool,
 }
 
 impl Lancement {
@@ -121,6 +124,7 @@ impl Lancement {
             attendu: false,
             rejeu: None,
             pas: false,
+            web: false,
         }
     }
 }
@@ -317,6 +321,7 @@ impl Room {
             essai,
             rejeu: l.rejeu,
             pas: l.pas,
+            web: l.web,
         };
         let e = Execution::nouvelle(depart, &chat.masque());
         {
@@ -601,6 +606,7 @@ mod tests {
             essai: false,
             rejeu: None,
             pas: false,
+            web: false,
         };
         let e = Execution::nouvelle(depart, &room.chat().masque());
         room.flux.vivantes.lock().unwrap().push(e);

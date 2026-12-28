@@ -528,7 +528,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["costAlert"], 100);
     assert_eq!(initial["economyAt"], 0);
     assert_eq!(initial["economyResume"], false);
-    assert_eq!(initial["roles"].as_array().unwrap().len(), 4);
+    assert_eq!(initial["roles"].as_array().unwrap().len(), 5);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
     assert_eq!(initial["updateCheck"], "daily");
     assert_eq!(initial["harnessVersions"], serde_json::json!({}));

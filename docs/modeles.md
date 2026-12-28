@@ -20,7 +20,7 @@ un flux et une carte d'un même niveau ne portent pas le même nom.
 
 Pour un même id, le modèle du projet passe avant le commun, celui d'un plugin, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Recherche** ([recherche.md](recherche.md)), **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 

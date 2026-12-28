@@ -37,7 +37,7 @@ async fn site(pages: impl Fn(u16) -> Value) -> u16 {
 }
 
 impl Env {
-    fn poser_chromium(&self) {
+    pub(crate) fn poser_chromium(&self) {
         let p = self.bin.path().join("chromium");
         std::fs::write(&p, include_str!("faux-chromium.js")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();

@@ -92,8 +92,8 @@ impl Sorte {
         match self {
             Sorte::Depart => &["champs", "declencheurs"],
             Sorte::Agent => &[
-                "agent", "neuf", "copie", "harness", "modele", "effort", "consigne", "champs",
-                "delai", "essais",
+                "agent", "neuf", "copie", "role", "harness", "modele", "effort", "consigne",
+                "champs", "delai", "essais",
             ],
             Sorte::Modele => &[
                 "serveur", "harness", "modele", "effort", "consigne", "texte", "champs", "delai",
@@ -102,7 +102,7 @@ impl Sorte {
             Sorte::Script => &[
                 "langage", "code", "crates", "entree", "dossier", "delai", "essais",
             ],
-            Sorte::Afficher => &["element", "titre", "texte", "ajouter"],
+            Sorte::Afficher => &["element", "modele", "titre", "texte", "ajouter"],
             Sorte::Lire => &["element", "document", "fichier"],
             Sorte::Publier => &["sujet", "donnees", "portee"],
             Sorte::Saisie => &["texte", "champs", "carte", "delai"],

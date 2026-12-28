@@ -5,6 +5,7 @@ use binome_langue::{texte, tr};
 use binome_store::roles::{self, Role};
 use binome_store::{ProjectAgent, ProjectInfo};
 
+use super::flux::est_jetable;
 use super::securite::WRITE_TOOLS;
 use super::{Chat, Inner};
 
@@ -51,7 +52,13 @@ impl Inner {
     pub(super) fn role_de(&self, agent: &ProjectAgent) -> Option<Role> {
         agent.role.as_ref()?;
         let settings = self.store.settings().unwrap_or_default();
-        roles::de(&settings.roles, agent.role.as_deref()).cloned()
+        roles::de(&settings.roles, agent.role.as_deref())
+            .cloned()
+            .or_else(|| {
+                // Un flux livré garde ses rôles, même retirés des réglages.
+                let livres = est_jetable(agent).then(roles::livres)?;
+                roles::de(&livres, agent.role.as_deref()).cloned()
+            })
     }
 
     /// Le rôle d'un agent lui interdit-il de changer le projet ?
@@ -77,6 +84,21 @@ impl Chat {
     pub(crate) fn lecture_seule(&self, agent_id: &str) -> bool {
         self.project()
             .is_some_and(|p| self.inner.en_lecture(&p, agent_id))
+    }
+
+    /// Le rôle d'une étape de flux : un rôle des réglages, sinon un rôle livré
+    /// en lecture seule, que l'humain a pu retirer des siens.
+    pub(crate) fn role_d_etape(&self, base: &ProjectAgent, nom: &str) -> Result<Role, String> {
+        self.role_demande(base, nom).or_else(|e| {
+            let settings = self.inner.store.settings().unwrap_or_default();
+            let livres = roles::livres();
+            match roles::nomme(&livres, nom) {
+                Some(r) if r.read_only && roles::nomme(&settings.roles, nom).is_none() => {
+                    Ok(r.clone())
+                }
+                _ => Err(e),
+            }
+        })
     }
 
     /// Le rôle demandé pour un sous-agent copié de `base`. Une copie n'a pas

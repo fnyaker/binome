@@ -269,6 +269,8 @@ extérieur, des données privées, et un réseau libre pour les envoyer.
   conteneur, ou réseau `unlimited` ou `blocklist`, ou accès réseau automatique,
   ou navigateur `open`, ou un service relié où il écrit. Binome avertit, il ne coupe rien.
   `GET /api/projects/{id}/risques` rend ces agents (`constat`, `gestes`).
+- Une recherche sur le web peut ouvrir Internet à ses chercheurs, pour une fois
+  et si l'humain l'a coché ([recherche.md](recherche.md) § 3).
 - Ce qui vient du navigateur est donné à l'agent comme une donnée : le texte,
   le titre, les onglets, la console et les dialogues sont dans un même cadre,
   qu'une page ne peut pas refermer ([navigateur.md](navigateur.md)). La consigne

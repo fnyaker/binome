@@ -4,7 +4,7 @@ use super::Modele;
 pub use super::langues::{livres, livres_en};
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 27] = [
+const SOURCES: [(&str, &str, &str, &str); 28] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -118,6 +118,12 @@ const SOURCES: [(&str, &str, &str, &str); 27] = [
         "",
     ),
     (
+        include_str!("../../livres/recherche/modele.json"),
+        "",
+        "",
+        "",
+    ),
+    (
         include_str!("../../livres/thermique/modele.json"),
         include_str!("../../livres/thermique/carte.html"),
         include_str!("../../livres/thermique/carte.css"),
@@ -210,6 +216,7 @@ mod tests {
                 "appareil-electronique",
                 "connaissances",
                 "methodes",
+                "recherche",
                 "thermique",
                 "rust"
             ]
@@ -232,6 +239,7 @@ mod tests {
                     "terminal",
                     "connaissances",
                     "methodes",
+                    "recherche",
                     "qualite",
                     "equipe",
                     "tournoi",
