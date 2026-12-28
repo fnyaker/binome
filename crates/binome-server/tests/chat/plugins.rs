@@ -736,6 +736,8 @@ async fn a_published_plugin_follows_its_new_versions() {
         .await
         .to_string();
     assert!(cloche.contains("La nouvelle version de La météo demande plus de droits."));
+    let ou = r#""ou":{"id":"Plugins","t":"reglage"}"#;
+    assert!(cloche.contains(ou), "{cloche}");
 
     // L'humain accepte : le projet la suit, sa carte attend un geste.
     installer(&empreinte, Value::Null).await;
