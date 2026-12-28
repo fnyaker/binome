@@ -409,6 +409,15 @@ impl Depot {
         self.client.graphql(PRETE, id).await.map(|_| ())
     }
 
+    /// Fait entrer dans la branche de la demande ce que l'autre a de neuf.
+    pub(super) async fn mettre_a_jour(&self, numero: u64, tete: &str) -> Result<(), Refus> {
+        let n = numero.to_string();
+        let corps = json!({ "expected_head_sha": tete });
+        self.faire(Method::PUT, &["pulls", &n, "update-branch"], corps)
+            .await
+            .map(|_| ())
+    }
+
     /// Ferme la demande sans la fusionner, ou la rouvre.
     pub(super) async fn fermer(&self, numero: u64, fermee: bool) -> Result<(), Refus> {
         let etat = json!({ "state": if fermee { "closed" } else { "open" } });

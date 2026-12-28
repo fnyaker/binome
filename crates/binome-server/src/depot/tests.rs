@@ -1893,6 +1893,17 @@ async fn the_branch_of_a_request_comes_into_the_project() {
         b.salle.aller_sur(&LOCALE, "feat/x").await.unwrap();
         assert!(b.travail.join("d.txt").exists(), "déjà dessus");
 
+        // Une autre se lit sans y aller : de quoi la fusionner sans réseau.
+        autre(&["push", "-q", "origin", "feat/x:refs/heads/lue"]);
+        b.salle.rapporter(&LOCALE, "lue").await.unwrap();
+        assert_eq!(b.etat().await["branche"], "feat/x");
+        let d = b.travail.clone();
+        b.git_dans(
+            &d,
+            &["rev-parse", "--verify", "-q", "refs/remotes/origin/lue"],
+        );
+        assert!(b.salle.rapporter(&LOCALE, "../x").await.is_err());
+
         // Un fichier d'ici serait écrasé : rien ne bouge.
         b.salle.changer_branche("main", false).await.unwrap();
         autre(&["switch", "-qc", "feat/y"]);

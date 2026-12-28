@@ -38,6 +38,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(&une("/fichier"), get(fichier))
         .route(&une("/relecture"), post(relire))
         .route(&une("/prete"), post(prete))
+        .route(&une("/mettre-a-jour"), post(mettre_a_jour))
         .route(&une("/fermer"), post(fermer))
         .route(&une("/fusionner"), post(fusionner))
         .route(&une("/branche"), post(branche))
@@ -296,6 +297,22 @@ async fn prete(
 }
 
 #[derive(Deserialize)]
+struct Tete {
+    tete: String,
+}
+
+async fn mettre_a_jour(
+    State(s): State<AppState>,
+    Path(l): Path<Lieu>,
+    Path(Numero { n }): Path<Numero>,
+    Json(t): Json<Tete>,
+) -> Result<StatusCode, Refus> {
+    let (_, d) = depot_ouvert(&s, &l).await?;
+    d.mettre_a_jour(n, &t.tete).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
 struct Fermer {
     fermee: bool,
 }
@@ -324,6 +341,9 @@ async fn fusionner(
 #[derive(Deserialize)]
 struct Branche {
     nom: String,
+    /// Une autre branche à lire aussi, sans y aller : celle à fusionner.
+    #[serde(default)]
+    aussi: Option<String>,
 }
 
 /// Met le projet sur la branche d'une demande, pour y corriger.
@@ -334,5 +354,8 @@ async fn branche(
 ) -> Result<StatusCode, Refus> {
     let room = s.room(&l.id)?;
     room.aller_sur(&REGLE, &b.nom).await.map_err(refus)?;
+    if let Some(autre) = &b.aussi {
+        room.rapporter(&REGLE, autre).await.map_err(refus)?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }

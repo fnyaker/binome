@@ -10,6 +10,7 @@ use binome_agents::detect;
 use regex::Regex;
 
 use super::lancer::{Commande, Pc, SORTIE_MAX, executer};
+use super::recuperer::Source;
 use super::{Regle, Room, adresse, annoncer_git, lire, reussie};
 use crate::connexions;
 
@@ -89,6 +90,13 @@ fn aide(jeton: &str) -> [(&'static str, String); 4] {
     ]
 }
 
+fn valider(nom: &str) -> Result<(), String> {
+    if adresse::branche_valide(nom) {
+        return Ok(());
+    }
+    Err(format!("« {nom} » n'est pas un nom de branche."))
+}
+
 impl Room {
     /// Ce qu'il faut à Git pour joindre `adresse` : les accès du PC et, pour
     /// GitHub en HTTPS, celui que l'humain a relié à Binome.
@@ -118,12 +126,25 @@ impl Room {
         Ok(lire(&self.git_du_depot().await?).await?.source)
     }
 
+    /// Lit la branche `nom` du distant, sans toucher à rien d'autre : un agent
+    /// la fusionne ensuite sans réseau.
+    pub(crate) async fn rapporter(&self, regle: &Regle, nom: &str) -> Result<(), String> {
+        valider(nom)?;
+        self.lire_branche(regle, nom).await.map(|_| ())
+    }
+
+    async fn lire_branche(&self, regle: &Regle, nom: &str) -> Result<Source, String> {
+        let mut source = self.preparer_retrait(regle).await?;
+        source.amont = nom.into();
+        source.a_suivre = false;
+        self.recuperer(regle, &source, false).await?;
+        Ok(source)
+    }
+
     /// Met le projet sur la branche `nom` du distant, à jour. Les fichiers pas
     /// encore commités restent, ou Git refuse et rien ne change.
     pub(crate) async fn aller_sur(&self, regle: &Regle, nom: &str) -> Result<(), String> {
-        if !adresse::branche_valide(nom) {
-            return Err(format!("« {nom} » n'est pas un nom de branche."));
-        }
+        valider(nom)?;
         let lu = lire(&self.git_du_depot().await?).await?;
         let ici = lu.etat.branches.iter().any(|b| b == nom);
         if lu.etat.branche.as_deref() != Some(nom) && ici {
@@ -132,10 +153,7 @@ impl Room {
         if ici {
             return self.retirer_a_la_main(regle, false).await.map(|_| ());
         }
-        let mut source = self.preparer_retrait(regle).await?;
-        source.amont = nom.into();
-        source.a_suivre = false;
-        self.recuperer(regle, &source, false).await?;
+        let source = self.lire_branche(regle, nom).await?;
         let _tour = self.depot.verrou.lock().await;
         let suivie = format!("refs/remotes/{}", source.suivie());
         let creer = [

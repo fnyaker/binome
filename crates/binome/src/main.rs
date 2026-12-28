@@ -148,6 +148,10 @@ async fn lancer() -> anyhow::Result<()> {
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
         },
     );
+    // L'API d'un autre GitHub : tests (docs/code.md § 7).
+    if let Ok(adresse) = std::env::var("BINOME_GITHUB_API") {
+        state.set_github(adresse);
+    }
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
     // (les secrets disparaissent à l'arrêt).
     if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {

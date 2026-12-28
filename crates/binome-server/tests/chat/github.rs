@@ -562,6 +562,15 @@ async fn a_request_is_merged_as_it_was_read_or_closed() {
         assert_eq!(faux.gestes(), [(etat.clone(), json!({ "state": mot }))]);
     }
 
+    let neuf = format!("PUT {DEPOT}/pulls/7/update-branch");
+    faux.dire(&neuf, 202, json!({}));
+    let r = e.demande(Method::POST, "/7/mettre-a-jour", json!({ "tete": "t1" }));
+    assert_eq!(r.await.0, 204);
+    assert_eq!(
+        faux.gestes(),
+        [(neuf, json!({ "expected_head_sha": "t1" }))]
+    );
+
     // Un projet archivé se lit, sans plus rien faire.
     e.state
         .store()
