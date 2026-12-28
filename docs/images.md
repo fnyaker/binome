@@ -72,6 +72,8 @@ s'écrit dans `$SORTIE` (un PNG, sauf si le nom voulu a une autre extension). L'
 `binome-images:<empreinte>` a ImageMagick, Python, Pillow, NumPy et
 scikit-image ; elle se construit au premier script (quelques minutes).
 
+Un script attend sa place sur la machine, comme une recette ([machines.md](machines.md)).
+
 Le conteneur n'a ni réseau, ni privilège, ni secret, ni dossier du projet : la seule
 image, en lecture. Cinq minutes au plus, 50 Mio en sortie, vérifiée comme une image
 avant d'être écrite. Sans moteur de conteneurs, un script est refusé, jamais lancé sur

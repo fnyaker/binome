@@ -6,10 +6,13 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, RunOptions};
+use binome_agents::places::Places;
+use binome_machines::{Genre, Vie};
 use serde::Deserialize;
 use tokio::process::Command;
 
@@ -93,6 +96,7 @@ fn deposer(png: &[u8], script: &str) -> io::Result<(tempfile::TempDir, PathBuf)>
 /// Ce que le script a rangé dans `$SORTIE`, tel quel.
 pub(crate) async fn lancer(
     mut c: Conteneur,
+    places: Arc<Places>,
     png: Vec<u8>,
     (langage, script): (Langage, String),
     extension: String,
@@ -102,6 +106,15 @@ pub(crate) async fn lancer(
         etape("Préparation des outils, la première fois seulement (quelques minutes)…");
     };
     c.image = container::ensure_images_image(&c.moteur, preparer).await?;
+    let options = RunOptions {
+        project: c.projet.clone(),
+        cpus: c.cpus.clone(),
+        memory: c.memory.clone(),
+        ..Default::default()
+    };
+    let demande = options.demande(Genre::Recette, None, &c.image, Vie::Tour);
+    let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+    let _place = places.prendre(demande, attendre).await?;
     etape("Le script tourne…");
     let rate = |e: io::Error| format!("Script impossible à lancer : {e}.");
     let depose = tokio::task::spawn_blocking(move || deposer(&png, &script));
@@ -111,12 +124,6 @@ pub(crate) async fn lancer(
         .and_then(|d| d.map_err(rate))?;
     let suffixe = binome_core::new_id();
     let nom = container::container_name(&c.projet, "image", &suffixe[..6]);
-    let options = RunOptions {
-        project: c.projet.clone(),
-        cpus: c.cpus.clone(),
-        memory: c.memory.clone(),
-        ..Default::default()
-    };
     let quoi = (langage.programme(), extension.as_str());
     let run = container::images_command(&c.moteur, &c.image, &nom, &dossier, quoi, &options);
     let mut lance = Lance(Some(en_commande(container::remove_command(

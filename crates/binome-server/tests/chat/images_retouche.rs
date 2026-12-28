@@ -830,6 +830,49 @@ async fn the_last_twenty_jobs_are_kept() {
 // --- Les scripts ------------------------------------------------------------------
 
 #[tokio::test]
+async fn a_script_waits_for_room_on_the_machine() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let regler = async |coeurs: Value| {
+        let mut reglages = serde_json::to_value(e.state.store().settings().unwrap()).unwrap();
+        reglages["machineCores"] = coeurs;
+        let r = http()
+            .put(format!("http://{}/api/settings", e.host))
+            .header("x-binome-token", TOKEN)
+            .json(&reglages)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+    };
+    regler(json!(1)).await;
+    e.ecrire_fichier("a.png", png(8, 8, BLEU));
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("il travaille", is_message("Assistant", "streaming"))
+        .await;
+    // Un agent au travail compte 0,5 cœur, un script 1, comme une recette.
+    let script =
+        json!({ "chemin": "a.png", "langage": "sh", "script": "cp \"$ENTREE\" \"$SORTIE\"" });
+    e.image_ok("script", script).await;
+    let attente = "En attente d'une place : « serveur » n'a plus que 0,5 cœurs libres";
+    c.expect("il attend", |v| {
+        v["type"] == "imageTravail"
+            && v["travail"]["etape"]
+                .as_str()
+                .is_some_and(|t| t.starts_with(attente))
+    })
+    .await;
+    assert!(!e.est_la("a-2.png"));
+    regler(json!("none")).await;
+    let fin = c
+        .expect("la fin", |v| {
+            v["type"] == "imageTravail" && v["travail"]["etat"] != "encours"
+        })
+        .await;
+    assert_eq!(fin["travail"]["chemin"], "a-2.png", "{fin}");
+}
+
+#[tokio::test]
 async fn a_script_runs_in_a_container_that_only_sees_the_image() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     let mut c = e.join("Maître").await;

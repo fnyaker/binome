@@ -629,6 +629,7 @@ async fn scripter(room: &Arc<Room>, qui: Actor, d: Scripte) -> Result<Travail, E
         etape: "Le script se prépare…",
     };
     let salle = Arc::clone(room);
+    let places = room.chat().places();
     room.retouches.lancer(room, nouveau, |id| async move {
         let entree = move || binome_images::ecrire(&lue.image, lue.profil.as_deref(), Format::Png);
         let entree = calcul(entree).await?;
@@ -643,7 +644,7 @@ async fn scripter(room: &Arc<Room>, qui: Actor, d: Scripte) -> Result<Travail, E
             salle.retouches.changer(&salle, &id, |t| t.etape = etape);
         };
         let quoi = (d.langage, d.script);
-        let rendu = script::lancer(lieu, entree, quoi, extension, etape).await?;
+        let rendu = script::lancer(lieu, places, entree, quoi, extension, etape).await?;
         calcul(move || Ok((remettre(&rendu, cible.nom())?, cible))).await
     })
 }
