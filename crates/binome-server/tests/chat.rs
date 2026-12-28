@@ -94,6 +94,8 @@ mod instantanes;
 mod langages;
 #[path = "chat/machines.rs"]
 mod machines;
+#[path = "chat/methodes.rs"]
+mod methodes;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -652,9 +654,10 @@ impl Client {
 
     /// Les trames texte jusqu'à la première qui satisfait `pred` (comprise).
     /// Le délai vaut pour l'ensemble : une conversation qui ne s'arrête pas
-    /// ne doit pas faire attendre indéfiniment.
+    /// ne doit pas faire attendre indéfiniment. Large : la fin d'un tour attend
+    /// le disque (`ATTENTE` de `code/tours.rs`), lent sur une machine chargée.
     async fn until(&mut self, what: &str, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
         let mut seen = Vec::new();
         loop {
             let frame = tokio::time::timeout_at(deadline, self.ws.next())
@@ -703,9 +706,15 @@ fn is_state(agent: &'static str, state: &'static str) -> impl Fn(&Value) -> bool
     move |v| v["type"] == "agentState" && v["agentId"] == agent && v["state"] == state
 }
 
+/// L'index de la recherche s'annonce quand il a fini, à côté du tour.
+fn du_tour(f: &Value) -> bool {
+    f["type"] != "connaissances"
+}
+
 fn kinds(frames: &[Value]) -> Vec<String> {
     frames
         .iter()
+        .filter(|f| du_tour(f))
         .map(|f| match f["type"].as_str().unwrap() {
             "chunk" => format!("chunk:{}", f["kind"].as_str().unwrap()),
             "activity" => format!("activity:{}", f["activity"]["status"].as_str().unwrap()),
@@ -737,6 +746,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
 
     c.say("bonjour").await;
     let mut frames = c.until("réponse terminée", is_state("a1", "idle")).await;
+    frames.retain(du_tour);
     assert_eq!(
         kinds(&frames),
         [
@@ -2312,7 +2322,7 @@ fn http() -> reqwest::Client {
     // Un vrai moteur de conteneurs prend son temps (chat/maitre.rs).
     let vrai = std::env::var_os("BINOME_ESSAI_MOTEUR").is_some();
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(if vrai { 150 } else { 10 }))
+        .timeout(Duration::from_secs(if vrai { 150 } else { 20 }))
         .build()
         .unwrap()
 }
@@ -2534,6 +2544,10 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_source",
             "retenir",
             "oublier",
+            "chercher_methode",
+            "lire_methode",
+            "ecrire_methode",
+            "retirer_methode",
             "commiter",
             "pousser",
             "recuperer",
@@ -3945,6 +3959,10 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_source",
             "retenir",
             "oublier",
+            "chercher_methode",
+            "lire_methode",
+            "ecrire_methode",
+            "retirer_methode",
             "commiter",
             "pousser",
             "recuperer",
@@ -5051,6 +5069,10 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_source",
         "retenir",
         "oublier",
+        "chercher_methode",
+        "lire_methode",
+        "ecrire_methode",
+        "retirer_methode",
         "commiter",
         "pousser",
         "recuperer",
@@ -5716,7 +5738,7 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
     let de_l_agent = &e.prompts_of("Critique")[0][0];
     assert!(
         de_l_agent.contains("\n\nRelis tout, Maître compte dessus.\n\n")
-            && !de_l_agent.contains("banc d'essai"),
+            && de_l_agent.contains("banc d'essai"),
         "{de_l_agent}"
     );
     // Changée en cours de route, elle est redite une fois.

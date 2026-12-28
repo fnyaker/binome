@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::graphique::{COMPOSE, conteneurs};
+use crate::recettes::port_fixe;
 
 const DEPLOYER: &str = "deployer-puis-demander-l-avis";
 
@@ -201,11 +202,7 @@ async fn a_build_that_fails_says_why_and_a_published_port_is_the_address() {
         "{dit}"
     );
 
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = port_fixe();
     e.services(&COMPOSE.replace("'8000'", &format!("'{port}:8000'")));
     let id = e.flux(seule("services", "services"));
     let x = e.lancer(&id, json!({})).await;

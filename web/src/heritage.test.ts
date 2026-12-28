@@ -94,6 +94,9 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   tryFirst: false,
   confidenceBadge: false,
   projectOptions: "demander",
+  methods: true,
+  projectMethods: "autoriser",
+  sharedMethods: "demander",
   reserveMinutes: 60,
   dropFolder: "deposes",
   backupEvery: 24,
@@ -292,6 +295,16 @@ describe("héritage à trois niveaux", () => {
         { valeur: "autoriser", libelle: "automatique" },
         { valeur: "refuser", libelle: "refuser" },
       ] },
+      { cle: "projectMethods", libelle: "Approbation : méthodes du projet", agent: true, sorte: "choix", choix: [
+        { valeur: "demander", libelle: "demander à chaque fois" },
+        { valeur: "autoriser", libelle: "automatique" },
+        { valeur: "refuser", libelle: "refuser" },
+      ] },
+      { cle: "sharedMethods", libelle: "Approbation : méthodes de tous les projets", agent: true, sorte: "choix", choix: [
+        { valeur: "demander", libelle: "demander à chaque fois" },
+        { valeur: "autoriser", libelle: "automatique" },
+        { valeur: "refuser", libelle: "refuser" },
+      ] },
       { cle: "toolsOff", libelle: "Outils de Binome", agent: true, sorte: "familles" },
       { cle: "commandBlock", libelle: "Commandes interdites", agent: true, sorte: "commandes" },
       { cle: "commandAsk", libelle: "Commandes toujours demandées", agent: true, sorte: "commandes" },
@@ -372,6 +385,7 @@ describe("héritage à trois niveaux", () => {
       { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
       { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
       { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+      { cle: "methods", libelle: "Méthodes données aux agents", agent: true, sorte: "case" },
       { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: [
         { valeur: "off", libelle: "éteintes" },
         { valeur: "short", libelle: "une phrase par choix" },
@@ -452,6 +466,8 @@ describe("héritage à trois niveaux", () => {
       "approvals.card",
       "approvals.merge", "approvals.backend",
       "projectOptions",
+      "projectMethods",
+      "sharedMethods",
       "toolsOff",
       "commandBlock",
       "commandAsk",
@@ -495,6 +511,7 @@ describe("héritage à trois niveaux", () => {
       "knowledgeExclude",
       "knowledgeCitations",
       "agentMemory",
+      "methods",
       "explainLevel",
       "tryFirst",
       "confidenceBadge",
@@ -554,6 +571,26 @@ describe("héritage à trois niveaux", () => {
     expect(etat(s, { knowledgeCitations: false }, agent(), "knowledgeCitations")).toMatchObject({ valeur: false, source: "projet" });
     const o = { knowledge: "off", knowledgeModel: "off", knowledgeExclude: [], knowledgeCitations: false, agentMemory: false, projectOptions: "refuser" } as const;
     expect(overridesOf({ ...o, knowledgeExclude: [] })).toEqual(o);
+  });
+
+  it("hérite des réglages des méthodes, jusqu'à l'agent", () => {
+    const s = app();
+    expect(etat(s, {}, null, "methods")).toMatchObject({ valeur: true, source: "application" });
+    expect(etat(s, { methods: false }, agent(), "methods")).toMatchObject({ valeur: false, source: "projet" });
+    expect(etat(s, { projectMethods: "demander" }, agent({ projectMethods: "refuser" }), "projectMethods")).toMatchObject({ valeur: "refuser", source: "agent" });
+    expect(etat(s, {}, agent(), "sharedMethods")).toMatchObject({ valeur: "demander", source: "application" });
+    const o = { methods: false, projectMethods: "refuser", sharedMethods: "autoriser" } as const;
+    expect(overridesOf(o)).toEqual(o);
+  });
+
+  it("chaque niveau a sa consigne, qui s'ajoute : rien n'est hérité dans le champ", () => {
+    const s = app({ agentGuidance: "Celle de l'application." });
+    expect(etat(s, {}, null, "agentGuidance")).toEqual({ valeur: "", source: "projet", remplace: false, libelle: "rien d'ajouté" });
+    expect(etat(s, { agentGuidance: "Du projet." }, null, "agentGuidance")).toEqual({ valeur: "Du projet.", source: "projet", remplace: true, libelle: "ajoutée à ce niveau" });
+    expect(etat(s, { agentGuidance: "Du projet." }, agent(), "agentGuidance")).toEqual({ valeur: "", source: "agent", remplace: false, libelle: "rien d'ajouté" });
+    // Vide, elle n'ajoute rien, même gardée par une version d'avant.
+    expect(etat(s, { agentGuidance: "" }, null, "agentGuidance").remplace).toBe(false);
+    expect(overridesOf({ agentGuidance: "Du projet." })).toEqual({ agentGuidance: "Du projet." });
   });
 
   it("hérite des réglages d'apprentissage, jusqu'à l'agent", () => {
@@ -740,6 +777,8 @@ describe("réglages rangés par thème", () => {
     const nom = (cle: Cle) => parTheme("projet").flatMap((t) => t.reglages).find((r) => r.reglage.cle === cle)!.nom;
     expect(nom("approvals.delete")).toBe("Suppressions");
     expect(nom("projectOptions")).toBe("Options ajoutées au projet");
+    expect(nom("projectMethods")).toBe("Méthodes du projet");
+    expect(nom("sharedMethods")).toBe("Méthodes de tous les projets");
     expect(nom("networkLists")).toBe("Listes cochées");
     expect(nom("voiceModel")).toBe("Modèle");
     expect(nom("voicePause")).toBe("Silence qui finit une demande (secondes)");

@@ -1,7 +1,7 @@
 import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocalName } from "./api";
+import { entetes, setLocalName } from "./api";
 import * as S from "./schema";
 import { type Ecriture, ProjectSync, frame } from "./sync";
 import { emptyChat } from "./chat";
@@ -97,6 +97,30 @@ describe("connexion", () => {
     expect(sync.ready()).toBe(true);
     expect(sync.status()).toBe("online");
     expect(sync.state.meta.name).toBe("Sujet");
+  });
+
+  it("dit au moteur ce que la page a écrit, que ses demandes attendent", () => {
+    const { sync, ws } = connected();
+    const dit = () => entetes()["x-binome-ecrits"];
+    expect(dit()).toBeUndefined();
+    sync.edit((d) => d.getMap("meta").set("name", "Autre"));
+    const n = sync.doc.oplogVersion().get(sync.doc.peerIdStr)!;
+    expect(n).toBeGreaterThan(0);
+    expect(dit()).toBe(`p1 ${sync.doc.peerIdStr} ${n}`);
+    // Coupée : rien ne partira, rien à attendre.
+    ws.readyState = 3;
+    expect(dit()).toBeUndefined();
+    ws.close();
+    expect(dit()).toBeUndefined();
+    vi.advanceTimersByTime(500);
+    const neuf = last();
+    neuf.open();
+    expect(dit()).toBe(`p1 ${sync.doc.peerIdStr} ${n}`);
+    // Fermé : son projet ne se dit plus, même si la connexion tarde à tomber.
+    neuf.onclose = undefined;
+    sync.close();
+    neuf.readyState = FakeSocket.OPEN;
+    expect(dit()).toBeUndefined();
   });
 
   it("dit un nouveau nom sans se reconnecter, sauf fermée ou à l'essai", () => {
@@ -792,6 +816,18 @@ describe("conversation", () => {
     expect(sync.chat()).toEqual(emptyChat());
     partir();
     ws.receive(JSON.stringify(m));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
+  it("annonce que des méthodes ont changé, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surMethodes(recu);
+    ws.receive(JSON.stringify({ type: "methodes" }));
+    expect(recu.mock.calls).toEqual([[]]);
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify({ type: "methodes" }));
     expect(recu).toHaveBeenCalledTimes(1);
   });
 

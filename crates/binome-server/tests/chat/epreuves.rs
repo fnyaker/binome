@@ -124,6 +124,14 @@ async fn a_shown_version_is_tested_behind_on_a_frozen_copy() {
         "{r}"
     );
     let v = e.montrees();
+    let resume = format!("/api/projects/{}/resume", e.project);
+    let (_, vu) = e
+        .appel_api(reqwest::Method::GET, &resume, Value::Null)
+        .await;
+    assert_eq!(
+        vu["attentes"][0]["texte"],
+        "Assistant attend ton avis sur ce qu'il te montre."
+    );
     assert_eq!(v[0]["question"], "Ça va ?");
     assert_eq!(
         (&v[0]["agent"], &v[0]["nom"]),

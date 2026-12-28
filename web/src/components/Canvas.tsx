@@ -46,7 +46,7 @@ import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import { ENVELOPPE, creerParcours } from "../parcours";
-import { autour, boiteVue, chevauche, montrer, placeLibre } from "../place";
+import { autour, boiteVue, chevauche, montrer, placeLibre, premiereVue } from "../place";
 import { racines } from "../projets";
 import { derniers, mettre, prendre } from "../presse";
 import { creerRetenu } from "../retenu";
@@ -67,6 +67,7 @@ import { carteTerminal, estTerminal } from "../terminal";
 import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
+import { carteMethodes, estMethodes } from "../methodes";
 import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
@@ -75,6 +76,7 @@ import AvisAccord from "./AvisAccord";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
+import MethodesVue from "./MethodesVue";
 import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
 import EquipeVue from "./EquipeVue";
@@ -172,11 +174,20 @@ export default function Canvas(props: {
     const r = viewport.getBoundingClientRect();
     if (l.length > 0) setCam(montrer(cam(), autour(l), { w: r.width, h: r.height, bas: bas() }));
   };
-  /** La vue d'un canevas jamais ouvert ici : son début, sinon tout ce qu'il a. */
+  /** Le navigateur défile pour montrer le curseur d'une carte à moitié cachée :
+   * la caméra prend ce décalage, elle seule sait où est la vue. */
+  const surDefilement = () => {
+    const { scrollLeft, scrollTop } = viewport;
+    if (scrollLeft === 0 && scrollTop === 0) return;
+    viewport.scrollTo(0, 0);
+    // Agrandie, la carte remplit la vue : rien à déplacer dessous.
+    if (!agrandie()) setCam((c) => ({ ...c, x: c.x - scrollLeft, y: c.y - scrollTop }));
+  };
+  /** La vue d'un canevas jamais ouvert ici. */
   const premiere = () => {
-    const v = vue(CAMERA_DEPART);
+    const r = viewport.getBoundingClientRect();
     // Un téléphone commence par la vue d'ensemble.
-    return etroite() || !boites().some((b) => chevauche(b, v, 0)) ? ensemble() : CAMERA_DEPART;
+    return etroite() ? ensemble() : premiereVue(boites(), r.width, r.height - bas());
   };
 
   // Changement de canevas : on restaure sa caméra et on annonce sa présence.
@@ -546,6 +557,8 @@ export default function Canvas(props: {
       if (JSON.stringify(r.avant) === JSON.stringify(r.apres)) return void setAvisDit("Tout est déjà rangé.");
       await sync.pose(r.elements, r);
       setAvisGeste("Rangé.");
+      // Ce qui vient d'être rangé a pu quitter la vue.
+      amener("canevas" in quoi ? boites() : placeDe("cadre" in quoi ? [quoi.cadre] : quoi.elements));
     } catch (e) {
       setAvisDepot((e as Error).message);
     }
@@ -915,6 +928,7 @@ export default function Canvas(props: {
       code: { si: () => !revoir() && !!livre("code"), agir: () => void voir(carteCode(st.elements, props.canvasId), livre("code")!) },
       terminal: { si: () => !revoir() && !!livre("terminal"), agir: () => void voir(carteTerminal(st.elements, props.canvasId), livre("terminal")!) },
       connaissances: { si: () => !revoir() && !!livre("connaissances"), agir: () => void chercher(livre("connaissances")!) },
+      methodes: { si: () => !revoir() && !!livre("methodes"), agir: () => void voir(carteMethodes(st.elements, props.canvasId), livre("methodes")!) },
       flux: { si: () => !revoir(), agir: () => void ouvrirFlux() },
       toutChoisir: { si: () => !revoir() && ids().length > 0, agir: () => choisir(visibles()) },
       dupliquer: duChoix(() => dupliquer(choisis())),
@@ -1110,6 +1124,7 @@ export default function Canvas(props: {
             onDblClick={onDblClick}
             onClick={onClick}
             onContextMenu={onContextMenu}
+            onScroll={surDefilement}
           >
             <span
               ref={avant}
@@ -1692,6 +1707,21 @@ function Element(props: {
                 }
               >
               <Show
+                when={!estMethodes(el())}
+                fallback={
+                  <MethodesVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
+              <Show
                 when={!estConnaissances(el())}
                 fallback={
                   <ConnaissancesVue
@@ -1797,6 +1827,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
               </Show>

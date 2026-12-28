@@ -112,6 +112,31 @@ describe("les gestes au doigt", () => {
     expect(finis).toBe(1);
   });
 
+  it("une page figée ne prend pas un geste vif pour un appui long", () => {
+    const g = gestes();
+    // Le minuteur sonne en retard, avant les mouvements qui attendaient leur tour.
+    g.poser(1, { x: 50, y: 50 }, "a", false);
+    vi.setSystemTime(Date.now() + 101);
+    vi.advanceTimersByTime(APPUI_LONG_MS);
+    g.bouger(1, { x: 90, y: 50 });
+    vi.advanceTimersByTime(1000);
+    expect(pris).toEqual([]);
+    g.lever(1);
+    // Le doigt qui ne bouge vraiment pas saisit, un peu plus tard.
+    g.poser(1, { x: 50, y: 50 }, "a", false);
+    vi.setSystemTime(Date.now() + 101);
+    vi.advanceTimersByTime(APPUI_LONG_MS + 99);
+    expect(pris).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(pris).toEqual(["a"]);
+    g.lever(1);
+    // Un minuteur à peine en retard, lui, ne fait pas attendre.
+    g.poser(1, { x: 50, y: 50 }, "b", false);
+    vi.setSystemTime(Date.now() + 100);
+    vi.advanceTimersByTime(APPUI_LONG_MS);
+    expect(pris).toEqual(["a", "b"]);
+  });
+
   it("un appui bref ne saisit rien", () => {
     const g = gestes();
     g.poser(1, { x: 10, y: 10 }, "note", false);

@@ -28,6 +28,7 @@ import { FIL } from "../chat";
 import { etroite } from "../ecran";
 import { aChoisir, cheminDe, versionsDe } from "../montrees";
 import type { AgentNomme } from "../notifier";
+import { pareil } from "../pareil";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import ApercuAccueil from "./ApercuAccueil";
@@ -81,7 +82,8 @@ export default function ApercuVue(props: {
   const lecture = relecture(() => api.recettes.lister(projet));
   const relire = async () => {
     try {
-      setTableau(await lecture.lire());
+      const t = await lecture.lire();
+      setTableau((avant) => pareil(avant, t));
     } catch (e) {
       setErreur((e as Error).message);
     }

@@ -79,3 +79,24 @@ test("une note neuve prend la frappe aussitôt, même si l'écran est lent", asy
   await page.keyboard.type("eur");
   await expect(page.getByLabel("Nom du sous-canevas")).toHaveValue("Moteur");
 });
+
+test("écrire dans une note à moitié hors de l'écran déplace la vue, pas la page dessous", async ({ page }) => {
+  await projet(page, "Défile");
+  const vue = page.locator(".viewport");
+  const b = (await vue.boundingBox())!;
+  // Une note posée au bord droit : il n'en reste qu'une bande.
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + 200);
+  await page.keyboard.press("Escape");
+  const note = page.locator(".element.note");
+  const n = (await note.boundingBox())!;
+  await page.mouse.move(b.x + 20, b.y + 500);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 20 + b.x + b.width - n.x - 60, b.y + 500, { steps: 5 });
+  await page.mouse.up();
+  const avant = (await note.boundingBox())!;
+  expect(avant.x + avant.width).toBeGreaterThan(b.x + b.width + 50);
+  await page.mouse.dblclick(avant.x + 30, avant.y + 60);
+  await page.keyboard.type("Une ligne assez longue pour aller au bord");
+  await expect.poll(async () => (await note.boundingBox())!.x).toBeLessThan(avant.x);
+  expect(await vue.evaluate((v) => [v.scrollLeft, v.scrollTop])).toEqual([0, 0]);
+});

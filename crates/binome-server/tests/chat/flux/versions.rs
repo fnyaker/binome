@@ -161,6 +161,29 @@ async fn the_version_of_an_agent_still_waits_for_the_human() {
     assert!(!f.a_valider);
 }
 
+/// Validé puis modifié avant que rien ne soit rangé : la version de l'agent
+/// garde l'accord de l'humain, y revenir ne le redemande pas.
+#[tokio::test]
+async fn an_accepted_version_stays_accepted_when_a_change_follows_at_once() {
+    let e = env(two_agents()).await;
+    let ecrit = json!({ "flux": dit("agent") });
+    e.ok("a1", "creer_flux", ecrit).await;
+    let id = e.salle().read(|d| doc::trouver(d, "Dit")).unwrap().id;
+    let valider = format!("flux/{id}/valider");
+    assert_eq!(e.flux_api("POST", &valider, json!(humain())).await.0, 204);
+    e.changer(&humain(), &id, &dit("humain"));
+    let l = e.versions_de(&id).await;
+    let quoi = "« Résultat » : valeur";
+    assert_eq!(
+        dits(&l),
+        [(2, "Maître", quoi), (1, "Assistant", "création")]
+    );
+    assert_eq!(l[1]["aValider"], json!(false));
+    e.revenir(&id, 1).await;
+    let f = e.salle().read(|d| doc::trouver(d, &id)).unwrap();
+    assert!(!f.a_valider, "l'humain l'avait acceptée");
+}
+
 #[tokio::test]
 async fn old_versions_leave_and_a_flow_from_before_keeps_its_state() {
     let e = env(two_agents()).await;

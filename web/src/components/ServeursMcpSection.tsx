@@ -100,7 +100,11 @@ export default function ServeursMcpSection(props: {
   // réglages, l'humain choisit s'il va à tous les projets.
   const office = () => props.projet !== undefined;
   const roster = () => props.projet?.agents.filter((a) => !a.spawnedBy) ?? [];
+  // Compte les formulaires ouverts ou refermés : une réponse tardive ne ferme
+  // que celui dont elle parle.
+  let ouverture = 0;
   const fermer = () => {
+    ouverture++;
     setSaisie(null);
     setModifie(null);
     setCollage(null);
@@ -113,10 +117,19 @@ export default function ServeursMcpSection(props: {
     setModifie(nom);
   };
   const changer = (c: Partial<Saisie>) => setSaisie({ ...saisie()!, ...c });
-  const envoyer = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => {
+  /** Enregistre la liste ; rend `true` si le moteur l'accepte. */
+  const garder = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => {
     const faute = await props.onChange(liste, renomme);
-    if (faute === null) fermer();
-    else setErreur(faute);
+    setErreur(faute);
+    return faute === null;
+  };
+  /** Enregistre ce que dit le formulaire ouvert, puis le referme. */
+  const envoyer = async (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => {
+    const mien = ouverture;
+    if ((await garder(liste, renomme)) && ouverture === mien) fermer();
+  };
+  const retirer = async (nom: string) => {
+    if ((await garder(props.serveurs.filter((x) => x.name !== nom))) && modifie() === nom) fermer();
   };
   const valider = (e: Event) => {
     e.preventDefault();
@@ -156,7 +169,7 @@ export default function ServeursMcpSection(props: {
             type="checkbox"
             aria-label={`${s.name} à tous les agents`}
             checked={s.everyone}
-            onChange={() => envoyer(props.serveurs.map((x) => (x.name === s.name ? { ...x, everyone: !x.everyone } : x)))}
+            onChange={() => void garder(props.serveurs.map((x) => (x.name === s.name ? { ...x, everyone: !x.everyone } : x)))}
           />
           À tous les agents
         </label>
@@ -176,7 +189,7 @@ export default function ServeursMcpSection(props: {
             nom="Retirer"
             titre={`Retirer ${s.name}`}
             confirme="Retirer pour de bon"
-            onOui={() => envoyer(props.serveurs.filter((x) => x.name !== s.name))}
+            onOui={() => retirer(s.name)}
           />
         </Show>
       </div>

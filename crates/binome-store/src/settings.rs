@@ -575,6 +575,12 @@ pub struct Settings {
     pub knowledge_citations: bool,
     /// Les agents écrivent dans la mémoire du projet.
     pub agent_memory: bool,
+    /// Les agents reçoivent les méthodes (voir `docs/methodes.md` § 5).
+    pub methods: bool,
+    /// Ils écrivent celles d'un projet.
+    pub project_methods: crate::heritage::ProjectOptions,
+    /// Ils écrivent celles de tous les projets.
+    pub shared_methods: crate::heritage::ProjectOptions,
     /// Le détail des explications des agents (voir `docs/apprentissage.md`).
     pub explain_level: ExplainLevel,
     /// Les agents attendent la proposition de l'humain avant de donner la leur.
@@ -786,6 +792,9 @@ impl Default for Settings {
             knowledge_exclude: Vec::new(),
             knowledge_citations: true,
             agent_memory: true,
+            methods: true,
+            project_methods: crate::heritage::ProjectOptions::Autoriser,
+            shared_methods: crate::heritage::ProjectOptions::Demander,
             explain_level: ExplainLevel::Off,
             try_first: false,
             confidence_badge: false,

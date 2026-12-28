@@ -1,0 +1,12 @@
+{
+  "id": "methodes",
+  "nom": "Méthodes",
+  "version": 1,
+  "description": "Les manières de faire que suivent les agents : les lire, les écrire, les couper, voir lesquelles servent.",
+  "aide": "Elle est à l'humain : il y lit, écrit et relit les méthodes. Toi, sers-toi des outils chercher_methode, lire_methode, ecrire_methode et retirer_methode. Une seule suffit par projet.",
+  "largeur": 520,
+  "hauteur": 560,
+  "manifeste": {
+    "methodes": true
+  }
+}

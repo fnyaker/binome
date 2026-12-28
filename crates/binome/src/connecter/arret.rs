@@ -66,6 +66,12 @@ pub async fn rendre(ici: &mut UnixStream, lien: Option<Lien>) -> io::Result<bool
     }
 }
 
+/// Un texte venu d'ailleurs, sans rien qui commande le terminal : il cite des
+/// fichiers dont un agent a choisi le nom.
+fn propre(texte: &str) -> String {
+    texte.replace(|c: char| c.is_control() && c != '\n', "\u{fffd}")
+}
+
 /// La commande `binome connecter --eteindre`.
 pub async fn demander(dossier: &Path, forcer: bool) -> anyhow::Result<()> {
     let Ok(mut la) = UnixStream::connect(socket(dossier)).await else {
@@ -76,13 +82,14 @@ pub async fn demander(dossier: &Path, forcer: bool) -> anyhow::Result<()> {
     Trame::Entree(ordre.to_vec()).ecrire(&mut la).await?;
     loop {
         match Trame::lire(&mut la).await {
-            Ok(Some(Trame::Etape(t))) => println!("{t}"),
+            Ok(Some(Trame::Etape(t))) => println!("{}", propre(&t)),
             Ok(Some(Trame::Fin(_))) => {
                 println!("Tu peux éteindre ce PC.");
                 return Ok(());
             }
             Ok(Some(Trame::Refus(raison))) => bail!(
-                "{raison}\nRelance la même commande pour réessayer, ou ajoute --forcer pour arrêter quand même : ce qui n'est pas parti reviendra quand ce PC sera rallumé."
+                "{}\nRelance la même commande pour réessayer, ou ajoute --forcer pour arrêter quand même : ce qui n'est pas parti reviendra quand ce PC sera rallumé.",
+                propre(&raison)
             ),
             _ => bail!("« binome connecter » s'est arrêté avant la fin."),
         }
@@ -122,6 +129,30 @@ mod tests {
             lu.push(t);
         }
         (lu, rendu)
+    }
+
+    #[test]
+    fn ce_qui_s_affiche_ne_commande_pas_le_terminal() {
+        // Un agent choisit le nom des fichiers qu'il laisse sur ce PC.
+        assert_eq!(
+            propre("a\u{1b}]52;c;eA==\u{7}é\u{9b}\r\nb"),
+            "a�]52;c;eA==�é��\nb"
+        );
+    }
+
+    #[tokio::test]
+    async fn un_refus_s_affiche_sans_commande_de_terminal() {
+        let d = tempfile::tempdir().unwrap();
+        let ecoute = ecouter(d.path()).unwrap();
+        let repondre = async {
+            let (mut ici, _) = ecoute.accept().await.unwrap();
+            Trame::lire(&mut ici).await.unwrap();
+            let refus = Trame::Refus("non\u{1b}[2J".into());
+            refus.ecrire(&mut ici).await.unwrap();
+        };
+        let (dit, ()) = tokio::join!(demander(d.path(), false), repondre);
+        let dit = dit.unwrap_err().to_string();
+        assert!(dit.starts_with("non�[2J\nRelance"), "{dit:?}");
     }
 
     #[tokio::test]

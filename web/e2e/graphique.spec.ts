@@ -19,6 +19,13 @@ async function photo(page: Page, nom: string) {
   if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `${nom}-${test.info().project.name}.png`) });
 }
 
+/** Les projets du test : leurs services tourneraient encore au suivant, et
+ * garderaient leur port, même si le test échoue. */
+const ouverts: string[] = [];
+test.afterEach(async ({ page }) => {
+  for (const id of ouverts.splice(0)) await page.request.post(`/api/projects/${id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
+});
+
 interface Projet {
   id: string;
   carte: Locator;
@@ -37,6 +44,7 @@ async function projet(page: Page, nom: string, recettes: Record<string, unknown>
   await expect(page.locator(".status.online")).toBeVisible();
   const projets = await (await page.request.get("/api/projects", { headers: entetes })).json();
   const id = projets.find((x: { name: string }) => x.name === nom).id;
+  ouverts.push(id);
   const chemin = (f: string) => join(DATA, id, "espace-agents", f);
   const ecrire = (f: string, contenu: string) => {
     mkdirSync(dirname(chemin(f)), { recursive: true });
@@ -132,23 +140,32 @@ test("les services se lancent, se lisent et s'arrêtent depuis la carte", async 
   const site = page.frameLocator(".apercu-page");
   await expect(site.locator("h1")).toHaveText("Boutique d'essai");
   await p.carte.getByRole("button", { name: "Recettes", exact: true }).click();
-  await p.carte.getByRole("button", { name: "Services de montrer" }).click();
+  // Au clavier : ce qui s'ouvre ici prend la place de la page montrée, et sur une
+  // machine lente la souris vise encore l'image d'avant, donc cette page.
+  await p.carte.getByRole("button", { name: "Services de montrer" }).press("Enter");
   const services = p.carte.getByRole("region", { name: "Services du projet" });
   await expect(services.getByRole("listitem")).toHaveCount(2);
   await expect(services).toContainText(`127.0.0.1:${PORT_SERVICE}`);
-  await services.getByRole("button", { name: "Journal du service base" }).click();
+  // Relus toutes les deux secondes, ils gardent leurs lignes : ni clic perdu, ni focus.
+  const relus = () => page.waitForResponse((r) => r.url().includes("/services"));
+  const duJournal = services.getByRole("button", { name: "Journal du service base" });
+  await duJournal.focus();
+  await relus();
+  await relus();
+  await expect(duJournal).toBeFocused();
+  await duJournal.press("Enter");
   await expect(services.locator(".apercu-journal")).toContainText("journal de binome-");
   await photo(page, "services");
 
   // Effacer demande un oui, et rien ne s'efface sans lui.
-  await services.getByRole("button", { name: "Effacer les données d'essai" }).click();
+  await services.getByRole("button", { name: "Effacer les données d'essai" }).press("Enter");
   const oui = page.getByRole("dialog", { name: "Effacer les données d'essai ?" });
   await expect(oui.getByRole("button", { name: "Annuler" })).toBeFocused();
   await photo(page, "effacer");
-  await oui.getByRole("button", { name: "Annuler" }).click();
+  await oui.getByRole("button", { name: "Annuler" }).press("Enter");
   expect(existsSync(p.chemin("rempli"))).toBe(false);
-  await services.getByRole("button", { name: "Effacer les données d'essai" }).click();
-  await oui.getByRole("button", { name: "Effacer", exact: true }).click();
+  await services.getByRole("button", { name: "Effacer les données d'essai" }).press("Enter");
+  await oui.getByRole("button", { name: "Effacer", exact: true }).press("Enter");
   await expect(p.carte.locator(".apercu-remise")).toContainText("Volumes effacés : 1.");
   expect(existsSync(p.chemin("rempli"))).toBe(true);
 
@@ -169,7 +186,7 @@ test("les données d'essai d'une application seule se remettent à zéro après 
 });
 
 test("un flux fabrique, déploie, puis demande l'avis", async ({ page }) => {
-  const p = await projet(page, "Déploiement", { montrer: { compose: "compose.yaml" } }, { "compose.yaml": COMPOSE });
+  await projet(page, "Déploiement", { montrer: { compose: "compose.yaml" } }, { "compose.yaml": COMPOSE });
   await page.locator(".element.carte").first().getByRole("button", { name: "Supprimer", exact: true }).click();
   await page.getByRole("button", { name: "+ Flux", exact: true }).click();
   const carte = page.locator(".element.carte");
@@ -201,9 +218,6 @@ test("un flux fabrique, déploie, puis demande l'avis", async ({ page }) => {
   await photo(page, "flux-demande-avis");
   await question.getByRole("button", { name: "Accepter" }).click();
   await expect(question).toHaveCount(0);
-  // Ses services tourneraient encore, et garderaient leur port, à l'autre thème.
-  const arret = await page.request.post(`/api/projects/${p.id}/recettes/montrer/arreter`, { headers: entetes, data: {} });
-  expect(arret.ok()).toBe(true);
 });
 
 test("au pouce, la fenêtre et les services tiennent dans l'écran", async ({ page, browser, colorScheme, baseURL }) => {

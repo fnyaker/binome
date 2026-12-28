@@ -1,7 +1,7 @@
 import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { reglagesProjet } from "./rubriques";
+import { reglages, reglagesProjet } from "./rubriques";
 
 // Les échanges standard entre cartes (docs/echanges.md) et l'essai d'une carte
 // par un agent, dans le vrai Binome (outil essayer_carte, docs/cartes.md § 5).
@@ -193,13 +193,32 @@ b.onpointerup = (e) => { console.log("glissé de", e.clientX - x); };`,
   expect((await outil("essayer_carte", { id: "absente" })).texte).toContain("absente");
 });
 
-test("la consigne des agents se récrit dans l'application, puis dans le projet", async ({ page }) => {
+test("la consigne se récrit dans l'application ; un projet y ajoute la sienne", async ({ page }) => {
   await nouveauProjet(page, "Consigne");
+  // Au projet : rien au départ, et le champ dit qu'il s'ajoute.
   await reglagesProjet(page, "Comportement");
-  const champ = page.getByRole("textbox", { name: "Consigne des agents (Projet)" });
-  await expect(champ).toHaveValue(/Travaille dans le vrai canevas de Binome/);
-  await champ.scrollIntoViewIfNeeded();
+  const projet = page.getByRole("dialog", { name: "Réglages du projet" });
+  const ajout = page.getByRole("textbox", { name: "Consigne des agents (Projet)" });
+  const ligne = projet.locator('[data-cle="agentGuidance"]');
+  await expect(ajout).toHaveValue("");
+  await expect(ligne).toContainText("S'ajoute à la consigne de l'application");
+  await ajout.scrollIntoViewIfNeeded();
   if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `consigne-${test.info().project.name}.png`) });
+  await ajout.fill("Réponds en une phrase.");
+  await ajout.blur();
+  await expect(ligne).toHaveAttribute("data-remplace", "true");
+  await expect(ajout).toHaveValue("Réponds en une phrase.");
+  // Vidé, le projet n'ajoute plus rien ; le texte de Binome n'y revient pas.
+  await ajout.fill("");
+  await ajout.blur();
+  await expect(ligne).toHaveAttribute("data-remplace", "false");
+  await expect(ajout).toHaveValue("");
+  await projet.getByTitle("Fermer", { exact: true }).click();
+
+  // À l'application, rien ne change : le texte de Binome, qu'on récrit et qu'on retrouve.
+  await reglages(page, "Agents et modèles");
+  const champ = page.getByRole("textbox", { name: "Consigne des agents" });
+  await expect(champ).toHaveValue(/Travaille dans le vrai canevas de Binome/);
   await champ.fill("Réponds en une phrase.");
   await champ.blur();
   await expect(page.getByText("Texte modifié")).toBeVisible();

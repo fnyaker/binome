@@ -101,7 +101,16 @@ const OUTILS: [(Famille, &[&str]); 7] = [
     (Famille::Git, &["commiter", "pousser", "recuperer"]),
     (
         Famille::Connaissances,
-        &["chercher", "lire_source", "retenir", "oublier"],
+        &[
+            "chercher",
+            "lire_source",
+            "retenir",
+            "oublier",
+            "chercher_methode",
+            "lire_methode",
+            "ecrire_methode",
+            "retirer_methode",
+        ],
     ),
 ];
 

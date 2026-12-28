@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, entetes, garderJeton, localActor, sessionToken, setLocalName, surNom, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, entetes, garderJeton, joindreEcrits, localActor, sessionToken, setLocalName, surNom, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -65,6 +65,18 @@ describe("acteur local", () => {
     expect(e["x-binome-acteur"]).toMatch(/^[ -~]+$/);
     expect(e["x-binome-acteur"]).toContain("Zo\\u00e9 \\u65e5");
     expect(JSON.parse(e["x-binome-acteur"])).toEqual(localActor());
+  });
+});
+
+describe("ce que la page a écrit", () => {
+  it("part avec chaque requête, tant qu'il y a de quoi attendre", () => {
+    let un = "";
+    const arreter = [joindreEcrits(() => un), joindreEcrits(() => "p2 7 1")];
+    expect(entetes()["x-binome-ecrits"]).toBe("p2 7 1");
+    un = "p1 5 3";
+    expect(entetes()["x-binome-ecrits"]).toBe("p1 5 3,p2 7 1");
+    for (const f of arreter) f();
+    expect("x-binome-ecrits" in entetes()).toBe(false);
   });
 });
 
@@ -243,6 +255,9 @@ describe("réglages et suppression", () => {
   tryFirst: false,
   confidenceBadge: false,
   projectOptions: "demander",
+  methods: true,
+  projectMethods: "autoriser",
+  sharedMethods: "demander",
       reserveMinutes: 60,
   dropFolder: "deposes",
   updateCheck: "daily",

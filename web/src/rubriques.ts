@@ -73,6 +73,8 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
       { nom: "Approbation : Option ajoutée au projet", mots: "permission autoriser demander refuser modèle" },
+      { nom: "Approbation : Méthode du projet", mots: "permission autoriser demander refuser écrire" },
+      { nom: "Approbation : Méthode de tous les projets", mots: "permission autoriser demander refuser écrire commune" },
       { nom: "Outils de Binome", mots: "permission droits retirer famille mcp" },
       { nom: "Commandes interdites", mots: "permission droits bloquer motif rm sudo" },
       { nom: "Commandes toujours demandées", mots: "permission droits accord motif rm sudo" },
@@ -135,6 +137,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Modèle de sens", mots: "installer télécharger supprimer granite sémantique" },
       { nom: "Citer les sources", mots: "agents références" },
       { nom: "Mémoire écrite par les agents", mots: "retenir oublier notes" },
+      { nom: "Méthodes données aux agents", mots: "manière façon savoir-faire skill" },
     ],
   },
   {

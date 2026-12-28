@@ -161,8 +161,11 @@ test("un STL déposé dit son unité au choix ; une carte vide mène à ses rég
   const vide = cadre(page, "Vide");
   await expect(vide.locator("#attente")).toContainText("Aucune pièce.");
   await photo(page, "vue-3d-stl");
-  await vide.getByRole("button", { name: "Choisir un fichier" }).click();
-  await expect(page.getByRole("dialog").getByLabel("Fichier", { exact: true })).toBeVisible();
+  // La vue glisse d'abord jusqu'à la carte : le cadre vient de bouger.
+  await cliquer(
+    () => vide.getByRole("button", { name: "Choisir un fichier" }).click(),
+    () => expect(page.getByRole("dialog").getByLabel("Fichier", { exact: true })).toBeVisible({ timeout: 2000 }),
+  );
 });
 
 test("l'ouvrier d'une carte ne sort pas ; sans occt, elle n'en a pas", async ({ page }) => {

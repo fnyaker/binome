@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 45] = [
+pub(crate) const WRITE_TOOLS: [&str; 47] = [
     "deposer_document",
     "retenir",
     "oublier",
@@ -75,6 +75,8 @@ pub(crate) const WRITE_TOOLS: [&str; 45] = [
     "modifier_flux",
     "lancer_flux",
     "appliquer_option",
+    "ecrire_methode",
+    "retirer_methode",
 ];
 
 /// L'option qu'une approbation automatique choisit pour le harness : la
@@ -100,6 +102,8 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Merge => "Travail d'un agent à reprendre",
         ApprovalKind::Backend => "Droits du back-end d'une carte",
         ApprovalKind::ProjectOptions => "Option de projet",
+        ApprovalKind::ProjectMethod => "Méthode du projet",
+        ApprovalKind::SharedMethod => "Méthode de tous les projets",
     }
 }
 

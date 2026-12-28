@@ -61,7 +61,16 @@ impl Env {
 
     /// Attend que l'état soit comme il faut.
     async fn etat_quand(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
-        let fin = tokio::time::Instant::now() + PATIENCE;
+        self.etat_avant(PATIENCE, quoi, ok).await
+    }
+
+    async fn etat_avant(
+        &self,
+        patience: Duration,
+        quoi: &str,
+        ok: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let fin = tokio::time::Instant::now() + patience;
         loop {
             let v = self.conn_json("GET", "etat", None).await;
             if ok(&v) {
@@ -324,6 +333,24 @@ async fn the_index_follows_each_change_of_a_quiet_project() {
     e.attendre_rien("cachalot").await;
 }
 
+fn message(id: &str, texte: &str) -> binome_core::protocol::ChatMessage {
+    binome_core::protocol::ChatMessage {
+        id: id.into(),
+        channel: "fil".into(),
+        author_id: "h".into(),
+        author_name: "Maître".into(),
+        author_kind: binome_core::ActorKind::Human,
+        text: texte.into(),
+        thought: String::new(),
+        at: "2026-01-01T00:00:00Z".into(),
+        status: binome_core::protocol::MessageStatus::Done,
+        activities: vec![],
+        context: vec![],
+        images: vec![],
+        dictee: None,
+    }
+}
+
 #[tokio::test]
 async fn an_old_project_is_searched_back_to_its_first_message() {
     let mut projet = String::new();
@@ -331,27 +358,33 @@ async fn an_old_project_is_searched_back_to_its_first_message() {
         projet = store.create_project("Ancien").unwrap().id;
         let journal = store.journal(&projet).unwrap();
         for i in 0..205 {
-            let premier = if i == 0 { "un narval" } else { "rien" };
-            let message = binome_core::protocol::ChatMessage {
-                id: format!("m{i}"),
-                channel: "fil".into(),
-                author_id: "h".into(),
-                author_name: "Maître".into(),
-                author_kind: binome_core::ActorKind::Human,
-                text: premier.into(),
-                thought: String::new(),
-                at: "2026-01-01T00:00:00Z".into(),
-                status: binome_core::protocol::MessageStatus::Done,
-                activities: vec![],
-                context: vec![],
-                images: vec![],
-                dictee: None,
-            };
-            journal.add_message(&message).unwrap();
+            let texte = if i == 0 { "un narval" } else { "rien" };
+            journal
+                .add_message(&message(&format!("m{i}"), texte))
+                .unwrap();
         }
     })
     .await;
     e.project = projet;
+    e.attendre_ref("narval", "message:m0").await;
+}
+
+/// Sur une machine lente, une longue rafale arrive entre deux lectures.
+#[tokio::test]
+async fn a_long_burst_of_messages_is_found_from_its_start() {
+    let e = env(vec![]).await;
+    let mut c = e.join("Maître").await;
+    c.say("un morse").await;
+    e.attendre_ref("morse", "message:").await;
+    let journal = e.state.store().journal(&e.project).unwrap();
+    for i in 0..1000 {
+        let texte = if i == 0 { "un narval" } else { "rien" };
+        journal
+            .add_message(&message(&format!("m{i}"), texte))
+            .unwrap();
+    }
+    c.say("une otarie").await;
+    e.attendre_ref("otarie", "message:").await;
     e.attendre_ref("narval", "message:m0").await;
 }
 
@@ -392,8 +425,9 @@ async fn what_is_not_text_is_put_aside_with_its_reason() {
     }
     e.ecrire_fichier("fin.md", "un okapi");
     e.attendre_ref("okapi", "fin.md").await;
+    // Un PDF de 50 Mio : sa lecture a droit à une minute.
     let etat = e
-        .etat_quand("tout est vu", |v| {
+        .etat_avant(Duration::from_secs(90), "tout est vu", |v| {
             v["reste"] == 0 && v["ecartes"].as_array().unwrap().len() == 4
         })
         .await;
@@ -876,6 +910,15 @@ async fn questions_come_from_the_project() {
     e.repos().await;
     let (devis, plan) = ("Que dit devis.md ?", "Que dit plan.md ?");
     assert_eq!(questions().await, json!([devis, plan]));
+    // D'un fichier vide, rien à dire.
+    e.ecrire_fichier("vide.txt", "");
+    e.ecrire_fichier("fin.md", "un devis");
+    e.attendre_ref("devis", "fin.md").await;
+    e.repos().await;
+    let fin = "Que dit fin.md ?";
+    assert_eq!(questions().await, json!([fin, devis, plan]));
+    std::fs::remove_file(e.travail().join("fin.md")).unwrap();
+    e.attendre_rien("fin").await;
     // Puis un document ou un sous-canevas, un de chaque, trois au plus.
     e.modifier_le_document(|d| {
         ops::create_subcanvas(d, ROOT_CANVAS, " ", 0.0, 0.0).unwrap();
@@ -1002,7 +1045,7 @@ async fn a_big_project_stays_brief_in_the_first_turn() {
 // --- Le sens ---------------------------------------------------------------------------
 
 /// Deux sujets connus : les félins et la mer ; tout le reste est ailleurs.
-struct FauxSens;
+pub(super) struct FauxSens;
 
 impl Sens for FauxSens {
     fn vecteur(&self, texte: &str) -> Result<Vecteur, String> {
@@ -1041,7 +1084,7 @@ impl Sens for SensRetenu {
 const MODELE: &[u8] = b"modele";
 
 /// Un projet dont le modèle de sens s'installe en écrivant `modele(..)`.
-async fn env_sens(modeles: &Path) -> Env {
+pub(super) async fn env_sens(modeles: &Path) -> Env {
     env_sens_quand(modeles, Arc::new(tokio::sync::Semaphore::new(9))).await
 }
 
@@ -1085,7 +1128,7 @@ async fn env_sens_quand(modeles: &Path, permis: Arc<tokio::sync::Semaphore>) -> 
     .await
 }
 
-fn installer(modeles: &Path) {
+pub(super) fn installer(modeles: &Path) {
     std::fs::create_dir_all(modeles.join("sens-essai")).unwrap();
     std::fs::write(modeles.join("sens-essai/m.bin"), MODELE).unwrap();
 }

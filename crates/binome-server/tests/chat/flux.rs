@@ -70,6 +70,70 @@ pub(crate) fn resultat(valeur: &str) -> Value {
     etape("Résultat", "resultat", json!({ "valeur": valeur }))
 }
 
+/// Un flux lancé juste après une retouche : la demande arrive la première, et
+/// le moteur attend la retouche. Une lecture, elle, n'attend pas.
+#[tokio::test]
+async fn a_flow_starts_with_what_its_page_already_wrote() {
+    use binome_core::loro::{ExportMode, LoroDoc};
+    let e = env(two_agents()).await;
+    let id = e.flux(suite("Dit", json!({}), vec![resultat("avant")]));
+    let mut c = Client::join(&e.host, &e.project, "h").await;
+    let copie = LoroDoc::new();
+    copie.import(&e.salle().snapshot().unwrap()).unwrap();
+    let avant = copie.oplog_vv();
+    let neuf = Flux::lire(&suite("Dit", json!({}), vec![resultat("après")])).unwrap();
+    doc::remplacer(&copie, &id, &neuf).unwrap();
+    copie.commit();
+    let update = copie.export(ExportMode::updates(&avant)).unwrap();
+    let pair = copie.peer_id();
+    let n = *copie.oplog_vv().get(&pair).unwrap();
+
+    let demande = |methode: &str, reste: String, ecrits: String| {
+        let url = format!("http://{}/api/projects/{}/{reste}", e.host, e.project);
+        http()
+            .request(methode.parse().unwrap(), url)
+            .header("x-binome-token", TOKEN)
+            .header("x-binome-ecrits", ecrits)
+            .json(&json!({}))
+            .send()
+    };
+    let ecrits = format!("ailleurs 1 5, {} {pair} {n}", e.project);
+    let debut = std::time::Instant::now();
+    let lue = demande("GET", "flux/executions".into(), ecrits.clone());
+    assert_eq!(lue.await.unwrap().status(), 200);
+    assert!(
+        debut.elapsed() < Duration::from_secs(2),
+        "une lecture n'attend pas"
+    );
+
+    let lancer = format!("flux/{id}/lancer");
+    let retouche = async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let trame = binome_core::protocol::Frame::Update(update).encode().into();
+        c.ws.send(Message::Binary(trame)).await.unwrap();
+    };
+    let debut = std::time::Instant::now();
+    let (r, ()) = tokio::join!(demande("POST", lancer.clone(), ecrits), retouche);
+    let duree = debut.elapsed();
+    assert!(
+        duree < Duration::from_secs(2),
+        "dès que la retouche est là : {duree:?}"
+    );
+    let corps: Value = r.unwrap().json().await.unwrap();
+    let run = corps["execution"].as_str().unwrap();
+    let recit = e.fini(run).await;
+    assert_eq!(recit["sortie"], "après", "{recit}");
+
+    // Une écriture qui n'arrive jamais ne bloque pas pour toujours.
+    let perdue = format!("{} {pair} {}", e.project, n + 100);
+    let debut = std::time::Instant::now();
+    let r = demande("POST", lancer, perdue).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let duree = debut.elapsed();
+    assert!(duree > Duration::from_secs(2), "{duree:?}");
+    assert!(duree < Duration::from_secs(15), "{duree:?}");
+}
+
 impl Env {
     /// Range un flux dans le projet, comme l'éditeur ; rend son id.
     pub(crate) fn flux(&self, v: Value) -> String {

@@ -16,6 +16,8 @@ async function projet(page: Page, nom: string) {
   await page.locator(".new-project input").fill(nom);
   await page.locator(".new-project button").click();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
+  // Avant la connexion, un message ne part pas.
+  await expect(page.locator(".status.online")).toBeAttached();
   return new URL(page.url()).searchParams.get("projet")!;
 }
 
@@ -56,6 +58,13 @@ test("la cloche dit ce qui attend dans chaque projet et y mène", async ({ page 
   const f = fenetre(page);
   const ligne = f.getByRole("region", { name: "Jeu de pêche" }).getByRole("button", { name: /Assistant attend ton autorisation/ });
   await expect(ligne).toContainText("nouveau");
+  // La cloche se relit : ce qui n'a pas changé garde sa place, et le clavier la sienne.
+  await ligne.focus();
+  const relue = page.waitForResponse("**/api/notifications");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await relue;
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  await expect(ligne).toBeFocused();
   // Vue ici : la cloche s'éteint, la demande reste.
   await page.keyboard.press("Escape");
   await expect(cloche(page)).toHaveAccessibleName("Notifications");
@@ -138,10 +147,15 @@ test("sans rien de neuf, et quand le moteur se tait", async ({ page }) => {
   await page.goto("/#token=e2e");
   await cloche(page).click();
   await expect(fenetre(page)).toContainText("Rien ne t'attend et rien n'a échoué depuis 24 heures.");
-  await page.route("**/api/notifications", (r) => r.fulfill({ status: 500, body: "" }));
+  // Il répond de nouveau au clic, pas avant : la cloche se relit aussi toute
+  // seule, et l'alerte partirait sous la souris.
+  await page.evaluate(() => document.addEventListener("click", () => (document.body.dataset.clic = "oui"), { capture: true }));
+  await page.route("**/api/notifications", async (r) => {
+    const clic = await page.evaluate(() => document.body.dataset.clic);
+    await r.fulfill(clic ? { json: [] } : { status: 500, body: "" });
+  });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(fenetre(page).getByRole("alert")).toContainText("Le moteur ne répond pas");
-  await page.route("**/api/notifications", (r) => r.fulfill({ json: [] }));
   await fenetre(page).getByRole("button", { name: "Réessayer" }).click();
   await expect(fenetre(page).getByRole("alert")).toBeHidden();
 });

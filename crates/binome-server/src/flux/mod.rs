@@ -513,6 +513,7 @@ async fn vivre(room: Arc<Room>, e: Arc<Execution>) {
         }
     };
     e.finir(fin, &room.chat().masque());
+    room.noter_la_fin(&e.flux);
     room.flux.vivantes.lock().unwrap().retain(|x| x.id != e.id);
     room.ranger_flux(&e);
     room.annoncer_flux(&e);

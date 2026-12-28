@@ -8,6 +8,7 @@ use super::fichiers::{is_permission, json_de};
 use super::reseau::{env_value, faux_modeles};
 use super::securite::{app_approval, emergency};
 use super::*;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Une application : sa page dit la version de `version.txt` ; `casse` la
 /// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau, et
@@ -28,6 +29,19 @@ s.on("upgrade", (q, socket) => {
 if (version === "lente") setInterval(() => console.log("patience"), 20);
 else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
+
+/// Un port libre, hors de ceux que le système donne à qui n'en demande aucun :
+/// un autre test ne le prend pas avant que le programme essayé s'y mette.
+pub(super) fn port_fixe() -> u16 {
+    static SUIVANT: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let n = std::process::id() * 7 + SUIVANT.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (n % 10_000) as u16;
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+}
 
 impl Env {
     pub(super) fn recettes(&self, recettes: Value) {
@@ -498,6 +512,11 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
 
     // Sur le PC, une commande que personne n'a acceptée ne part pas seule.
     e.recettes(json!({ "montrer": { "commande": "echo non > intrus", "serveur": true } }));
+    let liste = e.ok("a1", "lister_recettes", json!({})).await;
+    assert!(
+        liste.starts_with("- montrer (serveur) : echo non"),
+        "{liste}"
+    );
     e.ecrire_fichier("version.txt", "3");
     for _ in 0..100 {
         let journal = e.recettes_api("GET", "/montrer/journal").await.1;
@@ -544,10 +563,7 @@ async fn a_fixed_port_serves_one_version_at_a_time() {
     let e = sur_le_pc().await;
     let origine = e.origine_des_cartes().await;
     e.application("1");
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
+    let port = port_fixe();
     e.recettes(json!({ "montrer": {
         "commande": format!("PORT={port} exec node appli.js"), "serveur": true, "port": port, "recharge": "main"
     }}));

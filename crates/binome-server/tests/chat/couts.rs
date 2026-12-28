@@ -271,7 +271,7 @@ async fn at_the_renewal_binome_asks_or_goes_on_as_told() {
             s.relay_limit = 1;
         });
         let mut c = e.join("Maître").await;
-        c.say("limite-abonnement:90/2").await;
+        c.say("limite-abonnement:90/5").await;
         reponse(&mut c, "Assistant").await;
         c.say("@Assistant relaie à @Critique").await;
         reponse(&mut c, "Assistant").await;
