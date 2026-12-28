@@ -17,6 +17,7 @@ use binome_core::memoire::{self, Souvenir};
 use binome_core::protocol::{ChatMessage, ServerMsg};
 use binome_langue::tr;
 use binome_store::coffre::Masque;
+use binome_store::historique::{Fiche, Historique};
 use binome_store::settings::{Knowledge, KnowledgeModel};
 use tokio::runtime::Handle;
 
@@ -40,6 +41,8 @@ const ANNONCE: Duration = Duration::from_secs(1);
 const REPRISE: Duration = Duration::from_secs(30);
 /// Au plus autant de passages dans un index.
 const MAX_PASSAGES: u64 = 200_000;
+/// Les conversations importées s'arrêtent là : le reste attend le projet.
+const PLACE_CONVERSATIONS: u64 = 150_000;
 /// Les derniers messages, relus quand le fil change.
 const MESSAGES_RELUS: usize = 200;
 /// Passages dont le sens se calcule d'affilée.
@@ -99,6 +102,10 @@ struct Ouvrier {
     fiches: BTreeMap<String, Donnees>,
     /// Les fichiers qui restent à lire.
     file: BTreeSet<String>,
+    /// Les conversations importées qui restent à lire, la plus récente à la fin.
+    conversations: Vec<Fiche>,
+    /// Celles qui n'ont pas trouvé de place.
+    en_trop: u64,
     /// Ce que le dernier parcours a laissé de côté sans le lire.
     laisses: BTreeMap<&'static str, u64>,
     souvenirs: Vec<Souvenir>,
@@ -111,6 +118,22 @@ struct Ouvrier {
     reprise: Option<Instant>,
     /// L'index est à effacer avant de s'en resservir.
     abime: bool,
+}
+
+/// Ce qui se lit ensuite.
+#[derive(Debug, PartialEq, Eq)]
+enum Suite {
+    Projet,
+    Conversations,
+    Rien,
+}
+
+/// Les conversations importées dans ce projet, la plus récente d'abord.
+fn conversations(room: &Room) -> binome_store::Result<Vec<Fiche>> {
+    match room.chat().store().historique(&room.id)? {
+        Some(h) => h.liste(None, 0, u32::MAX),
+        None => Ok(Vec::new()),
+    }
 }
 
 fn empreinte(b: &Brut) -> u64 {
@@ -175,7 +198,7 @@ impl Ouvrier {
 
     /// Reste-t-il des fichiers à lire, ou un sens à calculer ?
     fn occupe(&self) -> bool {
-        self.calcule || !self.file.is_empty()
+        self.calcule || !self.file.is_empty() || !self.conversations.is_empty()
     }
 
     /// Quand dire cet état ; `None` : il n'apprend rien.
@@ -232,6 +255,8 @@ impl Ouvrier {
         self.connus.clear();
         self.fiches.clear();
         self.file.clear();
+        self.conversations.clear();
+        self.en_trop = 0;
         self.laisses.clear();
         self.calcule = false;
         self.reglages = None;
@@ -364,9 +389,24 @@ impl Ouvrier {
             Fichiers::Ceux(lesquels) => self.reperer(p, lesquels)?,
             Fichiers::Tout => self.parcourir(p, forcer)?,
         }
+        if signal.historique {
+            match conversations(room) {
+                Ok(l) => self.comparer_conversations(p, l, forcer)?,
+                Err(e) => tracing::warn!("conversations importées : {e}"),
+            }
+        }
         self.lire(p, room, &masque)?;
+        // Le projet d'abord : ce qui vient d'ailleurs prend la place qui reste.
+        if self.suite() == Suite::Conversations {
+            match chat.store().historique(&room.id) {
+                Ok(Some(base)) => {
+                    self.lire_conversations(p, &base, PLACE_CONVERSATIONS, &masque)?;
+                }
+                _ => self.conversations.clear(),
+            }
+        }
         let sans_modele = effectif.knowledge_model == KnowledgeModel::Off;
-        if self.file.is_empty() {
+        if self.suite() == Suite::Rien {
             self.calculer(p, sans_modele)?;
         }
         self.constater(p, sans_modele)
@@ -581,6 +621,75 @@ impl Ouvrier {
         Ok(())
     }
 
+    /// Le projet d'abord, puis ce qui vient d'ailleurs.
+    fn suite(&self) -> Suite {
+        match (self.file.is_empty(), self.conversations.is_empty()) {
+            (false, _) => Suite::Projet,
+            (true, false) => Suite::Conversations,
+            (true, true) => Suite::Rien,
+        }
+    }
+
+    /// Ce qui a été importé, comparé à l'index : ce qui a changé se lira, ce
+    /// qui n'y est plus s'en va.
+    fn comparer_conversations(
+        &mut self,
+        p: &Partage,
+        voulues: Vec<Fiche>,
+        forcer: bool,
+    ) -> Result<(), Erreur> {
+        let mut connues = self.avec(p, |i| i.sources(sources::CONVERSATION))?;
+        self.conversations.clear();
+        for f in voulues.into_iter().rev() {
+            let connue = connues.remove(&sources::cle(sources::CONVERSATION, &f.id.to_string()));
+            // Une conversation en trop se relit : une autre a pu lui laisser sa place.
+            let a_jour = connue.is_some_and(|d| {
+                let d = Donnees::lire(&d);
+                d.empreinte.as_ref() == Some(&f.empreinte) && d.ecarte.is_none()
+            });
+            if forcer || !a_jour {
+                self.conversations.push(f);
+            }
+        }
+        for cle in connues.keys() {
+            self.avec(p, |i| i.retirer(cle))?;
+        }
+        self.en_trop = 0;
+        Ok(())
+    }
+
+    /// Lit des conversations de la file, le temps d'un tour, les plus récentes
+    /// d'abord.
+    fn lire_conversations(
+        &mut self,
+        p: &Partage,
+        base: &Historique,
+        max: u64,
+        masque: &Masque,
+    ) -> Result<(), Erreur> {
+        let tour = Tour::de(p, TOUR);
+        let mut place = Place::dans(self.avec(p, Index::compte)?, max);
+        while !tour.fini() {
+            let Some(f) = self.conversations.pop() else {
+                break;
+            };
+            let messages = match base.messages(f.id, 1, u32::MAX) {
+                Ok(m) => m,
+                Err(e) => {
+                    tracing::warn!("conversation importée {} : {e}", f.id);
+                    continue;
+                }
+            };
+            let mut source = sources::de_la_conversation(&f, Some(&messages), masque);
+            if !place.prendre(source.passages.len()) {
+                source = sources::de_la_conversation(&f, None, masque);
+                self.en_trop += 1;
+            }
+            self.avec(p, |i| i.poser(&source))?;
+        }
+        Ok(())
+    }
+
     /// Calcule le sens de passages neufs, le temps d'un tour.
     fn calculer(&mut self, p: &Partage, sans_modele: bool) -> Result<(), Erreur> {
         self.calcule = false;
@@ -638,13 +747,17 @@ impl Ouvrier {
         for raison in self.fiches.values().filter_map(|d| d.ecarte.as_deref()) {
             *ecartes.entry(raison).or_default() += 1;
         }
+        if self.en_trop > 0 {
+            ecartes.insert(lecture::CONVERSATIONS_EN_TROP, self.en_trop);
+        }
+        let reste = self.file.len() + self.conversations.len();
         let mut vu = verrou(&p.vu);
         *vu = Vu {
-            pret: vu.pret || self.file.is_empty(),
+            pret: vu.pret || reste == 0,
             eteint: false,
             sans_modele,
             compte,
-            reste: self.file.len() as u64,
+            reste: reste as u64,
             plein: ecartes.contains_key(lecture::PLEIN),
             ecartes: ecartes
                 .into_iter()
@@ -710,6 +823,88 @@ mod tests {
         o.file.clear();
         o.calcule = true;
         assert!(o.occupe(), "un sens reste à calculer");
+    }
+
+    #[test]
+    fn the_newest_imported_conversations_come_first_and_the_others_wait_for_room() {
+        use binome_core::historique::{Conversation, Message, Service};
+        let d = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(d.path()).unwrap();
+        let id = store.create_project("p").unwrap().id;
+        let mut base = store.historique_a_remplir(&id).unwrap();
+        let mut ranger = |jour: u32, texte: &str| {
+            let quand = format!("2025-01-0{jour}T00:00:00Z");
+            let mut i = base.importer().unwrap();
+            i.ranger(&Conversation {
+                service: Service::Claude,
+                origine: jour.to_string(),
+                titre: format!("jour {jour}"),
+                cree: quand.clone(),
+                modifie: quand.clone(),
+                messages: vec![Message {
+                    humain: true,
+                    quand: None,
+                    texte: texte.into(),
+                    pieces: vec![],
+                }],
+            })
+            .unwrap();
+            i.finir("q").unwrap();
+            base.liste(None, 0, 10).unwrap()
+        };
+        ranger(1, "un");
+        ranger(3, "trois");
+        let voulues = ranger(2, "deux");
+        let p = Partage::essai();
+        *verrou(&p.index) = Some(Index::ouvrir(&d.path().join("index")).unwrap());
+        let mut o = Ouvrier::default();
+        let masque = Masque::default();
+        let indexees = |p: &Partage| {
+            let index = verrou(&p.index);
+            index.as_ref().unwrap().compte().unwrap().passages
+        };
+        o.comparer_conversations(&p, voulues.clone(), false)
+            .unwrap();
+        assert!(o.occupe(), "des conversations restent à lire");
+        assert_eq!(o.suite(), Suite::Conversations);
+        o.file.insert("a.rs".into());
+        assert_eq!(o.suite(), Suite::Projet, "le projet passe devant");
+        o.file.clear();
+        let lues = store.historique(&id).unwrap().unwrap();
+        o.lire_conversations(&p, &lues, 2, &masque).unwrap();
+        assert!(!o.occupe());
+        assert_eq!(o.suite(), Suite::Rien);
+        assert_eq!((indexees(&p), o.en_trop), (2, 1));
+        o.constater(&p, true).unwrap();
+        let ecartes = p.etat().ecartes;
+        assert_eq!(
+            (ecartes[0].raison.as_str(), ecartes[0].nombre),
+            (lecture::CONVERSATIONS_EN_TROP, 1)
+        );
+
+        // Seule celle qui attendait se relit ; il y a de la place à présent.
+        o.comparer_conversations(&p, voulues.clone(), false)
+            .unwrap();
+        let a_lire = |o: &Ouvrier| -> Vec<String> {
+            o.conversations.iter().map(|f| f.titre.clone()).collect()
+        };
+        assert_eq!(a_lire(&o), ["jour 1"]);
+        o.constater(&p, true).unwrap();
+        assert_eq!(p.etat().reste, 1);
+        o.lire_conversations(&p, &lues, 3, &masque).unwrap();
+        assert_eq!((indexees(&p), o.en_trop), (3, 0));
+
+        // Une nouvelle version se relit, un masque de plus relit tout.
+        o.comparer_conversations(&p, voulues, true).unwrap();
+        assert_eq!(a_lire(&o), ["jour 1", "jour 2", "jour 3"]);
+        let changees = ranger(2, "deux et demi");
+        o.comparer_conversations(&p, changees, false).unwrap();
+        assert_eq!(a_lire(&o), ["jour 2"]);
+        o.oublier();
+        assert!(!o.occupe());
+        // Ce qui a été effacé s'en va.
+        o.comparer_conversations(&p, vec![], false).unwrap();
+        assert_eq!(indexees(&p), 0);
     }
 
     #[test]

@@ -17,6 +17,16 @@ describe("le lien entre le fil et la carte Code", () => {
     expect(l.demande()).toEqual({ n: 2, carte: "c1", chemin: "a.rs", lignes: undefined });
   });
 
+  it("retient ce qu'une carte Connaissances doit montrer, puis l'oublie", () => {
+    const l = liaisonDe({} as ProjectSync);
+    expect([l.noteVoulue(), l.conversationVoulue()]).toEqual([null, null]);
+    l.montrerNote({ carte: "c1", id: "n1" });
+    l.montrerConversation({ carte: "c1", id: "7", message: 12 });
+    expect([l.noteVoulue(), l.conversationVoulue()]).toEqual([{ carte: "c1", id: "n1" }, { carte: "c1", id: "7", message: 12 }]);
+    l.montrerConversation(null);
+    expect(l.conversationVoulue()).toBeNull();
+  });
+
   it("sans projet affiché, ne fait rien ; affiché, transmet", () => {
     const l = liaisonDe({} as ProjectSync);
     const item = { id: "a:L1", kind: "code", title: "a:L1", text: "x" } as const;

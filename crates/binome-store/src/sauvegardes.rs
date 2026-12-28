@@ -4,7 +4,7 @@
 //! <dossier des sauvegardes>/<id projet>/
 //!   2026-12-22T06-30-05Z-automatique/
 //!     sauvegarde.json  projet, date, raison, format, taille
-//!     project.json, projet.loro, journal.sqlite, images/, espace-agents/…
+//!     project.json, projet.loro, journal.sqlite, historique.sqlite, images/, espace-agents/…
 //! ```
 //!
 //! Un fichier inchangé est un lien physique vers celui de la sauvegarde
@@ -25,6 +25,7 @@ use time::macros::format_description;
 use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 use crate::format::lire_index;
+use crate::historique::FICHIER as FICHIER_HISTORIQUE;
 use crate::{
     DELETED_AT_FILE, INDEX_FILE, JOURNAL_FILE, ProjectInfo, Result, SNAPSHOT_FILE, Store,
     StoreError, TRASH_DIR, id_valide, write_atomic,
@@ -443,6 +444,10 @@ impl Store {
         verifier(en_cours)?;
         for nom in [JOURNAL_FILE, SNAPSHOT_FILE, INDEX_FILE] {
             copie.donnee(&en_cours.join(nom), nom)?;
+        }
+        // Les conversations importées : l'archive d'origine n'est peut-être plus là.
+        if self.copier_historique(&info.id, &en_cours.join(FICHIER_HISTORIQUE))? {
+            copie.donnee(&en_cours.join(FICHIER_HISTORIQUE), FICHIER_HISTORIQUE)?;
         }
         // Les images jointes aux messages sont des données de Binome : toujours
         // copiées, après le journal qui les cite.

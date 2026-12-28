@@ -238,10 +238,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         setChatOpen(true);
         return void setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: c.id }));
       }
-      if (c.t === "memoire")
+      if (c.t === "memoire" || c.t === "conversation")
         return void ouvrirCarte(
           () => carteConnaissances(st.elements, currentCanvas()) ?? poserModele("connaissances"),
-          (carte) => liaison.montrerNote({ carte, id: c.id }),
+          (carte) => (c.t === "conversation" ? liaison.montrerConversation({ carte, id: c.id, message: c.message }) : liaison.montrerNote({ carte, id: c.id })),
         );
       // Sur téléphone, un sous-canevas s'ouvre en liste : sa tuile n'a rien à montrer.
       const dedans = etroite() && st.elements[c.id]?.target;

@@ -285,6 +285,9 @@ pub(super) fn exporter<W: Write + Seek>(
     }
     z.json(DOCUMENT, &marque)?;
 
+    if s.store.historique(&s.info.id).is_ok_and(|h| h.is_some()) {
+        ecarts.dire("Les conversations importées de ChatGPT et de Claude restent ici");
+    }
     if choix.conversation {
         exporter_conversation(s, z, &mut ecarts).map_err(|e| dit(&e))?;
     }

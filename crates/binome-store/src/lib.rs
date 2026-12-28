@@ -9,6 +9,7 @@
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
 //!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
 //!     conversions/   documents convertis, qui se refont (voir `docs/fichier.md`)
+//!     historique.sqlite  conversations importées (voir `docs/historique.md`)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
@@ -44,6 +45,7 @@ pub mod flux_versions;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod historique;
 pub mod images;
 pub mod modeles;
 mod moments;

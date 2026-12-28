@@ -147,6 +147,14 @@ describe("où vit un résultat", () => {
   it("une note de la mémoire : qui l'a écrite", () => {
     expect(place({ type: "memoire", cible: "n1", auteur: "Bob" })).toBe("Mémoire · Bob");
   });
+  it("une conversation importée : son service et sa date", () => {
+    expect(place({ type: "conversation", cible: "7", auteur: "Claude", quand: "2026-12-26T11:55:00Z" })).toBe("Claude · il y a 5 min");
+    expect(place({ type: "conversation", cible: "7", auteur: "Claude", quand: "" })).toBe("Claude");
+    expect(cibleDe(r({ type: "conversation", cible: "7", page: 12 }))).toEqual({ t: "conversation", id: "7", message: 12 });
+    expect(cibleDe(r({ type: "conversation", cible: "7" }))).toEqual({ t: "conversation", id: "7", message: 1 });
+    expect(cibleDe(r({ type: "conversation" }))).toBeNull();
+    expect(SOURCES.at(-1)).toEqual({ type: "conversation", nom: "ChatGPT et Claude", icone: "fil" });
+  });
 });
 
 describe("ouvrir la source", () => {

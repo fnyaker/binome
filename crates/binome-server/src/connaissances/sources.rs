@@ -6,25 +6,29 @@ use binome_connaissances::decoupe::{self, Passage};
 use binome_connaissances::index::Source;
 use binome_core::cartes::{self, Carte};
 use binome_core::fichiers::{Chemin, Motif, Racine};
+use binome_core::historique::{Message, Service};
 use binome_core::loro::LoroDoc;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 use binome_core::schema::kind;
 use binome_core::{ActorKind, croquis, memoire, ops};
 use binome_langue::tr;
 use binome_store::coffre::Masque;
+use binome_store::historique::Fiche;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::fichiers::PLEIN;
+use super::fichiers::{CONVERSATIONS_EN_TROP, PLEIN};
 use crate::chat::MAIN_CHANNEL;
-use crate::code::disque::Fiche;
+use crate::code::disque;
 
 pub(super) const FICHIER: &str = "fichier";
 pub(super) const CARTE: &str = "carte";
 pub(super) const DOCUMENT: &str = "document";
 pub(super) const MESSAGE: &str = "message";
 pub(super) const MEMOIRE: &str = "memoire";
-pub(super) const GENRES: [&str; 5] = [FICHIER, CARTE, DOCUMENT, MESSAGE, MEMOIRE];
+/// Une conversation importée (docs/historique.md).
+pub(super) const CONVERSATION: &str = "conversation";
+pub(super) const GENRES: [&str; 6] = [FICHIER, CARTE, DOCUMENT, MESSAGE, MEMOIRE, CONVERSATION];
 
 /// Ce que tout le projet lit.
 pub(super) const PROJET: &str = "projet";
@@ -54,6 +58,11 @@ pub(super) fn portee_canal(canal: &str) -> String {
     }
 }
 
+/// Les conversations d'un service : l'humain les lit, ses agents s'il le permet.
+pub(super) fn portee_service(s: Service) -> String {
+    format!("historique:{}", s.code())
+}
+
 pub(super) fn cle(genre: &str, id: &str) -> String {
     format!("{genre}:{id}")
 }
@@ -77,25 +86,25 @@ pub(super) struct Donnees {
     pub(super) auteur: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) quand: Option<String>,
+    /// D'une conversation importée : l'empreinte de ce qui en est indexé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) empreinte: Option<String>,
 }
 
 impl Donnees {
     /// D'un fichier tel qu'il était en le lisant ; `ecarte` : pourquoi il ne
     /// donne rien.
-    pub(super) fn du_fichier(f: &Fiche, ecarte: Option<&str>) -> Donnees {
+    pub(super) fn du_fichier(f: &disque::Fiche, ecarte: Option<&str>) -> Donnees {
         Donnees {
             taille: f.taille,
             date: f.date,
             ecarte: ecarte.map(String::from),
-            cible: None,
-            canevas: None,
-            auteur: None,
-            quand: None,
+            ..Default::default()
         }
     }
     /// Le fichier n'a pas changé depuis ; mais s'il n'attendait que de la
     /// place, et qu'il y en a, il est à relire.
-    pub(super) fn a_jour(&self, f: &Fiche, place: bool) -> bool {
+    pub(super) fn a_jour(&self, f: &disque::Fiche, place: bool) -> bool {
         let attendait = self.ecarte.as_deref() == Some(PLEIN);
         (self.taille, self.date) == (f.taille, f.date) && !(attendait && place)
     }
@@ -372,6 +381,51 @@ pub(super) fn du_message(m: &ChatMessage) -> Option<Brut> {
     })
 }
 
+/// Une conversation importée ; un passage dit de quel message il vient.
+/// `messages` : `None`, il n'y a pas la place de l'indexer.
+pub(super) fn de_la_conversation(
+    f: &Fiche,
+    messages: Option<&[Message]>,
+    masque: &Masque,
+) -> Source {
+    let mut passages = Vec::new();
+    for (rang, m) in (1..).zip(messages.unwrap_or_default()) {
+        let mut ajouter =
+            |titre: &str, texte: &str| {
+                passages.extend(decoupe::simple(&masque.mask(texte)).into_iter().map(|p| {
+                    Passage {
+                        titre: titre.into(),
+                        page: Some(rang),
+                        ..p
+                    }
+                }));
+            };
+        ajouter(if m.humain { "Question" } else { "Réponse" }, &m.texte);
+        for p in &m.pieces {
+            match &p.texte {
+                Some(t) => ajouter(&masque.mask(&p.nom), t),
+                None => ajouter("Fichier joint", &p.nom),
+            }
+        }
+    }
+    let donnees = Donnees {
+        cible: Some(f.id.to_string()),
+        auteur: Some(f.service.nom().into()),
+        quand: Some(f.modifie.clone()),
+        empreinte: Some(f.empreinte.clone()),
+        ecarte: messages.is_none().then(|| CONVERSATIONS_EN_TROP.into()),
+        ..Default::default()
+    };
+    Source {
+        cle: cle(CONVERSATION, &f.id.to_string()),
+        genre: CONVERSATION.into(),
+        portee: portee_service(f.service),
+        titre: masque.mask(&f.titre),
+        donnees: donnees.texte(),
+        passages,
+    }
+}
+
 /// Un fichier qui garde des secrets, d'après son nom : jamais lu.
 pub(super) fn est_secret(relatif: &str) -> bool {
     let nom = relatif.rsplit('/').next().unwrap_or(relatif).to_lowercase();
@@ -560,7 +614,7 @@ mod tests {
 
     #[test]
     fn a_file_is_read_again_when_it_changed_or_waited_for_room() {
-        let f = |taille, date| Fiche { taille, date };
+        let f = |taille, date| disque::Fiche { taille, date };
         let lu = Donnees::du_fichier(&f(3, 7), None);
         assert_eq!(Donnees::lire(&lu.texte()), lu, "l'index s'en souvient");
         assert!(lu.a_jour(&f(3, 7), true));
@@ -571,6 +625,72 @@ mod tests {
         let plein = Donnees::du_fichier(&f(3, 7), Some(PLEIN));
         assert!(plein.a_jour(&f(3, 7), false) && !plein.a_jour(&f(3, 7), true));
         assert!(!plein.a_jour(&f(3, 8), false));
+    }
+
+    #[test]
+    fn an_imported_conversation_tells_which_message_speaks() {
+        let f = Fiche {
+            id: 7,
+            service: Service::ChatGpt,
+            titre: "clé-secrète-123".into(),
+            cree: "a".into(),
+            modifie: "b".into(),
+            messages: 2,
+            empreinte: "e".into(),
+        };
+        let m = |humain, texte: &str, pieces: &[(&str, Option<&str>)]| Message {
+            humain,
+            quand: None,
+            texte: texte.into(),
+            pieces: pieces
+                .iter()
+                .map(|(nom, t)| binome_core::historique::Piece {
+                    nom: nom.to_string(),
+                    texte: t.map(String::from),
+                })
+                .collect(),
+        };
+        let messages = [
+            m(
+                true,
+                "Voici clé-secrète-123",
+                &[("plan.png", None), ("", None)],
+            ),
+            m(false, "Merci", &[("note", Some("# Un\ntexte"))]),
+        ];
+        let masque = Masque::new(vec![("CLE".into(), "clé-secrète-123".into())]);
+        let s = de_la_conversation(&f, Some(&messages), &masque);
+        assert_eq!(
+            (s.cle.as_str(), s.genre.as_str()),
+            ("conversation:7", CONVERSATION)
+        );
+        assert_eq!(
+            (s.portee.as_str(), s.titre.as_str()),
+            ("historique:chatgpt", "[secret CLE]")
+        );
+        let vus: Vec<_> = s
+            .passages
+            .iter()
+            .map(|p| (p.page.unwrap(), p.titre.as_str(), p.texte.as_str()))
+            .collect();
+        let attendus = [
+            (1, "Question", "Voici [secret CLE]"),
+            (1, "Fichier joint", "plan.png"),
+            (2, "Réponse", "Merci"),
+            (2, "note", "# Un\ntexte"),
+        ];
+        assert_eq!(vus, attendus);
+        let attendu = Donnees {
+            cible: Some("7".into()),
+            auteur: Some("ChatGPT".into()),
+            quand: Some("b".into()),
+            empreinte: Some("e".into()),
+            ..Default::default()
+        };
+        assert_eq!(Donnees::lire(&s.donnees), attendu);
+        let s = de_la_conversation(&f, None, &masque);
+        assert!(s.passages.is_empty());
+        assert!(Donnees::lire(&s.donnees).ecarte.is_some());
     }
 
     #[test]

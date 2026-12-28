@@ -20,6 +20,8 @@ use crate::room::Room;
 pub(super) const SECRETS: &str = texte!("fichiers de secrets");
 pub(super) const REGLAGE: &str = texte!("écartés par les réglages");
 pub(super) const PLEIN: &str = texte!("index plein");
+pub(super) const CONVERSATIONS_EN_TROP: &str =
+    texte!("conversations importées trop anciennes pour la place");
 const MEDIAS: &str = texte!("images, sons et vidéos");
 const BINAIRES: &str = texte!("fichiers sans texte");
 const GROS: &str = texte!("textes de plus de 1 Mio");

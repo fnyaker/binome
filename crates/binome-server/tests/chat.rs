@@ -86,6 +86,8 @@ mod flux;
 mod graphique;
 #[path = "chat/harness.rs"]
 mod harness;
+#[path = "chat/historique.rs"]
+mod historique;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/instantanes.rs"]

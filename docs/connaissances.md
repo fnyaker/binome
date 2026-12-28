@@ -13,6 +13,7 @@ ne part sur Internet, sauf le téléchargement du modèle que l'humain a demand�
 | `document` | les documents du projet | `document:<id>` |
 | `message` | le fil et les canaux | `message:<id>` |
 | `memoire` | la mémoire du projet (§ 4) | `memoire:<id>` |
+| `conversation` | les conversations importées de ChatGPT et de Claude ([historique.md](historique.md)) | `conversation:<id> p.12` |
 
 Jamais indexés : ce que `.gitignore` écarte, `.git`, les fichiers de secrets (`.env*`, `*.pem`,
 `*.key`, `id_*`, `.netrc`, `credentials*`), un texte de plus de 1 Mio, un PDF de plus de 50 Mio, et ce
@@ -20,7 +21,8 @@ qu'exclut le réglage. Aucun lien symbolique n'est suivi. Une valeur du coffre (
 un passage est masquée avant d'entrer dans l'index ; tant que le coffre ne se lit pas, l'index attend. Un secret
 déclaré après coup refait les passages.
 
-**Accès.** Un agent ne reçoit que ce qu'il peut déjà lire : ses dossiers, ses canaux. Le filtre
+**Accès.** Un agent ne reçoit que ce qu'il peut déjà lire : ses dossiers, ses canaux, et
+les conversations importées que l'humain lui a ouvertes. Le filtre
 s'applique avant le classement, pas après : un passage interdit ne se devine pas au nombre de résultats.
 
 ## 2. L'index
@@ -77,6 +79,7 @@ Modèle `connaissances` (manifeste `{ "connaissances": true }`), dessinée par l
   extrait avec les mots en évidence. Un clic ouvre la source là où elle vit (carte Fichier à la page ou à
   la ligne, carte du canevas, message du fil, même très ancien). « Citer dans le fil » joint le passage.
 - Onglet « Mémoire » : lire, écrire, épingler, oublier (annulable).
+- Onglet « ChatGPT et Claude » : importer ses anciennes conversations, les relire ([historique.md](historique.md)).
 - En bas, l'état : passages indexés, travail en cours, ce qui a été écarté et pourquoi, « Refaire l'index ».
   Sans modèle : « Chercher aussi par le sens » propose l'installation (taille, licence, progression).
 - Vide, elle propose trois questions tirées du projet (ses derniers fichiers et titres).
@@ -96,11 +99,11 @@ Modèle `connaissances` (manifeste `{ "connaissances": true }`), dessinée par l
 Sous `/api/projects/{id}/connaissances` :
 
 ```ts
-type Type = "fichier" | "carte" | "document" | "message" | "memoire";
+type Type = "fichier" | "carte" | "document" | "message" | "memoire" | "conversation";
 type Resultat = {
   ref: string; type: Type; titre: string; extrait: string; marques: [number, number][]; // en unités UTF-16 dans l'extrait
   chemin: string | null; lignes: [number, number] | null; page: number | null;
-  canevas: string | null; cible: string | null; // id de la carte, du document, du message ou de la note
+  canevas: string | null; cible: string | null; // id de la carte, du document, du message, de la note ou de la conversation (`page` : le rang du message)
   auteur: string | null; quand: string | null; par: ("mots" | "sens")[];
 };
 type Etat = {
