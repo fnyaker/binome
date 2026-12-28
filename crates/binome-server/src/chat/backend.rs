@@ -414,10 +414,12 @@ mod tests {
         }
         let la = || [&vivante, &effacee, &revenue, &corbeille, &parti].map(|c| c.exists());
 
-        let maintenant = SystemTime::now();
-        nettoyer(&store, maintenant + GARDER - Duration::from_secs(60));
+        // Le délai compte depuis la marque : au terme exact, rien ne part encore.
+        let marque = std::fs::metadata(effacee.join(EFFACEE)).unwrap();
+        let maintenant = marque.modified().unwrap();
+        nettoyer(&store, maintenant + GARDER);
         assert_eq!(la(), [true, true, true, true, false]);
-        nettoyer(&store, maintenant + GARDER + Duration::from_secs(60));
+        nettoyer(&store, maintenant + GARDER + Duration::from_millis(1));
         assert_eq!(la(), [true, false, true, true, false]);
         assert!(!dossier(&store, &projet).join("jamais").exists());
         store.purge_trash(time::Duration::ZERO, |_| Ok(())).unwrap();
