@@ -31,9 +31,12 @@ impl Texte {
                 reste = &suite[2..];
                 continue;
             }
-            let fin = suite.find('}').ok_or("une accolade n'est pas fermée")?;
-            let dedans = suite
-                .get(1..fin)
+            // Sans calcul de place : une boucle sans fin bloquerait le compilateur.
+            let (dedans, apres) = suite
+                .split_once('}')
+                .ok_or("une accolade n'est pas fermée")?;
+            let dedans = dedans
+                .strip_prefix('{')
                 .ok_or("une accolade se ferme sans s'ouvrir")?;
             let (nom, forme) = dedans.split_at(dedans.find(':').unwrap_or(dedans.len()));
             if forme.contains(['$', '*']) {
@@ -58,7 +61,7 @@ impl Texte {
                     forme: forme.to_string(),
                 }),
             }
-            reste = &suite[fin + 1..];
+            reste = apres;
         }
         cle.push_str(reste);
         Ok(Self {

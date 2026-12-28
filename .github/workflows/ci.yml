@@ -217,12 +217,14 @@ jobs:
       # par défaut les mettraient tous dans les mêmes lots.
       # Le délai vaut aussi pour le premier passage, sans mutant : une PR qui
       # touche toutes les crates y lance tous les tests, près de deux minutes.
+      # Compiler a aussi son délai : un mutant d'une macro peut y boucler, et
+      # le lot attendrait jusqu'à sa coupure, six heures plus tard.
       - name: Mutation (cargo-mutants)
         env:
           EVENEMENT: ${{ github.event_name }}
           LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240)
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240 --build-timeout 900)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/
