@@ -2,6 +2,7 @@
 # Installe Binome sur un serveur Linux, ou le met à jour.
 #
 #   sudo ./installer.sh --binaire <chemin> [--essai]
+#   sudo ./installer.sh --associer [--mode tailscale|certificat] [--nom <nom>]
 #   sudo ./installer.sh --adresse
 #
 #   --binaire <chemin>  le programme binome à installer (docs/installation-serveur.md
@@ -9,7 +10,11 @@
 #                       place : c'est une mise à jour, et l'ancien revient si le
 #                       nouveau ne démarre pas.
 #   --essai             montre ce qui serait fait, sans rien changer
-#   --adresse           affiche l'adresse de Binome, avec son jeton
+#   --associer          donne l'accès à ton téléphone ou à ton ordinateur : ouvre
+#                       l'accès s'il est fermé, puis montre un QR et un code.
+#                       Ce qui suit va à « binome associer »
+#   --adresse           affiche l'adresse de Binome sur cette machine, avec son
+#                       jeton : le secours, par un tunnel SSH
 #
 # Se relance sans dégât : ce qui est déjà en place n'est pas refait, la clé du
 # coffre et les réglages de /etc/binome ne sont jamais remplacés.
@@ -20,6 +25,7 @@ ICI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 BINAIRE=
 ADRESSE=
+ASSOCIER=
 while [ $# -gt 0 ]; do
   case $1 in
     --binaire)
@@ -29,6 +35,11 @@ while [ $# -gt 0 ]; do
       ;;
     --essai) ESSAI=1 ;;
     --adresse) ADRESSE=1 ;;
+    --associer)
+      ASSOCIER=1
+      shift
+      break
+      ;;
     -h | --aide | --help) aide; exit 0 ;;
     *) echouer "option inconnue : $1 (voir --aide)." ;;
   esac
@@ -45,8 +56,18 @@ port() {
   echo "${p:-7070}"
 }
 
-if [ -n "$ADRESSE" ]; then
+if [ -n "$ADRESSE$ASSOCIER" ]; then
   [ -r "$REGLAGES" ] || echouer "Binome n'est pas installé, ou /etc/binome/moteur.env n'est pas lisible (relance avec sudo)."
+fi
+if [ -n "$ASSOCIER" ]; then
+  # Par l'environnement : une ligne de commande se lit de toute la machine.
+  BINOME_PORT=$(port)
+  BINOME_TOKEN=$(reglage BINOME_TOKEN)
+  export BINOME_PORT BINOME_TOKEN
+  cd /
+  exec runuser -u "$COMPTE" -- "$PROGRAMME" associer "$@"
+fi
+if [ -n "$ADRESSE" ]; then
   dire "http://127.0.0.1:$(port)/#token=$(reglage BINOME_TOKEN)"
   exit 0
 fi
@@ -213,9 +234,9 @@ mv -f "$NEUVE" "$UNITE"
 systemctl enable --quiet "$SERVICE"
 
 if demarrer; then
-  dire "Binome tourne ($version), sur cette machine seulement. Son adresse, avec le jeton :"
-  dire "  sudo $ICI/installer.sh --adresse"
-  dire "Pour le joindre d'un autre appareil : docs/installation-serveur.md."
+  dire "Binome tourne ($version), sur cette machine seulement. Pour y entrer depuis ton téléphone ou ton ordinateur :"
+  dire "  sudo $ICI/installer.sh --associer"
+  dire "Le reste est dans docs/installation-serveur.md."
   exit 0
 fi
 

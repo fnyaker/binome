@@ -10,7 +10,7 @@ const STATUS: Record<Harness["status"]["state"], string> = {
 };
 
 /** Harness trouvés sur le PC, avec l'état de leur connexion. */
-export default function HarnessPanel() {
+export default function HarnessPanel(props: { onInstaller: () => void }) {
   const [data, { refetch }] = createResource(api.harnesses);
 
   // Rafraîchit vite tant qu'une détection ou une connexion est en cours.
@@ -76,6 +76,9 @@ export default function HarnessPanel() {
             </ul>
             <button class="link small" disabled={d().scanning} onClick={rescan}>
               {d().scanning ? "Détection en cours…" : "Relancer la détection"}
+            </button>
+            <button class="link small" onClick={props.onInstaller}>
+              Installer un harness…
             </button>
           </>
         )}

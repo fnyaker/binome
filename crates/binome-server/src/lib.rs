@@ -11,6 +11,8 @@
 //! - `GET  /api/harnesses`                — harness et modèles locaux détectés sur le PC
 //! - `POST /api/harnesses/scan`           — relance la détection et les connexions
 //! - `POST /api/harnesses/{id}/connect`   — nouvelle poignée de main ACP avec un harness
+//! - `GET  /api/harnesses/catalogue`, `/api/harnesses/{id}/installation`, `/api/harnesses/{id}/connexion`
+//!   — installer un harness et s'y connecter (voir `docs/harness-serveur.md`)
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
@@ -67,6 +69,7 @@ pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
+mod harness;
 mod images;
 mod langages;
 mod machines;
@@ -156,6 +159,7 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    harness: harness::Harness,
     machines: Arc<machines::Machines>,
 }
 
@@ -188,6 +192,7 @@ impl AppState {
         let token = token.into();
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
+        let harness = harness::Harness::new(&agents);
         let maitres = maitre::maitres(&store);
         Self {
             inner: Arc::new(Inner {
@@ -210,6 +215,7 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                harness,
                 machines: Default::default(),
             }),
         }
@@ -239,6 +245,10 @@ impl AppState {
 
     pub(crate) fn acces(&self) -> &acces::Acces {
         &self.inner.acces
+    }
+
+    pub(crate) fn harness(&self) -> &harness::Harness {
+        &self.inner.harness
     }
 
     pub(crate) fn machines(&self) -> &Arc<machines::Machines> {
@@ -474,6 +484,9 @@ impl AppState {
                 None => rooms.values().cloned().collect(),
             }
         };
+        if project.is_none() {
+            self.harness().arreter();
+        }
         rooms.iter().for_each(|r| r.arreter_les_flux());
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
         for r in &rooms {
@@ -856,6 +869,7 @@ pub fn router(state: AppState) -> Router {
             post(sauvegardes::restaurer),
         )
         .route("/api/acces", get(acces::api::lire).put(acces::api::regler))
+        .route("/api/moi", get(acces::api::moi))
         .route("/api/acces/code", post(acces::api::code))
         .route(
             "/api/acces/appareils/{id}",
@@ -876,6 +890,7 @@ pub fn router(state: AppState) -> Router {
         .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
+        .merge(harness::routes())
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -981,7 +996,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
             arret.machines().fermer().await;
-            arret.eteindre_recettes().await;
+            tokio::join!(arret.eteindre_recettes(), arret.harness().eteindre());
         })
         .await?;
     state.flush_all();
@@ -1279,7 +1294,7 @@ async fn put_settings(
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
-    // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
+    // De même pour l'accès distant, réglé par `/api/acces`, sur la machine.
     settings.remote = saved.remote.clone();
     // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
     // que si on le vide.
@@ -1413,6 +1428,7 @@ async fn list_agents(State(s): State<AppState>) -> Json<binome_agents::Discovery
 /// Relance la détection en arrière-plan ; l'interface interroge ensuite
 /// `GET /api/harnesses` pour suivre les connexions.
 async fn scan_agents(State(s): State<AppState>) -> StatusCode {
+    s.relire_tous_les_comptes();
     let agents = s.agents().clone();
     tokio::spawn(async move { agents.scan_and_connect().await });
     StatusCode::ACCEPTED

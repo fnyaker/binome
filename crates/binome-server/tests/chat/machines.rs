@@ -148,7 +148,7 @@ async fn un_pc_se_relie_revient_et_se_retire() {
 }
 
 #[tokio::test]
-async fn un_appareil_ne_gere_les_machines_qu_avec_le_droit_aux_reglages() {
+async fn seul_un_appareil_du_proprietaire_gere_les_machines() {
     let l = loin().await;
     l.activer().await;
     let jeton = l.associer("Téléphone").await;
@@ -163,7 +163,11 @@ async fn un_appareil_ne_gere_les_machines_qu_avec_le_droit_aux_reglages() {
     assert_eq!(essais().await, [403, 403, 403]);
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     let id = etat["appareils"][0]["id"].as_str().unwrap();
-    let droit = json!({ "reglages": true });
+    // Un PC relié reçoit les fichiers du projet : « réglages » ne suffit pas.
+    let droits = json!({ "reglages": true, "terminal": true });
+    l.pc("PUT", &format!("/appareils/{id}"), droits).await;
+    assert_eq!(essais().await, [403, 403, 403]);
+    let droit = json!({ "proprietaire": true });
     l.pc("PUT", &format!("/appareils/{id}"), droit).await;
     assert_eq!(essais().await, [200, 200, 404]);
     let (code, _) = l.api("", "GET", "/api/machines", json!(null)).await;

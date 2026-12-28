@@ -98,7 +98,34 @@ et `/etc/binome/moteur.env` la ligne
 Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`). **N'ouvre pas ses
 ports dans le pare-feu**, et ne mets pas de relais devant.
 
-Depuis un ordinateur, par SSH, avec les deux ports (l'interface et les cartes) et
+Sur le serveur :
+
+```sh
+sudo installation/installer.sh --associer
+```
+
+La commande ouvre l'accès en HTTPS, puis montre une adresse, un code et un QR à
+lire avec ton téléphone, ou à ouvrir sur ton ordinateur. Cet appareil est alors
+**à toi** : il peut tout faire dans Binome, terminal compris, et associer les
+suivants depuis Réglages, « Appareils ». Relance-la pour en associer un autre, ou
+si tu n'en as plus aucun.
+
+Elle passe par Tailscale s'il est connecté (conseillé : il marche aussi dehors),
+sinon par un certificat si le serveur n'a qu'une adresse de réseau privé. Sinon
+elle dit les choix, à donner par `--mode tailscale|certificat` et `--nom <nom ou
+adresse>`. Pour Tailscale, permets-le d'abord au compte :
+
+```sh
+sudo tailscale up
+sudo tailscale set --operator=binome
+```
+
+L'accès se rouvre seul au redémarrage de la machine. Le détail, et ce que peut
+chaque appareil : [acces-distant.md](acces-distant.md).
+
+### En secours : un tunnel SSH
+
+Sans Tailscale ni réseau commun, depuis un ordinateur, par SSH, avec les deux ports (l'interface et les cartes) et
 les mêmes numéros des deux côtés :
 
 ```sh
@@ -116,14 +143,12 @@ Si l'ordinateur a déjà un Binome sur ces ports, change celui du serveur
 (`BINOME_PORT` dans `/etc/binome/moteur.env`, les cartes prennent le suivant),
 puis `sudo systemctl restart binome`.
 
-Par ce tunnel, le navigateur compte comme « le PC » : c'est de là que se règle
-l'accès d'un téléphone, par Tailscale ou sur le réseau local
-([acces-distant.md](acces-distant.md)). Pour Tailscale, permets-le d'abord au
-compte : `sudo tailscale set --operator=binome`.
+Par ce tunnel, le navigateur compte comme la machine elle-même : c'est de là, et
+seulement de là, que l'accès des appareils se ferme ou se règle à l'écran.
 
 **Le jeton** ouvre tout Binome. Il est créé à l'installation et ne change pas au
-redémarrage. L'adresse complète ne va pas dans le journal du système : la sortie
-standard du moteur est coupée. Ne la colle ni dans un message ni dans un
+redémarrage. Il ne va ni dans le journal du système, ni dans l'environnement de ce
+que Binome lance. Ne le colle ni dans un message ni dans un
 script. Pour en changer, efface `/etc/binome/moteur.env` et relance
 l'installation avec le même programme, puis `sudo systemctl restart binome`.
 
@@ -146,9 +171,7 @@ Si le coffre est là sans sa clé, l'installation refuse d'en créer une neuve e
 dit. La clé n'est pas chiffrée par `systemd-creds` : elle serait liée à cette
 machine, et sa sauvegarde ne se relirait pas ailleurs. Chiffre plutôt le disque.
 
-> **Pas encore branché.** Le service pose déjà `BINOME_TROUSSEAU=fichier`,
-> `BINOME_COFFRE` et la clé, mais le moteur ne les comprend pas encore. D'ici là,
-> sur un serveur sans trousseau de bureau, les secrets ne se gardent pas.
+Le détail du fichier est dans [coffre-serveur.md](coffre-serveur.md).
 
 ## 6. Regarder, arrêter, retirer
 

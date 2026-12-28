@@ -9,6 +9,7 @@ import { type Settings, type Theme, api } from "../api";
 import { type Resultat, SOURCES, creerChercheur, morceaux, placeDe } from "../connaissances";
 import { connaissancesApi } from "../connaissancesApi";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
+import { moi } from "../moi";
 import { compter } from "../mots";
 import { classer, depart, entreesReglages, ligneVers, lireMemoire, lireSaisie, noterUsage, poidsDe, veutPalette } from "../palette";
 import { avecTouches, regles, suivreRegles, touchesVues } from "../raccourcis";
@@ -30,9 +31,9 @@ const CONTENU_DES = 2;
 const [ouverte, setOuverte] = createSignal(false);
 export const ouvrirPalette = () => setOuverte(true);
 
-/** Les rubriques et les réglages de l'application ; l'accès d'un téléphone ne se règle que sur le PC. */
+/** Les rubriques et les réglages de l'application, ceux que cet appareil peut voir. */
 export const reglagesApplication = (ouvrir: (nom: string) => void): Entree[] =>
-  entreesReglages("reglages", "Réglages", rubriquesApplication(location.protocol !== "https:"), ouvrir);
+  entreesReglages("reglages", "Réglages", rubriquesApplication(moi().proprietaire), ouvrir);
 
 /** Le bouton « Chercher », avec son raccourci. */
 export function BoutonPalette(props: { court?: boolean }) {

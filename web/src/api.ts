@@ -4,6 +4,7 @@ import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
+import type { Catalogue } from "./harness";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
@@ -603,7 +604,7 @@ export interface Settings {
 }
 
 /** Les réglages de l'accès distant (docs/acces-distant.md) ; ils se changent
- * par `api.reglerAcces`, sur le PC. */
+ * par `api.reglerAcces`, sur la machine où tourne Binome. */
 export interface AccesDistant {
   actif: boolean;
   mode: "tailscale" | "certificat";
@@ -623,6 +624,18 @@ export interface AppareilAssocie {
   /** Peut changer les réglages, les secrets, et supprimer. */
   reglages: boolean;
   /** Peut ouvrir un terminal (docs/terminal.md). */
+  terminal: boolean;
+  /** Au propriétaire : il peut tout, et associer d'autres appareils. */
+  proprietaire: boolean;
+  /** Celui d'où vient la demande. */
+  cetAppareil: boolean;
+}
+
+/** Ce que peut faire celui qui demande (`GET /api/moi`). */
+export interface Moi {
+  surLaMachine: boolean;
+  proprietaire: boolean;
+  reglages: boolean;
   terminal: boolean;
 }
 
@@ -682,6 +695,8 @@ export interface CodeAcces {
   /** Le QR, en SVG. */
   qr: string;
   secondes: number;
+  /** L'appareil qui le donne sera au propriétaire. */
+  proprietaire: boolean;
 }
 
 /** Une chose que Binome garde sur le disque (docs/entretien.md § 1). */
@@ -1411,6 +1426,15 @@ export const api = {
   },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
+  /** Installer un harness et s'y connecter (docs/harness-serveur.md). */
+  harness: {
+    catalogue: () => call<Catalogue>("/api/harnesses/catalogue"),
+    installer: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "POST" }),
+    annuler: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "DELETE" }),
+    connecter: (id: string, o: { voie: string } & TailleTerminal) =>
+      call<void>(`/api/harnesses/${id}/connexion`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (id: string) => call<void>(`/api/harnesses/${id}/connexion`, { method: "DELETE" }),
+  },
   settings: () => call<Settings>("/api/settings"),
   /** La consigne que Binome donne d'office aux agents. */
   consigneAgents: () => call<{ texte: string }>("/api/consigne-agents").then((r) => r.texte),
@@ -1495,10 +1519,11 @@ export const api = {
   removeModel: (id: string) => call<void>(`/api/voix/modeles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   toggleTool: (id: string) => call<void>(`/api/voix/outils/${encodeURIComponent(id)}/basculer`, { method: "POST" }),
   /** Le flux SSE de la progression (le jeton passe dans l'adresse). */
+  moi: () => call<Moi>("/api/moi"),
   acces: () => call<EtatAcces>("/api/acces"),
   reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
-  codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
-  permettreAppareil: (id: string, droits: { reglages?: boolean; terminal?: boolean }) =>
+  codeAcces: (proprietaire: boolean) => call<CodeAcces>("/api/acces/code", { method: "POST", body: JSON.stringify({ proprietaire }) }),
+  permettreAppareil: (id: string, droits: Partial<Pick<AppareilAssocie, "reglages" | "terminal" | "proprietaire">>) =>
     call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify(droits) }),
   /** Les terminaux de l'humain (docs/terminal.md). */
   terminal: {

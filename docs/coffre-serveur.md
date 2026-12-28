@@ -40,11 +40,21 @@ coûte sa perte, est dans [installation-serveur.md](installation-serveur.md) § 
 systemd : `(umask 077; openssl rand -hex 32 > coffre.cle)`, hors du dossier du coffre.
 La clé ne s'affiche dans aucune erreur.
 
+## Le choisir
+
+| Variable | |
+| --- | --- |
+| `BINOME_TROUSSEAU=fichier` | prend ce coffre au lieu du trousseau du bureau |
+| `BINOME_COFFRE` | son chemin |
+| `BINOME_COFFRE_CLE` | le fichier de la clé, sans systemd |
+
+L'installation les pose. S'il manque la clé, ou si elle n'en est pas une, Binome ne
+démarre pas et dit pourquoi. Il retire de son environnement le jeton, le chemin de la
+clé et le dossier des secrets de systemd avant de lancer quoi que ce soit.
+
 ## Limites
 
 - Protège une copie du disque ou une sauvegarde qui n'a pas la clé, pas un serveur
   déjà pris : root et le compte `binome` peuvent lire l'une et l'autre.
 - Remettre un ancien coffre entier ne se remarque pas.
 - Changer la clé demande de redonner les secrets.
-- Pas encore branché : `main.rs` doit choisir ce coffre quand
-  `BINOME_TROUSSEAU=fichier`, au chemin `BINOME_COFFRE`.

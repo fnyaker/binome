@@ -74,7 +74,7 @@ machine() { # une machine Debian saine, avec Podman, sans Binome
 }
 
 binaire() { # binaire <nom> <marque>
-  printf '#!/bin/bash\n# %s\necho binome 0.1.0\n' "$2" > "$R/$1"
+  printf '#!/bin/bash\n# %s\n[ "$1" != associer ] || { echo "associe: $* port=$BINOME_PORT jeton=$BINOME_TOKEN dossier=$PWD"; exit "${FAUX_ASSOCIER:-0}"; }\necho binome 0.1.0\n' "$2" > "$R/$1"
   chmod 755 "$R/$1"
 }
 
@@ -417,6 +417,27 @@ t_installer_adresse() {
   vrai installer
   vrai lance installer.sh --adresse
   dit "http://127.0.0.1:7070/#token=$(sed -n 's/^BINOME_TOKEN=//p' "$R/etc/binome/moteur.env")"
+}
+t_installer_associer() {
+  faux lance installer.sh --associer
+  dit "n'est pas installé"
+  vrai installer
+  dit 'installer.sh --associer'
+  tait 'installer.sh --adresse'
+  local jeton
+  jeton=$(sed -n 's/^BINOME_TOKEN=//p' "$R/etc/binome/moteur.env")
+  sed -i 's/^BINOME_PORT=.*/BINOME_PORT=8080/' "$R/etc/binome/moteur.env"
+  : > "$R/appels"
+  vrai lance installer.sh --associer
+  dit "associe: associer port=8080 jeton=$jeton dossier=/"
+  # Avec les droits du compte, et sans que le jeton se lise dans la liste des processus.
+  appelle 'runuser -u binome --'
+  ignore "$jeton"
+  vrai lance installer.sh --associer --mode certificat --nom 10.0.0.2
+  dit 'associe: associer --mode certificat --nom 10.0.0.2 port=8080'
+  FAUX_ASSOCIER=3 faux lance installer.sh --associer
+  FAUX_UID=1000 faux lance installer.sh --associer
+  dit 'relance avec sudo'
 }
 # Le compte de service écrit dans son dossier : root n'y suit jamais ses liens.
 t_installer_ne_change_pas_les_droits_a_travers_un_lien() {

@@ -1,8 +1,9 @@
 # Les harness sur un serveur sans écran
 
 Installer un harness dans le compte du serveur, puis s'y connecter depuis un
-téléphone. Tout est dans `crates/binome-agents/src/installer.rs` : une recette par
-harness du catalogue, sans route ni écran (vague 2 du chantier « serveur »).
+téléphone : Réglages, « Agents et modèles », « Installer un harness ». Les recettes
+sont dans `crates/binome-agents/src/installer.rs`, une par harness du catalogue ; les
+routes dans `crates/binome-server/src/harness.rs` (§ 4).
 
 Vérifié dans les docs officielles et essayé pour de vrai le 28 décembre 2026, sous
 Ubuntu 24.04 (glibc 2.39, x64), Node 22.24, dans un compte neuf et sans droits.
@@ -70,13 +71,16 @@ ensemble : 6,2 Go, dont 1,4 Go de cache npm (`~/.npm`, qui peut s'effacer).
 6. La commande doit répondre à `--version`, là où elle devait arriver. Si une autre
    copie passe avant elle dans le `PATH`, `masquee_par` le dit.
 
-Un harness ne s'installe qu'une fois à la fois ; deux harness différents peuvent
-s'installer ensemble. Recommencer met à la version voulue.
+Les installations se font l'une après l'autre, dans l'ordre demandé : deux `npm
+install -g` au même endroit se gênent. Fermer la page n'arrête rien. Installé, un
+harness est cherché seul, connecté en ACP s'il est coché, et sa fiche apparaît.
+Recommencer met à la version voulue.
 
 ## 2. Se connecter
 
-La commande s'ouvre dans une carte Terminal : c'est le parcours normal du harness,
-Binome ne voit ni code ni clé.
+La commande s'ouvre dans un terminal, dans la fiche du harness : c'est son parcours
+normal. La page tire de l'écran l'adresse à ouvrir et le code à recopier ; Binome
+n'enregistre et ne journalise rien de ce qui s'y tape ou s'y affiche.
 
 | Harness | Commande | Ce qu'on voit | Vu jusqu'à |
 | --- | --- | --- | --- |
@@ -147,14 +151,37 @@ commande.
 | goose | la ligne `active_provider:` de `config.yaml`, qui ne contient pas de secret |
 | Qwen Code, Copilot | « inconnu » : rien d'officiel. Ouvrir une session ACP le dit : `session/new` répond l'erreur -32000, « Authentication required » (essayé sur les deux) |
 
-## 4. API du module
+## 4. API
 
-- `RECETTES`, `recette(id)` : ce que l'écran montre (JSON en camelCase).
-- `Installateur::du_compte()`, à garder tant que Binome tourne : `installer(id,
-  choisies, lignes, arret)`, `connexion(id, voie)` (la commande pour la carte
-  Terminal), `etat(id)`.
-- `textes` : tout ce que lit l'humain, par variante ou identifiant, à traduire.
-  Les erreurs ont chacune un remède.
+Jeton de l'interface exigé. Lire est permis à tout appareil ; le reste, à ceux du
+propriétaire (`acces/mod.rs`).
+
+| Route | Effet |
+| --- | --- |
+| `GET /api/harnesses/catalogue` | `{ refus, harness: [...] }` : ce qui s'installe, où en est chaque installation, le compte, les voies de connexion. `refus` : pourquoi cet appareil ne peut rien lancer (alors, aucune sortie d'installeur) |
+| `POST /api/harnesses/{id}/installation` | met dans la file ; 409 si elle y est déjà |
+| `DELETE` même adresse | annule, et arrête tout ce qu'elle avait lancé |
+| `POST /api/harnesses/{id}/connexion`, `{ voie, cols, rows }` | ouvre le terminal de connexion ; 409 s'il est ouvert |
+| `DELETE` même adresse | le ferme et l'oublie |
+| `GET /ws/harnesses/{id}/connexion` | le relais des cartes Terminal ([terminal.md](terminal.md) § 4) |
+
+- **Suivre.** La page relit le catalogue chaque seconde tant qu'une installation ou une
+  connexion est en cours, et s'arrête ensuite. Lire ne lance rien : l'état d'un compte
+  est gardé, et se relit après une installation, une connexion ou une détection.
+- **Sortie d'un installeur.** Les 200 dernières lignes, en mémoire seulement, secrets
+  du coffre masqués et dossier personnel écrit `~`.
+- **Terminal de connexion.** Un par harness, dans le dossier personnel, sans variable
+  `BINOME_*`. Son passé sert à le retrouver page rechargée : il s'efface dès que le
+  compte est connecté, sinon dix minutes après la fin.
+- **Fin.** Binome qui se ferme ou l'arrêt d'urgence de toute l'application arrêtent
+  installations et connexions ; celui d'un projet n'y touche pas. Un appareil révoqué
+  perd le terminal aussitôt.
+- **Journal du serveur** : seulement qu'une installation a fini, et de quel harness.
+
+Module : `Installateur::du_compte(&agents)` cherche aux mêmes endroits que la
+détection ; `installer`, `connexion`, `etat`, `etat_sans_lancer`. `textes` porte tout ce
+que lit l'humain, par variante ou identifiant, à traduire ; chaque erreur a son remède.
+Interface : `web/src/harness.ts`, `HarnessInstaller.tsx`, `HarnessConnexion.tsx`.
 
 ## 5. Limites
 

@@ -144,30 +144,34 @@ pub fn acp_command(
 pub async fn find_agents(dirs: &[PathBuf], versions: &Choisies) -> Vec<DetectedAgent> {
     let mut out = Vec::new();
     for spec in CATALOG {
-        let Some(path) = spec
-            .commands
-            .iter()
-            .find_map(|c| detect::find_command(c, dirs))
-        else {
-            continue;
-        };
-        let version = detect::version_of(&path).await;
-        let (acp, status) = match acp_command(spec, &path, dirs, versions) {
-            Ok(cmd) => (Some(cmd), AgentStatus::Detected),
-            Err(message) => (None, AgentStatus::Failed { message }),
-        };
-        out.push(DetectedAgent {
-            id: spec.id,
-            name: spec.name,
-            vendor: spec.vendor,
-            path,
-            version,
-            acp,
-            enabled: true,
-            status,
-        });
+        out.extend(find_agent(spec, dirs, versions).await);
     }
     out
+}
+
+/// Cherche un agent du catalogue dans `dirs`.
+async fn find_agent(
+    spec: &AgentSpec,
+    dirs: &[PathBuf],
+    versions: &Choisies,
+) -> Option<DetectedAgent> {
+    let mut commands = spec.commands.iter();
+    let path = commands.find_map(|c| detect::find_command(c, dirs))?;
+    let version = detect::version_of(&path).await;
+    let (acp, status) = match acp_command(spec, &path, dirs, versions) {
+        Ok(cmd) => (Some(cmd), AgentStatus::Detected),
+        Err(message) => (None, AgentStatus::Failed { message }),
+    };
+    Some(DetectedAgent {
+        id: spec.id,
+        name: spec.name,
+        vendor: spec.vendor,
+        path,
+        version,
+        acp,
+        enabled: true,
+        status,
+    })
 }
 
 /// Où chercher les agents et les serveurs de modèles.
@@ -344,6 +348,34 @@ impl Agents {
         self.inner.write().await.scanning = false;
     }
 
+    /// Relit un seul agent, qui vient d'être installé ou connecté, puis se
+    /// connecte à lui s'il est actif. Les autres ne bougent pas.
+    pub async fn refresh(&self, id: &str) {
+        let Some(spec) = catalog::agent(id) else {
+            return;
+        };
+        // Une détection déjà partie a pu le chercher trop tôt, et remplacera
+        // toute la liste ; une suivante, elle, le trouvera.
+        while self.inner.read().await.scanning {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let versions = self.versions().await;
+        let found = find_agent(spec, &self.search_dirs(), &versions).await;
+        let enabled = !self.disabled.read().await.contains(id);
+        let connectable = found.as_ref().is_some_and(|a| a.acp.is_some() && enabled);
+        {
+            let mut d = self.inner.write().await;
+            d.agents.retain(|a| a.id != id);
+            d.agents
+                .extend(found.map(|a| DetectedAgent { enabled, ..a }));
+            let rank = |a: &DetectedAgent| CATALOG.iter().position(|s| s.id == a.id);
+            d.agents.sort_by_key(rank);
+        }
+        if connectable {
+            self.connect(id).await;
+        }
+    }
+
     /// Poignée de main ACP avec tous les agents détectés, en parallèle.
     pub async fn connect_all(&self) {
         let ids: Vec<_> = self
@@ -456,6 +488,66 @@ sleep 30
         assert_eq!(handshake.agent_version.as_deref(), Some("1.4.2"));
         assert_eq!(handshake.options[0].current_value, "qwen");
         assert!(matches!(snap.agents[0].status, AgentStatus::Failed { .. }));
+    }
+
+    #[tokio::test]
+    async fn one_agent_is_found_again_without_touching_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let poser = |nom: &str, version: &str| {
+            let repond = r#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}"#;
+            let script = format!(
+                "#!/bin/sh\n[ \"$1\" != --version ] || {{ echo {version}; exit 0; }}\necho {nom} >> \"$(dirname \"$0\")/lances\"\nread l\necho '{repond}'\n"
+            );
+            let f = dir.path().join(nom);
+            std::fs::write(&f, script).unwrap();
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let search = Search {
+            dirs: vec![dir.path().into()],
+            ..Search::default()
+        };
+        let agents = Agents::with_search(dir.path(), search);
+        poser("grok", "1.0.0");
+        agents.scan_and_connect().await;
+        poser("kilo", "7.0.0");
+        poser("gemini", "0.1.0");
+        agents.set_disabled(["gemini".to_string()]).await;
+        for id in ["kilo", "gemini", "inconnu"] {
+            agents.refresh(id).await;
+        }
+        let vus = async || {
+            let d = agents.snapshot().await.agents;
+            let pret = |a: &DetectedAgent| matches!(a.status, AgentStatus::Ready { .. });
+            let vus = d
+                .iter()
+                .map(|a| (a.id, a.version.clone().unwrap(), pret(a)));
+            vus.collect::<Vec<_>>()
+        };
+        // Dans l'ordre du catalogue ; un agent décoché n'est pas lancé.
+        let attendus = [
+            ("gemini", "0.1.0", false),
+            ("kilo", "7.0.0", true),
+            ("grok", "1.0.0", true),
+        ];
+        assert_eq!(vus().await, attendus.map(|(i, v, p)| (i, v.to_string(), p)));
+        let lances = std::fs::read_to_string(dir.path().join("lances")).unwrap();
+        assert_eq!(lances, "grok\nkilo\n");
+        let coches = agents.snapshot().await.agents;
+        let coches: Vec<_> = coches.iter().map(|a| a.enabled).collect();
+        assert_eq!(coches, [false, true, true]);
+        // Mis à jour, puis retiré ; pendant une détection, il attend sa fin.
+        poser("kilo", "7.1.0");
+        agents.refresh("kilo").await;
+        assert_eq!(vus().await[1].1, "7.1.0");
+        std::fs::remove_file(dir.path().join("kilo")).unwrap();
+        agents.inner.write().await.scanning = true;
+        let relire = agents.refresh("kilo");
+        tokio::pin!(relire);
+        let tot = tokio::time::timeout(Duration::from_millis(200), &mut relire).await;
+        assert!(tot.is_err() && vus().await.len() == 3);
+        agents.inner.write().await.scanning = false;
+        relire.await;
+        assert_eq!(vus().await.len(), 2);
     }
 
     #[test]
