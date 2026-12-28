@@ -57,6 +57,7 @@ mod chat;
 mod code;
 mod coffre;
 mod connaissances;
+mod connexions;
 mod conversation;
 mod croquis;
 mod depot;
