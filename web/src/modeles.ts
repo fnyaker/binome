@@ -8,17 +8,27 @@ import type { LienModele } from "./schema";
 
 type Valeurs = Record<string, unknown>;
 
-export const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
+const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
   { niveau: "projet", titre: "De ce projet" },
   { niveau: "commun", titre: "Communs à tous les projets" },
+  { niveau: "plugin", titre: "Plugin" },
   { niveau: "livre", titre: "Livrés avec Binome" },
 ];
 
-/** Les modèles par niveau, sans les niveaux vides. */
-export function parNiveau<M extends Pick<ModeleInfo, "niveau">>(modeles: M[]): { titre: string; modeles: M[] }[] {
-  return NIVEAUX.map((n) => ({ titre: n.titre, modeles: modeles.filter((m) => m.niveau === n.niveau) })).filter(
-    (g) => g.modeles.length > 0,
-  );
+/** Le plugin d'un modèle, d'après son id (`meteo:carte`). */
+export const nomPlugin = (id: string): string => id.split(":")[0];
+
+/** Gardé ici par l'humain : il s'efface et se partage ; ni un livré, ni celui d'un plugin. */
+export const aToi = (m: Pick<ModeleInfo, "niveau">): boolean => m.niveau === "projet" || m.niveau === "commun";
+
+/** Les modèles par niveau, et par plugin, sans les niveaux vides. */
+export function parNiveau<M extends Pick<ModeleInfo, "niveau" | "id">>(modeles: M[]): { titre: string; modeles: M[] }[] {
+  return NIVEAUX.flatMap((n) => {
+    const siens = modeles.filter((m) => m.niveau === n.niveau);
+    if (n.niveau !== "plugin") return [{ titre: n.titre, modeles: siens }];
+    const noms = [...new Set(siens.map((m) => nomPlugin(m.id)))].sort();
+    return noms.map((nom) => ({ titre: `${n.titre} ${nom}`, modeles: siens.filter((m) => nomPlugin(m.id) === nom) }));
+  }).filter((g) => g.modeles.length > 0);
 }
 
 /** Les modèles où se trouve chaque mot cherché, ceux de ce nom d'abord. */

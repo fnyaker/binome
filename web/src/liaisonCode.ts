@@ -7,6 +7,7 @@ import { createSignal } from "solid-js";
 import type { ContextItem } from "./chat";
 import { type Cible, type Resultat, absente, cibleDe } from "./connaissances";
 import type { Endroit } from "./fichier";
+import type { Avec } from "./plugins";
 import type { ProjectSync } from "./sync";
 
 export interface Plage {
@@ -37,6 +38,8 @@ interface Branches {
   aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
+  /** Ouvre un fichier dans la carte d'un plugin allumé, posée près de `pres`. */
+  avecPlugin: (avec: Pick<Avec, "modele" | "parametre">, chemin: string, pres: string) => Promise<void>;
   /** Ce projet donne sa copie à chaque agent (docs/copies.md). */
   enCopie: () => boolean;
   /** Ouvre les réglages du projet sur celui-ci. */
@@ -81,6 +84,7 @@ function creerLiaison() {
     enCarte: (chemin: string, endroit?: Endroit) => branches?.enCarte(chemin, endroit),
     aller: (c: Exclude<Cible, { t: "fichier" }>) => branches?.aller(c),
     modele: (id: string, chemin: string, pres?: string) => branches?.modele(id, chemin, pres),
+    avecPlugin: (avec: Pick<Avec, "modele" | "parametre">, chemin: string, pres: string) => branches?.avecPlugin(avec, chemin, pres),
     parler: () => branches?.parler(),
     sansHistorique: () => branches?.sansHistorique() ?? false,
     enCopie: () => branches?.enCopie() ?? false,

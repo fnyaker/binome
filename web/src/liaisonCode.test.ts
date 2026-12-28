@@ -25,6 +25,8 @@ describe("le lien entre le fil et la carte Code", () => {
     l.parler();
     l.enCarte("a");
     expect(l.modele("tableau", "a.csv")).toBeUndefined();
+    const avec = { modele: "bureau:classeur", parametre: "fichier" };
+    expect(l.avecPlugin(avec, "a.xlsx", "c1")).toBeUndefined();
     l.regler("x");
     l.reglerApplication("x");
     expect(l.archive()).toBe(false);
@@ -38,6 +40,7 @@ describe("le lien entre le fil et la carte Code", () => {
       sansHistorique: () => true,
       enCarte: vi.fn(),
       modele: vi.fn(async () => {}),
+      avecPlugin: vi.fn(async () => {}),
       enCopie: () => true,
       regler: vi.fn(),
       reglerApplication: vi.fn(),
@@ -56,6 +59,8 @@ describe("le lien entre le fil et la carte Code", () => {
     expect(branches.enCarte.mock.calls).toEqual([["a.pdf", { page: 2 }]]);
     void l.modele("tableau", "a.csv", "c1");
     expect(branches.modele.mock.calls).toEqual([["tableau", "a.csv", "c1"]]);
+    void l.avecPlugin(avec, "a.xlsx", "c1");
+    expect(branches.avecPlugin.mock.calls).toEqual([[avec, "a.xlsx", "c1"]]);
     expect(l.enCopie()).toBe(true);
     l.regler("x");
     expect(branches.regler.mock.calls).toEqual([["x"]]);
