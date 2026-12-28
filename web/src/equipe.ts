@@ -1,5 +1,5 @@
-// La carte Équipe (docs/couts.md) : qui a créé qui, ce que chacun coûte, les
-// budgets et ce qui reste des abonnements. Ici, les calculs et les mots.
+// La carte Équipe (docs/couts.md) : ce que chacun fait et coûte, les budgets et
+// ce qui reste des abonnements. Ici, les calculs et les mots.
 
 import type { ProjectAgent } from "./api";
 
@@ -84,20 +84,8 @@ export function carteEquipe(elements: Record<string, { canvas: string; manifeste
   return ids.find((id) => elements[id].canvas === canevas) ?? ids[0] ?? null;
 }
 
-/** Les agents dans l'ordre de l'arbre : chaque sous-agent sous son auteur ;
- * celui dont l'auteur est parti se range à la fin, seul. */
-export function rangs(agents: ProjectAgent[]): { agent: ProjectAgent; sous: boolean }[] {
-  const la = (id: string) => agents.some((a) => a.id === id);
-  const racines = agents.filter((a) => !a.spawnedBy);
-  const orphelins = agents.filter((a) => a.spawnedBy && !la(a.spawnedBy));
-  return [
-    ...racines.flatMap((agent) => [
-      { agent, sous: false },
-      ...agents.filter((s) => s.spawnedBy === agent.id).map((s) => ({ agent: s, sous: true })),
-    ]),
-    ...orphelins.map((agent) => ({ agent, sous: false })),
-  ];
-}
+/** Les agents du projet, puis ceux de passage (un flux, un tournoi). */
+export const rangs = (agents: ProjectAgent[]): ProjectAgent[] => [...agents.filter((a) => !a.spawnedBy), ...agents.filter((a) => a.spawnedBy)];
 
 // ---- Les mots ---------------------------------------------------------------
 

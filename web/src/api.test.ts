@@ -157,15 +157,13 @@ describe("sauvegardes", () => {
 });
 
 describe("coûts et équipe", () => {
-  it("lit les coûts d'une période et arrête un sous-agent", async () => {
+  it("lit les coûts d'une période", async () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.couts("p1", "week");
-    await api.tuerSousAgent("p1", "a2", "Zoé & co");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
       ["/api/projects/p1/couts?periode=week", undefined],
-      ["/api/projects/p1/agents/a2?par=Zo%C3%A9%20%26%20co", "DELETE"],
     ]);
   });
 });
@@ -182,7 +180,6 @@ describe("réglages et suppression", () => {
       defaultHarness: null,
       writeMode: "direct",
       relayLimit: 8,
-      subagentLimit: 10,
       containers: "podman",
       extraFolders: [{ path: "/maison/Docs", name: "Docs", write: false }] as ExtraFolder[],
       approvals: { delete: "first" },

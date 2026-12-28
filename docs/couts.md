@@ -7,8 +7,8 @@ presque épuisé pour l'humain.
 
 - **La carte Équipe** s'ouvre par « Équipe et coûts », sous les agents, dans la
   barre de gauche ; elle se pose si le projet n'en a pas encore.
-  - « Agents » : chaque sous-agent sous celui qui l'a créé, ce qu'il fait, ce
-    qu'il a coûté, le bouton pause, et « Arrêter » pour un sous-agent.
+  - « Agents » : ce que chaque agent fait, ce qu'il a coûté, et le bouton
+    pause.
   - « Coûts » : le projet et tous les projets, les budgets, ce qui reste des
     abonnements, puis la répartition par agent et par modèle.
   - La période (24 heures, 7 jours, 30 jours ou depuis le début) vaut pour les
@@ -42,8 +42,7 @@ presque épuisé pour l'humain.
 
 ## 3. Moteur
 
-- `binome-prix` : les prix des modèles et le coût d'une tâche (§ 4). Rien ne s'en
-  sert encore.
+- `binome-prix` : les prix des modèles et le coût d'une tâche (§ 4).
 - `binome-agents/src/depense.rs` : ce qu'annoncent les harness, `usage_update`,
   l'usage d'un tour et `quota/status_update`.
 - `binome-store/src/conso.rs` : `consommation.sqlite`, une ligne par tour, pour
@@ -51,9 +50,7 @@ presque épuisé pour l'humain.
   `economyAt` (en %) et `economyResume`.
 - `binome-server/src/chat/couts.rs` : compter un tour, freiner un agent, le
   relâcher.
-- `GET /api/projects/{id}/couts?periode=` (`day`, `week`, `month`, `total`) et
-  `DELETE /api/projects/{id}/agents/{agent}?par=<nom>`, pour un sous-agent
-  seulement.
+- `GET /api/projects/{id}/couts?periode=` (`day`, `week`, `month`, `total`).
 - Message `costs` vers l'interface : les coûts sont à relire.
 - Une carte dont le manifeste dit `"equipe": true` est dessinée par
   `EquipeVue.tsx` ; ses calculs sont dans `equipe.ts`.
@@ -62,8 +59,9 @@ presque épuisé pour l'humain.
 
 ## 4. Le prix des modèles
 
-La base d'une fonction à venir : qu'un agent voie ce que coûte chaque modèle
-avant d'ouvrir un agent ou un fil. Rien n'est encore montré, ni téléchargé.
+Un agent voit ce que coûte chaque agent du projet avant d'ouvrir un fil, avec
+`lister_agents` et `ouvrir_fil` ([fils.md](fils.md) § 3). L'application ne
+télécharge aucun tarif.
 
 - **Source** : [models.dev](https://models.dev), licence MIT. Un tarif réduit aux
   fournisseurs directs des harness est livré, avec sa date et la notice :

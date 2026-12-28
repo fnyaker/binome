@@ -72,7 +72,7 @@ export function creerGuet(prevenir: (a: Avis) => void) {
 
       const lignes = enCeMoment(agents, fil);
       const travaille = (e: AgentState | undefined) => AU_TRAVAIL.includes(e!);
-      // Un sous-agent rend compte à son agent, pas à l'humain.
+      // Un agent de passage rend compte à son flux ou à son tournoi, pas à l'humain.
       for (const { id, nom, etat } of lignes.filter((l) => !agents.find((a) => a.id === l.id)!.spawnedBy)) {
         if (travaille(etat)) finis.delete(id);
         else if (travaille(etats.get(id))) {

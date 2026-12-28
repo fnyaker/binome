@@ -21,8 +21,8 @@ les Réglages, et sert à tous les projets.
 ## 2. Lecture seule
 
 Un rôle en lecture seule lit, discute, observe, pose des notes et regarde des
-pages. Il ne change ni les fichiers, ni les cartes, ni Git, ne lance ni recette
-ni flux, et ne crée pas de sous-agent.
+pages. Il peut ouvrir et ranger des fils. Il ne change ni les fichiers, ni les
+cartes, ni Git, et ne lance ni recette ni flux.
 
 - Ses outils Binome qui écrivent ne lui sont pas proposés, et sont refusés.
   Pour retirer d'autres outils ou interdire des commandes à un seul agent, sans
@@ -36,10 +36,10 @@ ni flux, et ne crée pas de sous-agent.
 
 ## 3. Pour l'agent
 
-`lister_agents` donne le rôle de chacun, et les rôles disponibles quand le projet
-a un agent dupliquable. `creer_sous_agent` prend un `role`. Une copie n'a jamais
-plus de droits que son modèle : d'un agent en lecture seule, on ne tire que des
-rôles en lecture seule.
+`lister_agents` donne le rôle de chacun, et les rôles disponibles. `ouvrir_fil`
+prend un `role`, qui vaut dans ce fil seulement ([fils.md](fils.md)). Un fil ne
+donne pas plus de droits : un agent en lecture seule n'y reçoit qu'un rôle en
+lecture seule.
 
 ## 4. Moteur
 

@@ -109,7 +109,7 @@ l'agent ; sans session, par ce que son harness a annoncé à la détection.
 | ne les lit pas | « Assistant ne lit pas les images… » : « Envoyer à Œil » (un agent du projet qui les lit) ou « Envoyer quand même » | l'agent a le texte et le nom des images ; le fil le dit |
 | on ne sait pas encore | une note le dit | l'un ou l'autre ; le fil dit si l'image n'a pas été transmise |
 
-Dans un canal privé, tous les membres reçoivent : seul « Envoyer quand même » est
+Dans un fil à part, tous les membres reçoivent : seul « Envoyer quand même » est
 proposé. Une commande de Binome (`/vider`…) n'emporte pas d'image : elles restent
 jointes pour le message suivant. Un harness peut lire les images quand le modèle
 choisi, lui, ne les comprend pas : ACP ne le dit pas, donc Binome non plus.
@@ -127,7 +127,7 @@ une ouverture du projet, après 24 heures.
 Dans le fil, une vignette ; un clic l'agrandit, et « Poser dans le canevas » en
 fait une carte, avec une copie dans le dossier de travail.
 
-Un agent qui lit un canal (`lire_canal`) voit le nom des images, pas leur contenu.
+Un agent qui lit un fil (`lire_fil`) voit le nom des images, pas leur contenu.
 
 ## 7. Réglages
 

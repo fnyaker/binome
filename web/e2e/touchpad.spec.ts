@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-// La molette et le touchpad sur le canevas (docs/canevas-et-sous-agents.md,
+// La molette et le touchpad sur le canevas (docs/canevas.md,
 // « La vue ») : les vrais événements du navigateur, jusque dans le cadre d'une
 // carte, qui est une autre page.
 

@@ -2,7 +2,7 @@ import { For, Match, Show, Switch, createEffect, createResource, createSignal, o
 
 import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { donnerRole, roleDe } from "../roles";
-import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
+import { EffortRange, ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
   agentSees,
   effectiveFolders,
@@ -21,13 +21,15 @@ import {
   agentRole,
   enSerie,
   harnessPrefs,
+  instancesParDefaut,
+  lireInstances,
   sameIds,
   makeDefaultAgent,
   optionOf,
   removeAgent,
   replaceAgent,
-  toggleDuplicable,
   updateAgent,
+  withEfforts,
 } from "../settings";
 import { contexteHerite, jetons } from "../contexte";
 import { RUBRIQUES_PROJET } from "../rubriques";
@@ -84,7 +86,7 @@ export default function ProjectSettingsDialog(props: {
   // (renommer puis choisir un modèle) arrivent au moteur dans l'ordre.
   const enregistrer = enSerie((body: ProjectSettingsBody) => api.projectSettings(props.project.id, body));
   const [enCours, setEnCours] = createSignal(0);
-  // Liste mise à jour de l'extérieur (création ou arrêt de sous-agents).
+  // Liste mise à jour de l'extérieur (un flux ajoute ou retire un agent).
   // Seul un changement de la liste des ids est repris : la réponse de notre
   // propre enregistrement ne doit pas recréer les lignes (et la saisie en cours).
   // Elle attend le dernier : la réponse d'un enregistrement d'avant ne connaît
@@ -375,15 +377,73 @@ export default function ProjectSettingsDialog(props: {
             )}
           </Champ>
           <Show when={!pa().spawnedBy}>
-            <label class="fiche-case" title="Un autre agent peut en créer des copies, ses sous-agents.">
-              <input
-                type="checkbox"
-                aria-label={`${pa().name} dupliquable`}
-                checked={!!pa().duplicable}
-                onChange={() => save(toggleDuplicable(agents(), id))}
-              />
-              Dupliquable en sous-agents
-            </label>
+            <Champ nom="Travaux en parallèle">
+              {(l) => (
+                <input
+                  {...l}
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  aria-label={`Travaux en parallèle de ${pa().name}`}
+                  aria-describedby={`aide-fils-${id}`}
+                  placeholder={`${instancesParDefaut(pa())} (par défaut)`}
+                  value={pa().maxInstances ?? ""}
+                  onChange={(e) => {
+                    const n = lireInstances(e.currentTarget.value);
+                    // Ramenée à la valeur d'avant, la saisie ne se corrigerait pas seule.
+                    e.currentTarget.value = String(n ?? "");
+                    void change({ maxInstances: n });
+                  }}
+                />
+              )}
+            </Champ>
+            <Show when={h() && optionOf(h()!, "thought_level")}>
+              {(o) => {
+                const borne = (cle: "min" | "max", nom: string, aucune: string) => (
+                  <Champ nom={`Effort permis, ${nom}`}>
+                    {(l) => (
+                      <Choix
+                        {...l}
+                        aria-describedby={`aide-efforts-${id}`}
+                        label={`Effort permis de ${pa().name}, ${nom}`}
+                        valeur={pa().efforts?.[cle] ?? ""}
+                        options={[{ valeur: "", libelle: aucune }, ...o().values.map((v) => ({ valeur: v.value, libelle: v.name }))]}
+                        onChange={(v) => regler({ [cle]: v || null })}
+                      />
+                    )}
+                  </Champ>
+                );
+                const regler = (plage: Partial<EffortRange>) =>
+                  change({ efforts: withEfforts(pa().efforts, plage, o().values.map((v) => v.value)) });
+                return (
+                  <>
+                    {borne("min", "de", "sans minimum")}
+                    {borne("max", "à", "sans maximum")}
+                    <label class="fiche-case">
+                      <input
+                        type="checkbox"
+                        aria-label={`Imposer la plage d'effort de ${pa().name}`}
+                        aria-describedby={`aide-efforts-${id}`}
+                        // Sans borne, il n'y a rien à imposer.
+                        disabled={!pa().efforts}
+                        checked={!!pa().efforts?.strict}
+                        onChange={(e) => regler({ strict: e.currentTarget.checked })}
+                      />
+                      Imposer cette plage
+                    </label>
+                  </>
+                );
+              }}
+            </Show>
+            <p id={`aide-fils-${id}`} class="ligne-aide champ-large">
+              Travaux en parallèle : dans combien de fils il travaille à la fois. Au-delà, un fil attend son tour.
+            </p>
+            <Show when={h() && optionOf(h()!, "thought_level")}>
+              <p id={`aide-efforts-${id}`} class="ligne-aide champ-large">
+                Effort permis : ce qu'un agent peut demander en lui confiant un fil. Imposée, la plage fait refuser le reste ; sinon, elle est conseillée.
+              </p>
+            </Show>
           </Show>
         </div>
         <Show when={pa().folders != null}>

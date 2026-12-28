@@ -1,6 +1,6 @@
 import { type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 
-// Le canevas (docs/canevas-et-sous-agents.md) : ce qu'on pose trouve une place
+// Le canevas (docs/canevas.md) : ce qu'on pose trouve une place
 // libre et se voit, tout s'annule, on choisit et range plusieurs éléments, les
 // écritures d'un agent se voient et s'annulent, et l'éditeur d'une carte ne
 // perd pas de code. Et ses commandes : une barre d'une ligne à toute largeur,

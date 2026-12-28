@@ -59,8 +59,9 @@ export function observationsDe(
   );
 }
 
-/** « observé par X » : le nom actuel de l'agent, sinon celui gardé avec l'observation. */
+/** « observé par X » : le nom actuel de l'agent, sinon celui gardé avec
+ * l'observation. Hors du fil principal, son id est suivi de celui du fil. */
 export function libelleObservation(o: ObservationJSON, agents: AgentNomme[]): string {
-  const nom = agents.find((a) => a.id === o.agent)?.name ?? (o.agentName || o.agent);
-  return `observé par ${nom}${o.action === "sous_agent" ? " (sous-agent)" : ""}`;
+  const nom = agents.find((a) => a.id === o.agent.split("@")[0])?.name ?? (o.agentName || o.agent);
+  return `observé par ${nom}${o.action === "notifier" ? "" : " (dans un nouveau fil)"}`;
 }

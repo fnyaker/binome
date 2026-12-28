@@ -29,7 +29,6 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   journalSize: 5,
   shortcuts: {},
   containers: "auto",
-  subagentLimit: 10,
   extraFolders: [],
   approvals: {},
   cpus: "auto",
@@ -173,8 +172,8 @@ describe("héritage à trois niveaux", () => {
     expect(lire(undefined, "cpus")).toBeUndefined();
     expect(lire(undefined, "approvals.delete")).toBeUndefined();
     // Une clé longue n'est pas prise pour une catégorie.
-    expect(lire(ecrire({}, "subagentLimit", 3), "subagentLimit")).toBe(3);
-    expect(ecrire({}, "subagentLimit", 3)).toEqual({ subagentLimit: 3 });
+    expect(lire(ecrire({}, "flowStepMinutes", 3), "flowStepMinutes")).toBe(3);
+    expect(ecrire({}, "flowStepMinutes", 3)).toEqual({ flowStepMinutes: 3 });
     // Hériter retire la valeur ; sans catégorie, plus d'objet `approvals`.
     o = ecrire(o, "approvals.delete", undefined);
     expect(o.approvals).toEqual({ push: "auto" });
@@ -257,8 +256,9 @@ describe("héritage à trois niveaux", () => {
     expect(REGLAGES).toEqual([
       { cle: "agentGuidance", libelle: "Consigne des agents", agent: true, sorte: "consigne" },
       { cle: "workspace", libelle: "Dossier de travail des agents", agent: true, sorte: "choix", choix: [
-        { valeur: "shared", libelle: "celui du projet, le même pour tous" },
-        { valeur: "copy", libelle: "une copie pour chaque agent" },
+        { valeur: "shared", libelle: "Un dossier par fil, réuni à chaque étape" },
+        { valeur: "project", libelle: "Tous dans le dossier du projet" },
+        { valeur: "copy", libelle: "Une copie à relire" },
       ] },
       { cle: "reserveMinutes", libelle: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", agent: false, sorte: "nombre", min: 0 },
       { cle: "harnessRestarts", libelle: "Relances d'un harness qui plante", agent: true, sorte: "nombre", min: 0 },
@@ -274,7 +274,6 @@ describe("héritage à trois niveaux", () => {
         { valeur: "off", libelle: "Sur le PC, sans conteneur" },
       ] },
       { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
-      { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
       { cle: "cpus", libelle: "Processeurs par conteneur", agent: true, sorte: "limite", min: 1 },
       { cle: "memory", libelle: "Mémoire par conteneur (Mo)", agent: true, sorte: "limite", min: 64 },
       approbation("approvals.permission", "Approbation : demandes du harness"),
@@ -438,7 +437,6 @@ describe("héritage à trois niveaux", () => {
       "economyResume",
       "containers",
       "relayLimit",
-      "subagentLimit",
       "cpus",
       "memory",
       "approvals.permission",
@@ -641,7 +639,6 @@ describe("héritage à trois niveaux", () => {
         writeMode: "suggestion",
         containers: null,
         relayLimit: 0,
-        subagentLimit: 2,
         cpus: "none",
         memory: 512,
         approvals: { delete: "auto" },
@@ -680,7 +677,7 @@ describe("héritage à trois niveaux", () => {
         flowVersions: 9,
       };
     expect(overridesOf(projet)).toEqual({
-      relayLimit: 0, subagentLimit: 2, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
+      relayLimit: 0, cpus: "none", memory: 512, approvals: { delete: "auto" }, workspace: "copy",
       modelFallback: [], fallbackReturn: 0, harnessRestarts: 0, budget: { cents: 500, period: "week" }, economyAt: 90, economyResume: true,
       voiceEngine: "tool", voiceLanguage: "fr", voiceAutoSend: false, cardNetwork: "none", cardHistory: false,
       codeHistory: 0, reserveMinutes: 5, dropFolder: "medias", imageMaxMb: 2, imageMaxCount: 3, clipSeconds: 10, clipFrames: 6,

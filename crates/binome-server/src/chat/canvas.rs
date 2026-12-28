@@ -3,7 +3,7 @@
 //!
 //! Toute modification passe par `Room::edit` au nom de l'agent : elle est
 //! journalisée, diffusée en direct à tous les onglets et attribuée. Les règles
-//! sont décrites dans `docs/canevas-et-sous-agents.md`.
+//! sont décrites dans `docs/canevas.md`.
 
 use std::collections::HashSet;
 

@@ -102,8 +102,18 @@ export type NetworkMode = "allowlist" | "blocklist" | "unlimited";
  * par défaut), ou tout Internet (voir `docs/navigateur.md`). */
 export type BrowserAccess = "off" | "rules" | "open";
 
-/** Dans le dossier du projet (par défaut), ou dans sa propre copie. */
-export type Workspace = "shared" | "copy";
+/** Un dossier par fil, réuni au projet à chaque étape (par défaut), tous dans
+ * celui du projet, ou une copie à relire (docs/partage-fils.md, docs/copies.md). */
+export type Workspace = "shared" | "project" | "copy";
+
+/** Les efforts qu'on peut demander à un agent dans un fil ; `null` : pas de
+ * borne. */
+export interface EffortRange {
+  min: string | null;
+  max: string | null;
+  /** Hors de la plage, c'est refusé ; sinon, seulement déconseillé. */
+  strict: boolean;
+}
 
 /** Qui transcrit la voix : Binome (modèle local), l'outil de dictée du PC,
  * ou personne (pas de micro). Voir `docs/voix.md`. */
@@ -160,7 +170,6 @@ export interface Overrides {
   containers?: ContainerPref | null;
   /** Projet seulement. */
   relayLimit?: number | null;
-  subagentLimit?: number | null;
   cpus?: Limit | null;
   memory?: Limit | null;
   /** Une catégorie absente hérite. */
@@ -314,11 +323,15 @@ export interface ProjectAgent extends Overrides {
   machine?: string | null;
   /** L'id de son rôle ; `null` ou absent : aucun. */
   role?: string | null;
-  /** Peut servir de modèle à des sous-agents créés par les autres agents. */
-  duplicable?: boolean;
-  /** Identifiant de l'agent créateur, pour un sous-agent. */
+  /** Dans combien de fils il travaille à la fois ; absent ou `null` : le
+   * défaut (`instancesParDefaut`). */
+  maxInstances?: number | null;
+  /** Les efforts qu'on peut lui demander dans un fil ; absent ou `null` : tous. */
+  efforts?: EffortRange | null;
+  /** Ce pour quoi il est là le temps d'un travail : l'étape d'un flux
+   * (`flux:…`), un tournoi (`flux:tournoi-…`). */
   spawnedBy?: string | null;
-  /** Identifiant de l'agent dupliquable dont il est la copie. */
+  /** Identifiant de l'agent dont un agent de passage est la copie. */
   basedOn?: string | null;
   /** Les dossiers supplémentaires qu'il voit : absent ou `null`, tous ;
    * sinon leurs noms. */
@@ -432,8 +445,6 @@ export interface Settings {
   relayLimit: number;
   /** Moteur de conteneurs où tournent les agents. */
   containers: ContainerPref;
-  /** Nombre maximal de sous-agents par agent. */
-  subagentLimit: number;
   /** Dossiers du PC partagés avec les agents de tous les projets. */
   extraFolders: ExtraFolder[];
   /** Serveurs MCP proposés aux agents de tous les projets. */
@@ -480,7 +491,7 @@ export interface Settings {
   busRate: number;
   /** La façon de travailler donnée aux agents ; vide : celle de Binome (docs/conversation.md). */
   agentGuidance: string;
-  /** Où travaille un agent (docs/copies.md). */
+  /** Où travaille un agent (docs/partage-fils.md, docs/copies.md). */
   workspace: Workspace;
   /** Quand un agent tombe en panne (docs/pannes.md). */
   modelFallback: Secours[];
@@ -1453,9 +1464,6 @@ export const api = {
     call<void>(`/api/projects/${project}/agents/${agent}/pause`, { method: "POST", body: JSON.stringify({ pause }) }),
   /** Ce que coûtent les agents, leurs budgets et leurs abonnements (docs/couts.md). */
   couts: (project: string, periode: Periode) => call<Couts>(`/api/projects/${project}/couts?periode=${periode}`),
-  /** Arrête un sous-agent pour de bon ; `par` : l'humain qui le demande. */
-  tuerSousAgent: (project: string, agent: string, par: string) =>
-    call<void>(`/api/projects/${project}/agents/${agent}?par=${encodeURIComponent(par)}`, { method: "DELETE" }),
   /** Un agent sur un modèle de secours revient au sien. */
   premierModele: (project: string, agent: string) =>
     call<void>(`/api/projects/${project}/agents/${agent}/premier-modele`, { method: "POST" }),

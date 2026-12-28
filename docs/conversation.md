@@ -7,7 +7,7 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
 ## Règles
 
 - Tout message vit dans un **canal**. PR 5 : un seul canal, `"fil"`, qui réunit
-  l'humain et tous les agents. (PR 6 : canaux privés entre agents.)
+  l'humain et tous les agents. (Depuis : les fils, [fils.md](fils.md).)
 - **Qui reçoit** : un message est remis à un agent si
   1. il le mentionne : `@Nom` (insensible à la casse ; les noms peuvent contenir
      des espaces, on prend la correspondance la plus longue) ou `@tous` ;
@@ -21,11 +21,12 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
   mêmes règles de remise (une réponse qui mentionne `@Critique` réveille Critique).
 - **File d'attente** : un agent occupé garde les messages reçus ; ils partent
   groupés en un seul `session/prompt` au tour suivant.
-- **Garde-fou** : un compteur par projet compte les messages d'agents remis à
+- **Garde-fou** : un compteur par fil compte les messages d'agents remis à
   d'autres agents depuis le dernier message humain. À `relayLimit` (réglage
-  global, défaut 8), on ne remet plus et on publie un message système :
-  « Les agents ont échangé 8 messages sans toi : écris un message pour les
-  relancer. » Tout message humain remet le compteur à zéro.
+  global, défaut 8), on ne remet plus dans ce fil et on publie un message
+  système : « Les agents ont échangé 8 messages sans toi : écris un message
+  pour les relancer. » (avec « dans « {nom du fil} » » hors du fil principal).
+  Tout message humain remet les compteurs à zéro.
 - **Consigne** : le premier prompt d'une session commence par un bloc texte :
   « Tu es l'agent « {nom} » du projet Binome « {projet} ». Participants :
   l'humain {humain} et les agents {liste}. Pour t'adresser à quelqu'un, écris
@@ -38,8 +39,9 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
 
 ## Sessions ACP (crate binome-agents, module `session`)
 
-- Un processus de harness **par agent**, lancé au premier message qu'il reçoit,
-  `cwd` = `<données>/<projet>/espace-agents/` (créé vide). Par défaut (réglage
+- Un processus de harness **par agent et par fil**, lancé au premier message reçu,
+  `cwd` = `<données>/<projet>/espace-agents/` (créé vide), ou le dossier du fil
+  ([partage-fils.md](partage-fils.md)). Par défaut (réglage
   `containers`), le processus est `<podman|docker> run …` : le harness tourne dans
   un conteneur où ce dossier est monté sur `/projet`, et `session/new` reçoit
   `cwd: "/projet"` (le dossier que le harness voit). Avec `containers: "off"`, c'est
@@ -94,8 +96,12 @@ type PermissionOption = { optionId: string; name: string; kind: "allow_once" | "
 
 Client → moteur :
 
-- `{ type: "say", channel: "fil", text }`
-- `{ type: "stop", agentId?: string }` (absent : tous)
+- `{ type: "say", channel, text }` (`"fil"` ou l'id d'un fil)
+- `{ type: "stop", agentId?: string, thread?: string }` (absents : tous les
+  agents, tous les fils)
+- `{ type: "openChannel", members, name?, settings? }` et
+  `{ type: "closeChannel", channel, closed }` : ouvrir, ranger ou rouvrir un fil
+  ([fils.md](fils.md))
 - `{ type: "permit", requestId, optionId: string | null }` (null : refuser)
 - `{ type: "emergencyStop", scope?: "project" | "app" }` : arrêt d'urgence
   (voir [securite.md](securite.md))
@@ -137,29 +143,24 @@ Selon le dernier message reçu dans le prompt :
   sur `session/cancel`, s'arrête et répond `stopReason: "cancelled"` ;
 - contient `relaie à @X` : sa réponse contient « @X ».
 
-# PR 6 : canaux privés, serveur MCP Binome, « Demander à l'agent »
+# PR 6 : fils, serveur MCP Binome, « Demander à l'agent »
 
-## Canaux
+## Fils
 
-- Un canal privé : `Channel { id, name, members: [agentId], createdBy, at }`.
-  `id` = identifiant aléatoire ; `name` unique dans le projet (insensible à la
-  casse), par défaut les noms des membres joints par « · » (ex. « Critique ·
-  Rédacteur »). Le canal `"fil"` existe toujours et n'est pas dans la table.
-- Stockage : table `channels` du `journal.sqlite` du projet.
-- L'humain voit tous les canaux, peut y écrire et en créer (choix des agents).
-- **Remise dans un canal privé** : à tous les agents membres sauf l'auteur,
-  sans mention nécessaire. Une mention d'un agent non membre est ignorée dans
-  un canal privé.
-- **Réponse** : chaque agent garde une file **par canal** ; un tour traite les
-  messages en attente d'un seul canal et sa réponse va dans ce canal. Les
-  canaux sont servis dans l'ordre d'arrivée de leur premier message en attente.
-- Présentation dans le prompt : `[#{nom du canal}] {auteur} : {texte}` (`[fil]`
-  pour le fil).
-- Le garde-fou `relayLimit` compte les relais d'agent à agent tous canaux
-  confondus ; tout message humain, dans n'importe quel canal, le remet à zéro.
-- La consigne du premier tour ajoute : « Tu as des outils MCP Binome :
-  ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un
-  canal privé, tes réponses vont à tous ses membres. »
+Les canaux privés de la PR 6 sont devenus les fils : voir [fils.md](fils.md).
+
+- Stockage : table `channels` du `journal.sqlite` du projet (le reste dans
+  `channel_details`). Le fil `"fil"` existe toujours et n'est pas dans la table.
+  Un nom est unique dans le projet (insensible à la casse).
+- **Remise** dans un fil à part : à ceux qui y travaillent, sauf l'auteur, sans
+  mention nécessaire. Une mention d'un autre agent y est ignorée.
+- **Réponse** : chaque instance (agent, fil) a sa file et sa session ; ce qu'elle
+  dit va dans son fil.
+- Présentation dans le prompt : `[#{nom du fil}] {auteur} : {texte}` (`[fil]`
+  pour le fil principal).
+- La consigne du premier tour nomme les outils `ecrire`, `ouvrir_fil`,
+  `fermer_fil`, `lire_fil`, `lister_fils` et `lister_agents`, et dit comment
+  confier un travail.
 - Elle finit par la recherche dans le projet, la mémoire et le projet en bref (sous-canevas,
   dossiers, notes de la mémoire ; 2 000 caractères au plus) : voir
   [connaissances.md](connaissances.md) § 3.
@@ -175,18 +176,9 @@ Selon le dernier message reçu dans le prompt :
   notification (sans `id`) → réponse HTTP 202 sans corps.
 - Résultat d'un outil : `{ content: [{ type: "text", text }], isError: bool }`.
 - Outils (schémas JSON d'entrée dans `tools/list`, descriptions en français) :
-  - `ecrire { canal: string, texte: string }` : publie dans `"fil"` ou dans un
-    canal (nom ou id) dont l'agent est membre ; suit les règles de remise.
-  - `ouvrir_canal { agents: string[], texte: string, nom?: string }` : crée un
-    canal avec l'agent appelant + les agents nommés (noms d'agents du projet),
-    y publie `texte`, renvoie le nom du canal. Si un canal avec exactement ces
-    membres existe déjà, il est réutilisé.
-  - `lire_canal { canal: string, nombre?: number (défaut 20, max 100) }` : les
-    derniers messages, une ligne `[heure] auteur : texte` chacun.
-  - `lister_canaux {}` : le fil + les canaux dont l'agent est membre, avec
-    leurs membres.
-  - `lister_agents {}` : nom, harness, modèle de chaque agent ; « (toi) » pour
-    l'appelant.
+  - `ecrire`, `ouvrir_fil`, `fermer_fil`, `lire_fil`, `lister_fils`,
+    `lister_agents` : voir [fils.md](fils.md) § 2.
+  - `partager`, dans le dossier d'un fil : voir [partage-fils.md](partage-fils.md).
   - `lister_dossiers {}` : le dossier de travail et les dossiers supplémentaires
     de l'agent, leur emplacement et leur droit (voir [dossiers.md](dossiers.md)).
 - Pont stdio : sous-commande `binome mcp --url <url complète de l'endpoint>
@@ -239,9 +231,9 @@ Moteur → clients :
   `session/new` reçu est ajouté (une ligne JSON : `cwd` et `mcpServers`).
 - Retient `mcpServers` de `session/new`. S'il y en a un, il le lance, fait
   `initialize` + `notifications/initialized`, et selon le dernier message :
-  - `outil:ecrire <canal> <texte…>` → `tools/call ecrire` ;
-  - `outil:ouvrir <Nom1,Nom2> <texte…>` → `tools/call ouvrir_canal` ;
-  - `outil:lire <canal>` → `tools/call lire_canal` ;
+  - `outil:ecrire <fil> <texte…>` → `tools/call ecrire` ;
+  - `outil:ouvrir <Nom1,Nom2> <texte…>` → `tools/call ouvrir_fil` ;
+  - `outil:lire <fil>` → `tools/call lire_fil` ;
   - `outil:agents` → `tools/call lister_agents`.
   Sa réponse texte contient alors `Outil : {texte du résultat}`.
 - Le texte « Contexte joint » reçu est repris dans la réponse : `Contexte : {n}

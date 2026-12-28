@@ -9,13 +9,12 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
   Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
-  Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Dossier de travail des agents | fil copie séparée worktree isoler parallèle partage relire
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
   Relances d'un harness qui plante | panne erreur arrêt
   Modèles de secours | repli limite panne remplacer fallback
   Retour au premier modèle (minutes, 0 : à la demande) | repli secours
   Échanges entre agents avant pause | relais garde-fou
-  Sous-agents par agent | 
   Délai des observations (ms) | 
   Montrer une version avant tous les tests | aperçu avis rapide brouillon
   Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
@@ -159,13 +158,12 @@ Agents et modèles [agents, agent]
   Harness | modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login
   Installer un harness | ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur
   Consigne des agents | prompt instructions façon de travailler règles
-  Dossier de travail des agents | copie séparée worktree isoler parallèle
+  Dossier de travail des agents | fil copie séparée worktree isoler parallèle partage relire
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | verrou réservation cadenas
   Relances d'un harness qui plante | panne erreur arrêt
   Modèles de secours | repli limite panne remplacer fallback
   Retour au premier modèle (minutes, 0 : à la demande) | repli secours
   Échanges entre agents avant pause | relais garde-fou
-  Sous-agents par agent | 
   Délai des observations (ms) | 
   Montrer une version avant tous les tests | aperçu avis rapide brouillon
   Tests complets d'une version montrée | aperçu arrière-plan épreuve copie
@@ -299,10 +297,10 @@ Appareils [appareils, ecran]
 
 exports[`rubriques des deux fenêtres > projet : le plan 1`] = `
 "Agents [agents, agent]
-  Agents du projet | nom rôle modèle effort contexte compacter dupliquable dossiers défaut ajouter retirer harness
+  Agents du projet | nom rôle modèle effort contexte compacter travaux en parallèle fils instances maximum permis imposer plage dossiers défaut ajouter retirer harness
 Comportement [comportement, reglages]
   Consigne des agents | hériter remplacer prompt instructions façon de travailler règles
-  Dossier de travail des agents | hériter remplacer copie séparée worktree isoler parallèle
+  Dossier de travail des agents | hériter remplacer fil copie séparée worktree isoler parallèle partage relire
   Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais) | hériter remplacer verrou réservation cadenas
   Relances d'un harness qui plante | hériter remplacer panne erreur arrêt
   Modèles de secours | hériter remplacer repli limite panne remplacer fallback
@@ -312,7 +310,6 @@ Comportement [comportement, reglages]
   Reprendre seul au renouvellement de l'abonnement | hériter remplacer économie quota
   Conteneurs | hériter remplacer podman docker isolation
   Échanges entre agents avant pause | hériter remplacer relais garde-fou
-  Sous-agents par agent | hériter remplacer
   Processeurs par conteneur | hériter remplacer cpu cœurs limite
   Mémoire par conteneur (Mo) | hériter remplacer ram limite
   Approbation : demandes du harness | hériter remplacer

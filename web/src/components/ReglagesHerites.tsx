@@ -4,7 +4,7 @@ import { AuteurGit, Harness, Limit, LocalServer, NetworkCatalog, Overrides, Proj
 import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
 import { choixDeVoix } from "../lecture";
-import { Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
+import { AIDE_DOSSIERS, Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
@@ -31,7 +31,7 @@ const AIDES: Partial<Record<Reglage["sorte"], string>> = {
 };
 
 /** L'aide d'un seul réglage. */
-const AIDES_DE: Partial<Record<Cle, string>> = { commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES, terminalPc: AIDE_TERMINAL_PC, codeDiagnostics: AIDE_DIAGNOSTICS };
+const AIDES_DE: Partial<Record<Cle, string>> = { workspace: AIDE_DOSSIERS, commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES, terminalPc: AIDE_TERMINAL_PC, codeDiagnostics: AIDE_DIAGNOSTICS };
 
 /** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
  * ses agents, chaque réglage rangé par thème, avec sa source (hérité ou

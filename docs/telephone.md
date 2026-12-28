@@ -40,7 +40,7 @@ Réglages, rubrique « Appareils », « Cet appareil » : la taille du texte (qu
 
 ## Être prévenu
 
-Réglages, rubrique « Appareils », « Me prévenir quand les agents ont fini ou m'attendent » : éteint par défaut, et propre à cet appareil. Le navigateur demande sa permission à ce moment-là seulement. Une notification du système part quand un agent attend une autorisation, s'arrête sur une erreur ou doit se reconnecter, et une seule quand plus aucun agent ne travaille (« Assistant et Relecteur ont fini. ») ; jamais quand la page est regardée ; la toucher ramène à Binome. Elle nomme le projet et l'agent, jamais un message ni une commande. Les autres projets ouverts dans le moteur préviennent aussi quand une chose nouvelle y attend ou y échoue (`docs/notifications.md`). Un sous-agent qui finit ne prévient pas : son agent continue (`web/src/notifications.ts`).
+Réglages, rubrique « Appareils », « Me prévenir quand les agents ont fini ou m'attendent » : éteint par défaut, et propre à cet appareil. Le navigateur demande sa permission à ce moment-là seulement. Une notification du système part quand un agent attend une autorisation, s'arrête sur une erreur ou doit se reconnecter, et une seule quand plus aucun agent ne travaille (« Assistant et Relecteur ont fini. ») ; jamais quand la page est regardée ; la toucher ramène à Binome. Elle nomme le projet et l'agent, jamais un message ni une commande. Les autres projets ouverts dans le moteur préviennent aussi quand une chose nouvelle y attend ou y échoue (`docs/notifications.md`). Un agent jetable (flux, tournoi) qui finit ne prévient pas (`web/src/notifications.ts`).
 
 Binome doit rester ouvert dans un onglet : rien ne passe par un service de notifications d'Internet.
 

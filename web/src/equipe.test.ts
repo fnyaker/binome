@@ -56,16 +56,10 @@ describe("la carte", () => {
     expect(carteEquipe({ n: tous.n }, "root")).toBeNull();
   });
 
-  it("range les sous-agents sous celui qui les a créés", () => {
-    const a = (id: string, spawnedBy?: string) => ({ id, name: id, harness: "x", spawnedBy }) as ProjectAgent;
-    const vus = rangs([a("s1", "b"), a("a"), a("b"), a("orphelin", "parti"), a("s2", "b")]);
-    expect(vus.map((r) => [r.agent.id, r.sous])).toEqual([
-      ["a", false],
-      ["b", false],
-      ["s1", true],
-      ["s2", true],
-      ["orphelin", false],
-    ]);
+  it("range les agents de passage après ceux du projet", () => {
+    const a = (id: string, spawnedBy?: string | null) => ({ id, name: id, harness: "x", spawnedBy }) as ProjectAgent;
+    const vus = rangs([a("t1", "flux:tournoi-k"), a("a"), a("f1", "flux:9"), a("b", null)]);
+    expect(vus.map((x) => x.id)).toEqual(["a", "b", "t1", "f1"]);
   });
 });
 

@@ -1,10 +1,10 @@
-// La carte Équipe (docs/couts.md) : qui a créé qui, ce que chacun fait et
-// coûte ; à côté, les budgets, les coûts par modèle et ce qui reste des
-// abonnements. Les calculs et les mots sont dans equipe.ts.
+// La carte Équipe (docs/couts.md) : ce que chacun fait et coûte ; à côté, les
+// budgets, les coûts par modèle et ce qui reste des abonnements. Les calculs et
+// les mots sont dans equipe.ts.
 
 import { type JSX, For, Index, Match, Show, Switch, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 
-import { type ProjectAgent, actorColor, api, localActor } from "../api";
+import { type ProjectAgent, actorColor, api } from "../api";
 import { enCeMoment } from "../activite";
 import { errorText } from "../dossiers";
 import {
@@ -28,9 +28,10 @@ import { liaisonDe } from "../liaisonCode";
 import { compter } from "../mots";
 import { ilYA } from "../quand";
 import { type Reserve, suivreReserves } from "../reserves";
+import { agentRole } from "../settings";
 import type { ProjectSync } from "../sync";
 import ActionsCarte, { type PropsActions } from "./ActionsCarte";
-import { Choix, Confirmer } from "./Champs";
+import { Choix } from "./Champs";
 import Icone from "./Icone";
 import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import "../code.css";
@@ -74,14 +75,6 @@ export default function EquipeVue(
   const dit = () => PERIODES.find((p) => p.valeur === periode())!.dit;
   const activite = createMemo(() => new Map(enCeMoment(props.agents, sync.chat()).map((a) => [a.id, a])));
   const [refus, setRefus] = createSignal<{ agent: string; texte: string } | null>(null);
-  const tuer = async (agent: string) => {
-    setRefus(null);
-    try {
-      await api.tuerSousAgent(sync.projectId, agent, localActor().name);
-    } catch (e) {
-      setRefus({ agent, texte: errorText(e) });
-    }
-  };
 
   const reserves = suivreReserves(sync);
   const liberer = async (r: Reserve) => {
@@ -93,14 +86,15 @@ export default function EquipeVue(
     }
   };
 
-  const Agent = (p: { rang: ReturnType<typeof rangs>[number] }) => {
-    const a = () => p.rang.agent;
+  const Agent = (p: { agent: ProjectAgent }) => {
+    const a = () => p.agent;
     const fait = () => activite().get(a().id);
     return (
-      <li class="equipe-agent" classList={{ sous: p.rang.sous }} data-agent={a().name} data-state={fait()?.etat}>
+      <li class="equipe-agent" data-agent={a().name} data-state={fait()?.etat}>
         <span class="dot agent" aria-hidden="true" style={{ background: actorColor(a().id) }} />
         <div class="equipe-qui">
           <strong>{a().name}</strong>
+          <Show when={agentRole(props.agents, a())}>{(role) => <span class="chip">{role()}</span>}</Show>
           <span class="muted small">{[nomHarness(a().harness), a().model].filter(Boolean).join(" · ")}</span>
           {/* En pause et sans travail, la ligne d'après le dit en entier. */}
           <Show when={!fait()?.pause || fait()?.actif}>
@@ -135,9 +129,6 @@ export default function EquipeVue(
         <span class="equipe-gestes">
           <Show when={!sync.readOnly()}>
             <BoutonPause projectId={sync.projectId} agentId={a().id} nom={a().name} pause={!!sync.chat().pauses[a().id]} />
-            <Show when={a().spawnedBy}>
-              <Confirmer nom="Arrêter" confirme="Arrêter pour de bon" titre={`Arrêter le sous-agent ${a().name}`} onOui={() => void tuer(a().id)} />
-            </Show>
           </Show>
         </span>
       </li>
@@ -312,11 +303,11 @@ export default function EquipeVue(
         <div class="equipe-page" role="tabpanel" aria-labelledby={`${props.id}-${onglet()}`}>
           <Switch>
             <Match when={onglet() === "agents"}>
-              <ul class="equipe-arbre" aria-label="Agents et sous-agents">
-                <For each={rangs(props.agents).map((r) => r.agent.id)} fallback={<li class="vide">Aucun agent dans ce projet.</li>}>
+              <ul class="equipe-agents" aria-label="Agents">
+                <For each={rangs(props.agents).map((a) => a.id)} fallback={<li class="vide">Aucun agent dans ce projet.</li>}>
                   {(id) => {
-                    const rang = createMemo<ReturnType<typeof rangs>[number]>((avant) => rangs(props.agents).find((r) => r.agent.id === id) ?? avant!);
-                    return <Agent rang={rang()} />;
+                    const agent = createMemo<ProjectAgent>((avant) => props.agents.find((a) => a.id === id) ?? avant!);
+                    return <Agent agent={agent()} />;
                   }}
                 </For>
               </ul>
