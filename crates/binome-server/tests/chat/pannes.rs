@@ -177,3 +177,104 @@ async fn a_paused_agent_keeps_its_messages_until_it_goes_on() {
     assert_eq!(reponse(&mut c).await, "Reçu : un [modèle rapide]");
     assert_eq!(e.history().await["agents"][0].get("pause"), None);
 }
+
+impl Env {
+    /// Ajoute la machine « pc », allumée ou non.
+    fn pc(&self, allumee: bool) {
+        let machine = binome_machines::Machine {
+            coeurs: binome_machines::Coeurs::milliemes(8000),
+            memoire_mo: 100_000,
+            gpu: false,
+            allumee,
+            plafonds: Default::default(),
+            projets: None,
+        };
+        let places = self.state.agents().places();
+        places.regler_machine("pc", machine).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_agent_whose_machine_is_off_hands_over_until_it_comes_back() {
+    let mut reglages = secours();
+    reglages["machine"] = json!("seulement:pc");
+    let agents = vec![avec("a1", "Assistant", reglages)];
+    let e = env_container(agents, ContainerPref::Auto, &["podman"]).await;
+    e.pc(false);
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    assert_eq!(
+        system_text(&mut c).await,
+        "L'agent « Assistant » ne travaille que sur « pc », qui est éteinte. Il continue avec fort (opencode), et reprend rapide (opencode) quand « pc » revient."
+    );
+    assert_eq!(reponse(&mut c).await, "Reçu : bonjour [modèle fort]");
+    c.say("encore").await;
+    assert_eq!(reponse(&mut c).await, "Reçu : encore [modèle fort]");
+
+    // Elle revient : il y retourne au message suivant. Elle ne sait pas encore
+    // faire tourner un agent, et rien ne part ailleurs à sa place.
+    e.pc(true);
+    c.say("et là").await;
+    let retour = |v: &Value| v["type"] == "agentFallback" && v["model"].is_null();
+    c.expect("retour", retour).await;
+    assert_eq!(
+        system_text(&mut c).await,
+        "L'agent « Assistant » n'a pas pu démarrer : « pc » ne sait pas encore faire tourner un agent. Il continue avec fort (opencode), et réessaie rapide (opencode) dans 1 h."
+    );
+    assert_eq!(reponse(&mut c).await, "Reçu : et là [modèle fort]");
+}
+
+#[tokio::test]
+async fn without_another_model_an_agent_waits_for_its_machine() {
+    // Le modèle de secours attend la même machine : il ne sert à rien.
+    let reglages = json!({
+        "model": "rapide",
+        "modelFallback": [{ "harness": "opencode", "model": "fort" }]
+    });
+    let agents = vec![avec("a1", "Assistant", reglages)];
+    let e = env_container(agents, ContainerPref::Auto, &["podman"]).await;
+    let prefs = serde_json::from_value(json!({ "machine": "seulement:pc" })).unwrap();
+    let mut reglages = e.state.store().settings().unwrap();
+    reglages.harnesses.insert("opencode".into(), prefs);
+    e.state.store().save_settings(&reglages).unwrap();
+    e.pc(false);
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("attente", |v| {
+        v["type"] == "agentState" && v["detail"] == "En attente d'une place : « pc » est éteinte"
+    })
+    .await;
+    assert!(e.prompts_of("Assistant").is_empty());
+    assert_eq!(e.history().await["agents"][0].get("fallback"), None);
+    // L'humain lui rend le serveur : son message suivant y part.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("au repos", is_state("a1", "idle")).await;
+    e.set_agents(vec![avec(
+        "a1",
+        "Assistant",
+        json!({ "machine": "seulement:serveur" }),
+    )])
+    .await;
+    c.say("et là").await;
+    assert!(reponse(&mut c).await.starts_with("Reçu : et là"));
+}
+
+#[tokio::test]
+async fn on_the_pc_without_a_container_only_the_server_can_be_asked() {
+    let agents = vec![avec(
+        "a1",
+        "Assistant",
+        json!({ "machine": "seulement:pc" }),
+    )];
+    let e = env(agents).await;
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    let text = system_text(&mut c).await;
+    assert!(text.contains("ne travaille que sur « pc »"), "{text}");
+    for machine in ["prefere:pc", "seulement:serveur"] {
+        let agents = vec![avec("a1", "Assistant", json!({ "machine": machine }))];
+        e.set_agents(agents).await;
+        c.say(machine).await;
+        assert!(reponse(&mut c).await.contains(machine));
+    }
+}

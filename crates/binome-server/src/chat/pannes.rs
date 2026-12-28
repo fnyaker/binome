@@ -7,10 +7,10 @@ use std::sync::Arc;
 use binome_agents::SessionError;
 use binome_core::protocol::{Activity, AgentState, ChatMessage, Pause, ServerMsg};
 use binome_store::secours::Secours;
-use binome_store::{ProjectAgent, ProjectInfo};
+use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use time::OffsetDateTime;
 
-use super::{Chat, Inner, Runtime, State, deconnecte, ensemble, flux};
+use super::{Chat, Inner, Launch, Runtime, State, deconnecte, ensemble, flux};
 
 /// Plus que toutes les relances de tous les modèles de secours : la boucle a
 /// une fin quoi qu'il arrive.
@@ -44,6 +44,20 @@ impl Panne {
             etat: AgentState::Error,
             detail: texte.clone(),
             texte,
+            plantage: false,
+            commence: None,
+        }))
+    }
+
+    /// Il ne travaille que sur cette machine, et elle est éteinte.
+    fn machine(agent: &ProjectAgent, nom: String) -> Fin {
+        Fin::Panne(Box::new(Panne {
+            etat: AgentState::Error,
+            texte: format!(
+                "L'agent « {} » ne travaille que sur « {nom} », qui est éteinte.",
+                agent.name
+            ),
+            detail: format!("« {nom} » est éteinte"),
             plantage: false,
             commence: None,
         }))
@@ -124,6 +138,8 @@ pub(super) struct EnSecours {
     premier: Secours,
     /// Quand réessayer le premier ; `None` : quand l'humain le demande.
     jusqua: Option<OffsetDateTime>,
+    /// Il attend le retour de sa machine, et rien d'autre.
+    machine: bool,
 }
 
 impl EnSecours {
@@ -148,18 +164,20 @@ fn nom(s: &Secours) -> String {
 }
 
 /// Le modèle qui suit `actuel` dans la liste ; `premier` : celui de l'agent,
-/// qu'on ne reprend pas. Un doublon ne sert qu'une fois.
+/// qu'on ne reprend pas. Un doublon ne sert qu'une fois. `joignable` : sa
+/// machine est là.
 fn suivant<'a>(
     liste: &'a [Secours],
     actuel: Option<&Secours>,
     premier: &Secours,
+    joignable: impl Fn(&Secours) -> bool,
 ) -> Option<&'a Secours> {
     let depuis = actuel.and_then(|a| liste.iter().position(|s| s == a));
     liste
         .iter()
         .enumerate()
         .skip(depuis.map_or(0, |i| i + 1))
-        .find(|(i, s)| *s != premier && !liste[..*i].contains(s))
+        .find(|(i, s)| *s != premier && !liste[..*i].contains(s) && joignable(s))
         .map(|(_, s)| s)
 }
 
@@ -207,6 +225,40 @@ impl Inner {
         Err(flux::ARRETE.into())
     }
 
+    /// Le modèle de secours qui suit pour cet agent, parmi ceux dont la machine
+    /// n'est pas éteinte.
+    fn releve(&self, rt: &Runtime, agent: &ProjectAgent, settings: &Settings) -> Option<Secours> {
+        let project = self.store.project(&self.project_id).ok()?;
+        let reglages = settings.effective(&project.overrides, Some(&agent.overrides));
+        let places = self.agents.places();
+        suivant(
+            &reglages.model_fallback,
+            rt.secours.as_ref().map(|s| &s.modele),
+            &Secours::de(agent),
+            |s| {
+                let ou = settings.machine_du_harness(&s.harness);
+                places.eteinte(&ou).is_none()
+            },
+        )
+        .cloned()
+    }
+
+    /// La machine de l'agent est éteinte et un modèle de secours peut prendre
+    /// le relais : ce tour passe à lui. Sans relève, l'agent attend sa machine.
+    pub(super) fn sans_sa_machine(&self, agent: &ProjectAgent, launch: &Launch) -> Option<Fin> {
+        let Launch::Container(plan) = launch else {
+            return None;
+        };
+        let nom = self.agents.places().eteinte(&plan.machine)?;
+        let settings = self.store.settings().ok()?;
+        let project = self.store.project(&self.project_id).ok()?;
+        // Le sien, pas celui qui le remplace en ce moment.
+        let sien = project.agents.iter().find(|a| a.id == agent.id)?;
+        let st = self.state.lock().unwrap();
+        self.releve(st.agents.get(&agent.id)?, sien, &settings)?;
+        Some(Panne::machine(agent, nom))
+    }
+
     /// Après une panne : relancer (`Some(true)`), passer au modèle suivant
     /// (`Some(false)`), ou s'arrêter là. L'annonce dans le fil.
     fn suite(
@@ -229,17 +281,20 @@ impl Inner {
             self.post_system(st, &texte);
             return Some(true);
         }
-        let premier = Secours::de(agent);
-        let actuel = rt.secours.as_ref().map(|s| &s.modele);
-        let Some(modele) = suivant(&reglages.model_fallback, actuel, &premier).cloned() else {
+        let settings = self.store.settings().ok()?;
+        let Some(modele) = self.releve(rt, agent, &settings) else {
             // Au prochain message, on repart du premier.
             rt.secours = None;
             self.annoncer_secours(agent_id, None);
             return None;
         };
-        let retour = match reglages.fallback_return {
-            0 => String::new(),
-            n => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
+        let premier = Secours::de(agent);
+        let sa_machine = self.agents.places().eteinte(&settings.machine_de(agent));
+        let minutes = reglages.fallback_return;
+        let retour = match (&sa_machine, minutes) {
+            (Some(m), _) => format!(", et reprend {} quand « {m} » revient", nom(&premier)),
+            (None, 0) => String::new(),
+            (None, n) => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
         };
         let texte = format!(
             "{} Il continue avec {}{retour}.",
@@ -247,13 +302,13 @@ impl Inner {
             nom(&modele)
         );
         self.annoncer_secours(agent_id, Some(nom(&modele)));
+        let delai = sa_machine.is_none() && minutes > 0;
         rt.secours = Some(EnSecours {
             modele,
             premier,
-            jusqua: (reglages.fallback_return > 0).then(|| {
-                OffsetDateTime::now_utc()
-                    + time::Duration::minutes(i64::from(reglages.fallback_return))
-            }),
+            jusqua: delai
+                .then(|| OffsetDateTime::now_utc() + time::Duration::minutes(i64::from(minutes))),
+            machine: sa_machine.is_some(),
         });
         self.post_system(st, &texte);
         Some(false)
@@ -272,7 +327,12 @@ impl Inner {
             return;
         };
         let Some(s) = &rt.secours else { return };
-        let fini = s.jusqua.is_some_and(|t| t <= OffsetDateTime::now_utc());
+        let revenue = s.machine
+            && self.store.settings().is_ok_and(|reglages| {
+                let sienne = reglages.machine_de(agent);
+                self.agents.places().eteinte(&sienne).is_none()
+            });
+        let fini = revenue || s.jusqua.is_some_and(|t| t <= OffsetDateTime::now_utc());
         if fini || s.premier != Secours::de(agent) {
             rt.secours = None;
             self.annoncer_secours(&agent.id, None);
@@ -434,22 +494,37 @@ mod tests {
         }
     }
 
+    /// Toutes les machines sont là.
+    fn suite_de<'a>(l: &'a [Secours], a: Option<&Secours>, p: &Secours) -> Option<&'a Secours> {
+        suivant(l, a, p, |_| true)
+    }
+
+    #[test]
+    fn a_model_whose_machine_is_off_is_skipped() {
+        let liste = [s("pi", None), s("codex", None)];
+        let joignable = |s: &Secours| s.harness != "pi";
+        let autre = s("claude", None);
+        let apres = |a: Option<&Secours>| suivant(&liste, a, &autre, joignable);
+        assert_eq!(apres(None), Some(&liste[1]));
+        assert_eq!(apres(Some(&liste[1])), None);
+    }
+
     #[test]
     fn the_next_model_follows_the_list_and_skips_the_agent_s_own() {
         let (a, b, c) = (s("codex", Some("a")), s("codex", Some("b")), s("pi", None));
         let liste = [a.clone(), b.clone(), c.clone()];
         let autre = s("claude", None);
-        assert_eq!(suivant(&liste, None, &autre), Some(&a));
-        assert_eq!(suivant(&liste, None, &a), Some(&b));
-        assert_eq!(suivant(&liste, Some(&a), &b), Some(&c));
-        assert_eq!(suivant(&liste, Some(&c), &autre), None);
+        assert_eq!(suite_de(&liste, None, &autre), Some(&a));
+        assert_eq!(suite_de(&liste, None, &a), Some(&b));
+        assert_eq!(suite_de(&liste, Some(&a), &b), Some(&c));
+        assert_eq!(suite_de(&liste, Some(&c), &autre), None);
         // La liste a changé entre-temps : on la reprend du début.
-        assert_eq!(suivant(&liste, Some(&s("x", None)), &autre), Some(&a));
-        assert_eq!(suivant(&[], None, &autre), None);
+        assert_eq!(suite_de(&liste, Some(&s("x", None)), &autre), Some(&a));
+        assert_eq!(suite_de(&[], None, &autre), None);
         // Un doublon est sauté : la liste a toujours une fin.
         let doublon = [a.clone(), b.clone(), a.clone(), c.clone()];
-        assert_eq!(suivant(&doublon, Some(&b), &autre), Some(&c));
-        assert_eq!(suivant(&doublon[..3], Some(&b), &autre), None);
+        assert_eq!(suite_de(&doublon, Some(&b), &autre), Some(&c));
+        assert_eq!(suite_de(&doublon[..3], Some(&b), &autre), None);
     }
 
     fn plantee(plantage: bool) -> Panne {
@@ -522,6 +597,7 @@ mod tests {
                 modele: autre.clone(),
                 premier: premier.clone(),
                 jusqua,
+                machine: false,
             });
             st.agents.insert("a1".into(), rt);
             let mut en_service = agent.clone();
@@ -539,6 +615,7 @@ mod tests {
                 modele: s("codex", Some("b")),
                 premier,
                 jusqua: None,
+                machine: false,
             };
             Secours::de(&EnSecours::sur(Some(&secours), &agent))
         };

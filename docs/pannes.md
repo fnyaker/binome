@@ -16,6 +16,9 @@ et dit dans le fil ce qui s'est passé.
 - Tant qu'il tourne sur un secours, l'agent le montre à côté de son nom, avec
   « Revenir au sien ». Sinon il réessaie son modèle après un délai (« Retour au
   premier modèle », une heure au départ, `0` : seulement à la demande).
+- **Sa machine est éteinte** (voir [machines.md](machines.md) § 2) : il passe de
+  même à un modèle de secours, et reprend le sien quand elle revient. Sans
+  secours, il l'attend.
 - **Rien ne marche** : l'agent s'arrête, et le fil donne la dernière cause. Au
   message suivant, il repart de son propre modèle.
 - **Pause** : le bouton à côté du nom d'un agent. Il finit son tour, puis ce

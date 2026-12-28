@@ -425,6 +425,42 @@ fn work_done_while_sharing_is_kept_for_the_next_step() {
 }
 
 #[test]
+fn a_thread_opens_for_another_machine() {
+    let serveur = Banc::nouveau(&[("a", "a"), ("x.log", "x"), (".gitignore", "*.log")]);
+    let depot = &serveur.depot;
+    assert_eq!(depot.etat("x").unwrap(), None);
+    let ecarts = depot.ouvrir_ailleurs("x", &serveur.projet()).unwrap();
+    assert_eq!(motifs(&ecarts), [("x.log", Motif::Ignore)]);
+    let encore = depot.ouvrir_ailleurs("x", &serveur.projet());
+    assert!(matches!(encore, Err(Echec::DejaLa)));
+    let depart = depot.etat("x").unwrap().unwrap();
+    assert!(!depart.a_poser);
+
+    let pc = Banc::nouveau(&[]);
+    let mut flux = Vec::new();
+    depot.envoyer("x", &[], &mut flux).unwrap();
+    let recu = pc.depot.recevoir("x", Arrivee::Suite, &flux[..], 1 << 20);
+    assert_eq!(recu.unwrap(), depart.dernier);
+    pc.depot.refaire("x", &pc.fil("x")).unwrap();
+    assert_eq!(lu(&pc.fil("x"), "a"), "a");
+    ecrire(&pc.fil("x"), "b", "b");
+    let s = pc.depot.sauver("x", &pc.fil("x")).unwrap();
+    let mut flux = Vec::new();
+    pc.depot.envoyer("x", &[], &mut flux).unwrap();
+    depot
+        .recevoir("x", Arrivee::Suite, &flux[..], 1 << 20)
+        .unwrap();
+    depot.reunir("x", &serveur.projet(), "É").unwrap();
+    assert_eq!(lu(&serveur.projet(), "b"), "b");
+    let a_poser = Etat {
+        dernier: s.commit,
+        a_poser: true,
+    };
+    assert_eq!(depot.etat("x").unwrap(), Some(a_poser));
+    assert!(depot.etat("../x").is_err());
+}
+
+#[test]
 fn what_stayed_on_a_killed_machine_is_offered_back() {
     let serveur = Banc::nouveau(&[("p", &page(&[])), ("q", &page(&[])), ("r", "r"), ("m", "m")]);
     let x = serveur.ouvrir("x");

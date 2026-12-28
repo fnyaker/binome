@@ -1,6 +1,7 @@
 //! « Un conteneur par projet » (docs/conteneur-de-projet.md) : tout part de
 //! lui, avec un faux moteur qui n'y laisse voir que ce qu'il a reçu.
 
+use super::fichiers::json_de;
 use super::graphique::COMPOSE;
 use super::securite::app_approval;
 use super::*;
@@ -141,8 +142,30 @@ async fn services_live_together_in_the_container_of_the_project() {
     ] {
         assert!(up.contains(morceau), "{morceau} : {up}");
     }
+    let limite = || {
+        let recu = json_de(&e.faux("compose.recu"));
+        recu["services"]["base"]["mem_limit"].is_string()
+    };
+    assert!(limite());
     let dit = e.ok("a1", "remettre_donnees", json!({})).await;
     assert!(dit.contains("Volumes effacés : 1"), "{dit}");
+}
+
+/// Podman refuserait la limite : mieux vaut un service sans elle.
+#[tokio::test]
+async fn services_go_without_limits_where_the_machine_cannot_set_them() {
+    let e = projet(json!({})).await;
+    e.ecrire_fichier("Dockerfile", "FROM x");
+    std::fs::write(e.bin.path().join("sans-session"), "").unwrap();
+    e.services(COMPOSE);
+    let dit = e.ok("a1", "deployer", json!({})).await;
+    assert!(dit.starts_with("« services » répond"), "{dit}");
+    let recu = json_de(&e.faux("compose.recu"));
+    let base = &recu["services"]["base"];
+    assert!(
+        base.is_object() && base.get("mem_limit").is_none(),
+        "{base}"
+    );
 }
 
 #[tokio::test]
@@ -204,6 +227,31 @@ async fn a_rust_step_is_compiled_and_run_in_the_container_of_the_project() {
         assert!(l.contains(":/projet:ro ") && l.contains(" --network none "));
     }
     assert!(e.dehors("run --rm").is_empty());
+}
+
+/// Son dossier vide est là où le conteneur du projet le voit, et nulle part
+/// chez Binome sans ce réglage.
+#[tokio::test]
+async fn a_bare_model_leaves_from_the_container_of_the_project_too() {
+    let e = projet(json!({})).await;
+    let demander = async || {
+        let reglages = json!({ "harness": "opencode", "modele": "", "texte": "dis:oui" });
+        let f = super::flux::suite(
+            "Modèle",
+            json!({}),
+            vec![super::flux::etape("Trie", "modele", reglages)],
+        );
+        let r = e.mener(f, json!({})).await;
+        assert_eq!(r["etat"], "reussie", "{r}");
+    };
+    demander().await;
+    let dedans = e.dehors("exec").into_iter().find(|l| l.contains(" run "));
+    assert!(dedans.unwrap().contains(" -v /dossiers/rust/"));
+    e.regler_maitre(false, json!({})).await;
+    demander().await;
+    let seul = e.dehors("run --rm").pop().unwrap();
+    let vide = seul.split(" -v ").find(|v| v.contains(":/projet")).unwrap();
+    assert!(!vide.contains(&e.project), "{seul}");
 }
 
 /// L'application entière, avec un vrai moteur (voir
