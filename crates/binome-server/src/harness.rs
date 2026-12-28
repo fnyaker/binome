@@ -17,7 +17,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use binome_agents::catalog::{self, CATALOG};
 use binome_agents::installer::{
-    self, Abonnement, Erreur, EtatConnexion, Installateur, Recette, Source, textes,
+    self, Abonnement, Erreur, EtatConnexion, Installateur, Recette, Retour, Source, textes,
 };
 use binome_agents::versions::Choisies;
 use binome_agents::{AgentStatus, Agents, DetectedAgent};
@@ -268,7 +268,9 @@ impl Harness {
             let voies = r.voies.iter().map(|v| {
                 json!({
                     "id": v.id, "nom": textes::voie(r.id, v.id), "parcours": v.parcours,
-                    "explication": textes::parcours(v.parcours), "retour": textes::retour(v.retour),
+                    "explication": textes::parcours(v.parcours),
+                    // Seulement s'il y a de quoi se tromper.
+                    "retour": (v.retour == Retour::Possible).then(|| textes::retour(v.retour)),
                 })
             });
             json!({
@@ -290,7 +292,8 @@ impl Harness {
                 "connexion": self.connexions.ouvert(r.id),
                 "voies": voies.collect::<Vec<_>>(),
                 "note": textes::note(r.id),
-                "abonnement": textes::abonnement(r.abonnement),
+                "abonnement": (r.abonnement != Abonnement::Permis)
+                    .then(|| textes::abonnement(r.abonnement)),
                 "prudence": r.abonnement == Abonnement::AVerifier || r.id == "claude-code",
             })
         })

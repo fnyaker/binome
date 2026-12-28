@@ -171,10 +171,16 @@ async fn an_installation_is_followed_and_the_harness_is_found_alone() {
         "version": null, "aInstaller": "1.0.116", "source": "@xai-official/grok",
         "installation": null, "echec": null, "masqueePar": null, "compte": null,
         "lecture": false, "connexion": false, "note": null, "prudence": false,
-        "abonnement": avant["abonnement"], "voies": avant["voies"],
+        "abonnement": null, "voies": avant["voies"],
     });
     assert_eq!(avant, attendu);
     assert_eq!(avant["voies"][0]["nom"], "Compte xAI");
+    assert_eq!(avant["voies"][0]["retour"], Value::Null);
+    let goose = e.vu("goose").await;
+    let retour = goose["voies"][0]["retour"].as_str().unwrap();
+    assert!(retour.contains("ssh -L"), "{retour}");
+    let conditions = goose["abonnement"].as_str().unwrap();
+    assert!(conditions.contains("fournisseur"), "{conditions}");
     assert_eq!(avant["voies"][0]["parcours"], "codeSurLaPage");
     for id in ["gemini", "claude-code"] {
         assert_eq!(e.vu(id).await["prudence"], true);
@@ -347,10 +353,7 @@ async fn one_logs_in_through_the_real_flow_in_a_terminal() {
     assert_eq!(page.terminal["code"], 1);
     e.harness_quand("codex", "relu", |v| v["lecture"] == false)
         .await;
-    assert_eq!(
-        e.page_connexion("codex").await.ws.next().await.is_some(),
-        true
-    );
+    e.page_connexion("codex").await.lire("Invalid code.").await;
     let fermer = e.harness("DELETE", "codex/connexion", json!(null));
     assert_eq!(fermer.await.0, 204);
     page.attendre("fermé", |p| p.terminal.is_null()).await;
