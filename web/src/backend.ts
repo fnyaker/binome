@@ -99,13 +99,18 @@ export function suivreBackend(poser: (e: EtatBackend | null) => void) {
   let messages = 0;
   return {
     message(e: EtatBackend | null) {
+      // Stryker disable next-line AssignmentOperator: équivalent, seul compte qu'il change.
       messages += 1;
       poser(e);
     },
     async reponse(demande: Promise<VueBackend>) {
       const avant = messages;
-      const vue = await demande.catch(() => null);
-      if (vue && messages === avant) poser(vue.etat);
+      try {
+        const { etat } = await demande;
+        if (messages === avant) poser(etat);
+      } catch {
+        // Le prochain message le dira.
+      }
     },
   };
 }

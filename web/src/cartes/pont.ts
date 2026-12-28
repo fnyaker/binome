@@ -92,7 +92,7 @@ const MAX_ERREURS_PAR_CHARGEMENT = 50;
 const MAX_MESSAGE = 1000;
 const MAX_PILE = 2000;
 /** Ce que le moteur limite lui-même, selon le réglage busRate. */
-const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre", "backend.appeler"];
+const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre"];
 /** Les champs connus d'une erreur ; tout autre devient « page ». */
 const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
 
