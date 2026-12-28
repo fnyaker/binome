@@ -9,7 +9,11 @@ import BoutonCopier from "../BoutonCopier";
 import { tr } from "../../langues/langue";
 
 export default function AdresseFlux(props: { projet: string; flux: string }) {
-  const [connue, { mutate }] = createResource(() => api.flux.adresse(props.projet, props.flux).catch(() => null));
+  const [lue] = createResource(() => api.flux.adresse(props.projet, props.flux).catch(() => null));
+  /** Ce que l'humain vient de faire ici : une lecture qui finit après ne
+   * l'efface pas, l'adresse ne se montrant qu'une fois. */
+  const [faite, setFaite] = createSignal<ReturnType<typeof lue>>();
+  const connue = () => (faite() === undefined ? lue() : faite());
   const [neuve, setNeuve] = createSignal<AdresseNeuve | null>(null);
   /** Ce qu'un second appui confirme : l'ancienne adresse sert peut-être. */
   const [sur, setSur] = createSignal<"changer" | "retirer" | null>(null);
@@ -27,13 +31,13 @@ export default function AdresseFlux(props: { projet: string; flux: string }) {
     agir(async () => {
       const a = await api.flux.creerAdresse(props.projet, props.flux);
       setNeuve(a);
-      mutate({ cree: a.cree, dernier: a.dernier });
+      setFaite({ cree: a.cree, dernier: a.dernier });
     });
   const retirer = () =>
     agir(async () => {
       await api.flux.retirerAdresse(props.projet, props.flux);
       setNeuve(null);
-      mutate(null);
+      setFaite(null);
     });
   return (
     <div class="flux-liste">
