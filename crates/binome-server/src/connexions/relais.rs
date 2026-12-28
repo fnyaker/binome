@@ -118,7 +118,7 @@ async fn passer(
     let mut reouvert = false;
     let mut renouvele = false;
     loop {
-        let mut reponse = match envoyer(s, &c, cle, message).await? {
+        let mut reponse = match converser(s, &c, cle, message).await? {
             Recu::Message(v) => v,
             Recu::Refuse if !renouvele => {
                 renouvele = true;
@@ -132,12 +132,9 @@ async fn passer(
                 ));
             }
             // Le service a oublié la conversation : elle se rouvre une fois.
-            Recu::Oubliee if !reouvert && methode != "initialize" => {
+            Recu::Oubliee if !reouvert => {
                 reouvert = true;
                 s.liaisons().liens.lock().unwrap().remove(cle);
-                for m in [serveurs_essai::bonjour(), serveurs_essai::pret()] {
-                    envoyer(s, &c, cle, &m).await?;
-                }
                 continue;
             }
             Recu::Oubliee => return Err(format!("{} a fermé la conversation.", garde.nom)),
@@ -147,6 +144,26 @@ async fn passer(
         }
         return Ok(reponse);
     }
+}
+
+/// Envoie `message`, dans une conversation ouverte au besoin : l'agent a ouvert
+/// la sienne, mais le moteur l'oublie s'il redémarre ou si l'humain relie de
+/// nouveau le service.
+async fn converser(
+    s: &AppState,
+    c: &Connexion,
+    cle: &Cle,
+    message: &Value,
+) -> Result<Recu, String> {
+    let ouverte = s.liaisons().liens.lock().unwrap().contains_key(cle);
+    if !ouverte && message["method"] != "initialize" {
+        let recu = envoyer(s, c, cle, &serveurs_essai::bonjour()).await?;
+        if !matches!(recu, Recu::Message(_)) {
+            return Ok(recu);
+        }
+        envoyer(s, c, cle, &serveurs_essai::pret()).await?;
+    }
+    envoyer(s, c, cle, message).await
 }
 
 /// Garde le nom des outils qui ne font que lire ; en lecture seule, retire les

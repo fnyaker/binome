@@ -52,22 +52,26 @@ struct ServiceVu {
     erreur: Option<String>,
 }
 
+/// Vers la machine même, sauf d'un appareil qui la joint à une autre origine.
+/// Google refuse une adresse IP, et bien d'autres font de même.
+fn revenir(port: u16, distant: Option<(bool, String)>) -> Retour {
+    match distant {
+        Some((false, origine)) => Retour {
+            adresse: format!("{origine}{RETOUR}"),
+            a_coller: false,
+        },
+        d => Retour {
+            adresse: format!("http://127.0.0.1:{port}{RETOUR}"),
+            a_coller: d.is_some(),
+        },
+    }
+}
+
 impl AppState {
     /// Où un service peut renvoyer l'écran qui demande.
     fn retour(&self, de: Provenance) -> Retour {
-        let local = format!("http://127.0.0.1:{}{RETOUR}", self.port());
         let actif = self.acces().actif().filter(|_| de == Provenance::Distante);
-        match actif {
-            // Google refuse une adresse IP, et bien d'autres font de même.
-            Some(a) if !a.par_adresse() => Retour {
-                adresse: format!("{}{RETOUR}", a.origine()),
-                a_coller: false,
-            },
-            a => Retour {
-                adresse: local,
-                a_coller: a.is_some(),
-            },
-        }
+        revenir(self.port(), actif.map(|a| (a.par_adresse(), a.origine())))
     }
 
     async fn vue_services(&self, de: Provenance) -> Result<Json<Value>, ApiError> {
@@ -237,4 +241,24 @@ pub(crate) async fn retour(State(s): State<AppState>, Query(r): Query<Reponse>) 
         ),
     ];
     (code, entetes, Html(page)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn le_retour_se_colle_quand_l_appareil_n_a_qu_une_adresse() {
+        let vu = |d: Option<(bool, &str)>| {
+            let r = revenir(7070, d.map(|(ip, o)| (ip, o.into())));
+            (r.adresse, r.a_coller)
+        };
+        let local = "http://127.0.0.1:7070/api/services/retour".to_string();
+        assert_eq!(vu(None), (local.clone(), false));
+        assert_eq!(vu(Some((true, "https://10.0.0.2:7070"))), (local, true));
+        assert_eq!(
+            vu(Some((false, "https://pc.fr"))),
+            ("https://pc.fr/api/services/retour".into(), false)
+        );
+    }
 }

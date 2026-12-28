@@ -20,6 +20,7 @@ use crate::{ApiError, AppState};
 
 /// Un premier lancement peut télécharger le serveur (`uvx`, `npx`).
 const DELAI: Duration = Duration::from_secs(60);
+const MUET: &str = "Pas de réponse en 60 secondes.";
 /// Pages d'outils lues au plus : un serveur ne nous retient pas.
 const PAGES: usize = 20;
 
@@ -52,7 +53,7 @@ pub(crate) async fn essayer(
         let mut lien = relais::Essai::new(&s, connexion, &d.serveur.name);
         let outils = tokio::time::timeout(DELAI, outils(&mut lien)).await;
         let outils = outils
-            .unwrap_or_else(|_| Err(muet()))
+            .unwrap_or_else(|_| Err(MUET.into()))
             .map_err(ApiError::Conflict)?;
         return Ok(Json(Essai { outils }));
     }
@@ -87,13 +88,9 @@ pub(crate) async fn essayer(
     };
     let outils = tokio::time::timeout(DELAI, essai)
         .await
-        .unwrap_or_else(|_| Err(muet()))
+        .unwrap_or_else(|_| Err(MUET.into()))
         .map_err(|e| ApiError::Conflict(Masque::new(valeurs).mask(&e)))?;
     Ok(Json(Essai { outils }))
-}
-
-fn muet() -> String {
-    format!("Pas de réponse en {} secondes.", DELAI.as_secs())
 }
 
 pub(crate) fn bonjour() -> Value {

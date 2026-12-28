@@ -655,6 +655,19 @@ mod tests {
         }));
     }
 
+    #[test]
+    fn un_nom_n_est_pas_une_adresse() {
+        for (nom, adresse) in [("pc.exemple.ts.net", false), ("192.168.1.4", true)] {
+            let a = Actif {
+                nom: nom.into(),
+                port: 1,
+                port_cartes: 2,
+                emplacements: Emplacements::new(vec![]),
+            };
+            assert_eq!(a.par_adresse(), adresse, "{nom}");
+        }
+    }
+
     fn entetes(liste: &[(&'static str, &'static str)]) -> HeaderMap {
         liste
             .iter()

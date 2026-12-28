@@ -17,9 +17,9 @@ use super::{Connexion, lire, poser, retirer};
 use crate::{ApiError, AppState, random_token};
 
 /// Le temps laissé à l'humain sur la page du service.
-const VIE_DEMANDE: Duration = Duration::from_secs(15 * 60);
+const VIE_DEMANDE: Duration = Duration::from_secs(900);
 /// Un accès se renouvelle un peu avant sa fin.
-const AVANCE: i64 = 5 * 60;
+const AVANCE: i64 = 300;
 
 /// Un serveur MCP d'un service : son nom pour les agents, son adresse, ce que
 /// l'accès doit permettre pour qu'il serve.
@@ -67,6 +67,21 @@ struct Attente {
     erreur: Option<String>,
 }
 
+/// Une demande faite il y a `depuis` vaut-elle encore ?
+fn vaut_encore(depuis: Duration) -> bool {
+    depuis < VIE_DEMANDE
+}
+
+/// Un accès qui finit dans `reste` secondes suffit-il sans le renouveler ?
+fn suffit(refuse: bool, reste: i64) -> bool {
+    !refuse && reste > AVANCE
+}
+
+/// Faute de mieux, peut-il encore servir ?
+fn sert_encore(refuse: bool, reste: i64) -> bool {
+    !refuse && reste > 0
+}
+
 /// Qui parle à un service relié : projet, agent, serveur.
 pub(crate) type Cle = (String, String, String);
 
@@ -92,7 +107,7 @@ impl Liaisons {
     /// L'erreur d'une demande en cours ; `None` : aucune demande.
     pub(crate) fn attente(&self, service: &str) -> Option<Option<String>> {
         let mut l = self.attentes.lock().unwrap();
-        l.retain(|_, a| a.debut.elapsed() < VIE_DEMANDE);
+        l.retain(|_, a| vaut_encore(a.debut.elapsed()));
         l.get(service).map(|a| a.erreur.clone())
     }
 
@@ -315,7 +330,7 @@ impl AppState {
         let perimee = || "Cette demande n'est plus valable : recommence depuis Binome.".to_string();
         let (id, garde, verificateur, tous) = {
             let mut l = self.liaisons().attentes.lock().unwrap();
-            l.retain(|_, a| a.debut.elapsed() < VIE_DEMANDE);
+            l.retain(|_, a| vaut_encore(a.debut.elapsed()));
             // Une demande ne sert qu'une fois : son état s'efface ici.
             let vue = l
                 .iter_mut()
@@ -474,11 +489,11 @@ impl AppState {
         let reste = c.expire.map_or(i64::MAX, |e| e - maintenant());
         // Refusé, mais déjà remplacé depuis : le nouveau est à essayer.
         let refuse = refuse.is_some_and(|r| r == c.acces);
-        if !refuse && reste > AVANCE {
+        if suffit(refuse, reste) {
             return Ok(c);
         }
         let echec = match &c.rafraichi {
-            None if !refuse && reste > 0 => return Ok(c),
+            None if sert_encore(refuse, reste) => return Ok(c),
             None => Echec::Perdu,
             Some(r) => {
                 let ressource = garde.ressource.as_deref();
@@ -490,7 +505,7 @@ impl AppState {
                         return Ok(c);
                     }
                     // Le service est en panne, l'accès vaut encore.
-                    Err(Echec::Autre(_)) if !refuse && reste > 0 => return Ok(c),
+                    Err(Echec::Autre(_)) if sert_encore(refuse, reste) => return Ok(c),
                     Err(e) => e,
                 }
             }
@@ -553,4 +568,17 @@ pub(crate) struct Reponse {
     pub(crate) iss: Option<String>,
     pub(crate) error: Option<String>,
     pub(crate) error_description: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn une_demande_et_un_acces_ont_leur_temps() {
+        assert!(vaut_encore(Duration::from_secs(899)));
+        assert!(!vaut_encore(Duration::from_secs(900)));
+        assert!(suffit(false, 301) && !suffit(false, 300) && !suffit(true, 301));
+        assert!(sert_encore(false, 1) && !sert_encore(false, 0) && !sert_encore(true, 1));
+    }
 }

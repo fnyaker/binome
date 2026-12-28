@@ -34,11 +34,23 @@ struct Su {
     /// Les appels d'outils arrivés jusqu'au service.
     appels: Vec<(String, String)>,
     sessions: usize,
-    /// Oublie la conversation au prochain message.
+    /// Les conversations où le client s'est dit prêt.
+    prets: Vec<usize>,
+    /// Oublie la conversation : une fois, ou toujours.
     oubli: bool,
+    amnesie: bool,
     duree: i64,
-    /// Refuse l'enregistrement de lui-même.
-    ferme: bool,
+    /// Ne rend pas de quoi renouveler.
+    sans_suite: bool,
+    /// Ce code pour toute réponse du serveur MCP.
+    code: Option<u16>,
+    /// Ce qui change dans sa fiche, et dans celle du site qui connecte.
+    fiche: Value,
+    site: Value,
+    /// Répond sans demander de connexion.
+    ouvert: bool,
+    /// Ce que son refus demande ; sinon « lire ».
+    portee: Option<String>,
     /// Les accès permis par l'humain, s'il en a retiré.
     permis: Option<String>,
     panne: bool,
@@ -54,14 +66,21 @@ fn jetons(su: &mut Su, portee: &str) -> Value {
     let n = su.demandes.len();
     su.acces = format!("acces-secret-{n}");
     su.rafraichi = format!("suite-secrete-{n}");
+    let suite = (!su.sans_suite).then(|| su.rafraichi.clone());
     let compte = URL_SAFE_NO_PAD.encode(r#"{"email":"ada@exemple.fr"}"#);
     json!({
-        "access_token": su.acces, "refresh_token": su.rafraichi, "token_type": "bearer",
+        "access_token": su.acces, "refresh_token": suite, "token_type": "bearer",
         "expires_in": su.duree, "scope": su.permis.clone().unwrap_or(portee.into()),
         "id_token": format!("e.{compte}.s"),
     })
 }
 
+fn changer(mut v: Value, par: &Value) -> Value {
+    for (cle, valeur) in par.as_object().into_iter().flatten() {
+        v[cle] = valeur.clone();
+    }
+    v
+}
 impl Faux {
     async fn lancer() -> Self {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -79,6 +98,7 @@ impl Faux {
                 get(Self::fiche),
             )
             .route("/.well-known/oauth-authorization-server", get(Self::site))
+            .route("/compte/.well-known/openid-configuration", get(Self::site))
             .route("/enregistrer", post(Self::enregistrer))
             .route("/jetons", post(Self::echanger))
             .route("/oublier", post(Self::oublier))
@@ -96,33 +116,47 @@ impl Faux {
     }
 
     async fn fiche(State(f): State<Faux>, Chemin(p): Chemin<String>) -> axum::Json<Value> {
-        axum::Json(json!({
+        let fiche = json!({
             "resource": f.mcp_de(&p), "authorization_servers": [f.url],
             "scopes_supported": ["lire", "tout"],
-        }))
+        });
+        axum::Json(changer(fiche, &f.su().fiche))
     }
 
     async fn site(State(f): State<Faux>) -> axum::Json<Value> {
-        let ferme = f.su().ferme;
-        axum::Json(json!({
+        let site = json!({
             "issuer": f.url,
             "authorization_endpoint": format!("{}/page", f.url),
             "token_endpoint": format!("{}/jetons", f.url),
             "revocation_endpoint": format!("{}/oublier", f.url),
-            "registration_endpoint": (!ferme).then(|| format!("{}/enregistrer", f.url)),
+            "registration_endpoint": format!("{}/enregistrer", f.url),
             "code_challenge_methods_supported": ["S256"],
             "authorization_response_iss_parameter_supported": true,
-        }))
+        });
+        axum::Json(changer(site, &f.su().site))
     }
 
     async fn enregistrer(State(f): State<Faux>, v: axum::Json<Value>) -> axum::Json<Value> {
         let mut su = f.su();
+        let sorte = v["token_endpoint_auth_method"].clone();
         su.enregistres.push(v.0);
         let id = format!("client-{}", su.enregistres.len());
-        axum::Json(json!({ "client_id": id, "token_endpoint_auth_method": "none" }))
+        // Sans dire la façon retenue : c'est alors celle demandée.
+        axum::Json(if sorte == "none" {
+            json!({ "client_id": id })
+        } else {
+            json!({ "client_id": id, "client_secret": "secret du client" })
+        })
     }
 
-    async fn echanger(State(f): State<Faux>, Form(q): Form<HashMap<String, String>>) -> Response {
+    async fn echanger(
+        State(f): State<Faux>,
+        h: HeaderMap,
+        Form(mut q): Form<HashMap<String, String>>,
+    ) -> Response {
+        if let Some(a) = h.get("authorization") {
+            q.insert("en-tête".into(), a.to_str().unwrap().into());
+        }
         let mut su = f.su();
         if su.panne {
             return StatusCode::BAD_GATEWAY.into_response();
@@ -145,7 +179,7 @@ impl Faux {
             let defi = URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(q["code_verifier"].as_bytes()));
             if defi != d["code_challenge"]
                 || q["redirect_uri"] != d["redirect_uri"]
-                || q["client_id"] != d["client_id"]
+                || q.get("client_id").is_some_and(|c| *c != d["client_id"])
                 || q.get("resource") != d.get("resource")
             {
                 return perdu();
@@ -167,12 +201,19 @@ impl Faux {
     ) -> Response {
         let lu = |n: &str| h.get(n).map(|v| v.to_str().unwrap().to_string());
         let mut su = f.su();
+        if let Some(code) = su.code {
+            return StatusCode::from_u16(code).unwrap().into_response();
+        }
+        if su.ouvert {
+            return axum::Json(json!({ "jsonrpc": "2.0", "id": 0, "result": {} })).into_response();
+        }
         if su.acces.is_empty() || lu("authorization") != Some(format!("Bearer {}", su.acces)) {
             let ou = format!(
                 "{}/.well-known/oauth-protected-resource/mcp/{partie}",
                 f.url
             );
-            let e = format!("Bearer resource_metadata=\"{ou}\", scope=\"lire\"");
+            let portee = su.portee.as_deref().unwrap_or("lire");
+            let e = format!("Bearer resource_metadata=\"{ou}\", scope=\"{portee}\"");
             return (StatusCode::UNAUTHORIZED, [("www-authenticate", e)]).into_response();
         }
         let rendre = |r: Value| json!({ "jsonrpc": "2.0", "id": m["id"], "result": r });
@@ -183,12 +224,19 @@ impl Faux {
             let r = rendre(json!({ "protocolVersion": "2025-11-25", "capabilities": {} }));
             return ([("mcp-session-id", session)], axum::Json(r)).into_response();
         }
-        if std::mem::take(&mut su.oubli)
+        if su.amnesie
+            || std::mem::take(&mut su.oubli)
             || lu("mcp-session-id") != Some(format!("s{}", su.sessions))
         {
             return StatusCode::NOT_FOUND.into_response();
         }
         assert_eq!(lu("mcp-protocol-version").as_deref(), Some("2025-11-25"));
+        let session = su.sessions;
+        if methode == "notifications/initialized" {
+            su.prets.push(session);
+        } else if !su.prets.contains(&session) {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
         let r = match methode {
             "tools/list" => json!({ "tools": [
                 { "name": "chercher", "annotations": { "readOnlyHint": true } },
@@ -198,11 +246,15 @@ impl Faux {
             "tools/call" => {
                 let outil = m["params"]["name"].as_str().unwrap().to_string();
                 su.appels.push((partie, outil.clone()));
-                json!({ "content": [{ "type": "text", "text": format!("{outil} fait") }] })
+                json!({
+                    "content": [{ "type": "text", "text": format!("{outil} fait") }],
+                    "isError": outil == "casser",
+                })
             }
             _ => return StatusCode::ACCEPTED.into_response(),
         };
-        let bavard = json!({ "jsonrpc": "2.0", "method": "notifications/progress" });
+        // Une demande du service, qui porte le numéro de celle de l'agent.
+        let bavard = json!({ "jsonrpc": "2.0", "id": m["id"], "method": "ping" });
         let flux = format!("data: {bavard}\n\ndata: {}\n\n", rendre(r));
         ([("content-type", "text/event-stream")], flux).into_response()
     }
@@ -381,6 +433,7 @@ async fn un_service_se_relie_par_sa_page_et_ses_outils_vont_aux_agents() {
     );
     assert_eq!(vu["compte"], "ada@exemple.fr");
     assert_eq!(vu["parties"][0]["reliee"], true);
+    assert_eq!(vu["client"], false, "rien n'a été créé à la main");
     {
         let su = f.su();
         let c = &su.enregistres[0];
@@ -469,6 +522,21 @@ async fn en_lecture_seule_un_agent_ne_peut_que_lire() {
     // Une liste de messages ne passe pas à côté, ni un appel sans numéro.
     let (_, v) = e.a_service("a1", "notion", json!([appel("ecrire")])).await;
     refuse(&v, "Un seul message");
+    assert_eq!(v["error"]["code"], -32600);
+    let non = e.outil("a1", "notion", "ecrire").await;
+    assert_eq!(non["error"]["code"], -32603);
+    let abime = http()
+        .post(format!(
+            "http://{}/api/projects/{}/services/notion/mcp?agent=a1",
+            e.host, e.project
+        ))
+        .header("x-binome-token", TOKEN)
+        .body("{")
+        .send()
+        .await
+        .unwrap();
+    let abime: Value = abime.json().await.unwrap();
+    assert_eq!(abime["error"]["code"], -32700);
     let mut sans = appel("ecrire");
     sans.as_object_mut().unwrap().remove("id");
     assert_eq!(e.a_service("a1", "notion", sans).await.0, 202);
@@ -502,6 +570,10 @@ async fn en_lecture_seule_un_agent_ne_peut_que_lire() {
     fait(&e.outil("a1", "notion", "ecrire").await, "ecrire");
     let (_, v) = e.a_service("a1", "notion", liste).await;
     assert_eq!(noms(&v), ["chercher", "ecrire", "muet"]);
+    // Un outil qui échoue rend ses mots, et le journal le dit.
+    fait(&e.outil("a1", "notion", "casser").await, "casser");
+    let audit = e.audit("kind=tool").await;
+    assert_eq!(audit[0]["outcome"], "erreur : casser fait");
     // Le même client, sans s'enregistrer deux fois.
     assert_eq!(f.su().enregistres.len(), 1);
 }
@@ -557,9 +629,14 @@ async fn un_retour_ne_sert_qu_une_fois_et_seulement_pour_la_demande() {
         (&json!(false), &json!(false))
     );
     assert!(vu["erreur"].as_str().unwrap().contains("ne vient pas"));
-    let (_, dit) = e.arriver(&oui).await;
-    assert!(dit.contains("plus valable"), "usée : {dit}");
+    for usee in [oui, format!("{retour}?state=&code=x")] {
+        let (_, dit) = e.arriver(&usee).await;
+        assert!(dit.contains("plus valable"), "usée : {dit}");
+    }
     let oui = f.accepter(&e.page_de("notion", json!({})).await);
+    // Un état deviné n'use pas la vraie demande.
+    assert_eq!(e.arriver(&format!("{retour}?state=devine")).await.0, 400);
+    assert_eq!(e.service("notion").await["attend"], true);
     let (code, _) = e.arriver(oui.split("&iss").next().unwrap()).await;
     assert_eq!(code, 400);
     assert!(f.su().demandes.is_empty(), "aucun code échangé");
@@ -576,6 +653,20 @@ async fn un_retour_ne_sert_qu_une_fois_et_seulement_pour_la_demande() {
         assert!(dit.contains(attendu), "{dit}");
     }
 
+    // Un code que le service ne connaît pas.
+    let oui = f.accepter(&e.page_de("notion", json!({})).await);
+    let (_, dit) = e.arriver(&oui.replace("code=code", "code=faux")).await;
+    assert!(dit.contains("a refusé cette connexion"), "{dit}");
+
+    // Un serveur du même nom, ajouté pendant que l'humain était sur la page.
+    let oui = f.accepter(&e.page_de("notion", json!({})).await);
+    let meme =
+        json!([{ "name": "notion", "kind": "http", "url": "https://a.fr", "everyone": true }]);
+    e.put_settings(|s| s["mcpServers"] = meme).await;
+    let (_, dit) = e.arriver(&oui).await;
+    assert!(dit.contains("s'appelle déjà"), "{dit}");
+    assert_eq!(e.service("notion").await["relie"], false);
+    e.put_settings(|s| s["mcpServers"] = json!([])).await;
     // Annulée : plus rien n'attend.
     let oui = f.accepter(&e.page_de("notion", json!({})).await);
     let (_, v) = e
@@ -617,6 +708,30 @@ async fn un_acces_se_renouvelle_une_seule_fois_pour_tous() {
     // Le service a oublié la conversation : elle se rouvre.
     f.su().oubli = true;
     fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    f.su().amnesie = true;
+    refuse(
+        &e.outil("a1", "notion", "chercher").await,
+        "Notion a fermé la conversation",
+    );
+    f.su().amnesie = false;
+
+    // Relié de nouveau pendant que l'agent travaille : il continue.
+    let voulu = json!({ "tous": true, "ecriture": true });
+    e.relier(&f, "notion", voulu).await;
+    fait(&e.outil("a1", "notion", "ecrire").await, "ecrire");
+
+    // Tout autre refus du service se dit.
+    for (code, attendu) in [
+        (403, "ne permet pas cela"),
+        (302, "changé d'adresse"),
+        (500, "autre chose que prévu (code 500)"),
+        (404, "autre chose que prévu (code 404)"),
+        (401, "refuse l'accès"),
+    ] {
+        f.su().code = Some(code);
+        let ouvrir = json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize", "params": {} });
+        refuse(&e.a_service("a1", "notion", ouvrir).await.1, attendu);
+    }
 }
 
 #[tokio::test]
@@ -661,7 +776,8 @@ async fn une_panne_ne_perd_rien_et_un_acces_retire_se_dit() {
 #[tokio::test]
 async fn google_demande_un_identifiant_puis_rend_ce_qui_est_permis() {
     let (e, f) = relie().await;
-    f.su().ferme = true;
+    f.su().site = json!({ "registration_endpoint": null });
+    assert_eq!(e.service("google").await["client"], false);
     let (code, v) = e.sur_services("POST", "/google/relier", json!({})).await;
     assert_eq!((code, v), (400, json!("Choisis au moins une partie.")));
     let tout = json!({ "parties": ["gmail", "agenda", "drive"], "tous": true });
@@ -785,6 +901,7 @@ async fn un_autre_service_se_relie_par_son_adresse_et_s_oublie() {
     assert_eq!(e.service("suivi").await["attend"], true);
     assert_eq!(e.arriver(&f.accepter(&page)).await.0, 200);
     let vu = e.service("suivi").await;
+    assert_eq!(vu["nom"], "suivi");
     assert_eq!((&vu["livre"], &vu["relie"]), (&json!(false), &json!(true)));
     e.ouvrir("a2", "suivi").await;
     fait(&e.outil("a2", "suivi", "ecrire").await, "ecrire");
@@ -842,6 +959,19 @@ async fn d_un_autre_appareil_seul_le_proprietaire_relie() {
     assert_eq!(code, 403);
     let sien = l.associer_le_sien("Téléphone").await;
 
+    // Relié d'abord du PC : le retour change, Notion doit le savoir ; Google
+    // garde l'identifiant créé à la main.
+    l.e.relier(&f, "notion", json!({})).await;
+    let client =
+        json!({ "parties": ["drive"], "client": { "id": "moi", "secret": "tres-secret" } });
+    l.e.relier(&f, "google", client).await;
+    let corps = json!({ "parties": ["drive"] });
+    let (code, v) = l
+        .api(&sien, "POST", "/api/services/google/relier", corps)
+        .await;
+    assert_eq!(code, 200, "{v}");
+    assert!(v.contains("client_id=moi&"), "{v}");
+    assert_eq!(f.su().enregistres.len(), 1);
     // L'accès a un nom : le service y renvoie tout droit.
     let (code, v) = l
         .api(&sien, "POST", "/api/services/notion/relier", json!({}))
@@ -852,6 +982,7 @@ async fn d_un_autre_appareil_seul_le_proprietaire_relie() {
         .unwrap()
         .to_string();
     let retour = f.accepter(&page);
+    assert_eq!(f.su().enregistres.len(), 2);
     let origine = format!("https://{NOM}:{}{RETOUR}?", l.port);
     assert!(retour.starts_with(&origine), "{retour}");
     let (_, v) = l.api(&sien, "GET", "/api/services", json!(null)).await;
@@ -895,4 +1026,153 @@ async fn l_adresse_de_retour_se_colle_quand_la_page_ne_s_ouvre_pas() {
         .sur_services("POST", "/coller", json!({ "adresse": oui }))
         .await;
     assert_eq!(code, 409, "{v}");
+}
+
+/// Demande à relier `suivi` et rend le refus.
+async fn refus_de(e: &Env, adresse: &str) -> String {
+    let voulu = json!({ "adresse": adresse });
+    let (code, v) = e.sur_services("POST", "/suivi/relier", voulu).await;
+    assert_eq!(code, 409, "{v}");
+    v.as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn un_service_douteux_ne_se_relie_pas() {
+    let (e, f) = relie().await;
+    let suivi = f.mcp_de("suivi");
+    let rien = json!({ "authorization_servers": [format!("{}/rien", f.url)] });
+    for (fiche, site, attendu) in [
+        (
+            json!({ "resource": "https://ailleurs.fr/mcp" }),
+            json!({}),
+            "sous une autre adresse",
+        ),
+        (
+            json!({}),
+            json!({ "issuer": "https://ailleurs.fr" }),
+            "sous un autre nom",
+        ),
+        (
+            json!({}),
+            json!({ "code_challenge_methods_supported": ["plain"] }),
+            "PKCE",
+        ),
+        (
+            json!({}),
+            json!({ "token_endpoint": null }),
+            "ne donne pas sa page",
+        ),
+        (
+            json!({}),
+            json!({ "token_endpoint": "http://ailleurs.fr/jetons" }),
+            "https://",
+        ),
+        (
+            json!({}),
+            json!({ "registration_endpoint": null }),
+            "crée un identifiant",
+        ),
+        (rien, json!({}), "ne dit pas comment"),
+    ] {
+        f.su().fiche = fiche;
+        f.su().site = site;
+        let dit = refus_de(&e, &suivi).await;
+        assert!(dit.contains(attendu), "{attendu} : {dit}");
+    }
+
+    // Un serveur sans connexion se règle ailleurs, sauf s'il en annonce une.
+    f.su().site = json!({ "issuer": "https://ailleurs.fr" });
+    for (ouvert, annonce, attendu) in [
+        (true, true, "sous un autre nom"),
+        (true, false, "ne demande aucune connexion"),
+        (false, false, "sous un autre nom"),
+    ] {
+        f.su().ouvert = ouvert;
+        let qui = annonce.then(|| vec![f.url.clone()]);
+        f.su().fiche = json!({ "authorization_servers": qui });
+        let dit = refus_de(&e, &suivi).await;
+        assert!(dit.contains(attendu), "{attendu} : {dit}");
+    }
+    let muet = tokio::net::TcpSocket::new_v4().unwrap();
+    muet.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let adresse = format!("http://{}/mcp", muet.local_addr().unwrap());
+    assert_eq!(refus_de(&e, &adresse).await, "127.0.0.1 ne répond pas.");
+}
+
+#[tokio::test]
+async fn binome_se_presente_comme_le_service_le_veut() {
+    let (e, f) = relie().await;
+    let suivi = f.mcp_de("suivi");
+    // Le site qui connecte peut avoir un chemin, et proposer un accès qui dure.
+    let compte = format!("{}/compte", f.url);
+    f.su().fiche = json!({ "authorization_servers": [compte] });
+    for (i, (sortes, choisie, portees)) in [
+        (
+            json!(["client_secret_basic", "none"]),
+            "none",
+            json!(["offline_access"]),
+        ),
+        (
+            json!(["client_secret_basic", "client_secret_post"]),
+            "client_secret_post",
+            json!(["lire", "offline_access"]),
+        ),
+        (
+            json!(["client_secret_basic"]),
+            "client_secret_basic",
+            json!([]),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        f.su().site = json!({
+            "issuer": compte, "scopes_supported": portees,
+            "authorization_response_iss_parameter_supported": false,
+            "token_endpoint_auth_methods_supported": sortes,
+        });
+        let voulu = json!({ "adresse": suivi });
+        let page = e.page_de(&format!("suivi-{i}"), voulu).await;
+        assert_eq!(page.contains("scope=lire+offline_access"), i < 2, "{page}");
+        let retour = f.accepter(&page);
+        let (code, dit) = e.arriver(retour.split("&iss").next().unwrap()).await;
+        assert_eq!(code, 200, "{choisie} : {dit}");
+        let su = f.su();
+        assert_eq!(su.enregistres[i]["token_endpoint_auth_method"], choisie);
+        let d = &su.demandes[i];
+        let secret = d.get("client_secret").map(String::as_str);
+        assert_eq!(secret, (i == 1).then_some("secret du client"));
+        let code = base64::engine::general_purpose::STANDARD.encode("client-3:secret+du+client");
+        let entete = (i == 2).then(|| format!("Basic {code}"));
+        assert_eq!(d.get("en-tête"), entete.as_ref());
+    }
+
+    // Le même nom vers un autre site : Binome s'y présente aussi.
+    let autre = Faux::lancer().await;
+    let voulu = json!({ "adresse": autre.mcp_de("suivi") });
+    e.page_de("suivi-0", voulu).await;
+    assert_eq!(autre.su().enregistres.len(), 1);
+
+    // Un accès qui dure, déjà demandé par le serveur : une fois suffit.
+    f.su().site["scopes_supported"] = json!(["lire", "offline_access"]);
+    f.su().portee = Some("offline_access lire".into());
+    let page = e.page_de("suivi-0", json!({ "adresse": suivi })).await;
+    assert!(page.contains("scope=offline_access+lire&"), "{page}");
+}
+
+#[tokio::test]
+async fn un_acces_qui_ne_se_renouvelle_pas_sert_jusqu_a_sa_fin() {
+    let (e, f) = relie().await;
+    f.su().sans_suite = true;
+    f.su().duree = 60;
+    let voulu = json!({ "tous": true, "ecriture": true });
+    e.relier(&f, "notion", voulu).await;
+    fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    assert_eq!(f.su().demandes.len(), 1);
+    f.su().acces = "autre".into();
+    refuse(
+        &e.outil("a1", "notion", "chercher").await,
+        "n'est plus relié",
+    );
+    assert_eq!(e.service("notion").await["aRelier"], true);
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 /// Une réponse plus grosse n'est pas celle d'un service honnête.
-const REPONSE_MAX: usize = 1 << 20;
+const REPONSE_MAX: usize = 1_048_576;
 const DELAI: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Comment Binome se présente au service.
@@ -114,12 +114,16 @@ fn site(url: &str) -> String {
     adresse(url).map_or_else(|| url.into(), |a| a.hote)
 }
 
+fn trop_longue(octets: usize) -> bool {
+    octets > REPONSE_MAX
+}
+
 /// La réponse, si elle est en JSON et de taille raisonnable.
 async fn lire_json(mut r: reqwest::Response) -> Option<Value> {
     let mut corps = Vec::new();
     while let Some(b) = r.chunk().await.ok()? {
         corps.extend_from_slice(&b);
-        if corps.len() > REPONSE_MAX {
+        if trop_longue(corps.len()) {
             return None;
         }
     }
@@ -533,6 +537,11 @@ mod tests {
         ] {
             assert!(sure(non, true).is_err(), "{non}");
         }
+    }
+
+    #[test]
+    fn une_reponse_a_une_taille() {
+        assert!(!trop_longue(REPONSE_MAX) && trop_longue(REPONSE_MAX + 1));
     }
 
     #[test]
