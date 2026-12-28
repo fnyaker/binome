@@ -94,11 +94,12 @@ describe("la révision espacée (Leitner)", () => {
           { id: "d", revision: r(3, "2026-01-12") },
           { id: "e", revision: r(3, "2026-01-01") },
           { id: "f", revision: r(3, "2026-01-20", false) },
+          { id: "g", revision: r(1, "2026-01-14") },
         ],
         "2026-01-10",
         I,
       ),
-    ).toEqual({ aRevoir: 3, enCours: 2, acquises: 1, prochaine: "2026-01-12" });
+    ).toEqual({ aRevoir: 3, enCours: 3, acquises: 1, prochaine: "2026-01-12" });
   });
 });
 
@@ -203,5 +204,67 @@ describe("le clavier pendant qu'une carte se redessine", () => {
     (document.activeElement as HTMLElement).blur();
     garderFocus(zone, montrer("<button>A</button>"));
     expect(actif()).toBeNull();
+  });
+
+  it("retrouve un champ à son nom, où qu'il soit passé", () => {
+    depart('<button id="a">A</button><button id="b">B</button>', "#b");
+    garderFocus(zone, montrer('<button id="b">Suite</button><button id="c">B</button>'));
+    expect(document.activeElement!.id).toBe("b");
+    // Plus rien à prendre : personne n'a la main.
+    garderFocus(zone, montrer(""));
+    expect(actif()).toBeNull();
+  });
+
+  it("ne prend pas un champ pour un bouton de même texte", () => {
+    depart("<textarea>X</textarea><button>X</button>", "button");
+    garderFocus(zone, montrer("<textarea>X</textarea><p></p><button>Y</button><button>X</button>"));
+    expect(actif()).toBe("<button>X</button>");
+  });
+
+  it("ne vole pas la main au même nom, hors de la zone", () => {
+    const dehors = Object.assign(document.createElement("button"), { id: "a" });
+    document.body.replaceChildren(dehors, zone);
+    dehors.focus();
+    garderFocus(zone, montrer('<button id="a">A</button>'));
+    expect(document.activeElement).toBe(dehors);
+  });
+
+  it("ne vole pas la main à un bouton pareil, hors de la zone", () => {
+    const dehors = Object.assign(document.createElement("button"), { textContent: "A" });
+    document.body.replaceChildren(dehors, zone);
+    montrer("")();
+    dehors.focus();
+    garderFocus(zone, montrer("<button>A</button>"));
+    expect(document.activeElement).toBe(dehors);
+  });
+
+  it("garde la main sur l'élément resté en place, même si un pareil arrive avant lui", () => {
+    depart("<button>X</button>", "button");
+    const garde = document.activeElement;
+    garderFocus(zone, () => zone.prepend(Object.assign(document.createElement("button"), { textContent: "X" })));
+    expect(document.activeElement).toBe(garde);
+  });
+
+  it("ne reporte la sélection que sur le champ du même nom", () => {
+    const choisi = () => {
+      zone.querySelector("textarea")!.setSelectionRange(1, 3);
+    };
+    const lu = () => {
+      const c = document.activeElement as HTMLTextAreaElement;
+      return [c.selectionStart, c.selectionEnd];
+    };
+    depart("<textarea>bonjour</textarea>", "textarea");
+    choisi();
+    garderFocus(zone, montrer("<textarea>bonjour</textarea>"));
+    expect(lu()).not.toEqual([1, 3]);
+    depart('<textarea id="a">bonjour</textarea>', "textarea");
+    choisi();
+    garderFocus(zone, montrer('<textarea id="z">bonjour</textarea>'));
+    expect(document.activeElement!.id).toBe("z");
+    expect(lu()).not.toEqual([1, 3]);
+    // Le champ devenu bouton : il prend la main, sans sélection à reprendre.
+    depart('<textarea id="a">bonjour</textarea>', "textarea");
+    garderFocus(zone, montrer("<button>Modifier</button>"));
+    expect(actif()).toBe("<button>Modifier</button>");
   });
 });

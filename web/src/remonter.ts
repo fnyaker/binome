@@ -36,8 +36,8 @@ export const montres = (s: Segment | undefined, derniers: ChatMessage[]) => ({ a
 /** Il manque des messages entre les anciens et les derniers. */
 export function trou(s: Segment | undefined, derniers: ChatMessage[]): boolean {
   if (!s || s.messages.length === 0 || derniers.length === 0) return false;
-  const la = new Set(derniers.map((m) => m.id));
-  return !(s.apres !== null && la.has(s.apres)) && !s.messages.some((m) => la.has(m.id));
+  const la = new Set<string | null>(derniers.map((m) => m.id));
+  return !la.has(s.apres) && !s.messages.some((m) => la.has(m.id));
 }
 
 /** Y a-t-il plus ancien ? Sans page chargée, on le suppose dès que le moteur a

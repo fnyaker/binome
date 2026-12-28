@@ -558,6 +558,11 @@ describe("héritage à trois niveaux", () => {
     expect(overridesOf(o)).toEqual(o);
   });
 
+  it("aucun réglage présenté ne se perd à l'enregistrement du projet", () => {
+    const remplaces = Object.fromEntries(REGLAGES.filter((r) => !r.cle.startsWith("approvals.")).map((r) => [r.cle, 0]));
+    expect(overridesOf(remplaces as Overrides)).toEqual(remplaces);
+  });
+
   it("hérite des réglages des sauvegardes", () => {
     const s = app();
     expect(etat(s, {}, null, "backupEvery").libelle).toBe("hérité de l'application");

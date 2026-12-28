@@ -1,9 +1,9 @@
 // Le pont côté carte (docs/cartes.md § 4), avec un parent simulé : les
 // messages reçus passent par `recevoir`, ceux envoyés par `postMessage`.
 
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { moduleLivre } from "../../essais/depot";
 import { SUITE_MS } from "../defiler";
 import { PROPRIETES } from "../theme/accent";
 import { type Fenetre, type Init, PROPRIETES_ACCENT, installerPont, situer } from "./pont-carte";
@@ -253,9 +253,41 @@ describe("le module Rust", () => {
     await expect(page().rust()).rejects.toThrow(/Rust/);
   });
   it("lit l'état de la carte et rend ses fonctions", async () => {
-    const module = readFileSync("../crates/binome-core/livres/rust/carte.wasm").toString("base64");
+    const module = moduleLivre("rust").toString("base64");
     const m = await page({ module }).rust();
     expect(m.premiers({ limite: 10 })).toEqual({ combien: 4, dernier: 7 });
+  });
+  it("écrit son journal dans la console, et lit l'état de la carte", async () => {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    let longueur = 0;
+    let demander = (..._: number[]) => 0;
+    const ecrire = (t: string, ou = 8) => {
+      const o = new TextEncoder().encode(t);
+      new Uint8Array(memory.buffer).set(o, ou);
+      return (longueur = o.length);
+    };
+    const exports = {
+      memory,
+      binome_place: (n: number) => ((longueur = n), 8),
+      binome_adresse: () => 8,
+      binome_longueur: () => longueur,
+      binome_noms: () => void ecrire('["agir"]'),
+      binome_appeler: () => {
+        demander(0, 500, ecrire("bonjour", 500), 0, 0);
+        // La réponse à « n » est déjà à sa place : la fonction la rend.
+        demander(2, 500, ecrire("n", 500), 0, 0);
+        return 0;
+      },
+    };
+    const lancer = vi.spyOn(WebAssembly, "instantiate").mockImplementation((async (_: unknown, i: { binome: { demander: typeof demander } }) => {
+      demander = i.binome.demander;
+      return { instance: { exports } };
+    }) as never);
+    const journal = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect((await page({ module: btoa("x") }).rust()).agir()).toBe(1);
+    expect(journal).toHaveBeenCalledExactlyOnceWith("bonjour");
+    lancer.mockRestore();
+    journal.mockRestore();
   });
 });
 

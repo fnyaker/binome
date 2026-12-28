@@ -566,6 +566,19 @@ fn suivre(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn a_removal_is_over_when_it_returns() {
+        let d = tempfile::tempdir().unwrap();
+        let temoin = d.path().join("retire");
+        let c = AcpCommand {
+            program: "sh".into(),
+            args: vec!["-c".into(), "sleep 0.1; : > \"$FAIT\"".into()],
+            env: vec![("FAIT".into(), temoin.to_str().unwrap().into())],
+        };
+        retirer_conteneur(&c).await;
+        assert!(temoin.exists());
+    }
+
     #[test]
     fn compose_only_gets_what_it_needs() {
         for bon in [

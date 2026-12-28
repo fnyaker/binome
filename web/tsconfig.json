@@ -13,5 +13,5 @@
     "types": ["vite/client", "node"],
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["essais", "src", "e2e", "vite.config.ts", "playwright.config.ts"]
 }

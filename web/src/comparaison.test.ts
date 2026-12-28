@@ -56,6 +56,22 @@ describe("comparer deux images", () => {
     expect(ecarts(image(1, [0, 0, 0, 0]), image(1, NOIR), ROUGE).part).toBe(1);
   });
 
+  it("mêle au blanc ce qui est à demi transparent", () => {
+    // Un cinquième d'opacité sur du papier : 100 se lit 224.
+    const voile = image(1, [100, 100, 100, 51]);
+    const plein = image(1, [224, 224, 224]);
+    expect(ecarts(voile, plein, ROUGE).part).toBe(0);
+    expect(ecarts(plein, voile, ROUGE).part).toBe(0);
+  });
+
+  it("au seuil juste, sur chaque couleur, rien n'a changé", () => {
+    for (let c = 0; c < 3; c++) {
+      const a = (v: number) => image(1, [0, 1, 2].map((i) => (i === c ? v : 0)));
+      expect(ecarts(a(0), a(SEUIL), ROUGE).part).toBe(0);
+      expect(ecarts(a(0), a(SEUIL + 1), ROUGE).part).toBe(1);
+    }
+  });
+
   it("une image vide n'a rien qui change", () => {
     const rien: Pixels = { width: 0, height: 0, data: new Uint8ClampedArray() };
     expect(ecarts(rien, rien, ROUGE).part).toBe(0);

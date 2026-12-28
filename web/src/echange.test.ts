@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { direBilan, direDeja, direTaille, echangeApi, libelleGenre, lireFichier, nomFichier, type Importe } from "./echange";
+import { direBilan, direDeja, direTaille, echangeApi, enregistrer, libelleGenre, lireFichier, nomFichier, partager, type Importe } from "./echange";
 
 const importe = (plus: Partial<Importe> = {}): Importe => ({
   projet: { id: "p", name: "Reçu" } as Importe["projet"],
@@ -25,6 +25,7 @@ describe("les phrases", () => {
   test("le bilan compte ce qui est arrivé, au singulier comme au pluriel", () => {
     expect(direBilan(importe())).toBe("Le projet est vide.");
     expect(direBilan(importe({ elements: 1 }))).toBe("Arrivés : 1 élément.");
+    expect(direBilan(importe({ flux: 1 }))).toContain(" 1 flux");
     expect(direBilan(importe({ elements: 3, documents: 1, flux: 2, messages: 1, fichiers: 12 }))).toBe(
       "Arrivés : 3 éléments, 1 document, 2 flux, 1 message, 12 fichiers.",
     );
@@ -46,7 +47,9 @@ describe("les phrases", () => {
 
   test("le nom d'un fichier partagé", () => {
     expect(nomFichier("Météo / Lyon : 3 ")).toBe("Météo Lyon 3.binome.json");
+    expect(nomFichier("été/hiver")).toBe("été hiver.binome.json");
     expect(nomFichier("///")).toBe("partage.binome.json");
+    expect(nomFichier("  L'été_2 - fin  ")).toBe("L'été_2 - fin.binome.json");
   });
 });
 
@@ -93,6 +96,11 @@ describe("les appels", () => {
     expect((await echangeApi.importer(fichier)).projet.name).toBe("Reçu");
     expect(f.mock.calls[0][0]).toBe("/api/importer");
     expect(f.mock.calls[0][1]).toMatchObject({ method: "POST", body: fichier });
+    expect(f.mock.calls[0][1].headers).toEqual({
+      "content-type": "application/octet-stream",
+      "x-binome-token": expect.any(String),
+      "x-binome-acteur": expect.any(String),
+    });
   });
 
   test("partager et ouvrir", async () => {
@@ -104,6 +112,7 @@ describe("les appels", () => {
       ["/api/partage", { projet: "p", cartes: ["c"] }],
       ["/api/partage/importer", { projet: "p", niveau: "commun", fichier: {}, garder: ["role:r"] }],
     ]);
+    for (const [, init] of f.mock.calls) expect(init).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
   });
 
   test("un refus porte la phrase du moteur", async () => {
@@ -113,5 +122,41 @@ describe("les appels", () => {
     await expect(echangeApi.partager({})).rejects.toThrow("Erreur 500");
     vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("x")));
     await expect(echangeApi.partager({})).rejects.toThrow("Binome ne répond pas");
+  });
+});
+
+describe("enregistrer sur ce PC", () => {
+  const clics: [string, string][] = [];
+  const poses: Blob[] = [];
+  const retirer = vi.fn();
+  const preparer = () => {
+    clics.length = poses.length = 0;
+    retirer.mockClear();
+    vi.useFakeTimers();
+    URL.createObjectURL = (b) => (poses.push(b as Blob), "blob:x");
+    URL.revokeObjectURL = retirer;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clics.push([this.href, this.download]);
+    });
+  };
+  afterEach(() => (vi.useRealTimers(), vi.restoreAllMocks()));
+
+  test("un clic, puis l'adresse rendue une minute après", () => {
+    preparer();
+    enregistrer("a.binome", new Blob(["x"]));
+    expect(clics).toEqual([["blob:x", "a.binome"]]);
+    vi.advanceTimersByTime(59_999);
+    expect(retirer).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(retirer.mock.calls).toEqual([["blob:x"]]);
+  });
+
+  test("partager écrit le fichier rendu par le moteur", async () => {
+    preparer();
+    vi.stubGlobal("fetch", async () => reponse('{"a":1}'));
+    await partager("Mes rôles / 1", { roles: ["r"] });
+    expect(clics).toEqual([["blob:x", "Mes rôles 1.binome.json"]]);
+    expect(poses[0].type).toBe("application/json");
+    expect(await poses[0].text()).toBe('{\n  "a": 1\n}');
   });
 });

@@ -45,7 +45,8 @@ export default function Cadre(props: {
   const el = () => sync.state.elements[props.id];
   const nombre = () => membres(sync.state.elements, props.id).length;
   let titre!: HTMLInputElement;
-  createEffect(() => props.autofocus && requestAnimationFrame(() => titre.focus({ preventScroll: true })));
+  // Sans attendre l'image suivante : les premières lettres tapées iraient au canevas.
+  createEffect(() => props.autofocus && titre.focus({ preventScroll: true }));
   const tirer = (e: PointerEvent & { currentTarget: HTMLElement }, mode: "move" | "resize") =>
     glisser(e, {
       choisir: props.onSelect,

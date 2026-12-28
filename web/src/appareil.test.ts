@@ -36,6 +36,16 @@ describe("les réglages de cet appareil", () => {
     for (const a of ABSENCES) expect(a.minutes).toBe(Number(a.valeur) || 0);
   });
 
+  it("propose après quelle absence résumer", () => {
+    expect(ABSENCES.map((a) => [a.valeur, a.libelle])).toEqual([
+      ["jamais", "Jamais"],
+      ["10", "Après 10 minutes"],
+      ["30", "Après 30 minutes"],
+      ["120", "Après 2 heures"],
+      ["480", "Après 8 heures"],
+    ]);
+  });
+
   it("laisse deviner la molette, ou la fixer", () => {
     expect(MOLETTES.map((m) => [m.valeur, m.libelle])).toEqual([
       ["auto", "Deviner"],
