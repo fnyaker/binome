@@ -21,6 +21,7 @@ Prends le premier qui convient ; n'écris pas ton propre protocole (minuteur qui
    binome.emettre("projet/releve", ref);                                    // { document, nom, type, taille }
    const octets = await binome.documents.lire(ref);                         // un ArrayBuffer, dans la carte qui reçoit
    image.src = await binome.documents.url(ref);                             // une adresse pour <img>, <audio> ou <video>
+   Le back-end d'une carte a les mêmes : binome.documents.deposer et lire, et deposer_fichier et lire_dans (JavaScript : deposerFichier, lireDans) sans charger le contenu en mémoire.
    Un document que plus rien ne cite (état d'une carte, dernière valeur d'un sujet, message) s'efface après un jour : garde sa référence dans binome.etat. Toi, tu le lis avec lire_document et tu en déposes un avec deposer_document.
 7. L'état d'une seule carte (partagé entre onglets, gardé dans le projet) : binome.etat, pas le bus.
 

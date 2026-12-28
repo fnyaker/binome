@@ -3,7 +3,6 @@
 //! JSON, puis des octets.
 
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -28,7 +27,6 @@ const MAX_LIGNE: u64 = 64 * 1024;
 const MORCEAU: usize = 64 * 1024;
 
 /// La socket ouverte ; la lâcher coupe tous ses échanges et l'efface.
-#[allow(dead_code)] // tenue par le lancement du conteneur
 pub(crate) struct Garde {
     tache: JoinHandle<()>,
     chemin: PathBuf,
@@ -59,13 +57,9 @@ enum Demande {
 
 /// Écoute dans la prise d'un back-end qui démarre, jusqu'à ce que la garde soit
 /// lâchée. Il ne voit que les documents de son projet.
-#[allow(dead_code)] // appelée par le lancement du conteneur
 pub(crate) fn servir(prise: &Prise) -> io::Result<Garde> {
+    let ecoute = prise.ecouter(SOCKET)?;
     let chemin = prise.dossier.join(SOCKET);
-    let ecoute = UnixListener::bind(&chemin)?;
-    // Le programme du conteneur peut avoir un autre compte ; le dossier, lui,
-    // n'est monté que chez lui.
-    std::fs::set_permissions(&chemin, std::fs::Permissions::from_mode(0o666))?;
     let tache = tokio::spawn(ecouter(ecoute, Arc::downgrade(&prise.room)));
     Ok(Garde { tache, chemin })
 }

@@ -3,8 +3,8 @@
 Un gros contenu ne passe pas dans un message : on le dépose, et le message
 porte sa référence, { "document", "nom", "type", "taille" }.
 
-    reference = deposer(octets, nom="mesures.csv", type="text/csv")
-    octets = lire(reference)
+    reference = binome.documents.deposer(octets, nom="mesures.csv", type="text/csv")
+    octets = binome.documents.lire(reference)
 
 `deposer_fichier` et `lire_dans` font de même sans charger le document en
 mémoire. Une erreur est une `ErreurDocument`, avec un message prêt à montrer.
@@ -14,7 +14,7 @@ import json
 import os
 import socket
 
-PRISE = "/run/carte/documents.sock"
+PRISE = os.path.join(os.environ.get("BINOME_CARTE", "/run/carte"), "documents.sock")
 MORCEAU = 64 * 1024
 
 

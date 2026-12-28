@@ -326,6 +326,7 @@ impl Room {
             self.garder_derniere(&evenement);
         }
         let n = destinataires.len();
+        let pour = destinataires.clone();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Bus {
@@ -333,6 +334,7 @@ impl Room {
                 cartes: destinataires,
             },
         );
+        self.evenement_pour_backends(&evenement, &cartes, &pour);
         self.sujet_publie(&evenement.sujet);
         self.evenement_pour_flux(&evenement);
         Ok((evenement, n))

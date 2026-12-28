@@ -120,17 +120,16 @@ ligne JSON, puis les octets s'il y en a.
 Un refus est une ligne `{ "erreur": "…" }`. Pour un dépôt, elle arrive après les
 octets annoncés : un programme qui écrit tout avant de lire n'est pas coupé.
 
-Deux petites bibliothèques sans dépendance le font
-(`crates/binome-server/src/cartes/sdk/`) :
+La bibliothèque de la carte le fait, dans `binome.documents` :
 
-| Python (`documents.py`) | JavaScript (`documents.mjs`) |
+| Python | JavaScript |
 | --- | --- |
 | `deposer(contenu, nom, type)` | `deposer(contenu, { nom, type })` |
 | `deposer_fichier(chemin, nom, type)` | `deposerFichier(chemin, { nom, type })` |
 | `lire(reference)` | `lire(reference)` |
 | `lire_dans(reference, chemin)` | `lireDans(reference, chemin)` |
 
-**Pour les agents**, `lire_document` rend le nom, la taille et un extrait de
+**Pour les agents**, `lire_document` rend la taille et un extrait de
 4 000 octets, ou copie le document dans le dossier des fichiers déposés ;
 `deposer_document` dépose un fichier du projet ou un texte. Le contenu entier
 n'entre jamais dans leur contexte.

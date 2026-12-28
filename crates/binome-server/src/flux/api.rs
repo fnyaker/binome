@@ -7,12 +7,13 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use binome_core::Actor;
+use binome_core::cartes::Carte;
 use binome_core::modeles::livree;
 use binome_flux::{Flux, verifier};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::execution::Recit;
+use super::execution::{Execution, Recit};
 use super::{Lancement, Origine, Quoi};
 use crate::cartes::api::{Refus, salle_et_carte};
 use crate::room::Room;
@@ -63,6 +64,12 @@ pub(crate) async fn lancer_de_carte(
     Json(d): Json<DeCarte>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    let e = lancer_pour(&room, &c, d)?;
+    Ok(Json(json!({ "execution": e.id })))
+}
+
+/// Le flux que demande une carte, ou son back-end.
+pub(crate) fn lancer_pour(room: &Room, c: &Carte, d: DeCarte) -> Result<Arc<Execution>, Refus> {
     if !c.manifeste.peut_lancer(&d.nom) {
         let texte = format!(
             "La carte n'a pas le droit de lancer « {} » : ajoute-le à manifeste.flux.",
@@ -74,12 +81,11 @@ pub(crate) async fn lancer_de_carte(
     // Une carte livrée marche sans qu'on ajoute d'abord son flux au projet ;
     // celui du projet, que l'humain a pu régler, passe devant.
     let livre = match room.fiche_flux(&d.nom) {
-        Err(_) if room.read(|doc| livree(doc, &c)) => room.flux_livre(&d.nom),
+        Err(_) if room.read(|doc| livree(doc, c)) => room.flux_livre(&d.nom),
         _ => None,
     };
     let quoi = livre.map_or(Quoi::Reference(&d.nom), |f| Quoi::Fiche(Box::new(f)));
-    let e = room.lancer_flux(quoi, d.entree, l).map_err(refus)?;
-    Ok(Json(json!({ "execution": e.id })))
+    room.lancer_flux(quoi, d.entree, l).map_err(refus)
 }
 
 /// `POST …/flux/{flux}/valider` (l'humain qui valide)

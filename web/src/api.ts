@@ -84,7 +84,7 @@ export interface AuteurGit {
   email: string;
 }
 
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "backend";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */

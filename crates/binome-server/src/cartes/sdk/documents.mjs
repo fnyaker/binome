@@ -3,8 +3,8 @@
 // Un gros contenu ne passe pas dans un message : on le dépose, et le message
 // porte sa référence, { document, nom, type, taille }.
 //
-//   const reference = await deposer(octets, { nom: "mesures.csv", type: "text/csv" });
-//   const octets = await lire(reference);
+//   const reference = await binome.documents.deposer(octets, { nom: "mesures.csv", type: "text/csv" });
+//   const octets = await binome.documents.lire(reference);
 //
 // `deposerFichier` et `lireDans` font de même sans charger le document en
 // mémoire. Une promesse rejetée porte un message prêt à montrer.
@@ -12,16 +12,11 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { connect } from "node:net";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-let prise = "/run/carte/documents.sock";
-
-/** Change l'adresse de la prise (les tests). */
-export const surPrise = (chemin) => {
-  prise = chemin;
-};
+const prise = join(process.env.BINOME_CARTE ?? "/run/carte", "documents.sock");
 
 /** Dépose un texte ou des octets ; rend la référence. */
 export async function deposer(contenu, { nom = "document", type = "" } = {}) {

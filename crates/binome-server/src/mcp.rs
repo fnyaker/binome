@@ -221,7 +221,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 83] = [
+const LIBELLES: [(&str, &str); 84] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -245,6 +245,7 @@ const LIBELLES: [(&str, &str); 83] = [
     ("erreurs_carte", "Cherche les erreurs d'une carte"),
     ("historique_carte", "Regarde l'historique d'une carte"),
     ("revenir_carte", "Remet une carte à une version précédente"),
+    ("backend_carte", "Essaie le back-end d'une carte"),
     ("lister_modeles", "Regarde les modèles de cartes"),
     ("lire_modele", "Lit un modèle de carte"),
     ("enregistrer_modele", "Enregistre un modèle de carte"),
@@ -617,6 +618,7 @@ async fn call_tool(
         "lister_canaux" => chat.tool_channels(agent_id),
         "lister_agents" => chat.tool_agents(agent_id),
         "lister_dossiers" => chat.tool_folders(agent_id),
+        "backend_carte" => crate::cartes::outils::backend(room, agent_id, args).await,
         "appeler_carte" => crate::bus::appeler_carte(room, agent_id, args).await,
         "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
         "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
@@ -937,28 +939,29 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 78);
-        assert_eq!(names(true).len(), 80);
-        assert_eq!(names(true)[..78], names(false)[..]);
-        assert_eq!(names(true)[78..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 79);
+        assert_eq!(names(true).len(), 81);
+        assert_eq!(names(true)[..79], names(false)[..]);
+        assert_eq!(names(true)[79..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
-            names(false)[16..22],
+            names(false)[16..23],
             [
                 "creer_carte",
                 "modifier_carte",
                 "lire_carte",
                 "erreurs_carte",
                 "historique_carte",
-                "revenir_carte"
+                "revenir_carte",
+                "backend_carte"
             ]
         );
-        assert_eq!(names(false)[22], "finir_tache");
+        assert_eq!(names(false)[23], "finir_tache");
         assert_eq!(
-            names(false)[23..26],
+            names(false)[24..27],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[26..31],
+            names(false)[27..32],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -968,7 +971,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[34..],
+            names(false)[35..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -1021,7 +1024,7 @@ mod tests {
             ["creer_cadre", "modifier_cadre", "ranger"]
         );
         assert_eq!(
-            names(false)[31..34],
+            names(false)[32..35],
             [
                 "observer_element",
                 "ne_plus_observer",

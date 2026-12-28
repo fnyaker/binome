@@ -16,12 +16,13 @@ pub const DOSSIER: &str = "pieces";
 /// Ce que le journal garde et que quelqu'un peut relire : les messages, les
 /// valeurs du bus, les flux, le code d'avant. Les mises à jour du document
 /// n'en sont pas : elles citeraient à jamais ce que le projet a lâché.
-const TABLES: [&str; 5] = [
+const TABLES: [&str; 6] = [
     "messages",
     "bus_dernieres",
     "flux_executions",
     "card_versions",
     "card_versions_rust",
+    "card_versions_backend",
 ];
 
 /// Une empreinte sha-256 telle que Binome l'écrit : 64 chiffres hexadécimaux
@@ -135,6 +136,20 @@ mod tests {
             dictee: None,
         })
         .unwrap();
+        let code = empreinte('e');
+        j.add_card_version(&crate::cartes::NewVersion {
+            card: "c",
+            actor_id: "h",
+            actor_name: "Léa",
+            summary: "",
+            html: "",
+            css: "",
+            js: "",
+            rust: "",
+            backend: &code,
+            manifest: "{}",
+        })
+        .unwrap();
         // Une mise à jour du document ne retient rien.
         let humain = binome_core::Actor {
             id: "h".into(),
@@ -144,6 +159,6 @@ mod tests {
         j.append(&humain, &empreinte('c'), empreinte('d').as_bytes())
             .unwrap();
         j.relever_empreintes(&mut vus).unwrap();
-        assert_eq!(vus, HashSet::from([empreinte('a'), empreinte('b')]));
+        assert_eq!(vus, HashSet::from(['a', 'b', 'e'].map(empreinte)));
     }
 }

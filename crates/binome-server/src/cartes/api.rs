@@ -275,7 +275,7 @@ pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erre
 
 /// Un refus du bus : son statut HTTP. Il est aussi rangé comme une erreur
 /// de la carte (champ `bus`) : l'agent qui l'a créée en est prévenu.
-fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Refus {
+pub(crate) fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Refus {
     let statut = match &r {
         BusRefus::Invalide(_) => StatusCode::BAD_REQUEST,
         BusRefus::Interdit(_) => StatusCode::FORBIDDEN,
@@ -311,10 +311,14 @@ pub(crate) async fn emettre(
     Json(e): Json<Emission>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    emettre_de(&room, &c, e).map(Json)
+}
+
+pub(crate) fn emettre_de(room: &Room, c: &cartes::Carte, e: Emission) -> Result<Value, Refus> {
     let (evenement, _) = room
-        .publier(Auteur::Carte(&c), &e.sujet, e.donnees, e.portee.as_deref())
-        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
-    Ok(Json(json!(evenement)))
+        .publier(Auteur::Carte(c), &e.sujet, e.donnees, e.portee.as_deref())
+        .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
+    Ok(json!(evenement))
 }
 
 #[derive(Deserialize)]
@@ -335,17 +339,21 @@ pub(crate) async fn appeler(
     Json(a): Json<Appel>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    appeler_de(&room, &c, a).await.map(Json)
+}
+
+pub(crate) async fn appeler_de(room: &Room, c: &cartes::Carte, a: Appel) -> Result<Value, Refus> {
     let reponse = room
         .appeler(
-            Auteur::Carte(&c),
+            Auteur::Carte(c),
             &a.sujet,
             a.donnees,
             a.portee.as_deref(),
             a.delai,
         )
         .await
-        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
-    Ok(Json(json!({ "donnees": reponse })))
+        .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
+    Ok(json!({ "donnees": reponse }))
 }
 
 #[derive(Deserialize)]
@@ -365,10 +373,14 @@ pub(crate) async fn repondre(
     Json(r): Json<Reponse>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    repondre_de(&room, &c, r).map(Json)
+}
+
+pub(crate) fn repondre_de(room: &Room, c: &cartes::Carte, r: Reponse) -> Result<Value, Refus> {
     let prise = room
-        .repondre(&c, r.appel, r.erreur.map_or(Ok(r.donnees), Err))
-        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
-    Ok(Json(json!({ "prise": prise })))
+        .repondre(c, r.appel, r.erreur.map_or(Ok(r.donnees), Err))
+        .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
+    Ok(json!({ "prise": prise }))
 }
 
 #[derive(Deserialize)]
@@ -389,12 +401,14 @@ pub(crate) async fn ecouter(
     Query(q): Query<Ecoute>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    ecouter_de(&room, &c, q).map(Json)
+}
+
+pub(crate) fn ecouter_de(room: &Room, c: &cartes::Carte, q: Ecoute) -> Result<Value, Refus> {
     let (derniere, historique) = room
-        .sujet_pour(&c, &q.sujet, q.historique)
-        .map_err(|r| refus_du_bus(&room, &carte, &c, r))?;
-    Ok(Json(
-        json!({ "derniere": derniere, "historique": historique }),
-    ))
+        .sujet_pour(c, &q.sujet, q.historique)
+        .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
+    Ok(json!({ "derniere": derniere, "historique": historique }))
 }
 
 #[derive(Deserialize)]
@@ -460,6 +474,14 @@ pub(crate) async fn modifier(
     Json(m): Json<Modification>,
 ) -> Result<StatusCode, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    modifier_de(&room, &c, m).await
+}
+
+pub(crate) async fn modifier_de(
+    room: &Room,
+    c: &cartes::Carte,
+    m: Modification,
+) -> Result<StatusCode, Refus> {
     if room.chat().is_archived() {
         return Err(interdit(ARCHIVED_TOOL_TEXT));
     }
@@ -493,7 +515,7 @@ pub(crate) async fn modifier(
         .map_err(interdit)?;
     let id = m.element.as_str();
     room.edit(
-        &acteur(&carte, &c.element.text),
+        &acteur(&c.element.id, &c.element.text),
         "élément modifié par une carte",
         |doc| {
             if let Some(t) = &champs.texte {
@@ -546,6 +568,14 @@ pub(crate) async fn retenir(
     Json(d): Json<ARetenir>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    retenir_de(&room, &c, d).await.map(Json)
+}
+
+pub(crate) async fn retenir_de(
+    room: &Room,
+    c: &cartes::Carte,
+    d: ARetenir,
+) -> Result<Value, Refus> {
     if room.lecture_seule() || room.chat().is_archived() {
         return Err(interdit(ARCHIVED_TOOL_TEXT));
     }
@@ -557,7 +587,7 @@ pub(crate) async fn retenir(
     room.chat().ensure_masque().await;
     let masque = room.chat().masque();
     let (titre, texte) = (masque.mask(&d.titre), masque.mask(&d.texte));
-    if !room.read(|doc| binome_core::modeles::livree(doc, &c)) {
+    if !room.read(|doc| binome_core::modeles::livree(doc, c)) {
         let demande = format!(
             "La carte « {} » veut écrire dans la mémoire du projet",
             c.element.text.trim()
@@ -573,7 +603,7 @@ pub(crate) async fn retenir(
             .await
             .map_err(interdit)?;
     }
-    let acteur = acteur(&carte, &c.element.text);
+    let acteur = acteur(&c.element.id, &c.element.text);
     let note = Note {
         id: d.id.as_deref(),
         titre: &titre,
@@ -588,7 +618,7 @@ pub(crate) async fn retenir(
             memoire::retenir(doc, &note, true)
         })
         .map_err(|e| invalide(e.to_string()))?;
-    Ok(Json(json!({ "id": souvenir.id })))
+    Ok(json!({ "id": souvenir.id }))
 }
 
 #[derive(Deserialize)]
@@ -607,6 +637,10 @@ pub(crate) async fn demander(
     Json(d): Json<Demande>,
 ) -> Result<StatusCode, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    demander_de(&room, &c, d)
+}
+
+pub(crate) fn demander_de(room: &Room, c: &cartes::Carte, d: Demande) -> Result<StatusCode, Refus> {
     let question = d.question.trim();
     if question.is_empty() || question.chars().count() > MAX_QUESTION {
         return Err(invalide(format!(
@@ -625,7 +659,7 @@ pub(crate) async fn demander(
             .or(agents.first())
             .ok_or_else(|| invalide("Le projet n'a aucun agent."))?,
     };
-    if !room.cartes.demande_permise(&carte, Instant::now()) {
+    if !room.cartes.demande_permise(&c.element.id, Instant::now()) {
         return Err(Refus(
             StatusCode::TOO_MANY_REQUESTS,
             format!("Trop de demandes : {MAX_DEMANDES} par minute au plus."),
@@ -633,7 +667,7 @@ pub(crate) async fn demander(
     }
     let texte = format!("[carte « {} »] {question}", c.element.text.trim());
     if !room.chat().deliver(
-        &acteur(&carte, &c.element.text),
+        &acteur(&c.element.id, &c.element.text),
         &texte,
         std::slice::from_ref(&agent.id),
     ) {

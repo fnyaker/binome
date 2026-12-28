@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use binome_agents::container::{self, Mount, NetworkPlan, Run, RunOptions, Runtime as Engine};
 use binome_maitre::gestion::{self, Bail, Depart, Maitres};
-use binome_maitre::sous::{Montage, Source, SousConteneur};
+use binome_maitre::sous::{Montage, SANS_DROITS, Source, SousConteneur};
 use binome_store::Store;
 
 /// Podman dans un conteneur demande `/dev/fuse`, que le conteneur de projet n'a
@@ -123,6 +123,35 @@ impl Chez {
     }
 }
 
+impl Chez {
+    /// Comme [`Chez::lancer`], sans aucun droit : pas d'administrateur, pas
+    /// d'écriture hors de `/tmp` et des montages.
+    pub(crate) fn lancer_sans_droits(
+        &self,
+        run: Run,
+        options: &RunOptions,
+        montages: &[Mount],
+    ) -> Result<Depart, String> {
+        match self {
+            Chez::Machine(_) => {
+                let mut depart = self.lancer(run, options, montages)?;
+                retirer_les_droits(&mut depart.commande.args);
+                Ok(depart)
+            }
+            Chez::Projet(bail) => {
+                let mut sous = sous_conteneur(run, options, montages, |hote| bail.source(hote))?;
+                sous.sans_droits = true;
+                bail.lancer(&sous).map_err(|e| e.to_string())
+            }
+        }
+    }
+}
+
+/// `args` commence par `run`.
+fn retirer_les_droits(args: &mut Vec<String>) {
+    args.splice(1..1, SANS_DROITS.map(String::from));
+}
+
 fn pas_confie(hote: &Path) -> String {
     format!(
         "Le conteneur du projet n'a pas reçu le dossier « {} ».",
@@ -190,6 +219,21 @@ mod tests {
     fn the_two_ways_to_nest_containers_exclude_each_other() {
         assert!(verifier(true, false).is_ok() && verifier(false, true).is_ok());
         assert!(verifier(true, true).unwrap_err().contains("coupe l'un"));
+    }
+
+    #[test]
+    fn a_container_without_rights_keeps_none() {
+        let (run, options, montages) = lancement();
+        let moteur = Engine::new(container::RuntimeKind::Docker, "/usr/bin/docker".into());
+        let chez = Chez::Machine(moteur);
+        let args = chez
+            .lancer_sans_droits(run, &options, &montages)
+            .unwrap()
+            .commande
+            .args;
+        assert_eq!(args[0], "run");
+        assert_eq!(args[1..=SANS_DROITS.len()], SANS_DROITS);
+        assert_eq!(args[SANS_DROITS.len() + 1], "--rm");
     }
 
     fn lancement() -> (Run<'static>, RunOptions, Vec<Mount>) {

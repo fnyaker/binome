@@ -44,6 +44,8 @@ mod copies;
 mod acces;
 #[path = "chat/apprentissage.rs"]
 mod apprentissage;
+#[path = "chat/backend.rs"]
+mod backend;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]
@@ -216,7 +218,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|-t|--init|--read-only) shift ;;
     --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
@@ -225,6 +227,8 @@ while [ $# -gt 0 ]; do
         *:/projet) host="${2%:/projet}" ;;
         *:/projet:ro) host="${2%:/projet:ro}" ;;
         *:/root) racine="${2%:/root}" ;;
+        *:/run/carte:ro) carte="${2%:/run/carte:ro}" ;;
+        *:/donnees) donnees="${2%:/donnees}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
@@ -236,6 +240,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 echo "$host" > "$d/hote.$nom"
+# Le back-end d'une carte (docs/back-end.md) : son vrai programme.
+if [ -n "$carte" ]; then
+  export BINOME_CARTE="$carte" BINOME_PROJET="$host" HOME="$racine"
+  shift; cd "$donnees" || exit 65
+  [ "$1" != binome-relais ] || shift
+  programme="$1"; shift
+  exec "$programme" "${1%%/run/carte*}$carte${1#/run/carte}"
+fi
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)
@@ -2476,6 +2488,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "backend_carte",
             "finir_tache",
             "lister_modeles",
             "lire_modele",
@@ -3886,6 +3899,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "backend_carte",
             "finir_tache",
             "lister_modeles",
             "lire_modele",
@@ -4991,6 +5005,7 @@ async fn the_tool_list_depends_on_the_role() {
         "erreurs_carte",
         "historique_carte",
         "revenir_carte",
+        "backend_carte",
         "finir_tache",
         "lister_modeles",
         "lire_modele",

@@ -70,6 +70,8 @@ pub struct Room {
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les modules Rust des cartes (voir `docs/rust.md`).
     pub(crate) rust: crate::rust::Compilations,
+    /// Les back-ends des cartes (voir `docs/back-end.md`).
+    pub(crate) backends: crate::cartes::backend::Backends,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
@@ -176,6 +178,7 @@ impl Room {
             captures: Default::default(),
             atelier: Default::default(),
             rust: Default::default(),
+            backends: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
             tournois: Default::default(),
@@ -190,6 +193,7 @@ impl Room {
         room.regler_fichiers();
         room.nettoyer_pieces(crate::cartes::pieces::DELAI);
         room.regler_code();
+        room.lancer_les_backends();
         room.retenir_les_taches();
         room.reprendre_les_flux();
         room.connaissances.demarrer(&room);
@@ -388,6 +392,7 @@ impl Room {
         self.connaissances.fermer();
         self.chat.shutdown();
         self.arreter_recettes();
+        self.arreter_backends();
         self.fermer_navigateurs();
         self.terminaux.arreter();
         self.langages.arreter();

@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use binome_core::cartes::Manifest;
@@ -184,7 +185,7 @@ async fn lancer(programme: &str, args: &[&str], b: &Banc, code: &str) {
         .args(args)
         .arg(code)
         .env("SDK", sdk)
-        .env("PRISE", b.socket())
+        .env("BINOME_CARTE", &b.prise.dossier)
         .env("PYTHONPATH", sdk)
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .current_dir(&b.prise.dossier)
@@ -202,8 +203,7 @@ async fn the_python_library_does_the_same() {
     let _garde = servir(&b.prise).unwrap();
     let code = r#"
 import os
-import documents as d
-d.PRISE = os.environ["PRISE"]
+import binome_documents as d
 r = d.deposer("héhé", nom="a.txt")
 assert r["nom"] == "a.txt" and r["type"] == "text/plain" and r["taille"] == 6, r
 assert d.lire(r) == "héhé".encode()
@@ -234,7 +234,6 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 const d = await import(process.env.SDK + "/documents.mjs");
-d.surPrise(process.env.PRISE);
 let r = await d.deposer("héhé", { nom: "a.txt" });
 assert.deepEqual([r.nom, r.type, r.taille], ["a.txt", "text/plain", 6]);
 assert.equal((await d.lire(r)).toString(), "héhé");

@@ -27,7 +27,6 @@ use time::OffsetDateTime;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
 
-#[allow(unused_imports)] // le lancement du conteneur s'en servira
 pub(crate) use back_end::{Garde, servir};
 
 use super::api::Refus;

@@ -44,6 +44,7 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "backend_carte",
             "lister_modeles",
             "lire_modele",
             "enregistrer_modele",
