@@ -206,7 +206,7 @@ async fn creating_a_card_checks_its_arguments() {
             json!({ "titre": "t", "html": "x", "manifeste": { "lire": [] } })
         )
         .await,
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
     );
     assert!(
         e.fails(
@@ -1453,7 +1453,7 @@ async fn the_interface_checks_a_manifest_with_the_engine() {
     assert_eq!(res.status(), 400);
     assert_eq!(
         res.text().await.unwrap(),
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
     );
     let res = post(json!({})).await;
     assert_eq!(res.status(), 200);

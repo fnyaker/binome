@@ -48,6 +48,10 @@ Un projet nomme ses commandes dans `.binome/recettes.json` (`tester`, `montrer`�
 
 Un agent peut ouvrir un vrai navigateur, pour essayer un site ou s'en servir. Tu le vois en direct dans une carte Navigateur, tu peux prendre la main (par exemple pour te connecter) puis la rendre. Un site nouveau se demande, le profil est jetable et tout son réseau passe par Binome. Voir [docs/navigateur.md](docs/navigateur.md).
 
+### Images
+
+Une carte Image crée et retouche les images du projet : par des outils exacts et des scripts, sans rien d'inventé, ou par un modèle d'images de ton choix, sur ce PC ou en ligne, qui peut ne changer qu'une zone. Voir [docs/images.md](docs/images.md).
+
 ### Flux de travail
 
 Un flux enchaîne des étapes : un agent écrit, un autre relit, un script teste, une condition choisit la suite, tu valides. Le bouton « Flux » du canevas en crée un, à partir de zéro ou d'un modèle ; il se dessine à la souris, se lance d'un clic, par `/nom` ou tout seul (à une heure, à la fin d'une réponse, quand un fichier change), et se suit en direct. Un flux écrit par un agent attend ton accord. Voir [docs/flux.md](docs/flux.md).
@@ -91,6 +95,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Qualité des tests | `cargo test -p binome-core`, `cargo test -p binome-server --test chat epreuves`, `web/e2e/apercu.spec.ts` | Un petit projet d'exemple avec cinq bugs connus : des tests faibles en laissent passer quatre, qui sont signalés, des tests forts aucun (voir [docs/qualite.md](docs/qualite.md)) |
 | Fichiers et versions | `cargo test -p binome-server code::`, `cargo test -p binome-store versions` | Mesures, retours, fusions, propositions, liens symboliques, puis les tours du faux harness de bout en bout (voir [docs/code.md](docs/code.md)) |
 | Carte Fichier | `cargo test -p binome-server documents::`, `cargo test -p binome-server --test chat fichier::` | Plages d'octets, remplacement, classeurs piégés, pages isolées, annotations, puis les documents convertis par un faux LibreOffice, sur le PC et dans un faux conteneur (voir [docs/fichier.md](docs/fichier.md)) |
+| Carte Image | `cargo test -p binome-images`, `cargo test -p binome-server --test chat images_retouche`, `web/src/image.test.ts`, `web/e2e/image.spec.ts` | Chaque retouche au pixel, la zone rendue par un modèle recollée sans rien changer autour, de faux services OpenAI et Gemini, scripts dans un faux conteneur, accords, arrêt, puis la carte à la souris et au doigt (voir [docs/images.md](docs/images.md)) |
 | Connaissances | `cargo test -p binome-connaissances`, `cargo test -p binome-server --test chat connaissances::` | Découpage, index, recherche, puis de bout en bout : ce qui se trouve, ce qu'un agent ne doit pas trouver, PDF piégé, coffre masqué, mémoire, avec un faux modèle de sens (voir [docs/connaissances.md](docs/connaissances.md)) |
 | Conversations importées | `cargo test -p binome-core historique`, `cargo test -p binome-store historique`, `cargo test -p binome-server historique`, `web/src/historique.test.ts`, `web/e2e/historique.spec.ts` | Archives de ChatGPT et de Claude : formats, branches, fichiers piégés ou trop gros, réimport sans double, recherche, accès des agents, puis l'écran (voir [docs/historique.md](docs/historique.md)) |
 | Méthodes | `cargo test -p binome-server methodes`, `cargo test -p binome-connaissances classement`, `web/src/methodes.test.ts`, `web/e2e/methodes.spec.ts` | Dossiers, liens et tailles refusés, versions, ce qu'un agent en reçoit et quand, accords, méthode venue d'ailleurs à relire, puis la carte sur ordinateur et téléphone (voir [docs/methodes.md](docs/methodes.md)) |

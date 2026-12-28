@@ -40,6 +40,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
   Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
@@ -125,6 +126,7 @@ Voix [voix, voix]
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
 Images et captures [images, image]
+  Modèles d'images | créer générer retoucher openai gemini google stable diffusion localai clé api service
   Taille d'une image (Mo) | 
   Images par message | 
   Clip : durée (secondes) | vidéo
@@ -200,6 +202,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
   Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
@@ -283,6 +286,7 @@ Voix [voix, voix]
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
 Images et captures [images, image]
+  Modèles d'images | créer générer retoucher openai gemini google stable diffusion localai clé api service
   Taille d'une image (Mo) | 
   Images par message | 
   Clip : durée (secondes) | vidéo
@@ -342,6 +346,7 @@ Comportement [comportement, reglages]
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
+  Approbation : image demandée à un service | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
   Approbation : méthodes du projet | hériter remplacer
   Approbation : méthodes de tous les projets | hériter remplacer

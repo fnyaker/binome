@@ -22,6 +22,22 @@ type Parametres = Record<string, string | number | boolean | undefined>;
 /** Les versions qu'une page de la liste montre. */
 export const PAGE_VERSIONS = 50;
 
+/** Appelle une route du moteur ; un refus devient une erreur. Un `Blob` part tel
+ * quel, le reste en JSON. */
+export async function appelerRoute(method: string, adresse: string, corps?: unknown, signal?: AbortSignal): Promise<Response> {
+  const octets = corps instanceof Blob;
+  const res = await fetch(adresse, {
+    method,
+    headers: { "content-type": octets ? "application/octet-stream" : "application/json", ...entetes() },
+    body: corps === undefined || octets ? corps : JSON.stringify(corps),
+    signal,
+  }).catch(() => {
+    throw new Error("Binome ne répond pas. Réessaie dans un instant.");
+  });
+  if (!res.ok) throw new Refus(await res.text(), res.status);
+  return res;
+}
+
 /** De quoi appeler ces routes, ou celles d'un autre `sujet` du projet ;
  * `adresse` : pour un lecteur qui les lit lui-même. */
 export function routesCode(projet: string, sujet = "code") {
@@ -34,17 +50,8 @@ export function routesDe(racine: string) {
     const donnes = Object.entries(q).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]));
     return racine + route + (donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "");
   };
-  /** Un `Blob` part tel quel, le reste en JSON. */
   const appeler = async <T>(method: string, route: string, q: Parametres = {}, corps?: unknown, entier = false): Promise<T> => {
-    const octets = corps instanceof Blob;
-    const res = await fetch(adresse(route, q), {
-      method,
-      headers: { "content-type": octets ? "application/octet-stream" : "application/json", ...entetes() },
-      body: corps === undefined || octets ? corps : JSON.stringify(corps),
-    }).catch(() => {
-      throw new Error(tr("Binome ne répond pas. Réessaie dans un instant."));
-    });
-    if (!res.ok) throw new Refus(await res.text(), res.status);
+    const res = await appelerRoute(method, adresse(route, q), corps);
     if (entier) return (await res.blob()) as T;
     const texte = await res.text();
     return (texte ? JSON.parse(texte) : undefined) as T;

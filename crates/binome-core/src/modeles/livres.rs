@@ -80,6 +80,7 @@ const SOURCES: [(&str, &str, &str, &str); 28] = [
     ),
     // L'interface dessine elle-même ces cartes : elles n'ont pas de code.
     (include_str!("../../livres/croquis/modele.json"), "", "", ""),
+    (include_str!("../../livres/image/modele.json"), "", "", ""),
     (include_str!("../../livres/flux/modele.json"), "", "", ""),
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (include_str!("../../livres/code/modele.json"), "", "", ""),
@@ -204,6 +205,7 @@ mod tests {
                 "predictions",
                 "debat",
                 "croquis",
+                "image",
                 "flux",
                 "apercu",
                 "code",
@@ -244,6 +246,7 @@ mod tests {
                     "equipe",
                     "tournoi",
                     "croquis",
+                    "image",
                     "fichier",
                     "navigateur",
                     "editeurFlux",

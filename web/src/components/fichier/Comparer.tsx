@@ -77,8 +77,6 @@ const VIDE = { width: 0, height: 0, data: new Uint8ClampedArray() };
 const comparer = (a: HTMLCanvasElement | null, b: HTMLCanvasElement | null, couleur: [number, number, number]) =>
   ecarts(a ? pixels(a) : VIDE, b ? pixels(b) : VIDE, couleur);
 
-const CETTE = tr("Cette version");
-
 type Mode = "cote" | "curseur" | "ecarts";
 const MODES: { id: Mode; libelle: string; titre: string }[] = [
   { id: "cote", libelle: tr("Côte à côte"), titre: tr("Les deux, l'une à côté de l'autre") },
@@ -86,8 +84,14 @@ const MODES: { id: Mode; libelle: string; titre: string }[] = [
   { id: "ecarts", libelle: tr("Écarts"), titre: tr("Ce qui a changé, en couleur") },
 ];
 
-export default function Comparer(props: { f: ContexteFichier; empreinteDisque: string }) {
+export default function Comparer(props: {
+  f: ContexteFichier;
+  empreinteDisque: string;
+  /** Le nom de l'ancienne. */
+  ancienne?: string;
+}) {
   const { f } = props;
+  const CETTE = props.ancienne ?? "Cette version";
   const ouvrir = (source: Source | null, empreinte: string) =>
     f.infos().vue === "pdf" ? ouvrirPages(f, source, empreinte) : ouvrirImage(f, source);
   const fermer = (c: Promise<Cote>) => void c.then((x) => x.fermer(), () => {});

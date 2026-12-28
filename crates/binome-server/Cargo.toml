@@ -15,6 +15,7 @@ mutants.workspace = true
 binome-store.workspace = true
 binome-connaissances.workspace = true
 binome-agents.workspace = true
+binome-images.workspace = true
 binome-connecteur = { path = "../binome-connecteur" }
 binome-distant = { path = "../binome-distant" }
 binome-machines = { path = "../binome-machines" }

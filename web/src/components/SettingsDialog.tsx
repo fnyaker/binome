@@ -54,6 +54,7 @@ import PluginsSection from "./PluginsSection";
 import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
+import ModelesImageSection from "./ModelesImageSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import ServicesSection from "./ServicesSection";
@@ -721,6 +722,7 @@ export default function SettingsDialog(props: {
                     <VoixSection settings={s()} save={saveVerifie} />
                   </Match>
                   <Match when={id === "images"}>
+                    <ModelesImageSection modeles={s().imageModels ?? []} onChange={(imageModels) => saveVerifie({ ...s(), imageModels })} />
                     <CapturesSection settings={s()} save={save} />
                   </Match>
                   <Match when={id === "flux"}>

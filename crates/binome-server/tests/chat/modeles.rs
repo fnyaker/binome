@@ -89,8 +89,8 @@ async fn an_agent_finds_and_reads_the_models() {
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
-    assert!(lignes[22].starts_with("- appareil-electronique (canevas, livré, version 2)"));
-    assert!(!lignes[18].contains("Paramètres"));
+    assert!(lignes[23].starts_with("- appareil-electronique (canevas, livré, version 2)"));
+    assert!(!lignes[19].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
@@ -489,7 +489,7 @@ async fn the_human_uses_the_library() {
         (json!("kanban"), json!("livre"), json!(false))
     );
     assert_eq!(liste[0]["parametres"][0]["nom"], "colonnes");
-    assert_eq!(liste[22]["canevas"], true);
+    assert_eq!(liste[23]["canevas"], true);
     assert!(liste[0].get("js").is_none());
 
     let (s, r) = e

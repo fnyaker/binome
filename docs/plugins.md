@@ -170,9 +170,9 @@ L'import d'un projet rend en plus `plugins: DuProjet[]`, et l'export prend
 `modele` est l'id d'une carte du plugin, `parametre` un de ses paramètres de sorte
 `fichier`. 50 règles au plus ; une règle fausse fait refuser le paquet.
 
-Dans une carte Fichier, « Ouvrir avec » propose les cartes des plugins allumés,
+Dans une carte Fichier ou Image, « Ouvrir avec » propose les cartes des plugins allumés,
 puis celles des plugins proposés (§ 7) qui ne sont pas encore là. Choisir pose la
-carte à côté, avec ce fichier. La carte Fichier reste : elle montre, le plugin modifie.
+carte à côté, avec ce fichier. La première carte reste : elle montre, le plugin modifie.
 
 `GET /api/projects/{id}/plugins/ouvrir?chemin=notes/a.xlsx` :
 

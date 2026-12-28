@@ -1,5 +1,5 @@
-// « Ouvrir avec » (docs/plugins.md § 6) : la carte Fichier montre, la carte
-// d'un plugin modifie. Un plugin éteint s'allume ; un plugin proposé se
+// « Ouvrir avec » (docs/plugins.md § 6) : la carte Fichier ou Image montre, la
+// carte d'un plugin modifie. Un plugin éteint s'allume ; un plugin proposé se
 // télécharge et s'installe d'abord, chaque fois après un oui de l'humain.
 
 import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
@@ -19,9 +19,9 @@ import { tr } from "../../langues/langue";
 export function creerOuvrirAvec(f: ContexteFichier, permis: () => boolean, effacer: () => void) {
   const projet = f.sync.projectId;
   const [liste, { refetch }] = createResource(
-    () => !f.seule(),
+    () => !f.seule() && f.chemin,
     // Sans réponse, rien à proposer : la carte montre son fichier quand même.
-    () => pluginsApi.ouvrir(projet, f.chemin).catch(() => [] as Avec[]),
+    (chemin) => pluginsApi.ouvrir(projet, chemin).catch(() => [] as Avec[]),
   );
   onCleanup(surPlugins(() => void refetch()));
   const possibles = () => (permis() ? (liste.latest ?? []) : []);

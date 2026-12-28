@@ -400,6 +400,9 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// Les services et serveurs qui créent et modifient des images (voir
+    /// `docs/images.md` § 4).
+    pub image_models: Vec<crate::modeles_image::ModeleImage>,
     /// Les rôles des agents, partagés par les projets (voir `docs/roles.md`).
     pub roles: Vec<crate::roles::Role>,
     /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
@@ -720,6 +723,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            image_models: Vec::new(),
             roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),

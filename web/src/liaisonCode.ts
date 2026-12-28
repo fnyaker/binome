@@ -45,6 +45,10 @@ interface Branches {
   enCopie: () => boolean;
   /** Ouvre les réglages du projet sur celui-ci. */
   regler: (reglage: string) => void;
+  /** Ouvre les réglages de l'application sur celui-ci. */
+  reglerApplication: (reglage: string) => void;
+  /** Le projet est archivé. */
+  archive: () => boolean;
 }
 
 /** Une carte Fichier va à un endroit ; `n` change à chaque demande. */
@@ -90,6 +94,8 @@ function creerLiaison() {
     sansHistorique: () => branches?.sansHistorique() ?? false,
     enCopie: () => branches?.enCopie() ?? false,
     regler: (reglage: string) => branches?.regler(reglage),
+    reglerApplication: (reglage: string) => branches?.reglerApplication(reglage),
+    archive: () => branches?.archive() ?? false,
   };
 }
 

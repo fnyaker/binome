@@ -83,6 +83,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   versions et Git (voir [code.md](code.md)) ;
 - `fichier` : `true` ; l'interface montre alors le fichier du paramètre
   `chemin` (voir [fichier.md](fichier.md)) ;
+- `image` : `true` ; l'interface montre alors l'image du paramètre `chemin`, à
+  créer ou à retoucher (voir [images.md](images.md)) ;
 - `connaissances` : `true` ; l'interface montre alors la recherche dans le
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
 - `methodes` : `true` ; l'interface montre alors les méthodes du projet (voir

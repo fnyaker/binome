@@ -278,6 +278,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       setAMontrer(reglage);
       setDialog("project");
     },
+    reglerApplication: (reglage) => montrerReglage("settings")(reglage),
+    archive: () => !!info()?.archived,
   });
   // Un agent montre un fichier : on y va, sauf si l'humain écrit.
   let derniereTouche = 0;

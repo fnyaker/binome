@@ -160,8 +160,9 @@ fn nom_moteur(k: RuntimeKind) -> &'static str {
 /// les documents prendront à leur prochain lancement.
 fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> Ligne {
     let nom = match i.sorte.as_str() {
-        "recettes" => tr!("Recettes des projets"),
-        "documents" => tr!("Documents (LibreOffice)"),
+        "recettes" => "Recettes des projets",
+        "documents" => "Documents (LibreOffice)",
+        "images" => "Retouche d'images",
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);
@@ -202,7 +203,7 @@ fn images_actuelles(versions: &Choisies) -> HashSet<String> {
     let recettes = CATALOG.iter().filter_map(|a| Some((a.id, a.container?)));
     recettes
         .flat_map(|(id, r)| [false, true].map(|n| container::image_tag(id, &r, n, versions)))
-        .chain([container::documents_tag()])
+        .chain([container::documents_tag(), container::images_tag()])
         .collect()
 }
 
@@ -660,7 +661,7 @@ mod tests {
     #[test]
     fn an_image_says_whether_it_still_serves() {
         let actuelles = images_actuelles(&Choisies::new());
-        assert_eq!(actuelles.len(), 7 * 2 + 1);
+        assert_eq!(actuelles.len(), 6 * 2 + 2);
         let courante = {
             let r = binome_agents::catalog::agent("opencode").unwrap();
             container::image_tag("opencode", &r.container.unwrap(), false, &Choisies::new())
@@ -691,6 +692,8 @@ mod tests {
         let l = dire(&image(&container::documents_tag(), "documents", false));
         assert!(l.nom.starts_with("Documents") && l.detail.starts_with("la version en cours"));
         assert_eq!((l.octets, l.rendus), (5, 5));
+        let l = dire(&image(&container::images_tag(), "images", false));
+        assert!(l.nom == "Retouche d'images" && l.detail.starts_with("la version en cours"));
     }
 
     fn modele(id: &str, usage: Usage, state: EtatModele, received: u64) -> ModelEntry {

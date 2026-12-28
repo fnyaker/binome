@@ -96,6 +96,7 @@ mod recettes;
 mod reseau;
 mod resume;
 mod retard;
+mod retouche;
 mod room;
 mod rust;
 pub(crate) mod sauvegardes;
@@ -558,6 +559,7 @@ impl AppState {
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
+            r.retouches.arreter_tout(r, "Arrêt d'urgence.");
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -947,6 +949,7 @@ pub fn router(state: AppState) -> Router {
         .merge(croquis::routes())
         .merge(moments::routes())
         .merge(documents::api::routes())
+        .merge(retouche::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .merge(github::api::routes())
@@ -1369,6 +1372,8 @@ async fn put_settings(
     binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    settings.image_models = binome_store::modeles_image::valider(&settings.image_models)
+        .map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
     // Une page d'avant ce réglage ne l'efface pas.
     settings.language = settings.language.or(saved.language.clone());

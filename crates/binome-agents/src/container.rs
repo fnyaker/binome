@@ -465,6 +465,29 @@ pub fn documents_command(
     nom: &str,
     options: &RunOptions,
 ) -> AcpCommand {
+    let mut args = isole(name, options);
+    args.push("-v".into());
+    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!(
+        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
+    ));
+    args.push("sh".into());
+    args.extend(conversion_args(
+        "file:///tmp/profil",
+        "/tmp/sortie",
+        &format!("{DOCUMENT_MOUNT}/{nom}"),
+    ));
+    AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    }
+}
+
+/// Le début d'un `run` où rien de ce qui s'exécute n'est de confiance : ni
+/// réseau, ni droits, ni rien où écrire hors de `/tmp`.
+fn isole(name: &str, options: &RunOptions) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--rm", "--init", "--name", name, "--label"]
         .map(String::from)
         .to_vec();
@@ -491,17 +514,62 @@ pub fn documents_command(
     if let Some(memory) = &options.memory {
         args.extend(["--memory".to_string(), memory.clone()]);
     }
+    args
+}
+
+/// Où l'image à retoucher et le script sont montés, en lecture.
+pub const IMAGE_MOUNT: &str = "/image";
+/// L'image à retoucher, dans son dossier.
+pub const IMAGE_ENTREE: &str = "entree.png";
+/// Le script, dans le même dossier.
+pub const IMAGE_SCRIPT: &str = "script";
+
+/// Le `Containerfile` où tournent les scripts de retouche (voir
+/// `docs/images.md` § 3) : ImageMagick et Python, rien d'autre.
+pub fn images_containerfile() -> String {
+    "FROM docker.io/library/debian:bookworm-slim\n\
+     RUN apt-get update \\\n \
+     && apt-get install -y --no-install-recommends imagemagick python3 python3-pil python3-numpy python3-skimage fonts-dejavu-core fonts-urw-base35 \\\n \
+     && rm -rf /var/lib/apt/lists/*\n"
+        .into()
+}
+
+/// Le nom de l'image des scripts de retouche.
+pub fn images_tag() -> String {
+    tag_of("images", &images_containerfile())
+}
+
+/// L'image des scripts de retouche, construite si elle manque ; `progress`
+/// est alors prévenu.
+pub async fn ensure_images_image(
+    runtime: &Runtime,
+    progress: impl Fn(&str),
+) -> Result<String, String> {
+    let texte = images_containerfile();
+    ensure_built(runtime, "images", &texte, progress, DOCUMENTS_TIMEOUT).await
+}
+
+/// `<moteur> run …` : lance le script de `dossier` par `programme` (`sh` ou
+/// `python3`) et écrit sur sa sortie l'image qu'il a rangée dans `$SORTIE`,
+/// d'extension `extension`.
+pub fn images_command(
+    runtime: &Runtime,
+    image: &str,
+    name: &str,
+    dossier: &Path,
+    (programme, extension): (&str, &str),
+    options: &RunOptions,
+) -> AcpCommand {
+    let mut args = isole(name, options);
     args.push("-v".into());
-    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
-    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!("{}:{IMAGE_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", "-e"].map(String::from));
+    args.push(format!("ENTREE={IMAGE_MOUNT}/{IMAGE_ENTREE}"));
+    args.push("-e".into());
+    args.push(format!("SORTIE=/tmp/sortie.{extension}"));
+    args.extend([image, "sh", "-c"].map(String::from));
     args.push(format!(
-        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
-    ));
-    args.push("sh".into());
-    args.extend(conversion_args(
-        "file:///tmp/profil",
-        "/tmp/sortie",
-        &format!("{DOCUMENT_MOUNT}/{nom}"),
+        "{programme} {IMAGE_MOUNT}/{IMAGE_SCRIPT} >&2 && cat \"$SORTIE\""
     ));
     runtime.commande(args)
 }
@@ -1918,6 +1986,41 @@ exit 0
             &RunOptions::default(),
         );
         assert!(!c.args.iter().any(|a| a == "--cpus" || a == "--memory"));
+    }
+
+    #[tokio::test]
+    async fn a_script_only_sees_its_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let tag = ensure_images_image(&engine, |_| {}).await.unwrap();
+        assert_eq!(tag, images_tag());
+        assert!(tag.starts_with("binome-images:"), "{tag}");
+        let texte = std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap();
+        assert_eq!(texte, images_containerfile());
+        for outil in [
+            "imagemagick",
+            "python3-pil",
+            "python3-skimage",
+            "fonts-urw-base35",
+        ] {
+            assert!(texte.contains(outil), "{outil}");
+        }
+        let options = RunOptions {
+            project: "p".into(),
+            memory: Some("1g".into()),
+            ..RunOptions::default()
+        };
+        let quoi = ("python3", "png");
+        let c = images_command(&podman(), "i", "n", Path::new("/t"), quoi, &options);
+        assert_eq!(c.program, podman().path);
+        assert_eq!(
+            c.args.join(" "),
+            "run --rm --init --name n --label fr.binome.projet=p --network none \
+             --security-opt label=disable --security-opt no-new-privileges --cap-drop ALL \
+             --read-only --tmpfs /tmp --memory 1g -v /t:/image:ro -w /tmp -e HOME=/tmp \
+             -e ENTREE=/image/entree.png -e SORTIE=/tmp/sortie.png i sh -c \
+             python3 /image/script >&2 && cat \"$SORTIE\""
+        );
     }
 
     #[tokio::test]

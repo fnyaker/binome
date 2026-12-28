@@ -4,6 +4,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { dossierDe, nomDe } from "../../code";
+import { estImage } from "../../image";
 import type { CodeApi } from "../../codeApi";
 import type { FichierApi } from "../../fichierApi";
 import { ilYA } from "../../quand";
@@ -21,17 +22,35 @@ export default function Choisir(props: {
   api: FichierApi;
   /** Le fichier montré jusque-là ; absent : la carte n'en a pas encore. */
   onRetour?: () => void;
+  /** Ne propose que des images (docs/images.md). */
+  images?: boolean;
   onChoisir: (chemin: string) => void;
 }) {
   const [recents, setRecents] = createSignal<{ chemin: string; quand: string }[] | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
+  const chercher = props.images ? tr("Chercher une image du projet") : tr("Chercher un fichier du projet");
+  /** La liste vide, avec ou sans recherche. */
+  const rien = (q: string) => {
+    if (q) return props.images ? tr("Aucune image ne s'appelle « {q} ».", { q }) : tr("Aucun fichier ne s'appelle « {q} ».", { q });
+    return props.images ? tr("Aucune image récente.") : tr("Aucun fichier récent.");
+  };
+  const quoiFaire = (q: string) => {
+    if (q)
+      return props.images
+        ? tr("Vérifie le nom, ou efface la recherche pour voir les images récentes.")
+        : tr("Vérifie le nom, ou efface la recherche pour voir les fichiers récents.");
+    return props.images
+      ? tr("Cherche-la par son nom, ou dépose une image sur le canevas : elle entre dans le projet.")
+      : tr("Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas.");
+  };
+  const garder = (chemin: string) => !props.images || estImage(chemin);
   const [q, setQ] = createSignal("");
   const [trouves, setTrouves] = createSignal<string[] | null>(null);
   const seule = () => props.sync.readOnly();
   const lire = async () => {
     setErreur(null);
     try {
-      setRecents(await props.api.recents());
+      setRecents((await props.api.recents()).filter((r) => garder(r.chemin)));
     } catch (e) {
       setErreur((e as Error).message);
     }
@@ -48,7 +67,7 @@ export default function Choisir(props: {
       const t = setTimeout(async () => {
         try {
           const r = await props.code.chercher(mot, false);
-          if (!perime) setTrouves(r.noms);
+          if (!perime) setTrouves(r.noms.filter(garder));
         } catch (e) {
           if (!perime) setErreur((e as Error).message);
         }
@@ -105,8 +124,8 @@ export default function Choisir(props: {
             <input
               ref={champ}
               type="search"
-              aria-label={tr("Chercher un fichier du projet")}
-              placeholder={tr("Chercher un fichier du projet")}
+              aria-label={chercher}
+              placeholder={chercher}
               value={q()}
               onInput={(e) => setQ(e.currentTarget.value)}
             />
@@ -136,12 +155,8 @@ export default function Choisir(props: {
           </For>
           <Show when={!erreur() && liste().length === 0}>
             <Show when={q().trim() ? trouves() : recents()} fallback={<p class="code-attente">{q().trim() ? tr("Recherche…") : tr("Chargement…")}</p>}>
-              <Rien icone="document" titre={q().trim() ? tr("Aucun fichier ne s'appelle « {q} ».", { q: q().trim() }) : tr("Aucun fichier récent.")}>
-                <p>
-                  {q().trim()
-                    ? tr("Vérifie le nom, ou efface la recherche pour voir les fichiers récents.")
-                    : tr("Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas.")}
-                </p>
+              <Rien icone="document" titre={rien(q().trim())}>
+                <p>{quoiFaire(q().trim())}</p>
               </Rien>
             </Show>
           </Show>

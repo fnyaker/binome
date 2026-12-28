@@ -48,6 +48,7 @@ pub mod heritage;
 pub mod historique;
 pub mod images;
 pub mod modeles;
+pub mod modeles_image;
 mod moments;
 pub mod passations;
 pub mod permissions;

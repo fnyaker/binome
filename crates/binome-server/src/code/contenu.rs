@@ -362,6 +362,18 @@ impl Code {
         Ok(out)
     }
 
+    /// L'humain peut-il écrire à ce chemin ? Le chemin remis au propre, et s'il
+    /// y a déjà quelque chose.
+    pub(crate) fn peut_ecrire(&self, chemin: &str) -> Result<(String, bool), Echec> {
+        let r = self.reglages()?;
+        if let Some(refus) = r.refus {
+            return Err(interdit(refus));
+        }
+        let lieu = situer_pour_ecrire(&r.racines, chemin)?;
+        let la = disque::ouvrir(&lieu.racine, &lieu.relatif)?;
+        Ok((lieu.chemin(), !matches!(la, Ouvert::Absent)))
+    }
+
     /// Remplace un fichier par `octets`, s'il est encore celui que l'humain a
     /// lu (`base` : son empreinte, vide s'il n'existait pas).
     pub(crate) fn remplacer(
