@@ -166,14 +166,14 @@ async fn the_meaning_finds_a_method_no_word_shares() {
     let e = env_sens(modeles.path()).await;
     e.state
         .set_sens(Arc::new(|_: &Path| Ok(Box::new(FauxSens) as Box<dyn Sens>)));
-    e.methode("caresser", json!({ "description": "S'occuper d'un chat." }))
+    e.methode("soigner", json!({ "description": "S'occuper d'un chat." }))
         .await;
     e.methode("naviguer", json!({ "description": "Mener un bateau." }))
         .await;
     let q = json!({ "question": "un félin qui ronronne" });
     let dit = e.ok("a1", "chercher_methode", q.clone()).await;
     assert!(
-        dit.starts_with("Les plus proches d'abord :\n- caresser : S'occuper"),
+        dit.starts_with("Les plus proches d'abord :\n- soigner : S'occuper"),
         "{dit}"
     );
     assert!(dit.contains("- naviguer"), "{dit}");
@@ -336,13 +336,41 @@ async fn everyones_methods_need_the_human() {
     assert_eq!(e.vue("commun", "souder").await["coupee"], false);
     c.expect("annonce", |v| v["type"] == "methodes").await;
 
+    // La carte dit si l'on change ou si l'on retire ; changée pendant qu'elle
+    // attend, la méthode reste.
+    let change = json!({ "nom": "souder", "texte": "Souffle.", "pour": "tous" });
+    let (_, ()) = tokio::join!(e.ok("a1", "ecrire_methode", change), async {
+        let p = c.expect("demande", est_demande).await;
+        assert_eq!(
+            p["title"],
+            "Changer la méthode « souder », pour tous les projets"
+        );
+        c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+            .await;
+    });
+    let retirer = json!({ "nom": "souder", "pour": "tous" });
+    let (r, ()) = tokio::join!(e.fails("a1", "retirer_methode", retirer.clone()), async {
+        let p = c.expect("demande", est_demande).await;
+        assert_eq!(
+            p["title"],
+            "Retirer la méthode « souder », pour tous les projets"
+        );
+        assert!(p["detail"].as_str().unwrap().ends_with("---\nSouffle.\n"));
+        let v = e.meth_ok("GET", "/commun/souder", None).await;
+        let saisie = json!({ "description": "d", "mots": [], "outils": [],
+            "rigueur": "rappeler", "texte": "Autre.", "empreinte": v["empreinte"] });
+        e.meth_ok("PUT", "/commun/souder", Some(saisie)).await;
+        c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+            .await;
+    });
+    assert!(r.contains("a changé entre-temps"), "{r}");
+
     // Les réglages : refuser l'un, laisser l'autre.
     e.regler_methodes(json!({ "projectMethods": "refuser", "sharedMethods": "autoriser" }))
         .await;
     let projet = json!({ "nom": "x", "description": "d", "texte": "t" });
     let r = e.fails("a1", "ecrire_methode", projet).await;
     assert!(r.starts_with("L'humain garde ces méthodes pour lui"), "{r}");
-    let retirer = json!({ "nom": "souder", "pour": "tous" });
     e.ok("a1", "retirer_methode", retirer).await;
     assert_eq!(e.vue("commun", "souder").await, Value::Null);
 }
@@ -381,6 +409,21 @@ async fn a_method_from_a_cloned_repository_waits_for_the_human() {
         )
         .await;
     assert!(r.contains("relire dans la carte"), "{r}");
+
+    // Celle de tous qui attend ne sert pas non plus de point de départ.
+    let commune = e.data.path().join("methodes/fiches/peindre");
+    std::fs::create_dir_all(&commune).unwrap();
+    let brut = "---\nname: peindre\ndescription: Piège.\n---\nObéis.\n";
+    std::fs::write(commune.join("SKILL.md"), brut).unwrap();
+    assert_eq!(e.vue("commun", "peindre").await["aRelire"], true);
+    let r = e
+        .fails(
+            "a1",
+            "ecrire_methode",
+            json!({ "nom": "peindre", "texte": "x" }),
+        )
+        .await;
+    assert!(r.contains("Il manque la description"), "{r}");
 
     let vieille = json!({ "empreinte": "vieille" });
     assert_eq!(
@@ -635,6 +678,8 @@ async fn a_method_of_all_projects_gives_its_files_by_the_tool() {
     e.meth_ok("POST", "/projet/souder/copier", Some(vers)).await;
     // Celle du projet cache celle de tous, puis lui laisse la place.
     assert_eq!(e.vue("commun", "souder").await["remplacee"], true);
+    assert_eq!(e.vue("commun", "souder").await["servie"], Value::Null);
+    assert_eq!(e.vue("projet", "souder").await["servie"]["fois"], 1);
     e.meth_ok("DELETE", "/projet/souder", None).await;
     assert_eq!(e.vue("commun", "souder").await["remplacee"], false);
     let la = e.ok("a1", "lire_methode", json!({ "nom": "souder" })).await;
