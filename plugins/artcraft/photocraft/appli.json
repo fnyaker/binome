@@ -13,5 +13,6 @@
   "memoire": 500,
   "calques": true,
   "profil": "wasm-release",
+  "outil": "photocraft-cli",
   "commit": "3d66f4ef4448acd3ff969884df052d4b8cacf2f7"
 }

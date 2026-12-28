@@ -1,0 +1,10 @@
+#!/bin/sh
+# PhotoCraft sans fenêtre, pour les agents : un serveur MCP qui n'ouvre et
+# n'écrit que dans le dossier de travail du projet.
+outil=$(dirname "$0")/photocraft-cli-$(uname -m)
+if [ ! -x "$outil" ]; then
+  echo "PhotoCraft n'est pas livré aux agents pour ce processeur ($(uname -m))." >&2
+  exit 1
+fi
+projet=${BINOME_PROJET:?"BINOME_PROJET dit où est le projet"}
+exec "$outil" mcp --headless --automation-read-root "$projet" --automation-write-root "$projet"

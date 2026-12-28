@@ -15,7 +15,7 @@ officiels**, sans lien avec leurs auteurs (voir `commun/AVIS.md`).
 | `licences.mjs` | les licences du logiciel et de tout ce qu'il embarque, prises dans ses sources |
 | `suivre.mjs`, `cataloguer.mjs`, `publier.sh` | quelle version sortir, ce que le catalogue en dit, la publication |
 
-Les builds et les paquets (16 à 44 Mo) ne vont pas dans le dépôt.
+Les builds et les paquets (16 à 70 Mo) ne vont pas dans le dépôt.
 
 ```sh
 ./compiler.sh gridcraft /tmp/sources /tmp/build/gridcraft     # un quart d'heure
@@ -86,6 +86,11 @@ de `main` : un build ne peut changer ni les droits de la carte, ni son code.
 - Le .psd ne suit pas une image changée ailleurs, par un agent par exemple.
 - « Modifié » se devine : un geste dans le logiciel depuis le dernier
   enregistrement, même un simple zoom sur une image déjà modifiée, suffit.
+- Les agents le pilotent aussi, sans fenêtre : `photocraft-cli` (`outil` dans
+  `appli.json`) est joint au paquet, et `mcp.json` leur donne ses outils MCP
+  (ouvrir, calques, 500 commandes, aperçu, PNG ou PSD), limités au dossier du projet.
+  Processeurs x86_64 seulement. Ils tournent dans le conteneur de l'agent, pas dans
+  la carte : l'humain et l'agent s'échangent le fichier.
 
 ## Tests
 

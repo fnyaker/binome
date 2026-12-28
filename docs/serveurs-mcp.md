@@ -36,6 +36,10 @@ lit la forme que donnent les pages des serveurs MCP
 Un changement (serveur, sélection, valeur d'un secret) relance la session de
 l'agent à son prochain message.
 
+Un plugin allumé dans le projet donne aussi les siens ([plugins.md](plugins.md)
+§ 8) : seulement aux agents dans un conteneur, et derrière ceux de l'humain quand
+deux portent le même nom.
+
 ## Secrets
 
 `${secret:NOM}`, dans un argument, une variable, une adresse (pas dans son nom
