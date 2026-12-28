@@ -126,10 +126,7 @@ impl Places {
             Offre::Valeur(n) => n.saturating_mul(1000),
         };
         let memoire_mo = match memoire {
-            Offre::Auto => std::fs::read_to_string("/proc/meminfo")
-                .ok()
-                .and_then(|t| memoire_mo(&t))
-                .map_or(SANS_LIMITE_MO, |mo| mo.max(MEMOIRE_MIN_MO)),
+            Offre::Auto => memoire_du_pc().map_or(SANS_LIMITE_MO, |mo| mo.max(MEMOIRE_MIN_MO)),
             Offre::SansLimite => SANS_LIMITE_MO,
             Offre::Valeur(n) => n.into(),
         };
@@ -193,6 +190,11 @@ impl Places {
 const MEMOIRE_MIN_MO: u64 = 2048;
 /// Sans limite, ou quand la mémoire de l'ordinateur ne se lit pas.
 const SANS_LIMITE_MO: u64 = 1 << 30;
+
+/// Toute la mémoire de cet ordinateur, en Mo ; `None` si elle ne se lit pas.
+pub fn memoire_du_pc() -> Option<u64> {
+    memoire_mo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
 
 /// La mémoire totale, d'après `/proc/meminfo`.
 fn memoire_mo(meminfo: &str) -> Option<u64> {

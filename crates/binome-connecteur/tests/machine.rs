@@ -19,6 +19,7 @@ async fn s_inscrit_une_fois_puis_revient_avec_sa_cle() {
     let inscrites = m.accueil.machines();
     assert_eq!(inscrites.len(), 1);
     assert_eq!(inscrites[0].nom, "mon-pc");
+    assert_eq!(inscrites[0].moyens, MOYENS);
     assert!(Inscription::lire(&chemin).unwrap().confirmee());
 
     // Chacun sait ce que l'autre permet.

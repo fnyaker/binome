@@ -35,6 +35,18 @@ pub struct Machine {
     pub vue_le: String,
     #[serde(default)]
     pub revoquee_le: Option<String>,
+    /// Ceux de sa dernière connexion.
+    #[serde(default)]
+    pub moyens: Moyens,
+}
+
+/// Ce que la machine offre à Binome : le plafond choisi par son humain, pas
+/// forcément tout ce qu'elle a. Rien ne le prouve au serveur.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Moyens {
+    pub coeurs: u32,
+    pub memoire_mo: u64,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -141,6 +153,7 @@ impl Registre {
         empreinte: Empreinte,
         nom: &str,
         code: Option<&Code>,
+        moyens: Moyens,
     ) -> Result<Machine, Refus> {
         let mut c = self.contenu.lock().unwrap();
         if let Some(m) = c.machines.iter_mut().find(|m| m.empreinte == empreinte) {
@@ -148,6 +161,7 @@ impl Registre {
                 return Err(Refus::Revoquee);
             }
             m.vue_le = maintenant();
+            m.moyens = moyens;
             let m = m.clone();
             if let Err(e) = self.garder(&c) {
                 tracing::warn!("date de passage de « {} » non gardée : {e}", m.nom);
@@ -168,6 +182,7 @@ impl Registre {
             inscrite_le: maintenant(),
             vue_le: maintenant(),
             revoquee_le: None,
+            moyens,
         };
         c.machines.push(machine.clone());
         // Le code ne s'use que si l'inscription est gardée.
@@ -214,26 +229,54 @@ mod tests {
     }
 
     const DUREE: Duration = Duration::from_secs(600);
+    const RIEN: Moyens = Moyens {
+        coeurs: 0,
+        memoire_mo: 0,
+    };
+
+    #[test]
+    fn les_derniers_moyens_annonces_se_gardent() {
+        let (d, r) = registre();
+        let a = Empreinte::de(b"a");
+        let moyens = |coeurs| Moyens {
+            coeurs,
+            memoire_mo: 2048,
+        };
+        let code = r.code(DUREE).unwrap();
+        let m = r.presenter(a, "PC", Some(&code), moyens(8)).unwrap();
+        assert_eq!(m.moyens, moyens(8));
+        // L'humain a baissé le plafond du PC, qui revient.
+        let m = r.presenter(a, "PC", None, moyens(4)).unwrap();
+        assert_eq!(m.moyens, moyens(4));
+        let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
+        assert_eq!(relu.machines(), [m]);
+    }
 
     #[test]
     fn un_code_ne_sert_qu_une_fois() {
         let (d, r) = registre();
         let (a, b) = (Empreinte::de(b"a"), Empreinte::de(b"b"));
-        assert_eq!(r.presenter(a, "PC", None), Err(Refus::Inconnue));
+        assert_eq!(r.presenter(a, "PC", None, RIEN), Err(Refus::Inconnue));
         let faux = Code([0; 16]);
-        assert_eq!(r.presenter(a, "PC", Some(&faux)), Err(Refus::CodeInvalide));
+        assert_eq!(
+            r.presenter(a, "PC", Some(&faux), RIEN),
+            Err(Refus::CodeInvalide)
+        );
 
         let code = r.code(DUREE).unwrap();
-        let m = r.presenter(a, " Mon\n PC ", Some(&code)).unwrap();
+        let m = r.presenter(a, " Mon\n PC ", Some(&code), RIEN).unwrap();
         assert_eq!(m.nom, "mon-pc");
         assert!(r.active(&m.id));
-        assert_eq!(r.presenter(b, "PC", Some(&code)), Err(Refus::CodeInvalide));
+        assert_eq!(
+            r.presenter(b, "PC", Some(&code), RIEN),
+            Err(Refus::CodeInvalide)
+        );
         // La réponse s'est perdue : elle revient avec le même code.
-        assert_eq!(r.presenter(a, "PC", Some(&code)).unwrap().id, m.id);
+        assert_eq!(r.presenter(a, "PC", Some(&code), RIEN).unwrap().id, m.id);
 
         let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
         assert_eq!(relu.machines(), r.machines());
-        assert_eq!(relu.presenter(a, "PC", None).unwrap().id, m.id);
+        assert_eq!(relu.presenter(a, "PC", None, RIEN).unwrap().id, m.id);
     }
 
     #[tokio::test(start_paused = true)]
@@ -242,18 +285,23 @@ mod tests {
         let (vieux, presque) = (r.code(DUREE).unwrap(), r.code(DUREE * 2).unwrap());
         tokio::time::advance(DUREE).await;
         let a = Empreinte::de(b"a");
-        assert_eq!(r.presenter(a, "", Some(&vieux)), Err(Refus::CodeInvalide));
+        assert_eq!(
+            r.presenter(a, "", Some(&vieux), RIEN),
+            Err(Refus::CodeInvalide)
+        );
         // Un nouveau code oublie les périmés, pas les autres.
         r.code(DUREE).unwrap();
         assert_eq!(r.contenu.lock().unwrap().codes.len(), 2);
-        assert_eq!(r.presenter(a, "", Some(&presque)).unwrap().nom, "pc");
+        assert_eq!(r.presenter(a, "", Some(&presque), RIEN).unwrap().nom, "pc");
     }
 
     #[test]
     fn revoquee_elle_ne_revient_pas() {
         let (d, r) = registre();
         let a = Empreinte::de(b"a");
-        let m = r.presenter(a, "PC", Some(&r.code(DUREE).unwrap())).unwrap();
+        let m = r
+            .presenter(a, "PC", Some(&r.code(DUREE).unwrap()), RIEN)
+            .unwrap();
         assert!(!r.revoquer("autre").unwrap());
         assert!(r.active(&m.id));
         assert!(r.revoquer(&m.id).unwrap());
@@ -261,11 +309,16 @@ mod tests {
         assert!(!r.active(&m.id));
         // Même avec un code neuf.
         let code = r.code(DUREE).unwrap();
-        assert_eq!(r.presenter(a, "PC", Some(&code)), Err(Refus::Revoquee));
+        assert_eq!(
+            r.presenter(a, "PC", Some(&code), RIEN),
+            Err(Refus::Revoquee)
+        );
         let relu = Registre::ouvrir(d.path().join("machines.json")).unwrap();
-        assert_eq!(relu.presenter(a, "PC", None), Err(Refus::Revoquee));
+        assert_eq!(relu.presenter(a, "PC", None, RIEN), Err(Refus::Revoquee));
         // Son nom est libre pour une autre.
-        let b = r.presenter(Empreinte::de(b"b"), "PC", Some(&code)).unwrap();
+        let b = r
+            .presenter(Empreinte::de(b"b"), "PC", Some(&code), RIEN)
+            .unwrap();
         assert_eq!(b.nom, "pc");
         assert!(!r.active("inconnue"));
     }
@@ -279,14 +332,17 @@ mod tests {
         std::fs::create_dir(&chemin).unwrap();
         std::fs::write(chemin.join("x"), "").unwrap();
         let a = Empreinte::de(b"a");
-        assert_eq!(r.presenter(a, "PC", Some(&code)), Err(Refus::Indisponible));
+        assert_eq!(
+            r.presenter(a, "PC", Some(&code), RIEN),
+            Err(Refus::Indisponible)
+        );
         assert!(r.machines().is_empty());
         std::fs::remove_dir_all(&chemin).unwrap();
-        let m = r.presenter(a, "PC", Some(&code)).unwrap();
+        let m = r.presenter(a, "PC", Some(&code), RIEN).unwrap();
         // Déjà inscrite, elle entre même si la date ne se garde pas.
         std::fs::remove_file(&chemin).unwrap();
         std::fs::create_dir(&chemin).unwrap();
-        assert_eq!(r.presenter(a, "PC", None).unwrap().id, m.id);
+        assert_eq!(r.presenter(a, "PC", None, RIEN).unwrap().id, m.id);
         assert!(r.vue(&m.id).is_err());
         assert!(r.revoquer(&m.id).is_err());
         assert!(!r.active(&m.id));
@@ -306,7 +362,7 @@ mod tests {
         let (_d, r) = registre();
         for n in ["a", "b"] {
             let code = r.code(DUREE).unwrap();
-            r.presenter(Empreinte::de(n.as_bytes()), n, Some(&code))
+            r.presenter(Empreinte::de(n.as_bytes()), n, Some(&code), RIEN)
                 .unwrap();
         }
         let avant = r.machines();
@@ -315,7 +371,7 @@ mod tests {
         let apres = r.machines();
         assert_eq!(apres[0], avant[0]);
         assert!(apres[1].vue_le > avant[1].vue_le);
-        r.presenter(Empreinte::de(b"a"), "a", None).unwrap();
+        r.presenter(Empreinte::de(b"a"), "a", None, RIEN).unwrap();
         assert!(r.machines()[0].vue_le > avant[0].vue_le);
     }
 
@@ -337,7 +393,7 @@ mod tests {
         .enumerate()
         {
             let code = r.code(DUREE).unwrap();
-            let m = r.presenter(Empreinte::de(&[i as u8]), voulu, Some(&code));
+            let m = r.presenter(Empreinte::de(&[i as u8]), voulu, Some(&code), RIEN);
             let nom = m.unwrap().nom;
             assert_eq!(nom, eu);
             assert!(nom.len() <= 40);

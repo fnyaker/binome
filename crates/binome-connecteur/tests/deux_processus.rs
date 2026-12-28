@@ -40,6 +40,7 @@ async fn role_du_pc() {
     let c = Connecteur::lancer(
         dossier.join("pc.json"),
         Tcp,
+        Moyens::default(),
         Permis::default(),
         Delais::default(),
     )
