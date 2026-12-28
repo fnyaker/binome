@@ -283,6 +283,25 @@ async fn a_new_thread_starts_from_an_old_message_with_what_was_said_before() {
     assert_eq!(copie(&h, &y)[1], "Reçu : le bras est rouge [modèle rapide]");
     // L'original n'a pas bougé.
     assert_eq!(in_channel(&h, "fil").len(), 6);
+
+    // De nouveau, depuis le fil repris : l'avis de la première fois reste là-bas.
+    let note = json!({ "fil": id, "texte": "écrit d'ailleurs" });
+    e.ok("a1", "ecrire", note).await;
+    let suite = messages(&e.quiet().await)
+        .into_iter()
+        .find(|m| m["channel"] == id && m["text"] == "écrit d'ailleurs")
+        .unwrap();
+    assert_eq!(suite["thread"], "fil");
+    let z = repartir(&mut c, &suite["id"]).await;
+    let z = z["id"].as_str().unwrap().to_string();
+    let h = e.quiet().await;
+    // Ce qu'un agent y avait écrit d'un autre fil n'en vient plus.
+    let venus = messages(&h);
+    let mut venus = venus.iter().filter(|m| m["channel"] == z.as_str());
+    assert!(venus.all(|m| m["thread"].is_null()));
+    let avis = |m: &String| m.starts_with("Repris de");
+    assert_eq!(copie(&h, &z).len(), 8);
+    assert_eq!(copie(&h, &z).iter().filter(|m| avis(m)).count(), 1);
 }
 
 #[tokio::test]
