@@ -2,6 +2,7 @@
 //! lance le vrai Python et le vrai Node, avec les vraies bibliothèques.
 
 use super::cartes::wait_for;
+use super::securite::app_approval;
 use super::*;
 use std::time::Instant;
 
@@ -211,6 +212,37 @@ async fn a_new_code_replaces_the_running_one() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("l'ancien code tourne encore");
+}
+
+#[tokio::test]
+async fn a_backend_sees_the_state_change_and_its_deletion_is_noted() {
+    let e = Env::avec_moteur().await;
+    app_approval(&e, "delete", "auto");
+    let id = e.carte_backend(PYTHON, python()).await;
+    assert_eq!(e.backend(&id, "noter", json!("a")).await.0, 200);
+    e.ok(
+        "a1",
+        "modifier_carte",
+        json!({ "id": id, "etat": { "autre": 7 } }),
+    )
+    .await;
+    let mut vu = Value::Null;
+    for _ in 0..100 {
+        vu = e.backend(&id, "noter", json!("a")).await.1["donnees"]["autre"].take();
+        if vu == 7 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(vu, 7);
+
+    let gardes = e.data.path().join(".conteneurs/backends").join(&e.project);
+    let dossiers: Vec<_> = std::fs::read_dir(gardes).unwrap().flatten().collect();
+    assert_eq!(dossiers.len(), 1);
+    let marque = dossiers[0].path().join("effacee");
+    assert!(!marque.exists());
+    e.ok("a1", "supprimer_element", json!({ "id": id })).await;
+    wait_for("l'effacement noté", || marque.exists()).await;
 }
 
 #[tokio::test]

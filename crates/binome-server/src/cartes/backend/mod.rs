@@ -97,6 +97,14 @@ impl Etat {
     }
 }
 
+/// Garde une question de plus pour un back-end qui n'écoute pas encore ; au-delà
+/// de la limite, elle se perd.
+fn garder<T>(questions: &mut Vec<T>, question: T) {
+    if questions.len() < QUESTIONS_MAX {
+        questions.push(question);
+    }
+}
+
 type Reponse = Result<Value, String>;
 
 /// Un back-end qui tourne, ou va le faire.
@@ -485,10 +493,7 @@ impl Room {
             if v.abonnes.lock().unwrap().contains(&e.sujet) {
                 v.envoyer(&json!({ "evenement": "bus", "bus": e }));
             } else if e.appel {
-                let mut questions = v.questions.lock().unwrap();
-                if questions.len() < QUESTIONS_MAX {
-                    questions.push(e.clone());
-                }
+                garder(&mut v.questions.lock().unwrap(), e.clone());
             }
         }
     }
@@ -642,6 +647,15 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2));
         v.servi();
         assert!(v.usages.lock().unwrap().dernier > avant);
+    }
+
+    #[test]
+    fn a_hundred_questions_wait_for_a_backend() {
+        let mut file = Vec::new();
+        for n in 1..=QUESTIONS_MAX + 1 {
+            garder(&mut file, n);
+        }
+        assert_eq!((file.len(), file.last()), (100, Some(&100)));
     }
 
     #[test]
