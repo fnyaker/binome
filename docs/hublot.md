@@ -134,11 +134,10 @@ d'un cœur :
 
 | | Processeur | Débit |
 | --- | --- | --- |
-| frappe | 20 % | 0,07 Mbit/s |
+| frappe | 15 % | 0,08 Mbit/s |
 | défilement d'un texte | 30 % | 5,2 Mbit/s |
 | vidéo, 30 images par seconde | 61 % | 5,1 Mbit/s |
 
-La première ligne a été prise avec un réglage de x264 un peu plus lent
-(`veryfast` au lieu de `superfast`). D'une touche à son image dans la page : 9 à
+D'une touche à son image dans la page : 9 à
 12 ms pour une application Wayland, 16 à 30 ms pour une application X11, sur la
 même machine. Un bureau ouvert sur un terminal prend environ 50 Mio.
