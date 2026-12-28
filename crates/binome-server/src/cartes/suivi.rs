@@ -39,11 +39,15 @@ impl Room {
         }
         self.document_change(actor, &touchees);
         for (id, t) in &touchees {
+            if t.fields.contains("etat") {
+                self.etat_pour_backend(id);
+            }
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);
             }
             if t.deleted {
                 self.terminaux.oublier(id);
+                self.backend_efface(id);
             }
             if t.created || t.deleted {
                 self.accorder_tournoi(id, t.deleted);
@@ -86,6 +90,7 @@ impl Room {
     fn code_changed(&self, actor: &Actor, id: &str, carte: &Carte, creee: bool) {
         self.cartes.oublier(id);
         self.rust_change(id, carte);
+        self.backend_change(id, carte);
         let effectif = self.chat().effective_project();
         let defaut = if creee {
             "création"

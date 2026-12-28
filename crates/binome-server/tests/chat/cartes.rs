@@ -52,7 +52,7 @@ impl Env {
     }
 
     /// Le JSON d'un élément du document.
-    fn element_json(&self, id: &str) -> Value {
+    pub(super) fn element_json(&self, id: &str) -> Value {
         self.doc(|d| serde_json::to_value(d.get_deep_value()).unwrap())["elements"][id].clone()
     }
 
@@ -102,7 +102,7 @@ async fn human_edit(e: &Env, c: &mut Client, f: impl FnOnce(&LoroDoc)) {
 }
 
 /// Attend que `ok` soit vrai de l'état de la salle.
-async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
+pub(super) async fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
     for _ in 0..100 {
         if ok() {
             return;
@@ -206,7 +206,7 @@ async fn creating_a_card_checks_its_arguments() {
             json!({ "titre": "t", "html": "x", "manifeste": { "lire": [] } })
         )
         .await,
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
     );
     assert!(
         e.fails(
@@ -1423,7 +1423,7 @@ async fn the_interface_checks_a_manifest_with_the_engine() {
     assert_eq!(res.status(), 400);
     assert_eq!(
         res.text().await.unwrap(),
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
     );
     let res = post(json!({})).await;
     assert_eq!(res.status(), 200);

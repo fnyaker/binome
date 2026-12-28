@@ -263,6 +263,13 @@ fn fichier_lu(
     Ok((c, chemin, reel))
 }
 
+/// Le vrai chemin d'un fichier que la carte a le droit de lire.
+pub(crate) fn fichier_de(room: &Room, c: &Carte, chemin: &Chemin) -> Result<PathBuf, Refus> {
+    let chemin = chemin_lu(c, &chemin.texte())?;
+    let racines = room.racines_carte(c).map_err(statut)?;
+    racines.lire_chemin(&chemin).map_err(statut)
+}
+
 /// `GET …/fichiers/lire?chemin=` : `binome.fichiers.lire`. Un texte, des
 /// octets en base64, ou, pour un gros fichier, son adresse.
 pub(crate) async fn lire(

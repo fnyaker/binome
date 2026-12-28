@@ -275,7 +275,7 @@ pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erre
 
 /// Un refus du bus : son statut HTTP. Il est aussi rangé comme une erreur
 /// de la carte (champ `bus`) : l'agent qui l'a créée en est prévenu.
-fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Refus {
+pub(crate) fn refus_du_bus(room: &Room, carte: &str, c: &cartes::Carte, r: BusRefus) -> Refus {
     let statut = match &r {
         BusRefus::Invalide(_) => StatusCode::BAD_REQUEST,
         BusRefus::Interdit(_) => StatusCode::FORBIDDEN,
@@ -378,7 +378,7 @@ pub(crate) async fn repondre(
 
 pub(crate) fn repondre_de(room: &Room, c: &cartes::Carte, r: Reponse) -> Result<Value, Refus> {
     let prise = room
-        .repondre(&c, r.appel, r.erreur.map_or(Ok(r.donnees), Err))
+        .repondre(c, r.appel, r.erreur.map_or(Ok(r.donnees), Err))
         .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
     Ok(json!({ "prise": prise }))
 }
@@ -406,7 +406,7 @@ pub(crate) async fn ecouter(
 
 pub(crate) fn ecouter_de(room: &Room, c: &cartes::Carte, q: Ecoute) -> Result<Value, Refus> {
     let (derniere, historique) = room
-        .sujet_pour(&c, &q.sujet, q.historique)
+        .sujet_pour(c, &q.sujet, q.historique)
         .map_err(|r| refus_du_bus(room, &c.element.id, c, r))?;
     Ok(json!({ "derniere": derniere, "historique": historique }))
 }

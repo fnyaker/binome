@@ -79,6 +79,7 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "flow", label: "Flux créé par un agent" },
   { kind: "card", label: "Écriture d'une carte" },
   { kind: "merge", label: "Travail d'un agent à reprendre" },
+  { kind: "backend", label: "Droits du back-end d'une carte" },
 ];
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */
