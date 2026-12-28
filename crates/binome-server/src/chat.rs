@@ -42,6 +42,7 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
 
 use crate::coffre::Coffre;
+use crate::machines::miroirs::{self, Distance};
 use crate::maitre::{self as maitres, Chez};
 use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
@@ -51,6 +52,7 @@ use permissions::Demande;
 use serveurs::Externes;
 use subagents::Role;
 
+mod ailleurs;
 mod bureau;
 pub(crate) mod canvas;
 mod code;
@@ -124,6 +126,8 @@ struct Inner {
     code: Arc<crate::code::Code>,
     /// La salle du projet, pour les flux de fin de tour.
     salle: std::sync::OnceLock<std::sync::Weak<crate::room::Room>>,
+    /// Les PC reliés, où un agent peut travailler.
+    machines: std::sync::OnceLock<Arc<crate::machines::Machines>>,
 }
 
 #[derive(Default)]
@@ -227,6 +231,8 @@ struct Active {
     place: Option<PlaceMachine>,
     /// D'où il est parti ; le conteneur du projet reste ouvert avec lui.
     chez: Option<Chez>,
+    /// Le PC relié où il travaille, avec un miroir du dossier du projet.
+    distance: Option<Arc<Distance>>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
@@ -374,9 +380,20 @@ impl Chat {
                 masque_loaded: AtomicBool::new(false),
                 code,
                 salle: Default::default(),
+                machines: Default::default(),
             }),
         };
         Ok(chat)
+    }
+
+    /// Donne aux agents les PC reliés.
+    pub(crate) fn donner_machines(&self, machines: Arc<crate::machines::Machines>) {
+        self.inner.donner_machines(machines);
+    }
+
+    /// Ramène ce qu'un tour coupé a laissé sur cette machine, qui revient.
+    pub(crate) async fn rattraper(&self, machine: &str) {
+        self.inner.rattraper(machine).await;
     }
 
     /// Charge ce qu'il faut masquer, s'il ne l'est pas encore : avant de
@@ -1115,6 +1132,12 @@ impl Inner {
             }
         };
 
+        // L'humain ou un autre agent a pu changer le projet depuis son dernier
+        // tour. Un échec se verra bien assez à la fin de celui-ci.
+        if let Some(d) = &active.distance {
+            self.echanger(&agent, d).await;
+        }
+
         // Un tour ne traite qu'un canal, et sa réponse y retourne.
         let channel = batch
             .first()
@@ -1171,6 +1194,9 @@ impl Inner {
             if active.key.filtered {
                 text.push_str(reseau::FILTERED_TEXT);
             }
+            if let Some(d) = &active.distance {
+                text.push_str(&d.consigne());
+            }
             text.push_str(&secrets_instruction(&active.secret_names));
             text.push_str(&serveurs::consigne(&active.mcp_names));
             if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
@@ -1198,6 +1224,7 @@ impl Inner {
         if !raw {
             // Une commande du harness ne montrerait pas cet avis à l'agent.
             blocks.extend(avis_copie.clone());
+            blocks.extend(active.distance.iter().flat_map(|d| d.avis()));
             blocks.extend(crate::code::outils::avis(&tour.debut(&agent.id).await));
             blocks.extend(self.code.avis_reserves(&agent.id));
             // Une étape de flux ne reçoit que sa consigne.
@@ -1241,6 +1268,15 @@ impl Inner {
         let (events_tx, mut events) = mpsc::unbounded_channel();
         let prompt = active.session.prompt_blocks(&envoi.blocs, events_tx);
         tokio::pin!(prompt);
+        // Un tour long rend son travail au fur et à mesure.
+        let echanges = async {
+            while let Some(d) = &active.distance {
+                tokio::time::sleep(miroirs::PERIODE).await;
+                self.echanger(&agent, d).await;
+            }
+            std::future::pending::<()>().await
+        };
+        tokio::pin!(echanges);
         let mut parti = false;
         let mut touches = code::Touches::default();
         let result = loop {
@@ -1261,6 +1297,7 @@ impl Inner {
                     self.signaler_ecritures(&agent, &event);
                     self.on_event(agent_id, &message_id, event, &active, settings)
                 }
+                () = &mut echanges => unreachable!("échanges sans fin"),
             }
         };
         // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
@@ -1271,6 +1308,15 @@ impl Inner {
             self.on_event(agent_id, &message_id, event, &active, settings);
         }
         self.noter_fichiers(agent_id, touches.finir());
+        if let Some(d) = &active.distance
+            && let Some(e) = self.echanger(&agent, d).await
+        {
+            let avis = format!(
+                "Le travail de « {} » sur « {} » n'est pas encore dans le projet ({e}). Rien n'est perdu : il y entrera quand cet ordinateur sera de nouveau relié.",
+                agent.name, d.machine
+            );
+            self.post_system(&mut self.state.lock().unwrap(), &avis);
+        }
         tour.finir().await;
 
         let (status, failure) = match result {
@@ -1563,20 +1609,21 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (mut command, agent_cwd, cleanup, gate, suivi, place, chez) = match launch {
-            Launch::Pc(command) => (command, None, None, None, None, None, None),
+        let (mut command, agent_cwd, cleanup, gate, suivi, place, chez, distance) = match launch {
+            Launch::Pc(command) => (command, None, None, None, None, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup, gate, suivi, (place, chez)) = self
+                let l = self
                     .container_launch(agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
-                    command,
+                    l.commande,
                     Some(CONTAINER_WORKDIR.into()),
-                    Some(cleanup),
-                    gate,
-                    suivi,
-                    Some(place),
-                    Some(chez),
+                    Some(l.retirer),
+                    l.gate,
+                    l.suivi,
+                    Some(l.place),
+                    l.chez,
+                    l.distance,
                 )
             }
         };
@@ -1622,6 +1669,7 @@ impl Inner {
             mcp_names,
             place,
             chez,
+            distance,
             _gate: gate,
             _suivi: suivi,
             conteneur,
@@ -1651,16 +1699,7 @@ impl Inner {
         place: &Place,
         secrets: &[(String, String)],
         externes: &Externes,
-    ) -> Result<
-        (
-            AcpCommand,
-            AcpCommand,
-            Option<Gate>,
-            Option<Suivi>,
-            (PlaceMachine, Chez),
-        ),
-        SessionError,
-    > {
+    ) -> Result<Lancement, SessionError> {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
         // Le moteur veut des chemins absolus pour monter des dossiers.
@@ -1684,7 +1723,7 @@ impl Inner {
         // La place d'abord : la machine décide d'où viennent l'image et le reste.
         let image = container::image_tag(plan.harness_id, &plan.recipe, nested, &versions);
         let mut demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
-        demande.machine = plan.machine.clone();
+        demande.machine = ailleurs::choix(plan, place).map_err(SessionError::Container)?;
         if plan.filtre() {
             demande.reseau = Reseau::Filtre;
         }
@@ -1694,7 +1733,11 @@ impl Inner {
             self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
         });
         let sur_la_machine = self.attendre_une_place(&agent.id, sa_place).await?;
-        ailleurs(sur_la_machine.machine()).map_err(SessionError::Container)?;
+        if sur_la_machine.machine() != SERVEUR {
+            return self
+                .lancer_ailleurs(agent, plan, &project_dir, externes, options, sur_la_machine)
+                .await;
+        }
         let image = container::ensure_image(
             &plan.runtime,
             plan.harness_id,
@@ -1752,47 +1795,63 @@ impl Inner {
             })
             .collect();
         let (gate, network) = if chez.filtre(plan.filtered) {
-            let mut relays = self.relayed_ports().await;
-            for port in &externes.ports {
-                if !relays.contains(port) {
-                    relays.push(*port);
-                }
-            }
-            let policy = reseau::NetworkPolicy {
-                inner: Arc::downgrade(self),
-                agent_id: agent.id.clone(),
-                harness: plan.harness_id.to_string(),
-                session: Arc::default(),
-                mcp_hosts: externes.hotes.clone(),
-            };
-            let gate = chez
-                .dossier_de_sockets()
-                .and_then(|d| {
-                    crate::reseau::open_gate(d, Arc::new(policy), &relays, Arc::default())
-                })
-                .map_err(|e| failed("Réseau filtré du conteneur", e))?;
-            let network = container::NetworkPlan::Filtered {
-                dir: gate.dir().to_path_buf(),
-                relays,
-            };
+            let dossier = chez.dossier_de_sockets();
+            let (gate, network) = self.porte(agent, plan, externes, dossier).await?;
             (Some(gate), network)
         } else {
             (None, container::NetworkPlan::Host)
         };
         options.network = network;
-        let suffix = binome_core::new_id();
-        let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
+        let name = self.nom_de_conteneur(agent);
         let run = container::Run::de(&plan.recipe, &image, &name, &project_dir, &home_copy);
         let depart = chez
             .lancer(run, &options, &mounts)
             .map_err(SessionError::Container)?;
-        Ok((
-            depart.commande,
-            depart.retirer,
+        Ok(Lancement {
+            commande: depart.commande,
+            retirer: depart.retirer,
             gate,
             suivi,
-            (sur_la_machine, chez),
-        ))
+            place: sur_la_machine,
+            chez: Some(chez),
+            distance: None,
+        })
+    }
+
+    fn nom_de_conteneur(&self, agent: &ProjectAgent) -> String {
+        let suffix = binome_core::new_id();
+        container::container_name(&self.project_id, &agent.id, &suffix[..6])
+    }
+
+    /// Ouvre le proxy et les relais d'un agent filtré, dans `dossier`.
+    async fn porte(
+        self: &Arc<Self>,
+        agent: &ProjectAgent,
+        plan: &ContainerPlan,
+        externes: &Externes,
+        dossier: std::io::Result<tempfile::TempDir>,
+    ) -> Result<(Gate, container::NetworkPlan), SessionError> {
+        let mut relays = self.relayed_ports().await;
+        for port in &externes.ports {
+            if !relays.contains(port) {
+                relays.push(*port);
+            }
+        }
+        let policy = reseau::NetworkPolicy {
+            inner: Arc::downgrade(self),
+            agent_id: agent.id.clone(),
+            harness: plan.harness_id.to_string(),
+            session: Arc::default(),
+            mcp_hosts: externes.hotes.clone(),
+        };
+        let gate = dossier
+            .and_then(|d| crate::reseau::open_gate(d, Arc::new(policy), &relays, Arc::default()))
+            .map_err(|e| SessionError::Container(format!("Réseau filtré du conteneur : {e}")))?;
+        let network = container::NetworkPlan::Filtered {
+            dir: gate.dir().to_path_buf(),
+            relays,
+        };
+        Ok((gate, network))
     }
 
     /// Les ports du PC qu'un conteneur filtré joint par ses relais : le moteur
@@ -2099,15 +2158,16 @@ enum Launch {
     Container(Box<ContainerPlan>),
 }
 
-/// Une place prise ailleurs que sur le serveur ne se lance pas ici à la place :
-/// l'humain a choisi cette machine.
-fn ailleurs(machine: &str) -> Result<(), String> {
-    if machine == SERVEUR {
-        return Ok(());
-    }
-    Err(format!(
-        "« {machine} » ne sait pas encore faire tourner un agent"
-    ))
+/// Un conteneur prêt à partir, et ce qui doit vivre autant que lui.
+struct Lancement {
+    commande: AcpCommand,
+    retirer: AcpCommand,
+    gate: Option<Gate>,
+    suivi: Option<Suivi>,
+    place: PlaceMachine,
+    /// Au serveur, ou sur un PC relié.
+    chez: Option<Chez>,
+    distance: Option<Arc<Distance>>,
 }
 
 /// Ce que l'humain lit quand un harness a perdu sa connexion.
@@ -2537,12 +2597,6 @@ mod tests {
             };
             assert_eq!(plan.filtre(), attendu);
         }
-    }
-
-    #[test]
-    fn a_place_elsewhere_is_never_used_here() {
-        assert_eq!(ailleurs(SERVEUR), Ok(()));
-        assert!(ailleurs("pc").unwrap_err().contains("« pc »"));
     }
 
     fn team() -> Vec<ProjectAgent> {

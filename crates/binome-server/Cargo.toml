@@ -18,6 +18,8 @@ binome-connecteur = { path = "../binome-connecteur" }
 binome-distant = { path = "../binome-distant" }
 binome-machines = { path = "../binome-machines" }
 binome-maitre = { path = "../binome-maitre" }
+binome-miroir = { path = "../binome-miroir" }
+binome-partage = { path = "../binome-partage" }
 binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true

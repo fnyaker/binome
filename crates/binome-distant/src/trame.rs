@@ -1,7 +1,7 @@
 //! Ce qui passe dans un flux « conteneur » : un genre (un octet), une longueur
 //! (quatre), puis le contenu.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 
@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// Un contenu plus long est une erreur.
 pub(crate) const CONTENU_MAX: usize = 1 << 20;
 /// Un morceau d'entrée ou de sortie.
-pub(crate) const LOT: usize = 16 * 1024;
+pub(crate) const LOT: usize = 16_384;
 /// L'entrée envoyée et pas encore avalée par le programme, au plus : au-delà,
 /// il faut attendre une [`Trame::Place`]. Le PC lit ainsi toujours la suite, et
 /// apprend un arrêt même si le programme ne lit plus rien.
@@ -51,10 +51,36 @@ pub struct Travail {
     pub sockets: Vec<String>,
 }
 
+/// Ce que trouve un harness dans son dossier personnel : ses consignes et sa
+/// connexion. Les fichiers déjà là qui ne sont pas cités restent.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Foyer {
+    pub harness: String,
+    /// Leur chemin dans ce dossier, et leur contenu.
+    pub fichiers: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for Foyer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Foyer")
+            .field(&self.harness)
+            .field(&self.fichiers.keys())
+            .finish()
+    }
+}
+
+/// Ce que le PC accepte.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offre {
+    /// Absent : tous les projets.
+    pub projets: Option<BTreeSet<String>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trame {
-    // Vers le PC. La première est `Image` ou `Travail`.
+    // Vers le PC. La première est `Image`, `Foyer` ou `Travail`.
     Image(Image),
+    Foyer(Foyer),
     Travail(Box<Travail>),
     Entree(Vec<u8>),
     FinEntree,
@@ -69,6 +95,8 @@ pub enum Trame {
     Fin(i32),
     /// Rien n'a été lancé, et pourquoi.
     Refus(String),
+    /// La réponse à un flux [`crate::OFFRE`].
+    Offre(Offre),
     // De la commande locale au comptoir, en premier.
     Secrets(Secrets),
     Arret,
@@ -105,6 +133,8 @@ impl Trame {
             Trame::Refus(t) => (10, t.clone().into()),
             Trame::Secrets(s) => (11, serde_json::to_vec(s)?),
             Trame::Arret => (12, vec![]),
+            Trame::Foyer(f) => (13, serde_json::to_vec(f)?),
+            Trame::Offre(o) => (14, serde_json::to_vec(o)?),
         })
     }
 
@@ -122,6 +152,8 @@ impl Trame {
             10 => Trame::Refus(texte(octets)?),
             11 => Trame::Secrets(json(&octets)?),
             12 => Trame::Arret,
+            13 => Trame::Foyer(json(&octets)?),
+            14 => Trame::Offre(json(&octets)?),
             autre => return Err(mauvaise(format!("trame inconnue : {autre}"))),
         })
     }
@@ -182,6 +214,14 @@ mod tests {
             Trame::Refus("Non.".into()),
             Trame::Secrets(secrets),
             Trame::Arret,
+            Trame::Foyer(Foyer {
+                harness: "pi".into(),
+                fichiers: BTreeMap::from([("a/JETON".into(), "motus".into())]),
+            }),
+            Trame::Offre(Offre::default()),
+            Trame::Offre(Offre {
+                projets: Some(["p1".to_string()].into()),
+            }),
         ]
     }
 
@@ -222,6 +262,6 @@ mod tests {
     #[test]
     fn un_secret_ne_s_ecrit_pas_dans_un_journal() {
         let dit = format!("{:?}", toutes());
-        assert!(dit.contains("CLE") && !dit.contains("motus"));
+        assert!(dit.contains("CLE") && dit.contains("JETON") && !dit.contains("motus"));
     }
 }

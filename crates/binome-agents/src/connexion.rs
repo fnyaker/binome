@@ -83,6 +83,40 @@ impl Connexion {
         }))
     }
 
+    /// La connexion à donner à une autre machine : le compte, sans son jeton de
+    /// renouvellement, et rien d'autre du fichier.
+    pub fn courte(&self) -> Option<String> {
+        let mut compte = lire(&self.pc.join(self.login.file))?[self.login.key].take();
+        compte.as_object_mut()?.remove("refreshToken");
+        Some(serde_json::json!({ self.login.key: compte }).to_string())
+    }
+
+    /// Comme [`Connexion::suivre`], pour une autre machine : `porter` y envoie
+    /// la nouvelle [`Connexion::courte`] et dit si elle est arrivée. `portee` :
+    /// celle qui y est déjà.
+    pub fn suivre_ailleurs<F>(
+        mut self,
+        mut portee: Option<String>,
+        porter: impl Fn(String) -> F + Send + 'static,
+    ) -> Suivi
+    where
+        F: Future<Output = bool> + Send,
+    {
+        Suivi(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(PAS).await;
+                self.tenir().await;
+                let courte = self.courte();
+                if let Some(neuve) = &courte
+                    && courte != portee
+                    && porter(neuve.clone()).await
+                {
+                    portee = courte;
+                }
+            }
+        }))
+    }
+
     /// Le harness du PC renouvelle lui-même sa connexion, avec ses verrous.
     async fn renouveler(&self) -> std::io::Result<()> {
         let mut commande = Command::new(&self.commande);

@@ -95,6 +95,12 @@ impl Parc {
         Ok(self.servir())
     }
 
+    /// La machine n'existe plus : ce qui l'attendait elle seule ne sera jamais
+    /// servi, et sa raison le dit.
+    pub fn oublier_machine(&mut self, nom: &str) {
+        self.machines.remove(nom);
+    }
+
     /// Fixe les instances en parallèle d'un agent, toutes machines confondues
     /// (`None` : pas de limite). Rend ce qui a trouvé une place.
     pub fn regler_agent(

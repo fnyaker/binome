@@ -477,6 +477,15 @@ fn verifier_id(id: &str) -> Result<(), Echec> {
     Ok(())
 }
 
+/// Pose un fichier privé dans un dossier où un agent écrit, d'un coup et sans
+/// suivre de lien. Hors de tout partage : c'est la configuration d'un harness.
+pub fn deposer(dossier: &Path, chemin: &str, octets: &[u8]) -> std::io::Result<()> {
+    if !parcours::chemin_sur(chemin) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    disque::ecrire_prive(dossier, chemin, octets)
+}
+
 /// Crée le dossier ; s'il existe, il doit être vide.
 fn dossier_neuf(dossier: &Path) -> Result<(), Echec> {
     std::fs::create_dir_all(dossier)?;

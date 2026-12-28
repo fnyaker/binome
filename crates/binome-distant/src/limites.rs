@@ -169,6 +169,11 @@ mod tests {
         let b = places.prendre(&sous("0.5", "600m")).unwrap();
         assert!(places.prendre(&sous("0.001", "1m")).is_err());
         drop(a);
+        let reste = Part {
+            millicoeurs: 500,
+            memoire_mo: 600,
+        };
+        assert_eq!(*places.pris.lock().unwrap(), reste);
         assert!(places.prendre(&sous("1.6", "1m")).is_err());
         let c = places.prendre(&sous("1.5", "400m")).unwrap();
         drop((b, c));

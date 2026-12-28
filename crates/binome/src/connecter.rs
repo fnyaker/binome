@@ -4,6 +4,8 @@
 //! Le PC décide de ce qu'il offre : rien, tant que son humain n'a pas dit pour
 //! quels projets.
 
+mod miroirs;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -14,14 +16,16 @@ use anyhow::{Context, bail};
 use binome_agents::container::{RuntimeChoice, find_runtimes, pick};
 use binome_agents::detect::search_dirs;
 use binome_connecteur::{
-    Arret, Conditions, Connecteur, Delais, Etat, Inscription, Invitation, Lien, Moyens, Permis,
-    Refus, RouteWeb,
+    Arret, Conditions, Connecteur, Delais, Entrant, Etat, Inscription, Invitation, Lien, Moyens,
+    Permis, Refus, RouteWeb,
 };
-use binome_distant::{Atelier, CONTENEUR, DossiersVides, Limites};
+use binome_distant::{Atelier, CONTENEUR, DOSSIER, Limites, OFFRE};
 use binome_maitre::gestion::{self, Maitres};
 use binome_maitre::nom_valable;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
+
+use miroirs::{Dedans, Miroirs, offrir};
 
 const REDEMANDER: &str =
     "Demande une nouvelle commande sur le serveur, dans Réglages, « Machines ».";
@@ -92,8 +96,22 @@ impl Projets {
             Self::Seulement(ids) => [("projet".into(), ids.clone())].into(),
         };
         Permis {
-            genres: [(CONTENEUR.into(), conditions)].into(),
+            genres: [
+                (CONTENEUR.into(), conditions.clone()),
+                (DOSSIER.into(), conditions),
+                (OFFRE.into(), Conditions::new()),
+            ]
+            .into(),
             debit: None,
+        }
+    }
+
+    /// Ceux que le serveur peut confier à ce PC ; `None` : tous.
+    fn liste(&self) -> Option<BTreeSet<String>> {
+        match self {
+            Self::Aucun => Some(BTreeSet::new()),
+            Self::Tous => None,
+            Self::Seulement(ids) => Some(ids.clone()),
         }
     }
 
@@ -161,8 +179,15 @@ impl Offre {
     }
 }
 
-/// De quoi lancer des conteneurs ici, si ce PC en accepte.
-fn atelier(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Option<Arc<Atelier>>> {
+/// De quoi faire travailler des agents ici.
+struct Travaux {
+    atelier: Arc<Atelier>,
+    miroirs: Arc<Miroirs>,
+    projets: Projets,
+}
+
+/// Ce qu'il faut pour cela, si ce PC accepte des projets.
+fn travaux(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Option<Arc<Travaux>>> {
     if offre.projets == Projets::Aucun {
         return Ok(None);
     }
@@ -183,20 +208,35 @@ fn atelier(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Opti
         moyens,
         strictes: offre.coeurs.is_some() || offre.memoire_mo.is_some(),
     };
-    let dossiers = Box::new(DossiersVides(dossier.join("projets")));
-    Ok(Some(Atelier::nouveau(moteur, maitres, dossiers, limites)))
+    let miroirs = Miroirs::nouveaux(dossier);
+    let dossiers = Box::new(Dedans(miroirs.clone()));
+    Ok(Some(Arc::new(Travaux {
+        atelier: Atelier::nouveau(moteur, maitres, dossiers, limites),
+        miroirs,
+        projets: offre.projets.clone(),
+    })))
+}
+
+impl Travaux {
+    async fn servir(&self, lien: &Lien, entrant: Entrant) {
+        match entrant.entete.genre.as_str() {
+            DOSSIER => self.miroirs.echanger(entrant).await,
+            OFFRE => offrir(entrant, self.projets.liste()).await,
+            _ => self.atelier.servir(lien, entrant).await,
+        }
+    }
 }
 
 /// Répond à ce que le serveur demande sur ce lien, jusqu'à sa fin et celle de
 /// tous les conteneurs lancés.
-async fn repondre(atelier: Arc<Atelier>, lien: Lien) {
-    let mut travaux = JoinSet::new();
+async fn repondre(travaux: Arc<Travaux>, lien: Lien) {
+    let mut en_cours = JoinSet::new();
     while let Some(entrant) = lien.accepter().await {
-        let (atelier, lien) = (atelier.clone(), lien.clone());
-        travaux.spawn(async move { atelier.servir(&lien, entrant).await });
-        while travaux.try_join_next().is_some() {}
+        let (travaux, lien) = (travaux.clone(), lien.clone());
+        en_cours.spawn(async move { travaux.servir(&lien, entrant).await });
+        while en_cours.try_join_next().is_some() {}
     }
-    travaux.join_all().await;
+    en_cours.join_all().await;
 }
 
 /// Une mémoire illisible (0) ne limite rien : l'humain la connaît.
@@ -257,7 +297,7 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let pc = moyens_du_pc();
     let offre = Offre::choisir(&dossier.join("offre.json"), &options, pc)?;
     let moyens = offre.moyens(pc);
-    let atelier = atelier(&offre, moyens, &dossier)?;
+    let travaux = travaux(&offre, moyens, &dossier)?;
 
     let serveur = Inscription::lire(&chemin)?.adresse;
     println!("Appel de {serveur}…");
@@ -273,15 +313,15 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let mut dernier_echec = String::new();
     let fin = binome_server::fin_demandee();
     tokio::pin!(fin);
-    let mut travaux = JoinSet::new();
+    let mut en_cours = JoinSet::new();
     let fini = async {
     loop {
         let vu = etat.borrow_and_update().clone();
         match vu {
             Etat::Appel => {}
             Etat::Relie(lien) => {
-                if let Some(atelier) = &atelier {
-                    travaux.spawn(repondre(atelier.clone(), lien));
+                if let Some(travaux) = &travaux {
+                    en_cours.spawn(repondre(travaux.clone(), lien));
                 }
                 if std::mem::take(&mut a_garder) {
                     std::fs::rename(&neuve, &gardee)
@@ -322,9 +362,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     .await;
     connecteur.arreter().await;
     // Le lien est fini : chaque conteneur se retire de lui-même.
-    let _ = tokio::time::timeout(RANGER, travaux.join_all()).await;
-    if let Some(atelier) = atelier {
-        atelier.fermer().await;
+    let _ = tokio::time::timeout(RANGER, en_cours.join_all()).await;
+    if let Some(travaux) = travaux {
+        travaux.atelier.fermer().await;
     }
     fini
 }
@@ -379,9 +419,14 @@ mod tests {
             };
             assert_eq!(admet(&o), voulu.0);
             assert!(o.projets.dit().contains(voulu.1), "{}", o.projets.dit());
+            // Ce qui est annoncé est ce qui est permis.
+            let annonce = o.projets.liste();
+            let annonces =
+                ["p1", "p2", "p3"].map(|p| annonce.as_ref().is_none_or(|l| l.contains(p)));
+            assert_eq!(annonces, voulu.0);
         }
         // Rien d'autre n'est ouvert au serveur.
-        assert_eq!(Projets::Tous.permis().genres.len(), 1);
+        assert_eq!(Projets::Tous.permis().genres.len(), 3);
         for faux in ["", "a,", "../x", "a b"] {
             assert!(faux.parse::<Projets>().is_err(), "{faux}");
         }
@@ -398,9 +443,9 @@ mod tests {
             ..PC
         };
         let mut offre = Offre::default();
-        assert!(atelier(&offre, moyens, d.path()).unwrap().is_none());
+        assert!(travaux(&offre, moyens, d.path()).unwrap().is_none());
         offre.projets = Projets::Tous;
-        let dit = atelier(&offre, moyens, d.path()).err().unwrap();
+        let dit = travaux(&offre, moyens, d.path()).err().unwrap();
         assert!(dit.to_string().contains("--memoire"), "{dit}");
     }
 

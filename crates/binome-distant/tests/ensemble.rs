@@ -100,6 +100,14 @@ impl Dossiers for Prets {
         let projet = self.0.join("projet");
         Box::pin(async { Ok(Pret { projet, confies }) })
     }
+
+    fn ranger(&self, projet: &str, foyer: &Foyer) -> Result<(), String> {
+        match projet.starts_with('p') {
+            true => std::fs::write(self.0.join("range"), format!("{projet} {foyer:?}\n")),
+            false => return Err("Pas celui-là.".into()),
+        }
+        .map_err(|e| e.to_string())
+    }
 }
 
 struct Monde {
@@ -112,7 +120,10 @@ struct Monde {
     atelier: Arc<Atelier>,
 }
 
-const OFFRE: Limites = Limites {
+/// Un projet dont le conteneur aurait un nom trop long.
+const LONG: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+const PLAFOND: Limites = Limites {
     moyens: Moyens {
         coeurs: 4,
         memoire_mo: 4096,
@@ -122,7 +133,7 @@ const OFFRE: Limites = Limites {
 
 impl Monde {
     async fn nouveau() -> Self {
-        Self::avec("systemd", OFFRE).await
+        Self::avec("systemd", PLAFOND).await
     }
 
     async fn avec(gestion: &str, limites: Limites) -> Self {
@@ -155,9 +166,15 @@ impl Monde {
         let chemin = d.path().join("pc.json");
         let inscription = Inscription::nouvelle(invitation.unwrap(), "PC").unwrap();
         inscription.garder(&chemin).unwrap();
-        let p1 = Conditions::from([("projet".into(), ["p1".to_string()].into())]);
+        let permis = ["p1", "-a", LONG].map(String::from);
+        let p1 = Conditions::from([("projet".into(), permis.into())]);
         let permis = Permis {
-            genres: [(CONTENEUR.into(), p1)].into(),
+            genres: [
+                (CONTENEUR.into(), p1.clone()),
+                (DOSSIER.into(), p1),
+                (OFFRE.into(), Conditions::new()),
+            ]
+            .into(),
             debit: None,
         };
         let route = Fil(serveur.clone());
@@ -179,7 +196,7 @@ impl Monde {
         tokio::spawn(async move {
             while let Some(e) = l.accepter().await {
                 let (a, l) = (a.clone(), l.clone());
-                tokio::spawn(async move { a.servir(&l, e).await });
+                tokio::spawn(async move { recevoir(&a, &l, e).await });
             }
         });
         let (c, l, m) = (comptoir.clone(), lien.clone(), machine.clone());
@@ -230,6 +247,21 @@ impl Monde {
     /// Le processus de ce conteneur.
     async fn pid(&self, nom: &str) -> String {
         self.attendre(&format!("dedans/pid.{nom}")).await
+    }
+}
+
+/// Le PC : `binome-miroir` et le reste de `binome connecter` sont ailleurs.
+async fn recevoir(a: &Atelier, l: &Lien, mut e: Entrant) {
+    match e.entete.genre.as_str() {
+        OFFRE => {
+            let projets = Some(["p1".to_string()].into());
+            let _ = Trame::Offre(Offre { projets }).ecrire(&mut e.flux).await;
+        }
+        DOSSIER => {
+            let _ = e.flux.write_all(b"miroir").await;
+            let _ = e.flux.shutdown().await;
+        }
+        _ => a.servir(l, e).await,
     }
 }
 
@@ -460,6 +492,45 @@ async fn le_pc_ne_lance_que_ce_qu_il_accepte() {
 }
 
 #[tokio::test]
+async fn le_pc_dit_ce_qu_il_accepte_et_ouvre_son_miroir() {
+    let m = Monde::nouveau().await;
+    let projets = Some(["p1".to_string()].into());
+    assert_eq!(offre(&m.lien).await.unwrap(), Offre { projets });
+    let mut lu = String::new();
+    let mut flux = m.chez("p1").dossier().await.unwrap();
+    flux.read_to_string(&mut lu).await.unwrap();
+    assert_eq!(lu, "miroir");
+    assert!(m.chez("p2").dossier().await.is_err());
+    // Le serveur, lui, n'a rien à offrir.
+    let rien = Some(Default::default());
+    assert_eq!(offre(&m.lien_du_pc).await.unwrap().projets, rien);
+    m.pc.arreter().await;
+    assert!(offre(&m.lien).await.is_err());
+}
+
+#[tokio::test]
+async fn la_configuration_d_un_harness_se_range_sur_le_pc() {
+    let m = Monde::nouveau().await;
+    let foyer = |harness: &str| Foyer {
+        harness: harness.into(),
+        fichiers: [("a/b".to_string(), "motus".to_string())].into(),
+    };
+    m.chez("p1").ranger(foyer("claude")).await.unwrap();
+    assert_eq!(m.lu("range"), "p1 Foyer(\"claude\", [\"a/b\"])\n");
+    let dit = m.chez("p1").ranger(foyer("../x")).await.unwrap_err();
+    assert!(dit.contains("n'est pas"), "{dit}");
+    assert!(m.chez("p2").ranger(foyer("claude")).await.is_err());
+    for faux in ["-a", LONG] {
+        let dit = m.chez(faux).ranger(foyer("claude")).await.unwrap_err();
+        assert!(dit.contains("pas un projet"), "{dit}");
+        let chez = m.chez(faux);
+        let depart = chez.lancer(sous("a", "true"), None).unwrap();
+        let (_, _, dit) = suivre(&depart, Secrets::default(), empty()).await;
+        assert!(dit.contains("pas un projet"), "{dit}");
+    }
+}
+
+#[tokio::test]
 async fn les_places_se_rendent_a_la_fin() {
     let m = Monde::nouveau().await;
     let chez = m.chez("p1");
@@ -480,12 +551,12 @@ async fn les_places_se_rendent_a_la_fin() {
 
 #[tokio::test]
 async fn un_moteur_qui_ne_limite_rien_ne_sert_que_si_tout_est_offert() {
-    let m = Monde::avec("cgroupfs", OFFRE).await;
+    let m = Monde::avec("cgroupfs", PLAFOND).await;
     let (_, _, dit) = lancer(&m, sous("a", "true")).await;
     assert!(dit.contains("ne sait pas limiter"), "{dit}");
     let tout = Limites {
         strictes: false,
-        ..OFFRE
+        ..PLAFOND
     };
     let m = Monde::avec("cgroupfs", tout).await;
     assert_eq!(lancer(&m, sous("a", "true")).await.0, 0);
@@ -701,7 +772,7 @@ async fn un_vrai_moteur_lance_arrete_et_relie_les_sockets() {
     let projets = d.path().join("projets");
     let limites = Limites {
         strictes: false,
-        ..OFFRE
+        ..PLAFOND
     };
     let dossiers = Box::new(DossiersVides(projets.clone()));
     let m = Monde::relier(d, moteur, dossiers, limites).await;

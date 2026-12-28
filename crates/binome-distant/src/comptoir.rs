@@ -15,7 +15,7 @@ use tokio::io::copy_bidirectional;
 use tokio::net::{UnixListener, UnixStream};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::{CONTENEUR, Image, SOCKET, Trame, Travail};
+use crate::{CONTENEUR, DOSSIER, Foyer, Image, OFFRE, Offre, SOCKET, Trame, Travail};
 
 /// Les sockets d'un conteneur qui tourne ailleurs.
 #[derive(Clone)]
@@ -139,22 +139,61 @@ fn refus(e: Erreur) -> String {
     }
 }
 
-/// Ouvre un flux et y met la demande.
-async fn demander(lien: &Lien, projet: &str, demande: Trame) -> Result<Flux, String> {
+async fn ouvrir(lien: &Lien, genre: &str, projet: &str) -> Result<Flux, String> {
     let entete = Entete {
-        genre: CONTENEUR.into(),
+        genre: genre.into(),
         details: json!({ "projet": projet }),
     };
-    let mut flux = lien.ouvrir(entete).await.map_err(refus)?;
+    lien.ouvrir(entete).await.map_err(refus)
+}
+
+/// Ce qu'accepte la machine au bout de `lien`. `Err` : le lien a lâché.
+pub async fn offre(lien: &Lien) -> Result<Offre, Erreur> {
+    let entete = Entete {
+        genre: OFFRE.into(),
+        details: json!({}),
+    };
+    let lue = match lien.ouvrir(entete).await {
+        Ok(mut flux) => Trame::lire(&mut flux).await?,
+        // Son humain n'offre rien.
+        Err(Erreur::Flux(RefusFlux::NonPermis)) => None,
+        Err(e) => return Err(e),
+    };
+    Ok(match lue {
+        Some(Trame::Offre(o)) => o,
+        _ => Offre {
+            projets: Some(BTreeSet::new()),
+        },
+    })
+}
+
+/// Ouvre un flux et y met la demande.
+async fn demander(lien: &Lien, projet: &str, demande: Trame) -> Result<Flux, String> {
+    let mut flux = ouvrir(lien, CONTENEUR, projet).await?;
     let ecrite = demande.ecrire(&mut flux).await;
     ecrite.map_err(|e| format!("La demande n'est pas arrivée au PC : {e}"))?;
     Ok(flux)
 }
 
 impl Distant {
+    /// Un flux vers le miroir du projet, pour un échange de `binome-miroir`.
+    pub async fn dossier(&self) -> Result<Flux, String> {
+        ouvrir(&self.lien, DOSSIER, &self.projet).await
+    }
+
     /// S'assure que l'image est sur le PC, qui la fabrique au besoin.
     pub async fn apporter(&self, image: Image, dire: impl Fn(&str)) -> Result<(), String> {
-        let mut flux = demander(&self.lien, &self.projet, Trame::Image(image)).await?;
+        self.faire(Trame::Image(image), dire).await
+    }
+
+    /// Range sur le PC la configuration d'un harness.
+    pub async fn ranger(&self, foyer: Foyer) -> Result<(), String> {
+        self.faire(Trame::Foyer(foyer), |_| {}).await
+    }
+
+    /// Demande quelque chose qui réussit ou non.
+    async fn faire(&self, demande: Trame, dire: impl Fn(&str)) -> Result<(), String> {
+        let mut flux = demander(&self.lien, &self.projet, demande).await?;
         loop {
             match Trame::lire(&mut flux).await {
                 Ok(Some(Trame::Etape(t))) => dire(&t),

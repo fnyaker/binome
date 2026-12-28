@@ -260,6 +260,11 @@ impl Masque {
         Self { secrets }
     }
 
+    /// Ce qu'il cache.
+    pub fn valeurs(&self) -> Vec<String> {
+        self.secrets.iter().map(|(_, v)| v.clone()).collect()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.secrets.is_empty()
     }

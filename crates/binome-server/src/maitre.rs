@@ -132,7 +132,7 @@ fn pas_confie(hote: &Path) -> String {
 
 /// Le même lancement, en sous-conteneur. `source` : où est un dossier de
 /// l'ordinateur dans le conteneur de projet.
-fn sous_conteneur(
+pub(crate) fn sous_conteneur(
     run: Run,
     options: &RunOptions,
     montages: &[Mount],

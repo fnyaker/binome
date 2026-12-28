@@ -157,6 +157,11 @@ impl Places {
         Ok(())
     }
 
+    /// Retire une machine de la liste.
+    pub fn oublier_machine(&self, nom: &str) {
+        self.etat.lock().unwrap().parc.oublier_machine(nom);
+    }
+
     pub fn machines(&self) -> Vec<EtatMachine> {
         let etat = self.etat.lock().unwrap();
         etat.parc
@@ -242,7 +247,8 @@ impl RunOptions {
             genre,
             image: image.into(),
             commande: Vec::new(),
-            machine: Default::default(),
+            // Seul un agent sait travailler ailleurs : il dit sa machine.
+            machine: Choix::Seulement(SERVEUR.into()),
             besoins: None,
             maximum: Maximum {
                 coeurs: coeurs.and_then(|c| Coeurs::try_from(c).ok()),

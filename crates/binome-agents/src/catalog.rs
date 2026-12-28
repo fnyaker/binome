@@ -56,6 +56,9 @@ pub struct Login {
     pub key: &'static str,
     /// Les arguments qui font renouveler au harness une connexion qui finit.
     pub renew: &'static [&'static str],
+    /// Les consignes de l'humain qui le suivent sur une autre machine : jamais
+    /// un fichier où un harness range une clé.
+    pub suivent: &'static [&'static str],
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -102,6 +105,13 @@ pub const CATALOG: &[AgentSpec] = &[
                 file: ".claude/.credentials.json",
                 key: "claudeAiOauth",
                 renew: &["auth", "status"],
+                suivent: &[
+                    ".claude/CLAUDE.md",
+                    ".claude/agents",
+                    ".claude/commands",
+                    ".claude/output-styles",
+                    ".claude/skills",
+                ],
             }),
         }),
     },

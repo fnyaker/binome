@@ -68,6 +68,13 @@ impl Lance {
     }
 }
 
+/// Un faux programme.
+fn outil(dossier: &Path, nom: &str, script: &str) {
+    let ou = dossier.join(nom);
+    std::fs::write(&ou, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(ou, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 struct Serveur {
     moteur: Lance,
     port: u64,
@@ -75,16 +82,22 @@ struct Serveur {
 }
 
 impl Serveur {
-    /// Un moteur dont l'accès est ouvert par un faux Tailscale.
     async fn nouveau() -> Self {
+        Self::avec(&["--no-agents"]).await
+    }
+
+    /// Un moteur dont l'accès est ouvert par un faux Tailscale. Son dossier
+    /// personnel est `chez-lui`.
+    async fn avec(options: &[&str]) -> Self {
         let dossier = tempfile::tempdir().unwrap();
-        let outil = dossier.path().join("tailscale");
-        std::fs::write(
-            &outil,
-            "#!/bin/sh\n[ \"$1\" != status ] || echo '{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"pc.exemple.ts.net.\"}}'\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&outil, std::fs::Permissions::from_mode(0o755)).unwrap();
+        outil(
+            dossier.path(),
+            "tailscale",
+            "[ \"$1\" != status ] || echo '{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"pc.exemple.ts.net.\"}}'",
+        );
+        // Le harness et le moteur du serveur, où rien ne doit tourner.
+        outil(dossier.path(), "claude", "");
+        outil(dossier.path(), "podman", "echo \"$*\" >> \"$0.journal\"");
         let chemins = format!(
             "{}:{}",
             dossier.path().display(),
@@ -96,7 +109,9 @@ impl Serveur {
                 .env("BINOME_DATA", &data)
                 .env("BINOME_TROUSSEAU", "memoire")
                 .env("PATH", chemins)
-                .args(["--port", "0", "--no-open", "--no-agents", "--token", JETON]),
+                .env("HOME", dossier.path().join("chez-lui"))
+                .args(["--port", "0", "--no-open", "--token", JETON])
+                .args(options),
         );
         moteur.attendre("Binome est prêt");
         let annonce = std::fs::read(data.join(".moteur.json")).unwrap();
@@ -303,4 +318,232 @@ async fn conteneur_distant_relaie_puis_s_arrete_sur_demande() {
     assert_eq!(Trame::lire(&mut s).await.unwrap(), Some(Trame::Arret));
     drop(s);
     assert!(c.enfant.wait().unwrap().success());
+}
+
+/// Le moteur du PC : il lance « dedans » sur place, avec les vrais dossiers.
+const DEHORS: &str = r#"d=$(dirname "$0")
+case "$1" in
+info) cat "$d/info" ;;
+image) grep -qx "$3" "$d/images" ;;
+build) echo "$3" >> "$d/images" ;;
+save) echo "$2" ;;
+run)
+  # Les autres rangent la réserve d'images, sans projet.
+  case "$*" in *--name\ binome-maitre-distant-*) ;; *) exit 0 ;; esac
+  for a in "$@"; do case "$a" in
+    *:/projet|*:/projet:*) echo "${a%%:/projet*}" > "$d/projet" ;;
+    *:/dossiers/foyers|*:/dossiers/foyers:*) echo "${a%%:/dossiers/*}" > "$d/foyers" ;;
+  esac; done ;;
+exec)
+  shift
+  while [ "$1" != binome-maitre ]; do shift; done
+  shift 2
+  PATH="$d/dedans:$PATH" exec "$@" ;;
+esac"#;
+
+/// Le Podman du conteneur de projet.
+const DEDANS: &str = r#"d=$(dirname "$0")/..
+case "$1" in
+image) grep -qx "$3" "$d/chargees" ;;
+load) cat >> "$d/chargees" ;;
+rm) kill -9 "$(cat "$d/pid")" ;;
+run)
+  echo "$*" >> "$d/lances"
+  echo $$ > "$d/pid"
+  while [ "$1" != binome-relais ]; do shift; done
+  export HOME="$(cat "$d/foyers")/claude-code"
+  cd "$(cat "$d/projet")" && exec "$2" ;;
+esac"#;
+
+/// L'agent : il dit ce qu'il voit de son dossier et de sa connexion, puis y
+/// ajoute une ligne.
+const AGENT: &str = r#"while read -r l; do
+  id=$(echo "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  dire() { echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$1}"; }
+  case "$l" in
+  *'"initialize"'*) dire '{"protocolVersion":1,"agentCapabilities":{}}' ;;
+  *'"session/new"'*) dire '{"sessionId":"s1"}' ;;
+  *'"session/prompt"'*)
+    vu="$(cat lisez.txt) $(cat "$HOME/.claude/CLAUDE.md") $(tr -d '"' < "$HOME/.claude/.credentials.json")"
+    echo fait >> travail.txt
+    echo "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$vu\"}}}}"
+    dire '{"stopReason":"end_turn"}' ;;
+  *) [ -z "$id" ] || dire '{}' ;;
+  esac
+done"#;
+
+/// Les messages d'un projet.
+struct Fil(
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
+);
+
+impl Fil {
+    async fn ouvrir(s: &Serveur, projet: &str) -> Self {
+        let url = format!(
+            "ws://127.0.0.1:{}/ws/projects/{projet}?token={JETON}",
+            s.port
+        );
+        let mut fil = Self(tokio_tungstenite::connect_async(url).await.unwrap().0);
+        fil.envoyer(
+            json!({ "type": "hello", "actor": { "id": "m", "name": "m", "kind": "human" } }),
+        )
+        .await;
+        fil
+    }
+
+    async fn envoyer(&mut self, v: Value) {
+        use futures_util::SinkExt;
+        self.0.send(v.to_string().into()).await.unwrap();
+    }
+
+    async fn dire(&mut self, texte: &str) {
+        self.envoyer(json!({ "type": "say", "channel": "fil", "text": texte }))
+            .await;
+    }
+
+    /// La première trame qui convient.
+    async fn attendre(&mut self, quoi: &str, voulue: impl Fn(&Value) -> bool) -> Value {
+        use futures_util::StreamExt;
+        let mut vues = Vec::new();
+        let delai = tokio::time::Instant::now() + Duration::from_secs(30);
+        while let Ok(Some(m)) = tokio::time::timeout_at(delai, self.0.next()).await {
+            let Ok(texte) = m.unwrap().into_text() else {
+                continue;
+            };
+            let v: Value = serde_json::from_str(&texte).unwrap_or_default();
+            if voulue(&v) {
+                return v;
+            }
+            vues.push(v);
+        }
+        panic!("{quoi} attendu, vu : {vues:#?}");
+    }
+
+    async fn reponse(&mut self) -> String {
+        let finie = |v: &Value| {
+            v["type"] == "message"
+                && v["message"]["authorKind"] == "agent"
+                && v["message"]["status"] == "done"
+        };
+        let v = self.attendre("une réponse", finie).await;
+        v["message"]["text"].as_str().unwrap().into()
+    }
+}
+
+/// Le serveur et le PC sont deux programmes : l'agent travaille sur le PC, dans
+/// un miroir du projet, et son travail revient à chaque tour.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_agent_travaille_sur_le_pc_et_son_travail_revient() {
+    let s = Serveur::avec(&[]).await;
+    let chez_lui = s.dossier.path().join("chez-lui/.claude");
+    std::fs::create_dir_all(&chez_lui).unwrap();
+    std::fs::write(chez_lui.join("CLAUDE.md"), "sois bref").unwrap();
+    let compte = json!({
+        "claudeAiOauth": { "accessToken": "court", "refreshToken": "long", "expiresAt": 99_999_999_999_999_u64 },
+        "mcpOAuth": { "x": "long" },
+    });
+    std::fs::write(chez_lui.join(".credentials.json"), compte.to_string()).unwrap();
+
+    let outils = s.dossier.path().join("outils");
+    std::fs::create_dir_all(outils.join("dedans")).unwrap();
+    outil(&outils, "podman", DEHORS);
+    outil(&outils.join("dedans"), "podman", DEDANS);
+    outil(&outils.join("dedans"), "claude-agent-acp", AGENT);
+    let info = json!({
+        "version": { "Version": "5.4.2" },
+        "host": {
+            "cgroupVersion": "v2", "cgroupManager": "systemd",
+            "cgroupControllers": ["cpu", "memory"], "security": { "rootless": true },
+            "idMappings": { "uidmap": [{ "size": 1 }, { "size": 65536 }], "gidmap": [{ "size": 1 }, { "size": 65536 }] },
+        },
+    });
+    std::fs::write(outils.join("info"), info.to_string()).unwrap();
+    let maison = s.dossier.path().join("maison");
+    let chemins = format!("{}:{}", outils.display(), std::env::var("PATH").unwrap());
+    let relier = |args: &[&str]| {
+        Lance::nouveau(
+            Command::new(env!("CARGO_BIN_EXE_binome"))
+                .arg("connecter")
+                .args(args)
+                .env("HOME", &maison)
+                .env("PATH", &chemins),
+        )
+    };
+    let invitation = s.invitation().await;
+    let mut pc = relier(&[
+        &invitation,
+        "--nom",
+        "Tour",
+        "--memoire",
+        "2000",
+        "--projets",
+        "tous",
+    ]);
+    pc.attendre("tous les projets");
+
+    let projet = s.api("POST", "projects", json!({ "name": "Essai" })).await;
+    let id = projet["id"].as_str().unwrap().to_owned();
+    let agent =
+        json!({ "id": "a1", "name": "Ada", "harness": "claude-code", "machine": "seulement:tour" });
+    s.api(
+        "PUT",
+        &format!("projects/{id}/settings"),
+        json!({ "agents": [agent] }),
+    )
+    .await;
+    let ici = s
+        .dossier
+        .path()
+        .join("projets")
+        .join(&id)
+        .join("espace-agents");
+    std::fs::create_dir_all(&ici).unwrap();
+    std::fs::write(ici.join("lisez.txt"), "un").unwrap();
+
+    let mut fil = Fil::ouvrir(&s, &id).await;
+    fil.dire("bonjour").await;
+    let dit = fil.reponse().await;
+    // Le jeton court, et rien d'autre de ce fichier.
+    assert!(dit.starts_with("un sois bref {claudeAiOauth:{"), "{dit}");
+    assert!(
+        dit.contains("accessToken:court") && !dit.contains("long"),
+        "{dit}"
+    );
+    let travail = || std::fs::read_to_string(ici.join("travail.txt")).unwrap_or_default();
+    assert_eq!(travail(), "fait\n");
+    let lances = std::fs::read_to_string(outils.join("lances")).unwrap();
+    assert!(
+        lances.contains(" --network none ") && lances.contains(" --memory 1024m "),
+        "{lances}"
+    );
+    // Rien n'a tourné au serveur.
+    let journal = std::fs::read_to_string(s.dossier.path().join("podman.journal"));
+    assert!(!journal.unwrap_or_default().contains("run "));
+
+    // Changé au serveur entre deux tours : la même session le voit.
+    std::fs::write(ici.join("lisez.txt"), "deux").unwrap();
+    fil.dire("encore").await;
+    assert!(fil.reponse().await.starts_with("deux "));
+    assert_eq!(travail(), "fait\nfait\n");
+
+    // Le PC parti, l'agent l'attend ; ce qui restait là-bas revient avec lui.
+    assert!(pc.terminer().success());
+    std::fs::write(
+        maison.join(format!("Binome/connecteur/projets/{id}/dossier/oublie.txt")),
+        "là-bas",
+    )
+    .unwrap();
+    fil.dire("et là ?").await;
+    let attend = |v: &Value| {
+        let detail = v["detail"].as_str().or(v["agent"]["detail"].as_str());
+        detail.is_some_and(|d| d.contains("« tour »"))
+    };
+    fil.attendre("l'attente de la machine", attend).await;
+    let pc = relier(&[]);
+    pc.attendre("Relié");
+    assert!(fil.reponse().await.starts_with("deux "));
+    assert_eq!(
+        std::fs::read_to_string(ici.join("oublie.txt")).unwrap(),
+        "là-bas"
+    );
 }

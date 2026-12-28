@@ -141,6 +141,21 @@ pub(crate) fn ecrire(
     octets: &[u8],
     executable: bool,
 ) -> io::Result<()> {
+    ecrire_avec(dossier, relatif, octets, executable, 0o666)
+}
+
+/// Comme [`ecrire`], pour le seul compte de Binome quand le fichier est neuf.
+pub(crate) fn ecrire_prive(dossier: &Path, relatif: &str, octets: &[u8]) -> io::Result<()> {
+    ecrire_avec(dossier, relatif, octets, false, 0o600)
+}
+
+fn ecrire_avec(
+    dossier: &Path,
+    relatif: &str,
+    octets: &[u8],
+    executable: bool,
+    neuf: u32,
+) -> io::Result<()> {
     let ici = parent(dossier, relatif, true)?;
     let nom = couper(relatif).1;
     let anciens = match trouver(&ici, nom)? {
@@ -154,7 +169,7 @@ pub(crate) fn ecrire(
         OFlags::EXCL,
         OFlags::CLOEXEC,
     ]);
-    let f = rustix::fs::openat(&ici, &temporaire, options, Mode::from_raw_mode(0o666))?;
+    let f = rustix::fs::openat(&ici, &temporaire, options, Mode::from_raw_mode(neuf))?;
     let poser = || -> io::Result<()> {
         let mut f = File::from(f);
         f.write_all(octets)?;

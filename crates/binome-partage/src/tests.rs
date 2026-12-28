@@ -809,3 +809,23 @@ fn an_operation_cut_halfway_can_be_done_again() {
     }
     assert_eq!(lu(&b.projet(), "a"), "changé");
 }
+
+#[test]
+fn un_fichier_depose_est_prive_et_reste_dans_son_dossier() {
+    let d = tempfile::tempdir().unwrap();
+    let (foyer, dehors) = (d.path().join("foyer"), d.path().join("dehors"));
+    for x in [&foyer, &dehors] {
+        std::fs::create_dir(x).unwrap();
+    }
+    for texte in ["un", "deux"] {
+        deposer(&foyer, ".claude/jeton", texte.as_bytes()).unwrap();
+        let f = foyer.join(".claude/jeton");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), texte);
+        assert_eq!(f.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    symlink(&dehors, foyer.join("lien")).unwrap();
+    for faux in ["../dehors/x", "/x", "lien/x", ""] {
+        assert!(deposer(&foyer, faux, b"x").is_err(), "{faux}");
+    }
+    assert_eq!(std::fs::read_dir(&dehors).unwrap().count(), 0);
+}

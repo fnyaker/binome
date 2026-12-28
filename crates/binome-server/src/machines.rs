@@ -1,9 +1,9 @@
 //! Les machines reliées à ce Binome (`docs/connecteur.md`) : les inscrire avec
-//! un code, les montrer, les retirer, et recevoir leur connexion.
-//!
-//! Aucune ne reçoit encore de travail d'elle-même : elles ne sont pas dans les
-//! places (`binome-agents/src/places.rs`). `AppState::projet_distant` y lance
-//! un conteneur.
+//! un code, les montrer, les retirer, et recevoir leur connexion. Celles qui
+//! acceptent des projets prennent rang dans les places
+//! (`binome-agents/src/places.rs`) : des agents peuvent y travailler.
+
+pub(crate) mod miroirs;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,16 +13,20 @@ use axum::extract::{Extension, Path, State};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use binome_agents::places::Places;
 use binome_connecteur::{
-    Accueil, Adieu, Delais, Identite, Lien, Machine, Permis, Prise, Registre, depuis_messages,
+    Accueil, Adieu, Delais, Identite, Lien, Machine, Moyens, Permis, Prise, Registre,
+    depuis_messages,
 };
-use binome_distant::{Comptoir, Distant, SOCKET};
+use binome_distant::{Comptoir, Distant, Offre, SOCKET};
+use binome_machines::Coeurs;
 use binome_store::Store;
 use futures_util::{SinkExt, StreamExt, future};
 use serde_json::{Value, json};
 
 use crate::acces::Provenance;
 use crate::{ApiError, AppState};
+use miroirs::{Distance, Miroirs};
 
 /// Le temps d'aller jusqu'au PC, d'y installer Binome s'il le faut, et de
 /// coller la commande.
@@ -32,7 +36,11 @@ const MESSAGE_MAX: usize = 1 << 20;
 
 /// L'accueil des machines, ouvert à la première demande, et les conteneurs
 /// qu'elles font tourner.
-pub(crate) struct Machines(Mutex<Option<Arc<Accueil>>>, Arc<Comptoir>);
+pub(crate) struct Machines {
+    accueil: Mutex<Option<Arc<Accueil>>>,
+    comptoir: Arc<Comptoir>,
+    miroirs: Arc<Miroirs>,
+}
 
 impl Default for Machines {
     fn default() -> Self {
@@ -40,7 +48,11 @@ impl Default for Machines {
         let binome = std::env::current_exe().unwrap_or_else(|_| "binome".into());
         let passer = "conteneur-distant";
         let comptoir = Comptoir::nouveau(binome, &[passer], &[passer, "--arreter"]);
-        Self(Mutex::default(), comptoir)
+        Self {
+            accueil: Mutex::default(),
+            comptoir,
+            miroirs: Arc::default(),
+        }
     }
 }
 
@@ -48,7 +60,7 @@ impl Machines {
     /// Un fichier illisible est une erreur, réessayée la fois suivante : le
     /// remplacer ferait oublier toutes les machines.
     fn accueil(&self, store: &Store) -> Result<Arc<Accueil>, ApiError> {
-        let mut garde = self.0.lock().unwrap();
+        let mut garde = self.accueil.lock().unwrap();
         if let Some(a) = &*garde {
             return Ok(a.clone());
         }
@@ -70,23 +82,107 @@ impl Machines {
 
     pub(crate) fn distant(&self, store: &Store, machine: &str, projet: &str) -> Option<Distant> {
         let lien = self.accueil(store).ok()?.lien(machine)?;
-        Some(self.1.chez(machine, lien, projet))
+        Some(self.comptoir.chez(machine, lien, projet))
+    }
+
+    /// Le projet dont le dossier est `dossier`, sur la machine de ce nom, et ce
+    /// qu'elle offre.
+    pub(crate) fn rejoindre(
+        &self,
+        store: &Store,
+        nom: &str,
+        projet: &str,
+        dossier: &std::path::Path,
+    ) -> Option<(Distance, Moyens)> {
+        let machines = self.accueil(store).ok()?.machines();
+        let m = machines.into_iter().find(|m| m.active() && m.nom == nom)?;
+        let chez = self.distant(store, &m.id, projet)?;
+        let miroirs = self.miroirs.clone();
+        let d = Distance::nouvelle(chez, nom, projet, dossier, store, miroirs);
+        Some((d, m.moyens))
+    }
+
+    /// Les machines connues prennent rang, éteintes tant qu'elles n'ont pas
+    /// rappelé : qui en attend une l'attend au lieu d'être refusé.
+    pub(crate) fn ranger(&self, store: &Store, places: &Places) {
+        // Rien n'a jamais été relié : rien à ouvrir.
+        if !store.root().join("machines.json").exists() {
+            return;
+        }
+        match self.accueil(store) {
+            Ok(a) => {
+                for m in a.machines().iter().filter(|m| m.active()) {
+                    placer(places, m, None, false);
+                }
+            }
+            Err(_) => tracing::warn!("la liste des machines est illisible"),
+        }
+    }
+
+    /// Le projet est supprimé.
+    pub(crate) fn oublier_projet(&self, store: &Store, projet: &str) {
+        self.miroirs.oublier(store, projet);
     }
 
     /// Répond à ce qu'une machine ouvre ici, jusqu'à la fin de son lien.
     async fn repondre(&self, machine: &str, lien: &Lien) {
         while let Some(entrant) = lien.accepter().await {
-            let (comptoir, machine) = (self.1.clone(), machine.to_owned());
+            let (comptoir, machine) = (self.comptoir.clone(), machine.to_owned());
             tokio::spawn(async move { comptoir.recevoir(&machine, entrant).await });
         }
     }
 
     /// Dit au revoir aux machines, qui rappelleront.
     pub(crate) async fn fermer(&self) {
-        let accueil = self.0.lock().unwrap().clone();
+        let accueil = self.accueil.lock().unwrap().clone();
         if let Some(a) = accueil {
             a.fermer().await;
         }
+    }
+}
+
+/// Ce que cette machine offre aux agents, à cet instant.
+fn placer(places: &Places, m: &Machine, offre: Option<Offre>, allumee: bool) {
+    let machine = binome_machines::Machine {
+        coeurs: Coeurs::milliemes(m.moyens.coeurs.saturating_mul(1000)),
+        memoire_mo: m.moyens.memoire_mo,
+        gpu: false,
+        allumee,
+        plafonds: Default::default(),
+        projets: offre.and_then(|o| o.projets),
+    };
+    if let Err(e) = places.regler_machine(&m.nom, machine) {
+        tracing::warn!("machine sans place : {e}");
+    }
+}
+
+/// Une machine reliée prend rang si elle accepte des projets, et ce qu'elle a
+/// gardé d'une coupure revient.
+async fn arriver(s: &AppState, m: &Machine, lien: &Lien) {
+    let places = s.agents().places();
+    let Ok(offre) = binome_distant::offre(lien).await else {
+        return;
+    };
+    if offre.projets.as_ref().is_some_and(|p| p.is_empty()) {
+        return places.oublier_machine(&m.nom);
+    }
+    placer(&places, m, Some(offre), true);
+    let (ici, nom) = (s.clone(), m.nom.clone());
+    let projets =
+        tokio::task::spawn_blocking(move || ici.machines().miroirs.projets_de(ici.store(), &nom));
+    for projet in projets.await.unwrap_or_default() {
+        if let Ok(room) = s.room_prete(&projet).await {
+            room.chat().rattraper(&m.nom).await;
+        }
+    }
+}
+
+/// Plus de lien avec elle, sauf si elle a déjà rappelé.
+fn partir(s: &AppState, accueil: &Accueil, m: &Machine) {
+    let places = s.agents().places();
+    let connue = places.machines().iter().any(|p| p.nom == m.nom);
+    if connue && accueil.lien(&m.id).is_none() {
+        placer(&places, m, None, false);
     }
 }
 
@@ -155,6 +251,9 @@ async fn retirer(
     if !retiree.map_err(|e| ApiError::Unavailable(e.to_string()))? {
         return Err(ApiError::NotFound(id));
     }
+    if let Some(m) = accueil.machines().iter().find(|m| m.id == id) {
+        s.agents().places().oublier_machine(&m.nom);
+    }
     Ok(etat(&s, &accueil))
 }
 
@@ -200,10 +299,17 @@ pub(crate) async fn lien(
             Err(e) => return tracing::debug!("une machine n'est pas entrée : {e}"),
         };
         tracing::info!(machine = %machine.nom, "machine reliée");
+        let vivre = async {
+            tokio::join!(
+                s.machines().repondre(&machine.id, &lien),
+                arriver(&s, &machine, &lien),
+            )
+        };
         tokio::select! {
-            () = s.machines().repondre(&machine.id, &lien) => {}
+            _ = vivre => {}
             () = coupure => lien.fermer(Adieu::Arret),
         }
+        partir(&s, &accueil, &machine);
         tracing::info!(machine = %machine.nom, "machine partie");
     }))
 }
@@ -211,7 +317,7 @@ pub(crate) async fn lien(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use binome_connecteur::{Adresse, Connecteur, Fin, Inscription, Moyens, Route};
+    use binome_connecteur::{Adresse, Connecteur, Fin, Inscription, Route};
     use futures_util::future::BoxFuture;
 
     /// Un PC et son serveur dans le même programme.

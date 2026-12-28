@@ -24,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 use crate::limites::Places;
 use crate::prises::Prises;
 use crate::trame::{FENETRE, LOT};
-use crate::{Image, Limites, Trame, Travail};
+use crate::{Foyer, Image, Limites, Trame, Travail};
 
 /// Pour la première trame d'un flux, et pour raccrocher.
 const POLITESSE: Duration = Duration::from_secs(10);
@@ -47,6 +47,10 @@ pub trait Dossiers: Send + Sync {
         lien: &'a Lien,
         projet: &'a str,
     ) -> BoxFuture<'a, Result<Pret, String>>;
+
+    /// Range la configuration d'un harness, que ses conteneurs de ce projet
+    /// montent comme le dossier confié `foyers/<harness>`.
+    fn ranger(&self, projet: &str, foyer: &Foyer) -> Result<(), String>;
 }
 
 /// Un dossier vide par projet, gardé d'une fois à l'autre.
@@ -63,6 +67,10 @@ impl Dossiers for DossiersVides {
                 confies: vec![],
             })
         })
+    }
+
+    fn ranger(&self, _: &str, _: &Foyer) -> Result<(), String> {
+        Err("Ce PC ne garde pas de configuration.".into())
     }
 }
 
@@ -164,6 +172,13 @@ impl Atelier {
                 let fait = arret.run_until_cancelled(apporter).await;
                 fait.unwrap_or_else(|| Err("Arrêté.".into())).map(|()| 0)
             }
+            Trame::Foyer(foyer) => {
+                conteneur_du_projet(projet)?;
+                if !nom_valable(&foyer.harness) {
+                    return Err(format!("« {} » n'est pas un harness.", foyer.harness));
+                }
+                self.dossiers.ranger(projet, &foyer).map(|()| 0)
+            }
             Trame::Travail(travail) => {
                 let _place = self.places.prendre(&travail.sous)?;
                 let preparer = self.preparer(lien, projet, *travail, etape);
@@ -179,18 +194,14 @@ impl Atelier {
         }
     }
 
-    /// Le conteneur du projet. Son nom n'est pas celui d'un projet de ce PC, qui
-    /// peut avoir son propre Binome.
+    /// Le conteneur du projet.
     async fn ouvrir(
         &self,
         lien: &Lien,
         projet: &str,
         etape: impl Fn(&str),
     ) -> Result<(Bail, Pret), String> {
-        let id = format!("distant-{projet}");
-        if !nom_valable(projet) || !nom_valable(&id) {
-            return Err(format!("« {projet} » n'est pas un projet."));
-        }
+        let id = conteneur_du_projet(projet)?;
         let pret = self.dossiers.preparer(lien, projet).await?;
         let ouverture = Ouverture {
             id,
@@ -257,6 +268,16 @@ impl Atelier {
         let depart = bail.lancer_avec(&sous, &secrets.0);
         Ok((bail, prises, depart.map_err(|e| e.to_string())?))
     }
+}
+
+/// Le nom du conteneur d'un projet : pas celui d'un projet de ce PC, qui peut
+/// avoir son propre Binome.
+fn conteneur_du_projet(projet: &str) -> Result<String, String> {
+    let id = format!("distant-{projet}");
+    if !nom_valable(projet) || !nom_valable(&id) {
+        return Err(format!("« {projet} » n'est pas un projet."));
+    }
+    Ok(id)
 }
 
 /// Le PC ne sait suivre qu'un conteneur seul, qui dure autant que son flux.

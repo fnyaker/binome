@@ -16,7 +16,8 @@ use tokio::sync::{mpsc, oneshot};
 use super::serveurs::Externes;
 use super::subagents::{free_name, name_taken};
 use super::{
-    CONTAINER_WORKDIR, Chat, Inner, Launch, MAIN_CHANNEL, Place, new_message, split_first_channel,
+    CONTAINER_WORKDIR, Chat, Inner, Launch, MAIN_CHANNEL, Place, ailleurs, new_message,
+    split_first_channel,
 };
 use crate::room::Room;
 
@@ -378,9 +379,11 @@ impl Chat {
         };
         let vide = vide.map_err(|e| format!("Dossier temporaire : {e}"))?;
         let echec = |e: binome_agents::SessionError| format!("Le modèle n'a pas pu démarrer : {e}");
-        let (command, agent_cwd, cleanup, _porte, _suivi, _sa_place) = match resolu.launch {
-            Launch::Pc(command) => (command, None, None, None, None, None),
-            Launch::Container(plan) => {
+        let (command, agent_cwd, cleanup, _ouvert) = match resolu.launch {
+            Launch::Pc(command) => (command, None, None, None),
+            Launch::Container(mut plan) => {
+                let raison = "un modèle sans projet tourne sur le serveur";
+                plan.machine = ailleurs::au_serveur(&plan.machine, raison)?;
                 let place = Place {
                     workdir: vide.path().to_path_buf(),
                     folders: Vec::new(),
@@ -388,17 +391,16 @@ impl Chat {
                     copie: None,
                     retires: Vec::new(),
                 };
-                let (command, cleanup, porte, suivi, sa_place) = inner
+                let l = inner
                     .container_launch(&agent, &plan, &place, &[], &Externes::default())
                     .await
                     .map_err(echec)?;
                 (
-                    command,
+                    l.commande,
                     Some(CONTAINER_WORKDIR.into()),
-                    Some(cleanup),
-                    porte,
-                    suivi,
-                    Some(sa_place),
+                    Some(l.retirer),
+                    // À garder tant qu'il tourne.
+                    Some((l.gate, l.suivi, l.place, l.chez)),
                 )
             }
         };

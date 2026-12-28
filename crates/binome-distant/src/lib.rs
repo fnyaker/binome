@@ -14,10 +14,10 @@ mod prises;
 mod trame;
 
 pub use atelier::{Atelier, Dossiers, DossiersVides, Pret};
-pub use comptoir::{Comptoir, Distant};
+pub use comptoir::{Comptoir, Distant, offre};
 pub use limites::Limites;
 pub use passeur::{ECHEC, arreter, passer};
-pub use trame::{Image, Secrets, Trame, Travail};
+pub use trame::{Foyer, Image, Offre, Secrets, Trame, Travail};
 
 /// Le genre des flux que le serveur ouvre sur le PC. Leur champ `projet` se
 /// limite dans un [`binome_connecteur::Permis`].
@@ -25,3 +25,8 @@ pub const CONTENEUR: &str = "conteneur";
 /// Le genre des flux que le PC ouvre au serveur : une connexion d'un conteneur
 /// vers une socket que sa demande a citée.
 pub const SOCKET: &str = "socket";
+/// Le genre des flux où passe le dossier d'un projet (`binome-miroir`). Même
+/// champ `projet`.
+pub const DOSSIER: &str = "dossier";
+/// Le genre d'un flux où le PC dit ce qu'il accepte : une [`Trame::Offre`].
+pub const OFFRE: &str = "offre";

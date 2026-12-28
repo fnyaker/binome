@@ -156,7 +156,7 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
-    machines: machines::Machines,
+    machines: Arc<machines::Machines>,
 }
 
 impl AppState {
@@ -241,7 +241,7 @@ impl AppState {
         &self.inner.acces
     }
 
-    pub(crate) fn machines(&self) -> &machines::Machines {
+    pub(crate) fn machines(&self) -> &Arc<machines::Machines> {
         &self.inner.machines
     }
 
@@ -364,6 +364,7 @@ impl AppState {
             Ok(e) => ApiError::Internal(e.into()),
             Err(e) => ApiError::Internal(e),
         })?;
+        room.chat().donner_machines(self.inner.machines.clone());
         rooms.insert(id.to_string(), room.clone());
         Ok(room)
     }
@@ -406,6 +407,8 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
+        self.machines()
+            .ranger(self.store(), &self.agents().places());
         // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
         let _ = std::fs::remove_dir_all(recettes::dossier_fabriques(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
@@ -1208,6 +1211,7 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    s.machines().oublier_projet(s.store(), &id);
     let moteurs = s.agents().snapshot().await.container_runtimes;
     s.inner.maitres.effacer(&moteurs, &id).await;
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
