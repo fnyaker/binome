@@ -206,6 +206,8 @@ struct Runtime {
     arrete: bool,
     /// L'agent travaille déjà dans assez de fils : son rang dans l'attente.
     en_file: Option<u64>,
+    /// La fin de son dernier tour (voir `chat::file`).
+    repos: Option<std::time::Instant>,
 }
 
 impl Runtime {
@@ -229,6 +231,7 @@ impl Runtime {
             secours: None,
             arrete: false,
             en_file: None,
+            repos: None,
         }
     }
 }
@@ -259,6 +262,8 @@ struct Active {
     conteneur: Option<String>,
     /// Ce que l'on sait de son contexte.
     track: Mutex<contexte::Track>,
+    /// Ce qui se sert de son conteneur en plus d'elle en garde un double.
+    tenu: Arc<()>,
     /// Les motifs de commandes interdites déjà signalés dans le fil.
     interdites: Mutex<HashSet<String>>,
 }
@@ -991,8 +996,10 @@ impl Inner {
                         rt.pending = attendent;
                         rt.running = false;
                         rt.task = None;
+                        rt.repos = Some(std::time::Instant::now());
                         self.revoir_les_files();
                         self.relever(&mut st, qui.agent());
+                        self.veiller_au_repos(&qui);
                         return;
                     }
                     let (batch, mut rest) = flux::lot(passent, &st.attentes);
@@ -1721,6 +1728,7 @@ impl Inner {
             _suivi: suivi,
             conteneur,
             track: Mutex::default(),
+            tenu: Arc::default(),
             interdites: Mutex::default(),
         });
         let mut st = self.state.lock().unwrap();

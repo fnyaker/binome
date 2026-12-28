@@ -271,6 +271,8 @@ impl Room {
         noter(self, "Terminal ouvert", "ouvert");
         let carte = carte.to_string();
         tokio::spawn(async move {
+            // Jusqu'à la fermeture du terminal.
+            let _tenu = agent.clone();
             let preparation = async {
                 match (lieu, agent) {
                     (Lieu::Pc, _) => Ok(sur_le_pc(&travail)),

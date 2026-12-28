@@ -507,3 +507,49 @@ async fn an_agent_can_work_in_a_copy_in_one_thread_only() {
     let ou = async |qui: &str| e.ok(qui, "lister_dossiers", json!({})).await;
     assert_ne!(ou(&la).await, ou("a2").await, "sa copie, là seulement");
 }
+
+#[tokio::test]
+async fn the_session_of_a_resting_thread_closes_and_starts_again() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let x = fil(&mut c, "Un", &["a2"]).await;
+    let y = fil(&mut c, "Deux", &["a2"]).await;
+    c.say("dis:ici").await;
+    c.say_in(&x, "dis:premier").await;
+    c.say_in(&y, "sois lent").await;
+    e.wait_history("deux au repos", |h| {
+        etat(h, "a2", &x).0 == "idle" && etat(h, "a1", "fil").0 == "idle"
+    })
+    .await;
+    c.expect("l'autre travaille", |v| v["type"] == "chunk")
+        .await;
+    let salle = e.state.room(&e.project).unwrap();
+    salle
+        .chat()
+        .fermer_les_sessions_au_repos(Duration::from_secs(60));
+    assert_eq!(e.alive_pids().len(), 3, "pas encore");
+    salle.chat().fermer_les_sessions_au_repos(Duration::ZERO);
+    for _ in 0..100 {
+        if e.alive_pids().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Restent le fil principal, et celui qui travaille.
+    assert_eq!(e.alive_pids().len(), 2);
+    c.send(json!({ "type": "stop" })).await;
+    e.quiet().await;
+    // Au message suivant, il relit ce qui s'est dit là.
+    c.say_in(&x, "dis:second").await;
+    e.wait_history("il répond", |h| {
+        texts(h, "Critique").contains(&"second".to_string())
+    })
+    .await;
+    let recus = e.prompts_of("Critique").concat();
+    assert!(
+        recus
+            .iter()
+            .any(|b| b.starts_with("Dit ici sans toi") && b.contains("premier")),
+        "{recus:?}"
+    );
+}

@@ -1,6 +1,8 @@
 //! Où s'ouvre un terminal de l'humain (voir `docs/terminal.md`) : le conteneur
 //! du projet, le même que celui des recettes, ou celui d'un agent qui tourne.
 
+use std::sync::Arc;
+
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_core::recettes::{Recette, Recettes};
@@ -18,6 +20,8 @@ pub(crate) struct ConteneurAgent {
     pub(crate) nom: String,
     moteur: Engine,
     conteneur: String,
+    /// Tant qu'il vit, la session ne se ferme pas faute de travail.
+    _tenu: Arc<()>,
 }
 
 /// Un nom de fichier, d'après l'id d'une carte.
@@ -77,6 +81,7 @@ impl Chat {
             Some(ConteneurAgent {
                 moteur: s.chez.as_ref().filter(|_| s.session.is_alive())?.moteur(),
                 conteneur: s.conteneur.clone()?,
+                _tenu: s.tenu.clone(),
                 agent: qui.cle(),
                 nom: inner.nom_complet(&a.name, &qui),
             })
@@ -100,6 +105,7 @@ mod tests {
             nom: "Ada".into(),
             moteur: Engine::new(RuntimeKind::Podman, "/bin/podman".into()),
             conteneur: "binome-p-a1".into(),
+            _tenu: Arc::default(),
         };
         let (ouvrir, fermer) = c.commandes("7@12;rm -rf");
         assert_eq!(ouvrir.args[..4], ["exec", "-i", "-t", "-w"]);
