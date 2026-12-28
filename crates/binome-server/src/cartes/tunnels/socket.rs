@@ -20,7 +20,7 @@ use crate::cartes::{Erreur, api};
 use crate::room::Room;
 
 /// Une lecture de la socket, au plus.
-const LECTURE: usize = 64 * 1024;
+const LECTURE: usize = 64 << 10;
 /// Après une connexion ratée, pour ne pas tourner en rond.
 const REPRISE: Duration = Duration::from_millis(100);
 

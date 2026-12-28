@@ -9,7 +9,7 @@ use super::Qui;
 
 /// Ce qu'un bout peut avoir en attente avant que l'émetteur attende, en octets.
 /// Un message plus gros prend toute la place.
-pub(super) const PLACE: usize = 2 * 1024 * 1024;
+pub(super) const PLACE: usize = 2 << 20;
 /// Ce que coûte un message en plus de ses octets : mille petits ont un prix.
 const COUT: usize = 1024;
 
