@@ -335,7 +335,7 @@ async fn telecharger(moteur: &Engine, image: &str, dire: impl Fn(&str)) -> Resul
     let c = moteur.commande(vec!["pull".into(), image.into()]);
     let mut p = tokio::process::Command::new(&c.program);
     p.args(&c.args);
-    match executer_au_plus(p, &[], None, 1 << 20, TELECHARGER).await? {
+    match executer_au_plus(p, &[], None, 1_048_576, TELECHARGER).await? {
         Some(s) if s.bonne() => Ok(()),
         Some(s) => Err(format!(
             "Image {image} impossible à télécharger : {}",

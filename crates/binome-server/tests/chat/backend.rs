@@ -142,6 +142,8 @@ async fn a_page_calls_the_python_of_its_card() {
         "--network none",
         ":/run/carte:ro",
         ":/donnees ",
+        " --cpus ",
+        " --memory ",
     ] {
         assert!(run.contains(option), "{option} : {run}");
     }
@@ -288,6 +290,39 @@ async fn a_permanent_backend_starts_again_with_binome() {
     let archive = json!({ "agents": two_agents(), "archived": true });
     assert!(e.put_project(archive).await.status().is_success());
     e.attendre_phase(&id, "arrete").await;
+}
+
+#[tokio::test]
+async fn an_image_from_elsewhere_is_downloaded_first() {
+    let e = Env::avec_moteur().await;
+    app_approval(&e, "backend", "auto");
+    let casse = e.bin.path().join("pull-casse");
+    std::fs::write(&casse, "").unwrap();
+    let m = json!({ "backend": { "image": "exemple/outil:1", "commande": ["true"] } });
+    let id = e.carte_backend("", m).await;
+    e.geste(&id, "vue").await;
+    let v = e.attendre_phase(&id, "echec").await;
+    let raison = v["etat"]["raison"].as_str().unwrap();
+    assert!(
+        raison.contains("exemple/outil:1 impossible à télécharger : Error: image inconnue"),
+        "{raison}"
+    );
+    let lances = || e.engine_calls_starting("podman run --cap-drop");
+    assert!(lances().is_empty());
+
+    std::fs::remove_file(casse).unwrap();
+    e.geste(&id, "relancer").await;
+    for _ in 0..200 {
+        if !lances().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(lances()[0].contains(" exemple/outil:1 true"));
+    assert!(
+        !e.engine_calls_starting("podman pull exemple/outil:1")
+            .is_empty()
+    );
 }
 
 /// Binome doit savoir, sans ouvrir le projet, s'il a un back-end à lancer.
