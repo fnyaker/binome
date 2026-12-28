@@ -69,7 +69,7 @@ Code : crate `binome-images`, sans réseau ni fichier : des octets, une pile, de
 
 `sh` ou `python`, 20 000 caractères au plus. L'image est dans `$ENTREE`, le résultat
 s'écrit dans `$SORTIE` (un PNG, sauf si le nom voulu a une autre extension). L'image de conteneur
-`binome-images:<empreinte>` a ImageMagick, Python, Pillow, NumPy, OpenCV et
+`binome-images:<empreinte>` a ImageMagick, Python, Pillow, NumPy et
 scikit-image ; elle se construit au premier script (quelques minutes).
 
 Le conteneur n'a ni réseau, ni privilège, ni secret, ni dossier du projet : la seule

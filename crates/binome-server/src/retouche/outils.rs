@@ -76,7 +76,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
                         "description": "recadrer {zone} ; tourner {degres} ; retourner {sens: horizontal|vertical} ; redimensionner {largeur, hauteur} (une seule garde les proportions) ; lumiere {exposition, contraste, ombres, hautesLumieres, zone?} ; couleurs {saturation, temperature, zone?} (saturation -100 : noir et blanc) ; nettete {force 0-100, zone?} ; flou {force 0-100, zone?} ; cacher {zone, couleur?} (un rectangle plein : pour un secret) ; fondTransparent {couleur?, tolerance? 0-100} (efface un fond uni) ; fondUni {couleur}. Exemple : [{ \"op\": \"recadrer\", \"zone\": [0, 0, 1, 0.5] }, { \"op\": \"lumiere\", \"exposition\": 20 }].",
                         "items": { "type": "object", "properties": { "op": { "type": "string" }, "zone": zone }, "required": ["op"] }
                     },
-                    "script": { "type": "string", "maxLength": MAX_SCRIPT, "description": "À la place des opérations. Lit l'image dans $ENTREE (un PNG), écrit dans $SORTIE. Conteneur sans réseau : ImageMagick (convert), Python avec Pillow, NumPy, OpenCV et scikit-image." },
+                    "script": { "type": "string", "maxLength": MAX_SCRIPT, "description": "À la place des opérations. Lit l'image dans $ENTREE (un PNG), écrit dans $SORTIE. Conteneur sans réseau : ImageMagick (convert), Python avec Pillow, NumPy et scikit-image." },
                     "langage": { "type": "string", "enum": ["sh", "python"], "description": "Du script. Par défaut sh." },
                     "vers": vers, "carte": carte
                 },

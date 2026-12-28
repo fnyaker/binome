@@ -447,7 +447,7 @@ pub const IMAGE_SCRIPT: &str = "script";
 pub fn images_containerfile() -> String {
     "FROM docker.io/library/debian:bookworm-slim\n\
      RUN apt-get update \\\n \
-     && apt-get install -y --no-install-recommends imagemagick python3 python3-pil python3-numpy python3-opencv python3-skimage fonts-dejavu-core \\\n \
+     && apt-get install -y --no-install-recommends imagemagick python3 python3-pil python3-numpy python3-skimage fonts-dejavu-core fonts-urw-base35 \\\n \
      && rm -rf /var/lib/apt/lists/*\n"
         .into()
 }
@@ -1781,7 +1781,12 @@ exit 0
         assert!(tag.starts_with("binome-images:"), "{tag}");
         let texte = std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap();
         assert_eq!(texte, images_containerfile());
-        for outil in ["imagemagick", "python3-pil", "python3-opencv"] {
+        for outil in [
+            "imagemagick",
+            "python3-pil",
+            "python3-skimage",
+            "fonts-urw-base35",
+        ] {
             assert!(texte.contains(outil), "{outil}");
         }
         let options = RunOptions {
