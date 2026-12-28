@@ -36,7 +36,7 @@ Réglages, « Appareils », « Résumé à mon retour » : après 10 minutes, 30
 
 ## 4. Ce que les textes disent
 
-Le nom d'un agent, d'un flux, d'une carte ; jamais un message, une commande, le titre d'une demande, un fichier ni du code. Les secrets du coffre sont masqués s'ils se glissent dans un nom. Les noms sont coupés à 80 caractères.
+Le nom d'un agent, d'un flux, d'une carte ; jamais un message, une commande, le titre d'une demande, un fichier ni du code. Les secrets du coffre sont masqués s'ils se glissent dans un nom, puis les noms sont coupés à 80 caractères.
 
 ## 5. Les routes
 

@@ -37,8 +37,9 @@ export function raccourcis(regles: Regles | null): { titre: string; lignes: Racc
 export function combinaisonsDe(a: Action, regles: Regles | null): string[] {
   const touches = touchesDe(a, regles);
   if (!touches || typeof a.touches !== "object") return [];
-  const dOrigine = "origine" in a.touches && touches === a.touches.origine;
-  return [normale(touches), ...(dOrigine ? ((a.touches as { aussi?: string[] }).aussi ?? []) : [])];
+  // Les autres touches d'origine ne valent que tant que la première n'est pas changée.
+  const { origine, aussi = [] } = a.touches as { origine?: string; aussi?: string[] };
+  return [normale(touches), ...(touches === origine ? aussi : [])];
 }
 
 /** Ce que demande une touche ; `null` : rien, déjà servie, ou réglée ailleurs. */

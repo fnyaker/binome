@@ -20,6 +20,11 @@ describe("les phrases d'un paragraphe", () => {
     expect(decouper("Le bus. Il part.")).toEqual(["Le bus.", "Il part."]);
   });
 
+  it("une abréviation compte dès le premier mot, pas quand la phrase va plus loin", () => {
+    expect(decouper("M. Durand part. Elle reste.")).toEqual(["M. Durand part.", "Elle reste."]);
+    expect(decouper("Il dit « Oui.» Puis rien.")).toEqual(["Il dit « Oui.»", "Puis rien."]);
+  });
+
   it("resserre les espaces", () => expect(decouper("  Un\n mot.   Puis\tdeux.  ")).toEqual(["Un mot.", "Puis deux."]));
 
   it("coupe une phrase trop longue à la dernière virgule, sinon entre deux mots", () => {
@@ -37,6 +42,22 @@ describe("les phrases d'un paragraphe", () => {
     expect(decouper(`${"a".repeat(PHRASE_MAX - 2)} b`)).toEqual([`${"a".repeat(PHRASE_MAX - 2)} b`]);
   });
 
+  it("coupe aussi à un point-virgule ou à deux-points", () => {
+    for (const signe of [";", ":"]) {
+      const debut = `${"mot ".repeat(40)}fin${signe}`;
+      expect(decouper(`${debut} ${"mot ".repeat(35)}bout`)).toEqual([debut, `${"mot ".repeat(35)}bout`]);
+    }
+  });
+
+  it("ne perd rien quand un long mot suit la virgule", () => {
+    // Après la virgule : 99 signes, une espace, puis le mot.
+    const debut = `${"mot ".repeat(40)}fin,`;
+    const suite = `${"abc ".repeat(24)}abc`;
+    const juste = "x".repeat(PHRASE_MAX - 100);
+    expect(decouper(`${debut} ${suite} ${juste}`)).toEqual([debut, `${suite} ${juste}`]);
+    expect(decouper(`${debut} ${suite} ${juste}x`)).toEqual([`${debut} ${suite}`, `${juste}x`]);
+  });
+
   it("tait un mot interminable", () => expect(decouper(`Clé ${"x".repeat(PHRASE_MAX + 1)} finie.`)).toEqual(["Clé", "finie."]));
 });
 
@@ -49,12 +70,24 @@ describe("ce qui se lit d'un message", () => {
     ).toEqual(["Titre", "Un mot et cargo test.", "Voir la page ou un lien.", "Bloc de code.", "un", "deux", "cité", "premier"]);
   });
 
+  it("dit un lien qui parle d'une adresse, pas une adresse seule", () => {
+    expect(lu("Voici [le `http://a.b`](http://a.b), ou http://c.d/e.")).toEqual(["Voici le http://a.b, ou un lien."]);
+  });
+
+  it("un retour à la ligne sépare deux mots", () => expect(lu("un  \ndeux\\\ntrois")).toEqual(["un deux trois"]));
+
+  it("retire les signes restés seuls et le pictogramme du début", () => {
+    expect(lu("\u2705 Un **gras et un ~~trait.")).toEqual(["Un gras et un trait."]);
+  });
+
   it("dit la taille d'un tableau au lieu de l'épeler", () => {
     expect(lu("| a | b |\n|---|---|\n| 1 | 2 |")).toEqual(["Tableau de 1 ligne."]);
     expect(lu("| a |\n|---|\n| 1 |\n| 2 |")).toEqual(["Tableau de 2 lignes."]);
   });
 
   it("ne dit ni un pictogramme ni une ligne de signes", () => {
+    // Ce qu'il séparait reste séparé.
+    expect(lu("Bravo\u{1f389}merci")).toEqual(["Bravo merci"]);
     expect(lu("Fini \u{1f389}\u{1f1eb}\u{1f1f7} bravo.\n\n…\n\n***")).toEqual(["Fini bravo."]);
     expect(lu("")).toEqual([]);
   });
@@ -162,6 +195,8 @@ describe("la file de lecture", () => {
     await t.attendre();
     expect(t.vus.at(-1)).toBeNull();
     expect(l.a("a")).toBe(false);
+    // Finir n'est pas une panne.
+    expect(t.echecs).toEqual([]);
   });
 
   it("se tait tout de suite et rend ce qu'elle abandonne", async () => {
@@ -207,6 +242,69 @@ describe("la file de lecture", () => {
     expect(t.vus.at(-1)).toEqual({ id: "b", auteur: "B", phrase: "deux" });
   });
 
+  it("ce qui se préparait quand le bouton passe devant ne sonne pas", async () => {
+    const t = sortie();
+    const l = new Lecteur(t.s);
+    l.ajouter(m("a", ["un", "deux"]));
+    // Le son de « un » n'est pas encore là.
+    l.lire(m("b", ["trois", "quatre"]));
+    await t.attendre();
+    expect(t.dits).toEqual(["trois"]);
+    expect(t.demandes).toEqual(["agent-a un", "agent-b trois", "agent-b quatre"]);
+    expect(t.vus).not.toContainEqual({ id: "a", auteur: "A", phrase: "un" });
+    expect(l.a("b")).toBe(true);
+    await t.fin();
+    expect(t.dits).toEqual(["trois", "quatre"]);
+    await t.fin();
+    expect(l.a("b")).toBe(false);
+    expect(t.vus.at(-1)).toBeNull();
+  });
+
+  it("un son abandonné en route n'est pas une panne", async () => {
+    const t = sortie();
+    t.s.lire.mockImplementation((_p, _a, signal) => new Promise((_, non) => signal.addEventListener("abort", () => non(new DOMException("x", "AbortError")))));
+    const l = new Lecteur(t.s);
+    l.ajouter(m("a", ["un"]));
+    l.arreter();
+    await t.attendre();
+    expect(t.echecs).toEqual([]);
+    expect(t.vus).toEqual([{ id: "a", auteur: "A", phrase: null }, null]);
+  });
+
+  it("une panne préparée d'avance attend son tour, sans erreur perdue", async () => {
+    const t = sortie();
+    const perdues: unknown[] = [];
+    const noter = (e: unknown) => void perdues.push(e);
+    process.on("unhandledRejection", noter);
+    // Sans `vi.fn`, qui attraperait l'erreur à notre place.
+    const lire = async (phrase: string) => {
+      if (phrase === "panne") throw new Error("503 panne");
+      return phrase as unknown as ArrayBuffer;
+    };
+    const l = new Lecteur({ ...t.s, lire });
+    l.ajouter(m("a", ["un", "panne"]));
+    await t.attendre();
+    await t.attendre();
+    l.arreter();
+    process.off("unhandledRejection", noter);
+    expect(perdues).toEqual([]);
+    expect(t.echecs).toEqual([]);
+    expect(t.dits).toEqual(["un"]);
+  });
+
+  it("relire un message redemande ses sons : un son joué ne se rejoue pas", async () => {
+    const t = sortie();
+    const l = new Lecteur(t.s);
+    l.ajouter(m("a", ["un"]));
+    l.ajouter(m("b", ["deux"]));
+    await t.attendre();
+    await t.fin();
+    l.ajouter(m("a", ["un"]));
+    await t.fin();
+    expect(t.dits).toEqual(["un", "deux", "un"]);
+    expect(t.demandes).toEqual(["agent-a un", "agent-b deux", "agent-a un"]);
+  });
+
   it("une panne se dit une fois et vide la file, au tour de sa phrase", async () => {
     const t = sortie();
     const l = new Lecteur(t.s);
@@ -216,6 +314,8 @@ describe("la file de lecture", () => {
     expect(t.echecs).toEqual([]);
     await t.fin();
     expect(t.echecs).toEqual([new Error("503 panne")]);
+    // Ce qui se préparait encore s'arrête.
+    expect(t.s.lire.mock.calls[0][2].aborted).toBe(true);
     expect(t.dits).toEqual(["un"]);
     expect(t.vus.at(-1)).toBeNull();
     expect(l.a("b")).toBe(false);
@@ -259,6 +359,7 @@ describe("les voix au choix", () => {
   it("celles du PC, et la choisie même disparue", () => {
     expect(choixDeVoix(voix, "auto")).toEqual([auto, f1]);
     expect(choixDeVoix(voix, "supertonic-3:F1")).toEqual([auto, f1]);
+    expect(choixDeVoix([...voix, { ...voix[0], id: "autre" }], "supertonic-3:F1")).toHaveLength(3);
     expect(choixDeVoix(voix, "piper:x")).toEqual([auto, f1, { valeur: "piper:x", libelle: "piper:x (introuvable)" }]);
     expect(choixDeVoix([], "auto")).toEqual([auto]);
   });

@@ -434,7 +434,7 @@ describe("lecture à voix haute", () => {
     expect((await api.lireVoix(phrase, signal)).byteLength).toBe(2);
     expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/voix/lire", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-binome-token": expect.any(String) },
+      headers: { "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
       body: JSON.stringify(phrase),
       signal,
     });
@@ -443,6 +443,58 @@ describe("lecture à voix haute", () => {
   it("rend la raison du moteur", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("aucune voix", { status: 409 })));
     await expect(api.lireVoix({ texte: "a" })).rejects.toThrow(new Error("409 aucune voix"));
+  });
+});
+
+describe("entretien et nouvelles", () => {
+  it("appelle les routes de l'entretien", async () => {
+    const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response('{"rendus":3}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.diagnostic();
+    await api.notifications();
+    await api.journalTechnique();
+    await api.viderJournalTechnique();
+    await api.connexion();
+    await api.misesAJour();
+    await api.verifierMisesAJour();
+    await api.choisirVersions("opencode", { "opencode-ai": "1.2.3" });
+    await api.place();
+    await expect(api.nettoyer("images/x")).resolves.toEqual({ rendus: 3 });
+    expect(fetch.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
+      [undefined, "/api/diagnostic", undefined],
+      [undefined, "/api/notifications", undefined],
+      [undefined, "/api/journal-technique", undefined],
+      ["DELETE", "/api/journal-technique", undefined],
+      [undefined, "/api/connexion", undefined],
+      [undefined, "/api/mises-a-jour", undefined],
+      ["POST", "/api/mises-a-jour/verifier", undefined],
+      ["PUT", "/api/mises-a-jour/harness/opencode", '{"versions":{"opencode-ai":"1.2.3"}}'],
+      [undefined, "/api/place", undefined],
+      ["POST", "/api/place/nettoyer", '{"cle":"images/x"}'],
+    ]);
+  });
+
+  it("exporte le journal technique en texte, ou dit pourquoi pas", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response("ligne 1\nligne 2", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.exporterJournalTechnique()).resolves.toBe("ligne 1\nligne 2");
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/journal-technique/export", {
+      headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("journal éteint", { status: 409 })));
+    await expect(api.exporterJournalTechnique()).rejects.toThrow(new Error("409 journal éteint"));
+  });
+
+  it("demande ce qui s'est passé sans nos propres gestes, depuis une date s'il y en a une", async () => {
+    const fetch = vi.fn(async (_u: string) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    setLocalName("Zoé & co");
+    const { id } = localActor();
+    await api.resume("p1");
+    await api.resume("p1", "2026-01-02T03:04:05Z");
+    const debut = `/api/projects/p1/resume?moi=${id}&nom=Zo%C3%A9+%26+co`;
+    expect(fetch.mock.calls.map(([u]) => u)).toEqual([debut, `${debut}&depuis=2026-01-02T03%3A04%3A05Z`]);
   });
 });
 
@@ -499,11 +551,11 @@ describe("cartes", () => {
     await api.carte.crates();
     await api.carte.cratesPermises("p 1");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
-    expect(calls.map((c) => [c[0], c[1].method ?? "GET"])).toEqual([
-      ["/api/projects/p%201/cartes/c1/rust", "GET"],
-      ["/api/projects/p1/cartes/c1/rust", "POST"],
-      ["/api/rust/crates", "GET"],
-      ["/api/projects/p%201/rust/crates", "GET"],
+    expect(calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ["/api/projects/p%201/cartes/c1/rust", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/rust", "POST", "{}"],
+      ["/api/rust/crates", "GET", undefined],
+      ["/api/projects/p%201/rust/crates", "GET", undefined],
     ]);
   });
 

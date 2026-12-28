@@ -98,6 +98,7 @@ fn faits(room: &Room, depuis: OffsetDateTime) -> anyhow::Result<Faits> {
         })
         .collect();
     Ok(Faits {
+        masque: chat.masque(),
         depuis,
         demandes: chat.en_attente(),
         agents: chat.etats_agents(),
@@ -110,14 +111,6 @@ fn faits(room: &Room, depuis: OffsetDateTime) -> anyhow::Result<Faits> {
         versions: Vec::new(),
         copies: Vec::new(),
     })
-}
-
-/// Les secrets du coffre, s'ils se sont glissés dans un nom, sont masqués.
-fn masquer(room: &Room, mut lignes: Vec<Ligne>) -> Vec<Ligne> {
-    for l in &mut lignes {
-        l.texte = room.chat().masquer(&l.texte);
-    }
-    lignes
 }
 
 async fn resume(
@@ -148,9 +141,9 @@ async fn resume(
     Ok(Json(Resume {
         projet: projet.name,
         depuis: depuis.map(ecrire),
-        attentes: masquer(&room, regles::attentes(&f)),
-        echecs: masquer(&room, regles::echecs(&f)),
-        changements: masquer(&room, regles::changements(&f, &q.moi, &q.nom)),
+        attentes: regles::attentes(&f),
+        echecs: regles::echecs(&f),
+        changements: regles::changements(&f, &q.moi, &q.nom),
         stats: regles::stats(&f, &depenses),
     }))
 }
@@ -173,8 +166,8 @@ async fn notifications(State(s): State<AppState>) -> Result<Json<Vec<DuProjet>>,
         tous.push(DuProjet {
             id: projet.id,
             nom: projet.name,
-            attentes: masquer(&room, regles::attentes(&f)),
-            echecs: masquer(&room, regles::echecs(&f)),
+            attentes: regles::attentes(&f),
+            echecs: regles::echecs(&f),
         });
     }
     tous.sort_by(|a, b| (&a.nom, &a.id).cmp(&(&b.nom, &b.id)));
