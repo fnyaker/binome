@@ -167,7 +167,7 @@ impl<R: Read + Seek> Archive<R> {
         if entree.limit() == 0 {
             return Err(trop_gros());
         }
-        self.reste = entree.limit() - 1 + (self.reste - permis);
+        self.reste -= permis + 1 - entree.limit();
         lue
     }
 
@@ -505,6 +505,7 @@ mod tests {
         assert_eq!(lire(1, 1000).unwrap_err(), trop_gros());
         assert_eq!(lire(2, 1000), Ok(1));
         assert_eq!(a.suivre(2, |_| Err("non".into())), Err("non".into()));
+        assert_eq!(a.reste, PETITES.total - 100 - 10 - 1);
         let mut a = Archive::parcourir(Cursor::new(zip(&[("a", &[0; 101])])), PETITES).unwrap();
         let tout = |r: &mut dyn Read| r.read_to_end(&mut Vec::new()).map(drop).map_err(illisible);
         assert_eq!(a.suivre(0, tout), Err(trop_gros()));
