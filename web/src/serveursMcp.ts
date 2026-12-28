@@ -136,7 +136,7 @@ export function lireConfiguration(texte: string, everyone: boolean): ServeurMcp[
   const sortie: ServeurMcp[] = [];
   for (const [name, brut] of serveurs) {
     const s = objet(brut) ?? {};
-    const url = s.url ?? s.httpUrl;
+    const url = s.url ?? s.httpUrl ?? s.serverUrl;
     if (typeof s.command === "string") {
       const args = Array.isArray(s.args) ? s.args.map(String) : [];
       sortie.push({ name, kind: "command", command: s.command, args, env: paires(s.env), everyone });

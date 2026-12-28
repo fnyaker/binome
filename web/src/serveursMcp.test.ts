@@ -156,6 +156,7 @@ describe("configuration collée", () => {
       web: { url: "https://h", headers: { X: "y" } },
       vieux: { type: "sse", url: "https://s" },
       gemini: { httpUrl: "https://g" },
+      antigravity: { serverUrl: "https://a" },
     };
     const attendu: ServeurMcp[] = [
       { name: "cao", kind: "command", command: "uvx", args: ["freecad-mcp", "1"], env: [{ name: "A", value: "1" }], everyone: true },
@@ -163,6 +164,7 @@ describe("configuration collée", () => {
       { name: "web", kind: "http", url: "https://h", headers: [{ name: "X", value: "y" }], everyone: true },
       { name: "vieux", kind: "sse", url: "https://s", headers: [], everyone: true },
       { name: "gemini", kind: "http", url: "https://g", headers: [], everyone: true },
+      { name: "antigravity", kind: "http", url: "https://a", headers: [], everyone: true },
     ];
     for (const racine of [{ mcpServers: serveurs }, { servers: serveurs }, serveurs]) {
       expect(lireConfiguration(JSON.stringify(racine), true)).toEqual(attendu);

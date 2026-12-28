@@ -30,7 +30,9 @@ Au lancement, Binome cherche les harness installés et s'y connecte par le proto
 | pi | `pi` | `npx -y pi-acp` (demande Node.js ; transmet le chemin de pi dans `PI_ACP_PI_COMMAND`) |
 | opencode | `opencode` | `opencode acp` |
 | Qwen Code | `qwen` | `qwen --acp` |
-| Gemini CLI, Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok | `gemini`, `copilot`, `cursor-agent`, `goose`, `kimi`, `kilo`, `devin`, `grok` | option ACP propre à chacun |
+| Antigravity | `agy` | `agy acp --process-per-session` |
+| Copilot, Cursor, goose, Kimi, Kilo, Devin, Grok | `copilot`, `cursor-agent`, `goose`, `kimi`, `kilo`, `devin`, `grok` | option ACP propre à chacun |
+| Gemini CLI | `gemini` | `gemini --acp` ; ne marche plus avec un compte Google personnel depuis le 18 juin 2026 : prendre Antigravity, ou une clé d'API payante |
 
 Il sonde aussi les serveurs de modèles locaux compatibles OpenAI : l'IA locale d'Omarchy (`127.0.0.1:11435`, clé lue dans `~/.config/omarchy/agent-local/key`), Ollama (`11434`), LM Studio (`1234`) et llama.cpp (`8080`). L'état s'affiche sur la page d'accueil et dans la barre latérale ; `GET /api/harnesses` donne le détail.
 
@@ -38,7 +40,7 @@ Binome vérifie que chaque harness répond (poignée de main `initialize`), puis
 
 ### Dans des conteneurs
 
-Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman manque) où il est root : il peut installer des paquets et lancer des commandes, et le seul dossier du PC qu'il voit est le dossier de travail de son projet, monté sur `/projet`. Les comptes, réglages et modèles du harness suivent par une copie de sa configuration, sans que celle du PC soit jamais montée. Le choix se fait dans les Réglages (« Conteneurs » : automatique, Podman, Docker, ou « Sur le PC, sans conteneur » pour l'ancien comportement). Le premier lancement construit l'image du harness, ce qui prend quelques minutes. Voir [docs/conteneurs.md](docs/conteneurs.md). Claude Code, Codex, pi, opencode, Qwen Code et Gemini CLI savent tourner en conteneur ; les autres harness se lancent « Sur le PC ».
+Par défaut, chaque agent tourne dans un conteneur Podman (ou Docker, si Podman manque) où il est root : il peut installer des paquets et lancer des commandes, et le seul dossier du PC qu'il voit est le dossier de travail de son projet, monté sur `/projet`. Les comptes, réglages et modèles du harness suivent par une copie de sa configuration, sans que celle du PC soit jamais montée. Le choix se fait dans les Réglages (« Conteneurs » : automatique, Podman, Docker, ou « Sur le PC, sans conteneur » pour l'ancien comportement). Le premier lancement construit l'image du harness, ce qui prend quelques minutes. Voir [docs/conteneurs.md](docs/conteneurs.md). Claude Code, Codex, pi, opencode, Qwen Code, Antigravity et Gemini CLI savent tourner en conteneur ; les autres harness se lancent « Sur le PC ».
 
 ### Recettes et aperçu
 
