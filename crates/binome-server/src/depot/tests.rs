@@ -1659,7 +1659,9 @@ async fn flows_judge_what_leaves_before_the_human() {
         json!({ "nom": "Non", "sorte": "resultat", "params": { "refus": true, "valeur": sortie } }),
     );
     assert!(b.salle.envoi_relu());
-    let e = b.salle.relire_envoi(None, &envoi).await.unwrap_err();
+    let avis = b.salle.relire_envoi(None, &envoi);
+    let avis = tokio::time::timeout(Duration::from_secs(10), avis).await;
+    let e = avis.expect("pas d'avis").unwrap_err();
     assert!(
         e.starts_with("Le flux « Garde » refuse cet envoi. .|origin|main|"),
         "{e}"

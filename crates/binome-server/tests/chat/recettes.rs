@@ -485,6 +485,11 @@ async fn a_change_shows_the_new_version_and_a_broken_one_keeps_the_old() {
 
     // Sur le PC, une commande que personne n'a acceptée ne part pas seule.
     e.recettes(json!({ "montrer": { "commande": "echo non > intrus", "serveur": true } }));
+    let liste = e.ok("a1", "lister_recettes", json!({})).await;
+    assert!(
+        liste.starts_with("- montrer (serveur) : echo non"),
+        "{liste}"
+    );
     e.ecrire_fichier("version.txt", "3");
     for _ in 0..100 {
         let journal = e.recettes_api("GET", "/montrer/journal").await.1;

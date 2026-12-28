@@ -189,6 +189,17 @@ impl Serveur {
     }
 }
 
+#[tokio::test]
+async fn a_server_that_does_not_speak_the_protocol_is_left() {
+    let (c, mut s) = brancher(Reglage::default());
+    let vue = demander(&c, "/p/a.py", "a", 60_000);
+    s.accueillir().await;
+    // Du JSON, mais pas un message.
+    s.dire(Value::Null).await;
+    let vue = tokio::time::timeout(Duration::from_secs(10), vue).await;
+    assert!(vue.expect("il attend encore").unwrap().is_none());
+}
+
 #[test]
 fn a_remark_keeps_what_matters_within_reason() {
     let mut d = remarque(4, &"é".repeat(1500));

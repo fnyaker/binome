@@ -94,7 +94,9 @@ test("en mode Noter, les phrases vont dans la carte Idées, qu'on trie ensuite",
   await bouton.click();
   const conversation = page.getByRole("region", { name: "Conversation vocale" });
   await conversation.getByRole("button", { name: "Noter", exact: true }).click();
-  await expect(conversation).toContainText("Noté dans la carte Idées");
+  // La phrase, son silence et le temps d'annuler prennent déjà près de 4 s ; une
+  // phrase manquée ne revient qu'au tour suivant du son, 6 s plus tard.
+  await expect(conversation).toContainText("Noté dans la carte Idées", { timeout: 15_000 });
   await bouton.click();
   await expect(conversation).toBeHidden();
   await expect(page.locator("article.chat-message")).toHaveCount(0);

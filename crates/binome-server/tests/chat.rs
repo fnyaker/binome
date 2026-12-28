@@ -249,6 +249,8 @@ case "$1" in
     cd "$host$dedans" || exit 65
     relais=
     [ "$1" != binome-relais ] || { relais=oui; shift; }
+    # Le programme d'un faux Cargo (rust/cargo) dit ce qu'il fait.
+    if [ "$1" = ./module ]; then grep -aq ': rend$' module && exec cat; exit 1; fi
     if [ "$1" = binome-ecran ]; then
       s="$ecran/$(basename "$2")"
       shift 2
@@ -679,9 +681,15 @@ fn is_state(agent: &'static str, state: &'static str) -> impl Fn(&Value) -> bool
     move |v| v["type"] == "agentState" && v["agentId"] == agent && v["state"] == state
 }
 
+/// L'index de la recherche s'annonce quand il a fini, à côté du tour.
+fn du_tour(f: &Value) -> bool {
+    f["type"] != "connaissances"
+}
+
 fn kinds(frames: &[Value]) -> Vec<String> {
     frames
         .iter()
+        .filter(|f| du_tour(f))
         .map(|f| match f["type"].as_str().unwrap() {
             "chunk" => format!("chunk:{}", f["kind"].as_str().unwrap()),
             "activity" => format!("activity:{}", f["activity"]["status"].as_str().unwrap()),
@@ -713,6 +721,7 @@ async fn a_message_without_mention_reaches_the_default_agent_and_is_kept() {
 
     c.say("bonjour").await;
     let mut frames = c.until("réponse terminée", is_state("a1", "idle")).await;
+    frames.retain(du_tour);
     assert_eq!(
         kinds(&frames),
         [

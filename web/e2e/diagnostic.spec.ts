@@ -36,7 +36,9 @@ test("le diagnostic dit ce qui marche, ce qui manque et quoi faire", async ({ pa
 
   await fenetre.getByRole("button", { name: "Relancer" }).click();
   await expect(fenetre.getByRole("button", { name: "Copier le rapport" })).toBeVisible();
-  await expect(point("opencode")).toContainText("Marche", { timeout: 30_000 });
+  // L'ancien reste à l'écran jusqu'au nouveau : attendre celui-ci.
+  await expect(fenetre.locator(".diagnostic-tete")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await expect(point("opencode")).toContainText("Marche");
 
   await page.unroute("**/api/diagnostic");
   await page.route("**/api/diagnostic", (r) => r.fulfill({ status: 500, body: "Le moteur a calé." }));

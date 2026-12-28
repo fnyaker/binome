@@ -160,7 +160,7 @@ fn proposer(room: &Room) -> Vec<String> {
         .connaissances
         .sources(FICHIER)
         .into_iter()
-        .filter(|(_, d)| d.ecarte.is_none())
+        .filter(|(_, d)| d.ecarte.is_none() && d.taille > 0)
         .filter_map(|(cle, d)| {
             let chemin = cle.strip_prefix("fichier:")?;
             let nom = chemin.rsplit('/').next()?;

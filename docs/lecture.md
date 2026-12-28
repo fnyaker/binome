@@ -9,7 +9,8 @@ bouton.
 
 - **Le bouton « Lire le message »**, à côté de « Copier », sur chaque message.
   Pendant la lecture il devient « Arrêter la lecture ». Sans voix installée, il
-  propose d'en installer une, puis lit ce qui était demandé.
+  propose d'en installer une, puis lit ce qui était demandé. Si aucune ne
+  marcherait sur ce PC (ONNX Runtime absent), il dit ce qui manque à la place.
 - **Lire dès que l'agent répond** (`speech` : `auto`, pour tout, un projet ou un
   agent) : la réponse se lit phrase par phrase pendant qu'elle s'écrit.
   Seule la page d'où est partie la demande lit : deux écrans ouverts ne parlent
