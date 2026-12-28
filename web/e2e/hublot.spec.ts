@@ -1,12 +1,12 @@
 import { type Browser, type Locator, type Page, type WebSocketRoute, expect, test } from "@playwright/test";
 import { join } from "node:path";
 
-import { la, projet } from "./reperes";
+import { la, outil, projet } from "./reperes";
 
 // La carte Hublot (docs/hublot.md, § 5 et 6) dans le vrai Binome, devant un faux
 // bureau : ce test tient la place du moteur sur /ws/hublot et sur …/backend.
 
-test.use({ viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
 
 const [LARGEUR, HAUTEUR] = [1280, 800];
 const CAPTURES = process.env.BINOME_CAPTURES;
@@ -69,6 +69,13 @@ class FauxBureau {
       await r.fulfill({ json: { etat: this.phase, journal: "" } });
     });
     await page.route("**/api/cartes/manifeste", (r) => r.fulfill({ json: { manifeste: r.request().postDataJSON().manifeste } }));
+    // Le vrai moteur allume aussi un (faux) conteneur : la page n'en entend rien.
+    await page.routeWebSocket(/\/ws\/projects\//, (ws) => {
+      const moteur = ws.connectToServer();
+      moteur.onMessage((m) => {
+        if (typeof m !== "string" || JSON.parse(m).type !== "backend") ws.send(m);
+      });
+    });
     await page.routeWebSocket(/\/ws\/hublot\//, (ws) => {
       this.prise = ws;
       this.liens += 1;
@@ -113,6 +120,7 @@ class FauxBureau {
 async function poser(page: Page, etat: object = {}, w = 900, h = 620): Promise<string> {
   const manifeste = { backend: { hublot: { depart: "foot" }, veille: 30 }, tunnels: { ecran: "complet" } };
   const element = { canvas: "root", kind: "carte", x: 0, y: 0, w, h, text: "Bureau d'essai", html: "", css: "", js: "", manifeste, etat };
+  await expect(page.locator(".status.online")).toBeVisible();
   await page.evaluate((e) => {
     (document.activeElement as HTMLElement | null)?.blur();
     localStorage.setItem("binome.presse", JSON.stringify({ cle: "e2e", copies: [{ id: "x", element: e }] }));
@@ -126,10 +134,10 @@ async function poser(page: Page, etat: object = {}, w = 900, h = 620): Promise<s
 }
 
 async function ouvrir(page: Page, nom: string, etat: object = {}, regler?: (b: FauxBureau) => void) {
-  const agent = await projet(page, nom);
   const bureau = new FauxBureau();
   regler?.(bureau);
   await bureau.brancher(page);
+  const agent = await projet(page, nom);
   const id = await poser(page, etat);
   return { bureau, id, agent, c: la(page, id) };
 }
@@ -283,7 +291,7 @@ test("éteint, refusé, en échec ou coupé : la carte le dit, et se rallume", a
 });
 
 test("les réglages : l'image tout de suite, le bureau sur un bouton", async ({ page }) => {
-  const { bureau, c } = await ouvrir(page, "Hublot réglages", { direct: "visible" });
+  const { bureau, c, id, agent } = await ouvrir(page, "Hublot réglages", { direct: "visible" });
   await expect(c.getByRole("status")).toHaveText("En direct");
   await c.hover();
   await bouton(c, "Réglages").click();
@@ -305,6 +313,7 @@ test("les réglages : l'image tout de suite, le bureau sur un bouton", async ({ 
   await montrer(page, "bureau-8-reglages-accord");
   await appliquer.click();
   await expect(appliquer).toBeDisabled();
+  await expect.poll(() => outil(page, agent, "lire_carte", { id })).toContain("vlc");
   // Ce qui est écrit revient avec la page.
   await page.reload();
   await c.hover();

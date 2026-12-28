@@ -89,6 +89,8 @@ esac
 if [ -n "$carte" ]; then
   export BINOME_CARTE="$carte" HOME="$racine" PATH="$(dirname "$BINOME_NODE"):$PATH"
   shift; cd "$donnees" || exit 65
+  # Un bureau Hublot (docs/hublot.md) : rien ne s'y dessine.
+  [ "$1" != hublot-demarrer ] || exec sleep 600
   programme="$1"; shift
   exec "$programme" "$carte${1#/run/carte}"
 fi
