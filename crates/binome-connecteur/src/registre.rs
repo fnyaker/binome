@@ -13,12 +13,16 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::invitation::Code;
 use crate::{Empreinte, Erreur, Refus, Result, prive};
 
 /// Longueur maximale du nom d'une machine, en caractères.
-const NOM_MAX: usize = 60;
+const NOM_MAX: usize = 40;
+/// Le nom de la machine du serveur lui-même.
+const RESERVE: &str = "serveur";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,23 +56,30 @@ fn maintenant() -> String {
         .expect("une date de notre ère")
 }
 
-/// Sur une ligne, pas trop long, et pas déjà pris.
+/// Un nom comme les veut `binome_machines::verifier_nom` (minuscules, chiffres
+/// et tirets), et pas déjà pris.
 fn nom_libre(voulu: &str, machines: &[Machine]) -> String {
-    let net: String = voulu.chars().filter(|c| !c.is_control()).collect();
-    let court = |n: &str, max| -> String {
-        let coupe: String = n.trim().chars().take(max).collect();
-        coupe.trim_end().into()
-    };
-    let base = match court(&net, NOM_MAX) {
-        vide if vide.is_empty() => "PC".into(),
+    let sans_accents = voulu.nfd().filter(|c| !is_combining_mark(*c));
+    let mut net = String::new();
+    for c in sans_accents.flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            net.push(c);
+        } else if !net.ends_with('-') {
+            net.push('-');
+        }
+    }
+    let base = match net.trim_matches('-') {
+        "" => "pc",
         nom => nom,
     };
-    let pris = |n: &str| machines.iter().any(|m| m.active() && m.nom == n);
+    // Que de l'ASCII : un octet par caractère.
+    let court = |max: usize| base[..base.len().min(max)].trim_end_matches('-');
+    let pris = |n: &str| n == RESERVE || machines.iter().any(|m| m.active() && m.nom == n);
     let suites = (2..).map(|i| {
-        let suite = format!(" {i}");
-        court(&base, NOM_MAX - suite.len()) + &suite
+        let suite = format!("-{i}");
+        court(NOM_MAX - suite.len()).to_owned() + &suite
     });
-    std::iter::once(base.clone())
+    std::iter::once(court(NOM_MAX).to_owned())
         .chain(suites)
         .find(|n| !pris(n))
         .expect("les numéros ne manquent pas")
@@ -214,7 +225,7 @@ mod tests {
 
         let code = r.code(DUREE).unwrap();
         let m = r.presenter(a, " Mon\n PC ", Some(&code)).unwrap();
-        assert_eq!(m.nom, "Mon PC");
+        assert_eq!(m.nom, "mon-pc");
         assert!(r.active(&m.id));
         assert_eq!(r.presenter(b, "PC", Some(&code)), Err(Refus::CodeInvalide));
         // La réponse s'est perdue : elle revient avec le même code.
@@ -235,7 +246,7 @@ mod tests {
         // Un nouveau code oublie les périmés, pas les autres.
         r.code(DUREE).unwrap();
         assert_eq!(r.contenu.lock().unwrap().codes.len(), 2);
-        assert_eq!(r.presenter(a, "", Some(&presque)).unwrap().nom, "PC");
+        assert_eq!(r.presenter(a, "", Some(&presque)).unwrap().nom, "pc");
     }
 
     #[test]
@@ -255,7 +266,7 @@ mod tests {
         assert_eq!(relu.presenter(a, "PC", None), Err(Refus::Revoquee));
         // Son nom est libre pour une autre.
         let b = r.presenter(Empreinte::de(b"b"), "PC", Some(&code)).unwrap();
-        assert_eq!(b.nom, "PC");
+        assert_eq!(b.nom, "pc");
         assert!(!r.active("inconnue"));
     }
 
@@ -309,17 +320,27 @@ mod tests {
     }
 
     #[test]
-    fn les_noms_ne_se_confondent_pas() {
+    fn les_noms_sont_ceux_des_machines_et_ne_se_confondent_pas() {
         let (_d, r) = registre();
-        let long = "é".repeat(80);
-        let mut noms = Vec::new();
-        for (i, n) in ["PC", "PC", "PC", &long, &long].into_iter().enumerate() {
+        let long = "a".repeat(37) + "é b" + &"c".repeat(80);
+        for (i, (voulu, eu)) in [
+            ("PC", "pc"),
+            (" pc ", "pc-2"),
+            ("…", "pc-3"),
+            ("Tour d'Éléonore_2", "tour-d-eleonore-2"),
+            ("serveur", "serveur-2"),
+            (&long, &("a".repeat(37) + "e-b")),
+            (&long, &("a".repeat(37) + "e-2")),
+            (&"x-".repeat(20), &("x-".repeat(19) + "x")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let code = r.code(DUREE).unwrap();
-            let m = r.presenter(Empreinte::de(&[i as u8]), n, Some(&code));
-            noms.push(m.unwrap().nom);
+            let m = r.presenter(Empreinte::de(&[i as u8]), voulu, Some(&code));
+            let nom = m.unwrap().nom;
+            assert_eq!(nom, eu);
+            assert!(nom.len() <= 40);
         }
-        assert_eq!(noms[..3], ["PC", "PC 2", "PC 3"]);
-        assert_eq!(noms[3], "é".repeat(60));
-        assert_eq!(noms[4], "é".repeat(58) + " 2");
     }
 }

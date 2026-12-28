@@ -32,12 +32,10 @@ impl Debit {
 
     /// Attend que quelque chose puisse passer ; dit combien, au plus.
     pub fn poll_place(&mut self, cx: &mut Context<'_>) -> Poll<usize> {
-        if Instant::now() < self.libre {
-            if self.sommeil.deadline() != self.libre {
-                self.sommeil.as_mut().reset(self.libre);
-            }
-            ready!(self.sommeil.as_mut().poll(cx));
+        if self.sommeil.deadline() != self.libre {
+            self.sommeil.as_mut().reset(self.libre);
         }
+        ready!(self.sommeil.as_mut().poll(cx));
         // Un vingtième de seconde à la fois : l'envoi reste régulier.
         let lot = (self.par_seconde.get() / 20).max(1);
         Poll::Ready(usize::try_from(lot).unwrap_or(usize::MAX))

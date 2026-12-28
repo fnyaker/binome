@@ -7,7 +7,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use crate::{Erreur, Result};
 
 /// Un pair ne fait jamais réserver plus de mémoire que cela.
-pub const TAILLE_MAX: usize = 64 * 1024;
+pub const TAILLE_MAX: usize = 65_536;
 
 pub async fn ecrire<E, M>(sortie: &mut E, message: &M) -> Result<()>
 where

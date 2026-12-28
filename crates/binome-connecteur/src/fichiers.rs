@@ -360,3 +360,20 @@ impl Reception {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_verrous_ne_s_accumulent_pas() {
+        let d = tempfile::tempdir().unwrap();
+        let r = Reception::nouvelle(d.path().into(), 0).unwrap();
+        let (a, b) = (Empreinte::de(b"a"), Empreinte::de(b"b"));
+        let tenu = r.verrou(a);
+        assert!(Arc::ptr_eq(&tenu, &r.verrou(a)));
+        drop(r.verrou(b));
+        r.verrou(a);
+        assert_eq!(r.verrous.lock().unwrap().len(), 1);
+    }
+}

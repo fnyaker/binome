@@ -232,3 +232,23 @@ async fn les_flux_non_acceptes_attendent_sans_rien_bloquer() {
         assert!(pc.accepter().await.is_some());
     }
 }
+
+/// Un envoi accepté mais pas encore parti ne se dit pas parti.
+#[tokio::test(start_paused = true)]
+async fn vider_attend_que_tout_soit_parti() {
+    let m = Monde::nouveau(Permis::default());
+    let (_c, pc, serveur) = m.relier(Permis::pour(["a"])).await;
+    let mut a = serveur.ouvrir(entete("a")).await.unwrap();
+    let mut b = pc.accepter().await.unwrap().flux;
+    let seconde = Duration::from_secs(1);
+    let mut acceptes = 0;
+    let bloc = contenu(10_000);
+    while let Ok(n) = timeout(seconde, a.write(&bloc)).await {
+        acceptes += n.unwrap();
+    }
+    assert!(timeout(seconde, a.flush()).await.is_err());
+    let (vide, _) = tokio::join!(timeout(seconde, a.flush()), async {
+        b.read_exact(&mut vec![0; acceptes]).await.unwrap()
+    });
+    vide.unwrap().unwrap();
+}

@@ -111,6 +111,7 @@ impl ServerCertVerifier for Verifieur {
 }
 
 impl ClientCertVerifier for Verifieur {
+    #[mutants::skip] // une liste vide est une liste vide
     fn root_hint_subjects(&self) -> &[DistinguishedName] {
         &[]
     }
@@ -264,6 +265,13 @@ mod tests {
     use rustls::pki_types::PrivateKeyDer;
     use rustls::{NamedGroup, ProtocolVersion};
     use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    /// Le test d'après ne dirait pas qu'un échange plus faible est accepté aussi.
+    #[test]
+    fn rien_d_autre_que_l_echange_post_quantique() {
+        let noms: Vec<_> = fournisseur().kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(noms, [NamedGroup::X25519MLKEM768]);
+    }
 
     #[tokio::test]
     async fn chacun_reconnait_l_autre() {

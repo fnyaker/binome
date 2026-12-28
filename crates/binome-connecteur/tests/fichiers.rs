@@ -369,3 +369,39 @@ async fn un_echec_qui_se_repete_finit_par_se_dire() {
     assert!(matches!(r, Err(Erreur::Coupee)));
     assert_eq!(n, 3);
 }
+
+/// Tout était arrivé, sauf la fin de l'échange : rien ne repasse.
+#[tokio::test(start_paused = true)]
+async fn un_partiel_complet_n_est_pas_renvoye() {
+    let e = envoi(u64::MAX, MIO).await;
+    let a = e.annonce().await;
+    let partiel = format!("recus/{}.partiel", a.empreinte);
+    std::fs::write(e.m.dossier.path().join(partiel), contenu(MIO)).unwrap();
+    let avant = e.m.reseau.montes.load(Ordering::Relaxed);
+    let (parti, recu) = e.un(&a).await;
+    parti.unwrap();
+    assert!(std::fs::read(recu.unwrap().chemin).unwrap() == contenu(MIO));
+    assert!(e.m.reseau.montes.load(Ordering::Relaxed) - avant < 5_000);
+}
+
+/// Celui qui envoie dit avoir fini avant d'avoir tout donné.
+#[tokio::test(start_paused = true)]
+async fn un_envoi_trop_court_garde_son_debut() {
+    let e = envoi(u64::MAX, 1_000).await;
+    let a = e.annonce().await;
+    let lien = e.m.accueil.attendre(&e.m.id()).await;
+    let entete = Entete {
+        genre: FICHIER.into(),
+        details: serde_json::to_value(&a).unwrap(),
+    };
+    let mut flux = e.pc.ouvrir(entete).await.unwrap();
+    flux.write_all(&contenu(10)).await.unwrap();
+    flux.shutdown().await.unwrap();
+    let entrant = lien.accepter().await.unwrap();
+    let recu = e.reception.recevoir(entrant).await;
+    assert!(matches!(recu, Err(Erreur::Coupee)));
+    let partiel = format!("recus/{}.partiel", a.empreinte);
+    let garde = std::fs::read(e.m.dossier.path().join(partiel)).unwrap();
+    assert_eq!(garde, contenu(10));
+    e.un(&a).await.0.unwrap();
+}

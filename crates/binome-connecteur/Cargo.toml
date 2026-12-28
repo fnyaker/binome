@@ -25,6 +25,7 @@ tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 tokio-util = { version = "0.7", features = ["compat", "io", "io-util", "rt"] }
 tracing.workspace = true
+unicode-normalization.workspace = true
 uuid.workspace = true
 # Plusieurs flux dans une connexion. Avant 0.13.10, un pair pouvait faire
 # planter la connexion (CVE-2026-31814, CVE-2026-32314).

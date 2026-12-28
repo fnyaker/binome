@@ -18,7 +18,7 @@ async fn s_inscrit_une_fois_puis_revient_avec_sa_cle() {
     let pc = c.relie().await.unwrap();
     let inscrites = m.accueil.machines();
     assert_eq!(inscrites.len(), 1);
-    assert_eq!(inscrites[0].nom, "Mon PC");
+    assert_eq!(inscrites[0].nom, "mon-pc");
     assert!(Inscription::lire(&chemin).unwrap().confirmee());
 
     // Chacun sait ce que l'autre permet.
@@ -258,4 +258,37 @@ async fn des_appels_muets_ne_bloquent_pas_le_serveur_longtemps() {
     for (_ici, r) in muets {
         assert!(matches!(r.await.unwrap(), Err(Erreur::Delai)));
     }
+}
+
+/// Un refus passager ne décourage pas le connecteur, et ne perd pas le code.
+#[tokio::test(start_paused = true)]
+async fn un_refus_passager_se_retente() {
+    let m = Monde::nouveau(Permis::default());
+    // Le registre ne peut pas s'écrire : un dossier est à sa place.
+    let registre = m.dossier.path().join("machines.json");
+    std::fs::create_dir(&registre).unwrap();
+    std::fs::write(registre.join("x"), "").unwrap();
+    let c = m.lancer(m.inscription("PC"), Permis::default());
+    let mut etat = c.etat();
+    let vu = etat.wait_for(|e| matches!(e, Etat::Attente(_))).await;
+    match &*vu.unwrap() {
+        Etat::Attente(e) => {
+            assert!(matches!(**e, Erreur::Refus(Refus::Indisponible)), "{e}");
+        }
+        e => panic!("{e:?}"),
+    }
+    std::fs::remove_dir_all(&registre).unwrap();
+    assert!(c.relie().await.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn lacher_l_accueil_coupe_les_machines() {
+    let m = Monde::nouveau(Permis::default());
+    let (_c, pc, serveur) = m.relier(Permis::default()).await;
+    let ailleurs = tempfile::tempdir().unwrap();
+    m.reseau
+        .changer(Monde::serveur(ailleurs.path(), Permis::default()));
+    drop((m.accueil, serveur));
+    let fin = timeout(Duration::from_secs(1), pc.fin()).await;
+    assert_eq!(fin, Ok(Fin::Coupee));
 }

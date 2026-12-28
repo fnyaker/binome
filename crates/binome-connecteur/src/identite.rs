@@ -100,6 +100,9 @@ mod tests {
         std::fs::write(&chemin, "abîmé").unwrap();
         assert!(Identite::du_fichier(&chemin).is_err());
         assert_eq!(std::fs::read_to_string(&chemin).unwrap(), "abîmé");
+        std::fs::write(&chemin, [0xff, 0xfe]).unwrap();
+        assert!(Identite::du_fichier(&chemin).is_err());
+        assert_eq!(std::fs::read(&chemin).unwrap(), [0xff, 0xfe]);
         // Un dossier à la place du fichier : l'erreur se dit aussi.
         assert!(Identite::du_fichier(d.path()).is_err());
     }

@@ -4,6 +4,7 @@
 //! voulue ne se confond donc jamais avec une coupure : lire jusqu'au bout sans
 //! erreur veut dire que tout est arrivé.
 
+use std::fmt;
 use std::future::Future;
 use std::io;
 use std::num::NonZeroU64;
@@ -13,22 +14,24 @@ use std::task::{Context, Poll, ready};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_util::compat::Compat;
-use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
 use crate::debit::Debit;
 
 pub(crate) type Brut = Compat<yamux::Stream>;
+/// Le flux s'arrête quand elle se termine.
+pub(crate) type Coupure = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// Avec les deux octets de longueur, remplit une trame de yamux.
-const LOT: usize = 16 * 1024 - 2;
+/// Avec les deux octets de longueur, remplit une trame de yamux (16 Kio).
+const LOT: usize = 16_382;
 
 /// Fermer l'écriture (`shutdown`) dit à l'autre bout que tout est envoyé.
 /// Lâcher le flux sans le faire est, pour lui, une coupure.
-#[derive(Debug)]
 pub struct Flux {
     brut: Brut,
     /// Le permis retiré ; le lien qui se ferme.
-    coupures: [Pin<Box<WaitForCancellationFutureOwned>>; 2],
+    coupures: [Coupure; 2],
+    /// Une fois coupé, il le reste.
+    arrete: Option<io::ErrorKind>,
     debits: Option<(Debit, Debit)>,
     longueur: [u8; 2],
     longueur_lue: usize,
@@ -40,6 +43,13 @@ pub struct Flux {
     _place: Option<OwnedSemaphorePermit>,
 }
 
+impl fmt::Debug for Flux {
+    #[mutants::skip] // un texte pour le débogage
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Flux({:?})", self.brut.get_ref().id())
+    }
+}
+
 fn coupe() -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, "le flux est coupé")
 }
@@ -49,13 +59,14 @@ impl Flux {
     /// flux, le second quand il ferme le lien.
     pub(crate) fn nouveau(
         brut: Brut,
-        coupures: [CancellationToken; 2],
+        coupures: [Coupure; 2],
         debit: Option<NonZeroU64>,
         place: Option<OwnedSemaphorePermit>,
     ) -> Self {
         let mut flux = Self {
             brut,
-            coupures: coupures.map(|c| Box::pin(c.cancelled_owned())),
+            coupures,
+            arrete: None,
             debits: None,
             longueur: [0; 2],
             longueur_lue: 0,
@@ -78,20 +89,15 @@ impl Flux {
     }
 
     fn verifier(&mut self, cx: &mut Context<'_>) -> io::Result<()> {
-        let [permis, lien] = &mut self.coupures;
-        if permis.as_mut().poll(cx).is_ready() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "ce genre de flux n'est plus permis",
-            ));
+        if self.arrete.is_none() {
+            let [permis, lien] = &mut self.coupures;
+            if permis.as_mut().poll(cx).is_ready() {
+                self.arrete = Some(io::ErrorKind::PermissionDenied);
+            } else if lien.as_mut().poll(cx).is_ready() {
+                self.arrete = Some(io::ErrorKind::ConnectionAborted);
+            }
         }
-        if lien.as_mut().poll(cx).is_ready() {
-            return Err(io::Error::new(
-                io::ErrorKind::ConnectionAborted,
-                "la connexion se ferme",
-            ));
-        }
-        Ok(())
+        self.arrete.map_or(Ok(()), |raison| Err(raison.into()))
     }
 
     /// Lit la longueur du prochain envoi ; zéro est la fin.

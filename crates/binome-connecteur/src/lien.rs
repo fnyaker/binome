@@ -19,7 +19,7 @@ use tokio_util::io::InspectReader;
 use tokio_util::sync::CancellationToken;
 use yamux::{Connection, Mode};
 
-use crate::flux::Brut;
+use crate::flux::{Brut, Coupure};
 use crate::permis::Porte;
 use crate::{Delais, Erreur, Flux, Permis, RefusFlux, Result, message};
 
@@ -228,7 +228,10 @@ impl Lien {
                 Erreur::Io(_) => Erreur::Coupee,
                 e => e,
             })?;
-        let coupures = [CancellationToken::new(), self.0.presse.clone()];
+        let coupures = [
+            Box::pin(pending()) as Coupure,
+            Box::pin(self.0.presse.clone().cancelled_owned()),
+        ];
         let debit = self.0.porte.debit();
         Ok(Flux::nouveau(brut, coupures, debit, Some(place)))
     }
@@ -300,13 +303,17 @@ impl Guichet {
             }
             Ouverture::Flux(e) => e,
         };
-        let avis = self.porte.admettre(&entete.genre);
+        let avis = self.porte.admettre(&entete);
         let reponse = avis.as_ref().map(|_| ()).map_err(|r| *r);
         message::ecrire(&mut brut, &reponse).await?;
-        let Ok(jeton) = avis else {
+        let Ok(retrait) = avis else {
             return Ok(brut.shutdown().await?);
         };
-        let flux = Flux::nouveau(brut, [jeton, self.presse.clone()], self.porte.debit(), None);
+        let coupures = [
+            Box::pin(retrait) as Coupure,
+            Box::pin(self.presse.clone().cancelled_owned()),
+        ];
+        let flux = Flux::nouveau(brut, coupures, self.porte.debit(), None);
         let _ = self.entrants.send(Entrant { entete, flux }).await;
         Ok(())
     }
@@ -367,12 +374,14 @@ struct Pilote {
 
 impl Pilote {
     async fn ouvrir(&mut self) -> Result<Brut> {
-        if self.mode == Mode::Server {
-            return self.controle.recv().await.ok_or(Erreur::Coupee);
+        match self.mode {
+            Mode::Server => self.controle.recv().await.ok_or(Erreur::Coupee),
+            Mode::Client => {
+                let mut brut = flux_brut(&self.demandes).await?;
+                message::ecrire(&mut brut, &Ouverture::Controle).await?;
+                Ok(brut)
+            }
         }
-        let mut brut = flux_brut(&self.demandes).await?;
-        message::ecrire(&mut brut, &Ouverture::Controle).await?;
-        Ok(brut)
     }
 
     async fn piloter(mut self) -> Fin {

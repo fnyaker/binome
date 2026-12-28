@@ -23,7 +23,7 @@ use crate::{Adresse, tls};
 /// Où le serveur attend les machines.
 pub const CHEMIN: &str = "/api/machines/lien";
 /// Un message WebSocket ne porte qu'un enregistrement TLS, bien plus petit.
-const MESSAGE_MAX: usize = 1024 * 1024;
+const MESSAGE_MAX: usize = 1_048_576;
 
 /// Un tuyau d'octets dans les deux sens.
 pub trait Prise: AsyncRead + AsyncWrite + Send + Unpin {}
