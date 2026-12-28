@@ -41,6 +41,7 @@ impl Inner {
         let (store, id) = (&self.store, &self.project_id);
         let mut siens = vec![
             ("copies".to_string(), self.code.dossier_copies()),
+            ("fils".to_string(), self.dossier_des_fils()),
             (
                 "caches".to_string(),
                 crate::recettes::dossier_caches(store, id),

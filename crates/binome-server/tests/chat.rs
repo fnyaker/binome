@@ -62,6 +62,8 @@ mod depot;
 mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
+#[path = "chat/dossiers_de_fils.rs"]
+mod dossiers_de_fils;
 #[path = "chat/entretien.rs"]
 mod entretien;
 #[path = "chat/epreuves.rs"]

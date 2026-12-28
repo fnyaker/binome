@@ -10,7 +10,7 @@ use std::time::Duration;
 use binome_agents::SessionError;
 use binome_distant::Distant;
 use binome_miroir::{Echange, Erreur, echanger, sur_un_flux};
-use binome_partage::{Depot, Limites, Motif, Reunion};
+use binome_partage::{Depot, Ecart, Limites, Motif, Reunion};
 use binome_store::Store;
 
 /// Entre deux échanges d'un tour long.
@@ -37,7 +37,11 @@ pub(crate) struct Miroirs {
 
 impl Miroirs {
     /// Bloquant.
-    fn depot(&self, store: &Store, projet: &str) -> Result<Arc<Depot>, binome_partage::Echec> {
+    pub(super) fn depot(
+        &self,
+        store: &Store,
+        projet: &str,
+    ) -> Result<Arc<Depot>, binome_partage::Echec> {
         let mut depots = self.depots.lock().unwrap();
         if let Some(d) = depots.get(projet) {
             return Ok(d.clone());
@@ -177,7 +181,7 @@ impl Distance {
     }
 }
 
-fn liste(chemins: &[String]) -> String {
+pub(crate) fn liste(chemins: &[String]) -> String {
     const MAX: usize = 20;
     let mut texte = chemins[..chemins.len().min(MAX)].join(", ");
     if chemins.len() > MAX {
@@ -186,11 +190,10 @@ fn liste(chemins: &[String]) -> String {
     texte
 }
 
-/// Ce que cet échange demande à l'agent. `dits` : les fichiers restés sur le PC
-/// dont il est déjà prévenu.
-fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
+/// Ce que l'agent doit régler pour que son travail entre dans le projet.
+pub(crate) fn a_regler(reunion: &Reunion) -> Vec<String> {
     let mut avis = Vec::new();
-    match &fait.reunion {
+    match reunion {
         Reunion::Rien | Reunion::Faite(_) => {}
         Reunion::Conflits(c) => {
             avis.push(
@@ -214,11 +217,23 @@ fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
             liste(chemins)
         )),
     }
-    let restes = fait.ecarts.iter().filter(|e| e.motif != Motif::Ignore);
-    let neufs: Vec<String> = restes
+    avis
+}
+
+/// Les fichiers restés sur place que l'agent ne connaît pas encore. `dits` :
+/// ceux dont il est déjà prévenu.
+pub(crate) fn restes(ecarts: &[Ecart], dits: &mut BTreeSet<String>) -> Vec<String> {
+    let restes = ecarts.iter().filter(|e| e.motif != Motif::Ignore);
+    restes
         .filter(|e| dits.insert(e.chemin.clone()))
         .map(|e| e.chemin.clone())
-        .collect();
+        .collect()
+}
+
+/// Ce que cet échange demande à l'agent.
+fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
+    let mut avis = a_regler(&fait.reunion);
+    let neufs = restes(&fait.ecarts, dits);
     if !neufs.is_empty() {
         avis.push(format!(
             "Message de Binome : ces fichiers restent sur l'ordinateur où tu travailles et n'entrent pas dans le projet (trop gros, secrets, ou d'un genre qui ne se partage pas) : {}.",
@@ -231,7 +246,7 @@ fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use binome_partage::{Conflits, Ecart};
+    use binome_partage::Conflits;
 
     fn fait(reunion: Reunion, ecarts: &[(&str, Motif)]) -> Echange {
         let ecart = |(chemin, motif): &(&str, Motif)| Ecart {

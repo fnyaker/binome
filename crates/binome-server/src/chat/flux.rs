@@ -46,6 +46,8 @@ pub(super) struct Renvoi {
     demandeurs: Vec<Instance>,
     /// Ce qu'on lui avait demandé au départ.
     demande: String,
+    /// Pour régler un conflit : une fois seulement par demande.
+    conflit: bool,
 }
 
 /// Qui parle quand un flux écrit.
@@ -418,6 +420,7 @@ impl Chat {
                     folders: Vec::new(),
                     lecture: false,
                     copie: None,
+                    partage: None,
                     retires: Vec::new(),
                 };
                 let l = inner
@@ -546,6 +549,7 @@ impl Inner {
         batch: &[ChatMessage],
         done: &ChatMessage,
         demandeurs: Vec<Instance>,
+        conflits: &[String],
     ) -> Option<Vec<Instance>> {
         let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) else {
             return Some(demandeurs);
@@ -557,16 +561,44 @@ impl Inner {
             renvoi.filter(|r| batch.iter().any(|m| m.id == r.message))
         };
         let mut demandeurs = demandeurs;
-        let (fois, demande) = match avant {
+        let (fois, demande, deja) = match avant {
             Some(r) => {
                 demandeurs.extend(r.demandeurs);
-                (r.fois, r.demande)
+                (r.fois, r.demande, r.conflit)
             }
             None => {
                 let textes: Vec<&str> = batch.iter().map(|m| m.text.as_str()).collect();
-                (0, textes.join("\n\n"))
+                (0, textes.join("\n\n"), false)
             }
         };
+        if !conflits.is_empty() {
+            let mut st = self.state.lock().unwrap();
+            if deja || !st.peut_reprendre(qui) {
+                drop(st);
+                let dit = format!(
+                    "Le travail de « {} » n'est pas encore entré dans le projet : il reste un conflit à régler dans son dossier.",
+                    agent.name.trim()
+                );
+                self.dire_dans(qui.fil(), &dit);
+                return Some(demandeurs);
+            }
+            let renvoi = Renvoi {
+                message: String::new(),
+                fois,
+                demandeurs,
+                demande,
+                conflit: true,
+            };
+            self.renvoyer(
+                &mut st,
+                qui,
+                agent,
+                &Actor::system(),
+                &conflits.join("\n"),
+                renvoi,
+            );
+            return None;
+        }
         let dire = |detail: String| {
             let mut st = self.state.lock().unwrap();
             self.set_state(&mut st, qui, AgentState::Thinking, Some(detail));
@@ -579,23 +611,39 @@ impl Inner {
         if !st.peut_reprendre(qui) {
             return Some(demandeurs);
         }
-        let mut message = new_message(
-            &acteur(&refus.flux, &refus.nom),
-            &done.channel,
-            &format!("@{} {}", agent.name, refus.texte),
-            MessageStatus::Done,
-        );
+        let renvoi = Renvoi {
+            message: String::new(),
+            fois: fois + 1,
+            demandeurs,
+            demande,
+            conflit: false,
+        };
+        let qui_parle = acteur(&refus.flux, &refus.nom);
+        self.renvoyer(&mut st, qui, agent, &qui_parle, &refus.texte, renvoi);
+        None
+    }
+
+    /// Remet un agent au travail sur la même demande, avec ce message.
+    fn renvoyer(
+        self: &Arc<Self>,
+        st: &mut super::State,
+        qui: &Instance,
+        agent: &ProjectAgent,
+        par: &Actor,
+        texte: &str,
+        renvoi: Renvoi,
+    ) {
+        let texte = format!("@{} {texte}", agent.name);
+        let fil = self.canal_ou_fil(qui.fil());
+        let mut message = new_message(par, &fil, &texte, MessageStatus::Done);
         self.publish(&mut message);
         if let Some(rt) = st.agents.get_mut(qui) {
             rt.renvoi = Some(Renvoi {
                 message: message.id.clone(),
-                fois: fois + 1,
-                demandeurs,
-                demande,
+                ..renvoi
             });
         }
-        self.enqueue(&mut st, qui, message);
-        None
+        self.enqueue(st, qui, message);
     }
 
     /// Un avis de Binome dans le canal où l'on parle.

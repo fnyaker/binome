@@ -334,6 +334,7 @@ mod tests {
             "etat_copie",
             "mettre_a_jour_copie",
             "rendre_copie",
+            "partager",
             "lister_options",
             "appliquer_option",
             "fermer_fil",

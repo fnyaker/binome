@@ -113,9 +113,12 @@ impl ProjectOptions {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Workspace {
-    /// Dans le dossier du projet, avec les autres.
+    /// Dans le dossier du projet pour le fil principal ; un autre fil a le
+    /// sien, réuni au projet à la fin de chaque tour (`docs/partage-fils.md`).
     #[default]
     Shared,
+    /// Tous dans le dossier du projet, quel que soit le fil.
+    Project,
     /// Dans sa propre copie : son travail revient une fois accepté.
     Copy,
 }

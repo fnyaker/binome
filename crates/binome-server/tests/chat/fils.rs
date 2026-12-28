@@ -4,7 +4,7 @@
 use super::*;
 
 /// Un fil où travaillent ces agents ; son id.
-async fn fil(c: &mut Client, nom: &str, agents: &[&str]) -> String {
+pub(crate) async fn fil(c: &mut Client, nom: &str, agents: &[&str]) -> String {
     let fil = c.open_channel(Some(nom), agents).await;
     fil["id"].as_str().unwrap().to_string()
 }
@@ -142,7 +142,7 @@ async fn an_unknown_thread_has_no_tools() {
 }
 
 /// Le fil de ce nom, dans l'historique.
-fn du_nom(h: &Value, nom: &str) -> Value {
+pub(crate) fn du_nom(h: &Value, nom: &str) -> Value {
     let fils = h["channels"].as_array().unwrap();
     let trouve = fils.iter().find(|f| f["name"] == nom);
     trouve.unwrap_or_else(|| panic!("{nom} : {fils:?}")).clone()

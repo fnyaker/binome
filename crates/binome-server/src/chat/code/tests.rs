@@ -25,6 +25,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         place: Place {
             lecture: false,
             copie: None,
+            partage: None,
             retires: Vec::new(),
             workdir: travail.to_path_buf(),
             folders: vec![

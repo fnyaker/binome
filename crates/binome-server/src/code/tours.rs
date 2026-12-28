@@ -30,6 +30,9 @@ pub(crate) struct Tour {
     message: Option<String>,
     /// Les fichiers que ses outils ont cités.
     cites: BTreeSet<String>,
+    /// Seulement le temps de faire entrer un travail fait ailleurs : rien
+    /// d'autre que ses fichiers cités n'est de lui.
+    entree: bool,
 }
 
 /// À qui revient un fichier changé.
@@ -49,11 +52,16 @@ fn part(tours: &[Tour], chemin: &str, finit: Option<u64>) -> Part {
         (Some(_), Some(_)) => Part::Plusieurs,
         (Some(t), None) if finit.is_some_and(|f| f != t.id) => Part::Laisser,
         (Some(t), None) => Part::Tour(t.id),
-        (None, _) => match tours {
-            [] => Part::Dehors,
-            [seul] => Part::Tour(seul.id),
-            _ => Part::Plusieurs,
-        },
+        (None, _) => {
+            let entre = tours.iter().any(|t| t.entree && Some(t.id) == finit);
+            let mut autres = tours.iter().filter(|t| !t.entree);
+            match (autres.next(), autres.next()) {
+                (None, _) => Part::Dehors,
+                (Some(_), _) if entre => Part::Laisser,
+                (Some(seul), None) => Part::Tour(seul.id),
+                _ => Part::Plusieurs,
+            }
+        }
     }
 }
 
@@ -210,6 +218,22 @@ impl Code {
 
     /// Un agent commence un tour : ce qui a changé jusqu'ici n'est pas de lui.
     pub(crate) fn commencer(self: &Arc<Self>, agent: &str, nom: &str, demande: &str) -> EnTour {
+        self.ouvrir_tour(agent, nom, demande, false)
+    }
+
+    /// Le travail d'un agent, fait ailleurs, entre dans le projet : les
+    /// fichiers à citer sont de lui, le reste non.
+    pub(crate) fn faire_entrer(self: &Arc<Self>, agent: &str, nom: &str, demande: &str) -> EnTour {
+        self.ouvrir_tour(agent, nom, demande, true)
+    }
+
+    fn ouvrir_tour(
+        self: &Arc<Self>,
+        agent: &str,
+        nom: &str,
+        demande: &str,
+        entree: bool,
+    ) -> EnTour {
         let id = self.prochain.fetch_add(1, Ordering::Relaxed);
         let seul = {
             let mut tours = verrou(&self.tours);
@@ -219,6 +243,7 @@ impl Code {
                 titre: titre(demande),
                 message: None,
                 cites: BTreeSet::new(),
+                entree,
             });
             if tours.len() == 1 {
                 self.depart.store(i64::MAX, Ordering::Release);
@@ -319,9 +344,21 @@ impl EnTour {
         }
     }
 
+    /// Attend (peu) la mesure du début, sans rien en dire.
+    pub(crate) async fn mesurer_avant(&mut self) {
+        if let Some(debut) = self.debut.take() {
+            let _ = tokio::time::timeout(ATTENTE, debut).await;
+        }
+    }
+
     /// À appeler juste avant d'envoyer la demande à l'agent : ce qui change
     /// désormais peut être de lui. `message` : l'id de sa réponse.
     pub(crate) fn partir(&mut self, message: &str) {
+        self.partir_pour(Some(message));
+    }
+
+    /// Comme [`EnTour::partir`], quand il n'y a peut-être pas de réponse.
+    pub(crate) fn partir_pour(&mut self, message: Option<&str>) {
         if self.en_copie {
             return;
         }
@@ -329,7 +366,7 @@ impl EnTour {
             .iter_mut()
             .find(|t| t.id == self.id)
         {
-            t.message = Some(message.to_string());
+            t.message = message.map(String::from);
         }
         let depart = mesure::nanos(SystemTime::now()).saturating_sub(PAS);
         self.code.depart.fetch_min(depart, Ordering::AcqRel);

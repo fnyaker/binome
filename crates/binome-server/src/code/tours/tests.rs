@@ -10,6 +10,7 @@ fn t(id: u64, cites: &[&str]) -> Tour {
         titre: String::new(),
         message: None,
         cites: cites.iter().map(|c| c.to_string()).collect(),
+        entree: false,
     }
 }
 
@@ -25,6 +26,24 @@ fn a_change_goes_to_whoever_made_it() {
     assert_eq!(part(&deux, "b", None), Part::Tour(2));
     assert_eq!(part(&deux, "c", Some(1)), Part::Plusieurs);
     assert_eq!(part(&deux, "d", Some(1)), Part::Plusieurs);
+}
+
+#[test]
+fn work_done_elsewhere_enters_with_its_own_files_only() {
+    let e = Tour {
+        entree: true,
+        ..t(9, &["a"])
+    };
+    let seule = [e.clone()];
+    assert_eq!(part(&seule, "a", Some(9)), Part::Tour(9));
+    assert_eq!(part(&seule, "b", Some(9)), Part::Dehors);
+    // Le reste revient à qui travaille là, et qui le mesurera.
+    let avec = [t(1, &[]), e.clone()];
+    assert_eq!(part(&avec, "b", Some(9)), Part::Laisser);
+    assert_eq!(part(&avec, "b", Some(1)), Part::Tour(1));
+    assert_eq!(part(&avec, "b", None), Part::Tour(1));
+    let trois = [t(1, &[]), t(2, &[]), e];
+    assert_eq!(part(&trois, "b", Some(1)), Part::Plusieurs);
 }
 
 #[test]

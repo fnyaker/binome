@@ -176,6 +176,9 @@ fn chercher(room: &Room, agent: &Instance, args: &Value) -> Result<String, Strin
     if room.chat().en_copie(agent) {
         out += "Les fichiers trouvés sont ceux du projet, pas ceux de ta copie de travail.\n";
     }
+    if room.chat().a_son_dossier(agent) {
+        out += "Les fichiers trouvés sont ceux du projet : le travail de ton fil depuis son dernier partage n'y est pas.\n";
+    }
     if !trouves.is_empty() {
         out += "Lis la suite avec lire_source.";
     }

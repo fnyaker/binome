@@ -190,6 +190,10 @@ impl Inner {
         for fil in &partent {
             self.ranger_fil(fil, true);
         }
+        self.arreter_leurs_recettes(&partent);
+        for fil in &partent {
+            self.ranger_son_dossier(fil);
+        }
         let agents: HashSet<&str> = instances.iter().map(Instance::agent).collect();
         for agent in agents {
             self.relever(st, agent);
@@ -291,12 +295,12 @@ fn regler(agent: &mut ProjectAgent, fil: &ThreadSettings) {
     if fil.effort.is_some() {
         agent.effort.clone_from(&fil.effort);
     }
-    if let Some(copie) = fil.copy {
-        agent.overrides.workspace = Some(if copie {
-            Workspace::Copy
-        } else {
-            Workspace::Shared
-        });
+    match fil.copy {
+        Some(true) => agent.overrides.workspace = Some(Workspace::Copy),
+        Some(false) if agent.overrides.workspace != Some(Workspace::Project) => {
+            agent.overrides.workspace = Some(Workspace::Shared);
+        }
+        _ => {}
     }
 }
 

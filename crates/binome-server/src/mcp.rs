@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
 use crate::chat::fils::Voulu;
+use crate::chat::partage;
 use crate::chat::roles;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
@@ -181,6 +182,9 @@ fn outils_de(room: &Room, qui: &Instance) -> Value {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
             liste.extend(crate::chat::copies::tool_list());
         }
+        if room.chat().a_son_dossier(qui) {
+            liste.extend(partage::tool_list());
+        }
         if room.chat().lecture_seule(qui) {
             liste.retain(|t| t["name"].as_str().is_some_and(roles::permis));
         } else {
@@ -221,7 +225,7 @@ fn tool_list() -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 80] = [
+const LIBELLES: [(&str, &str); 81] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_fil", "Ouvre un fil"),
     ("fermer_fil", "Range un fil"),
@@ -292,6 +296,7 @@ const LIBELLES: [(&str, &str); 80] = [
     ("etat_copie", "Regarde où en est sa copie"),
     ("mettre_a_jour_copie", "Met sa copie à jour"),
     ("rendre_copie", "Rend son travail"),
+    ("partager", "Partage son travail"),
     ("chercher", "Cherche dans le projet"),
     ("lire_source", "Lit une source trouvée"),
     ("retenir", "Retient une note pour le projet"),
@@ -565,6 +570,15 @@ async fn call_tool(
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
     let retire = chat.outil_retire(qui, name);
+    let avant = if retire.is_none()
+        && !chat.is_archived()
+        && partage::part_du_projet(name)
+        && chat.a_son_dossier(qui)
+    {
+        chat.partager(qui).await.err()
+    } else {
+        None
+    };
     let outcome = match name {
         _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
@@ -577,6 +591,10 @@ async fn call_tool(
         projet if HORS_COPIE.contains(&projet) && chat.en_copie(qui) => {
             Err(HORS_COPIE_TEXTE.to_string())
         }
+        // Le travail de son fil n'entre pas dans le projet : l'outil ne
+        // verrait pas ce qu'il a fait.
+        _ if avant.is_some() => Err(avant.unwrap_or_default()),
+        "partager" => chat.partager(qui).await,
         "supprimer_element" => canvas::delete(room, qui, args).await,
         "commiter" => depot::commiter(room, qui, args).await,
         "pousser" => depot::pousser(room, qui, &crate::depot::REGLE, depot::PATIENCE).await,
@@ -1000,6 +1018,7 @@ mod tests {
             .unwrap()
             .iter()
             .chain(&copies)
+            .chain(&partage::tool_list())
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         let mut named: Vec<&str> = LIBELLES.iter().map(|(n, _)| *n).collect();

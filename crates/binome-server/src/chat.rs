@@ -72,6 +72,7 @@ mod instantanes;
 mod maitre;
 pub(crate) mod navigateur;
 mod pannes;
+pub(crate) mod partage;
 mod permissions;
 pub(crate) mod recettes;
 mod remise;
@@ -134,6 +135,10 @@ struct Inner {
     salle: std::sync::OnceLock<std::sync::Weak<crate::room::Room>>,
     /// Les PC reliés, où un agent peut travailler.
     machines: std::sync::OnceLock<Arc<crate::machines::Machines>>,
+    /// Les dossiers des fils.
+    partages: Mutex<partage::Partages>,
+    /// Un seul de ces dossiers se fait ou s'efface à la fois.
+    preparation: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -303,6 +308,8 @@ struct Place {
     /// L'id de sa copie de travail, si c'est là qu'il travaille : refaite,
     /// elle relance la session.
     copie: Option<String>,
+    /// Le dossier de son fil, s'il est à part de celui du projet.
+    partage: Option<partage::Dossier>,
     /// Les outils de Binome retirés à l'agent : le harness ne lit leur liste
     /// qu'au début de la session.
     retires: Vec<&'static str>,
@@ -394,6 +401,8 @@ impl Chat {
                 code,
                 salle: Default::default(),
                 machines: Default::default(),
+                partages: Default::default(),
+                preparation: Default::default(),
             }),
         };
         Ok(chat)
@@ -1092,7 +1101,7 @@ impl Inner {
             return Err(panne);
         }
         let demande = batch.last().map_or("", |m| m.text.as_str());
-        let mut tour = if place.copie.is_some() {
+        let mut tour = if place.copie.is_some() || place.partage.is_some() {
             self.code.commencer_en_copie()
         } else {
             self.code.commencer(&agent.id, &agent.name, demande)
@@ -1120,8 +1129,16 @@ impl Inner {
 
         // L'humain ou un autre agent a pu changer le projet depuis son dernier
         // tour. Un échec se verra bien assez à la fin de celui-ci.
+        let mut a_part = active.key.place.partage.clone();
         if let Some(d) = &active.distance {
+            if a_part.take().is_some() {
+                // Là-bas, il travaille dans un miroir du projet.
+                tour = self.code.commencer(&agent.id, &agent.name, demande);
+            }
             self.echanger(&agent, d).await;
+        }
+        if let Some(d) = &a_part {
+            self.recevoir(qui, &agent, d).await;
         }
 
         // Un tour ne traite les messages que d'un fil ; ce qu'il dit va dans le
@@ -1175,6 +1192,9 @@ impl Inner {
             if active.key.place.copie.is_some() {
                 text.push_str(&copies::consigne(tools));
             }
+            if a_part.is_some() {
+                text.push_str(&partage::consigne(tools));
+            }
             if active.key.filtered {
                 text.push_str(reseau::FILTERED_TEXT);
             }
@@ -1207,6 +1227,7 @@ impl Inner {
             // Une commande du harness ne montrerait pas cet avis à l'agent.
             blocks.extend(avis_copie.clone());
             blocks.extend(active.distance.iter().flat_map(|d| d.avis()));
+            blocks.extend(self.avis_du_fil(qui));
             blocks.extend(crate::code::outils::avis(&tour.debut(&qui.cle()).await));
             blocks.extend(self.code.avis_reserves(&qui.cle()));
             // Une étape de flux ne reçoit que sa consigne.
@@ -1306,6 +1327,14 @@ impl Inner {
             Ok(_) => (MessageStatus::Done, None),
             Err(e) => (MessageStatus::Error, Some(e)),
         };
+        // Avant que sa réponse parte : qui la lit doit trouver son travail.
+        let conflits = match a_part {
+            Some(d) if status == MessageStatus::Done => {
+                self.rendre_au_projet(qui, &agent, &d, &message_id, demande)
+                    .await
+            }
+            _ => Vec::new(),
+        };
         let done = {
             let mut st = self.state.lock().unwrap();
             let Some(mut done) = st.in_flight.remove(&message_id) else {
@@ -1348,7 +1377,7 @@ impl Inner {
         if status == MessageStatus::Done && attente.is_none() {
             // Un flux de fin de tour peut le remettre au travail.
             match self
-                .fin_de_tour(qui, &agent, batch, &done, demandeurs)
+                .fin_de_tour(qui, &agent, batch, &done, demandeurs, &conflits)
                 .await
             {
                 Some(d) => demandeurs = d,
@@ -1373,7 +1402,11 @@ impl Inner {
         }
         self.set_state(&mut st, qui, AgentState::Idle, None);
         if status == MessageStatus::Done && attente.is_none() && !done.text.trim().is_empty() {
-            self.route(&mut st, &done, &demandeurs);
+            let mut dit = done.clone();
+            if !conflits.is_empty() {
+                dit.text.push_str("\n\n(Binome : ce travail n'est pas encore entré dans le projet, à cause d'un conflit que son auteur doit régler.)");
+            }
+            self.route(&mut st, &dit, &demandeurs);
         }
         match status {
             MessageStatus::Done => Ok(done),
@@ -1383,7 +1416,7 @@ impl Inner {
 
     /// Ce qu'il faut pour lancer un agent : sa définition, la commande ACP de
     /// son harness, le nom du projet et les noms des agents.
-    async fn resolve(&self, qui: &Instance) -> Result<Resolved, String> {
+    async fn resolve(self: &Arc<Self>, qui: &Instance) -> Result<Resolved, String> {
         let project = self
             .store
             .project(&self.project_id)
@@ -1400,7 +1433,7 @@ impl Inner {
 
     /// Comme [`Inner::resolve`], pour un agent déjà défini.
     async fn resolve_agent(
-        &self,
+        self: &Arc<Self>,
         qui: &Instance,
         project: ProjectInfo,
         agent: ProjectAgent,
@@ -1505,6 +1538,12 @@ impl Inner {
                 })?;
             place.copie = Some(prete.id);
             avis_copie = prete.avis;
+        } else if peut_etre_ici(&launch) && self.dossier_a_part(&project, qui, &agent) {
+            let travail = place.workdir.clone();
+            if let Some((dossier, partage)) = self.preparer_son_dossier(qui, travail).await {
+                place.workdir = dossier;
+                place.partage = Some(partage);
+            }
         }
         Ok(Resolved {
             agent,
@@ -1517,6 +1556,17 @@ impl Inner {
             externes,
             avis_copie,
         })
+    }
+
+    /// Le dossier où travaille le fil principal, revérifié.
+    fn travail_du_projet(&self, project: &ProjectInfo) -> Result<std::path::PathBuf, String> {
+        let settings = self
+            .store
+            .settings()
+            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let home = self.agents.home();
+        let backups = crate::sauvegardes::dossier(&settings, &self.store, &self.agents);
+        code::dossier_de_travail(&self.store, project, &self.forbidden(&home, &backups))
     }
 
     /// Ce qui ne se partage pas : le dossier personnel et celui des projets.
@@ -1565,6 +1615,7 @@ impl Inner {
             folders,
             lecture,
             copie: None,
+            partage: None,
             retires: self.outils_retires(project, agent),
         })
     }
@@ -1705,6 +1756,13 @@ impl Inner {
         let extra = &place.folders;
         let project_dir =
             std::fs::canonicalize(&place.workdir).map_err(|e| failed("Dossier du projet", e))?;
+        let du_projet = match &place.partage {
+            // Un autre ordinateur a déjà son miroir du projet.
+            Some(d) => {
+                std::fs::canonicalize(&d.projet).map_err(|e| failed("Dossier du projet", e))?
+            }
+            None => project_dir.clone(),
+        };
         let versions = self.agents.versions().await;
         let nested = plan.effective.nested_podman;
         let mut options = container::RunOptions {
@@ -1735,7 +1793,7 @@ impl Inner {
                 .lancer_ailleurs(
                     (qui, agent),
                     plan,
-                    &project_dir,
+                    &du_projet,
                     externes,
                     options,
                     sur_la_machine,
@@ -2319,6 +2377,17 @@ const FILS_INSTRUCTION: &str = " Pour un travail à part, ou plusieurs à la foi
 
 /// Ce que la consigne dit de Git (voir `docs/code.md` § 4).
 const GIT_INSTRUCTION: &str = " Pour garder ou publier du code avec Git, sers-toi de commiter, de pousser et de recuperer (git pull), qui demandent l'accord de l'humain, jamais de git commit ni de git push.";
+
+/// Peut-il tourner sur cette machine-ci ? Un agent lié à un autre ordinateur
+/// y a un miroir du projet.
+fn peut_etre_ici(launch: &Launch) -> bool {
+    match launch {
+        Launch::Pc(_) => true,
+        Launch::Container(plan) => {
+            !matches!(&plan.machine, Choix::Seulement(nom) if nom != SERVEUR)
+        }
+    }
+}
 
 /// Consigne donnée à un agent au premier prompt de sa session. `tools` :
 /// l'agent a accès aux outils MCP Binome ; `ici` : le fil où il travaille. Ce qu'elle dit de l'endroit où il travaille vient de

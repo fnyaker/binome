@@ -117,11 +117,12 @@ pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
         .collect()
 }
 
-/// La copie de travail d'un agent, quand ses recettes y tournent (voir
-/// `docs/copies.md`).
+/// La copie de travail d'un agent (`docs/copies.md`) ou le dossier d'un fil
+/// (`docs/partage-fils.md`), quand ses recettes y tournent.
 #[derive(Debug, Clone)]
 pub(crate) struct Ailleurs {
     dossier: PathBuf,
+    /// Le nom de l'agent, ou du fil.
     agent: String,
 }
 
@@ -173,9 +174,13 @@ impl Table {
 }
 
 impl Room {
-    /// La copie où tournent les recettes de l'agent, s'il en a une.
+    /// Où tournent les recettes de l'agent, si ce n'est pas dans le projet : sa
+    /// copie, ou le dossier de son fil.
     pub(crate) fn ailleurs(&self, agent: &Instance) -> Option<Ailleurs> {
         let chat = self.chat();
+        if let Some((dossier, agent)) = chat.dossier_du_fil(agent) {
+            return Some(Ailleurs { dossier, agent });
+        }
         if !chat.en_copie(agent) {
             return None;
         }
