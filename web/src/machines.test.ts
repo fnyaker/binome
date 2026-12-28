@@ -44,6 +44,7 @@ describe("les machines", () => {
   it("se reconnaissent à leur arrivée", () => {
     expect(arrivee([m("a")], [m("a"), m("b")])?.id).toBe("b");
     expect(arrivee([m("a")], [m("a")])).toBeNull();
+    expect(arrivee([m("a"), m("b")], [m("a"), m("b")])).toBeNull();
     // Inscrite, mais déjà repartie.
     expect(arrivee([], [m("a", false)])).toBeNull();
     // Une ancienne qui revient n'est pas celle qu'on ajoute.
