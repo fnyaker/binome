@@ -6,7 +6,7 @@
 //! endroit d'où un sous-conteneur part. Il garde le bail tant qu'il s'en sert.
 
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -391,10 +391,27 @@ impl Bail {
     /// ([`Bail::apporter`]).
     pub fn lancer(&self, sous: &SousConteneur) -> Result<Depart, projet::Erreur> {
         let o = self.ouvert();
-        Ok(Depart {
-            commande: sous::lancer(&o.moteur, &o.demande.id, sous, o.limites)?,
+        let commande = sous::lancer(&o.moteur, &o.demande.id, sous, o.limites)?;
+        Ok(self.depart(sous, commande))
+    }
+
+    /// Comme [`Bail::lancer`], pour une autre machine : la commande porte déjà
+    /// les valeurs de ses `secrets` (voir [`sous::lancer_avec`]).
+    pub fn lancer_avec(
+        &self,
+        sous: &SousConteneur,
+        secrets: &BTreeMap<String, String>,
+    ) -> Result<Depart, projet::Erreur> {
+        let o = self.ouvert();
+        let commande = sous::lancer_avec(&o.moteur, &o.demande.id, sous, secrets, o.limites)?;
+        Ok(self.depart(sous, commande))
+    }
+
+    fn depart(&self, sous: &SousConteneur, commande: Commande) -> Depart {
+        Depart {
+            commande,
             retirer: remove_command(&self.moteur(), &sous.nom),
-        })
+        }
     }
 
     /// Met dans la réserve une image du moteur de la machine, si le conteneur de

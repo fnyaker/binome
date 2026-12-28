@@ -108,6 +108,8 @@ struct Interne {
     fin: watch::Receiver<Option<Fin>>,
     /// Quelqu'un ici a dit adieu.
     presse: CancellationToken,
+    /// Le lien n'existe plus.
+    coupure: CancellationToken,
     abandon: CancellationToken,
     delais: Delais,
 }
@@ -166,6 +168,7 @@ impl Lien {
             delai: delais.reponse,
         };
         let coupure = accueil.coupure.clone();
+        let rompu = coupure.clone();
         let pilote = Pilote {
             mode,
             demandes: demandes.clone(),
@@ -203,6 +206,7 @@ impl Lien {
             distant,
             fin,
             presse,
+            coupure: rompu,
             abandon,
             delais,
         }))
@@ -233,7 +237,8 @@ impl Lien {
             Box::pin(self.0.presse.clone().cancelled_owned()),
         ];
         let debit = self.0.porte.debit();
-        Ok(Flux::nouveau(brut, coupures, debit, Some(place)))
+        let fin = Box::pin(self.0.coupure.clone().cancelled_owned());
+        Ok(Flux::nouveau(brut, coupures, fin, debit, Some(place)))
     }
 
     /// Le prochain flux ouvert par l'autre bout ; rien quand le lien est fini.
@@ -313,7 +318,8 @@ impl Guichet {
             Box::pin(retrait) as Coupure,
             Box::pin(self.presse.clone().cancelled_owned()),
         ];
-        let flux = Flux::nouveau(brut, coupures, self.porte.debit(), None);
+        let fin = Box::pin(self.coupure.clone().cancelled_owned());
+        let flux = Flux::nouveau(brut, coupures, fin, self.porte.debit(), None);
         let _ = self.entrants.send(Entrant { entete, flux }).await;
         Ok(())
     }

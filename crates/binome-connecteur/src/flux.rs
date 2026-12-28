@@ -30,6 +30,10 @@ pub struct Flux {
     brut: Brut,
     /// Le permis retiré ; le lien qui se ferme.
     coupures: [Coupure; 2],
+    /// Le lien n'existe plus. yamux ne réveille pas toujours ses flux : ce qui
+    /// attendait encore n'arrivera pas.
+    fin: Coupure,
+    rompu: bool,
     /// Une fois coupé, il le reste.
     arrete: Option<io::ErrorKind>,
     debits: Option<(Debit, Debit)>,
@@ -56,16 +60,19 @@ fn coupe() -> io::Error {
 
 impl Flux {
     /// `coupures` : le premier s'annule si ce bout ne permet plus ce genre de
-    /// flux, le second quand il ferme le lien.
+    /// flux, le second quand il ferme le lien. `fin` : le lien n'existe plus.
     pub(crate) fn nouveau(
         brut: Brut,
         coupures: [Coupure; 2],
+        fin: Coupure,
         debit: Option<NonZeroU64>,
         place: Option<OwnedSemaphorePermit>,
     ) -> Self {
         let mut flux = Self {
             brut,
             coupures,
+            fin,
+            rompu: false,
             arrete: None,
             debits: None,
             longueur: [0; 2],
@@ -97,18 +104,38 @@ impl Flux {
                 self.arrete = Some(io::ErrorKind::ConnectionAborted);
             }
         }
+        self.rompu = self.rompu || self.fin.as_mut().poll(cx).is_ready();
         self.arrete.map_or(Ok(()), |raison| Err(raison.into()))
+    }
+
+    /// Attendre, sauf si plus rien ne peut arriver.
+    fn attendu<T>(&self, p: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+        match p {
+            Poll::Pending if self.rompu => Poll::Ready(Err(coupe())),
+            // yamux dit « WriteZero », même à la lecture.
+            Poll::Ready(Err(_)) => Poll::Ready(Err(coupe())),
+            p => p,
+        }
+    }
+
+    fn poll_brut(&mut self, cx: &mut Context<'_>, b: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let lu = Pin::new(&mut self.brut).poll_read(cx, b);
+        self.attendu(lu)
     }
 
     /// Lit la longueur du prochain envoi ; zéro est la fin.
     fn poll_longueur(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         while self.longueur_lue < 2 {
-            let mut b = ReadBuf::new(&mut self.longueur[self.longueur_lue..]);
-            ready!(Pin::new(&mut self.brut).poll_read(cx, &mut b))?;
-            match b.filled().len() {
-                0 => return Poll::Ready(Err(coupe())),
-                n => self.longueur_lue += n,
+            let mut octets = [0; 2];
+            let mut b = ReadBuf::new(&mut octets[self.longueur_lue..]);
+            ready!(self.poll_brut(cx, &mut b))?;
+            let n = b.filled().len();
+            if n == 0 {
+                return Poll::Ready(Err(coupe()));
             }
+            let deja = self.longueur_lue;
+            self.longueur_lue += n;
+            self.longueur[deja..self.longueur_lue].copy_from_slice(&octets[deja..deja + n]);
         }
         self.longueur_lue = 0;
         self.a_lire = u16::from_be_bytes(self.longueur).into();
@@ -120,7 +147,8 @@ impl Flux {
     fn poll_pousser(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         while self.partis < self.sortie.len() {
             let reste = &self.sortie[self.partis..];
-            self.partis += ready!(Pin::new(&mut self.brut).poll_write(cx, reste))?;
+            let ecrit = Pin::new(&mut self.brut).poll_write(cx, reste);
+            self.partis += ready!(self.attendu(ecrit))?;
         }
         Poll::Ready(Ok(()))
     }
@@ -156,7 +184,7 @@ impl AsyncRead for Flux {
         }
         let max = max.min(buf.remaining());
         let mut part = ReadBuf::new(buf.initialize_unfilled_to(max));
-        ready!(Pin::new(&mut moi.brut).poll_read(cx, &mut part))?;
+        ready!(moi.poll_brut(cx, &mut part))?;
         let n = part.filled().len();
         if n == 0 {
             return Poll::Ready(Err(coupe()));
@@ -200,7 +228,8 @@ impl AsyncWrite for Flux {
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         ready!(self.poll_pousser(cx))?;
-        Pin::new(&mut self.brut).poll_flush(cx)
+        let pousse = Pin::new(&mut self.brut).poll_flush(cx);
+        self.attendu(pousse)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -210,6 +239,7 @@ impl AsyncWrite for Flux {
             self.charger(&[]);
             ready!(self.poll_pousser(cx))?;
         }
-        Pin::new(&mut self.brut).poll_shutdown(cx)
+        let ferme = Pin::new(&mut self.brut).poll_shutdown(cx);
+        self.attendu(ferme)
     }
 }

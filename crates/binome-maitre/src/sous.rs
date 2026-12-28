@@ -1,6 +1,8 @@
 //! Les sous-conteneurs d'un projet et leurs réseaux privés, par le Podman du
 //! conteneur de projet.
 
+use std::collections::BTreeMap;
+
 use binome_agents::container::SOCKET_MOUNT;
 use binome_machines::{Demande, Reseau, Vie as Duree};
 use serde::{Deserialize, Serialize};
@@ -267,6 +269,62 @@ pub fn lancer(
     sous: &SousConteneur,
     limites: bool,
 ) -> Result<Commande, Erreur> {
+    let args = arguments(sous, limites)?;
+    Ok(interieur(moteur, projet).voisin("podman", args, &secrets(sous)))
+}
+
+/// Les variables données par leur seul nom.
+fn secrets(sous: &SousConteneur) -> Vec<&str> {
+    let noms = sous.env.iter().map(String::as_str);
+    noms.filter(|v| !v.contains('=')).collect()
+}
+
+/// Le préfixe des secrets de [`lancer_avec`], hors du sous-conteneur.
+const SECRET: &str = "BINOME_SECRET_";
+/// Rend leur nom aux secrets, puis lance Podman. Arguments : les noms, `--`,
+/// ceux de Podman.
+const NOMMER: &str = r#"while [ "$1" != -- ]; do eval "export $1=\"\$BINOME_SECRET_$1\""; shift; done; shift; exec podman "$@""#;
+
+/// Comme [`lancer`], avec les secrets d'un sous-conteneur demandé par une autre
+/// machine. C'est elle qui choisit leurs noms : le moteur d'ici, qui tourne hors
+/// de tout conteneur, ne les voit que sous un nom à Binome. Sinon,
+/// `DOCKER_HOST` ou `LD_PRELOAD` changerait ce qu'il fait.
+pub fn lancer_avec(
+    moteur: &Moteur,
+    projet: &str,
+    sous: &SousConteneur,
+    valeurs: &BTreeMap<String, String>,
+    limites: bool,
+) -> Result<Commande, Erreur> {
+    let args = arguments(sous, limites)?;
+    let noms = secrets(sous);
+    let connu = |n: &&&str| variable_valable(n) && valeurs.contains_key(**n);
+    if let Some(nom) = noms.iter().find(|n| !connu(n)) {
+        return Err(Erreur::Nom(nom.to_string()));
+    }
+    if noms.is_empty() {
+        return Ok(interieur(moteur, projet).voisin("podman", args, &[]));
+    }
+    let passes: Vec<String> = noms.iter().map(|n| format!("{SECRET}{n}")).collect();
+    let mut suite = mots(["-c", NOMMER, "binome"]).to_vec();
+    suite.extend(noms.iter().map(|n| n.to_string()));
+    suite.push("--".into());
+    suite.extend(args);
+    let passes: Vec<&str> = passes.iter().map(String::as_str).collect();
+    let mut commande = interieur(moteur, projet).voisin("sh", suite, &passes);
+    let valeur = |n: &&str| (format!("{SECRET}{n}"), valeurs[*n].clone());
+    commande.env = noms.iter().map(valeur).collect();
+    Ok(commande)
+}
+
+/// Un nom de variable que le shell lit tel quel.
+fn variable_valable(nom: &str) -> bool {
+    nom.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && nom.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Les arguments de Podman.
+fn arguments(sous: &SousConteneur, limites: bool) -> Result<Vec<String>, Erreur> {
     sous.verifier()?;
     let mut args = mots(["run", "--init", "--name", &sous.nom]).to_vec();
     args.push(if sous.detache { "-d" } else { "-i" }.into());
@@ -307,9 +365,7 @@ pub fn lancer(
     }
     args.push(sous.image.clone());
     args.extend(sous.programme.iter().cloned());
-    let secrets: Vec<&str> = sous.env.iter().map(String::as_str).collect();
-    let secrets: Vec<&str> = secrets.into_iter().filter(|v| !v.contains('=')).collect();
-    Ok(interieur(moteur, projet).voisin("podman", args, &secrets))
+    Ok(args)
 }
 
 /// Arrête un sous-conteneur.
@@ -382,6 +438,65 @@ mod tests {
         );
         let sans = ligne(&lancer(&moteur(), "p1", &s, false).unwrap());
         assert_eq!(sans, l.replace("--cpus 0.5 --memory 256m ", ""));
+    }
+
+    /// Le nom d'un secret vient d'ailleurs : le moteur d'ici ne doit pas le voir.
+    #[test]
+    fn a_secret_from_elsewhere_keeps_its_name_inside_only() {
+        let mut s = SousConteneur::nouveau("a", "img:1");
+        let rien = BTreeMap::new();
+        let ici = |s: &SousConteneur, v: &BTreeMap<_, _>| lancer_avec(&moteur(), "p1", s, v, true);
+        assert_eq!(
+            ligne(&ici(&s, &rien).unwrap()),
+            ligne(&lancer(&moteur(), "p1", &s, true).unwrap())
+        );
+
+        s.env = mots(["DOCKER_HOST", "A=1", "_b2"]).to_vec();
+        let valeurs = BTreeMap::from([
+            ("DOCKER_HOST".to_string(), "tcp://$x \"y\" 'z'".to_string()),
+            ("_b2".into(), "deux\nlignes".into()),
+            ("DE_TROP".into(), "non".into()),
+        ]);
+        let c = ici(&s, &valeurs).unwrap();
+        assert!(ligne(&c).starts_with(
+            "exec -i -e BINOME_SECRET_DOCKER_HOST -e BINOME_SECRET__b2 binome-maitre-p1 \
+             binome-maitre dedans sh -c "
+        ));
+        assert_eq!(c.env.len(), 2);
+        assert!(c.env.iter().all(|(n, _)| n.starts_with("BINOME_SECRET_")));
+
+        // La même suite, avec un Podman qui dit ce qu'il reçoit.
+        let d = tempfile::tempdir().unwrap();
+        let faux = d.path().join("podman");
+        let dire = "#!/bin/sh\necho \"$*|$DOCKER_HOST|$_b2\"\n";
+        std::fs::write(&faux, dire).unwrap();
+        let droits = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&faux, droits).unwrap();
+        let sh = c.args.iter().position(|a| a == "sh").unwrap();
+        let dit = std::process::Command::new("sh")
+            .args(&c.args[sh + 1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", d.path().display()))
+            .envs(c.env)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(dit.stdout).unwrap(),
+            "run --init --name a -i --rm --network none -e DOCKER_HOST -e A=1 -e _b2 img:1\
+             |tcp://$x \"y\" 'z'|deux\nlignes\n"
+        );
+
+        for mauvais in ["A-B", "1A", "", "INCONNU", "x$(id)"] {
+            s.env = vec![mauvais.into()];
+            let mut valeurs = valeurs.clone();
+            if mauvais != "INCONNU" {
+                valeurs.insert(mauvais.into(), "v".into());
+            }
+            let refus = ici(&s, &valeurs).unwrap_err();
+            assert_eq!(refus, Erreur::Nom(mauvais.into()));
+        }
+        s.env.clear();
+        s.nom = "-v".into();
+        assert!(ici(&s, &rien).is_err());
     }
 
     #[test]

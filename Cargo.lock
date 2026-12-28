@@ -555,6 +555,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-distant"
+version = "0.1.0"
+dependencies = [
+ "binome-agents",
+ "binome-connecteur",
+ "binome-maitre",
+ "futures-util",
+ "mutants",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "binome-flux"
 version = "0.1.0"
 dependencies = [

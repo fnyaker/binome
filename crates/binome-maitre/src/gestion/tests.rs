@@ -298,5 +298,13 @@ async fn a_folder_of_the_machine_has_its_place_inside() {
         format!("{avant} run --init --name web -i --rm --network none img:1")
     );
     assert_eq!(depart.retirer.args.join(" "), format!("{avant} rm -f web"));
+
+    let mut sous = SousConteneur::nouveau("web", "img:1");
+    sous.env = vec!["CLE".into()];
+    let secrets = BTreeMap::from([("CLE".to_string(), "motus".to_string())]);
+    let depart = bail.lancer_avec(&sous, &secrets).unwrap();
+    let valeur = ("BINOME_SECRET_CLE".to_string(), "motus".to_string());
+    assert_eq!(depart.commande.env, [valeur]);
+    assert_eq!(depart.retirer.args.join(" "), format!("{avant} rm -f web"));
     assert!(bail.lancer(&SousConteneur::nouveau("-x", "img:1")).is_err());
 }

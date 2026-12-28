@@ -252,3 +252,47 @@ async fn vider_attend_que_tout_soit_parti() {
     });
     vide.unwrap().unwrap();
 }
+
+/// yamux ne réveille pas un flux qui attend quand l'autre bout se retire :
+/// sans rien faire, il attendrait toujours.
+#[tokio::test(start_paused = true)]
+async fn un_flux_qui_attend_apprend_que_l_autre_bout_est_parti() {
+    let m = Monde::nouveau(Permis::pour(["b"]));
+    let (c, pc, serveur) = m.relier(Permis::pour(["a"])).await;
+    let mut ouvert = serveur.ouvrir(entete("a")).await.unwrap();
+    let _la_bas = pc.accepter().await.unwrap();
+    let mut plein = serveur.ouvrir(entete("a")).await.unwrap();
+    let _la_bas_aussi = pc.accepter().await.unwrap();
+    let mut recu = {
+        let mut f = pc.ouvrir(entete("b")).await.unwrap();
+        f.write_all(b"dernier").await.unwrap();
+        f.shutdown().await.unwrap();
+        serveur.accepter().await.unwrap().flux
+    };
+    let mut attendu = pc.ouvrir(entete("b")).await.unwrap();
+    let mut entrant = serveur.accepter().await.unwrap().flux;
+    attendu.write_all(b"debut").await.unwrap();
+
+    let lire = tokio::spawn(async move { ouvert.read_u8().await.unwrap_err().kind() });
+    let lire_entrant = tokio::spawn(async move { entrant.read_to_end(&mut Vec::new()).await });
+    // Personne ne lit là-bas : l'écriture finit par attendre.
+    let ecrire = tokio::spawn(async move {
+        loop {
+            if let Err(e) = plein.write_all(&[0; 16_384]).await {
+                return e.kind();
+            }
+        }
+    });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!lire.is_finished() && !lire_entrant.is_finished() && !ecrire.is_finished());
+
+    c.arreter().await;
+    let delai = Duration::from_secs(10);
+    let kind = tokio::time::timeout(delai, lire).await.unwrap().unwrap();
+    assert_eq!(kind, std::io::ErrorKind::UnexpectedEof);
+    let fin = tokio::time::timeout(delai, lire_entrant).await.unwrap();
+    assert!(fin.unwrap().is_err());
+    tokio::time::timeout(delai, ecrire).await.unwrap().unwrap();
+    // Ce qui était arrivé reste à lire.
+    assert_eq!(tout(&mut recu).await.unwrap(), b"dernier");
+}
