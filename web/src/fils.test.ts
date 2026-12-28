@@ -82,6 +82,7 @@ it("un plan est prêt quand l'agent a fini d'y répondre", () => {
   expect(planPret([m("human"), m("agent")])).toBe(true);
   for (const dernier of [m("human"), m("system"), m("agent", "streaming"), m("agent", "cancelled")]) expect(planPret([m("agent"), dernier])).toBe(false);
   expect(planPret([])).toBe(false);
+  expect(planPret([m("human"), m("agent"), m("human")])).toBe(false);
 });
 
 it("nomme un agent avec son fil, sauf dans le principal", () => {
