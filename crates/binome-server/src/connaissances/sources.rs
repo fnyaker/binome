@@ -419,6 +419,9 @@ mod tests {
         let doc = projet();
         let note = ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, "# Budget\n1000 euros").unwrap();
         ops::create_note(&doc, ROOT_CANVAS, 0.0, 0.0, " ").unwrap();
+        for sorte in [kind::PORTAL, kind::CADRE] {
+            ops::create_element(&doc, ROOT_CANVAS, sorte, 0.0, 0.0, 1.0, 1.0, "").unwrap();
+        }
         let (sous, portail) = ops::create_subcanvas(&doc, ROOT_CANVAS, "Moteur", 0.0, 0.0).unwrap();
         let cadre = binome_core::cadres::creer(&doc, ROOT_CANVAS, "Idées", &[]).unwrap();
         let dessous = ops::create_note(&doc, &sous, 0.0, 0.0, "dessous").unwrap();
@@ -437,7 +440,7 @@ mod tests {
         };
         let m = memoire::retenir(&doc, &n, false).unwrap().id;
         let bruts = du_document(&doc);
-        assert_eq!(bruts.len(), 8, "la note et le document vides n'y sont pas");
+        assert_eq!(bruts.len(), 8, "ce qui est vide n'y est pas");
         trouve(&bruts, &cle(DOCUMENT, &sans_texte));
         trouve(&bruts, &cle(DOCUMENT, &sans_titre));
         assert!(bruts.iter().all(|b| b.portee == PROJET));
