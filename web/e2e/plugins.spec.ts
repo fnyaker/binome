@@ -26,6 +26,10 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   // Le banc sert les deux thèmes l'un après l'autre : à chacun son plugin.
   const nom = `essai-${info.project.name}`;
   const titre = `Salut ${info.project.name}`;
+  // Un agent dans le projet, quels que soient les essais d'avant.
+  const reglagesLus = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglagesLus, defaultHarness: "opencode" } });
+  expect(res.ok()).toBeTruthy();
   await projet(page, `Plugins ${info.project.name}`);
 
   // Un fichier qui n'est pas un plugin : le refus du moteur, tel quel.
@@ -57,7 +61,6 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   await expect(app).toHaveCount(0);
 
   // Éteint, il n'apporte rien ; allumé dans le projet, sa carte se pose.
-  await page.getByRole("button", { name: "opencode", exact: true }).click();
   const reglagesDuProjet = await reglagesProjet(page, "Plugins");
   const caseDuProjet = reglagesDuProjet.getByRole("checkbox", { name: `${nom} dans ce projet` });
   await expect(caseDuProjet).not.toBeChecked();
