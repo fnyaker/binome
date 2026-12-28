@@ -51,7 +51,8 @@ change recharge la carte ; son état reste.
 Quand son code n'est plus celui du modèle (`empreinte`), elle porte la marque
 « Modifiée ». Quand le modèle a une version plus récente, elle porte « Version n
 disponible » : rien ne change sans un geste, et la mise à jour, qui remplace le
-code, laisse l'ancien dans l'historique de la carte.
+code, laisse l'ancien dans l'historique de la carte. Exception : la carte intacte d'un
+plugin que Binome met à jour prend son nouveau code en s'ouvrant ([plugins.md](plugins.md) § 7).
 
 **Un modèle de canevas** a `canevas: { notes, cartes, canevas, cadres }` au
 lieu d'un code : des notes, des cartes (`modele`, `titre`, `parametres`, `etat`),

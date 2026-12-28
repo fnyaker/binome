@@ -141,6 +141,7 @@ describe("les phrases", () => {
     const [vieille, neuve] = [vu({ empreinte: "1", le: "2026-01-01", suivi: true }), vu({ empreinte: "2", le: "2026-02-01", suivi: true })];
     expect([vieille, neuve].map((v) => seMetAJour(v, [vieille, neuve]))).toEqual([false, true]);
     expect(seMetAJour(vu({ suivi: false }), [vu({ suivi: false })])).toBe(false);
+    expect(seMetAJour(neuve, [])).toBe(false);
   });
 
   test("les projets qui s'en servent", () => {
