@@ -247,6 +247,8 @@ case "$1" in
     cd "$host$dedans" || exit 65
     relais=
     [ "$1" != binome-relais ] || { relais=oui; shift; }
+    # Le programme d'un faux Cargo (rust/cargo) dit ce qu'il fait.
+    if [ "$1" = ./module ]; then grep -aq ': rend$' module && exec cat; exit 1; fi
     if [ "$1" = binome-ecran ]; then
       s="$ecran/$(basename "$2")"
       shift 2
