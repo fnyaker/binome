@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,8 +12,12 @@ const BINOME = resolve(process.cwd(), "..", process.env.CARGO_TARGET_DIR || "tar
 
 test("une carte du gabarit s'essaie à côté de son banc", async ({ page }, info) => {
   const ici = mkdtempSync(join(tmpdir(), "binome-atelier-"));
-  expect(spawnSync(BINOME, ["carte", "nouvelle", "compteur"], { cwd: ici }).status).toBe(0);
-  const essai = spawn(BINOME, ["carte", "essayer", "compteur", "--port-essai", "0", "--sans-navigateur"], { cwd: ici });
+  // Le gabarit s'écrit dans la langue du Binome installé.
+  const data = join(ici, "donnees");
+  mkdirSync(data);
+  writeFileSync(join(data, "reglages.json"), JSON.stringify({ language: "fr" }));
+  expect(spawnSync(BINOME, ["--data", data, "carte", "nouvelle", "compteur"], { cwd: ici }).status).toBe(0);
+  const essai = spawn(BINOME, ["--data", data, "carte", "essayer", "compteur", "--port-essai", "0", "--sans-navigateur"], { cwd: ici });
   try {
     const url = await new Promise<string>((ok, non) => {
       let sortie = "";
