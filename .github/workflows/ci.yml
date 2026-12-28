@@ -87,6 +87,8 @@ jobs:
         run: npm run check
       - working-directory: web
         run: npm test
+      - name: Paquets ArtCraft (logique de la carte, emballage)
+        run: node --test plugins/artcraft/tests/*.test.mjs
       # Les résultats de l'envoi précédent de la même PR : Stryker ne reteste que
       # les mutants dont le code ou le test qui les tuait a changé.
       - if: github.event_name == 'pull_request'
@@ -123,6 +125,29 @@ jobs:
           name: rapport-stryker
           path: web/reports/mutation
           if-no-files-found: ignore
+
+  # Le programme d'un bureau Hublot, contre un vrai labwc, dans l'image où il
+  # tourne. Seulement quand il change : le reste de Binome n'en dépend pas.
+  hublot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE...HEAD" -- conteneurs/hublot crates/binome-hublot .github/workflows/ci.yml; then
+            echo "Rien n'a changé pour Hublot"
+          else
+            echo "oui=oui" >> "$GITHUB_OUTPUT"
+          fi
+      - if: github.event_name != 'pull_request' || steps.change.outputs.oui
+        run: |
+          docker build -f conteneurs/hublot/Containerfile --target essais .
+          docker build -f conteneurs/hublot/Containerfile -t binome-hublot .
 
   # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
   # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
@@ -224,7 +249,9 @@ jobs:
           EVENEMENT: ${{ github.event_name }}
           LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 120)
+          # Le délai vaut aussi pour l'essai sans mutant : tous les tests, à la
+          # suite, prennent près de deux minutes sur une machine lente.
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/

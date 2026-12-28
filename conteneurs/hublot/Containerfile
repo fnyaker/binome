@@ -1,0 +1,43 @@
+# L'image d'un bureau Hublot (docs/hublot.md). Depuis la racine du dépôt :
+#
+#   docker build -f conteneurs/hublot/Containerfile -t binome-hublot .
+#
+# Avec « --target essais », lance les essais du programme contre un vrai labwc.
+
+FROM docker.io/library/debian:trixie-slim AS bureau
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      adwaita-icon-theme dbus-user-session foot fonts-dejavu-core fonts-noto-cjk \
+      labwc libx264-164 xkb-data xwayland \
+ && rm -rf /var/lib/apt/lists/*
+
+FROM docker.io/library/rust:1.89-slim-trixie AS rust
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libc6-dev libx264-dev pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+# La crate commune prend ses réglages du Cargo.toml de la racine.
+COPY Cargo.toml ./
+COPY crates/binome-hublot crates/binome-hublot
+COPY conteneurs/hublot conteneurs/hublot
+WORKDIR /src/conteneurs/hublot
+
+FROM rust AS programme
+RUN cargo build --release --locked
+
+FROM rust AS essais
+RUN rustup component add clippy rustfmt \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends foot labwc xkb-data
+RUN cargo fmt --check \
+ && cargo clippy --locked --all-targets -- -D warnings \
+ && cargo test --locked
+
+FROM bureau
+COPY --from=programme /src/conteneurs/hublot/target/release/hublot-ecran /usr/local/bin/
+COPY conteneurs/hublot/demarrer.sh /usr/local/bin/hublot-demarrer
+RUN useradd --create-home --uid 1000 hublot
+USER hublot
+WORKDIR /home/hublot
+ENV LANG=C.UTF-8
+ENTRYPOINT ["hublot-demarrer"]

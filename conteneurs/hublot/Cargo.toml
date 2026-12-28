@@ -1,0 +1,34 @@
+[package]
+name = "hublot-ecran"
+description = "L'écran d'un bureau Hublot : capture, vidéo, souris et clavier (docs/hublot.md)."
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "AGPL-3.0-only"
+publish = false
+
+# À part du reste de Binome : ce programme n'est compilé que dans son image, avec
+# les bibliothèques vidéo que les autres crates n'ont pas à connaître.
+[workspace]
+
+[dependencies]
+binome-hublot = { path = "../../crates/binome-hublot" }
+jpeg-encoder = { version = "0.6", features = ["simd"] }
+memmap2 = "0.9"
+png = "0.18"
+rustix = { version = "1", features = ["event", "fs", "net", "time"] }
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+yuv = "0.8"
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+strip = true

@@ -179,6 +179,11 @@ impl Offre {
         Ok(offre)
     }
 
+    /// L'humain a-t-il choisi un plafond ?
+    fn limite(&self) -> bool {
+        self.coeurs.is_some() || self.memoire_mo.is_some()
+    }
+
     /// Jamais plus que ce que le PC a, même s'il a changé depuis.
     fn moyens(&self, pc: Moyens) -> Moyens {
         Moyens {
@@ -217,7 +222,7 @@ fn travaux(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Opti
     );
     let limites = Limites {
         moyens,
-        strictes: offre.coeurs.is_some() || offre.memoire_mo.is_some(),
+        strictes: offre.limite(),
     };
     let miroirs = Miroirs::nouveaux(dossier);
     let dossiers = Box::new(Dedans(miroirs.clone()));
@@ -486,6 +491,21 @@ mod tests {
         offre.projets = Projets::Tous;
         let dit = travaux(&offre, moyens, d.path()).err().unwrap();
         assert!(dit.to_string().contains("--memoire"), "{dit}");
+    }
+
+    #[test]
+    fn un_seul_plafond_choisi_suffit() {
+        let limite = |coeurs, memoire_mo| {
+            let projets = Projets::Tous;
+            Offre {
+                coeurs,
+                memoire_mo,
+                projets,
+            }
+            .limite()
+        };
+        assert!(limite(Some(2), None) && limite(None, Some(4000)));
+        assert!(!limite(None, None));
     }
 
     #[test]

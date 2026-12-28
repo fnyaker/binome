@@ -9,18 +9,21 @@ import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
 import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
+import { noterTravail } from "../cartes/travail";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { lancerDeCarte } from "../flux/lancer";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
 import { compter } from "../mots";
 import { combinaisonsPour } from "../raccourcis";
+import { OUVRIR_PLUGINS, type PluginDeCarte, direManquant, pluginsApi, signalerPlugins, surPlugins } from "../plugins";
 import { type EtatRust, marqueRust, rechargeRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
 import ActionsCarte from "./ActionsCarte";
 import RustCarte from "./RustCarte";
+import "../plugins.css";
 
 /** Le thème de l'interface, tel qu'une carte le reçoit. */
 function themeCourant() {
@@ -89,11 +92,15 @@ export default function CarteVue(props: PropsCarte) {
   const [adresse, setAdresse] = createSignal<string | null>(null);
   const [reseau, setReseau] = createSignal<ReseauCarte>({ sorte: "aucun", origines: [] });
   const [indisponible, setIndisponible] = createSignal<string | null>(null);
+  const [plugin, setPlugin] = createSignal<PluginDeCarte | null>(null);
   const [fige, setFige] = createSignal(false);
   const [erreurs, setErreurs] = createSignal<ErreurCarte[]>([]);
   const [voirErreurs, setVoirErreurs] = createSignal(false);
   const [rust, setRust] = createSignal<EtatRust | null>(null);
   const [voirRust, setVoirRust] = createSignal(false);
+  /** Elle garde un travail pas enregistré ; et elle devrait se recharger. */
+  const [travail, setTravail] = createSignal(false);
+  const [attendRecharge, setAttendRecharge] = createSignal(false);
   let cadre: HTMLIFrameElement | undefined;
   let chargements = 0;
   let pret = false;
@@ -112,8 +119,8 @@ export default function CarteVue(props: PropsCarte) {
   /** Elle ne bat plus : est-ce elle, ou une voisine du même processus ? */
   const membre = { id: props.id, recharger: () => void charger() };
   const soupconner = async () => {
-    // Sans code, il n'y a pas de cadre : personne ne bat.
-    if (vide()) return;
+    // Sans code, ou sans son plugin, il n'y a pas de cadre : personne ne bat.
+    if (vide() || manquant()) return;
     const vus = [chargements, voisinage.gels(props.id)];
     const isolable = await demanderAdresse(1)
       .then((r) => joignable(r.adresse))
@@ -154,6 +161,9 @@ export default function CarteVue(props: PropsCarte) {
     },
     fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
     ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
+    travail: (enCours) => {
+      if (pret) noter(enCours);
+    },
     echap: () => props.onEchap?.(),
     molette: ({ x, y, ...m }) => {
       if (!cadre) return;
@@ -183,6 +193,8 @@ export default function CarteVue(props: PropsCarte) {
   let attente: ReturnType<typeof setTimeout> | undefined;
   const charger = async (essais = 4) => {
     pret = false;
+    setAttendRecharge(false);
+    noter(false);
     try {
       const r = await demanderAdresse(voisinage.gels(props.id));
       chargements += 1;
@@ -195,10 +207,11 @@ export default function CarteVue(props: PropsCarte) {
       batch(() => {
         setReseau(r.reseau);
         setRust(r.rust);
+        setPlugin(r.plugin);
         setIndisponible(null);
         setFige(false);
-        // Vide, elle n'a pas de cadre : son premier code ne se chargera qu'une fois.
-        setAdresse(vide() ? null : `${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
+        // Vide ou sans son plugin, elle n'a pas de cadre : sa page ne se chargera qu'une fois.
+        setAdresse(vide() || manquant() ? null : `${r.adresse}${r.adresse.includes("?") ? "&" : "?"}v=${chargements}`);
       });
     } catch (e) {
       // Une carte neuve (posée, collée, rétablie) peut n'être pas encore arrivée au moteur.
@@ -210,6 +223,32 @@ export default function CarteVue(props: PropsCarte) {
     setErreurs([]);
     void charger();
   };
+  /** La carte a changé : elle se recharge, sauf si son travail s'y perdrait. */
+  const rechargerSiLibre = () => (travail() ? setAttendRecharge(true) : recharger());
+  function noter(enCours: boolean) {
+    setTravail(enCours);
+    noterTravail(props.id, enCours);
+    if (!enCours && attendRecharge()) recharger();
+  }
+
+  // Son plugin a changé d'état, ici ou dans les réglages ; un autre ne la regarde pas.
+  const suivrePlugin = async () => {
+    const avant = plugin();
+    if (!avant) return;
+    const { plugin: p } = await demanderAdresse(voisinage.gels(props.id)).catch(() => ({ plugin: null }));
+    if (p?.etat !== avant.etat) rechargerSiLibre();
+  };
+  onCleanup(surPlugins(() => void suivrePlugin()));
+  const [allumage, setAllumage] = createSignal<string | null>(null);
+  const allumer = async (nom: string) => {
+    setAllumage(null);
+    try {
+      await pluginsApi.regler(sync.projectId, nom, { allume: true });
+      signalerPlugins();
+    } catch (e) {
+      setAllumage((e as Error).message);
+    }
+  };
 
   // Le code change : les erreurs passées ne comptent plus, la carte se
   // recharge après 300 ms de calme.
@@ -220,7 +259,7 @@ export default function CarteVue(props: PropsCarte) {
         if (avant === undefined) return void charger();
         setErreurs([]);
         clearTimeout(attente);
-        attente = setTimeout(() => void charger(), 300);
+        attente = setTimeout(rechargerSiLibre, 300);
       },
     ),
   );
@@ -248,7 +287,7 @@ export default function CarteVue(props: PropsCarte) {
     setRust(etat);
     // On regarde après : la page se charge peut-être déjà avec ce module.
     clearTimeout(attenteRust);
-    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && recharger(), 300);
+    attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && rechargerSiLibre(), 300);
   });
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
@@ -272,6 +311,7 @@ export default function CarteVue(props: PropsCarte) {
     clearTimeout(attenteRust);
     garde.arreter();
     voisinage.sortir(membre);
+    noterTravail(props.id, false);
   });
 
   const marqueReseau = () => libelleReseau(reseau());
@@ -282,6 +322,49 @@ export default function CarteVue(props: PropsCarte) {
   const marque = () => marqueModele(el()?.modele, props.modeles);
   /** Pas encore de code : la carte dit quoi faire au lieu d'un cadre blanc. */
   const vide = () => (["html", "css", "js"] as const).every((c) => !el()?.[c]?.trim());
+
+  /** Son plugin, s'il l'empêche de se montrer. */
+  const manquant = () => {
+    const p = plugin();
+    return p && p.etat !== "pret" ? { nom: p.nom, etat: p.etat } : null;
+  };
+  const Manquant = (p: { nom: string; etat: Exclude<PluginDeCarte["etat"], "pret"> }) => (
+    <div class="carte-figee carte-manque" role="group" aria-label="Plugin manquant">
+      <p>
+        <strong>Plugin manquant : {p.nom}</strong>
+      </p>
+      <p class="small">{direManquant(p.etat)}</p>
+      <Show
+        when={p.etat === "eteint"}
+        fallback={<button onClick={() => window.dispatchEvent(new Event(OUVRIR_PLUGINS))}>Voir les plugins du projet</button>}
+      >
+        <button onClick={() => void allumer(p.nom)}>Allumer dans ce projet</button>
+      </Show>
+      <Show when={allumage()}>
+        <p class="error small" role="alert">
+          {allumage()}
+        </p>
+      </Show>
+    </div>
+  );
+
+  /** Vide, figée, ou sans adresse : à la place de sa page. */
+  const AutreEtat = () => (
+    <div class="carte-figee">
+      <Show
+        when={fige() || indisponible()}
+        fallback={
+          <>
+            <p>Cette carte est vide. Écris son code, ou choisis-la et demande à un agent de la construire.</p>
+            <button onClick={props.onCode}>Écrire son code</button>
+          </>
+        }
+      >
+        <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
+        <button onClick={recharger}>Recharger</button>
+      </Show>
+    </div>
+  );
 
   return (
     <>
@@ -343,6 +426,14 @@ export default function CarteVue(props: PropsCarte) {
             </Show>
           </div>
         </Show>
+        <Show when={attendRecharge()}>
+          <div class="carte-marques" role="status">
+            <span class="small">Cette carte a changé. La recharger perd ce que tu n'y as pas enregistré.</span>
+            <button class="court" onClick={recharger}>
+              Recharger quand même
+            </button>
+          </div>
+        </Show>
         <Show when={voirRust() && marqueRust(rust())}>
           <RustCarte class="carte-erreurs" projet={sync.projectId} carte={props.id} etat={rust()!} onCode={props.onCode} />
         </Show>
@@ -359,22 +450,11 @@ export default function CarteVue(props: PropsCarte) {
           </ul>
         </Show>
         <Show
-          when={!fige() && !indisponible() && !vide()}
+          when={!fige() && !indisponible() && !vide() && !manquant()}
           fallback={
-            <div class="carte-figee">
-              <Show
-                when={fige() || indisponible()}
-                fallback={
-                  <>
-                    <p>Cette carte est vide. Écris son code, ou choisis-la et demande à un agent de la construire.</p>
-                    <button onClick={props.onCode}>Écrire son code</button>
-                  </>
-                }
-              >
-                <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
-                <button onClick={recharger}>Recharger</button>
-              </Show>
-            </div>
+            <Show when={!indisponible() && !vide() && manquant()} fallback={AutreEtat()}>
+              {(m) => <Manquant {...m()} />}
+            </Show>
           }
         >
           <Show when={adresse()}>

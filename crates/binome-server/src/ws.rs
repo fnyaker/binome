@@ -112,6 +112,7 @@ async fn session(
     ))
     .await?;
     // Une page d'essai n'est pas quelqu'un de plus devant le canevas.
+    let _tenu = essayeur.is_none().then(|| room.methodes.ouvrir(&room));
     if essayeur.is_none() {
         room.set_peer(
             conn,

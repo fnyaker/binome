@@ -149,9 +149,12 @@ mod tests {
             Trame::lire(&mut ici).await.unwrap();
             let refus = Trame::Refus("non\u{1b}[2J".into());
             refus.ecrire(&mut ici).await.unwrap();
+            std::future::pending::<()>().await;
         };
-        let (dit, ()) = tokio::join!(demander(d.path(), false), repondre);
-        let dit = dit.unwrap_err().to_string();
+        let dit = tokio::select! {
+            dit = demander(d.path(), false) => dit.unwrap_err().to_string(),
+            () = repondre => unreachable!(),
+        };
         assert!(dit.starts_with("non�[2J\nRelance"), "{dit:?}");
     }
 

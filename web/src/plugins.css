@@ -1,0 +1,35 @@
+/* Les plugins (docs/plugins.md) : leur liste, leur fiche, la carte dont le
+ * plugin manque. En jetons seulement. */
+.plugin-icone { flex: none; display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-dim); }
+.plugin-icone img { width: 32px; height: 32px; object-fit: contain; border-radius: var(--radius-field); }
+.plugin-large, .plugin-details { flex-basis: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.plugin-details > summary, .plugin-fiche summary { cursor: pointer; font-size: var(--size-13); }
+.plugin-retrait, .plugin-manque { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.plugin-retrait > p, .plugin-manque > p { flex: 1 1 260px; margin: 0; }
+.plugins .choix-fichier { flex: 1 1 260px; min-width: 0; margin: 0; padding: var(--space-12); }
+.plugins .liste-reglages select { max-width: 100%; }
+.plugins form .ligne-controle > input { flex: 1; min-width: 0; }
+.plugins .ligne-reglage + form, .plugins form + .ligne-reglage { border-top: 1px solid var(--line); }
+.plugins progress { width: 100%; accent-color: var(--accent-ink); }
+/* Lu par un lecteur d'écran seulement. */
+.plugin-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.plugin-fiches { display: grid; gap: var(--space-16); }
+.plugin-fiche { display: grid; gap: var(--space-12); min-width: 0; overflow-wrap: anywhere; }
+.plugin-fiche + .plugin-fiche { padding-top: var(--space-16); border-top: 1px solid var(--line); }
+.plugin-fiche p { margin: 0; }
+.plugin-tete, .plugin-tete > label { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.plugin-tete > label { min-height: 44px; cursor: pointer; }
+.plugin-attention { padding: var(--space-8) var(--space-12); border: 1px solid var(--warning); border-radius: var(--radius-field); }
+.plugin-origine { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-16); margin: 0; }
+.plugin-origine dt { color: var(--text-dim); }
+.plugin-origine dd { margin: 0; overflow-wrap: anywhere; }
+.plugin-details[open] > :not(summary), .plugin-fiche details > section { margin-top: var(--space-12); }
+.plugins :is(h4, ul), .plugin-fiche :is(h4, ul) { margin-block: 0; }
+.plugin-details ul, .plugin-fiche ul { padding-left: var(--space-24); }
+
+.carte-manque { overflow: auto; justify-content: safe center; }
+.carte-manque strong { color: var(--text); }
+
+/* Ce que dit un import des plugins du projet. */
+.echange-bilan > .echange-plugins { margin: var(--space-12) 0; }

@@ -587,6 +587,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-hublot"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "binome-machines"
 version = "0.1.0"
 dependencies = [
@@ -691,6 +699,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "serde_norway",
  "sha2 0.10.9",
  "similar",
  "tempfile",

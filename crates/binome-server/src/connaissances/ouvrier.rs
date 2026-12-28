@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use binome_connaissances::index::{Compte, Erreur, Index, Source};
 use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::memoire::{self, Souvenir};
-use binome_core::protocol::ServerMsg;
+use binome_core::protocol::{ChatMessage, ServerMsg};
 use binome_store::coffre::Masque;
 use binome_store::settings::{Knowledge, KnowledgeModel};
 use tokio::runtime::Handle;
@@ -351,18 +351,10 @@ impl Ouvrier {
             self.ranger_textes(p, &bruts, &genres, &masque)?;
         }
         if signal.messages {
-            let premier = !self.connus.keys().any(|c| c.starts_with("message:"));
-            let combien = if premier {
-                i64::MAX as usize
-            } else {
-                MESSAGES_RELUS
-            };
-            let lus = room.journal().recent_messages(combien);
-            let bruts: Vec<Brut> = lus
-                .unwrap_or_default()
-                .iter()
-                .filter_map(sources::du_message)
-                .collect();
+            let bruts = self.messages_changes(&|n| {
+                let lus = room.journal().recent_messages(n);
+                lus.unwrap_or_default()
+            });
             self.ranger_textes(p, &bruts, &[], &masque)?;
         }
         match std::mem::take(&mut signal.fichiers) {
@@ -376,6 +368,19 @@ impl Ouvrier {
             self.calculer(p, sans_modele)?;
         }
         self.constater(p, sans_modele)
+    }
+
+    /// Les derniers messages, ou tous si aucun n'est déjà rangé parmi eux : une
+    /// rafale plus longue que [`MESSAGES_RELUS`] se lit depuis son début.
+    fn messages_changes(&self, recents: &dyn Fn(usize) -> Vec<ChatMessage>) -> Vec<Brut> {
+        let lire = |n| -> Vec<Brut> { recents(n).iter().filter_map(sources::du_message).collect() };
+        let derniers = lire(MESSAGES_RELUS);
+        let connu = |b: &Brut| self.connus.contains_key(&b.cle);
+        if derniers.first().is_some_and(connu) {
+            derniers
+        } else {
+            lire(i64::MAX as usize)
+        }
     }
 
     /// Fait `f` avec l'index, sauf si le projet s'est fermé.

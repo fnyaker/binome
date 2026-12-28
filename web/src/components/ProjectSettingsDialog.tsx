@@ -46,6 +46,7 @@ import GarderProjet from "./GarderProjet";
 import Icone from "./Icone";
 import Ligne, { Champ, Groupe } from "./Ligne";
 import Modal from "./Modal";
+import PluginsSection from "./PluginsSection";
 import ReglagesHerites from "./ReglagesHerites";
 import Rubriques from "./Rubriques";
 import SecretsSection from "./SecretsSection";
@@ -53,7 +54,7 @@ import ServeursMcpSection from "./ServeursMcpSection";
 
 /** Réglages du projet, une rubrique à la fois (rubriques.ts) : agents (le
  * premier est l'agent par défaut), comportement, dossiers, serveurs MCP,
- * secrets, apparence et archivage. */
+ * plugins, secrets, apparence et archivage. */
 export default function ProjectSettingsDialog(props: {
   project: ProjectInfo;
   onSaved: (p: ProjectInfo) => void;
@@ -597,6 +598,9 @@ export default function ProjectSettingsDialog(props: {
                 }}
                 onChange={saveServeurs}
               />
+            </Match>
+            <Match when={id === "plugins"}>
+              <PluginsSection projet={{ id: props.project.id, nom: props.project.name }} />
             </Match>
             <Match when={id === "secrets"}>
               <SecretsSection projet={{ id: props.project.id, agents: agents() }} onChange={() => void revoirRisques()} />

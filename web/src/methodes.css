@@ -1,0 +1,75 @@
+/* La carte Méthodes (docs/methodes.md § 6) : la liste, une méthode ouverte, sa
+ * saisie. Elle garde les morceaux de la carte Code (code.css). Jetons du thème
+ * seulement. */
+
+.methodes { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.carte-ouverte .methodes { border-radius: 0; }
+
+/* ---- La liste ---- */
+.meth-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-12) 0; color: var(--text-dim); text-wrap: pretty; }
+.meth-tete > p { flex: 1 1 220px; }
+.methodes .code-recherche { padding: var(--space-12) var(--space-12) var(--space-8); }
+.methodes .code-champ { height: 36px; padding-left: var(--space-12); }
+.methodes .code-champ input { font-size: var(--size-14); }
+.methodes .code-champ ::-webkit-search-cancel-button { margin-right: var(--space-8); filter: grayscale(1); }
+.meth-liste, .meth-page { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.methodes ul[role="list"] { margin: 0; padding: 0; list-style: none; }
+button.meth-ligne {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--space-2); width: 100%; min-width: 0;
+  padding: var(--space-8) var(--space-12); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font-size: var(--size-13); font-weight: 400;
+  text-align: left; white-space: normal;
+}
+button.meth-ligne:hover { background: var(--hover); }
+button.meth-ligne:active:not(:disabled) { transform: none; }
+.meth-ligne-tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); min-width: 0; }
+.meth-ligne-tete > strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: var(--size-14); }
+.meth-dit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.45; }
+.meth-usage { color: var(--text-dim); font-size: var(--size-12); }
+.meth-marque { flex: none; padding: 0 var(--space-8); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); color: var(--text-dim); font-size: var(--size-11); line-height: 1.6; }
+.meth-marque[data-ton="attention"] { border-color: var(--warning); color: var(--warning); }
+.meth-marque[data-ton="danger"] { border-color: var(--danger); color: var(--danger); }
+
+.meth-retirees { flex: none; border-top: 1px solid var(--line); color: var(--text-dim); font-size: var(--size-12); }
+.meth-retirees ul { max-height: 160px; overflow: auto; }
+.meth-retirees li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-4) var(--space-12); }
+.meth-retirees li > span { min-width: 0; overflow-wrap: anywhere; }
+.meth-retirees strong { color: var(--text); font-weight: 600; }
+
+/* ---- En bas : comment elles se retrouvent ---- */
+/* La poignée de la carte est dans le coin. */
+.code-pied.meth-pied { flex-wrap: wrap; padding-right: var(--space-24); }
+.code-pied.meth-pied > span:first-child { flex: 1 1 140px; white-space: normal; }
+.meth-volet { flex: none; max-height: 220px; overflow: auto; display: grid; gap: var(--space-8); padding: var(--space-12); border-top: 1px solid var(--line); background: var(--surface-2); }
+.methodes .meth-volet .modeles { margin: 0; }
+
+/* ---- Une méthode ---- */
+.meth-page { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-12) var(--space-12) var(--space-24); }
+.meth-page > * { flex: none; min-width: 0; }
+.meth-encart { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-left: 3px solid var(--line-strong); background: var(--surface-2); overflow-wrap: anywhere; line-height: 1.45; }
+.meth-encart > * { max-width: 100%; }
+.meth-encart[data-ton="attention"] { border-color: var(--warning); }
+.meth-encart[data-ton="danger"] { border-color: var(--danger); }
+.meth-gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.meth-description { font-size: var(--size-14); line-height: 1.5; overflow-wrap: anywhere; user-select: text; }
+.meth-infos { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-12); margin: 0; font-size: var(--size-12); line-height: 1.5; user-select: text; }
+.meth-infos dt { color: var(--text-dim); }
+.meth-infos dd { margin: 0; overflow-wrap: anywhere; }
+.meth-texte { padding-top: var(--space-12); border-top: 1px solid var(--line); line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.code pre.meth-brut { max-height: 420px; overflow: auto; padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--ground); font-size: var(--size-12); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.methodes .meth-page h4.etiquette { padding: 0 0 var(--space-4); }
+.meth-depliant { display: flex; align-items: center; gap: var(--space-8); }
+.meth-depliant > .code-ligne { flex: 1; padding-left: 0; }
+
+/* ---- La saisie ---- */
+.meth-saisie { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.meth-champ { display: grid; gap: var(--space-4); }
+.meth-champ > :is(label, .meth-label) { font-weight: 600; font-size: var(--size-12); }
+.meth-champ > :is(input, select) { width: 100%; min-width: 0; font-size: var(--size-13); }
+.methodes .meth-aide { color: var(--text-dim); font-size: var(--size-12); font-weight: 400; }
+.methodes ul.meth-outils { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+.meth-outils li { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding-left: var(--space-8); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); font-size: var(--size-12); }
+.meth-saisie-pied { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); padding: var(--space-8) var(--space-24) var(--space-8) var(--space-12); border-top: 1px solid var(--line); background: var(--surface-2); }
+.meth-saisie-pied > .error { flex: 1 1 200px; overflow-wrap: anywhere; }
+.diff-lignes.meth-diff { flex: none; width: 100%; max-height: 240px; padding: var(--space-4) 0; border: 1px solid var(--line); border-radius: var(--radius-field); }
+.meth-diff .diff-ligne { grid-template-columns: 1.6em minmax(0, 1fr); }
+.meth-diff > p { padding-left: 1.6em; }

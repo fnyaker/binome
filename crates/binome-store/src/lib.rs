@@ -145,6 +145,10 @@ pub struct ProjectInfo {
     /// sont dans le trousseau du système).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<coffre::SecretRef>,
+    /// Ce que le projet dit des plugins ; pour les autres, il suit
+    /// l'application (voir `docs/plugins.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<binome_core::plugins::Retenu>,
 }
 
 /// Accès à la racine des projets.
@@ -260,6 +264,7 @@ impl Store {
             mcp_servers: Vec::new(),
             workdir: None,
             secrets: Vec::new(),
+            plugins: Vec::new(),
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(id, doc)?;
@@ -477,6 +482,18 @@ impl Store {
     /// (`docs/connaissances.md` § 2), hors des sauvegardes.
     pub fn dossier_connaissances(&self, id: &str) -> Result<PathBuf> {
         Ok(self.dir(id)?.join("connaissances"))
+    }
+
+    /// Ce que Binome retient des méthodes d'un projet (`docs/methodes.md` § 2) :
+    /// empreintes, versions, lectures.
+    pub fn suivi_methodes(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.dir(id)?.join("methodes"))
+    }
+
+    /// Les méthodes de tous les projets, et ce que Binome en retient.
+    pub fn methodes_communes(&self) -> (PathBuf, PathBuf) {
+        let racine = self.root.join("methodes");
+        (racine.join("fiches"), racine)
     }
 
     /// Dossier d'un projet. Refuse tout identifiant qui sortirait de la racine.
@@ -1139,7 +1156,7 @@ fn now() -> String {
 }
 
 /// Écrit dans un fichier temporaire puis renomme : jamais de fichier à moitié écrit.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(&tmp, path)?;
@@ -1166,6 +1183,16 @@ mod tests {
         assert_eq!(
             store.dossier_connaissances(&p.id).unwrap(),
             dir.path().join(&p.id).join("connaissances")
+        );
+        assert_eq!(
+            store.suivi_methodes(&p.id).unwrap(),
+            dir.path().join(&p.id).join("methodes")
+        );
+        assert!(store.suivi_methodes("../ailleurs").is_err());
+        let communes = dir.path().join("methodes");
+        assert_eq!(
+            store.methodes_communes(),
+            (communes.join("fiches"), communes)
         );
         let doc = store.load_doc(&p.id).unwrap();
         let notes = ops::elements_of(&doc, ROOT_CANVAS);
