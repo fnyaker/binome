@@ -50,7 +50,7 @@ pub(crate) struct Archive<R> {
 }
 
 fn illisible(e: impl std::fmt::Display) -> String {
-    format!("Ce fichier est abîmé, ou ce n'est pas un projet exporté par Binome ({e}).")
+    format!("Ce fichier est abîmé, ou ce n'est pas un fichier de Binome ({e}).")
 }
 
 fn trop_gros() -> String {
@@ -58,7 +58,7 @@ fn trop_gros() -> String {
 }
 
 /// Un chemin de l'archive, seulement s'il reste dans son dossier.
-fn chemin_sur(nom: &str) -> Option<PathBuf> {
+pub(crate) fn chemin_sur(nom: &str) -> Option<PathBuf> {
     if nom.is_empty() || nom.contains(['\\', '\0']) || nom.chars().any(char::is_control) {
         return None;
     }

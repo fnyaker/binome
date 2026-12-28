@@ -189,7 +189,8 @@ test("la recherche éteinte se dit et mène à son réglage ; un autre projet s'
   const infos = await (await page.request.get("/api/projects", { headers: entetes })).json();
   const p = infos.find((x: { id: string }) => x.id === id);
   // Éteinte pendant que la palette est ouverte : elle l'apprend.
-  await ouvrir(page, "tension");
+  // Un mot qu'aucun réglage ne contient (« tension » est dans « extension »).
+  await ouvrir(page, "voltage");
   const eteinte = palette(page).getByText("La recherche dans le contenu est éteinte.");
   await expect(palette(page).getByText(/^Rien trouvé/)).toBeVisible();
   await expect(eteinte).toHaveCount(0);

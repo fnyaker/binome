@@ -1,0 +1,13 @@
+{
+  "id": "gridcraft",
+  "nom": "GridCraft",
+  "modele": "classeur",
+  "formats": [
+    "xlsx"
+  ],
+  "exemple": "un classeur (.xlsx)",
+  "memoire": 200,
+  "commit": "e406936802d1372e7f50b2d55fb1e9d05d84f9cb",
+  "i18n": "2288e68621828718312eeb16fe5932863c154e8a",
+  "wasmBindgen": "0.2.129"
+}

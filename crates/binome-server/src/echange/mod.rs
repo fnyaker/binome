@@ -31,6 +31,7 @@ use crate::AppState;
 use crate::cartes::api::Refus;
 use crate::code::service::piece_jointe;
 use crate::modeles::{humain, ouvert};
+use crate::plugins::depot::Depot;
 use crate::room::Room;
 
 /// Un fichier de partage fait de ces modèles.
@@ -64,11 +65,11 @@ fn refus(texte: impl Into<String>) -> Refus {
 }
 
 /// Une erreur du moteur, avec son texte.
-fn dite(e: impl std::fmt::Display) -> Refus {
+pub(crate) fn dite(e: impl std::fmt::Display) -> Refus {
     Refus(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
 }
 
-fn moteur(e: StoreError) -> Refus {
+pub(crate) fn moteur(e: StoreError) -> Refus {
     match e {
         StoreError::NotFound(_) | StoreError::BadId(_) => {
             Refus(StatusCode::NOT_FOUND, "Projet introuvable.".into())
@@ -138,7 +139,7 @@ fn a_relire(doc: &LoroDoc, id: &str) -> binome_core::Result<()> {
 }
 
 /// Ajoute des rôles aux réglages.
-fn ajouter_roles(s: &AppState, neufs: Vec<Role>) -> Result<(), String> {
+pub(crate) fn ajouter_roles(s: &AppState, neufs: Vec<Role>) -> Result<(), String> {
     let mut reglages = s.store().settings().map_err(|e| e.to_string())?;
     reglages.roles.extend(neufs);
     binome_store::roles::validate(&reglages.roles)?;
@@ -167,7 +168,7 @@ impl AppState {
     }
 }
 
-async fn a_part<T: Send + 'static>(
+pub(crate) async fn a_part<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, Refus> {
     tokio::task::spawn_blocking(f)
@@ -195,7 +196,25 @@ async fn exporter(
     let (f, taille, ecarts) = a_part(move || {
         s.flush_all();
         let reglages = s.store().settings().map_err(|e| e.to_string())?;
+        let doc = s.store().load_doc(&info.id).map_err(|e| e.to_string())?;
+        let depot = Depot::de(s.store());
+        let plugins: Vec<_> = depot
+            .du_projet(&info, &doc)
+            .into_iter()
+            .filter(|p| p.utilise)
+            .map(|p| {
+                let r = p.retenu;
+                let donner = p
+                    .fiche
+                    .is_some_and(|f| choix.emporte(&r.nom, f.redistribuable));
+                let contenu = donner
+                    .then(|| depot.contenu(&r.nom, &r.empreinte))
+                    .flatten();
+                (r, contenu)
+            })
+            .collect();
         let source = projet::Source {
+            plugins: &plugins,
             store: s.store(),
             info: &info,
             roles: &reglages.roles,
@@ -209,7 +228,7 @@ async fn exporter(
         // Sans nom sur le disque : il disparaît quand il est envoyé.
         let f = tempfile::tempfile_in(s.store().root()).map_err(panne)?;
         let mut z = archive::Ecriture::new(BufWriter::new(f), archive::BORNES);
-        let ecarts = projet::exporter(&source, choix, &mut z)?;
+        let ecarts = projet::exporter(&source, &choix, &mut z)?;
         let mut f = z.finir()?.into_inner().map_err(|e| panne(e.into_error()))?;
         let taille = f.seek(SeekFrom::End(0)).map_err(panne)?;
         f.rewind().map_err(panne)?;

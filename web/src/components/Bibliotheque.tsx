@@ -6,7 +6,7 @@ import { type ModeleInfo, api } from "../api";
 import { errorText } from "../dossiers";
 import { partager } from "../echange";
 import { doigt } from "../ecran";
-import { chercherModeles, iconeModele, parNiveau } from "../modeles";
+import { aToi, chercherModeles, iconeModele, parNiveau } from "../modeles";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import OuvrirPartage from "./OuvrirPartage";
@@ -94,7 +94,7 @@ export default function Bibliotheque(props: {
                       <span class="muted small mono">
                         {m.canevas ? "canevas" : "carte"} · version {m.version}
                       </span>
-                      <Show when={m.niveau !== "livre"}>
+                      <Show when={aToi(m)}>
                         <button
                           class="icon"
                           aria-label={`Partager ${m.nom}`}

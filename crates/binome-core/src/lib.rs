@@ -27,6 +27,7 @@ pub mod moments;
 pub mod observations;
 pub mod ops;
 pub mod places;
+pub mod plugins;
 pub mod projets;
 pub mod protocol;
 pub mod recettes;

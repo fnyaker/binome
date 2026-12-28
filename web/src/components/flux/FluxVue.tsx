@@ -9,7 +9,7 @@ import { creerFlux, reglerFlux } from "../../flux/ecrire";
 import { type Fiche, type Flux, confier, declencheursDe, direDeclencheur, entreeDe, estCarteFlux, fluxDe, fluxNeuf, listerFlux, nomLibre } from "../../flux/modele";
 import { type Recit, dernieres, direOrigine, enCours, questions } from "../../flux/recits";
 import { prendreFlux } from "../../flux/voulu";
-import { parNiveau } from "../../modeles";
+import { aToi, parNiveau } from "../../modeles";
 import type { AgentNomme } from "../../notifier";
 import { ilYA } from "../../quand";
 import ActionsCarte from "../ActionsCarte";
@@ -110,7 +110,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
                     <strong>{m.flux.nom}</strong>
                     <span class="muted small">{m.flux.description || `Version ${m.version}`}</span>
                   </button>
-                  <Show when={m.niveau !== "livre"}>
+                  <Show when={aToi(m)}>
                     <button
                       class="icon"
                       aria-label={`Ne plus garder ${m.flux.nom}`}
