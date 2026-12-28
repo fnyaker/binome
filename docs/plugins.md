@@ -61,6 +61,8 @@ Sur le disque : `<projets>/.plugins/<nom>/<empreinte>/` (`fiche.json`,
 `.plugins/.attente/<empreinte>/`, sept jours au plus. Allumés partout :
 `.plugins/.partout.json`.
 
+Les sauvegardes d'un projet disent quels plugins il retient, sans leur contenu.
+
 **Versions** : un projet retient le nom, la version et l'empreinte. Plusieurs
 versions vivent côte à côte ; installer la nouvelle ne change aucun projet.
 **Retirer** un plugin n'efface rien dans les projets : ses cartes gardent leur

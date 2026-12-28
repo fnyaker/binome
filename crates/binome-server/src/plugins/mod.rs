@@ -137,10 +137,20 @@ struct DemandeAdresse {
     adresse: String,
 }
 
-/// Une adresse d'où prendre un plugin : `https`, ou ce PC pour un essai.
+/// Ce PC, en clair : pour essayer un plugin.
+fn d_ici(u: &reqwest::Url) -> bool {
+    u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
+/// Une adresse d'où prendre un plugin.
 fn permise(u: &reqwest::Url) -> bool {
-    let ici = matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    u.scheme() == "https" || (u.scheme() == "http" && ici)
+    u.scheme() == "https" || d_ici(u)
+}
+
+/// Une redirection garde la sûreté du départ : un site n'envoie pas Binome
+/// interroger ce qui n'écoute que sur ce PC.
+fn suivie(depart: &reqwest::Url, vers: &reqwest::Url) -> bool {
+    vers.scheme() == "https" || (d_ici(depart) && d_ici(vers))
 }
 
 /// `POST /api/plugins/adresse { adresse }`.
@@ -161,7 +171,7 @@ async fn examiner_adresse(
 async fn telecharger(url: reqwest::Url, vers: std::fs::File) -> Result<std::fs::File, String> {
     let rate = |e: reqwest::Error| format!("Téléchargement impossible : {}.", e.without_url());
     let suivre = reqwest::redirect::Policy::custom(|a| {
-        if a.previous().len() > 10 || !permise(a.url()) {
+        if a.previous().len() > 10 || !suivie(&a.previous()[0], a.url()) {
             a.stop()
         } else {
             a.follow()
@@ -347,4 +357,24 @@ async fn suivre(
     ouvert(&*s.room(&projet)?)?;
     Depot::de(s.store()).suivre(&projet, &nom).map_err(refus)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_site_does_not_send_us_back_to_this_computer() {
+        let u = |t: &str| reqwest::Url::parse(t).unwrap();
+        let (loin, ici) = (u("https://a.fr/x"), u("http://127.0.0.1:80/x"));
+        for bon in [&loin, &ici, &u("http://localhost/x"), &u("http://[::1]/x")] {
+            assert!(permise(bon), "{bon}");
+        }
+        for faux in ["http://a.fr/x", "ftp://localhost/x", "file:///x"] {
+            assert!(!permise(&u(faux)), "{faux}");
+        }
+        assert!(suivie(&loin, &u("https://b.fr/")) && suivie(&ici, &loin) && suivie(&ici, &ici));
+        assert!(!suivie(&loin, &ici));
+        assert!(!suivie(&ici, &u("http://a.fr/")));
+    }
 }

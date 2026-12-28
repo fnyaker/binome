@@ -284,7 +284,8 @@ async fn a_card_joins_the_files_of_its_plugin_while_it_is_on() {
 
     // Éteint, puis retiré : plus rien, et la carte le dit.
     let route = format!("/api/projects/{}/plugins/meteo", e.project);
-    e.plug(Method::PUT, &route, json!({ "allume": false })).await;
+    e.plug(Method::PUT, &route, json!({ "allume": false }))
+        .await;
     assert_eq!(e.plugin_de_carte(&id).await.1["etat"], "eteint");
     assert_eq!(lire(format!("{base}js/app.js")).await.status(), 404);
     assert!(
