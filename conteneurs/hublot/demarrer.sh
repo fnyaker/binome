@@ -22,4 +22,6 @@ export WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
 if [ $# -gt 0 ]; then
     "$@" &
 fi
+# Dans une carte, le moteur a ouvert le tunnel « ecran ».
+export HUBLOT_SOCKET="${HUBLOT_SOCKET:-${BINOME_CARTE:-/run/carte}/tunnel-ecran.sock}"
 hublot-ecran

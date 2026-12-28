@@ -3,6 +3,7 @@
 use std::ffi::{c_float, c_int};
 use std::ptr::NonNull;
 
+use binome_hublot::messages::reduite;
 use yuv::{
     BufferStoreMut, YuvConversionMode, YuvPlanarImageMut, YuvRange, YuvStandardMatrix,
     bgra_to_yuv420,
@@ -211,8 +212,13 @@ pub fn jpeg(points: Points, nettete: u32) -> Result<Vec<u8>, String> {
 }
 
 /// Une partie de l'image en PNG : `x`, `y`, largeur et hauteur, dans l'image.
-pub fn png(points: Points, [x, y, largeur, hauteur]: [u32; 4]) -> Result<Vec<u8>, String> {
-    let mut rgb = Vec::with_capacity((largeur * hauteur * 3) as usize);
+/// Réduite, si `cote` le demande, à la moyenne des points qu'elle couvre.
+pub fn png(
+    points: Points,
+    [x, y, largeur, hauteur]: [u32; 4],
+    cote: Option<u32>,
+) -> Result<Vec<u8>, String> {
+    let mut rgb: Vec<u8> = Vec::with_capacity((largeur * hauteur * 3) as usize);
     for ligne in points
         .octets
         .chunks_exact(points.pas())
@@ -226,6 +232,15 @@ pub fn png(points: Points, [x, y, largeur, hauteur]: [u32; 4]) -> Result<Vec<u8>
             rgb.extend([p[2], p[1], p[0]]);
         }
     }
+    let (l, h) = reduite(largeur, hauteur, cote);
+    if (l, h) != (largeur, hauteur) {
+        rgb = reduire(
+            &rgb,
+            (largeur as usize, hauteur as usize),
+            (l as usize, h as usize),
+        );
+    }
+    let (largeur, hauteur) = (l, h);
     let mut octets = Vec::new();
     let mut encodeur = png::Encoder::new(&mut octets, largeur, hauteur);
     encodeur.set_color(png::ColorType::Rgb);
@@ -235,4 +250,26 @@ pub fn png(points: Points, [x, y, largeur, hauteur]: [u32; 4]) -> Result<Vec<u8>
         .and_then(|mut e| e.write_image_data(&rgb))
         .map_err(|e| format!("PNG : {e}"))?;
     Ok(octets)
+}
+
+/// Chaque point est la moyenne de ceux qu'il remplace.
+fn reduire(rgb: &[u8], (l, h): (usize, usize), (l2, h2): (usize, usize)) -> Vec<u8> {
+    let bornes = |i: usize, n: usize, n2: usize| i * n / n2..((i + 1) * n).div_ceil(n2);
+    let mut petit = Vec::with_capacity(l2 * h2 * 3);
+    for y in 0..h2 {
+        for x in 0..l2 {
+            let (mut somme, mut combien) = ([0u32; 3], 0);
+            for ligne in bornes(y, h, h2) {
+                for colonne in bornes(x, l, l2) {
+                    let p = &rgb[(ligne * l + colonne) * 3..][..3];
+                    for (s, c) in somme.iter_mut().zip(p) {
+                        *s += u32::from(*c);
+                    }
+                    combien += 1;
+                }
+            }
+            petit.extend(somme.map(|s| (s / combien) as u8));
+        }
+    }
+    petit
 }

@@ -177,7 +177,16 @@ impl Bureau {
 
     /// Une capture : largeur, hauteur, et les points RVB.
     fn capture(&mut self, id: u32, zone: Option<Zone>) -> (u32, u32, Vec<u8>) {
-        self.envoyer(&VersBureau::Capture { id, zone });
+        self.capture_reduite(id, zone, None)
+    }
+
+    fn capture_reduite(
+        &mut self,
+        id: u32,
+        zone: Option<Zone>,
+        cote: Option<u32>,
+    ) -> (u32, u32, Vec<u8>) {
+        self.envoyer(&VersBureau::Capture { id, zone, cote });
         let png = self.jusqu_a("capture", |m| match m {
             VersPage::Capture { id: i, png } if i == id => Some(png),
             _ => None,
@@ -401,8 +410,64 @@ fn capture_l_ecran_ou_une_partie() {
     b.envoyer(&VersBureau::Capture {
         id: 5,
         zone: zone(1024, 0, 10, 10),
+        cote: None,
     });
     assert!(b.reponse(5).is_some());
+    // Réduite de moitié : la moyenne de quatre points.
+    let (l, h, petite) = b.capture_reduite(6, None, Some(512));
+    assert_eq!((l, h), (512, 384));
+    let point = |x: usize, y: usize| u32::from(apres[(y * 1024 + x) * 3]);
+    for (x, y) in [(50, 25), (511, 383), (3, 4)] {
+        let (a, b) = (2 * x, 2 * y);
+        let somme = point(a, b) + point(a + 1, b) + point(a, b + 1) + point(a + 1, b + 1);
+        assert_eq!(u32::from(petite[(y * 512 + x) * 3]), somme / 4);
+    }
+}
+
+#[test]
+fn lance_une_commande_sans_l_attendre() {
+    let mut b = Bureau::ouvrir();
+    let fait = b.fichier("fait");
+    b.envoyer(&VersBureau::Lancer {
+        id: 1,
+        commande: format!("sleep 0.5; echo oui > {}; sleep 60", fait.display()),
+    });
+    assert_eq!(b.reponse(1), None);
+    assert!(!fait.exists());
+    b.contenu("fait", "oui\n");
+}
+
+#[test]
+fn la_main_qui_change_arrete_les_gestes_et_relache_tout() {
+    let mut b = Bureau::ouvrir();
+    let recu = b.fichier("recu");
+    b.terminal(&format!("cat > {}; sleep 60", recu.display()));
+    b.envoyer(&VersBureau::Touche {
+        code: "ShiftLeft".into(),
+        bas: true,
+    });
+    for (id, texte) in [(1, "jamais"), (2, "non plus")] {
+        b.envoyer(&VersBureau::Gestes {
+            id,
+            gestes: json!([
+                { "action": "wait", "duration": 5 },
+                { "action": "type", "text": texte },
+            ]),
+        });
+    }
+    b.images_pendant(200);
+    b.envoyer(&VersBureau::Relacher);
+    for id in [1, 2] {
+        assert!(b.reponse(id).unwrap().contains("la main a changé"));
+    }
+    assert_eq!(
+        b.gestes(
+            3,
+            json!([{ "action": "key", "text": "a" }, { "action": "key", "text": "Return" }])
+        ),
+        None
+    );
+    b.contenu("recu", "a\n");
 }
 
 #[test]

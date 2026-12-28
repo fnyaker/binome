@@ -280,7 +280,18 @@ pub enum VersBureau {
         id: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zone: Option<Zone>,
+        /// Réduite pour que son plus grand côté ne le dépasse pas.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cote: Option<u32>,
     },
+    /// Lance une commande dans le bureau, sans l'attendre.
+    Lancer {
+        id: u32,
+        commande: String,
+    },
+    /// La main change : ce qui est tenu se relâche, les gestes en cours
+    /// s'arrêtent.
+    Relacher,
 }
 
 /// Une page plus récente peut citer un codec que ce bureau ne connaît pas.
@@ -301,6 +312,34 @@ pub struct Refus {
 }
 
 impl VersBureau {
+    /// Ce message agit-il sur le bureau ? Il faut alors avoir la main.
+    pub fn agit(&self) -> bool {
+        !matches!(
+            self,
+            Self::Regarder { .. }
+                | Self::Arreter
+                | Self::Cle
+                | Self::Recu { .. }
+                | Self::Capture { .. }
+        )
+    }
+
+    /// La demande attend une réponse, sous ce numéro.
+    pub fn id(&self) -> Option<u32> {
+        match self {
+            Self::Gestes { id, .. } | Self::Capture { id, .. } | Self::Lancer { id, .. } => {
+                Some(*id)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn numeroter(&mut self, n: u32) {
+        if let Self::Gestes { id, .. } | Self::Capture { id, .. } | Self::Lancer { id, .. } = self {
+            *id = n;
+        }
+    }
+
     pub fn en_octets(&self) -> Vec<u8> {
         let mut octets = vec![VERS_BUREAU];
         ajouter_json(&mut octets, self);
@@ -321,6 +360,18 @@ impl VersBureau {
             raison: format!("Message mal fait : {e}"),
         })
     }
+}
+
+/// La taille d'une image réduite pour que son plus grand côté fasse `cote` au
+/// plus ; jamais agrandie, jamais vide.
+pub fn reduite(largeur: u32, hauteur: u32, cote: Option<u32>) -> (u32, u32) {
+    let grand = largeur.max(hauteur);
+    let Some(cote) = cote.filter(|c| *c < grand) else {
+        return (largeur, hauteur);
+    };
+    let (n, grand) = (u64::from(cote), u64::from(grand));
+    let reduire = |x: u32| ((u64::from(x) * n + grand / 2) / grand).max(1) as u32;
+    (reduire(largeur), reduire(hauteur))
 }
 
 /// La taille d'écran la plus proche que le bureau accepte : 320 à 3840 par 240

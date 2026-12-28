@@ -6,6 +6,7 @@
 pub mod clavier;
 pub mod gestes;
 pub mod messages;
+pub mod partage;
 pub mod qualite;
 pub mod touches;
 pub mod trames;

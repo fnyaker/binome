@@ -209,6 +209,19 @@
   {
    "t": "capture",
    "id": 13
+  },
+  {
+   "t": "capture",
+   "id": 14,
+   "cote": 1366
+  },
+  {
+   "t": "lancer",
+   "id": 15,
+   "commande": "foot -e htop"
+  },
+  {
+   "t": "relacher"
   }
  ]
 }
