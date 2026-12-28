@@ -405,7 +405,13 @@ async fn fichier_de_plugin(
     if !reel.is_file() {
         return non();
     }
-    jusqu_a(coupure, super::fichiers::servir(&reel).await)
+    let mut r = super::fichiers::servir(&reel).await;
+    // L'adresse porte l'empreinte du contenu : il ne changera pas.
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=31536000, immutable"),
+    );
+    jusqu_a(coupure, r)
 }
 
 /// `GET /f/{jeton}/{chemin}` : un fichier d'une carte, s'il suit son

@@ -36,6 +36,7 @@ skills/<nom>/SKILL.md, mcp.json   lus et montrés, pas encore donnés aux agents
 - `format` : 1. Un format plus grand, ou un Binome trop ancien : refusé, avec la
   raison. Une clé inconnue est ignorée et dite.
 - `hooks.json` est ignoré, et dit : Binome n'exécute rien au nom d'un plugin.
+- `ouvre` (facultatif) : les fichiers que ses cartes ouvrent, voir § 6.
 - Un modèle s'appelle `plugin:id` (`meteo:carte`). Un canevas du plugin nomme ses
   cartes par leur seul `id`.
 - Un modèle illisible fait refuser le paquet : rien ne s'installe à moitié.
@@ -153,3 +154,39 @@ n'est pas `pret`, l'interface montre « Plugin manquant » à la place de la pag
 
 L'import d'un projet rend en plus `plugins: DuProjet[]`, et l'export prend
 `plugins=nom,nom` (absent : tous ceux que leur licence permet de donner).
+
+## 6. Ouvrir un fichier avec un plugin
+
+```json
+"ouvre": [{ "motif": "**/*.xlsx", "modele": "classeur", "parametre": "fichier" }]
+```
+
+`modele` est l'id d'une carte du plugin, `parametre` un de ses paramètres de sorte
+`fichier`. 50 règles au plus ; une règle fausse fait refuser le paquet.
+
+Dans une carte Fichier, « Ouvrir avec » propose les cartes des plugins allumés,
+puis celles des plugins proposés (§ 7) qui ne sont pas encore là. Choisir pose la
+carte à côté, avec ce fichier. La carte Fichier reste : elle montre, le plugin modifie.
+
+`GET /api/projects/{id}/plugins/ouvrir?chemin=notes/a.xlsx` :
+
+```ts
+{ avec: { plugin: string; titre: string; modele: string; parametre: string;
+  etat: "pret" | "eteint" | "a-telecharger"; poids?: number }[] }
+```
+
+`titre` : le nom du modèle (`pret`, `eteint`) ou du plugin proposé. `poids` : ce qui
+sera téléchargé, en octets. `eteint` : installé, à allumer dans ce projet.
+
+## 7. Les plugins proposés
+
+Binome connaît quelques plugins sans les contenir : `plugins/catalogue.json`,
+compilé dans le moteur, dit leur nom, leur version, leur empreinte, leur adresse,
+leur poids et les fichiers qu'ils ouvrent. Rien ne se télécharge avant qu'on le
+demande ; ce qui arrive doit avoir l'empreinte annoncée, sinon il est refusé.
+Ils s'installent ensuite comme les autres, avec leur fiche.
+
+`GET /api/plugins` rend en plus `proposes: { nom, titre, version, empreinte,
+description, licence, poids, installe: boolean }[]` ;
+`POST /api/plugins/proposes/{nom}` télécharge et rend un `Examen`.
+Sans Internet, l'erreur le dit et rien ne change.

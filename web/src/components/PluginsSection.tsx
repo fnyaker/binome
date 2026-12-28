@@ -9,7 +9,9 @@ import { direTaille } from "../echange";
 import {
   type DuProjet,
   type Examen,
+  type Propose,
   type Vu,
+  aProposer,
   direContenu,
   direProjets,
   lignesDuProjet,
@@ -48,6 +50,83 @@ const Details = (props: { fiche: Examen["plugin"] }) => (
     <ContenuPlugin fiche={props.fiche} />
   </details>
 );
+
+/** « Proposés par Binome » : connus du moteur, téléchargés à la demande. */
+function Proposes(props: { liste: Propose[]; onExamen: (e: Examen) => void }) {
+  const [enCours, setEnCours] = createSignal<string | null>(null);
+  const [echec, setEchec] = createSignal<{ nom: string; texte: string } | null>(null);
+  let coupure: AbortController | undefined;
+  onCleanup(() => coupure?.abort());
+  const prendre = async (nom: string) => {
+    const { signal } = (coupure = new AbortController());
+    setEnCours(nom);
+    setEchec(null);
+    try {
+      const e = await pluginsApi.proposer(nom, signal);
+      if (!signal.aborted) props.onExamen(e);
+    } catch (e) {
+      if (!signal.aborted) setEchec({ nom, texte: errorText(e) });
+    }
+    if (!signal.aborted) setEnCours(null);
+  };
+  const arreter = () => {
+    coupure?.abort();
+    setEnCours(null);
+  };
+  return (
+    <Groupe titre="Proposés par Binome" aide="Rien ne se télécharge avant que tu le demandes. Tu vois ensuite leur fiche, et tu acceptes ou non." nu>
+      <ul class="liste-reglages">
+        <For each={props.liste.map((p) => p.nom)}>
+          {(nom) => {
+            const p = suivi(
+              () => props.liste,
+              (x) => x.nom === nom,
+            );
+            return (
+              <li data-propose={nom}>
+                <IconePlugin fiche={undefined} />
+                <div class="element-texte">
+                  <span class="element-nom">
+                    {p().titre} <span class="mono small muted">{p().version}</span>
+                  </span>
+                  <span class="small">{p().description}</span>
+                  <span class="small muted">
+                    {p().licence} · {direTaille(p().poids)} à télécharger
+                  </span>
+                </div>
+                <Show
+                  when={enCours() === nom}
+                  fallback={
+                    <button class="petit" aria-label={`Télécharger et installer ${p().titre}`} disabled={enCours() !== null} onClick={() => void prendre(nom)}>
+                      Télécharger et installer
+                    </button>
+                  }
+                >
+                  <div class="plugin-large plugin-manque">
+                    <p class="small" role="status">
+                      Téléchargement en cours ({direTaille(p().poids)}). Il peut durer plusieurs minutes.
+                    </p>
+                    <button class="petit" onClick={arreter}>
+                      Arrêter
+                    </button>
+                    <progress class="plugin-large" aria-label={`Téléchargement de ${p().titre}`} />
+                  </div>
+                </Show>
+                <Show when={echec()?.nom === nom && echec()}>
+                  {(e) => (
+                    <p class="plugin-large small error" role="alert">
+                      {e().texte}
+                    </p>
+                  )}
+                </Show>
+              </li>
+            );
+          }}
+        </For>
+      </ul>
+    </Groupe>
+  );
+}
 
 /** « Installer un plugin » : un fichier, une adresse ou un dossier de ce PC. */
 function Installer(props: { projet?: Projet; onExamen: (e: Examen) => void }) {
@@ -139,7 +218,8 @@ export default function PluginsSection(props: {
     (id) => pluginsApi.duProjet(id),
   );
   // Lire une ressource en échec relance son erreur.
-  const vus = () => (installes.error ? [] : (installes.latest ?? []));
+  const vus = () => (installes.error ? [] : (installes.latest?.plugins ?? []));
+  const proposes = () => (installes.error ? [] : aProposer(installes.latest?.proposes ?? []));
   const duProjet = () => (siens.error ? [] : (siens.latest ?? []));
   const panne = () => installes.error ?? (props.projet && siens.error);
   const pret = () => !!installes.latest && (!props.projet || !!siens.latest);
@@ -395,6 +475,9 @@ export default function PluginsSection(props: {
           </ul>
         </Show>
       </Groupe>
+      <Show when={proposes().length > 0}>
+        <Proposes liste={proposes()} onExamen={(e) => setFiche({ plugins: [{ fiche: e.plugin, deja: e.deja }] })} />
+      </Show>
       <Installer projet={props.projet} onExamen={(e) => setFiche({ plugins: [{ fiche: e.plugin, deja: e.deja }] })} />
       <Show when={fiche()} keyed>
         {(f) => (

@@ -1,4 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { crc32 } from "node:zlib";
 
 import { reglages, reglagesProjet, rubrique } from "./rubriques";
@@ -54,7 +56,7 @@ const plugin = (nom: string, titre: string) =>
       description: "Une carte dont le texte vient d'un module.",
       author: { name: "Léa" },
       license: "MIT",
-      extensions: { [PART]: { format: 1, binome: ">=0.1" } },
+      extensions: { [PART]: { format: 1, binome: ">=0.1", ouvre: [{ motif: `**/*.${nom}`, modele: "lecteur", parametre: "fichier" }] } },
     }),
     [`${PART}/modeles/salut/modele.json`]: JSON.stringify({
       id: "salut",
@@ -68,6 +70,22 @@ const plugin = (nom: string, titre: string) =>
     [`${PART}/modeles/salut/carte.html`]: '<p id="t">Chargement</p>',
     [`${PART}/modeles/salut/carte.js`]:
       'import(binome.plugin.adresse("textes/salut.js")).then((m) => { document.getElementById("t").textContent = m.dire(binome.plugin.nom); });',
+    [`${PART}/modeles/lecteur/modele.json`]: JSON.stringify({
+      id: "lecteur",
+      nom: `Lecteur ${nom}`,
+      version: 1,
+      description: "Dit le fichier qu'on lui donne.",
+      largeur: 320,
+      hauteur: 200,
+      parametres: [{ nom: "fichier", libelle: "Fichier", sorte: "fichier", defaut: "" }],
+      manifeste: { fichiers: ["{{fichier}}"] },
+    }),
+    [`${PART}/modeles/lecteur/carte.html`]: '<p id="chemin"></p><p id="contenu"></p>',
+    [`${PART}/modeles/lecteur/carte.js`]: [
+      'const chemin = binome.parametres.lire("fichier");',
+      'document.getElementById("chemin").textContent = chemin;',
+      'binome.fichiers.lire(chemin).then((t) => { document.getElementById("contenu").textContent = typeof t === "string" ? t : new TextDecoder().decode(t); });',
+    ].join("\n"),
     [`${PART}/fichiers/textes/salut.js`]: "export const dire = (nom) => `Bonjour depuis le module de ${nom}`;",
   });
 
@@ -175,3 +193,60 @@ test("au téléphone, installer un plugin tient dans l'écran", async ({ page },
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await fiche.getByRole("button", { name: "Annuler" }).click();
 });
+
+for (const [ecran, viewport] of [
+  ["grand écran", { width: 1440, height: 900 }],
+  ["téléphone", { width: 390, height: 844 }],
+] as const) {
+  test(`« Ouvrir avec » allume le plugin et pose sa carte avec le fichier, une seule fois (${ecran})`, async ({ page }, info) => {
+    const petit = viewport.width < 500;
+    const nom = `ouvre${petit ? "-tel" : ""}-${info.project.name}`;
+    // Installé sans projet : éteint partout.
+    const examen = await page.request.post("/api/plugins/examiner", {
+      headers: { ...entetes, "content-type": "application/octet-stream" },
+      data: plugin(nom, `Salut ${nom}`),
+    });
+    expect(examen.ok(), await examen.text()).toBe(true);
+    const { empreinte } = (await examen.json()).plugin;
+    const pose = await page.request.post("/api/plugins/installer", { headers: entetes, data: { empreinte } });
+    expect(pose.ok(), await pose.text()).toBe(true);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const id = await projet(page, `Ouvrir ${nom}`);
+    const chemin = `notes/essai.${nom}`;
+    const travail = join(process.env.BINOME_E2E_DATA!, id, "espace-agents");
+    mkdirSync(join(travail, "notes"), { recursive: true });
+    writeFileSync(join(travail, chemin), "Contenu du fichier");
+    const carte = await page.request.post(`/api/projects/${id}/modeles/livre/fichier/poser`, {
+      headers: entetes,
+      data: { canevas: "root", x: 0, y: 0, titre: "Mon fichier", parametres: { chemin } },
+    });
+    expect(carte.ok(), await carte.text()).toBe(true);
+    const fichier = page.locator(`[data-id="${(await carte.json()).elements[0]}"]`);
+    const avec = page.getByRole("button", { name: `Ouvrir avec Lecteur ${nom}` });
+    await expect(fichier.getByRole("button", { name: `Ouvrir avec Lecteur ${nom}` })).toBeVisible();
+    if (petit) {
+      await page.setViewportSize(viewport);
+      await page.getByRole("tab", { name: "Cartes" }).click();
+      await page.locator(".liste-cartes li").getByRole("button", { name: /Mon fichier/ }).click();
+      await expect(avec).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+    await page.screenshot({ path: info.outputPath("plugins-ouvrir-avec.png") });
+    await avec.click();
+    const lecteur = page.frameLocator('iframe[title^="essai."]');
+    await expect(lecteur.locator("#chemin")).toHaveText(chemin);
+    await expect(lecteur.locator("#contenu")).toHaveText("Contenu du fichier");
+    await expect(page.locator('iframe[title^="essai."]')).toBeInViewport();
+    await page.screenshot({ path: info.outputPath("plugins-ouvert.png") });
+    if (petit) return;
+
+    // À côté, sans recouvrir ; et la même carte la seconde fois.
+    await expect(page.locator(".element.carte")).toHaveCount(2);
+    const [a, b] = await page.locator(".element.carte").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));
+    expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+    await avec.click();
+    await expect(avec).toBeEnabled();
+    await expect(page.locator(".element.carte")).toHaveCount(2);
+  });
+}

@@ -848,6 +848,11 @@ fn a_badly_named_plugin_does_not_stop_the_project() {
             .iter()
             .any(|e| e.starts_with("Plugin « a » : « plugin.json » est illisible"))
     );
+    assert!(
+        !recu.ecarts.iter().any(|e| e.contains("juste")),
+        "un plugin qui n'est pas dans le fichier n'est pas une erreur : {:?}",
+        recu.ecarts
+    );
 }
 
 #[test]

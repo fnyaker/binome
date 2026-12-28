@@ -15,7 +15,7 @@ import { actionDe, regles } from "../raccourcis";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
-import { OUVRIR_PLUGINS } from "../plugins";
+import { OUVRIR_PLUGINS, carteOuverte } from "../plugins";
 import { carteCode, PROJET_CHANGE, PROJET_REGLE, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
 import { carteConnaissances } from "../connaissances";
@@ -141,10 +141,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   // Les cartes Code et Fichier : le fil et les cartes y ouvrent des fichiers.
-  /** Pose un modèle livré, à côté de la carte `pres` ou de tout le reste. */
-  const poserModele = async (id: string, reglages: { parametres?: Record<string, unknown>; titre?: string } = {}, pres?: string) => {
-    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === "livre" && m.id === id);
-    if (!m) throw new Error(`Ce moteur n'a pas la carte « ${id} ».`);
+  /** Pose un modèle livré, ou d'un plugin, à côté de la carte `pres` ou de tout le reste. */
+  const poserModele = async (
+    id: string,
+    reglages: { parametres?: Record<string, unknown>; titre?: string } = {},
+    pres?: string,
+    niveau: "livre" | "plugin" = "livre",
+  ) => {
+    const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === niveau && m.id === id);
+    if (!m) throw new Error(niveau === "livre" ? `Ce moteur n'a pas la carte « ${id} ».` : `La carte « ${id} » n'est pas là : son plugin est éteint, ou ne l'a plus dans cette version.`);
     const voisine = pres ? st.elements[pres] : undefined;
     const canevas = voisine?.canvas ?? currentCanvas();
     const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
@@ -237,6 +242,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     },
     modele: (id, chemin, pres) =>
       ouvrirCarte(() => carteModele(id, chemin) ?? poserModele(id, { parametres: { fichier: chemin }, titre: nomDe(chemin) }, pres)),
+    avecPlugin: (avec, chemin, pres) =>
+      ouvrirCarte(
+        () =>
+          carteOuverte(st.elements, st.elements[pres].canvas, avec, chemin) ??
+          poserModele(avec.modele, { parametres: { [avec.parametre]: chemin }, titre: nomDe(chemin) }, pres, "plugin"),
+      ),
     citer: (item, images) => joindre([item], images),
     parler: () => joindre([]),
     sansHistorique: () => (info()?.codeHistory ?? reglages()?.codeHistory) === 0,

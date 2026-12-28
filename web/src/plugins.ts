@@ -2,7 +2,8 @@
 // ce qu'on en dit. Le moteur vérifie les paquets ; ici, rien n'est décidé.
 
 import { sessionToken } from "./api";
-import { demander } from "./echange";
+import { demander, direTaille } from "./echange";
+import { propre } from "./fichier";
 
 export interface Fiche {
   nom: string;
@@ -62,6 +63,29 @@ export interface PluginDeCarte {
   etat: "pret" | "eteint" | "en-attente" | "absent";
 }
 
+/** Un plugin que Binome connaît sans le contenir (docs/plugins.md § 7). */
+export interface Propose {
+  nom: string;
+  titre: string;
+  version: string;
+  empreinte: string;
+  description: string;
+  licence: string;
+  /** Ce qui sera téléchargé, en octets. */
+  poids: number;
+  installe: boolean;
+}
+
+/** Une carte de plugin qui ouvre un fichier (docs/plugins.md § 6). */
+export interface Avec {
+  plugin: string;
+  titre: string;
+  modele: string;
+  parametre: string;
+  etat: "pret" | "eteint" | "a-telecharger";
+  poids?: number;
+}
+
 const JSON_ENVOYE = { "content-type": "application/json" };
 const envoyer = (route: string, corps: unknown, method = "POST") =>
   demander(route, { method, headers: JSON_ENVOYE, body: JSON.stringify(corps) });
@@ -73,7 +97,12 @@ const deVersion = (nom: string, empreinte: string, reste = "") => `/api/plugins/
 const duProjet = (projet: string, nom?: string) => `/api/projects/${c(projet)}/plugins${nom === undefined ? "" : `/${c(nom)}`}`;
 
 export const pluginsApi = {
-  lister: async () => (await lire<{ plugins: Vu[] }>(demander("/api/plugins"))).plugins,
+  lister: () => lire<{ plugins: Vu[]; proposes: Propose[] }>(demander("/api/plugins")),
+  /** Télécharge un plugin proposé et le met de côté, à installer. */
+  proposer: (nom: string, signal?: AbortSignal) => lire<Examen>(demander(`/api/plugins/proposes/${c(nom)}`, { method: "POST", signal })),
+  /** Les cartes de plugin qui ouvrent ce fichier du projet. */
+  ouvrir: async (projet: string, chemin: string) =>
+    (await lire<{ avec: Avec[] }>(demander(`${duProjet(projet, "ouvrir")}?chemin=${c(chemin)}`))).avec,
   examiner: (fichier: File) =>
     lire<Examen>(demander("/api/plugins/examiner", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: fichier })),
   adresse: (adresse: string) => lire<Examen>(envoyer("/api/plugins/adresse", { adresse })),
@@ -210,3 +239,26 @@ export function pourquoiPas(f: Fiche): string | null {
   const raison = f.licence ? `Sa licence (${f.licence}) ne permet pas de le donner` : "Il ne dit pas sa licence";
   return `${raison} : seuls son nom, sa version et son adresse partent avec le projet.`;
 }
+
+/** Les proposés qui ne sont pas encore là. */
+export const aProposer = (l: Propose[]): Propose[] => l.filter((p) => !p.installe);
+
+/** « Ouvrir avec… » : son nom, et ce qu'il faut télécharger d'abord. */
+export function direOuvrir(a: Avec): string {
+  if (a.etat !== "a-telecharger") return a.titre;
+  return `${a.titre} (${a.poids ? `${direTaille(a.poids)} ` : ""}à télécharger)`;
+}
+
+/** L'id d'un modèle de plugin commence par le nom du plugin. */
+export const idModele = (a: Avec): string => (a.modele.includes(":") ? a.modele : `${a.plugin}:${a.modele}`);
+
+type Elements = Record<string, { canvas: string; modele?: { id: string; niveau: string }; parametres?: unknown }>;
+
+/** La carte de ce canevas qui a déjà ouvert ce fichier avec ce modèle. */
+export const carteOuverte = (elements: Elements, canevas: string, avec: Pick<Avec, "modele" | "parametre">, chemin: string): string | undefined =>
+  Object.keys(elements).find((id) => {
+    const { canvas, modele, parametres } = elements[id];
+    if (canvas !== canevas || modele?.niveau !== "plugin" || modele.id !== avec.modele) return false;
+    const fichier = (parametres as Record<string, unknown> | undefined)?.[avec.parametre];
+    return typeof fichier === "string" && propre(fichier) === propre(chemin);
+  });

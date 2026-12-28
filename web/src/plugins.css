@@ -10,6 +10,7 @@
 .plugins .liste-reglages select { max-width: 100%; }
 .plugins form .ligne-controle > input { flex: 1; min-width: 0; }
 .plugins .ligne-reglage + form, .plugins form + .ligne-reglage { border-top: 1px solid var(--line); }
+.plugins progress { width: 100%; accent-color: var(--accent-ink); }
 /* Lu par un lecteur d'écran seulement. */
 .plugin-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

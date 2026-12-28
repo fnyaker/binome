@@ -1,6 +1,7 @@
 //! Les plugins : examiner un paquet, l'installer, l'allumer (voir
 //! `docs/plugins.md`). Seul l'humain installe ; aucun outil d'agent ne passe ici.
 
+pub(crate) mod catalogue;
 pub(crate) mod depot;
 pub(crate) mod paquet;
 
@@ -8,11 +9,12 @@ use std::io::{BufReader, Write};
 use std::path::PathBuf;
 
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use binome_core::fichiers::Chemin;
 use binome_store::roles;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,12 +39,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/plugins/adresse", post(examiner_adresse))
         .route("/api/plugins/dossier", post(examiner_dossier))
         .route("/api/plugins/installer", post(installer))
+        .route("/api/plugins/proposes/{nom}", post(prendre))
         .route("/api/plugins/attente/{empreinte}", delete(oublier))
         .route("/api/plugins/{nom}/partout", put(partout))
         .route("/api/plugins/{nom}/{empreinte}", delete(retirer))
         .route("/api/plugins/{nom}/{empreinte}/roles", post(prendre_roles))
         .route("/api/plugins/{nom}/{empreinte}/icone", get(icone))
         .route("/api/projects/{id}/plugins", get(du_projet))
+        .route("/api/projects/{id}/plugins/ouvrir", get(ouvrir))
         .route(
             "/api/projects/{id}/plugins/{nom}",
             put(regler).delete(suivre),
@@ -100,8 +104,13 @@ fn voir(s: &AppState, liste: Vec<Installe>) -> Result<Vec<Vu>, String> {
 }
 
 async fn lister(State(s): State<AppState>) -> Result<Json<Value>, Refus> {
-    let vus = a_part(move || voir(&s, Depot::de(s.store()).installes())).await?;
-    Ok(Json(json!({ "plugins": vus })))
+    let v = a_part(move || {
+        let ici = Depot::de(s.store()).installes();
+        let proposes: Vec<Value> = s.plugins_proposes().iter().map(|p| p.vu(&ici)).collect();
+        Ok(json!({ "plugins": voir(&s, ici)?, "proposes": proposes }))
+    })
+    .await?;
+    Ok(Json(v))
 }
 
 #[derive(Serialize)]
@@ -164,11 +173,15 @@ async fn examiner_adresse(
         .filter(permise)
         .ok_or_else(|| refus("Donne une adresse complète, qui commence par https://."))?;
     let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
-    let f = telecharger(url, vers).await.map_err(refus)?;
+    let f = telecharger(url, vers, MAX_RECU).await.map_err(refus)?;
     examen(s, |d| d.examiner_zip(BufReader::new(f), Some(adresse))).await
 }
 
-async fn telecharger(url: reqwest::Url, vers: std::fs::File) -> Result<std::fs::File, String> {
+async fn telecharger(
+    url: reqwest::Url,
+    vers: std::fs::File,
+    max: u64,
+) -> Result<std::fs::File, String> {
     let rate = |e: reqwest::Error| format!("Téléchargement impossible : {}.", e.without_url());
     let suivre = reqwest::redirect::Policy::custom(|a| {
         if a.previous().len() > 10 || !suivie(&a.previous()[0], a.url()) {
@@ -194,12 +207,56 @@ async fn telecharger(url: reqwest::Url, vers: std::fs::File) -> Result<std::fs::
     let mut recus: u64 = 0;
     while let Some(m) = r.chunk().await.map_err(rate)? {
         recus += m.len() as u64;
-        if recus > MAX_RECU {
+        if recus > max {
             return Err("Ce fichier est trop gros : 2 Gio au plus.".into());
         }
         vers.write_all(&m).map_err(|e| e.to_string())?;
     }
     vers.into_inner().map_err(|e| e.to_string())
+}
+
+/// `POST /api/plugins/proposes/{nom}` : télécharge un plugin que Binome
+/// connaît ; il doit être exactement celui annoncé.
+async fn prendre(
+    State(s): State<AppState>,
+    Path(nom): Path<String>,
+) -> Result<Json<Examen>, Refus> {
+    let p = s
+        .plugins_proposes()
+        .iter()
+        .find(|p| p.nom == nom)
+        .cloned()
+        .ok_or_else(introuvable)?;
+    let url = reqwest::Url::parse(&p.adresse).map_err(dite)?;
+    let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
+    let f = telecharger(url, vers, MAX_RECU).await.map_err(refus)?;
+    examen(s, move |d| {
+        let fiche = d.examiner_zip(BufReader::new(f), Some(p.adresse))?;
+        if fiche.empreinte != p.empreinte {
+            d.oublier(&fiche.empreinte);
+            return Err("Ce qui est arrivé n'est pas le plugin annoncé : il est refusé.".into());
+        }
+        Ok(fiche)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct DemandeOuvrir {
+    chemin: String,
+}
+
+/// `GET /api/projects/{id}/plugins/ouvrir?chemin=` : les cartes de plugin qui
+/// ouvrent ce fichier.
+async fn ouvrir(
+    State(s): State<AppState>,
+    Path(projet): Path<String>,
+    Query(q): Query<DemandeOuvrir>,
+) -> Result<Json<Value>, Refus> {
+    let chemin = Chemin::lire(&q.chemin).map_err(refus)?;
+    let info = s.room(&projet)?.chat().project().ok_or_else(introuvable)?;
+    let avec = catalogue::avec(&Depot::de(s.store()), &s.plugins_proposes(), &info, &chemin);
+    Ok(Json(json!({ "avec": avec })))
 }
 
 #[derive(Deserialize)]
@@ -361,6 +418,8 @@ async fn suivre(
 
 #[cfg(test)]
 mod tests {
+    use futures_util::StreamExt;
+
     use super::*;
 
     #[test]
@@ -376,5 +435,39 @@ mod tests {
         assert!(suivie(&loin, &u("https://b.fr/")) && suivie(&ici, &loin) && suivie(&ici, &ici));
         assert!(!suivie(&loin, &ici));
         assert!(!suivie(&ici, &u("http://a.fr/")));
+    }
+
+    /// `/n` redirige `n` fois avant de donner dix octets, en deux morceaux.
+    #[tokio::test]
+    async fn a_download_stops_at_its_limits() {
+        use axum::response::Redirect;
+        let app = Router::new().route(
+            "/{n}",
+            get(|Path(n): Path<u32>| async move {
+                if n > 0 {
+                    return Redirect::to(&format!("/{}", n - 1)).into_response();
+                }
+                let morceaux = futures_util::stream::iter([5, 5])
+                    .map(|n| Ok::<_, std::io::Error>(vec![b'x'; n]))
+                    .then(|m| async {
+                        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                        m
+                    });
+                Body::from_stream(morceaux).into_response()
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hote = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await });
+        let prendre = |n: u32, max: u64| async move {
+            let url = reqwest::Url::parse(&format!("http://{hote}/{n}")).unwrap();
+            let f = telecharger(url, tempfile::tempfile().unwrap(), max).await?;
+            Ok::<_, String>(f.metadata().unwrap().len())
+        };
+        assert_eq!(prendre(0, 10).await, Ok(10));
+        assert!(prendre(0, 9).await.unwrap_err().contains("trop gros"));
+        assert!(prendre(0, 4).await.unwrap_err().contains("trop gros"));
+        assert_eq!(prendre(10, 10).await, Ok(10));
+        assert!(prendre(11, 10).await.unwrap_err().contains("303"));
     }
 }

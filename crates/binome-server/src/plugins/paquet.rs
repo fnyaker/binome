@@ -8,7 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use binome_core::cartes::Manifest;
-use binome_core::modeles::{Modele, identifiant};
+use binome_core::fichiers::Motif;
+use binome_core::modeles::{Modele, Sorte, identifiant};
 use binome_core::plugins::{PART, est_nom};
 use binome_flux::Flux;
 use binome_store::roles::{self, Role};
@@ -24,6 +25,9 @@ const MAX_TEXTE: u64 = 2 << 20;
 const MAX_LIGNE: usize = 500;
 /// Modèles, flux ou rôles.
 const MAX_ELEMENTS: usize = 200;
+const MAX_OUVRE: usize = 50;
+/// Tient la place d'un fichier que l'humain choisira.
+const AU_CHOIX: &str = "le-fichier-choisi";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,6 +43,16 @@ pub(crate) struct DuModele {
     pub nom: String,
     pub description: String,
     pub genre: Genre,
+}
+
+/// Une carte du plugin qui ouvre les fichiers de ce motif.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Ouvre {
+    pub motif: String,
+    /// L'id du modèle dans le plugin.
+    pub modele: String,
+    /// Son paramètre qui reçoit le chemin.
+    pub parametre: String,
 }
 
 /// Ce qu'on montre d'un plugin avant de l'installer, et ensuite.
@@ -62,6 +76,8 @@ pub(crate) struct Fiche {
     pub methodes: Vec<String>,
     pub serveurs: Vec<String>,
     pub droits: Vec<String>,
+    #[serde(default)]
+    pub ouvre: Vec<Ouvre>,
     pub remarques: Vec<String>,
 }
 
@@ -266,7 +282,7 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
         }
     }
     for cle in part.as_object().into_iter().flatten().map(|(c, _)| c) {
-        if !["format", "binome"].contains(&cle.as_str()) {
+        if !["format", "binome", "ouvre"].contains(&cle.as_str()) {
             f.remarques.push(format!(
                 "Ce Binome ne connaît pas encore « {} » : ignoré.",
                 borner(cle)
@@ -446,6 +462,53 @@ fn droits(m: &Manifest) -> Vec<String> {
     out
 }
 
+/// Les règles « ouvre » du manifeste : une carte du plugin et son paramètre.
+fn ouvre(v: &Value, modeles: &[Modele], plugin: &str) -> Result<Vec<Ouvre>, String> {
+    let brut = &v["extensions"][PART]["ouvre"];
+    if brut.is_null() {
+        return Ok(Vec::new());
+    }
+    let regles: Vec<Ouvre> = serde_json::from_value(brut.clone())
+        .map_err(|e| format!("« ouvre » est illisible : {e}."))?;
+    if regles.len() > MAX_OUVRE {
+        return Err(format!("« ouvre » a {MAX_OUVRE} règles au plus."));
+    }
+    for r in &regles {
+        Motif::lire(&r.motif).map_err(|e| format!("« ouvre » : {e}"))?;
+        let id = format!("{plugin}:{}", r.modele);
+        let connue = modeles.iter().any(|m| {
+            m.id == id
+                && m.parametres
+                    .iter()
+                    .any(|p| p.nom == r.parametre && matches!(p.sorte, Sorte::Fichier))
+        });
+        if !connue {
+            return Err(format!(
+                "« ouvre » : « {} » n'est pas une carte du plugin avec un paramètre de fichier « {} ».",
+                borner(&r.modele),
+                borner(&r.parametre)
+            ));
+        }
+    }
+    Ok(regles)
+}
+
+/// Les droits d'une carte telle qu'on la pose ; un fichier encore à choisir est
+/// dit comme tel.
+fn droits_du_modele(m: &Modele) -> Result<Vec<String>, String> {
+    let mut valeurs = binome_core::modeles::verifier(&m.parametres, &Map::new(), &Map::new())?;
+    for p in &m.parametres {
+        if matches!(p.sorte, Sorte::Fichier) && valeurs.get(&p.nom).is_none_or(|v| v == "") {
+            valeurs.insert(p.nom.clone(), json!(AU_CHOIX));
+        }
+    }
+    let dits = droits(&m.manifeste(&valeurs)?);
+    Ok(dits
+        .into_iter()
+        .map(|d| d.replace(AU_CHOIX, "celui que tu choisis"))
+        .collect())
+}
+
 /// Les serveurs d'un `mcp.json`, par leur nom.
 fn serveurs(v: Option<Value>) -> Vec<String> {
     let v = v.unwrap_or_default();
@@ -482,9 +545,7 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
             _ => Genre::Carte,
         };
         if genre == Genre::Carte {
-            // `Modele::lire` a déjà lu ce manifeste avec ces valeurs.
-            let valeurs = binome_core::modeles::verifier(&m.parametres, &Map::new(), &Map::new())?;
-            vus.extend(droits(&m.manifeste(&valeurs)?));
+            vus.extend(droits_du_modele(m)?);
             if !m.rust.is_empty() {
                 vus.insert("Compiler son code Rust dans un conteneur".into());
             }
@@ -497,6 +558,7 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
         });
     }
     f.droits = vus.into_iter().collect();
+    f.ouvre = ouvre(&v, &tous, &f.nom)?;
     f.roles = roles(dossier)?.into_iter().map(|r| r.name).collect();
     f.methodes = noms(dossier, "skills")
         .into_iter()
@@ -667,7 +729,7 @@ pub(crate) mod tests {
         let f = b
             .manifeste(|v| {
                 v["surprise"] = json!(1);
-                v["extensions"][PART]["ouvre"] = json!([]);
+                v["extensions"][PART]["types"] = json!([]);
             })
             .unwrap();
         assert_eq!(
@@ -679,7 +741,7 @@ pub(crate) mod tests {
             f.remarques,
             [
                 "Clé inconnue de plugin.json, ignorée : « surprise ».",
-                "Ce Binome ne connaît pas encore « ouvre » : ignoré.",
+                "Ce Binome ne connaît pas encore « types » : ignoré.",
                 "Ses méthodes et ses serveurs MCP ne sont pas encore donnés aux agents.",
                 "hooks.json est ignoré : Binome ne lance rien au nom d'un plugin.",
             ]
@@ -873,6 +935,59 @@ pub(crate) mod tests {
         // Sans fichiers à joindre, la carte est une copie qui se suffit.
         fs::remove_dir_all(b.0.path().join(PART).join("fichiers")).unwrap();
         assert!(modeles(b.0.path(), "meteo").unwrap()[0].manifeste["plugin"].is_null());
+    }
+
+    fn avec_fichier(b: &Banc, defaut: &str) {
+        b.ecrire(
+            &format!("{PART}/modeles/lire/modele.json"),
+            json!({ "id": "lire", "nom": "Lire", "version": 1,
+                "manifeste": { "fichiersEcrits": ["{{f}}"] }, "parametres": [
+                { "nom": "f", "libelle": "F", "sorte": "fichier", "defaut": defaut },
+                { "nom": "t", "libelle": "T", "sorte": "texte" }] }),
+        );
+    }
+
+    #[test]
+    fn a_file_still_to_choose_is_announced() {
+        let b = Banc::new();
+        avec_fichier(&b, "");
+        let droits = b.lire().unwrap().droits;
+        assert!(
+            droits.contains(&"Écrire des fichiers du projet : celui que tu choisis".into()),
+            "{droits:?}"
+        );
+        avec_fichier(&b, "a.csv");
+        let droits = b.lire().unwrap().droits;
+        assert!(
+            droits.contains(&"Écrire des fichiers du projet : a.csv".into()),
+            "{droits:?}"
+        );
+    }
+
+    #[test]
+    fn it_says_which_files_its_cards_open() {
+        let lire = |regles: Value| {
+            let b = Banc::new();
+            avec_fichier(&b, "");
+            b.manifeste(|v| v["extensions"][PART]["ouvre"] = regles)
+        };
+        let regle = |motif: &str, modele: &str, parametre: &str| json!({ "motif": motif, "modele": modele, "parametre": parametre });
+        let bonne = regle("**/*.csv", "lire", "f");
+        let f = lire(json!([bonne])).unwrap();
+        assert_eq!(json!(f.ouvre), json!([bonne]));
+        assert_eq!(f.remarques, Vec::<String>::new());
+        assert_eq!(lire(Value::Null).unwrap().ouvre, []);
+        assert_eq!(lire(json!(vec![&bonne; 50])).unwrap().ouvre.len(), 50);
+        let refus = |v: Value| lire(v).unwrap_err();
+        assert!(refus(json!(vec![&bonne; 51])).contains("50 règles"));
+        assert!(refus(json!({})).contains("illisible"));
+        assert!(refus(json!([regle("../x", "lire", "f")])).contains(".."));
+        for (m, p) in [("carte", "f"), ("lire", "t"), ("lire", "x"), ("tri", "f")] {
+            assert!(
+                refus(json!([regle("*.csv", m, p)])).contains("n'est pas une carte"),
+                "{m} {p}"
+            );
+        }
     }
 
     #[test]

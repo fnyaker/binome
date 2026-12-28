@@ -101,7 +101,7 @@ const APPLICATION: Rubrique[] = [
     id: "plugins",
     nom: "Plugins",
     icone: "plugin",
-    reglages: [{ nom: "Plugins installés", mots: "extension module retirer version licence partout rôles" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin" }],
+    reglages: [{ nom: "Plugins installés", mots: "extension module retirer version licence partout rôles" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
   },
   {
     id: "cartes",
@@ -298,7 +298,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     id: "plugins",
     nom: "Plugins",
     icone: "plugin",
-    reglages: [{ nom: "Plugins du projet", mots: "extension module allumer éteindre version manquant" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin" }],
+    reglages: [{ nom: "Plugins du projet", mots: "extension module allumer éteindre version manquant" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
   },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {

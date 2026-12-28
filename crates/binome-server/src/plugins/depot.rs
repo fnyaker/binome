@@ -435,6 +435,26 @@ impl<'a> Depot<'a> {
         }
     }
 
+    /// La version de chaque plugin installé qui sert à ce projet : celle qu'il a
+    /// allumée (`true`), sinon la dernière.
+    pub fn versions(&self, p: &ProjectInfo) -> Vec<(Fiche, bool)> {
+        let lus = self.retenus(p);
+        let allume = |f: &Fiche| {
+            lus.iter()
+                .any(|(r, _)| r.allume && r.empreinte == f.empreinte)
+        };
+        let mut out: Vec<(Fiche, bool)> = Vec::new();
+        for i in self.installes() {
+            let vu = (allume(&i.fiche), i.fiche);
+            match out.iter_mut().find(|(f, _)| f.nom == vu.1.nom) {
+                Some(deja) if vu.0 => *deja = (vu.1, true),
+                Some(_) => {}
+                None => out.push((vu.1, vu.0)),
+            }
+        }
+        out
+    }
+
     /// L'état d'un plugin pour une carte de ce projet, et son empreinte.
     pub fn pour_la_carte(&self, p: &ProjectInfo, nom: &str) -> (Etat, Option<String>) {
         match self.retenus(p).into_iter().find(|(r, _)| r.nom == nom) {
@@ -721,6 +741,14 @@ mod tests {
                 .installer(&un, String::new())
                 .unwrap_err()
                 .contains("n'attend plus")
+        );
+    }
+
+    #[test]
+    fn a_failure_says_where() {
+        assert_eq!(
+            panne("disque plein"),
+            "Le dossier des plugins ne répond pas : disque plein."
         );
     }
 

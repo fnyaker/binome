@@ -17,7 +17,8 @@ fn paquet(version: &str, licence: &str) -> Vec<u8> {
         (
             "plugin.json".to_string(),
             json!({ "name": "meteo", "version": version, "license": licence,
-                "extensions": { PART: { "format": 1 } } })
+                "extensions": { PART: { "format": 1, "ouvre": [
+                    { "motif": "**/*.csv", "modele": "lecteur", "parametre": "f" }] } } })
             .to_string(),
         ),
         (
@@ -25,6 +26,12 @@ fn paquet(version: &str, licence: &str) -> Vec<u8> {
             json!({ "id": "carte", "nom": "Météo", "version": 1 }).to_string(),
         ),
         (p("modeles/carte/carte.html"), "<p>ciel</p>".into()),
+        (
+            p("modeles/lecteur/modele.json"),
+            json!({ "id": "lecteur", "nom": "Relevés", "version": 1, "parametres": [
+                { "nom": "f", "libelle": "F", "sorte": "fichier" }] })
+            .to_string(),
+        ),
         (
             p("roles/meteo.json"),
             json!({ "name": "Météorologue", "prompt": "Regarde." }).to_string(),
@@ -149,6 +156,8 @@ async fn a_plugin_is_examined_then_installed_then_turned_on() {
         etat(e.plug(Method::GET, &ici, json!({})).await),
         (json!(false), json!(false))
     );
+    let vu = liste(e.plug(Method::GET, "/api/plugins", json!({})).await);
+    assert_eq!(vu[0]["projets"], json!([]), "éteint ici");
     e.plug(Method::PUT, &un, json!({ "allume": true })).await;
     let vu = liste(e.plug(Method::GET, "/api/plugins", json!({})).await);
     assert_eq!(vu[0]["projets"][0]["id"], json!(e.project));
@@ -249,6 +258,8 @@ async fn a_card_joins_the_files_of_its_plugin_while_it_is_on() {
     let r = lire(format!("{base}js/app.js")).await;
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["access-control-allow-origin"], "*");
+    let cache = r.headers()["cache-control"].to_str().unwrap();
+    assert!(cache.contains("immutable"), "{cache}");
     assert!(
         r.headers()["content-type"]
             .to_str()
@@ -395,4 +406,97 @@ async fn a_plugin_comes_from_an_address_or_a_folder() {
         statut == 400 && v.as_str().unwrap().contains("complet"),
         "{v}"
     );
+}
+
+#[tokio::test]
+async fn a_proposed_plugin_opens_a_file_once_it_is_here() {
+    let e = env(two_agents()).await;
+    let vus = |v: Value| v["proposes"].clone();
+    let lister = async || e.plug(Method::GET, "/api/plugins", json!({})).await;
+    let app = axum::Router::new().route(
+        "/p.zip",
+        axum::routing::get(|| async { paquet("1.0", "MIT") }),
+    );
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hote = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let empreinte = {
+        let (_, v) = e.examiner(paquet("1.0", "MIT")).await;
+        v["plugin"]["empreinte"].as_str().unwrap().to_string()
+    };
+    let attente = format!("/api/plugins/attente/{empreinte}");
+    e.plug(Method::DELETE, &attente, json!({})).await;
+    let proposer = |empreinte: &str| {
+        let un = json!([{ "nom": "meteo", "titre": "La météo", "version": "1.0",
+            "empreinte": empreinte, "adresse": format!("http://{hote}/p.zip"),
+            "description": "Le ciel.", "licence": "MIT", "poids": 7,
+            "ouvre": [{ "motif": "**/*.csv", "modele": "lecteur", "parametre": "f" }] }]);
+        e.state.set_plugins_proposes(&un.to_string()).unwrap();
+    };
+    let ici = format!("/api/projects/{}/plugins", e.project);
+    let ouvrir = async |c: &str| {
+        let route = format!("{ici}/ouvrir?chemin={c}");
+        e.plug(Method::GET, &route, json!({})).await["avec"].clone()
+    };
+    let avec = |etat: &str| {
+        json!([{ "plugin": "meteo", "titre": "Relevés", "modele": "lecteur",
+            "parametre": "f", "etat": etat }])
+    };
+    let prendre = "/api/plugins/proposes/meteo";
+    let installer = async |octets: Vec<u8>, projet: Value| {
+        let (_, v) = e.examiner(octets).await;
+        let corps = json!({ "empreinte": v["plugin"]["empreinte"], "projet": projet });
+        e.plug(Method::POST, "/api/plugins/installer", corps).await;
+    };
+
+    e.state.set_plugins_proposes("[]").unwrap();
+    assert_eq!(vus(lister().await), json!([]));
+    assert_eq!(ouvrir("a.csv").await, json!([]));
+    assert_eq!(
+        e.appel_api(Method::POST, prendre, json!({})).await.0,
+        404,
+        "inconnu"
+    );
+
+    // Pas celui annoncé : refusé, et rien ne reste.
+    proposer(&"a".repeat(64));
+    let (statut, v) = e.appel_api(Method::POST, prendre, json!({})).await;
+    assert_eq!(statut, 400);
+    assert!(
+        v.as_str().unwrap().contains("n'est pas le plugin annoncé"),
+        "{v}"
+    );
+    let corps = json!({ "empreinte": empreinte });
+    let (statut, _) = e
+        .appel_api(Method::POST, "/api/plugins/installer", corps)
+        .await;
+    assert_eq!(statut, 400, "il n'attend pas");
+
+    proposer(&empreinte);
+    assert_eq!(
+        vus(lister().await),
+        json!([{ "nom": "meteo", "titre": "La météo", "version": "1.0",
+            "empreinte": empreinte, "description": "Le ciel.", "licence": "MIT",
+            "poids": 7, "installe": false }])
+    );
+    assert_eq!(
+        ouvrir("notes/a.csv").await,
+        json!([{ "plugin": "meteo", "titre": "La météo", "modele": "lecteur",
+            "parametre": "f", "etat": "a-telecharger", "poids": 7 }])
+    );
+    assert_eq!(ouvrir("a.txt").await, json!([]));
+    let route = format!("{ici}/ouvrir?chemin=../a.csv");
+    assert_eq!(e.appel_api(Method::GET, &route, json!({})).await.0, 400);
+
+    let v = e.plug(Method::POST, prendre, json!({})).await;
+    assert_eq!(v["plugin"]["empreinte"], json!(empreinte));
+    let corps = json!({ "empreinte": empreinte });
+    e.plug(Method::POST, "/api/plugins/installer", corps).await;
+    assert_eq!(vus(lister().await)[0]["installe"], json!(true));
+    assert_eq!(ouvrir("a.csv").await, avec("eteint"));
+    // Une autre version, allumée : c'est elle qui sert, une seule fois.
+    installer(paquet("0.9", "MIT"), json!(e.project)).await;
+    assert_eq!(ouvrir("a.csv").await, avec("pret"));
+    let etats = e.plug(Method::GET, &ici, json!({})).await;
+    assert_eq!(etats["plugins"][0]["version"], json!("0.9"));
 }

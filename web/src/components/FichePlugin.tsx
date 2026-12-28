@@ -87,7 +87,7 @@ export function OriginePlugin(props: { fiche: Fiche }) {
 export default function FichePlugin(props: {
   plugins: { fiche: Fiche; deja?: Examen["deja"] }[];
   /** Le projet où les allumer aussitôt ; aucun : ils restent éteints partout. */
-  projet?: { id: string; nom: string };
+  projet?: { id: string; nom?: string };
   /** Arrivés avec un projet : annuler les laisse en attente. */
   recus?: boolean;
   /** Celui que le projet attend, si on a cherché à le retrouver. */
@@ -170,7 +170,7 @@ export default function FichePlugin(props: {
       >
         <p class="muted">
           {props.projet
-            ? `Allumé dans « ${props.projet.nom} » seulement.`
+            ? `Allumé dans ${props.projet.nom ? `« ${props.projet.nom} »` : "ce projet"} seulement.`
             : "Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous."}{" "}
           Un plugin n'ouvre aucun droit : ses cartes demandent le réseau une par une, comme les autres.
         </p>

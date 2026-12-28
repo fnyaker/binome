@@ -3,17 +3,23 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { sessionToken } from "./api";
 import {
   type DuProjet,
+  type Avec,
   type Fiche,
+  type Propose,
   type Vu,
   adresseIcone,
   adresseSure,
+  carteOuverte,
   cocheesAuDepart,
   direContenu,
   direDeja,
   direManquant,
+  direOuvrir,
   direProjets,
   emportables,
+  aProposer,
   enAttente,
+  idModele,
   lignesDuProjet,
   listerContenu,
   nomVersion,
@@ -53,6 +59,19 @@ const du = (plus: Partial<DuProjet> = {}): DuProjet => ({
   herite: false,
   utilise: true,
   etat: "pret",
+  ...plus,
+});
+
+const avec = (plus: Partial<Avec> = {}): Avec => ({ plugin: "bureau", titre: "Classeur", modele: "classeur", parametre: "fichier", etat: "pret", ...plus });
+const propose = (plus: Partial<Propose> = {}): Propose => ({
+  nom: "bureau",
+  titre: "Bureau",
+  version: "1.0.0",
+  empreinte: "e",
+  description: "",
+  licence: "MIT",
+  poids: 1,
+  installe: false,
   ...plus,
 });
 
@@ -170,6 +189,42 @@ describe("dans un projet", () => {
   });
 });
 
+describe("ouvrir un fichier avec un plugin", () => {
+  test("le poids se dit quand il faut télécharger", () => {
+    expect(direOuvrir(avec())).toBe("Classeur");
+    expect(direOuvrir(avec({ etat: "eteint", poids: 5 }))).toBe("Classeur");
+    expect(direOuvrir(avec({ etat: "a-telecharger", poids: 38 * 1024 * 1024 }))).toBe("Classeur (38 Mo à télécharger)");
+    expect(direOuvrir(avec({ etat: "a-telecharger" }))).toBe("Classeur (à télécharger)");
+  });
+
+  test("un modèle de plugin porte le nom du plugin", () => {
+    expect(idModele(avec())).toBe("bureau:classeur");
+    expect(idModele(avec({ modele: "bureau:classeur" }))).toBe("bureau:classeur");
+  });
+
+  test("la carte qui a déjà ce fichier, sur ce canevas seulement", () => {
+    const carte = (canvas: string, id: string, parametres: unknown, niveau = "plugin") => ({ canvas, modele: { id, niveau }, parametres });
+    const l = {
+      note: { canvas: "root" },
+      livre: carte("root", "bureau:classeur", { fichier: "a.xlsx" }, "livre"),
+      autreModele: carte("root", "bureau:page", { fichier: "a.xlsx" }),
+      ailleurs: carte("sous", "bureau:classeur", { fichier: "a.xlsx" }),
+      autreFichier: carte("root", "bureau:classeur", { fichier: "b.xlsx" }),
+      vide: carte("root", "bureau:classeur", undefined),
+      ici: carte("root", "bureau:classeur", { fichier: "./a.xlsx" }),
+    };
+    const ou = (canevas: string, chemin: string) => carteOuverte(l, canevas, { modele: "bureau:classeur", parametre: "fichier" }, chemin);
+    expect(ou("root", "a.xlsx")).toBe("ici");
+    expect(ou("sous", "a.xlsx")).toBe("ailleurs");
+    expect(ou("root", "c.xlsx")).toBeUndefined();
+    expect(ou("sous", "b.xlsx")).toBeUndefined();
+  });
+
+  test("ne se proposent que les absents", () => {
+    expect(aProposer([propose({ nom: "a", installe: true }), propose({ nom: "b" })]).map((p) => p.nom)).toEqual(["b"]);
+  });
+});
+
 describe("à l'export", () => {
   const donne = du({ nom: "a", fiche: fiche({ nom: "a" }) });
   const ferme = du({ nom: "b", fiche: fiche({ nom: "b", redistribuable: false, licence: "Propriétaire" }) });
@@ -207,8 +262,8 @@ describe("les appels", () => {
   };
 
   test("lire", async () => {
-    let faits = suivre({ plugins: [vu()] });
-    expect(await pluginsApi.lister()).toEqual([vu()]);
+    let faits = suivre({ plugins: [vu()], proposes: [propose()] });
+    expect(await pluginsApi.lister()).toEqual({ plugins: [vu()], proposes: [propose()] });
     expect(faits()).toEqual([["GET", "/api/plugins", undefined]]);
     faits = suivre({ plugins: [du()] });
     expect(await pluginsApi.duProjet("p 1")).toEqual([du()]);
@@ -230,6 +285,24 @@ describe("les appels", () => {
     // Sans ce type, le navigateur annoncerait celui qu'il devine du fichier.
     const [, envoi] = vi.mocked(fetch).mock.calls[0];
     expect(new Headers(envoi?.headers).get("content-type")).toBe("application/octet-stream");
+  });
+
+  test("ouvrir un fichier, et prendre un plugin proposé", async () => {
+    let faits = suivre({ avec: [avec()] });
+    expect(await pluginsApi.ouvrir("p 1", "notes/a é.xlsx")).toEqual([avec()]);
+    expect(faits()).toEqual([["GET", "/api/projects/p%201/plugins/ouvrir?chemin=notes%2Fa%20%C3%A9.xlsx", undefined]]);
+    const examen = { plugin: fiche(), deja: null };
+    faits = suivre(examen);
+    expect(await pluginsApi.proposer("a.b")).toEqual(examen);
+    expect(faits()).toEqual([["POST", "/api/plugins/proposes/a.b", undefined]]);
+  });
+
+  test("un téléchargement s'arrête", async () => {
+    const f = vi.fn(async (_url: string, _init: RequestInit = {}) => new Response("{}"));
+    vi.stubGlobal("fetch", f);
+    const { signal } = new AbortController();
+    await pluginsApi.proposer("a", signal);
+    expect(f.mock.calls[0][1]!.signal).toBe(signal);
   });
 
   test("installer, oublier, retirer, partout, ses rôles", async () => {
