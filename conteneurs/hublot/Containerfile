@@ -38,8 +38,12 @@ COPY --from=programme /src/conteneurs/hublot/target/release/hublot-ecran /usr/lo
 COPY conteneurs/hublot/demarrer.sh /usr/local/bin/hublot-demarrer
 # Binome récrit les sources sans leurs droits.
 RUN chmod 755 /usr/local/bin/hublot-demarrer
-RUN useradd --create-home --uid 1000 hublot
-USER hublot
-WORKDIR /home/hublot
+# Chromium refuse de partir sans son bac à sable, qui demande des droits que le
+# conteneur n'a pas : le conteneur en tient lieu.
+RUN mkdir -p /etc/chromium.d \
+ && echo 'CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/binome
+# Comme les autres back-ends : l'administrateur d'ici, sans ses droits, est
+# l'humain dehors. Binome peut en choisir un autre.
+WORKDIR /root
 ENV LANG=C.UTF-8
 CMD ["hublot-demarrer"]

@@ -206,12 +206,12 @@ attend son tour jusque-là, mais peut regarder.
 
 `conteneurs/hublot/Containerfile` fait l'image : Debian 13, labwc, Xwayland, le
 terminal foot et des polices. Son programme,
-`hublot-demarrer`, prend en arguments celui à ouvrir. Elle marche sans aucun droit, sans réseau et en lecture seule, avec un
+`hublot-demarrer`, prend en arguments celui à ouvrir. Elle marche sans aucun droit, sous n'importe quel utilisateur, sans réseau et en lecture seule, avec un
 `/tmp` et un dossier personnel en mémoire :
 
 ```sh
 docker run --rm --init --cap-drop=ALL --security-opt=no-new-privileges \
-  --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/home/hublot:uid=1000 \
+  --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/root \
   -v "$DOSSIER:/hublot:ro" -e HUBLOT_SOCKET=/hublot/prise \
   -e HUBLOT_TAILLE=1280x800 binome-hublot hublot-demarrer foot
 ```

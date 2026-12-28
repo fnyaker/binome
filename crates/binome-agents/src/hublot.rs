@@ -91,9 +91,8 @@ fn complete(base: &str, paquets: &[String], reseau: bool) -> String {
     tous.dedup();
     format!(
         "FROM {base}\n\
-         USER root\n\
          RUN apt-get update && apt-get install -y --no-install-recommends {} && rm -rf /var/lib/apt/lists/*\n\
-         {relais}USER hublot\n",
+         {relais}",
         tous.join(" ")
     )
 }
@@ -163,15 +162,12 @@ mod tests {
         assert_eq!(fichiers.len(), SOURCES.len() + 1);
         let p = ["gimp", "ca-certificates"].map(String::from);
         let t = complete("binome-hublot:1", &p, true);
-        assert!(t.starts_with("FROM binome-hublot:1\nUSER root\n"), "{t}");
+        assert!(t.starts_with("FROM binome-hublot:1\nRUN "), "{t}");
         assert!(
             t.contains("--no-install-recommends ca-certificates gimp nodejs && rm"),
             "{t}"
         );
-        assert!(
-            t.contains("COPY binome-relais.js ") && t.ends_with("USER hublot\n"),
-            "{t}"
-        );
+        assert!(t.contains("COPY binome-relais.js "), "{t}");
         let t = complete("b", &p[..1], false);
         assert!(
             t.contains(" gimp && rm") && !t.contains("relais") && !t.contains("nodejs"),

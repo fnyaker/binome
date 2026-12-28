@@ -78,6 +78,8 @@ struct Ecran {
     captures: Vec<Capture>,
     /// La dernière taille dite sans que personne ne regarde.
     taille_dite: Option<(u16, u16)>,
+    /// Quelqu'un a choisi la taille : celle de labwc ne se dit pas.
+    taille_choisie: bool,
 }
 
 /// Lance une commande sans l'attendre : elle continue si ce programme finit.
@@ -134,6 +136,7 @@ impl Ecran {
             geste_pas_avant: 0,
             captures: Vec::new(),
             taille_dite: None,
+            taille_choisie: taille.is_some(),
         })
     }
 
@@ -300,6 +303,7 @@ impl Ecran {
                 }
             }
             VersBureau::Taille { largeur, hauteur } => {
+                self.taille_choisie = true;
                 self.bureau.changer_taille(borner_taille(largeur, hauteur));
             }
             VersBureau::Souris { x, y } => self.bureau.souris(x, y),
@@ -371,7 +375,10 @@ impl Ecran {
             })?;
             revenir = au_plus_tot(revenir, suite);
             self.taille_dite = Some(self.bureau.etat.taille);
-        } else if self.taille_dite != Some(self.bureau.etat.taille) {
+        } else if self.taille_choisie
+            && self.bureau.taille_prise()
+            && self.taille_dite != Some(self.bureau.etat.taille)
+        {
             let (largeur, hauteur) = self.bureau.etat.taille;
             self.taille_dite = Some((largeur, hauteur));
             self.envoyer(&VersPage::Etat {

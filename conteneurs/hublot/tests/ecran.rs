@@ -60,6 +60,10 @@ fn commande(dossier: &Path, programme: &str) -> Command {
 
 impl Bureau {
     fn ouvrir() -> Self {
+        Self::a_la_taille(Some("1024x768"))
+    }
+
+    fn a_la_taille(taille: Option<&str>) -> Self {
         let dossier = tempfile::tempdir().unwrap();
         let d = dossier.path();
         let mut labwc = commande(d, "labwc");
@@ -69,7 +73,7 @@ impl Bureau {
         let ecoute = UnixListener::bind(d.join("hublot")).unwrap();
         let ecran = commande(d, env!("CARGO_BIN_EXE_hublot-ecran"))
             .env("HUBLOT_SOCKET", d.join("hublot"))
-            .env("HUBLOT_TAILLE", "1024x768")
+            .envs(taille.map(|t| ("HUBLOT_TAILLE", t)))
             .stderr(Stdio::inherit())
             .spawn()
             .unwrap();
@@ -422,6 +426,28 @@ fn capture_l_ecran_ou_une_partie() {
         let somme = point(a, b) + point(a + 1, b) + point(a, b + 1) + point(a + 1, b + 1);
         assert_eq!(u32::from(petite[(y * 512 + x) * 3]), somme / 4);
     }
+}
+
+/// Sinon le moteur donnerait à un agent des points d'un écran qui va changer.
+#[test]
+fn ne_dit_sa_taille_qu_une_fois_reglee() {
+    let mut b = Bureau::a_la_taille(None);
+    let fin = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < fin {
+        assert_eq!(b.suivant(), None);
+    }
+    b.envoyer(&VersBureau::Taille {
+        largeur: 1280,
+        hauteur: 800,
+    });
+    let vu = b.jusqu_a("taille", Some);
+    let VersPage::Etat {
+        largeur, hauteur, ..
+    } = vu
+    else {
+        panic!("{vu:?}");
+    };
+    assert_eq!((largeur, hauteur), (1280, 800));
 }
 
 #[test]
