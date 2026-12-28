@@ -322,14 +322,18 @@ pub(crate) async fn lister(
     Query(q): Query<DemandeMotif>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    lister_de(&room, &c, q).map(Json)
+}
+
+pub(crate) fn lister_de(room: &Room, c: &Carte, q: DemandeMotif) -> Result<Value, Refus> {
     let motif = Motif::lire(&q.motif).map_err(invalide)?;
-    let racines = room.racines_carte(&c).map_err(statut)?;
+    let racines = room.racines_carte(c).map_err(statut)?;
     let liste: Vec<Value> = racines
         .lister(&motif, &|ch| c.manifeste.peut_lire_fichier(ch))
         .into_iter()
         .map(|(ch, taille)| json!({ "chemin": ch.texte(), "taille": taille }))
         .collect();
-    Ok(Json(json!({ "fichiers": liste })))
+    Ok(json!({ "fichiers": liste }))
 }
 
 /// `GET …/fichiers/proposer?motif=` : les fichiers que l'humain peut donner à
@@ -384,6 +388,10 @@ pub(crate) async fn ecrire(
     Json(e): Json<Ecriture>,
 ) -> Result<StatusCode, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    ecrire_de(&room, &c, e).await
+}
+
+pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<StatusCode, Refus> {
     let chemin = Chemin::lire(&e.chemin).map_err(invalide)?;
     if room.chat().is_archived() {
         return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
@@ -414,7 +422,7 @@ pub(crate) async fn ecrire(
             "Un fichier écrit par une carte fait 16 Mio au plus.".into(),
         ));
     }
-    let racines = room.racines_carte(&c).map_err(statut)?;
+    let racines = room.racines_carte(c).map_err(statut)?;
     racines.verifier_ecriture(&chemin).map_err(statut)?;
     let titre = format!(
         "La carte « {} » veut écrire le fichier {}",

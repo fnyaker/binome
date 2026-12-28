@@ -258,9 +258,9 @@ impl Demande {
             .iter()
             .map(|id| {
                 let c = crate::cartes::outils::carte_ou_erreur(room, id)?;
-                if [&c.code.html, &c.code.css, &c.code.js, &c.code.rust]
+                if binome_core::cartes::Champ::TOUS
                     .iter()
-                    .all(|t| t.trim().is_empty())
+                    .all(|x| c.code.champ(*x).trim().is_empty())
                 {
                     return Err(format!(
                         "La carte « {} » ({id}) n'a pas de code : rien à essayer.",

@@ -38,7 +38,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "modele": { "type": "string", "description": "L'id d'un modèle à copier ; sans html, css, js, rust ni manifeste." },
+                    "modele": { "type": "string", "description": "L'id d'un modèle à copier ; sans html, css, js, rust, backend ni manifeste." },
                     "parametres": { "type": "object", "description": "Les paramètres du modèle à régler (voir lire_modele) ; les autres gardent leur défaut." },
                     "titre": { "type": "string", "description": "Le titre de la carte." },
                     "html": { "type": "string", "description": "Le corps HTML (sans <html> ni <head>)." },
@@ -56,7 +56,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "modifier_carte",
-            "description": "Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css, js et rust) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste, des clés de l'état ou les paramètres de son modèle.",
+            "description": "Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css, js, rust et backend) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste, des clés de l'état ou les paramètres de son modèle.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -66,7 +66,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "champ": { "type": "string", "enum": ["html", "css", "js", "rust"] },
+                                "champ": { "type": "string", "enum": ["html", "css", "js", "rust", "backend"] },
                                 "avant": { "type": "string" },
                                 "après": { "type": "string" }
                             },
@@ -84,7 +84,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "lire_carte",
-            "description": "Lit une carte : titre, place, créateur, manifeste, réseau, erreurs, version, état partagé et code (html, css, js, rust).",
+            "description": "Lit une carte : titre, place, créateur, manifeste, réseau, erreurs, version, état partagé et code (html, css, js, rust, backend).",
             "inputSchema": { "type": "object", "properties": { "id": id }, "required": ["id"] }
         }),
         json!({
@@ -218,6 +218,9 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         css: opt_text_arg(args, "css")?.unwrap_or_default().to_string(),
         js: opt_text_arg(args, "js")?.unwrap_or_default().to_string(),
         rust: opt_text_arg(args, "rust")?.unwrap_or_default().to_string(),
+        backend: opt_text_arg(args, "backend")?
+            .unwrap_or_default()
+            .to_string(),
     };
     let canevas = opt_text_arg(args, "canevas")?;
     let (x, y) = (num_arg(args, "x")?, num_arg(args, "y")?);
@@ -426,6 +429,9 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     if !c.code.rust.is_empty() {
         texte.push_str(&format!("\n--- rust ---\n{}", c.code.rust));
     }
+    if !c.code.backend.is_empty() {
+        texte.push_str(&format!("\n--- backend ---\n{}", c.code.backend));
+    }
     Ok(texte)
 }
 
@@ -515,6 +521,7 @@ pub(crate) fn retour(room: &Room, actor: &Actor, id: &str, n: u32) -> Result<(),
         css: version.css,
         js: version.js,
         rust: version.rust,
+        backend: version.backend,
     };
     room.cartes
         .annoncer(id, &format!("retour à la version {n}"));

@@ -353,7 +353,7 @@ fn element(
         return Ok(None);
     };
     for c in Champ::TOUS {
-        if c == Champ::Rust && code(c).is_empty() {
+        if c.facultatif() && code(c).is_empty() {
             continue;
         }
         poser_texte(&m, c.nom(), code(c))?;
@@ -368,7 +368,7 @@ fn element(
     if let Some(agent) = champ(e, "createur").as_str().and_then(|a| agents.get(a)) {
         m.insert("createur", agent.as_str())?;
     }
-    // Ni `reseauAccorde` ni `reseauRefuse` : l'humain d'ici redonne ses accords.
+    // Ni `reseauAccorde`, ni `backendAccorde`, ni leurs refus : l'humain d'ici redonne ses accords.
     for cle in ["couleursPropres", "modele", "parametres"] {
         let v = champ(e, cle);
         let attendu = match cle {
@@ -438,19 +438,28 @@ mod tests {
     fn a_card_keeps_its_code_and_state_but_no_grant() {
         let (v, b) = refaire(json!({ "elements": { "c1": carte(json!({
             "reseauAccorde": ["https://a.fr"], "reseauRefuse": ["https://b.fr"],
+            "backendAccorde": ["reseau"], "backendRefuse": ["toujours"], "backend": "import binome",
             "couleursPropres": ["red"], "modele": { "id": "m" }, "parametres": 3,
             "inconnu": "x", "z": 4.0 })) } }));
         let c = &v["elements"]["c1"];
         assert_eq!(c["html"], "<p>x</p>");
         assert_eq!(c["js"], "go()");
         assert_eq!(c["rust"], "fn f() {}");
+        assert_eq!(c["backend"], "import binome");
         assert_eq!(c["etat"], json!({ "ville": "Lyon" }));
         assert_eq!(c["createur"], "neuf");
         assert_eq!(c["manifeste"], json!({ "reseau": ["https://a.fr"] }));
         assert_eq!(c["couleursPropres"], json!(["red"]));
         assert_eq!(c["modele"], json!({ "id": "m" }));
         assert_eq!(c["z"], 4.0);
-        for absent in ["reseauAccorde", "reseauRefuse", "parametres", "inconnu"] {
+        for absent in [
+            "reseauAccorde",
+            "reseauRefuse",
+            "backendAccorde",
+            "backendRefuse",
+            "parametres",
+            "inconnu",
+        ] {
             assert!(c.get(absent).is_none(), "{absent}");
         }
         assert_eq!((b.cartes, b.reseau, b.elements), (1, 1, 1));
