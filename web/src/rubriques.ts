@@ -22,7 +22,7 @@ export interface Rubrique {
   bouton?: boolean;
 }
 
-const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant" };
+const ACCES: ReglageCite = { nom: "Accès depuis un téléphone", mots: "tailscale certificat qr associer appareil https distant propriétaire" };
 
 const APPLICATION: Rubrique[] = [
   {
@@ -258,10 +258,10 @@ const APPLICATION: Rubrique[] = [
   },
 ];
 
-/** Les rubriques des Réglages ; l'accès d'un téléphone ne se règle que sur le
- * PC lui-même (`local`). */
-export const rubriquesApplication = (local: boolean): Rubrique[] =>
-  APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => local || x !== ACCES) }));
+/** Les rubriques des Réglages ; l'accès d'un téléphone ne se montre qu'au
+ * propriétaire, sur la machine ou sur un appareil à lui (moi.ts). */
+export const rubriquesApplication = (proprietaire: boolean): Rubrique[] =>
+  APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
 
 /** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
 const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";

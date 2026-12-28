@@ -284,7 +284,7 @@ mod tests {
             dit(Tailscale, "a.ts.net")
         );
 
-        let refus = |o: &Options, e: &Etat| choisir(o, e).err().expect("à l'humain de choisir");
+        let refus = |o: &Options, e: &Etat| choisir(o, e).expect_err("à l'humain de choisir");
         let e = refus(&rien, &etat(None, &[ip, "10.0.0.2"]));
         assert!(
             e.contains("parmi 192.168.1.9, 10.0.0.2") && e.contains("tailscale up"),

@@ -54,8 +54,8 @@ describe("flèches de la liste", () => {
 
 describe("rubriques des deux fenêtres", () => {
   const fenetres: [string, Rubrique[]][] = [
-    ["application, sur le PC", rubriquesApplication(true)],
-    ["application, à distance", rubriquesApplication(false)],
+    ["application, au propriétaire", rubriquesApplication(true)],
+    ["application, à un invité", rubriquesApplication(false)],
     ["projet", RUBRIQUES_PROJET],
   ];
   it.each(fenetres)("%s : ids, icônes et réglages sans doublon", (_, rubriques) => {
@@ -74,8 +74,8 @@ describe("rubriques des deux fenêtres", () => {
     expect(lignes.join("\n")).toMatchSnapshot();
   });
 
-  it("l'accès du téléphone ne se règle que sur le PC", () => {
-    const acces = (local: boolean) => chercher(rubriquesApplication(local), "téléphone").map((t) => t.reglage);
+  it("l'accès du téléphone ne se montre qu'au propriétaire", () => {
+    const acces = (proprietaire: boolean) => chercher(rubriquesApplication(proprietaire), "téléphone").map((t) => t.reglage);
     expect(acces(true)).toContain("Accès depuis un téléphone");
     expect(acces(false)).not.toContain("Accès depuis un téléphone");
   });

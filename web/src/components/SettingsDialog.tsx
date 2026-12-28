@@ -6,6 +6,7 @@ import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
+import { moi, relireMoi } from "../moi";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
 import {
@@ -74,8 +75,8 @@ export default function SettingsDialog(props: {
   const [me, setMe] = createSignal(localActor().name);
   const [enCours, setEnCours] = createSignal(0);
   const [erreur, setErreur] = createSignal<string | null>(null);
-  // Cette rubrique n'existe que sur le PC (docs/acces-distant.md).
-  const local = location.protocol !== "https:";
+  // Un droit donné depuis l'ouverture de la page compte aussi.
+  void relireMoi();
 
   // Un enregistrement à la fois : le moteur reçoit les changements dans l'ordre.
   const enregistrer = enSerie(api.saveSettings);
@@ -649,7 +650,7 @@ export default function SettingsDialog(props: {
           {(s) => (
             <Rubriques
               nom="Rubriques des réglages"
-              rubriques={rubriquesApplication(local)}
+              rubriques={rubriquesApplication(moi().proprietaire)}
               depart={props.montrer}
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
@@ -703,7 +704,7 @@ export default function SettingsDialog(props: {
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />
-                    <Show when={local}>
+                    <Show when={moi().proprietaire}>
                       <AccesSection />
                     </Show>
                   </Match>
