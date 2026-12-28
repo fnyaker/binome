@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
 
+import { offrir } from "../actions";
 import { contextFromSelection, ContextItem } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { nommerActeurs } from "../couleurs";
@@ -15,10 +16,13 @@ import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
 import { carteCode, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
+import { carteConnaissances } from "../connaissances";
 import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
 import { liaisonDe } from "../liaisonCode";
 import { autour, placeLibre } from "../place";
 import { regrouper } from "../quand";
+import { cleLieu, entreesReglages, lieuxDuProjet, noterEndroit } from "../palette";
+import { RUBRIQUES_PROJET } from "../rubriques";
 import { ProjectSync } from "../sync";
 import { type AvisAttendu, avisAttendus } from "../apercu";
 import { placeLibre as placeAuBord } from "../captures";
@@ -36,12 +40,16 @@ import { BoutonPause, RepriseAgent } from "./RepriseAgent";
 import Canvas from "./Canvas";
 import AttentesFlux from "./flux/Attentes";
 import DocEditor from "./DocEditor";
+import { BoutonPalette, reglagesApplication } from "./Palette";
 import ProjectSettingsDialog from "./ProjectSettingsDialog";
 import SettingsDialog from "./SettingsDialog";
+import Signets from "./Signets";
 import { definirAccents } from "../theme/accent";
 
 /** En dessous, la conversation s'ouvre à la demande : le canevas garde sa place. */
 const FIL_OUVERT = 1000;
+/** À partir d'ici, un document a sa colonne à côté du canevas (projet.css). */
+const QUATRE_COLONNES = 1440;
 
 export default function ProjectView(props: { projectId: string; onLeave: () => void }) {
   const sync = new ProjectSync(props.projectId, localActor());
@@ -86,9 +94,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setVue("fil");
     setAttach((a) => ({ n: (a?.n ?? 0) + 1, items }));
   };
-  /** Le réglage que montrent les réglages du projet en s'ouvrant. */
+  /** Le réglage que montrent les réglages en s'ouvrant. */
   const [aMontrer, setAMontrer] = createSignal<string>();
   const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
+  const fermerFenetre = () => (setDialog(null), setAMontrer(undefined));
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
   const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
     if (panneau()) couches.fermer(() => setDialog(d));
@@ -137,6 +146,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       const id = (await trouver())!;
       setCanvas(st.elements[id].canvas);
       ensuite?.(id);
+      noterEndroit(cleLieu(props.projectId, "carte", id));
       if (etroite()) {
         setVue("cartes");
         if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
@@ -194,6 +204,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         setChatOpen(true);
         return void setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: c.id }));
       }
+      if (c.t === "memoire")
+        return void ouvrirCarte(
+          () => carteConnaissances(st.elements, currentCanvas()) ?? poserModele("connaissances"),
+          (carte) => liaison.montrerNote({ carte, id: c.id }),
+        );
       // Sur téléphone, un sous-canevas s'ouvre en liste : sa tuile n'a rien à montrer.
       const dedans = etroite() && st.elements[c.id]?.target;
       if (!dedans) return void ouvrirCarte(() => c.id);
@@ -333,6 +348,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     if (etroite()) allerA(vue() === "fil" ? "cartes" : vue());
   };
 
+  /** Un signet à montrer, jusqu'à ce que le canevas y soit. */
+  const [signet, setSignet] = createSignal<string | null>(null);
+  const allerAuSignet = (id: string) => {
+    setCanvas(st.signets![id].canevas);
+    setSignet(id);
+    if (etroite()) allerA("canevas");
+  };
+
   const sections = createMemo(() =>
     Object.entries(st.sections).sort(([, a], [, b]) => a.order - b.order),
   );
@@ -380,6 +403,50 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
+
+  // ---- Ce que propose la palette (docs/reperes.md § 1) -------------------------
+
+  noterEndroit(`projet:${props.projectId}`);
+  createEffect(() => sync.ready() && noterEndroit(cleLieu(props.projectId, "canevas", currentCanvas())));
+  createEffect(() => currentDoc() && noterEndroit(cleLieu(props.projectId, "document", currentDoc()!)));
+  /** Sans la place des quatre colonnes, un document cache le canevas où l'on va. */
+  const degager = () => !etroite() && innerWidth < QUATRE_COLONNES && setOpenDoc(null);
+  const montrerReglage = (fenetre: "settings" | "project") => (nom: string) => {
+    setAMontrer(nom);
+    ouvrirFenetre(fenetre);
+  };
+  /** La ligne du temps cache le présent : rien ne s'y change. */
+  const enRevue = () => !!document.querySelector(".temps");
+  offrir({
+    projet: sync,
+    gestes: {
+      annuler: { si: () => sync.undo.canUndo() && !enRevue(), agir: () => void sync.undo.undo() },
+      retablir: { si: () => sync.undo.canRedo() && !enRevue(), agir: () => void sync.undo.redo() },
+      reglages: () => ouvrirFenetre("settings"),
+      reglagesProjet: { si: () => !!info(), agir: () => ouvrirFenetre("project") },
+      audit: () => ouvrirFenetre("audit"),
+      projets: () => props.onLeave(),
+      equipe: { si: () => !enRevue(), agir: () => void ouvrirEquipe() },
+      document: { si: () => sync.ready() && !sync.readOnly() && sections().length > 0, agir: () => addDocument(sections()[0][0]) },
+      ecrire: { si: () => !info()?.archived, agir: () => joindre([]) },
+    },
+    autres: () => [
+      ...(info() ? entreesReglages("projet", "Réglages du projet", RUBRIQUES_PROJET, montrerReglage("project")) : []),
+      ...reglagesApplication(montrerReglage("settings")),
+    ],
+    lieux: () =>
+      lieuxDuProjet(
+        props.projectId,
+        st,
+        { canevas: currentCanvas(), doc: currentDoc() },
+        {
+          canevas: (id) => (degager(), choisirCanevas(id)),
+          carte: (id) => (degager(), liaison.aller({ t: "carte", id })),
+          document: ouvrirDoc,
+          signet: (id) => (degager(), allerAuSignet(id)),
+        },
+      ),
+  });
 
   // Journal : qui a changé quoi, rafraîchi régulièrement.
   const [journal, { refetch }] = createResource(() => api.journal(props.projectId, 12));
@@ -430,6 +497,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
             </span>
           </Show>
+          <BoutonPalette court />
         </header>
       </Show>
       <Show when={panneau()}>
@@ -448,6 +516,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               </button>
             </Show>
           </div>
+          <Show when={!etroite()}>
+            <BoutonPalette />
+          </Show>
           <input
             class="project-name"
             aria-label="Nom du projet"
@@ -481,6 +552,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             </li>
             <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
           </ul>
+
+          <Signets sync={sync} onAller={allerAuSignet} />
 
           <h3>
             Documents
@@ -651,7 +724,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 selected={selected()}
                 onSelect={setSelected}
                 onAsk={ask}
+                onVoirDemande={(p) => {
+                  setChatOpen(true);
+                  setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: p.messageId }));
+                }}
                 viser={vise()}
+                signet={signet()}
+                onSignet={() => setSignet(null)}
+                archive={!!info()?.archived}
                 agents={info()?.agents ?? []}
                 reseauDefaut={reseauDefaut()}
                 onAgents={() => void relireInfo()}
@@ -676,14 +756,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       </Show>
 
       <Show when={dialog() === "settings"}>
-        <SettingsDialog onClose={() => (setDialog(null), void relireReglages())} />
+        <SettingsDialog montrer={aMontrer()} onClose={() => (fermerFenetre(), void relireReglages())} />
       </Show>
       <Show when={dialog() === "project" && info()}>
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
           onSaved={(p) => setInfo(p)}
           montrer={aMontrer()}
-          onClose={() => (setDialog(null), setAMontrer(undefined))}
+          onClose={fermerFenetre}
         />
       </Show>
       <Show when={aSupprimer()} keyed>

@@ -1131,7 +1131,7 @@ fn un_autre_regard(reponse: &str) -> Value {
         .into_iter()
         .find(|(id, _)| *id == "un-autre-regard");
     let mut flux = livre.unwrap().1;
-    binome_flux::livres::confier(&mut flux, "Assistant");
+    binome_flux::livres::confier(&mut flux, &["Assistant".into()]);
     let testeur = flux.noeuds.iter_mut().find(|n| n.nom == "Testeur").unwrap();
     assert!(testeur.case("neuf") && testeur.case("copie"));
     let consigne = testeur.texte("consigne").to_string();

@@ -325,6 +325,11 @@ pub struct Settings {
     /// Mode d'approbation de chaque catégorie ; absente : demander à chaque
     /// fois (voir `docs/securite.md`).
     pub approvals: BTreeMap<ApprovalKind, ApprovalMode>,
+    /// Familles d'outils de Binome retirées aux agents, et motifs des
+    /// commandes interdites ou toujours demandées (voir [`crate::permissions`]).
+    pub tools_off: Vec<crate::permissions::Famille>,
+    pub command_block: Vec<String>,
+    pub command_ask: Vec<String>,
     /// Processeurs d'un conteneur d'agent.
     pub cpus: Limit,
     /// Mémoire d'un conteneur d'agent.
@@ -439,6 +444,8 @@ pub struct Settings {
     pub flow_depth: u32,
     /// Exécutions gardées par flux (voir `docs/flux.md`).
     pub flow_history: u32,
+    /// Versions gardées par flux.
+    pub flow_versions: u32,
     /// Recherche dans le projet (voir `docs/connaissances.md` § 6).
     pub knowledge: Knowledge,
     /// Recherche par le sens.
@@ -572,6 +579,9 @@ impl Default for Settings {
             roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),
+            tools_off: Vec::new(),
+            command_block: Vec::new(),
+            command_ask: crate::permissions::demandees_d_office(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
             emergency_shortcut: DEFAULT_EMERGENCY_SHORTCUT.into(),
@@ -625,6 +635,7 @@ impl Default for Settings {
             flow_minutes: crate::heritage::FLOW_MINUTES.defaut,
             flow_depth: crate::heritage::FLOW_DEPTH.defaut,
             flow_history: crate::heritage::FLOW_HISTORY.defaut,
+            flow_versions: crate::heritage::FLOW_VERSIONS.defaut,
             knowledge: Knowledge::On,
             knowledge_model: KnowledgeModel::Auto,
             knowledge_exclude: Vec::new(),

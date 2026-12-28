@@ -9,7 +9,7 @@ import { type Apports, type Plan, direAbsents, feuilles, iconeBoite, placer, res
 import { projetsApi } from "../projetsApi";
 import Icone from "./Icone";
 
-const GENRES = { note: "note", carte: "carte", canevas: "sous-canevas" };
+const GENRES = { note: "note", carte: "carte", canevas: "sous-canevas", cadre: "cadre" };
 
 function Dessin(props: { nom: string; plan: Plan }) {
   const dit = () => props.plan.boites.map((b) => `${GENRES[b.genre]} ${b.titre || "sans titre"}`).join(", ");

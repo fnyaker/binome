@@ -2,6 +2,8 @@ import { For, Show, createSignal } from "solid-js";
 
 import { lignesDe } from "../connaissances";
 import { majuscule } from "../heritage";
+import type { FamilleOutils } from "../api";
+import { FAMILLES, basculerFamille } from "../permissions";
 import { lireBorne } from "../nombre";
 import { parseShortcut, shortcutFromEvent } from "../securite";
 import type { Lien } from "./Ligne";
@@ -75,8 +77,32 @@ export function Nombre(
   );
 }
 
-/** Des motifs de fichiers, un par ligne ; c'est le moteur qui les vérifie. */
-export function Motifs(props: Partial<Lien> & { label?: string; valeur: string[]; onChange: (motifs: string[]) => void }) {
+/** Les familles d'outils de Binome : cochée, proposée aux agents. */
+export function Familles(props: { label: string; retirees: string[]; onChange: (retirees: FamilleOutils[]) => void }) {
+  return (
+    <div class="listes-reseau" role="group" aria-label={props.label}>
+      <For each={FAMILLES}>
+        {(f) => (
+          <label>
+            <input
+              type="checkbox"
+              aria-label={`${props.label} : ${f.libelle}`}
+              checked={!props.retirees.includes(f.valeur)}
+              onChange={() => props.onChange(basculerFamille(props.retirees, f.valeur))}
+            />
+            {f.libelle}
+          </label>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Des motifs de fichiers ou de commandes, un par ligne ; c'est le moteur qui
+ * les vérifie. */
+export function Motifs(
+  props: Partial<Lien> & { label?: string; valeur: string[]; exemple?: string; onChange: (motifs: string[]) => void },
+) {
   return (
     <div class="domaines">
       <textarea
@@ -85,7 +111,7 @@ export function Motifs(props: Partial<Lien> & { label?: string; valeur: string[]
         id={props.id}
         aria-describedby={props["aria-describedby"]}
         aria-label={props.label}
-        placeholder="archives/**"
+        placeholder={props.exemple ?? "archives/**"}
         value={props.valeur.join("\n")}
         onChange={(e) => props.onChange(lignesDe(e.currentTarget.value))}
       />

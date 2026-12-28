@@ -77,6 +77,6 @@ describe("rubriques des deux fenêtres", () => {
 
   it("la rubrique Comportement connaît chaque réglage hérité", () => {
     const comportement = RUBRIQUES_PROJET.find((r) => r.id === "comportement")!;
-    expect(comportement.reglages.map((r) => r.nom).sort()).toEqual(REGLAGES.map((r) => r.libelle).sort());
+    expect(comportement.reglages.map((r) => r.nom).sort()).toEqual([...REGLAGES.map((r) => r.libelle), "Accords retenus"].sort());
   });
 });

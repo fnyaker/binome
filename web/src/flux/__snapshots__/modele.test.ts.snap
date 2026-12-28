@@ -3,6 +3,19 @@
 exports[`garde ses catalogues 1`] = `
 {
   "APPORTE": {
+    "appel_exterieur": [
+      "corps",
+    ],
+    "apres_commit": [
+      "agent",
+      "auteur",
+      "commit",
+      "titre",
+      "message",
+      "branche",
+      "fichiers",
+      "diff",
+    ],
     "avant_push": [
       "agent",
       "depot",
@@ -68,6 +81,10 @@ exports[`garde ses catalogues 1`] = `
       1,
       1440,
     ],
+    "flowVersions": [
+      1,
+      500,
+    ],
   },
   "FAMILLES": [
     {
@@ -130,6 +147,10 @@ exports[`garde ses catalogues 1`] = `
     {
       "libelle": "JavaScript",
       "valeur": "javascript",
+    },
+    {
+      "libelle": "Recettes du projet",
+      "valeur": "recette",
     },
   ],
   "TESTS": [
@@ -228,7 +249,7 @@ exports[`garde ses catalogues 1`] = `
     [
       "script",
       {
-        "aide": "Une commande, du Python ou du JavaScript",
+        "aide": "Une commande, du Python, du JavaScript ou des recettes",
         "icone": "code",
         "nom": "Script",
       },

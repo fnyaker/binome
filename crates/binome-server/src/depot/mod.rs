@@ -4,6 +4,7 @@
 
 mod adresse;
 pub(crate) mod api;
+mod apres;
 pub(crate) mod lancer;
 mod lecture;
 pub(crate) mod outils;
@@ -53,6 +54,9 @@ pub(crate) struct Depot {
     verrou: tokio::sync::Mutex<()>,
     /// Un seul envoi d'agent à la fois passe devant les flux.
     relecture: Arc<tokio::sync::Mutex<()>>,
+    /// Le dernier mouvement connu du dépôt, tant qu'un flux attend les
+    /// commits (voir [`apres`]).
+    suivi: std::sync::Mutex<Option<apres::Suivi>>,
 }
 
 /// Le dossier des dépôts nus de Binome pour un projet, d'où il pousse. Aucun
@@ -523,14 +527,14 @@ impl Room {
         Ok(paire(avant, lu(&f.ids.1)))
     }
 
-    /// Commite les fichiers `chemins`, et eux seuls. `coauteur` : l'agent qui
-    /// l'a demandé. Rend l'empreinte du commit.
+    /// Commite les fichiers `chemins`, et eux seuls. `agent` : celui qui l'a
+    /// demandé, noté co-auteur. Rend l'empreinte du commit.
     pub(crate) async fn commiter(
         &self,
         message: &str,
         chemins: &[String],
         identite: Option<&Identite>,
-        coauteur: Option<&str>,
+        agent: Option<&str>,
     ) -> Result<String, String> {
         self.depot_modifiable()?;
         let message = message.trim();
@@ -583,7 +587,8 @@ impl Room {
         }
         let message = format!("--message={message}");
         let mut args = vec!["commit", "-q", "--only", "--cleanup=whitespace", &message];
-        let signature = coauteur.map(|nom| {
+        let signature = agent.map(|id| {
+            let nom = self.chat().agent_name(id);
             let nom: String = nom
                 .chars()
                 .filter(|c| !c.is_control() && !"<>".contains(*c))
@@ -608,7 +613,9 @@ impl Room {
         annoncer_git(self);
         let sorties = reussie(fin?)?;
         let tete = sorties.last().map(Sortie::texte).unwrap_or_default();
-        Ok(tete.trim().to_string())
+        let id = tete.trim().to_string();
+        self.apres_commit(&id, agent);
+        Ok(id)
     }
 }
 

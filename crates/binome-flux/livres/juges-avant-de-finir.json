@@ -1,0 +1,51 @@
+{
+  "nom": "Juges avant de finir",
+  "description": "Quand un agent finit, trois juges regardent en même temps : la demande est tenue, le résultat est juste, rien d'inutile ni de risqué. Un seul refus le remet au travail.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "declencheurs": [{ "genre": "fin_de_tour", "agent": "", "renvois": 2 }] } },
+    { "nom": "Demande tenue", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu juges une seule chose : tout ce qui était demandé est-il fait ? Regarde les fichiers, ne crois pas la réponse sur parole. Ne change rien. Refuse seulement s'il manque quelque chose d'important.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}",
+      "champs": [
+        { "nom": "bon", "type": "case", "aide": "Vrai si rien d'important ne manque" },
+        { "nom": "raison", "type": "texte_long", "aide": "Ce qui manque, dit à l'agent", "facultatif": true }
+      ] } },
+    { "nom": "Résultat juste", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu juges une seule chose : ce qui vient d'être fait est-il juste ? Cherche une erreur, un cas oublié, une affirmation fausse ; vérifie-la avant de la dire. Ne change rien. Refuse seulement pour une vraie erreur.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}",
+      "champs": [
+        { "nom": "bon", "type": "case", "aide": "Vrai si tu n'as trouvé aucune vraie erreur" },
+        { "nom": "raison", "type": "texte_long", "aide": "L'erreur, et comment la voir", "facultatif": true }
+      ] } },
+    { "nom": "Simple et sûr", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Tu juges une seule chose : ce qui vient d'être fait est-il simple et sans danger ? Cherche un secret écrit en clair, une donnée perdue, un travail que personne n'a demandé. Ne change rien. Refuse seulement pour un vrai risque ou un ajout qui gêne.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}",
+      "champs": [
+        { "nom": "bon", "type": "case", "aide": "Vrai si rien ne gêne" },
+        { "nom": "raison", "type": "texte_long", "aide": "Ce qu'il faut retirer ou protéger", "facultatif": true }
+      ] } },
+    { "nom": "Les avis", "sorte": "reunir" },
+    { "nom": "Tous d'accord", "sorte": "condition", "params": {
+      "tests": [
+        { "valeur": "{{ demande-tenue.sortie.bon }}", "test": "est_vrai" },
+        { "valeur": "{{ resultat-juste.sortie.bon }}", "test": "est_vrai" },
+        { "valeur": "{{ simple-et-sur.sortie.bon }}", "test": "est_vrai" }
+      ] } },
+    { "nom": "Accepter", "sorte": "resultat", "params": { "valeur": "Les trois juges acceptent." } },
+    { "nom": "Refuser", "sorte": "resultat", "params": {
+      "refus": true,
+      "valeur": "{{ demande-tenue.sortie.raison }}\n\n{{ resultat-juste.sortie.raison }}\n\n{{ simple-et-sur.sortie.raison }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Demande tenue" },
+    { "de": "Départ", "vers": "Résultat juste" },
+    { "de": "Départ", "vers": "Simple et sûr" },
+    { "de": "Demande tenue", "vers": "Les avis" },
+    { "de": "Résultat juste", "vers": "Les avis" },
+    { "de": "Simple et sûr", "vers": "Les avis" },
+    { "de": "Les avis", "vers": "Tous d'accord" },
+    { "de": "Tous d'accord", "sortie": "oui", "vers": "Accepter" },
+    { "de": "Tous d'accord", "sortie": "non", "vers": "Refuser" }
+  ]
+}

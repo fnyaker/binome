@@ -10,6 +10,8 @@ import {
   type Flux,
   JOURS,
   LANGAGES,
+  ajouterRecette,
+  autresRecettes,
   type Noeud,
   SORTES,
   type Sorte,
@@ -129,6 +131,14 @@ describe("les étapes", () => {
     ]);
   });
 
+  it("lancent des recettes du projet, une par ligne", () => {
+    const projet = ["construire", "deployer", "montrer", "tester"];
+    expect(autresRecettes("", projet)).toEqual(["construire", "montrer", "tester"]);
+    expect(autresRecettes(" tester ? \nconstruire?\nautre", projet)).toEqual(["montrer"]);
+    expect(ajouterRecette("", "tester")).toBe("tester");
+    expect(ajouterRecette("construire?\n\n", "tester")).toBe("construire?\ntester");
+  });
+
   it("naissent réglées pour partir", () => {
     expect(paramsNeufs("agent", "Zoé")).toEqual({ agent: "Zoé" });
     expect(paramsNeufs("agent", undefined)).toEqual({});
@@ -203,6 +213,8 @@ describe("les déclencheurs", () => {
     expect(dire({ genre: "outil" })).toBe("appel d'un agent");
     expect(dire({ genre: "avant_push" })).toBe("avant d'envoyer du code");
     expect(dire({ genre: "version_montree" })).toBe("version montrée");
+    expect(dire({ genre: "apres_commit" })).toBe("après un commit");
+    expect(dire({ genre: "appel_exterieur" })).toBe("appel de l'extérieur");
     expect(dire({ genre: "fin_de_tour" })).toBe("fin du tour d'un agent");
     expect(dire({ genre: "fin_de_tour", agent: "Zoé" })).toBe("fin du tour de Zoé");
     expect(dire({ genre: "minuteur", minutes: 5 })).toBe("toutes les 5 min");
@@ -332,8 +344,11 @@ describe("un flux neuf", () => {
 
   it("copié d'un modèle, il reçoit un agent là où il en manque", () => {
     const x = f([n("a", "agent"), n("b", "agent", { agent: "Léo" }), n("c", "agent", { harness: "h" }), n("d", "script", { code: "c" })]);
-    expect(confier(x, "Zoé").noeuds.map((e) => e.params)).toEqual([{ agent: "Zoé" }, { agent: "Léo" }, { harness: "h" }, { code: "c" }]);
-    expect(confier(x, undefined)).toBe(x);
+    const agents = (l: string[]) => confier(x, l).noeuds.map((e) => e.params);
+    expect(agents(["Zoé", "léo"])).toEqual([{ agent: "Zoé" }, { agent: "Léo" }, { harness: "h" }, { code: "c" }]);
+    // Léo n'est pas dans ce projet.
+    expect(agents(["Zoé"])).toEqual([{ agent: "Zoé" }, { agent: "Zoé" }, { harness: "h" }, { code: "c" }]);
+    expect(confier(x, [])).toBe(x);
   });
 });
 

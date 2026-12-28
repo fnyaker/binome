@@ -11,7 +11,7 @@ import Ligne, { Groupe } from "./Ligne";
  * jamais à l'interface ; seuls les noms restent dans les réglages. Sans
  * `projet` : ceux de l'application, pour tous les agents ; sinon ceux du
  * projet, chacun pour tous ses agents ou certains (voir docs/securite.md). */
-export default function SecretsSection(props: { projet?: { id: string; agents: ProjectAgent[] } }) {
+export default function SecretsSection(props: { projet?: { id: string; agents: ProjectAgent[] }; onChange?: () => void }) {
   const [vue, { mutate }] = createResource(() => api.secrets(props.projet?.id));
   const [nom, setNom] = createSignal("");
   const [valeur, setValeur] = createSignal("");
@@ -28,6 +28,7 @@ export default function SecretsSection(props: { projet?: { id: string; agents: P
     setFait(null);
     try {
       mutate(await corps());
+      props.onChange?.();
       setErreur(null);
       return true;
     } catch (e) {

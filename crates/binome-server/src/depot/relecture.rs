@@ -9,7 +9,7 @@ use super::pousser::Envoi;
 use super::{Room, reussie};
 
 /// Au plus tant de caractères de différences données aux flux.
-const DIFF_MAX: usize = 60_000;
+pub(super) const DIFF_MAX: usize = 60_000;
 
 /// `git log` des commits d'ici que le distant n'a pas, sans rien lancer de ce
 /// que le dépôt déclare.
@@ -28,7 +28,7 @@ fn journal(id: &str, options: &[&str]) -> Commande {
 }
 
 /// Les `max` premiers caractères, et la mention de la coupure.
-fn couper(texte: &str, max: usize) -> String {
+pub(super) fn couper(texte: &str, max: usize) -> String {
     match texte.char_indices().nth(max) {
         Some((i, _)) => format!("{}\n… (la suite est coupée)", &texte[..i]),
         None => texte.to_string(),

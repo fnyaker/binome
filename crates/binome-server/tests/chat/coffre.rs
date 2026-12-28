@@ -406,3 +406,51 @@ async fn a_secret_saved_before_the_project_opens_is_masked_from_the_first_messag
     let human = c.expect("humain", is_message("Maître", "done")).await;
     assert_eq!(human["message"]["text"], "voici [secret DEJA_LA]");
 }
+
+/// Supprimé, un projet garde les valeurs de ses secrets tant qu'il est dans la
+/// corbeille ; effacé pour de bon, elles partent avec lui.
+#[tokio::test]
+async fn secrets_leave_the_keyring_with_their_project() {
+    let e = env(two_agents()).await;
+    let vault = e.memory_vault();
+    for project in [None, Some(&e.project)] {
+        let body = json!({ "project": project, "name": "JETON", "value": VALUE });
+        let (status, body) = e.secrets(reqwest::Method::PUT, body).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    let cle = format!("projet/{}/JETON", e.project);
+    assert_eq!(vault.read(&cle), Ok(Some(VALUE.into())));
+
+    e.state.store().trash_project(&e.project).unwrap();
+    e.state.vider_corbeille().await;
+    let jete = e.data.path().join(".corbeille").join(&e.project);
+    assert!(jete.exists());
+    assert_eq!(vault.read(&cle), Ok(Some(VALUE.into())), "en corbeille");
+
+    std::fs::write(jete.join("supprime-le.txt"), "2020-01-01T00:00:00Z").unwrap();
+    // Le trousseau ne répond pas : le projet attend, sa valeur n'est pas perdue de vue.
+    e.state.set_vault(Arc::new(TrousseauMuet));
+    e.state.vider_corbeille().await;
+    assert!(jete.exists());
+
+    e.state.set_vault(vault.clone());
+    e.state.vider_corbeille().await;
+    assert!(!jete.exists());
+    assert_eq!(vault.read(&cle), Ok(None));
+    assert_eq!(vault.read("application/JETON"), Ok(Some(VALUE.into())));
+}
+
+/// Un trousseau verrouillé.
+struct TrousseauMuet;
+
+impl Trousseau for TrousseauMuet {
+    fn read(&self, _: &str) -> Result<Option<String>, String> {
+        Err("verrouillé".into())
+    }
+    fn write(&self, _: &str, _: &str) -> Result<(), String> {
+        Err("verrouillé".into())
+    }
+    fn remove(&self, _: &str) -> Result<(), String> {
+        Err("verrouillé".into())
+    }
+}

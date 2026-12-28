@@ -62,8 +62,9 @@ refusée, sauf si le geste porte `accepter`.
   (`localhost:5173`), sauf si le réseau de l'agent est illimité. Un nom public
   qui mène à une adresse privée est refusé. Le moteur de Binome et l'origine des
   cartes ne sont jamais joignables ; les aperçus des recettes le sont.
-- **Ce qu'écrit une page est une donnée.** Le texte rendu à l'agent est encadré
-  et le dit ; ses consignes lui demandent de ne pas obéir à une page, et de
+- **Ce qu'écrit une page est une donnée.** Tout ce qu'elle rend à l'agent (texte,
+  titre, onglets, console, dialogues) est dans un cadre qui le dit, et qu'elle ne
+  peut pas refermer ; ses consignes lui demandent de ne pas obéir à une page, et de
   demander avant de payer, publier, envoyer ou supprimer. Cela réduit le risque
   d'une page piégée sans l'annuler : le garde-fou sûr reste la liste des sites
   permis. Ne laisse pas un agent sans surveillance sur un compte important.

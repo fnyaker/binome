@@ -31,6 +31,9 @@ export type Cle =
   | "networkAllow"
   | "networkBlock"
   | "browser"
+  | "toolsOff"
+  | "commandBlock"
+  | "commandAsk"
   | "contextMax"
   | "compactAt"
   | "observationDelay"
@@ -78,7 +81,8 @@ export type Cle =
   | "flowStepMinutes"
   | "flowMinutes"
   | "flowDepth"
-  | "flowHistory";
+  | "flowHistory"
+  | "flowVersions";
 
 export type Valeur = string | number | boolean | string[] | Secours[] | Budget;
 
@@ -94,8 +98,9 @@ export interface Reglage {
    * vient du moteur), texte libre (vérifié par le moteur), durée gardée en
    * millisecondes et montrée en secondes (`secondes`), long texte que Binome
    * fournit d'office (`consigne`), ou motifs de fichiers, un par ligne (`motifs`),
-   * liste de modèles (`secours`), ou plafonds de dépense (`budget`). */
-  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget";
+   * liste de modèles (`secours`), plafonds de dépense (`budget`), familles
+   * d'outils à cocher (`familles`) ou motifs de commandes (`commandes`). */
+  sorte: "choix" | "nombre" | "limite" | "listes" | "domaines" | "facultatif" | "case" | "modele" | "condenseur" | "texte" | "secondes" | "consigne" | "motifs" | "secours" | "budget" | "familles" | "commandes";
   choix?: { valeur: string; libelle: string }[];
   /** Minimum d'un nombre ou d'une limite. */
   min?: number;
@@ -203,6 +208,9 @@ export const REGLAGES: Reglage[] = [
     (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
   ),
   { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: MODES_OPTIONS },
+  { cle: "toolsOff", libelle: "Outils de Binome", agent: true, sorte: "familles" },
+  { cle: "commandBlock", libelle: "Commandes interdites", agent: true, sorte: "commandes" },
+  { cle: "commandAsk", libelle: "Commandes toujours demandées", agent: true, sorte: "commandes" },
   { cle: "network", libelle: "Réseau des conteneurs", agent: true, sorte: "choix", choix: MODES_RESEAU },
   { cle: "networkLists", libelle: "Réseau : listes cochées", agent: true, sorte: "listes" },
   { cle: "networkAllow", libelle: "Réseau : domaines autorisés", agent: true, sorte: "domaines" },
@@ -255,6 +263,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "flowMinutes", libelle: "Durée d'un flux (minutes)", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowDepth", libelle: "Flux lancés l'un par l'autre", agent: false, sorte: "nombre", min: 1 },
   { cle: "flowHistory", libelle: "Exécutions gardées par flux", agent: false, sorte: "nombre", min: 1 },
+  { cle: "flowVersions", libelle: "Versions gardées par flux", agent: false, sorte: "nombre", min: 1 },
 ];
 
 /** Réglages dont la valeur de l'application dépend du modèle de l'agent
@@ -276,6 +285,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory"] },
+  { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "dropFolder"] },
@@ -288,7 +298,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   },
   { titre: "Images et captures", cles: ["imageMaxMb", "imageMaxCount", "clipSeconds", "clipFrames"] },
   { titre: "Versions montrées", cles: ["previewFirst", "previewTests", "previewPending", "testsGuard", "defectMinutes"] },
-  { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory"] },
+  { titre: "Flux", cles: ["flowLimit", "flowStepMinutes", "flowMinutes", "flowDepth", "flowHistory", "flowVersions"] },
   { titre: "Sauvegardes", cles: ["backupEvery", "backupFiles"] },
 ];
 
@@ -396,6 +406,9 @@ const CHAMPS = [
   "networkAllow",
   "networkBlock",
   "browser",
+  "toolsOff",
+  "commandBlock",
+  "commandAsk",
   "contextMax",
   "compactAt",
   "observationDelay",
@@ -444,6 +457,7 @@ const CHAMPS = [
   "flowMinutes",
   "flowDepth",
   "flowHistory",
+  "flowVersions",
 ] as const;
 
 /** Les seuls réglages remplacés d'un projet (ou d'un agent), sans valeur nulle. */

@@ -471,7 +471,7 @@ pub(crate) async fn modifier(
                 ops::set_element_text(doc, id, t)?;
             }
             if champs.x.is_some() || champs.y.is_some() {
-                ops::move_element(
+                binome_core::cadres::deplacer(
                     doc,
                     id,
                     champs.x.unwrap_or(cible.x),

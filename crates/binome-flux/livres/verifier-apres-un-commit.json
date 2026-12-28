@@ -1,0 +1,23 @@
+{
+  "nom": "Vérifier après un commit",
+  "description": "Après chaque commit, lance les recettes « verifier » et « tester » du projet. Si l'une échoue, un agent cherche pourquoi et pose une note.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": { "declencheurs": [{ "genre": "apres_commit" }] } },
+    { "nom": "Vérifications", "sorte": "script", "params": {
+      "langage": "recette", "code": "verifier?\ntester?", "delai": 1800 } },
+    { "nom": "Tout passe", "sorte": "resultat", "params": { "valeur": "{{ verifications.sortie }}" } },
+    { "nom": "Explication", "sorte": "agent", "params": {
+      "neuf": true,
+      "consigne": "Le projet ne passe plus ses vérifications après un commit. Ne change rien. Dis en quelques phrases ce qui casse, si ce commit en est la cause, et comment réparer.\n\nCommit {{ entree.commit }} de {{ entree.auteur }} : {{ entree.titre }}\nFichiers : {{ entree.fichiers }}\n\n{{ verifications.erreur }}" } },
+    { "nom": "Note", "sorte": "afficher", "params": {
+      "titre": "Après « {{ entree.titre }} »", "texte": "{{ explication.sortie }}" } },
+    { "nom": "Cassé", "sorte": "resultat", "params": { "refus": true, "valeur": "{{ explication.sortie }}" } }
+  ],
+  "liens": [
+    { "de": "Départ", "vers": "Vérifications" },
+    { "de": "Vérifications", "vers": "Tout passe" },
+    { "de": "Vérifications", "sortie": "erreur", "vers": "Explication" },
+    { "de": "Explication", "vers": "Note" },
+    { "de": "Note", "vers": "Cassé" }
+  ]
+}

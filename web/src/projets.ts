@@ -2,6 +2,7 @@
 // dessin de l'aperçu, et de quoi défaire un ajout. Composer est au moteur.
 
 import type { ProjectAgent, ProjectInfo, ProjectSettingsBody } from "./api";
+import { MARGE, TETE } from "./cadres";
 import type { NomIcone } from "./components/Icone";
 import { overridesOf } from "./heritage";
 import { iconeModele } from "./modeles";
@@ -47,7 +48,9 @@ export interface BoitePlan {
   y: number;
   w: number;
   h: number;
-  genre: "note" | "carte" | "canevas";
+  /** Un cadre : son `plan` est ce qu'il contient, qui se pose à l'intérieur. */
+  genre: "note" | "carte" | "canevas" | "cadre";
+  plie?: boolean;
   titre: string;
   /** L'id du modèle de la carte. */
   modele: string | null;
@@ -125,10 +128,11 @@ export const ranger = (modeles: ModeleProjet[]): { titre: string; modeles: Model
 
 // ---- L'aperçu ----------------------------------------------------------------
 
-export function compterPlan(plan: Plan): Record<BoitePlan["genre"], number> {
+/** Un cadre ne se compte pas ; ce qu'il contient, si. */
+export function compterPlan(plan: Plan): Record<Exclude<BoitePlan["genre"], "cadre">, number> {
   const total = { carte: 0, note: 0, canevas: 0 };
   for (const b of plan.boites) {
-    total[b.genre]++;
+    if (b.genre !== "cadre") total[b.genre]++;
     if (!b.plan) continue;
     const dedans = compterPlan(b.plan);
     for (const genre of ["carte", "note", "canevas"] as const) total[genre] += dedans[genre];
@@ -157,6 +161,24 @@ export interface Feuille {
   plan: Plan;
 }
 
+/** Le même plan, le contenu des cadres posé devant eux ; plié, un cadre n'a que
+ * son titre. */
+export function aplatir(plan: Plan): Plan {
+  const boites = plan.boites.map((b) => ({ ...b, plan: b.plan && aplatir(b.plan) }));
+  const cadres = boites.filter((b) => b.genre === "cadre");
+  const dedans = cadres.flatMap((c) =>
+    c.plie ? [] : (c.plan?.boites ?? []).map((b) => ({ ...b, x: b.x + c.x + MARGE, y: b.y + c.y + TETE + MARGE })),
+  );
+  return {
+    ...plan,
+    boites: [
+      ...cadres.map((c) => ({ ...c, plan: null, h: c.plie ? TETE : c.h })),
+      ...boites.filter((b) => b.genre !== "cadre"),
+      ...dedans,
+    ],
+  };
+}
+
 /** Le canevas, puis chaque sous-canevas qui contient quelque chose. */
 export function feuilles(plan: Plan): Feuille[] {
   const dedans = (p: Plan, chemin: string[]): Feuille[] =>
@@ -165,7 +187,8 @@ export function feuilles(plan: Plan): Feuille[] {
         ? [{ nom: [...chemin, b.titre].join(" › "), plan: b.plan }, ...dedans(b.plan, [...chemin, b.titre])]
         : [],
     );
-  return [{ nom: "Canevas principal", plan }, ...dedans(plan, [])];
+  const plat = aplatir(plan);
+  return [{ nom: "Canevas principal", plan: plat }, ...dedans(plat, [])];
 }
 
 /** La place d'une boîte dans son plan, quelle que soit la taille du dessin. */
@@ -177,7 +200,7 @@ export const placer = (b: BoitePlan, p: Plan) => ({
 });
 
 export function iconeBoite(b: BoitePlan): NomIcone {
-  if (b.genre === "note") return "note";
+  if (b.genre === "note" || b.genre === "cadre") return b.genre;
   return iconeModele({ id: b.modele ?? "", niveau: "livre", canevas: b.genre === "canevas" });
 }
 

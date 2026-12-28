@@ -1,0 +1,69 @@
+/* La palette (docs/reperes.md § 1) : un champ, des groupes, une ligne choisie.
+ * Couleurs, tailles et durées : theme/jetons.css. */
+
+.modal:has(> .palette-tete) { width: min(640px, 94vw); height: min(560px, 80vh); max-height: none; }
+.modal-backdrop:has(> .modal > .palette-tete) { place-items: start center; padding-top: 12vh; }
+.modal:has(> .palette-tete) > .modal-corps { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+
+.palette-tete { flex: none; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-12) var(--space-12) var(--space-24); border-bottom: 1px solid var(--line); }
+.palette-tete > .icone { flex: none; color: var(--text-dim); }
+.palette-tete input[role="combobox"] { flex: 1; min-width: 0; min-height: 36px; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-size: var(--size-17); text-overflow: ellipsis; }
+/* Le champ a toujours le focus, et rien d'autre ne se tape ici. */
+.palette-tete input[role="combobox"]:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+
+.palette { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.palette-liste { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--space-8) var(--space-8); }
+.palette-groupe { padding: var(--space-16) var(--space-16) var(--space-4); }
+.palette-ligne {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-12);
+  min-height: 36px; padding: var(--space-4) var(--space-12) var(--space-4) var(--space-16); border-radius: var(--radius-field); cursor: pointer;
+}
+.palette-ligne > .icone { color: var(--text-dim); }
+.palette-ligne[aria-selected="true"] { background: var(--accent-wash); }
+.palette-ligne[aria-selected="true"] > :is(.icone, .palette-detail, kbd) { color: var(--text); }
+.palette-nom, .palette-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-nom { font-weight: 500; }
+.palette-detail { max-width: 240px; color: var(--text-dim); font-size: var(--size-12); }
+.palette-extrait {
+  grid-column: 2 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding-bottom: var(--space-4); color: var(--text-dim); font-size: var(--size-13); line-height: 1.45; overflow-wrap: anywhere;
+}
+.palette-extrait mark { background: var(--accent-wash); color: var(--text); font-weight: 600; }
+
+.palette kbd, .palette-bouton kbd {
+  flex: none; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-menu-item);
+  color: var(--text-dim); font-size: var(--size-11); line-height: 18px; white-space: nowrap;
+}
+.palette-rien, .palette-avis { margin: 0; padding: var(--space-12) var(--space-24); }
+.palette-rien { padding-top: var(--space-24); color: var(--text-dim); }
+.palette-avis { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); border-top: 1px solid var(--line); }
+.palette-pied {
+  flex: none; display: flex; justify-content: space-between; gap: var(--space-12); margin-top: auto; padding: var(--space-8) var(--space-24);
+  border-top: 1px solid var(--line); color: var(--text-dim); font-size: var(--size-12);
+}
+.palette-aide kbd:not(:first-child) { margin-left: var(--space-12); }
+
+/* Le bouton « Chercher » : la forme d'un champ, puisque c'en est un qui s'ouvre. */
+.palette-bouton {
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); width: 100%; min-height: 32px; margin: var(--space-4) 0 var(--space-8); padding: 0 var(--space-8);
+  background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-field); color: var(--text-dim); font-size: var(--size-13); font-weight: 400;
+}
+.palette-bouton:hover { border-color: var(--line-strong); color: var(--text); }
+.palette-bouton kbd { margin-left: auto; }
+.home > header .palette-bouton { width: auto; margin: 0 var(--space-8) 0 auto; background: none; border-radius: var(--radius-pill); }
+
+:root[data-vue="etroite"] {
+  & .modal-backdrop:has(> .modal > .palette-tete) { padding: 0; }
+  & .modal:has(> .palette-tete) { width: 100vw; height: 100dvh; }
+  & .modal:has(> .palette-tete) > .modal-corps { padding: 0; }
+  & .palette-tete { padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); background: var(--surface-1); }
+  & .palette-tete input[role="combobox"] { min-width: 0; min-height: 44px; }
+  & .palette-ligne { min-height: 48px; }
+  & .palette-ligne > kbd, & .palette-aide, & .palette-bouton kbd { display: none; }
+  & .palette-detail { max-width: 38vw; }
+  /* L'arrêt d'urgence reste au-dessus, dans son coin. */
+  & .palette-liste { padding-bottom: var(--space-24); }
+  & .palette-pied { min-height: var(--barre); align-items: center; padding: 0 var(--place-urgence) var(--bas-sur) var(--space-16); }
+}
+
+.palette-echec { display: flex; align-items: center; gap: var(--space-8); }

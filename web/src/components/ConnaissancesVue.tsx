@@ -3,9 +3,9 @@
 
 import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
-import { type EtatConnaissances, type Resultat, type VueConnaissances, absente, cibleDe, citerResultat, garderVueConnaissances, vueConnaissancesGardee } from "../connaissances";
+import { type EtatConnaissances, type Resultat, type VueConnaissances, citerResultat, garderVueConnaissances, vueConnaissancesGardee } from "../connaissances";
 import { connaissancesApi } from "../connaissancesApi";
-import { liaisonDe } from "../liaisonCode";
+import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
@@ -86,18 +86,26 @@ export default function ConnaissancesVue(props: {
   // ---- Aller à la source -------------------------------------------------------
 
   const [noteVisee, setNoteVisee] = createSignal<{ n: number; id: string } | null>(null);
+  const viserNote = (id: string) => {
+    changer({ onglet: "memoire" });
+    setNoteVisee((v) => ({ n: (v?.n ?? 0) + 1, id }));
+  };
   const ouvrir = (r: Resultat) => {
-    const c = cibleDe(r);
-    const { elements, documents } = sync.state;
-    const raison = c ? absente(c, { elements, documents, messages: sync.chat().messages }) : "Cette source ne s'ouvre pas d'ici.";
+    const raison = raisonFermee(sync, r);
     if (raison) return avis.dire(raison);
     avis.effacer();
-    if (c!.t === "fichier") liaison.enCarte(c!.chemin, c!.endroit);
-    else if (c!.t === "memoire") {
-      changer({ onglet: "memoire" });
-      setNoteVisee((v) => ({ n: (v?.n ?? 0) + 1, id: c!.id }));
-    } else liaison.aller(c!);
+    if (r.type === "memoire") viserNote(r.cible!);
+    else ouvrirSource(sync, r);
   };
+  // La palette demande une note à cette carte.
+  createEffect(() => {
+    const voulue = liaison.noteVoulue();
+    if (voulue?.carte !== props.id) return;
+    untrack(() => {
+      liaison.montrerNote(null);
+      viserNote(voulue.id);
+    });
+  });
 
   const aViser = () => liaison.aChercher() === props.id;
   createEffect(() => aViser() && untrack(() => changer({ onglet: "chercher" })));
