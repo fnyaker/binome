@@ -224,7 +224,9 @@ jobs:
           EVENEMENT: ${{ github.event_name }}
           LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 120)
+          # Le délai vaut aussi pour l'essai sans mutant : tous les tests, à la
+          # suite, prennent près de deux minutes sur une machine lente.
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/
