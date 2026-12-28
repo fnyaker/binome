@@ -3,6 +3,7 @@
 
 pub(crate) mod catalogue;
 pub(crate) mod depot;
+pub(crate) mod maj;
 pub(crate) mod paquet;
 
 use std::io::{BufReader, Write};
@@ -19,13 +20,11 @@ use binome_langue::tr;
 use binome_store::roles;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use crate::AppState;
 use crate::cartes::api::Refus;
 use crate::echange::archive::MAX_RECU;
-use crate::echange::{a_part, ajouter_roles, dite, recevoir};
+use crate::echange::{self, a_part, ajouter_roles, dite};
 use crate::modeles::ouvert;
 use depot::{Deja, Depot, Installe};
 use paquet::Fiche;
@@ -78,17 +77,24 @@ struct Vu {
     installe: Installe,
     partout: bool,
     projets: Vec<AuProjet>,
+    /// Il vient du catalogue de Binome, qui le met à jour.
+    suivi: bool,
 }
 
 /// Dit où servent ces plugins : les projets qui les ont allumés eux-mêmes.
 fn voir(s: &AppState, liste: Vec<Installe>) -> Result<Vec<Vu>, String> {
     let partout = Depot::de(s.store()).partout();
+    let proposes = s.plugins_proposes();
     let projets = s.store().list_projects().map_err(|e| e.to_string())?;
     Ok(liste
         .into_iter()
         .map(|installe| {
             let e = &installe.fiche.empreinte;
+            let adresse = installe.fiche.adresse.as_deref();
             Vu {
+                suivi: proposes.iter().any(|p| {
+                    p.nom == installe.fiche.nom && catalogue::meme_source(Some(&p.adresse), adresse)
+                }),
                 partout: partout.iter().any(|r| r.empreinte == *e),
                 projets: projets
                     .iter()
@@ -106,8 +112,13 @@ fn voir(s: &AppState, liste: Vec<Installe>) -> Result<Vec<Vu>, String> {
 
 async fn lister(State(s): State<AppState>) -> Result<Json<Value>, Refus> {
     let v = a_part(move || {
-        let ici = Depot::de(s.store()).installes();
-        let proposes: Vec<Value> = s.plugins_proposes().iter().map(|p| p.vu(&ici)).collect();
+        let depot = Depot::de(s.store());
+        let ici = depot.installes();
+        let proposes = s.plugins_proposes();
+        let proposes: Vec<Value> = proposes
+            .iter()
+            .map(|p| p.vu(&ici, &maj::en_plus(&depot, p)))
+            .collect();
         Ok(json!({ "plugins": voir(&s, ici)?, "proposes": proposes }))
     })
     .await?;
@@ -120,6 +131,13 @@ struct Examen {
     deja: Option<Deja>,
 }
 
+/// Ce paquet est la mise à jour publiée d'un plugin installé.
+fn remplace(s: &AppState, depot: &Depot, empreinte: &str) -> bool {
+    let proposes = s.plugins_proposes();
+    let mut lui = proposes.iter().filter(|p| p.empreinte == empreinte);
+    lui.any(|p| depot.remplacee_par(p).is_some())
+}
+
 /// Examine sans bloquer le moteur : un paquet peut peser lourd.
 async fn examen(
     s: AppState,
@@ -128,7 +146,10 @@ async fn examen(
     a_part(move || {
         let depot = Depot::de(s.store());
         let plugin = f(&depot)?;
-        let deja = depot.deja(&plugin);
+        let deja = match remplace(&s, &depot, &plugin.empreinte) {
+            true => Some(Deja::Remplace),
+            false => depot.deja(&plugin),
+        };
         Ok(Examen { plugin, deja })
     })
     .await
@@ -138,7 +159,7 @@ async fn examen(
 /// `POST /api/plugins/examiner` (le fichier lui-même).
 async fn examiner(State(s): State<AppState>, corps: Body) -> Result<Json<Examen>, Refus> {
     let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
-    let f = recevoir(corps, vers, MAX_RECU).await?;
+    let f = echange::recevoir(corps, vers, MAX_RECU).await?;
     examen(s, |d| d.examiner_zip(BufReader::new(f), None)).await
 }
 
@@ -187,7 +208,15 @@ async fn telecharger(
     vers: std::fs::File,
     max: u64,
 ) -> Result<std::fs::File, String> {
-    let rate = |e: reqwest::Error| tr!("Téléchargement impossible : {}.", e.without_url());
+    recevoir(joindre(url).await?, vers, max).await
+}
+
+fn rate(e: reqwest::Error) -> String {
+    format!("Téléchargement impossible : {}.", e.without_url())
+}
+
+/// Demande une adresse, sous le même nom chez tout le monde.
+async fn joindre(url: reqwest::Url) -> Result<reqwest::Response, String> {
     let suivre = reqwest::redirect::Policy::custom(|a| {
         if a.previous().len() > 10 || !suivie(&a.previous()[0], a.url()) {
             a.stop()
@@ -196,12 +225,20 @@ async fn telecharger(
         }
     });
     let client = reqwest::Client::builder()
+        .user_agent("binome")
         .redirect(suivre)
         .connect_timeout(std::time::Duration::from_secs(20))
         .read_timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(rate)?;
-    let mut r = client.get(url).send().await.map_err(rate)?;
+    client.get(url).send().await.map_err(rate)
+}
+
+async fn recevoir(
+    mut r: reqwest::Response,
+    vers: std::fs::File,
+    max: u64,
+) -> Result<std::fs::File, String> {
     if !r.status().is_success() {
         return Err(tr!(
             "Téléchargement impossible : cette adresse répond {}.",
@@ -221,7 +258,7 @@ async fn telecharger(
 }
 
 /// `POST /api/plugins/proposes/{nom}` : télécharge un plugin que Binome
-/// connaît ; il doit être exactement celui annoncé.
+/// connaît, et le met de côté.
 async fn prendre(
     State(s): State<AppState>,
     Path(nom): Path<String>,
@@ -232,20 +269,8 @@ async fn prendre(
         .find(|p| p.nom == nom)
         .cloned()
         .ok_or_else(introuvable)?;
-    let url = reqwest::Url::parse(&p.adresse).map_err(dite)?;
-    let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
-    let f = telecharger(url, vers, MAX_RECU).await.map_err(refus)?;
-    examen(s, move |d| {
-        let fiche = d.examiner_zip(BufReader::new(f), Some(p.adresse))?;
-        if fiche.empreinte != p.empreinte {
-            d.oublier(&fiche.empreinte);
-            return Err(
-                tr!("Ce qui est arrivé n'est pas le plugin annoncé : il est refusé.").into(),
-            );
-        }
-        Ok(fiche)
-    })
-    .await
+    let fiche = maj::prendre(&s, p).await.map_err(refus)?;
+    examen(s, |_| Ok(fiche)).await
 }
 
 #[derive(Deserialize)]
@@ -298,14 +323,10 @@ async fn installer(
     }
     let vu = a_part(move || {
         let depot = Depot::de(s.store());
-        let le = OffsetDateTime::now_utc()
-            .format(&Rfc3339)
-            .unwrap_or_default();
-        let i = depot.installer(&d.empreinte, le)?;
+        let i = maj::installer(&depot, &s.plugins_proposes(), &d.empreinte)?;
         if let Some(p) = &d.projet {
             depot.regler(p, &i.fiche.nom, Some(&i.fiche.empreinte), true)?;
         }
-        tracing::info!(plugin = %i.fiche.nom, version = %i.fiche.version, "plugin installé");
         voir(&s, vec![i])?
             .pop()
             .ok_or_else(|| tr!("Plugin perdu.").into())
@@ -315,7 +336,11 @@ async fn installer(
 }
 
 async fn oublier(State(s): State<AppState>, Path(empreinte): Path<String>) -> StatusCode {
-    Depot::de(s.store()).oublier(&empreinte);
+    let depot = Depot::de(s.store());
+    // Une mise à jour refusée reste de côté : elle ne se retélécharge pas demain.
+    if !remplace(&s, &depot, &empreinte) {
+        depot.oublier(&empreinte);
+    }
     StatusCode::NO_CONTENT
 }
 

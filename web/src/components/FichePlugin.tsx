@@ -176,7 +176,9 @@ export default function FichePlugin(props: {
             ? props.projet.nom
               ? tr("Allumé dans « {nom} » seulement.", { nom: props.projet.nom })
               : tr("Allumé dans ce projet seulement.")
-            : tr("Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous.")}{" "}
+            : plugins.some((p) => p.deja !== "remplace")
+              ? tr("Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous.")
+              : tr("Il reste allumé là où il l'était.")}{" "}
           {tr("Un plugin n'ouvre aucun droit : ses cartes demandent le réseau une par une, comme les autres.")}
         </p>
         <Show when={autre()}>

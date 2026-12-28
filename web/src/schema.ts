@@ -333,7 +333,7 @@ export function copier(p: ProjectJSON, ids: string[]): Copie[] {
 
 /** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
  * donnés à l'original (le réseau se redemande). */
-const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse"]);
+const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse", "fichiersConfies"]);
 const TEXTES = new Set(["text", "html", "css", "js", "rust"]);
 
 /** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. Une

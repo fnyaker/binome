@@ -13,10 +13,12 @@ import {
   type Vu,
   aProposer,
   direContenu,
+  direEnPlus,
   direProjets,
   lignesDuProjet,
   nomVersion,
   pluginsApi,
+  seMetAJour,
   signalerPlugins,
   surPlugins,
   versionsDe,
@@ -92,6 +94,7 @@ function Proposes(props: { liste: Propose[]; onExamen: (e: Examen) => void }) {
                   </span>
                   <span class="small">{p().description}</span>
                   <span class="small muted">{tr("{licence} · {direTaille} à télécharger", { licence: p().licence, direTaille: direTaille(p().poids) })}</span>
+                  <Show when={direEnPlus(p())}>{(t) => <span class="small plugin-attention">{t()}</span>}</Show>
                 </div>
                 <Show
                   when={enCours() === nom}
@@ -297,6 +300,9 @@ export default function PluginsSection(props: {
           <span class="small muted">
             {v().licence || tr("Sans licence")} · {direTaille(v().poids)} · {direProjets(v().projets)}
           </span>
+          <Show when={seMetAJour(v(), vus())}>
+            <span class="small muted">Se met à jour seul, quand Binome cherche des mises à jour</span>
+          </Show>
         </div>
         <Case
           nom={tr("{nom} dans tous les projets", { nom: nom() })}

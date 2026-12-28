@@ -374,7 +374,7 @@ fn element(
     if let Some(agent) = champ(e, "createur").as_str().and_then(|a| agents.get(a)) {
         m.insert("createur", agent.as_str())?;
     }
-    // Ni `reseauAccorde` ni `reseauRefuse` : l'humain d'ici redonne ses accords.
+    // Ni `reseauAccorde`, ni `reseauRefuse`, ni `fichiersConfies` : l'humain d'ici redonne ses accords.
     for cle in ["couleursPropres", "modele", "parametres"] {
         let v = champ(e, cle);
         let attendu = match cle {
@@ -444,6 +444,7 @@ mod tests {
     fn a_card_keeps_its_code_and_state_but_no_grant() {
         let (v, b) = refaire(json!({ "elements": { "c1": carte(json!({
             "reseauAccorde": ["https://a.fr"], "reseauRefuse": ["https://b.fr"],
+            "fichiersConfies": ["a.csv"],
             "couleursPropres": ["red"], "modele": { "id": "m" }, "parametres": 3,
             "inconnu": "x", "z": 4.0 })) } }));
         let c = &v["elements"]["c1"];
@@ -456,7 +457,13 @@ mod tests {
         assert_eq!(c["couleursPropres"], json!(["red"]));
         assert_eq!(c["modele"], json!({ "id": "m" }));
         assert_eq!(c["z"], 4.0);
-        for absent in ["reseauAccorde", "reseauRefuse", "parametres", "inconnu"] {
+        for absent in [
+            "reseauAccorde",
+            "reseauRefuse",
+            "fichiersConfies",
+            "parametres",
+            "inconnu",
+        ] {
             assert!(c.get(absent).is_none(), "{absent}");
         }
         assert_eq!((b.cartes, b.reseau, b.elements), (1, 1, 1));

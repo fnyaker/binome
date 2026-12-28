@@ -22,12 +22,15 @@ use binome_store::{ProjectInfo, Store};
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
+use super::catalogue::{Propose, meme_source};
 use super::paquet::{self, Fiche};
 use crate::echange::archive::{Archive, BORNES, Bornes};
 
 const DOSSIER: &str = ".plugins";
 const ATTENTE: &str = ".attente";
 const PARTOUT: &str = ".partout.json";
+/// Le dernier catalogue publié qu'on a lu (`docs/plugins.md` § 7).
+const CATALOGUE: &str = ".catalogue.json";
 const FICHE: &str = "fiche.json";
 const CONTENU: &str = "contenu";
 /// Un paquet examiné attend sa réponse sept jours.
@@ -58,6 +61,8 @@ pub(crate) enum Deja {
     Identique,
     AutreVersion,
     AutreContenu,
+    /// La mise à jour publiée de celui qui est installé.
+    Remplace,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -229,7 +234,7 @@ impl<'a> Depot<'a> {
         self.mettre_de_cote(None, |vers| copier(&vrai, vers, &BORNES))
     }
 
-    fn en_attente(&self, empreinte: &str) -> Option<Fiche> {
+    pub fn en_attente(&self, empreinte: &str) -> Option<Fiche> {
         lire_json(&self.place_attente(empreinte)?.join(FICHE))
     }
 
@@ -339,6 +344,65 @@ impl<'a> Depot<'a> {
         self.ecrire_partout(&partout)
     }
 
+    // --- Mettre à jour --------------------------------------------------------
+
+    pub fn catalogue(&self) -> Option<Vec<Propose>> {
+        lire_json(&self.base.join(CATALOGUE))
+    }
+
+    pub fn garder_catalogue(&self, l: &[Propose]) -> Result<(), String> {
+        fs::create_dir_all(&self.base).map_err(panne)?;
+        self.ecrire(CATALOGUE, l)
+    }
+
+    /// La version installée que celle-ci remplace : la dernière, si elle vient du
+    /// même catalogue. `None` : rien à faire.
+    pub fn remplacee_par(&self, p: &Propose) -> Option<Fiche> {
+        let miennes = || {
+            let tous = self.installes().into_iter().map(|i| i.fiche);
+            tous.filter(|f| f.nom == p.nom)
+        };
+        if miennes().any(|f| f.empreinte == p.empreinte) {
+            return None;
+        }
+        miennes().next().filter(|f| p.suit(f))
+    }
+
+    /// Fait passer à `neuf` ce qui suivait `avant`, dans l'application et dans les
+    /// projets. `avant` reste, pour y revenir ; les plus anciennes dont plus rien
+    /// ne se sert s'en vont.
+    pub fn remplacer(&self, avant: &Fiche, neuf: &Fiche) -> Result<(), String> {
+        let passer = |l: &mut Vec<Retenu>| {
+            for r in l.iter_mut().filter(|r| r.empreinte == avant.empreinte) {
+                r.version = neuf.version.clone();
+                r.empreinte = neuf.empreinte.clone();
+                r.adresse = neuf.adresse.clone();
+            }
+        };
+        let mut partout = self.partout();
+        passer(&mut partout);
+        self.ecrire_partout(&partout)?;
+        let mut gardees: HashSet<String> = [avant, neuf].map(|f| f.empreinte.clone()).into();
+        gardees.extend(partout.into_iter().map(|r| r.empreinte));
+        for p in self.store.list_projects().map_err(|e| e.to_string())? {
+            if p.plugins.iter().any(|r| r.empreinte == avant.empreinte)
+                && let Err(e) = self.store.update_project(&p.id, |p| passer(&mut p.plugins))
+            {
+                tracing::warn!(projet = %p.id, "plugin pas mis à jour ici : {e}");
+            }
+            gardees.extend(p.plugins.into_iter().map(|r| r.empreinte));
+        }
+        for f in self.installes().into_iter().map(|i| i.fiche) {
+            if f.nom == neuf.nom
+                && !gardees.contains(&f.empreinte)
+                && meme_source(f.adresse.as_deref(), neuf.adresse.as_deref())
+            {
+                self.retirer(&f.nom, &f.empreinte)?;
+            }
+        }
+        Ok(())
+    }
+
     // --- Allumer --------------------------------------------------------------
 
     /// Les plugins allumés dans tous les projets.
@@ -347,7 +411,11 @@ impl<'a> Depot<'a> {
     }
 
     fn ecrire_partout(&self, liste: &[Retenu]) -> Result<(), String> {
-        let f = self.base.join(PARTOUT);
+        self.ecrire(PARTOUT, liste)
+    }
+
+    fn ecrire<T: Serialize>(&self, nom: &str, liste: &[T]) -> Result<(), String> {
+        let f = self.base.join(nom);
         let neuf = f.with_extension("neuf");
         fs::write(&neuf, serde_json::to_vec_pretty(liste).map_err(panne)?).map_err(panne)?;
         fs::rename(neuf, f).map_err(panne)
@@ -786,6 +854,93 @@ mod tests {
             panne("disque plein"),
             "Le dossier des plugins ne répond pas : disque plein."
         );
+    }
+
+    /// Un plugin proposé, tel que le catalogue le dit.
+    fn propose(version: &str, empreinte: &str, adresse: &str) -> Propose {
+        let v = serde_json::json!({ "nom": "meteo", "titre": "M", "version": version,
+            "empreinte": empreinte, "adresse": adresse, "description": "", "licence": "MIT",
+            "poids": 1, "ouvre": [] });
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn a_new_version_takes_the_place_of_the_last_one() {
+        let b = Banc::new();
+        let depot = b.depot();
+        let publier = |nom: &str, version: &str, dossier: &str| {
+            let adresse = Some(format!("https://a.fr/{dossier}/{nom}-{version}.zip"));
+            let z = zipper(&plugin(nom, version), "");
+            let f = depot.examiner_zip(z, adresse).unwrap();
+            let le = format!("2026-{version}");
+            depot.installer(&f.empreinte, le).unwrap().fiche
+        };
+        let un = publier("meteo", "1.0.0", "p");
+        let deux = publier("meteo", "1.1.0", "p");
+        let trois = publier("meteo", "1.2.0", "p");
+        let ailleurs = publier("meteo", "0.9.0", "autre");
+        let avion = publier("avion", "1.0.0", "p");
+        let (suit, garde, eteint) = (b.projet(), b.projet(), b.projet());
+        let regler = |p: &ProjectInfo, f: &Fiche, allume| {
+            let e = Some(f.empreinte.as_str());
+            depot.regler(&p.id, &f.nom, e, allume).unwrap();
+        };
+        regler(&suit, &trois, true);
+        regler(&suit, &avion, true);
+        regler(&garde, &deux, true);
+        regler(&eteint, &trois, false);
+        depot
+            .allumer_partout("meteo", Some(&trois.empreinte))
+            .unwrap();
+
+        let neuve = "https://a.fr/p/meteo-2.zip";
+        let remplacee = |p: &Propose| depot.remplacee_par(p).map(|f| f.version);
+        let inconnue = "b".repeat(64);
+        let p = propose("1.2.0", &inconnue, neuve);
+        assert_eq!(remplacee(&p).as_deref(), Some("1.2.0"), "refaite");
+        let p = propose("1.1.9", &inconnue, neuve);
+        assert_eq!(remplacee(&p), None, "plus ancienne");
+        let p = propose("2.0.0", &inconnue, "https://b.fr/p/m.zip");
+        assert_eq!(remplacee(&p), None, "d'ailleurs");
+        let p = propose("2.0.0", &un.empreinte, neuve);
+        assert_eq!(remplacee(&p), None, "déjà là");
+
+        let quatre = publier("meteo", "2.0.0", "p");
+        depot.remplacer(&trois, &quatre).unwrap();
+        let retenu = |p: &ProjectInfo| {
+            let l = b.relu(p).plugins;
+            let r = l.into_iter().find(|r| r.nom == "meteo").unwrap();
+            assert_eq!(
+                depot.installe("meteo", &r.empreinte).unwrap().fiche.version,
+                r.version
+            );
+            (r.version, r.allume)
+        };
+        assert_eq!(retenu(&suit), ("2.0.0".into(), true));
+        assert_eq!(retenu(&garde), ("1.1.0".into(), true), "gardée exprès");
+        assert_eq!(retenu(&eteint), ("2.0.0".into(), false));
+        assert_eq!(b.relu(&suit).plugins.len(), 2);
+        assert_eq!(depot.partout()[0].empreinte, quatre.empreinte);
+        assert_eq!(depot.partout()[0].adresse, quatre.adresse);
+        // La première ne sert plus ; celle d'avant et celles des autres restent.
+        assert!(depot.installe("meteo", &un.empreinte).is_none());
+        for f in [&deux, &trois, &quatre, &ailleurs, &avion] {
+            assert!(
+                depot.installe(&f.nom, &f.empreinte).is_some(),
+                "{}",
+                f.version
+            );
+        }
+    }
+
+    #[test]
+    fn the_last_catalogue_is_kept() {
+        let b = Banc::new();
+        assert!(b.depot().catalogue().is_none());
+        let p = propose("1.0.0", &"a".repeat(64), "https://a.fr/p/m.zip");
+        b.depot().garder_catalogue(&[p]).unwrap();
+        assert_eq!(b.depot().catalogue().unwrap()[0].nom, "meteo");
+        assert_eq!(b.depot().installes(), []);
     }
 
     #[test]

@@ -8,7 +8,8 @@
 //! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target?,
 //!              cadre?, (cadre) plie?,
 //!              (carte) html: Text, css: Text, js: Text, manifeste, etat: Map,
-//!              createur?, reseauAccorde?, reseauRefuse?, couleursPropres?,
+//!              createur?, reseauAccorde?, reseauRefuse?,
+//!              fichiersConfies?, couleursPropres?,
 //!              modele?, parametres? }>
 //! modeles    : Map<id, modèle de carte du projet> (voir `docs/modeles.md`)
 //! modeleDeProjet : Map { id, nom, version, options, autres? }

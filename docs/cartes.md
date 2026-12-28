@@ -29,6 +29,7 @@ dans `cartes.rs`) :
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
 | `reseauAccorde` | liste, facultative | les origines que l'humain a accordées (§ 6) |
 | `reseauRefuse` | liste, facultative | les origines qu'il a refusées : plus redemandées tant que le manifeste ne change pas |
+| `fichiersConfies` | liste, facultative | les fichiers que l'humain a choisis pour elle dans ses réglages : elle les enregistre sans demander (§ 6) |
 | `couleursPropres` | liste, facultative | les couleurs écrites en dur repérées (§ 9) ; absente s'il n'y en a pas |
 
 Taille par défaut : 360×240. `lire_canevas` liste une carte comme les autres
@@ -460,6 +461,13 @@ siens.
 /api/projects/{id}/cartes/{carte}/retenir { titre, texte, id? }` → `{ id }`, signé du nom
 de la carte, avec le même accord `card`. Exception : une carte livrée avec Binome et
 restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de l'humain.
+
+**Enregistrer un fichier** (`fichiersEcrits`) demande l'accord `card`, sauf si
+l'humain a choisi lui-même ce fichier pour cette carte, en la posant ou dans ses
+réglages (`fichiersConfies`), et que la carte a encore exactement le code et le
+manifeste de son modèle. Dès qu'on change l'un des deux, ou pour tout autre fichier,
+elle redemande. Ce choix ne se copie, ne s'exporte et ne se restaure pas ; un agent
+ne peut pas le donner.
 Comme un agent, une carte ne change pas une note épinglée ; les secrets sont masqués.
 
 **Réseau**, à deux niveaux (décision de Maître), puis carte par carte. Le mode

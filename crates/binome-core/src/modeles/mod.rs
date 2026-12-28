@@ -16,8 +16,8 @@ use serde_json::{Map, Value};
 
 pub(crate) use doc::fusionner;
 pub use doc::{
-    Boite, Copie, Genre, Lien, Plan, appliquer, composer, creer_canevas, creer_carte, du_projet,
-    effacer, enregistrer, est_a_marquer, lien, livree, marquer, plan, valeurs,
+    Boite, Copie, Genre, Lien, Plan, appliquer, composer, confier, creer_canevas, creer_carte,
+    du_projet, effacer, enregistrer, est_a_marquer, intacte, lien, livree, marquer, plan, valeurs,
 };
 pub use livres::{livres, livres_en, module_livre};
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};

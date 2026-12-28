@@ -386,7 +386,7 @@ pub(crate) struct Ecriture {
 /// `POST …/fichiers/ecrire { chemin, texte | base64 }` :
 /// `binome.fichiers.ecrire`. Le chemin doit suivre `manifeste.fichiersEcrits`
 /// et son dossier être en écriture ; l'humain approuve (« Écriture d'une
-/// carte », au nom de l'agent créateur).
+/// carte », au nom de l'agent créateur), sauf un fichier qu'il lui a confié.
 pub(crate) async fn ecrire(
     State(s): State<AppState>,
     Path((projet, carte)): Path<(String, String)>,
@@ -430,11 +430,17 @@ pub(crate) async fn ecrire(
         c.element.text.trim(),
         chemin.texte()
     );
-    let agent = c.createur.clone().unwrap_or_default();
-    room.chat()
-        .approve(&agent, ApprovalKind::Card, &titre)
-        .await
-        .map_err(|t| Refus(StatusCode::FORBIDDEN, t))?;
+    // Un fichier que l'humain a choisi pour elle, tant que son code est celui du
+    // modèle qu'il a posé : c'est déjà son accord.
+    let confie = c.confies.contains(&chemin.texte())
+        && room.read(|doc| binome_core::modeles::intacte(doc, &c).is_some());
+    if !confie {
+        let agent = c.createur.clone().unwrap_or_default();
+        room.chat()
+            .approve(&agent, ApprovalKind::Card, &titre)
+            .await
+            .map_err(|t| Refus(StatusCode::FORBIDDEN, t))?;
+    }
     let cible = racines.chemin_ecriture(&chemin).map_err(statut)?;
     tokio::fs::write(&cible, octets).await.map_err(|e| {
         Refus(
