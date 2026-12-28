@@ -1,0 +1,3 @@
+#!/bin/sh
+# Faux GitHub CLI (e2e/github.spec.ts) : ce PC a déjà un accès.
+echo jeton-e2e
