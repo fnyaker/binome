@@ -117,6 +117,22 @@ describe("connexion", () => {
     essai.close();
   });
 
+  it("un nom changé avant la connexion, ou pendant une coupure, se dit en se présentant", () => {
+    const sync = new ProjectSync("p1", actor);
+    const ws = last();
+    setLocalName("Léa");
+    expect(ws.json()).toEqual([]);
+    ws.open();
+    expect(ws.json()).toEqual([{ type: "hello", actor: { ...actor, name: "Léa" } }]);
+    ws.close();
+    setLocalName("Tom");
+    expect(sync.actor.name).toBe("Tom");
+    vi.advanceTimersByTime(500);
+    last().open();
+    expect(last().json()).toEqual([{ type: "hello", actor: { ...actor, name: "Tom" } }]);
+    sync.close();
+  });
+
   it("envoie chaque modification locale, que l'autre côté peut importer", () => {
     const { sync, ws, remote } = connected();
     let id = "";

@@ -9,6 +9,7 @@ import {
   avisAttendus,
   carteApercu,
   cadrer,
+  DONNEES,
   demandes,
   dire,
   direEchec,
@@ -261,6 +262,10 @@ describe("une fenêtre, des services", () => {
 });
 
 describe("la carte d'une recette", () => {
+  it("connaît la recette des données d'essai", () => {
+    expect(DONNEES).toBe("donnees");
+  });
+
   it("est la première qui la montre", () => {
     const cartes = { a: { manifeste: null }, b: { manifeste: { apercu: "site" } }, c: { manifeste: { apercu: "site" } } };
     expect(carteApercu(cartes, "site")).toBe("b");

@@ -33,9 +33,12 @@ function ouvrir() {
 
 /** L'application peut tourner sans aucune fenêtre : l'écran vide le dit. */
 async function guetter() {
-  const reponse = await fetch("/fenetre").catch(() => null);
-  if (!rfb || !reponse?.ok) return;
-  dit.textContent = (await reponse.json()) ? "" : "Aucune fenêtre ouverte : l'application tourne toujours. Relance-la pour la rouvrir.";
+  const ouverte: unknown = await fetch("/fenetre")
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  // Regardé après la réponse : l'écran a pu se couper en l'attendant.
+  if (!rfb || ouverte === null) return;
+  dit.textContent = ouverte ? "" : "Aucune fenêtre ouverte : l'application tourne toujours. Relance-la pour la rouvrir.";
 }
 
 let avant = "";

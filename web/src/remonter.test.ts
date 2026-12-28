@@ -32,6 +32,10 @@ describe("remonter le fil", () => {
     expect(trou(segmentDe(page("m5 m6", { apres: "m7" })), vifs)).toBe(false);
   });
 
+  it("un seul message en commun suffit, même si le suivant a disparu", () => {
+    expect(trou(segmentDe(page("m6 m7", { apres: null })), vifs)).toBe(false);
+  });
+
   it("une page vide ne fait pas de trou", () => {
     expect(trou(segmentDe(page("", { avant: false })), vifs)).toBe(false);
     expect(trou(segmentDe(page("m1")), [])).toBe(false);

@@ -1,11 +1,13 @@
 //! Les phrases du résumé, à partir des faits.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use binome_core::protocol::{AgentState, ApprovalKind, Pause};
 use binome_flux::doc::Fiche;
 use binome_store::apercus::{EtatTests, VersionMontree};
 use binome_store::bilan::{Ecritures, Fini};
+use binome_store::coffre::Masque;
 use binome_store::conso;
 use binome_store::versions::{Sorte, Version};
 use serde::Serialize;
@@ -55,6 +57,8 @@ pub(crate) struct CarteVue {
 
 /// Ce que Binome sait du projet : maintenant, et depuis `depuis`.
 pub(crate) struct Faits {
+    /// Les secrets du coffre, s'ils se sont glissés dans un nom.
+    pub(crate) masque: Arc<Masque>,
     pub(crate) depuis: OffsetDateTime,
     pub(crate) demandes: Vec<EnAttente>,
     pub(crate) agents: Vec<EtatAgent>,
@@ -105,6 +109,14 @@ fn nom(texte: &str) -> String {
     match net.char_indices().nth(MAX_NOM) {
         Some((i, _)) => format!("{}…", &net[..i]),
         None => net,
+    }
+}
+
+impl Faits {
+    /// Un nom tel qu'il se montre. Masqué d'abord : coupé, un secret ne se
+    /// reconnaîtrait plus, et son début resterait lisible.
+    fn nom(&self, texte: &str) -> String {
+        nom(&self.masque.mask(texte))
     }
 }
 
@@ -160,12 +172,12 @@ fn sujet(genre: ApprovalKind) -> &'static str {
 pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     let mut l = Vec::new();
     for d in &f.demandes {
-        let texte = format!("{} {}.", nom(&d.agent), sujet(d.genre));
+        let texte = format!("{} {}.", f.nom(&d.agent), sujet(d.genre));
         let ou = Lieu::Message(d.message.clone());
         l.push(ligne(format!("demande:{}", d.id), texte, None, ou));
     }
     for v in dernieres(f) {
-        let (ou, qui) = (Lieu::Apercu(v.recette.clone()), nom(&v.nom));
+        let (ou, qui) = (Lieu::Apercu(v.recette.clone()), f.nom(&v.nom));
         if v.avis.is_none() {
             let texte = format!("{qui} attend ton avis sur ce qu'il te montre.");
             let quand = Some(v.quand.as_str());
@@ -181,7 +193,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         for d in &r.demandes {
             l.push(ligne(
                 format!("question:{}:{}:{}", r.id, d.etape, d.debut),
-                format!("Le flux « {} » attend ta réponse.", nom(&r.nom)),
+                format!("Le flux « {} » attend ta réponse.", f.nom(&r.nom)),
                 Some(&d.debut),
                 Lieu::Flux(r.flux.clone()),
             ));
@@ -190,7 +202,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     for x in f.fiches.iter().filter(|x| x.a_valider) {
         l.push(ligne(
             format!("relecture:{}", x.id),
-            format!("Le flux « {} » attend ta relecture.", nom(&x.flux.nom)),
+            format!("Le flux « {} » attend ta relecture.", f.nom(&x.flux.nom)),
             None,
             Lieu::Flux(x.id.clone()),
         ));
@@ -198,13 +210,13 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     for c in f.cartes.iter().filter(|c| c.reseau) {
         l.push(ligne(
             format!("reseau:{}", c.id),
-            format!("La carte « {} » demande le réseau.", nom(&c.titre)),
+            format!("La carte « {} » demande le réseau.", f.nom(&c.titre)),
             None,
             Lieu::Carte(c.id.clone()),
         ));
     }
     for a in &f.agents {
-        let (id, qui) = (&a.id, nom(&a.nom));
+        let (id, qui) = (&a.id, f.nom(&a.nom));
         let ou = || Lieu::Agent(id.clone());
         if a.etat == AgentState::NeedsAuth {
             let texte = format!("{qui} a besoin que tu te connectes à son compte.");
@@ -227,7 +239,10 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         let n = compte(c.fichiers.len(), "fichier");
         l.push(ligne(
             format!("copie:{}:{}", c.id, c.sceau),
-            format!("Le travail de {} attend d'être repris ({n}).", nom(&c.nom)),
+            format!(
+                "Le travail de {} attend d'être repris ({n}).",
+                f.nom(&c.nom)
+            ),
             Some(&c.quand),
             Lieu::Code(c.id.clone()),
         ));
@@ -285,7 +300,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for (m, n) in &pannes {
         l.push(ligne(
             format!("erreur:{}", m.id),
-            format!("{} s'est arrêté{} sur une erreur.", nom(&m.nom), fois(*n)),
+            format!("{} s'est arrêté{} sur une erreur.", f.nom(&m.nom), fois(*n)),
             Some(&m.quand),
             Lieu::Message(m.id.clone()),
         ));
@@ -295,7 +310,10 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for a in en_panne.filter(|a| !deja(&a.id)) {
         l.push(ligne(
             format!("panne:{}", a.id),
-            format!("{} ne peut pas travailler : voir son erreur.", nom(&a.nom)),
+            format!(
+                "{} ne peut pas travailler : voir son erreur.",
+                f.nom(&a.nom)
+            ),
             None,
             Lieu::Agent(a.id.clone()),
         ));
@@ -303,7 +321,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for (r, n) in flux_finis(f, &[Etat::Echouee, Etat::Interrompue]) {
         l.push(ligne(
             format!("flux:{}", r.id),
-            format!("Le flux « {} » a échoué{}.", nom(&r.nom), fois(n)),
+            format!("Le flux « {} » a échoué{}.", f.nom(&r.nom), fois(n)),
             Some(&r.debut),
             Lieu::Flux(r.flux.clone()),
         ));
@@ -316,7 +334,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
         if fini.is_some_and(|q| q > f.depuis) {
             l.push(ligne(
                 format!("tests:{}", v.id),
-                format!("Les tests du travail de {} ont échoué.", nom(&v.nom)),
+                format!("Les tests du travail de {} ont échoué.", f.nom(&v.nom)),
                 Some(&v.quand),
                 Lieu::Apercu(v.recette.clone()),
             ));
@@ -326,7 +344,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
         let n = compte(c.erreurs, "erreur");
         l.push(ligne(
             format!("carte:{}", c.id),
-            format!("La carte « {} » a {n}.", nom(&c.titre)),
+            format!("La carte « {} » a {n}.", f.nom(&c.titre)),
             None,
             Lieu::Carte(c.id.clone()),
         ));
@@ -360,7 +378,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
     for (m, n) in par_auteur(f, false) {
         l.push(ligne(
             format!("reponse:{}", m.id),
-            format!("{} a répondu{}.", nom(&m.nom), fois(n)),
+            format!("{} a répondu{}.", f.nom(&m.nom), fois(n)),
             Some(&m.quand),
             Lieu::Message(m.id.clone()),
         ));
@@ -385,7 +403,9 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
             Sorte::Agent if v.auteur.id.is_none() => {
                 format!("Plusieurs agents ont changé {n} du code")
             }
-            Sorte::Agent | Sorte::Humain => format!("{} a changé {n} du code", nom(&v.auteur.nom)),
+            Sorte::Agent | Sorte::Humain => {
+                format!("{} a changé {n} du code", f.nom(&v.auteur.nom))
+            }
         };
         l.push(ligne(
             format!("code:{}", v.id),
@@ -405,7 +425,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
             cle: format!("canevas:{}", e.auteur),
             texte: format!(
                 "{} a changé le canevas ({}).",
-                nom(&e.nom),
+                f.nom(&e.nom),
                 compte(e.nombre as usize, "geste")
             ),
             quand: None,
@@ -415,7 +435,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
     for (r, n) in flux_finis(f, &[Etat::Reussie, Etat::Refusee]) {
         l.push(ligne(
             format!("flux:{}", r.id),
-            format!("Le flux « {} » a tourné{}.", nom(&r.nom), fois(n)),
+            format!("Le flux « {} » a tourné{}.", f.nom(&r.nom), fois(n)),
             Some(&r.debut),
             Lieu::Flux(r.flux.clone()),
         ));

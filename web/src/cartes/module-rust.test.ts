@@ -1,13 +1,12 @@
 // Le module Rust d'une carte (docs/rust.md § 3) : un vrai module livré, puis un
 // faux qui fait chaque demande que connaît la crate `binome`.
 
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
+import { moduleLivre } from "../../essais/depot";
 import { type HoteRust, type Instancier, chargerModule, creerRust } from "./module-rust";
 
-const lireModule = (nom: string) =>
-  new Uint8Array(readFileSync(`../crates/binome-core/livres/${nom}/carte.wasm`));
+const lireModule = (nom: string) => new Uint8Array(moduleLivre(nom));
 
 const hote = () => ({
   journal: vi.fn(),
@@ -154,6 +153,31 @@ describe("ce que rend une fonction", () => {
     expect(await rendu(3, new Uint8Array([1, 2]))).toEqual(new Uint8Array([1, 2]));
   });
 
+  it("une fonction au nom accentué reçoit son argument entier", async () => {
+    let recu: unknown;
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    let longueur = 0;
+    const ecrire = (t: string) => {
+      const o = new TextEncoder().encode(t);
+      longueur = o.length;
+      new Uint8Array(memory.buffer).set(o, 8);
+    };
+    const m = await chargerModule(octets, hote(), async () => ({
+      memory,
+      binome_place: (n) => ((longueur = n), 8),
+      binome_adresse: () => 8,
+      binome_longueur: () => longueur,
+      binome_noms: () => ecrire('["été"]'),
+      binome_appeler: (nom) => {
+        recu = JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, 8 + nom, longueur - nom)));
+        ecrire('"ça va"');
+        return 0;
+      },
+    }));
+    expect(m["été"]({ a: "é" })).toBe("ça va");
+    expect(recu).toEqual({ a: "é" });
+  });
+
   it("un argument illisible, ou un arrêt sans message, se disent", async () => {
     const illisible = await chargerModule(octets, hote(), faux(() => 5).lancer);
     expect(() => illisible.agir()).toThrow("« agir » : l'argument ne se lit pas en JSON.");
@@ -172,9 +196,21 @@ describe("binome.rust()", () => {
     expect(lancer.mock.calls[0][0]).toEqual(new Uint8Array([0, 97, 115, 109]));
   });
 
+  it("un module manquant que l'en-tête dit déjà ne fait pas une erreur de plus", async () => {
+    const attraper = vi.spyOn(Promise.prototype, "catch");
+    const dit = creerRust({ raison: "Pas de Podman." }, hote())();
+    const [apresRaison] = [attraper.mock.calls.length];
+    const muet = creerRust(undefined, hote())();
+    const apresMuet = attraper.mock.calls.length;
+    attraper.mockRestore();
+    await Promise.allSettled([dit, muet]);
+    expect([apresRaison, apresMuet]).toEqual([1, 1]);
+  });
+
   it("dit pourquoi il manque, et attend celui qui se compile", async () => {
     await expect(creerRust({ raison: "Pas de Podman." }, hote())()).rejects.toThrow("Pas de Podman.");
     await expect(creerRust(undefined, hote())()).rejects.toThrow("Cette carte n'a pas de module Rust.");
+    await expect(creerRust({}, hote())()).rejects.toThrow("Cette carte n'a pas de module Rust.");
     const fini = vi.fn();
     void creerRust({ attente: true }, hote())().then(fini, fini);
     await new Promise((ok) => setTimeout(ok));

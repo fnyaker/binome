@@ -97,6 +97,7 @@ describe("l'icône d'un modèle", () => {
       "circuit",
       "reseau",
     ]);
+    expect(["quiz", "predictions", "debat"].map((id) => m(id, "livre"))).toEqual(["livre", "courbe", "bifurcation"]);
     expect(m("appareil-electronique", "livre", true)).toBe("sousCanevas");
     // Un modèle du projet peut porter le même id : il n'est pas celui de Binome.
     expect(m("kanban", "projet")).toBe("carte");

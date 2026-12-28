@@ -47,6 +47,21 @@ describe("ce qui est déjà vu", () => {
     expect(nonVues([projet("p", ["0", "1", "de plus"])])).toEqual(["p/0"]);
   });
 
+  it("se retrouve au démarrage, avec un centre encore jamais lu", async () => {
+    localStorage.setItem("binome.nouvelles-vues", '["p/a"]');
+    vi.resetModules();
+    const neuf = await import("./nouvelles");
+    expect(neuf.nonVues([projet("p", ["a", "b"])])).toEqual(["p/b"]);
+    expect(neuf.centre()).toEqual({ projets: [], erreur: false, lu: false });
+    expect(neuf.cible()).toBeNull();
+  });
+
+  it("ne réécrit que des clés lisibles", () => {
+    localStorage.setItem("binome.nouvelles-vues", '["p/a", 3]');
+    marquerVues([projet("p", ["b"])]);
+    expect(JSON.parse(localStorage.getItem("binome.nouvelles-vues")!)).toEqual(["p/a", "p/b"]);
+  });
+
   it("suit un autre onglet, et survit à un stockage abîmé", () => {
     localStorage.setItem("binome.nouvelles-vues", '["p/a", 3]');
     relireVues();
@@ -102,8 +117,13 @@ describe("le centre", () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(true);
       await relireCentre(async () => [projet("p", ["c"])], () => null);
       expect(centre().erreur).toBe(false);
-      await Promise.resolve();
+      await new Promise((f) => setTimeout(f));
       expect(envoyees).toHaveLength(1);
+
+      // La page a la main mais ne se voit pas : on prévient.
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      await relireCentre(async () => [projet("p", ["d"])], () => null);
+      await vi.waitFor(() => expect(envoyees).toHaveLength(2));
     });
 
     it("pour Binome lui-même, mène à l'accueil", async () => {
@@ -165,7 +185,13 @@ describe("les mots", () => {
     const la = Date.parse("2026-03-31T12:00:00Z");
     const visite = { vu: la, absence: la - 5000 };
     expect(periodes(null).map((p) => p.valeur)).toEqual(["jour", "semaine", "mois", "tout"]);
-    expect(periodes(visite)[0]).toEqual({ valeur: "absence", libelle: "Depuis ma dernière absence" });
+    expect(periodes(visite)).toEqual([
+      { valeur: "absence", libelle: "Depuis ma dernière absence" },
+      { valeur: "jour", libelle: "Dernières 24 heures" },
+      { valeur: "semaine", libelle: "7 derniers jours" },
+      { valeur: "mois", libelle: "30 derniers jours" },
+      { valeur: "tout", libelle: "Depuis le début" },
+    ]);
     expect(debutDe("absence", visite, la)).toBe("2026-03-31T11:59:55.000Z");
     expect(debutDe("absence", null, la)).toBe("2026-03-30T12:00:00.000Z");
     expect(debutDe("jour", visite, la)).toBe("2026-03-30T12:00:00.000Z");
