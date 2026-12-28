@@ -308,10 +308,17 @@ async fn a_wrong_call_says_what_to_change() {
             json!({ "x": 0, "y": 0, "largeur": 0, "hauteur": 5 }),
             "La zone est hors",
         ),
+        (
+            json!({ "x": 0, "y": 0, "largeur": 5, "hauteur": 0.5 }),
+            "La zone est hors",
+        ),
     ] {
         let dit = dire("voir_bureau", json!({ "zone": zone })).await;
         assert!(dit.starts_with(erreur), "{dit}");
     }
+    // Un point suffit.
+    let point = json!({ "zone": { "x": 1365, "y": 767, "largeur": 1, "hauteur": 1 } });
+    e.image_du_bureau("a1", "voir_bureau", point).await;
     for commande in ["  ".to_string(), "a\0b".into(), "é".repeat(1001)] {
         assert_eq!(
             dire("lancer_bureau", json!({ "commande": commande })).await,
