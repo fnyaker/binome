@@ -422,6 +422,7 @@ test.describe("réglages de cet appareil", () => {
 });
 
 test.describe("application installable", () => {
+  test.use({ serviceWorkers: "allow" });
   test("le manifeste, ses icônes et le service worker sont servis avec leur type", async ({ page }) => {
     const type = async (f: string) => {
       const r = await page.request.get(f);
