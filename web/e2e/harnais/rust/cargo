@@ -3,9 +3,10 @@
 # conteneur, jamais un vrai `cargo build`. La source dit ce qu'il répond :
 #   FAUTE   une erreur du compilateur, à sa ligne
 #   LENT    une compilation d'une seconde
-# Une carte reçoit le module `BINOME_FAUX_WASM` ; un programme devient `cat`, qui
-# rend son entrée, ou `false` si sa source contient ÉCHOUE. La crate glam manque
-# tant que `cargo fetch` n'est pas passé.
+# Une carte reçoit le module `BINOME_FAUX_WASM`. Un programme n'est qu'un mot, que
+# le faux conteneur joue : il rend son entrée, ou échoue si sa source contient
+# ÉCHOUE (`/bin/cat` pèse, selon le système, plus que ce que Binome accepte). La
+# crate glam manque tant que `cargo fetch` n'est pas passé.
 echo "$*" >> "$HOME/cargo.log"
 source=lib.rs
 [ -e main.rs ] && source=main.rs
@@ -32,8 +33,8 @@ mkdir -p "$fait"
 if [ "$source" = lib.rs ]; then
   cp "$BINOME_FAUX_WASM" "$fait/module.wasm"
 elif grep -q ÉCHOUE "$source"; then
-  cp /bin/false "$fait/module"
+  printf '\177ELF faux : échoue\n' > "$fait/module"
 else
-  cp /bin/cat "$fait/module"
+  printf '\177ELF faux : rend\n' > "$fait/module"
 fi
 echo '{"reason":"build-finished","success":true}'

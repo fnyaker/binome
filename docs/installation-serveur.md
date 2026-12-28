@@ -1,0 +1,210 @@
+# Installer Binome sur un serveur
+
+Un serveur Linux toujours allumé, sans écran, fait tourner Binome jour et nuit :
+il démarre avec la machine et se relance seul après une panne. Tout est dans le
+dossier [`installation/`](../installation).
+
+## 1. Ce qu'il faut
+
+- Linux avec **systemd 247** ou plus récent et les **cgroups v2** (le défaut de
+  Debian 11, Ubuntu 22.04, Fedora, Arch et de leurs suivants). Podman 6 ne
+  démarre pas sans cgroups v2.
+- **Podman**, conseillé, qui tourne sans root ; ou un Docker **sans root**.
+- `curl`, et Node.js 20.19, ou 22.12 et plus récent, avec npm, pour les harness.
+- 5 Go libres au moins, 20 conseillés.
+
+| | Commande |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt install podman uidmap passt dbus-user-session curl nodejs npm` |
+| Fedora | `sudo dnf install podman curl nodejs-npm` |
+| Arch | `sudo pacman -S podman shadow passt curl nodejs npm` |
+
+Podman 4 (Ubuntu 24.04) se sert de `slirp4netns` au lieu de `passt`. Les services
+Compose qui partagent **une partie** du projet demandent des versions précises :
+voir [services.md](services.md) § 2.
+
+La machine se vérifie seule, sans rien changer :
+
+```sh
+sudo installation/verifier.sh
+```
+
+Chaque ligne est « bon », « à savoir » (Binome marche, avec une limite) ou
+« bloquant », avec le remède.
+
+## 2. Construire le programme
+
+Aucune version n'est publiée pour l'instant. Avec Rust 1.89, Node.js, cmake, un
+compilateur C++ et libclang :
+
+```sh
+cd web && npm ci && npm run build && cd ..
+cargo build --release -p binome
+```
+
+Le programme est `target/release/binome`. Il peut se construire ailleurs, mais
+pas sur une distribution plus récente que le serveur (sa glibc serait trop
+neuve) : l'installation l'essaie avant de toucher à quoi que ce soit. Sans la
+dictée ni la recherche par le sens, `--no-default-features` évite cmake et
+libclang.
+
+## 3. Installer, mettre à jour
+
+```sh
+sudo installation/installer.sh --binaire target/release/binome --essai   # montre sans rien faire
+sudo installation/installer.sh --binaire target/release/binome
+```
+
+La même commande met à jour, avec un programme plus récent. L'ancien reste dans
+`/usr/local/lib/binome/` ; si le nouveau ne répond pas, l'ancien revient et
+Binome repart avec lui. **Seul le programme revient, pas les données** : un
+projet déjà converti par la version neuve ne s'ouvre plus qu'en lecture seule
+avec l'ancienne ([sauvegardes.md](sauvegardes.md)). Copie `/var/lib/binome`
+avant une grosse mise à jour.
+
+Relancer l'installation ne refait que ce qui manque.
+
+| Chemin | Contenu | Lisible par |
+| --- | --- | --- |
+| `/usr/local/bin/binome` | le programme | tous |
+| `/etc/systemd/system/binome.service` | le service | tous |
+| `/etc/binome/moteur.env` | le port et le jeton | root |
+| `/etc/binome/coffre.cle` | la clé du coffre | root |
+| `/var/lib/binome/projets` | les projets | le compte `binome` |
+| `/var/lib/binome/coffre/secrets.json` | le coffre chiffré | le compte `binome` |
+| `/var/lib/binome/Binome/sauvegardes` | les sauvegardes des projets | le compte `binome` |
+
+Le compte `binome` n'a ni mot de passe, ni shell de connexion, ni `sudo`, et
+n'est pas dans le groupe `docker`, qui vaut root. L'installation lui donne des
+identifiants pour ses conteneurs (`/etc/subuid`, `/etc/subgid`) et une session
+permanente (`loginctl enable-linger`) : sans elle, Podman sans root n'a ni
+`/run/user/<numéro>` ni le droit de limiter la mémoire de ses conteneurs.
+
+Garde les agents en conteneur (le défaut). « Sur le PC, sans conteneur » leur
+donne tous les droits du compte `binome`, donc tous les projets et le coffre.
+
+**Changer le service** : `sudo systemctl edit binome`, jamais le fichier posé, que
+la mise à jour remplace. Par exemple, `/home` est caché à Binome ; pour confier
+un de ses dossiers à un projet, écris `[Service]` puis `InaccessiblePaths=`, et
+donne au compte `binome` le droit de lire ce dossier.
+
+**Docker sans root** : le compte `binome` doit avoir le sien (voir
+[la documentation de Docker](https://docs.docker.com/engine/security/rootless/)),
+et `/etc/binome/moteur.env` la ligne
+`DOCKER_HOST=unix:///run/user/<numéro>/docker.sock`. Pas encore essayé.
+
+## 4. Joindre Binome
+
+Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`). **N'ouvre pas ses
+ports dans le pare-feu**, et ne mets pas de relais devant.
+
+Depuis un ordinateur, par SSH, avec les deux ports (l'interface et les cartes) et
+les mêmes numéros des deux côtés :
+
+```sh
+ssh -L 7070:127.0.0.1:7070 -L 7071:127.0.0.1:7071 toi@serveur
+```
+
+Puis, sur le serveur, demande l'adresse et ouvre-la dans le navigateur de
+l'ordinateur :
+
+```sh
+sudo installation/installer.sh --adresse
+```
+
+Si l'ordinateur a déjà un Binome sur ces ports, change celui du serveur
+(`BINOME_PORT` dans `/etc/binome/moteur.env`, les cartes prennent le suivant),
+puis `sudo systemctl restart binome`.
+
+Par ce tunnel, le navigateur compte comme « le PC » : c'est de là que se règle
+l'accès d'un téléphone, par Tailscale ou sur le réseau local
+([acces-distant.md](acces-distant.md)). Pour Tailscale, permets-le d'abord au
+compte : `sudo tailscale set --operator=binome`.
+
+**Le jeton** ouvre tout Binome. Il est créé à l'installation et ne change pas au
+redémarrage. L'adresse complète ne va pas dans le journal du système : la sortie
+standard du moteur est coupée. Ne la colle ni dans un message ni dans un
+script. Pour en changer, efface `/etc/binome/moteur.env` et relance
+l'installation avec le même programme, puis `sudo systemctl restart binome`.
+
+## 5. La clé du coffre, et quoi sauvegarder
+
+Le coffre garde les secrets chiffrés. Sa clé, 32 octets au hasard en
+hexadécimal, est créée une seule fois ; elle n'est jamais affichée ni remplacée.
+systemd la remet au moteur dans un fichier privé
+(`$CREDENTIALS_DIRECTORY/coffre-cle`), et elle reste à root sur le disque.
+
+**Clé perdue, coffre illisible** : aucun secours, chaque secret serait à redonner.
+Sauvegarde :
+
+1. `/var/lib/binome` (projets, sauvegardes, coffre), sur un autre disque ou une
+   autre machine ;
+2. `/etc/binome/coffre.cle`, **ailleurs** : un gestionnaire de mots de passe par
+   exemple. Qui a les deux lit tous les secrets.
+
+Si le coffre est là sans sa clé, l'installation refuse d'en créer une neuve et le
+dit. La clé n'est pas chiffrée par `systemd-creds` : elle serait liée à cette
+machine, et sa sauvegarde ne se relirait pas ailleurs. Chiffre plutôt le disque.
+
+> **Pas encore branché.** Le service pose déjà `BINOME_TROUSSEAU=fichier`,
+> `BINOME_COFFRE` et la clé, mais le moteur ne les comprend pas encore. D'ici là,
+> sur un serveur sans trousseau de bureau, les secrets ne se gardent pas.
+
+## 6. Regarder, arrêter, retirer
+
+```sh
+systemctl status binome
+sudo journalctl -u binome -n 50      # démarrages et pannes
+sudo systemctl restart binome
+```
+
+Le détail est dans le journal technique, jeton masqué : Réglages, « Diagnostic »,
+ou `/var/lib/binome/projets/.journal/` ([entretien.md](entretien.md) § 3).
+
+Après cinq pannes en cinq minutes, systemd renonce. Corrige la cause, puis
+`sudo systemctl reset-failed binome && sudo systemctl start binome`. À l'arrêt
+comme après une panne, les conteneurs des agents sont retirés ; leurs volumes et
+les fichiers des projets restent.
+
+Pour lancer Podman à la main avec ce compte, il lui faut sa session :
+
+```sh
+n=$(id -u binome); cd /
+sudo -u binome env HOME=/var/lib/binome XDG_RUNTIME_DIR=/run/user/$n \
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$n/bus podman ps
+```
+
+```sh
+sudo installation/retirer.sh                            # garde projets, coffre, clé et compte
+sudo installation/retirer.sh --effacer-donnees-et-cle   # efface tout, sans retour
+```
+
+`--essai` montre d'abord ce qui serait fait. Une réinstallation reprend les
+données et la clé gardées.
+
+## 7. Tests
+
+```sh
+installation/tests/lancer.sh            # tout ; un mot en plus choisit les essais
+```
+
+Sans dépendance et sans root : chaque essai a une fausse racine et de fausses
+commandes système. `shellcheck` passe en plus s'il est installé.
+
+Essayé pour de vrai, dans des machines virtuelles, le 28 décembre 2026 :
+
+| | systemd | Podman |
+| --- | --- | --- |
+| Debian 13 | 257 | 5.4.2 |
+| Ubuntu 24.04 | 255 | 4.9.3 |
+| Fedora 45, SELinux actif | 262 | 6.1.3 |
+
+Sur les trois : installation, démarrage, retrait complet, et, depuis le contexte
+du service, une image fabriquée puis un conteneur sans root dont les limites de
+mémoire et de processeur s'appliquent. Sur Debian et Fedora aussi : moteur tué
+puis relancé, redémarrage de la machine, mise à jour ratée puis retour, port
+déjà pris, réinstallation avec la même clé. Les options de durcissement écartées
+sont dites, avec la raison, dans `installation/binome.service`.
+
+Pas encore essayé : Arch, Docker sans root, Tailscale sur un serveur, un vrai
+harness dans son conteneur sous ce service.
