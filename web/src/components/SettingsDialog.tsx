@@ -440,6 +440,19 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Un conteneur par projet"
+          aide="À l'essai. Les agents, les recettes et les services d'un projet tournent ensemble dans un conteneur à lui. Il faut Podman 5 ou Docker 26, sans administrateur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().projectContainer}
+              onChange={(e) => save({ ...s(), projectContainer: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Arrêt d'urgence">
         <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>

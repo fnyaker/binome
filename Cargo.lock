@@ -582,6 +582,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -619,6 +621,7 @@ dependencies = [
  "binome-core",
  "binome-flux",
  "binome-machines",
+ "binome-maitre",
  "binome-store",
  "binome-voix",
  "calamine",

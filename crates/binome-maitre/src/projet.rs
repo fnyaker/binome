@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use binome_agents::container::{
-    PROJECT_LABEL, PROXY_SOCKET, SOCKET_MOUNT, proxy_port, relay_socket, volumes,
+    Dedans, PROJECT_LABEL, PROXY_SOCKET, SOCKET_MOUNT, proxy_port, relay_socket, volumes,
 };
 
 use crate::{Commande, Genre, Moteur, Mount, commande, mots, nom_valable};
@@ -15,6 +15,8 @@ const GARDE: &str = "/var/lib/containers";
 const RESERVE: &str = "/var/lib/shared";
 /// Le dossier du projet, dans le conteneur et dans ses sous-conteneurs.
 pub const DOSSIER: &str = "/projet";
+/// Où sont montés les dossiers confiés au projet, un nom chacun.
+pub const DOSSIERS: &str = "/dossiers";
 /// Le programme de l'image (voir `image/binome-maitre.sh`).
 const PROGRAMME: &str = "binome-maitre";
 /// Les droits du conteneur, dans l'espace d'utilisateurs du compte qui le lance :
@@ -163,17 +165,17 @@ pub fn arreter(moteur: &Moteur, id: &str) -> Commande {
     commande(moteur, mots(["stop", "-t", ARRET, &nom(id)]).to_vec())
 }
 
-/// Lance `programme` dans le conteneur, là où tourne son Podman ; attend que le
-/// conteneur soit prêt. `variables` : passées par leur nom, leur valeur est
-/// prise dans l'environnement de la commande et n'apparaît pas dans sa ligne.
-pub fn dedans(moteur: &Moteur, id: &str, variables: &[String], programme: &[String]) -> Commande {
-    let mut args = mots(["exec", "-i"]).to_vec();
-    for variable in variables {
-        args.extend(mots(["-e", variable]));
+/// Le Podman du conteneur du projet : ses commandes attendent que le conteneur
+/// soit prêt.
+pub fn interieur(moteur: &Moteur, id: &str) -> Moteur {
+    Moteur {
+        kind: Genre::Podman,
+        path: moteur.path.clone(),
+        dedans: Some(Dedans {
+            conteneur: nom(id),
+            entree: mots([PROGRAMME, "dedans"]).to_vec(),
+        }),
     }
-    args.extend(mots([&nom(id), PROGRAMME, "dedans"]));
-    args.extend_from_slice(programme);
-    commande(moteur, args)
 }
 
 /// Copie le contenu du volume, en tar, sur la sortie. Refusé tant que le
@@ -352,15 +354,10 @@ mod tests {
 
     #[test]
     fn a_program_runs_beside_the_sub_containers() {
-        let c = dedans(
-            &podman(),
-            "p1",
-            &["CLE".to_string()],
-            &mots(["podman", "ps"]),
-        );
+        let c = interieur(&podman(), "p1").voisin("tar", mots(["-t"]).to_vec(), &["CLE"]);
         assert_eq!(
             ligne(&c),
-            "exec -i -e CLE binome-maitre-p1 binome-maitre dedans podman ps"
+            "exec -i -e CLE binome-maitre-p1 binome-maitre dedans tar -t"
         );
         assert_eq!(
             ligne(&arreter(&podman(), "p1")),

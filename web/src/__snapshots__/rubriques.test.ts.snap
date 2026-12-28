@@ -49,6 +49,7 @@ Sécurité et conteneurs [securite, bouclier]
   Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
+  Un conteneur par projet | docker podman isolé serveur machine
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -197,6 +198,7 @@ Sécurité et conteneurs [securite, bouclier]
   Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
+  Un conteneur par projet | docker podman isolé serveur machine
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -333,6 +335,7 @@ Comportement [comportement, reglages]
   Navigateur des agents | hériter remplacer chromium site web internet
   Applications à fenêtre | hériter remplacer graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | hériter remplacer docker imbriqué compose
+  Un conteneur par projet | hériter remplacer docker podman isolé serveur machine
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer

@@ -519,21 +519,13 @@ fn socket_base(runtime: Option<PathBuf>) -> PathBuf {
 /// elle disparaît.
 pub(crate) struct Gate {
     dir: tempfile::TempDir,
-    tasks: Vec<JoinHandle<()>>,
+    _taches: Vec<Tache>,
 }
 
 impl Gate {
     /// Le dossier à monter dans le conteneur.
     pub(crate) fn dir(&self) -> &Path {
         self.dir.path()
-    }
-}
-
-impl Drop for Gate {
-    fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
-        }
     }
 }
 
@@ -571,13 +563,24 @@ pub(crate) async fn ouvrir_proxy_local(policy: Arc<dyn Policy>) -> io::Result<(u
 
 /// Ouvre le proxy (`proxy.sock`) et un relais par port local de `relays`.
 pub(crate) fn open_gate(
+    dir: tempfile::TempDir,
     policy: Arc<dyn Policy>,
     relays: &[u16],
     upstream: Arc<Upstream>,
 ) -> io::Result<Gate> {
-    let dir = socket_dir()?;
-    let proxy = UnixListener::bind(dir.path().join(PROXY_SOCKET))?;
-    let mut tasks = vec![tokio::spawn(async move {
+    let _taches = ecouter(dir.path(), policy, relays, upstream)?;
+    Ok(Gate { dir, _taches })
+}
+
+/// Écoute dans `dir` : le proxy, et un relais par port.
+fn ecouter(
+    dir: &Path,
+    policy: Arc<dyn Policy>,
+    relays: &[u16],
+    upstream: Arc<Upstream>,
+) -> io::Result<Vec<Tache>> {
+    let proxy = UnixListener::bind(dir.join(PROXY_SOCKET))?;
+    let mut taches = vec![Tache::lancer(async move {
         while let Ok((stream, _)) = proxy.accept().await {
             let (policy, upstream) = (Arc::clone(&policy), Arc::clone(&upstream));
             tokio::spawn(async move {
@@ -586,8 +589,8 @@ pub(crate) fn open_gate(
         }
     })];
     for &port in relays {
-        let listener = UnixListener::bind(dir.path().join(relay_socket(port)))?;
-        tasks.push(tokio::spawn(async move {
+        let listener = UnixListener::bind(dir.join(relay_socket(port)))?;
+        taches.push(Tache::lancer(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 tokio::spawn(async move {
                     if let Ok(mut local) = TcpStream::connect(("127.0.0.1", port)).await {
@@ -597,7 +600,28 @@ pub(crate) fn open_gate(
             }
         }));
     }
-    Ok(Gate { dir, tasks })
+    Ok(taches)
+}
+
+/// Tout Internet, comme le moteur de conteneurs quand il télécharge une image.
+struct Internet;
+
+impl Policy for Internet {
+    fn decide(&self, _: &str, _: u16) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// Ouvre dans `dir` la sortie des moteurs qui tournent dans un conteneur de
+/// projet : ils téléchargent les images et les fabriquent. Aucun agent n'y a
+/// accès.
+pub(crate) fn sortie_des_images(dir: &Path) -> io::Result<binome_maitre::gestion::Garde> {
+    Ok(Box::new(ecouter(
+        dir,
+        Arc::new(Internet),
+        &[],
+        Arc::default(),
+    )?))
 }
 
 #[cfg(test)]
@@ -1287,6 +1311,7 @@ mod tests {
         let (addr, seen) = origin(b"du moteur").await;
         let policy = Arc::new(Liste::default());
         let gate = open_gate(
+            socket_dir().unwrap(),
             Arc::clone(&policy) as Arc<dyn Policy>,
             &[addr.port()],
             Arc::new(Upstream::default()),

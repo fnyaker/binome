@@ -7,6 +7,7 @@
 //! d'administrateur ou la socket d'un moteur de conteneurs.
 
 pub mod devcontainer;
+pub mod gestion;
 pub mod image;
 pub mod machine;
 pub mod modele;
@@ -46,17 +47,11 @@ pub(crate) mod essais {
     use super::*;
 
     pub fn podman() -> Moteur {
-        Moteur {
-            kind: Genre::Podman,
-            path: "/usr/bin/podman".into(),
-        }
+        Moteur::new(Genre::Podman, "/usr/bin/podman".into())
     }
 
     pub fn docker() -> Moteur {
-        Moteur {
-            kind: Genre::Docker,
-            path: "/usr/bin/docker".into(),
-        }
+        Moteur::new(Genre::Docker, "/usr/bin/docker".into())
     }
 
     /// La ligne entière, pour comparer d'un coup.

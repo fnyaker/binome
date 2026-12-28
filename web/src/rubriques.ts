@@ -82,6 +82,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Mémoire offerte aux conteneurs (Mo)", mots: "ram machine attente place limite" },
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
+      { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },

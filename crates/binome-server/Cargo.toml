@@ -16,6 +16,7 @@ binome-connaissances.workspace = true
 binome-agents.workspace = true
 binome-connecteur = { path = "../binome-connecteur" }
 binome-machines = { path = "../binome-machines" }
+binome-maitre = { path = "../binome-maitre" }
 binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true

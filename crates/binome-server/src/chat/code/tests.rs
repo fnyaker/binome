@@ -16,9 +16,11 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         harness: String::new(),
         model: None,
         effort: None,
-        container: conteneur.then(|| binome_agents::container::Runtime {
-            kind: binome_agents::container::RuntimeKind::Podman,
-            path: "podman".into(),
+        container: conteneur.then(|| {
+            binome_agents::container::Runtime::new(
+                binome_agents::container::RuntimeKind::Podman,
+                "podman".into(),
+            )
         }),
         place: Place {
             lecture: false,
@@ -34,6 +36,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         resources: Resources::default(),
         filtered: false,
         nested: false,
+        maitre: false,
         secrets: 0,
         mcp: 0,
     }

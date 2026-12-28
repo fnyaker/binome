@@ -476,6 +476,10 @@ pub struct Settings {
     /// Podman dans les conteneurs (voir `docs/conteneurs.md`).
     #[serde(default)]
     pub nested_podman: bool,
+    /// Un conteneur par projet, où partent les autres (voir
+    /// `docs/conteneur-de-projet.md`).
+    #[serde(default)]
+    pub project_container: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -740,6 +744,7 @@ impl Default for Settings {
             browser: Default::default(),
             graphic_apps: Default::default(),
             nested_podman: false,
+            project_container: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),

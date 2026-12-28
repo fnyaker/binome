@@ -21,10 +21,7 @@ fn variable(nom: &str) -> Option<String> {
 }
 
 fn moteur(genre: Genre, programme: String) -> Moteur {
-    Moteur {
-        kind: genre,
-        path: programme.into(),
-    }
+    Moteur::new(genre, programme.into())
 }
 
 /// Lance, avec `entree` sur l'entrée : réussite, sortie et erreurs mêlées.
@@ -50,6 +47,12 @@ fn faire(c: Commande) -> String {
     let (reussi, texte) = essayer(c, None);
     assert!(reussi, "{ligne}\n{texte}");
     texte
+}
+
+/// Un programme lancé là où tourne le Podman du conteneur de projet.
+fn dedans(moteur: &Moteur, id: &str, programme: &[String]) -> Commande {
+    let suite = programme[1..].to_vec();
+    projet::interieur(moteur, id).voisin(&programme[0], suite, &[])
 }
 
 struct Essai {
@@ -193,14 +196,17 @@ fn a_project_lives_in_its_container_and_moves() {
     }
 
     let id = format!("essai-{}", std::process::id());
-    let e = Essai::nouveau(premier, dossier, &id);
+    let mut e = Essai::nouveau(premier, dossier, &id);
+    // Une réserve encore vide ne gêne pas les images du projet.
+    let neuve = format!("{id}-neuve");
+    e.projet.reserve = Some(projet::nom(&neuve));
     e.demarrer();
     let charger = ["podman", "load", "-q"].map(String::from);
-    let (charge, dit) = essayer(projet::dedans(&e.moteur, &id, &[], &charger), Some(&alpine));
+    let (charge, dit) = essayer(dedans(&e.moteur, &id, &charger), Some(&alpine));
     assert!(charge, "{dit}");
 
     let sortir = ["socat", "-T2", "-", "TCP:127.0.0.1:3128"].map(String::from);
-    let vu = faire(projet::dedans(&e.moteur, &id, &[], &sortir));
+    let vu = faire(dedans(&e.moteur, &id, &sortir));
     assert_eq!(vu, "filtre");
     // Un sous-conteneur n'a que son propre dossier de sockets.
     let mut sortie = petit("sortie", None, "ls /run/binome; nc -w1 127.0.0.1 3128");
@@ -253,7 +259,7 @@ fn a_project_lives_in_its_container_and_moves() {
     assert_eq!(e.sous(&petit("ami", Some("un"), joindre)).1, "garde");
     let adresse = "podman container inspect web --format {{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}";
     let adresse: Vec<String> = adresse.split(' ').map(String::from).collect();
-    let adresse = faire(projet::dedans(&e.moteur, &id, &[], &adresse));
+    let adresse = faire(dedans(&e.moteur, &id, &adresse));
     assert!(adresse.starts_with("10."), "{adresse}");
     let par_adresse = format!("nc -w2 {adresse} 8000 </dev/null");
     assert_eq!(e.sous(&petit("ami", Some("un"), &par_adresse)).1, "garde");
@@ -299,6 +305,9 @@ fn a_project_lives_in_its_container_and_moves() {
     assert!(reussi.success());
     println!("paquet : {} octets", paquet.metadata().unwrap().len());
     e.effacer();
+    for c in projet::effacer(&e.moteur, &neuve) {
+        essayer(c, None);
+    }
 
     // Ailleurs, le service repart seul, avec son état et ses propriétaires.
     let arrivee = Essai::nouveau(second, dossier, &id);
@@ -318,12 +327,7 @@ fn a_project_lives_in_its_container_and_moves() {
         "-c",
         "stat -c %u:%g /etat; ls -A /etc/apk | wc -l; [ ! -e /etc/motd ]",
     ];
-    let vu = faire(projet::dedans(
-        &arrivee.moteur,
-        &id,
-        &[],
-        &voir.map(String::from),
-    ));
+    let vu = faire(dedans(&arrivee.moteur, &id, &voir.map(String::from)));
     assert!(vu.starts_with("33:44"), "{vu}");
     // Ce qui était effacé l'est resté : `/etc/apk` est vide.
     let effaces = vu.lines().find(|l| l.trim().parse::<u32>().is_ok());

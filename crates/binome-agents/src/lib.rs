@@ -631,10 +631,10 @@ sleep 30
         let snap = agents.snapshot().await;
         assert_eq!(
             snap.container_runtimes,
-            [container::Runtime {
-                kind: container::RuntimeKind::Podman,
-                path: podman
-            }]
+            [container::Runtime::new(
+                container::RuntimeKind::Podman,
+                podman
+            )]
         );
         let json = serde_json::to_value(&snap).unwrap();
         assert_eq!(json["containerRuntimes"][0]["kind"], "podman");

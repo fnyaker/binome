@@ -26,6 +26,7 @@ use binome_core::protocol::{
 };
 use binome_core::{Actor, ActorKind};
 use binome_machines::{Genre, Vie};
+use binome_maitre::gestion::Maitres;
 use binome_store::coffre::{self, Masque};
 use binome_store::contexte::ContextSettings;
 use binome_store::folders::{self, Checked, Forbidden};
@@ -41,6 +42,7 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
 
 use crate::coffre::Coffre;
+use crate::maitre::{self as maitres, Chez};
 use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
@@ -62,6 +64,7 @@ pub(crate) mod fil;
 pub(crate) mod flux;
 mod images;
 mod instantanes;
+mod maitre;
 pub(crate) mod navigateur;
 mod pannes;
 mod permissions;
@@ -111,6 +114,8 @@ struct Inner {
     approval_timeout: std::time::Duration,
     /// Le trousseau des secrets.
     coffre: Arc<Coffre>,
+    /// Les conteneurs de projet de la machine.
+    maitres: Arc<Maitres>,
     /// Les valeurs de secrets du projet, masquées partout.
     masque: Mutex<Arc<Masque>>,
     /// Le masque a été lu au moins une fois.
@@ -220,6 +225,8 @@ struct Active {
     mcp_names: Vec<String>,
     /// La place de son conteneur sur sa machine.
     place: Option<PlaceMachine>,
+    /// D'où il est parti ; le conteneur du projet reste ouvert avec lui.
+    chez: Option<Chez>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
@@ -249,6 +256,8 @@ struct SessionKey {
     filtered: bool,
     /// Podman est dans le conteneur.
     nested: bool,
+    /// Il part du conteneur du projet.
+    maitre: bool,
     /// Empreinte des secrets reçus : un secret changé relance la session.
     secrets: u64,
     /// Empreinte des serveurs MCP ajoutés reçus.
@@ -286,13 +295,14 @@ impl SessionKey {
         secrets: &[(String, String)],
         externes: &Externes,
     ) -> Self {
-        let (container, resources, filtered, nested) = match launch {
-            Launch::Pc(_) => (None, Resources::default(), false, false),
+        let (container, resources, filtered, nested, maitre) = match launch {
+            Launch::Pc(_) => (None, Resources::default(), false, false, false),
             Launch::Container(plan) => (
                 Some(plan.runtime.clone()),
                 plan.resources.clone(),
                 plan.filtered,
-                plan.nested,
+                plan.effective.nested_podman,
+                plan.effective.project_container,
             ),
         };
         Self {
@@ -304,6 +314,7 @@ impl SessionKey {
             resources,
             filtered,
             nested,
+            maitre,
             secrets: fingerprint(secrets),
             mcp: externes.empreinte(),
         }
@@ -331,6 +342,7 @@ impl Chat {
         tx: broadcast::Sender<Outgoing>,
         mcp: Arc<McpLauncher>,
         coffre: Arc<Coffre>,
+        maitres: Arc<Maitres>,
     ) -> anyhow::Result<Self> {
         let journal = store.journal(project_id)?;
         journal.fail_streaming_messages()?;
@@ -353,6 +365,7 @@ impl Chat {
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
                 coffre,
+                maitres,
                 masque: Mutex::new(Arc::default()),
                 masque_loaded: AtomicBool::new(false),
                 code,
@@ -1398,6 +1411,7 @@ impl Inner {
                     ));
                 };
                 container::check_nested(&runtime, effective.nested_podman)?;
+                maitres::verifier(effective.project_container, effective.nested_podman)?;
                 Launch::Container(Box::new(ContainerPlan {
                     runtime,
                     harness_id: harness.id,
@@ -1407,7 +1421,7 @@ impl Inner {
                     pc_home: self.agents.home(),
                     resources: resources(&effective),
                     filtered: effective.network != NetworkMode::Unlimited,
-                    nested: effective.nested_podman,
+                    effective: effective.clone(),
                 }))
             }
         };
@@ -1531,10 +1545,10 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (mut command, agent_cwd, cleanup, gate, suivi, place) = match launch {
-            Launch::Pc(command) => (command, None, None, None, None, None),
+        let (mut command, agent_cwd, cleanup, gate, suivi, place, chez) = match launch {
+            Launch::Pc(command) => (command, None, None, None, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup, gate, suivi, place) = self
+                let (command, cleanup, gate, suivi, (place, chez)) = self
                     .container_launch(agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
@@ -1544,6 +1558,7 @@ impl Inner {
                     gate,
                     suivi,
                     Some(place),
+                    Some(chez),
                 )
             }
         };
@@ -1588,6 +1603,7 @@ impl Inner {
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
             place,
+            chez,
             _gate: gate,
             _suivi: suivi,
             conteneur,
@@ -1623,7 +1639,7 @@ impl Inner {
             AcpCommand,
             Option<Gate>,
             Option<Suivi>,
-            PlaceMachine,
+            (PlaceMachine, Chez),
         ),
         SessionError,
     > {
@@ -1639,7 +1655,7 @@ impl Inner {
             &plan.runtime,
             plan.harness_id,
             &plan.recipe,
-            plan.nested,
+            plan.effective.nested_podman,
             &self.agents.versions().await,
             |step| {
                 tracing::info!(agent = %agent.name, "{step}");
@@ -1653,6 +1669,17 @@ impl Inner {
         )
         .await
         .map_err(SessionError::Container)?;
+        let dire = |etape: &str| {
+            let mut st = self.state.lock().unwrap();
+            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(etape.into()));
+        };
+        let chez = self
+            .chez(plan.runtime.clone(), &plan.effective, dire)
+            .await
+            .map_err(SessionError::Container)?;
+        chez.apporter(&image, dire)
+            .await
+            .map_err(SessionError::Container)?;
 
         let home_copy = container::home_copy(&root, plan.harness_id);
         std::fs::create_dir_all(&home_copy).map_err(|e| failed("Configuration du conteneur", e))?;
@@ -1680,7 +1707,7 @@ impl Inner {
                 write: c.folder.write,
             })
             .collect();
-        let (gate, network) = if plan.filtered {
+        let (gate, network) = if chez.filtre(plan.filtered) {
             let mut relays = self.relayed_ports().await;
             for port in &externes.ports {
                 if !relays.contains(port) {
@@ -1694,7 +1721,11 @@ impl Inner {
                 session: Arc::default(),
                 mcp_hosts: externes.hotes.clone(),
             };
-            let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
+            let gate = chez
+                .dossier_de_sockets()
+                .and_then(|d| {
+                    crate::reseau::open_gate(d, Arc::new(policy), &relays, Arc::default())
+                })
                 .map_err(|e| failed("Réseau filtré du conteneur", e))?;
             let network = container::NetworkPlan::Filtered {
                 dir: gate.dir().to_path_buf(),
@@ -1706,13 +1737,13 @@ impl Inner {
         };
         let options = container::RunOptions {
             project: self.project_id.clone(),
-            volumes: container::volumes(plan.runtime.kind, &mounts, container::selinux_enabled()),
+            volumes: Vec::new(),
             read_only: lecture,
             cpus: plan.resources.cpus.clone(),
             memory: plan.resources.memory.clone(),
             network,
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
-            devices: container::nested_devices(plan.nested),
+            devices: container::nested_devices(plan.effective.nested_podman),
         };
         let demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
         let place = self.agents.places().prendre(demande, |raison| {
@@ -1723,20 +1754,16 @@ impl Inner {
         let sur_la_machine = self.attendre_une_place(&agent.id, place).await?;
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
+        let run = container::Run::de(&plan.recipe, &image, &name, &project_dir, &home_copy);
+        let depart = chez
+            .lancer(run, &options, &mounts)
+            .map_err(SessionError::Container)?;
         Ok((
-            container::run_command(
-                &plan.runtime,
-                &image,
-                &name,
-                &project_dir,
-                &home_copy,
-                &plan.recipe,
-                &options,
-            ),
-            container::remove_command(&plan.runtime, &name),
+            depart.commande,
+            depart.retirer,
             gate,
             suivi,
-            sur_la_machine,
+            (sur_la_machine, chez),
         ))
     }
 
@@ -2063,8 +2090,8 @@ struct ContainerPlan {
     resources: Resources,
     /// Liste blanche ou noire : réseau filtré par le proxy du moteur.
     filtered: bool,
-    /// Podman dans le conteneur (voir `docs/conteneurs.md`).
-    nested: bool,
+    /// Tous les réglages de l'agent.
+    effective: Effective,
 }
 
 /// L'empreinte des secrets reçus (FNV-1a) : seule elle reste dans la clé de
@@ -2982,7 +3009,9 @@ mod tests {
         let coffre = Arc::new(Coffre::new(Arc::new(
             binome_store::coffre::TrousseauMemoire::default(),
         )));
-        let chat = Chat::new(&project.id, store, discovery.clone(), tx, mcp, coffre).unwrap();
+        let maitres = maitres::maitres(&store);
+        let agents = discovery.clone();
+        let chat = Chat::new(&project.id, store, agents, tx, mcp, coffre, maitres).unwrap();
         (chat, project.id, discovery)
     }
 

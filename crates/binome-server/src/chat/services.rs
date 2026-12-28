@@ -15,6 +15,7 @@ use binome_store::reseau::{NetworkMode, Rules};
 
 use super::recettes::{Lancement, RECETTES};
 use super::{Chat, resources, runtime_choice};
+use crate::maitre::Chez;
 use crate::recettes::apercu::Cible;
 use crate::recettes::dossier_fabrique;
 use crate::recettes::montage;
@@ -43,7 +44,7 @@ pub(crate) fn nom_compose(projet: &str, recette: &str) -> String {
 impl Chat {
     /// Le moteur des services : celui du projet, ou le premier trouvé quand ses
     /// agents travaillent sans conteneur.
-    pub(crate) async fn moteur_des_services(&self, agent: Option<&str>) -> Result<Engine, String> {
+    async fn moteur_des_services(&self, agent: Option<&str>) -> Result<Engine, String> {
         let (_, _, effective) = self.droits(agent)?;
         let choix = match runtime_choice(effective.containers) {
             RuntimeChoice::Off => RuntimeChoice::Auto,
@@ -54,6 +55,17 @@ impl Chat {
             .ok()
             .flatten()
             .ok_or_else(|| "Les services demandent Podman ou Docker, et ce PC n'a pas celui que le projet attend.".into())
+    }
+
+    /// D'où partent les services.
+    pub(crate) async fn chez_des_services(
+        &self,
+        agent: Option<&str>,
+        etape: impl Fn(&str),
+    ) -> Result<Chez, String> {
+        let (_, _, effective) = self.droits(agent)?;
+        let moteur = self.moteur_des_services(agent).await?;
+        self.inner.chez(moteur, &effective, etape).await
     }
 
     /// Les noms des secrets que reçoivent les recettes de cet appelant.
@@ -88,31 +100,49 @@ impl Chat {
         let values = inner.project_secrets(&settings, &project).await?;
         let secrets =
             inner.received_secrets(&settings, &project, agent.unwrap_or(RECETTES), values);
-        let moteur = self.moteur_des_services(agent).await?;
-        let (programme, debut) = container::compose(&moteur, &inner.agents.search_dirs()).await?;
+        let chez = self.chez_des_services(agent, &etape).await?;
+        let moteur = chez.moteur();
+        let variables: Vec<&str> = SOBRE.iter().map(|(n, _)| *n).collect();
+        let siennes = secrets.iter().map(|(n, _)| n.as_str());
+        let variables: Vec<&str> = variables.into_iter().chain(siennes).collect();
+        let (programme, debut) =
+            container::compose(&moteur, &inner.agents.search_dirs(), &variables).await?;
         for note in &plan.compose.notes {
             etape(note);
         }
         // La passerelle n'a besoin que du relais, que cette image contient.
+        let imbrique = effective.nested_podman;
         let image =
-            container::ensure_recettes_image(&moteur, recettes, effective.nested_podman, &etape)
-                .await?;
+            container::ensure_recettes_image(chez.machine(), recettes, imbrique, &etape).await?;
+        chez.apporter(&image, &etape).await?;
         let rate = |e: std::io::Error| format!("Services : {e}.");
         montage::verifier(&plan.compose, &moteur, &programme, &debut).await?;
         plan.creer_les_dossiers().map_err(rate)?;
-        let copie = plan.copier(&dossier_fabrique(&inner.store)).await?;
+        let copie = plan
+            .copier(&dossier_fabrique(&inner.store, &inner.project_id))
+            .await?;
         // Hors du projet : un agent ne peut pas changer le fichier vérifié.
-        let prive = crate::reseau::socket_dir().map_err(rate)?;
+        let prive = chez.dossier_de_sockets().map_err(rate)?;
         let sockets = prive.path().join("s");
         std::fs::create_dir(&sockets).map_err(rate)?;
         let filtre = effective.network != NetworkMode::Unlimited;
-        let limites = resources(&effective);
+        if !filtre && chez.filtre(false) {
+            etape("Dans le conteneur du projet, les services ne sortent pas sur Internet.");
+        }
+        let limites = match chez.limites() {
+            true => resources(&effective),
+            false => Default::default(),
+        };
         let compose = nom_compose(&inner.project_id, nom);
         let racine = plan.racine()?;
         // Un volume garde son chemin : un projet déplacé en reçoit un autre.
         let volume = format!("{compose}-projet-{:x}", container::fnv1a(racine.as_bytes()));
         // Podman et SELinux : comme pour les autres conteneurs de Binome.
         let securite = ["no-new-privileges:true", "label=disable"];
+        let dedans = |dossier: &std::path::Path| chez.chemin(dossier);
+        let vu = dedans(racine.as_ref())?;
+        let copie_vue = copie.as_ref().map(|c| dedans(c.path())).transpose()?;
+        let sockets_vues = dedans(&sockets)?;
         let composition = plan.compose.composition(&Cadre {
             nom: &compose,
             etiquette: (container::PROJECT_LABEL, &inner.project_id),
@@ -120,12 +150,9 @@ impl Chat {
             cpus: limites.cpus.as_deref(),
             memoire: limites.memory.as_deref(),
             securite: &securite,
-            projet: (racine, &volume),
-            copie: copie
-                .as_ref()
-                .and_then(|c| c.path().to_str())
-                .unwrap_or_default(),
-            passerelle: (&image, sockets.to_str().unwrap_or_default()),
+            projet: (&vu, &volume),
+            copie: copie_vue.as_deref().unwrap_or_default(),
+            passerelle: (&image, &sockets_vues),
             sockets: container::SOCKET_MOUNT,
             montre: plan
                 .montre
@@ -134,8 +161,9 @@ impl Chat {
         });
         let fichier = prive.path().join("compose.json");
         std::fs::write(&fichier, composition.to_string()).map_err(rate)?;
+        let fichier = dedans(&fichier)?;
         let commande = |suite: &[&str]| {
-            let communs = ["-p", &compose, "-f", fichier.to_str().unwrap_or_default()];
+            let communs = ["-p", &compose, "-f", &fichier];
             let mut args = debut.clone();
             args.extend(communs.iter().chain(suite).map(|a| a.to_string()));
             let mut env: Vec<(String, String)> =
@@ -158,6 +186,7 @@ impl Chat {
                 masque: inner.masque(),
                 porte: None,
                 place: None,
+                _chez: Some(chez),
                 bureau: false,
                 services: None,
                 prive: Some(prive),
@@ -194,6 +223,7 @@ impl Chat {
             masque: inner.masque(),
             porte: None,
             place: Some(place),
+            _chez: Some(chez),
             bureau: false,
             services: Some(Arc::new(marche)),
             prive: Some(prive),
