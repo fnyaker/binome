@@ -365,11 +365,9 @@ impl VersBureau {
 /// La taille d'une image réduite pour que son plus grand côté fasse `cote` au
 /// plus ; jamais agrandie, jamais vide.
 pub fn reduite(largeur: u32, hauteur: u32, cote: Option<u32>) -> (u32, u32) {
-    let grand = largeur.max(hauteur);
-    let Some(cote) = cote.filter(|c| *c < grand) else {
-        return (largeur, hauteur);
-    };
-    let (n, grand) = (u64::from(cote), u64::from(grand));
+    let grand = largeur.max(hauteur).max(1);
+    let n = u64::from(cote.unwrap_or(grand).min(grand));
+    let grand = u64::from(grand);
     let reduire = |x: u32| ((u64::from(x) * n + grand / 2) / grand).max(1) as u32;
     (reduire(largeur), reduire(hauteur))
 }
