@@ -25,6 +25,11 @@ describe("les remarques d'un serveur de langage", () => {
     expect(gravites).toEqual(["warning", "info", "hint"]);
   });
 
+  it("jusqu'au bout de la dernière ligne, sans la dépasser", () => {
+    const sur = (colonne: number) => placer([constat({ ligne: 2, colonne, finLigne: 2, finColonne: colonne })], "un\ndeux")[0].from;
+    expect([sur(2), sur(5), sur(9)]).toEqual([4, 7, 7]);
+  });
+
   it("se comptent en une ligne", () => {
     const e = constat();
     const a = constat({ gravite: "avertissement" });
@@ -74,6 +79,15 @@ describe("attendre la fin de l'analyse", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(poser).not.toHaveBeenCalled();
     expect(lire).toHaveBeenCalledTimes(61);
+  });
+
+  it("ne redemande plus une fois arrêté entre deux questions", async () => {
+    const lire = vi.fn(async () => rapport("analyse"));
+    const arreter = suivreConstats(lire, () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    arreter();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(lire).toHaveBeenCalledTimes(1);
   });
 
   it("se tait si le moteur ne répond pas", async () => {

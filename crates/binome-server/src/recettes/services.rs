@@ -651,6 +651,7 @@ mod tests {
         );
         let p = plan(&r, "srv/c.yaml").unwrap();
         assert_eq!(p.montre, Some(("a".into(), 80)));
+        assert_eq!(p.racine().unwrap(), r.travail().to_str().unwrap());
         let detail = p.detail();
         assert!(
             detail.starts_with("Services : a (x:7).\nPorts ouverts sur ce PC : 8.\n"),

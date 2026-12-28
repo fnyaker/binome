@@ -91,7 +91,7 @@ export function cratesDuManifeste(manifeste: string): string[] {
 function lireManifeste(texte: string): Record<string, unknown> | null {
   try {
     const m: unknown = JSON.parse(texte || "{}");
-    return typeof m === "object" && m !== null && !Array.isArray(m) ? (m as Record<string, unknown>) : null;
+    return typeof m === "object" && !Array.isArray(m) ? (m as Record<string, unknown> | null) : null;
   } catch {
     return null;
   }

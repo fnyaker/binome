@@ -57,7 +57,7 @@ describe("les mises à jour", () => {
   it("dit où en est un harness", () => {
     expect(etatHarness(harness({}))).toMatchObject({ nom: "À jour" });
     expect(etatHarness(harness({ paquets: [] }))).toMatchObject({ nom: "Non vérifié", classe: "" });
-    expect(etatHarness(harness({ paquets: [paquet({}), paquet({ derniere: null })] }))).toMatchObject({ nom: "Inconnu" });
+    expect(etatHarness(harness({ paquets: [paquet({}), paquet({ derniere: null })] }))).toMatchObject({ nom: "Inconnu", classe: "" });
     expect(etatHarness(harness({ paquets: [paquet({ derniere: null }), paquet({ nouvelle: true })] }))).toMatchObject({ nom: "Plus récent", classe: "connecting" });
   });
 

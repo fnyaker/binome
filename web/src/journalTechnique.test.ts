@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { lignesMontrees, niveau, nomExport } from "./journalTechnique";
+import { FILTRES, lignesMontrees, niveau, nomExport } from "./journalTechnique";
 
 const INFO = "2026-12-27T10:00:00.1Z  INFO binome: projets dans ~/Binome";
 const WARN = "2026-12-27T10:00:01.1Z  WARN binome: secrets illisibles";
@@ -22,6 +22,18 @@ describe("le journal technique", () => {
       { texte: ERROR, niveau: "erreur" },
       { texte: "à la ligne 12", niveau: "erreur" },
       { texte: WARN, niveau: "avertissement" },
+    ]);
+  });
+
+  it("une date au milieu d'une ligne n'en commence pas une autre", () => {
+    const suite = "  depuis le 2026-12-27T09:00:00Z";
+    expect(lignesMontrees([ERROR, suite], "problemes").map((l) => l.texte)).toEqual([ERROR, suite]);
+  });
+
+  it("propose de tout voir, ou les problèmes seuls", () => {
+    expect(FILTRES).toEqual([
+      { valeur: "tout", libelle: "Tout" },
+      { valeur: "problemes", libelle: "Avertissements et erreurs" },
     ]);
   });
 
