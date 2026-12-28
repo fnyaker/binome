@@ -220,6 +220,18 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_big_file_is_read_whole() {
+        let porte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = format!("http://{}", porte.local_addr().unwrap());
+        const GROS: usize = 2 * 1024 * 1024;
+        let app = axum::Router::new().fallback(|| async { "a".repeat(GROS) });
+        tokio::spawn(async move { axum::serve(porte, app).await.unwrap() });
+        let c = Client::nouveau(&api, "j").unwrap();
+        let lu = c.demander(Method::GET, &["x"], &[], None, "*/*").await;
+        assert_eq!(lu.unwrap().len(), GROS);
+    }
+
     #[test]
     fn each_refusal_says_what_to_do() {
         let vide = HeaderMap::new();
