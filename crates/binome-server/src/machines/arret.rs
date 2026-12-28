@@ -203,7 +203,7 @@ impl Arret {
             });
         }
         let vide = async {
-            while s.machines().occupe(&machine.id) {
+            while s.machines().comptoir.occupe(&machine.id) {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         };

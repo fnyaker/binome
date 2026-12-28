@@ -617,10 +617,13 @@ mod tests {
         places.regler_machine("tour", machine(true)).unwrap();
         let commence =
             super::super::new_message(&Actor::system(), "fil", "", MessageStatus::Streaming);
-        let partie = |commence: Option<&ChatMessage>| Panne {
-            partie: Some("tour".into()),
-            commence: commence.cloned(),
-            ..plantee(false)
+        let agent = ProjectAgent::new("opencode", Default::default());
+        let partie = |commence: Option<&ChatMessage>| {
+            let e = SessionError::Machine("tour".into());
+            match Panne::session(&agent, e, commence.cloned()) {
+                Fin::Panne(p) if !p.plantage && p.partie.as_deref() == Some("tour") => *p,
+                _ => panic!("la machine partie se dit"),
+            }
         };
         // Même sans un mot : le travail a pu commencer.
         let repris = partie(Some(&commence)).a_reprendre().unwrap();

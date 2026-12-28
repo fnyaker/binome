@@ -118,7 +118,7 @@ impl Machines {
             return None;
         }
         let mut travaux = self.travaux.lock().unwrap();
-        travaux.retain(|t| t.strong_count() > 0);
+        travaux.retain(|t| t.upgrade().is_some());
         travaux.push(Arc::downgrade(&d));
         Some((d, m.moyens))
     }
@@ -132,11 +132,6 @@ impl Machines {
             projets.entry(t.projet.clone()).or_default().push(t);
         }
         projets
-    }
-
-    /// Y reste-t-il un conteneur ?
-    fn occupe(&self, id: &str) -> bool {
-        self.comptoir.occupe(id)
     }
 
     /// Cette machine a lâché : qui la redemande l'attend, sauf si elle est déjà
@@ -182,6 +177,7 @@ impl Machines {
     }
 
     /// Répond à ce qu'une machine ouvre ici, jusqu'à la fin de son lien.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     async fn repondre(&self, s: &AppState, machine: &Machine, lien: &Lien) {
         while let Some(entrant) = lien.accepter().await {
             if entrant.entete.genre == ETEINDRE {
@@ -444,19 +440,13 @@ pub(crate) async fn lien(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use binome_connecteur::{Adresse, Connecteur, Fin, Inscription, Route};
-    use futures_util::future::BoxFuture;
+    use binome_connecteur::Fin;
+    use binome_machines::Choix;
+    use essai::relier;
 
-    /// Un PC et son serveur dans le même programme.
-    struct Fil(Arc<Accueil>);
-
-    impl Route for Fil {
-        fn joindre<'a>(&'a self, _: &'a Adresse) -> BoxFuture<'a, std::io::Result<Box<dyn Prise>>> {
-            let (ici, la_bas) = tokio::io::duplex(65_536);
-            let accueil = self.0.clone();
-            tokio::spawn(async move { accueil.recevoir(la_bas).await.map(|_| ()) });
-            Box::pin(future::ok(Box::new(ici) as Box<dyn Prise>))
-        }
+    fn ouvrir(machines: &Machines, store: &Store) -> Arc<Accueil> {
+        let accueil = machines.accueil(store);
+        accueil.unwrap_or_else(|_| panic!("l'accueil s'ouvre"))
     }
 
     #[tokio::test]
@@ -465,18 +455,55 @@ mod tests {
         let machines = Machines::default();
         // Rien d'ouvert : rien à faire.
         machines.fermer().await;
-        let accueil = machines.accueil(&Store::open(d.path()).unwrap());
-        let accueil = accueil.unwrap_or_else(|_| panic!("l'accueil s'ouvre"));
-        let invitation = accueil.inviter("https://a.b".parse().unwrap(), VIE_CODE);
-        let chemin = d.path().join("pc.json");
-        Inscription::nouvelle(invitation.unwrap(), "PC")
-            .unwrap()
-            .garder(&chemin)
-            .unwrap();
-        let (rien, delais) = (Permis::default(), Delais::default());
-        let pc = Connecteur::lancer(chemin, Fil(accueil), Moyens::default(), rien, delais).unwrap();
-        let lien = pc.relie().await.unwrap();
+        let accueil = ouvrir(&machines, &Store::open(d.path()).unwrap());
+        let (_pc, lien) = relier(&accueil, d.path(), "PC", Permis::default()).await;
         machines.fermer().await;
         assert_eq!(lien.fini(), Some(Fin::Adieu(Adieu::Arret)));
+    }
+
+    /// Chaque machine répond d'elle seule.
+    #[tokio::test]
+    async fn une_machine_partie_ou_qui_s_eteint_ne_travaille_plus() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::open(d.path()).unwrap();
+        let (machines, places) = (Machines::default(), Places::default());
+        let accueil = ouvrir(&machines, &store);
+        let (_tour, _lien) = relier(&accueil, d.path(), "tour", Permis::default()).await;
+        let (salon, _lien) = relier(&accueil, d.path(), "salon", Permis::default()).await;
+        for m in accueil.machines() {
+            accueil.attendre(&m.id).await;
+            placer(&places, &m, None, true);
+        }
+        let eteintes = || {
+            ["tour", "salon"].map(|nom| {
+                machines.constater(&store, &places, nom);
+                places.eteinte(&Choix::Seulement(nom.into())).is_some()
+            })
+        };
+        let occupees =
+            || ["tour", "salon"].map(|nom| machines.travaux(nom).into_keys().collect::<Vec<_>>());
+        let rejoindre = |nom| machines.rejoindre(&store, nom, "p1", d.path());
+        assert_eq!(eteintes(), [false, false]);
+        assert_eq!(occupees(), [vec![], vec![] as Vec<String>]);
+        let _la_bas = rejoindre("salon").unwrap();
+        assert_eq!(occupees(), [vec![], vec!["p1".to_string()]]);
+
+        salon.arreter().await;
+        accueil
+            .lien(&accueil.machines()[1].id)
+            .map(|l| async move { l.fin().await });
+        assert_eq!(eteintes(), [false, true]);
+        assert_eq!(occupees(), [vec![], vec![] as Vec<String>]);
+        assert!(rejoindre("salon").is_none());
+
+        // Reliée encore, mais son humain l'éteint.
+        let tour = accueil.machines()[0].id.clone();
+        machines
+            .arrets
+            .lock()
+            .unwrap()
+            .insert(tour, Arret::nouveau().0);
+        assert!(rejoindre("tour").is_none());
+        assert_eq!(eteintes(), [true, true]);
     }
 }

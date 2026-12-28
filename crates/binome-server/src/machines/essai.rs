@@ -22,6 +22,25 @@ impl Route for Fil {
     }
 }
 
+/// Relie un PC, qui garde ce qu'il faut dans `racine`.
+pub(super) async fn relier(
+    accueil: &Arc<Accueil>,
+    racine: &Path,
+    nom: &str,
+    permis: Permis,
+) -> (Connecteur, Lien) {
+    let adresse = "https://a.b".parse().unwrap();
+    let invitation = accueil.inviter(adresse, Duration::from_secs(60)).unwrap();
+    let chemin = racine.join(format!("{nom}.json"));
+    let inscription = Inscription::nouvelle(invitation, nom).unwrap();
+    inscription.garder(&chemin).unwrap();
+    let route = Fil(accueil.clone());
+    let pc = Connecteur::lancer(chemin, route, Moyens::default(), permis, Delais::default());
+    let pc = pc.unwrap();
+    let lien = pc.relie().await.unwrap();
+    (pc, lien)
+}
+
 /// Un PC, qui garde son miroir dans `racine`, vu du serveur pour `projet`.
 pub(super) async fn pc(racine: &Path, projet: &str) -> (Connecteur, Distant) {
     let accueil = Accueil::nouveau(
@@ -30,15 +49,7 @@ pub(super) async fn pc(racine: &Path, projet: &str) -> (Connecteur, Distant) {
         Permis::default(),
         Delais::default(),
     );
-    let adresse = "https://a.b".parse().unwrap();
-    let invitation = accueil.inviter(adresse, Duration::from_secs(60)).unwrap();
-    let chemin = racine.join("pc.json");
-    let inscription = Inscription::nouvelle(invitation, "PC").unwrap();
-    inscription.garder(&chemin).unwrap();
-    let route = Fil(accueil.clone());
-    let (permis, moyens) = (Permis::pour([DOSSIER]), Moyens::default());
-    let pc = Connecteur::lancer(chemin, route, moyens, permis, Delais::default()).unwrap();
-    let lien = pc.relie().await.unwrap();
+    let (pc, lien) = relier(&accueil, racine, "PC", Permis::pour([DOSSIER])).await;
     let poste = Arc::new(Poste::nouveau(racine.join("pc")));
     tokio::spawn(async move {
         while let Some(e) = lien.accepter().await {

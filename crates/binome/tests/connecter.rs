@@ -646,9 +646,14 @@ fn parti(v: &Value) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn eteindre_le_pc_n_attend_pas_l_agent_et_ne_perd_rien() {
     let (m, mut pc) = Monde::nouveau("prefere:tour").await;
+    let secret = json!({ "name": "CLE", "value": "motus-et-bouche" });
+    m.s.api("PUT", "secrets", secret).await;
     let mut fil = Fil::ouvrir(&m.s, &m.projet).await;
     fil.dire("longtemps").await;
     m.au_travail().await;
+    // Un secret du coffre, recopié ici pendant ce temps, ne part pas là-bas.
+    std::fs::write(m.ici.join("notes.txt"), "clé : motus-et-bouche").unwrap();
+    std::fs::write(m.ici.join("autres.txt"), "rien").unwrap();
     let mut ordre = m.relier(&["--eteindre"]);
     ordre.attendre("Dernier envoi du projet « Essai » (1 sur 1)");
     ordre.attendre("Tu peux éteindre ce PC");
@@ -657,6 +662,10 @@ async fn eteindre_le_pc_n_attend_pas_l_agent_et_ne_perd_rien() {
     fil.attendre("la reprise", parti).await;
     fil.reponse().await;
     assert_eq!(m.lu("travail.txt"), "repris\nfait\n");
+    assert_eq!(
+        (m.la_bas("notes.txt"), m.la_bas("autres.txt")),
+        ("".into(), "rien".into())
+    );
     assert_eq!(m.lu("compte.txt"), m.la_bas("compte.txt"));
 
     // Plus rien n'écoute.
