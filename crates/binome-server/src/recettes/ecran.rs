@@ -9,7 +9,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use binome_langue::tr;
+use binome_langue::{langue, tr};
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -58,7 +58,8 @@ pub(super) async fn servir(socket: PathBuf, ws: &str, coupure: Coupure, req: Req
                     format!("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self' {ws}; base-uri 'none'; form-action 'none'"),
                 ),
             ],
-            PAGE,
+            // ecran.ts la traduit d'après cette langue.
+            PAGE.replacen("lang=\"fr\"", &format!("lang=\"{}\"", langue().code), 1),
         )
             .into_response(),
         "/ecran.js" => match crate::assets::fichier("ecran/ecran.js") {

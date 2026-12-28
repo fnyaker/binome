@@ -7,7 +7,7 @@ const { fichier, publie, selection } = binome.parametres.lire();
 const sortie = publie ? binome.canal(publie, "projet") : null;
 const choix = selection ? binome.canal(selection) : null;
 const lireCao = Occt.lecteur();
-const nombre = (v) => v.toLocaleString("fr-FR", { maximumSignificantDigits: 5 });
+const nombre = (v) => v.toLocaleString(binome.region, { maximumSignificantDigits: 5 });
 const CHAMP = 35;
 /** Au-delà, dessiner les arêtes coûterait plus que la pièce. */
 const MAX_ARETES = 400000;
@@ -233,7 +233,9 @@ const mesures = () =>
     .map(([cle, m]) => ({ cle, nom: String(m.nom ?? ""), a: m.a, b: m.b, ordre: m.ordre ?? 0 }))
     .sort((x, y) => x.ordre - y.ordre);
 const longueur = ({ a, b }) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-const ecrire = (m) => `${nombre(longueur(m))} ${unite()}`;
+/** « po » se garde tel quel dans l'état ; il se dit dans la langue. */
+const uniteDite = () => (unite() === "po" ? binome.texte("po") : unite());
+const ecrire = (m) => `${nombre(longueur(m))} ${uniteDite()}`;
 
 function mesurer(oui) {
   mesure = oui;
@@ -241,7 +243,7 @@ function mesurer(oui) {
   $("mesurer").setAttribute("aria-pressed", String(oui));
   $("vue").classList.toggle("mesure", oui);
   $("consigne").hidden = !oui;
-  $("consigne").textContent = "Clique le premier point. Les coins s'accrochent.";
+  $("consigne").textContent = binome.texte("Clique le premier point. Les coins s'accrochent.");
   demander();
 }
 $("mesurer").onclick = () => mesurer(!mesure);
@@ -250,13 +252,13 @@ function poser(p) {
   if (!p) return;
   if (!depart) {
     depart = p;
-    $("consigne").textContent = "Clique le second point.";
+    $("consigne").textContent = binome.texte("Clique le second point.");
     return demander();
   }
   const m = { a: depart, b: p };
   if (longueur(m) === 0) return;
   depart = null;
-  $("consigne").textContent = "Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.";
+  $("consigne").textContent = binome.texte("Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.");
   const ordre = (mesures().at(-1)?.ordre ?? 0) + 1;
   void binome.etat.ecrire(`mesure:${Math.random().toString(36).slice(2, 10)}`, { nom: "", ordre, ...m });
   ouvrirPanneau(true);
@@ -313,7 +315,7 @@ function coter(l, h, densite) {
     toile.fillStyle = texteCouleur;
     toile.fillText(texte, mx, my + 1);
   };
-  for (const m of mesures()) trait(m.a, m.b, m.nom ? `${m.nom} : ${ecrire(m)}` : ecrire(m));
+  for (const m of mesures()) trait(m.a, m.b, m.nom ? binome.texte("{nom} : {valeur}", { nom: m.nom, valeur: ecrire(m) }) : ecrire(m));
   if (!mesure) return;
   if (depart && survol && longueur({ a: depart, b: survol }) > 0) trait(depart, survol, ecrire({ a: depart, b: survol }));
   else for (const p of [depart, survol]) if (p && ecran(p)) rond(ecran(p));
@@ -336,8 +338,8 @@ const el = (balise, props, ...enfants) => {
 function listerPieces() {
   $("pieces").replaceChildren(
     ...piece.noeuds.map((n) => {
-      const montre = el("input", { type: "checkbox", checked: n.objet.visible, title: "Montrer" });
-      montre.setAttribute("aria-label", `Montrer ${n.nom}`);
+      const montre = el("input", { type: "checkbox", checked: n.objet.visible, title: binome.texte("Montrer") });
+      montre.setAttribute("aria-label", binome.texte("Montrer {nom}", { nom: n.nom }));
       montre.onchange = () => {
         n.objet.visible = montre.checked;
         demander();
@@ -357,22 +359,24 @@ function listerMesures() {
   if (!$("mesures").contains(document.activeElement)) {
     $("mesures").replaceChildren(
       ...liste.map((m, i) => {
-        const nom = el("input", { value: m.nom, placeholder: `Mesure ${i + 1}`, onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
-        nom.setAttribute("aria-label", `Nom de la mesure ${i + 1}`);
-        const x = el("button", { type: "button", textContent: "×", title: "Supprimer la mesure", onclick: () => void binome.etat.ecrire(m.cle, null) });
-        x.setAttribute("aria-label", `Supprimer la mesure ${i + 1}`);
+        const nom = el("input", { value: m.nom, placeholder: binome.texte("Mesure {n}", { n: i + 1 }), onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
+        nom.setAttribute("aria-label", binome.texte("Nom de la mesure {n}", { n: i + 1 }));
+        const x = el("button", { type: "button", textContent: "×", title: binome.texte("Supprimer la mesure"), onclick: () => void binome.etat.ecrire(m.cle, null) });
+        x.setAttribute("aria-label", binome.texte("Supprimer la mesure {n}", { n: i + 1 }));
         const ecarts = ["X", "Y", "Z"].map((axe, k) => `${axe} ${nombre(Math.abs(m.b[k] - m.a[k]))}`).join("   ");
         return el("li", {}, nom, el("b", { textContent: ecrire(m), title: ecarts }), x);
       }),
     );
   }
   if (!sortie || !piece) return;
-  const lignes = liste.map((m, i) => ({ Cote: m.nom || `Mesure ${i + 1}`, Valeur: Number(longueur(m).toPrecision(6)), Unité: unite() }));
+  // Les lignes portent le nom de leur colonne, dans la langue de la carte.
+  const [cote, valeur, enUnite] = [binome.texte("Cote"), binome.texte("Valeur"), binome.texte("Unité")];
+  const lignes = liste.map((m, i) => ({ [cote]: m.nom || binome.texte("Mesure {n}", { n: i + 1 }), [valeur]: Number(longueur(m).toPrecision(6)), [enUnite]: uniteDite() }));
   const cle = JSON.stringify(lignes);
   // Le premier passage sans mesure ne vide pas ce que d'autres montrent.
   if (cle === envoyees || (envoyees === "" && lignes.length === 0)) return;
   envoyees = cle;
-  sortie.ecrire({ colonnes: ["Cote", "Valeur", "Unité"], lignes });
+  sortie.ecrire({ colonnes: [cote, valeur, enUnite], lignes });
 }
 
 function ecrireFiche() {
@@ -380,8 +384,11 @@ function ecrireFiche() {
   $("unite").value = unite();
   if (!piece) return;
   const t = piece.boite.getSize(new THREE.Vector3()).toArray().map(nombre).join(" × ");
-  const lourde = piece.triangles > MAX_ARETES ? "\nTrop de détails pour dessiner les arêtes." : "";
-  $("fiche").textContent = `Encombrement : ${t} ${unite()}\n${piece.triangles.toLocaleString("fr-FR")} triangles${lourde}`;
+  $("fiche").textContent = [
+    binome.texte("Encombrement : {taille}", { taille: `${t} ${uniteDite()}` }),
+    binome.accord(piece.triangles, "{n} triangle", "{n} triangles"),
+    ...(piece.triangles > MAX_ARETES ? [binome.texte("Trop de détails pour dessiner les arêtes.")] : []),
+  ].join("\n");
 }
 $("unite").onchange = () => void binome.etat.ecrire("unite", $("unite").value);
 
@@ -421,7 +428,7 @@ async function charger() {
   } catch (e) {
     if (moi !== tour) return;
     retirer();
-    return dire(`« ${fichier} » : ${e.message}`, true);
+    return dire(binome.texte("« {fichier} » : {erreur}", { fichier, erreur: e.message }), true);
   }
   if (moi !== tour) return;
   // Relue : ce qu'on regarde, les pièces cachées et la pièce choisie restent.
@@ -441,7 +448,7 @@ async function charger() {
   scene.add(piece.objet);
   choisis = [];
   dire("");
-  $("toile").setAttribute("aria-label", `Pièce ${fichier}`);
+  $("toile").setAttribute("aria-label", binome.texte("Pièce {fichier}", { fichier }));
   tracerAretes();
   listerPieces();
   ecrireFiche();
@@ -463,7 +470,7 @@ binome.etat.surChangement(() => {
 });
 $("toile").addEventListener("webglcontextlost", (e) => {
   e.preventDefault();
-  dire("Le navigateur a repris la 3D de cette carte : trop de vues 3D sont ouvertes.\nFermes-en une, puis recharge la carte.", true);
+  dire(binome.texte("Le navigateur a repris la 3D de cette carte : trop de vues 3D sont ouvertes.\nFermes-en une, puis recharge la carte."), true);
 });
 $("toile").addEventListener("webglcontextrestored", () => {
   dire("");
@@ -471,9 +478,9 @@ $("toile").addEventListener("webglcontextrestored", () => {
 });
 if (!moteur) {
   $("regler").hidden = true;
-  dire("Ce navigateur n'affiche pas la 3D : WebGL est absent ou désactivé.", true);
+  dire(binome.texte("Ce navigateur n'affiche pas la 3D : WebGL est absent ou désactivé."), true);
 } else if (fichier) {
-  dire("Lecture du fichier…\nUne grosse pièce de CAO prend quelques secondes.");
+  dire(binome.texte("Lecture du fichier…\nUne grosse pièce de CAO prend quelques secondes."));
   void binome.fichiers.surChangement(fichier, () => void charger());
   void charger();
-} else dire("Aucune pièce.\nDonne un STEP, un STL, un 3MF, un OBJ ou un glTF, ou dépose-le sur le canevas.");
+} else dire(binome.texte("Aucune pièce.\nDonne un STEP, un STL, un 3MF, un OBJ ou un glTF, ou dépose-le sur le canevas."));

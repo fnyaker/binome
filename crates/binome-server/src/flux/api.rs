@@ -78,6 +78,8 @@ pub(crate) async fn lancer_de_carte(
         Err(_) if room.read(|doc| livree(doc, &c)) => room.flux_livre(&d.nom),
         _ => None,
     };
+    // Ajouté au projet dans une autre langue, il y porte son nom traduit.
+    let livre = livre.map(|f| room.fiche_flux(&f.flux.nom).unwrap_or(f));
     let quoi = livre.map_or(Quoi::Reference(&d.nom), |f| Quoi::Fiche(Box::new(f)));
     let e = room.lancer_flux(quoi, d.entree, l).map_err(refus)?;
     Ok(Json(json!({ "execution": e.id })))

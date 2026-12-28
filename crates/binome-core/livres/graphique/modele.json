@@ -1,7 +1,7 @@
 {
   "id": "graphique",
   "nom": "Graphique",
-  "version": 1,
+  "version": 2,
   "description": "Des courbes, des barres, des aires ou un nuage de points : depuis un fichier CSV ou JSON, un flux de mesures en direct, ou des données collées.",
   "aide": "Les données viennent, dans cet ordre, du paramètre ecoute (un sujet du bus : type table, montrée telle quelle, ou mesures et valeur, ajoutées en direct au graphique), de fichier (CSV ou JSON, relu quand il change), sinon de la clé d'état donnees : un texte CSV, ou un tableau JSON d'objets ; écris-la avec modifier_carte (etat). abscisse et series nomment les colonnes ; vides, la première colonne et toutes celles de nombres. Avec des noms en abscisse, un clic partage le nom choisi sur le sujet selection.",
   "largeur": 560,

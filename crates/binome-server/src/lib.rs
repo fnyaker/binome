@@ -1182,7 +1182,7 @@ async fn get_settings(State(s): State<AppState>) -> Result<Json<Settings>, ApiEr
 /// La consigne que Binome donne d'office aux agents, que les réglages montrent
 /// et laissent récrire.
 async fn get_agent_guidance() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "texte": heritage::DEFAULT_AGENT_GUIDANCE }))
+    Json(serde_json::json!({ "texte": heritage::default_agent_guidance() }))
 }
 
 /// Enregistre les réglages et les applique : un agent coché est contacté.

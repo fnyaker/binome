@@ -83,3 +83,52 @@ cargo run -q -p binome-langue --example textes -- liste|remplacer|…
 1. Une ligne dans `LANGUES`, en Rust (avec sa règle d'accord) et en TypeScript.
 2. Ses deux catalogues, remplis avec `manquants <code>` et `ajouter <code>`.
 3. Les noms propres dans [glossaire.md](glossaire.md).
+4. Une traduction par source livrée (§ 5) et un catalogue par bibliothèque de
+   carte ; les tests nomment ce qui manque.
+
+## 5. Cartes et modèles
+
+Ce qui est livré en données suit la même règle : le français est la source, et
+sa traduction est un fichier à côté.
+
+| Source | Traduction |
+| --- | --- |
+| `binome-core/livres/<id>/` (carte et modèle) | `en.json` dans le même dossier |
+| `binome-core/projets/<id>.json`, `binome-flux/livres/<id>.json` | `en/<id>.json` |
+| `echanges.json`, `modeles.json` (voix), `reseau-listes.json` | `….en.json` |
+| `guide.md`, `consigne.md` | `….en.md`, mêmes titres et mêmes extraits de code |
+| `atelier/gabarit/`, `atelier/banc/` | `gabarit/en/`, `banc/en.json` |
+
+- Un catalogue a le français pour clé, comme les autres. **Un identifiant ne se
+  traduit jamais** : id, `nom` d'un paramètre, `valeur` d'un choix, sujet, clé
+  d'état, nom d'outil. `binome_langue::donnees` sait quels champs JSON sont des
+  textes ; un champ nouveau s'y ajoute.
+- `livres()` rend le contenu dans la langue du moment (`ParLangue` : une liste
+  par langue). `livres_en("en")` sert aux tests.
+- **Le code et le manifeste d'une carte livrée sont les mêmes dans toutes les
+  langues** : son `en.json` part dans `manifeste.textes`, et la carte se
+  traduit à l'affichage. Une carte déjà posée suit donc la langue, et son
+  empreinte ne bouge pas. Ses paramètres et son titre, eux, sont écrits à la
+  création et restent comme ils sont.
+- Dans `carte.js` d'un modèle livré, le texte s'écrit sur place, entre
+  guillemets doubles : `binome.texte("Ajouter une ligne")`,
+  `binome.accord(n, "{n} pièce", "{n} pièces")`. Le test
+  `every_shipped_text_has_its_translation` les y trouve, vérifie les `{noms}` et
+  dit quel fichier compléter. Un texte de `carte.html` tient sur une ligne ; le
+  contenu d'un `<textarea>` ne se traduit pas ; un `<option>` traduit porte
+  `value`.
+- Pour une carte d'agent ou de plugin : [sdk-cartes.md](sdk-cartes.md) § 4.
+
+Le pont, les bibliothèques des cartes (`web/src/bibliotheques/`) et la page de
+l'écran se construisent à part : ils n'importent pas `langues/en.json`, qui
+pèserait dans chaque carte. Chacun a son petit catalogue à côté de lui
+(`donnees.en.json`, `pont.en.json`…), lu par `web/src/langues/petit.ts` :
+
+```ts
+import { region, traducteur } from "../langues/petit";
+import en from "./donnees.en.json";
+const { texte, accord } = traducteur({ en });
+texte("Ligne {n} illisible.", { n: 3 })
+```
+
+`npm run textes -- verifier` et `npm test` contrôlent aussi ces catalogues.

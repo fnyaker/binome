@@ -241,7 +241,20 @@ const contient = (n: ts.Node, test: (n: ts.Node) => boolean): boolean => test(n)
 const estJsx = (n: ts.Node) => ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n);
 const estChaine = (n: ts.Node): n is ts.StringLiteralLike | ts.TemplateExpression =>
   ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
-const estTr = (n: ts.Node): n is ts.CallExpression => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === "tr" || n.expression.text === "trn");
+/** Ce qui se construit à part de l'interface a son petit dictionnaire
+ * (docs/langues.md § 5) et y lit ses textes avec ces fonctions. */
+const LOCALES: Record<string, "tr" | "trn"> = { texte: "tr", dire: "tr", accord: "trn" };
+const DICTIONNAIRE = /^import .* from "([^"]*(?:\.en\.json|\/textes-pont))";$/m;
+const aPart = (source: string) => DICTIONNAIRE.test(source);
+
+/** La fonction de traduction appelée, si c'en est une. */
+function genreTr(n: ts.CallExpression): "tr" | "trn" | null {
+  if (!ts.isIdentifier(n.expression)) return null;
+  const nom = n.expression.text;
+  if (nom === "tr" || nom === "trn") return nom;
+  return Object.hasOwn(LOCALES, nom) && aPart(n.getSourceFile().text) ? LOCALES[nom] : null;
+}
+const estTr = (n: ts.Node): n is ts.CallExpression => ts.isCallExpression(n) && genreTr(n) !== null;
 
 /** Une valeur qu'on peut poser telle quelle dans une phrase. */
 function valeurSure(e: ts.Expression): boolean {
@@ -516,7 +529,7 @@ function trouver(source: string, fichier: string): Trouve[] {
     if (ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) return;
     if (estTr(n)) {
       // Déjà traduit : seules les valeurs peuvent encore porter un texte.
-      const textes = (n.expression as ts.Identifier).text === "tr" ? 1 : 3;
+      const textes = genreTr(n) === "tr" ? 1 : 3;
       n.arguments.forEach((a, i) => (i >= textes ? visiter(a, false) : estLitteral(a) ? undefined : visiter(a, false)));
       return;
     }
@@ -590,7 +603,7 @@ export function cles(source: string, fichier: string): { simples: string[]; acco
   const visiter = (n: ts.Node): void => {
     if (estTr(n)) {
       const [un, deux, trois] = n.arguments;
-      if ((n.expression as ts.Identifier).text === "tr") {
+      if (genreTr(n) === "tr") {
         if (un && estLitteral(un)) for (const t of litteraux(un)) simples.add(t);
         else variables++;
       } else if (deux && trois && estLitteral(deux) && estLitteral(trois)) {
@@ -630,7 +643,9 @@ const ecrireJson = (f: string, o: Record<string, unknown>) =>
 function clesUtilisees(): Map<string, { pluriel?: string }> {
   const r = new Map<string, { pluriel?: string }>();
   for (const f of fichiers()) {
-    const c = cles(readFileSync(f, "utf8"), f);
+    const source = readFileSync(f, "utf8");
+    if (aPart(source)) continue;
+    const c = cles(source, f);
     for (const t of c.simples) if (!r.has(t)) r.set(t, {});
     for (const [un, plusieurs] of c.accordes) r.set(un, { pluriel: plusieurs });
   }
@@ -682,6 +697,36 @@ function compter(): Record<string, number> {
   return r;
 }
 
+/** Ce qui ne va pas entre un petit dictionnaire et les fichiers qui s'en
+ * servent. Une clé peut y passer par une constante : il suffit qu'elle y soit. */
+export function fautesAPart(nom: string, textes: Catalogue, sources: { fichier: string; source: string }[]): string[] {
+  const fautes: string[] = [];
+  for (const { fichier, source } of sources) {
+    const { simples, accordes } = cles(source, fichier);
+    for (const t of simples) if (typeof textes[t] !== "string") fautes.push(`${nom} : ajoute la traduction de « ${t} » (${fichier}).`);
+    for (const [un] of accordes) if (typeof textes[un] !== "object") fautes.push(`${nom} : ajoute { one, other } pour « ${un} » (${fichier}).`);
+  }
+  for (const [cle, traduit] of Object.entries(textes)) {
+    if (!sources.some((s) => s.source.includes(JSON.stringify(cle)))) fautes.push(`${nom} : « ${cle} » n'est plus dans le code, retire-le.`);
+    const d = defaut(cle, traduit);
+    if (d) fautes.push(`${nom} : « ${cle} » : ${d}.`);
+  }
+  return fautes;
+}
+
+/** Les fichiers construits à part, par dictionnaire. */
+function dictionnaires(): Map<string, { fichier: string; source: string }[]> {
+  const r = new Map<string, { fichier: string; source: string }[]>();
+  for (const f of fichiers()) {
+    const source = readFileSync(f, "utf8");
+    const lien = DICTIONNAIRE.exec(source)?.[1];
+    if (!lien) continue;
+    const d = join(dirname(f), lien.replace("textes-pont", "pont.en.json"));
+    r.set(d, [...(r.get(d) ?? []), { fichier: enBarres(f), source }]);
+  }
+  return r;
+}
+
 /** Tout ce qui ne va pas, une phrase par faute, avec quoi faire. */
 export function verifier(): string[] {
   const fautes: string[] = [];
@@ -690,6 +735,7 @@ export function verifier(): string[] {
     const permis = reste[f] ?? 0;
     if (n > permis) fautes.push(`${f} : ${n} textes en dur, ${permis} permis. Écris-les avec tr("…") ou trn(…) ; « node outils/textes.ts liste ${f} » les montre. Un mot que personne ne lit : « // pas-un-texte : raison » sur la ligne d'avant.`);
   }
+  for (const [d, sources] of dictionnaires()) fautes.push(...fautesAPart(enBarres(d), lireJson<Catalogue>(d, {}), sources));
   const utilisees = clesUtilisees();
   for (const nom of readdirSync(LANGUES).filter((n) => /^[a-z]{2,3}(-[A-Za-z]+)?\.json$/.test(n))) {
     const langue = nom.slice(0, -5);

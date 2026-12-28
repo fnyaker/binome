@@ -5,6 +5,7 @@
 //! les projets (fichiers), du projet (dans son document).
 
 mod doc;
+mod langues;
 mod livres;
 mod parametres;
 mod taches;
@@ -17,7 +18,7 @@ pub use doc::{
     Boite, Copie, Genre, Lien, Plan, appliquer, composer, creer_canevas, creer_carte, du_projet,
     effacer, enregistrer, est_a_marquer, lien, livree, marquer, plan, valeurs,
 };
-pub use livres::{livres, module_livre};
+pub use livres::{livres, livres_en, module_livre};
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};
 pub use taches::{
     Arrivee, Demande, Prise, Statut, Taches, a_donner, a_une_file, arrivees, prendre, prise,

@@ -3,10 +3,14 @@
 // dans `web/dist/pont.js` (entrée `pont-entree.ts`) : aucune dépendance.
 
 import { SUITE_MS, peutDefiler } from "../defiler";
+import type { Catalogue } from "../langues/langue";
+import { type Traducteur, langue, region, traducteur } from "../langues/petit";
 import { pressee } from "../touches";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
 import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
+import { traduirePage } from "./page-traduite";
+import { texte } from "./textes-pont";
 
 /** L'objet que le moteur écrit dans la page (`window.__binome`). */
 export interface Init {
@@ -19,6 +23,8 @@ export interface Init {
   theme: string;
   /** Son module Rust (docs/rust.md) ; absent : elle n'en a pas. */
   rust?: RustDeLaPage;
+  /** Ses textes dans la langue de Binome (`manifeste.textes`), s'il y en a. */
+  textes?: Catalogue;
   /** Les fins de ligne de la page avant le html et avant le js. */
   lignes: { html: number; js: number };
 }
@@ -80,7 +86,10 @@ interface Reponse {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-export interface Binome {
+export interface Binome extends Traducteur {
+  /** La langue de Binome (`fr`, `en`), et la région pour les nombres et les dates. */
+  langue: string;
+  region: string;
   carte: { id: string; titre: string };
   etat: {
     lire(cle?: string): unknown;
@@ -209,6 +218,8 @@ export function installerPont(init: Init, env: Environnement) {
 
   const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
+  const siens = traducteur({ [langue()]: init.textes });
+  const rendreTextes = init.textes ? traduirePage(fenetre, siens.texte) : () => {};
   const rendreIsolement = isoler(fenetre, (message) => signaler({ message, champ: "html" }));
   const appeler = (op: string, args: Record<string, unknown>) =>
     new Promise<unknown>((ok, ko) => {
@@ -401,6 +412,9 @@ export function installerPont(init: Init, env: Environnement) {
     proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
   };
   const binome: Binome = {
+    langue: langue(),
+    region: region(),
+    ...siens,
     carte: { id: init.carte, titre: init.titre },
     etat: {
       lire: (cle) => copie(cle === undefined ? etat : etat[cle]),
@@ -479,7 +493,7 @@ export function installerPont(init: Init, env: Environnement) {
         if (v.sorte === "binaire") return depuisBase64(v.base64 as string);
         // Un gros fichier : par son adresse, sans passer par postMessage.
         const r = await charger(absolue(v.url as string));
-        if (!r.ok) throw new Error(`Lecture impossible : « ${chemin} » (${r.status}).`);
+        if (!r.ok) throw new Error(texte("Lecture impossible : « {chemin} » ({statut}).", { chemin, statut: r.status }));
         return v.texte ? r.text() : r.arrayBuffer();
       },
       url: async (chemin) => absolue(((await appeler("fichiers.url", { chemin })) as { url: string }).url),
@@ -500,7 +514,7 @@ export function installerPont(init: Init, env: Environnement) {
               ? new Uint8Array(contenu.buffer, contenu.byteOffset, contenu.byteLength)
               : null;
         if (!octets)
-          return Promise.reject(new Error("Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets."));
+          return Promise.reject(new Error(texte("Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets.")));
         return appeler("fichiers.ecrire", { chemin, base64: versBase64(octets) });
       },
     },
@@ -516,6 +530,7 @@ export function installerPont(init: Init, env: Environnement) {
     arreter: () => {
       clearInterval(battement);
       rendreIsolement();
+      rendreTextes();
       fenetre.removeEventListener("error", surErreur);
       fenetre.removeEventListener("unhandledrejection", surRejet);
       fenetre.removeEventListener("message", ecouteur);

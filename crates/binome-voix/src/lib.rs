@@ -299,13 +299,13 @@ impl Voice {
             let (usable, reason) = usable(spec.engine);
             out.push(ModelEntry {
                 id: spec.id.clone(),
-                name: spec.name.clone(),
+                name: catalogue::dire(&spec.name),
                 engine: spec.engine,
                 usage: spec.usage,
                 size: spec.size(),
-                languages: spec.languages.clone(),
+                languages: catalogue::dire(&spec.languages),
                 license: spec.license.clone(),
-                why: spec.why.clone(),
+                why: catalogue::dire(&spec.why),
                 source: None,
                 removable: p.state != State::Absent,
                 state: p.state,

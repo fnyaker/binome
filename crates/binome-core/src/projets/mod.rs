@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 pub use capture::{Titre, capturer};
 pub use doc::{Recu, completer, ecrire_recu, emploie, installer, posees, recu, renommer, retenir};
-pub use livres::livres;
+pub use livres::{livres, livres_en};
 
 use crate::apprentissage::Reglages;
 use crate::modeles::{

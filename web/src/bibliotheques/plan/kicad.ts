@@ -1,7 +1,11 @@
 // Lit un schéma (.kicad_sch) ou un circuit imprimé (.kicad_pcb) de KiCad 6 et
 // plus en une scène, avec ses composants et ses feuilles.
 
+import { langue, traducteur } from "../../langues/petit";
+import en from "./plan.en.json";
 import { IDENTITE, type Matrice, type Scene, type Texte, type Trait, arc, composer, rotation, sceneVide, transformer } from "./scene";
+
+const { texte: dire, accord } = traducteur({ en });
 
 export interface Composant {
   ref: string;
@@ -48,13 +52,13 @@ function lireNoeuds(texte: string): Noeud {
       continue;
     }
     if (mot === ")") {
-      if (pile.length === 1) throw new Error("Ce fichier KiCad est abîmé : une parenthèse de trop.");
+      if (pile.length === 1) throw new Error(dire("Ce fichier KiCad est abîmé : une parenthèse de trop."));
       pile.pop();
     } else if (neuf) haut.nom = mot;
     else haut.valeurs.push(chaine?.replace(/\\([^])/g, (_, c: string) => ECHAPPES[c] ?? c) ?? mot);
     neuf = false;
   }
-  if (pile.length > 1) throw new Error("Ce fichier KiCad est incomplet : il s'arrête au milieu.");
+  if (pile.length > 1) throw new Error(dire("Ce fichier KiCad est incomplet : il s'arrête au milieu."));
   return pile[0];
 }
 
@@ -133,6 +137,9 @@ const plein = (n: Noeud) => {
 };
 const epaisseur = (n: Noeud, defaut: number) => nombres(enfant(n, "stroke"), "width")[0] || nombres(n, "width")[0] || defaut;
 
+/** Ce qui suit le nom du cuivre dans celui de ses plans. */
+const PLANS = ", plans";
+
 // --- Les textes ---------------------------------------------------------------------
 
 /** La taille d'un texte de KiCad est celle de ses capitales. */
@@ -158,6 +165,12 @@ function redresser(t: Texte): Texte {
   if (a > -91 && a < 89) return { ...t, angle: a };
   const inverse = { start: "end", center: "center", end: "start" } as const;
   return { ...t, angle: a > 0 ? a - 180 : a + 180, ancre: inverse[t.ancre ?? "start"] };
+}
+
+/** Le nom d'une couche tel qu'on le lit ; celles de KiCad gardent le leur. */
+function nomDeCouche(nom: string): string {
+  const cuivre = nom.endsWith(PLANS) ? nom.slice(0, -PLANS.length) : null;
+  return cuivre === null ? dire(nom) : dire("{couche}, plans", { couche: cuivre });
 }
 
 /** Ce qui remplit une scène couche par couche, sans dépasser ce qui se dessine. */
@@ -193,12 +206,12 @@ class Dessin {
   /** La scène, sans les couches où il n'y a rien. */
   finir(): Scene {
     const { scene } = this;
-    if (this.coupe) scene.remarques.push(`Le dessin est coupé à ${this.max.toLocaleString("fr-FR")} traits.`);
+    if (this.coupe) scene.remarques.push(accord(this.max, "Le dessin est coupé à {n} trait.", "Le dessin est coupé à {n} traits."));
     const objets = [...scene.traits, ...scene.textes];
     const servies = new Set(objets.map((o) => o.couche));
     const rangs = scene.couches.map((_, i) => [...servies].filter((c) => c < i).length);
     for (const o of objets) o.couche = rangs[o.couche];
-    scene.couches = scene.couches.filter((_, i) => servies.has(i));
+    scene.couches = scene.couches.filter((_, i) => servies.has(i)).map((c) => ({ ...c, nom: nomDeCouche(c.nom) }));
     return scene;
   }
 }
@@ -291,7 +304,7 @@ function schema(racine: Noeud, chemin: string, max: number): Kicad {
         symbole(n);
         break;
       case "image":
-        if (!d.scene.remarques.length) d.scene.remarques.push("Les images du schéma ne sont pas montrées.");
+        if (!d.scene.remarques.length) d.scene.remarques.push(dire("Les images du schéma ne sont pas montrées."));
         break;
       default: {
         const f = forme(n);
@@ -414,7 +427,8 @@ function feuille(n: Noeud, d: Dessin, etiquette: (n: Noeud, cadre: boolean, a: n
 const EXTERNES: Record<string, string> = { "F.Cu": "serie-8", "B.Cu": "serie-1", "F.SilkS": "text-dim", "B.SilkS": "serie-7", "Edge.Cuts": "text" };
 /** Les noms d'aujourd'hui dits comme hier. */
 const NOMS: Record<string, string> = { "F.Silkscreen": "F.SilkS", "B.Silkscreen": "B.SilkS" };
-const PLANS = (couche: string) => `${couche}, plans`;
+/** La couche des plans de masse d'un cuivre. */
+const plansDe = (couche: string) => couche + PLANS;
 
 function pcb(racine: Noeud, max: number): Kicad {
   const declarees = (enfant(racine, "layers")?.enfants ?? []).map((c) => c.valeurs[0]);
@@ -422,7 +436,7 @@ function pcb(racine: Noeud, max: number): Kicad {
   const internes = cuivres.filter((c) => !(c in EXTERNES)).reverse();
   const cuivre = (c: string): [string, string, boolean?, number?][] => {
     const couleur = EXTERNES[c] ?? "serie-4";
-    return [[PLANS(c), couleur, true, 0.3], [c, couleur]];
+    return [[plansDe(c), couleur, true, 0.3], [c, couleur]];
   };
   const d = new Dessin(
     [
@@ -489,7 +503,7 @@ function pcb(racine: Noeud, max: number): Kicad {
       case "zone":
         for (const p of tous(n, "filled_polygon")) {
           const c = mot(p, "layer") || mot(n, "layer");
-          if (cuivres.includes(c)) d.trait(PLANS(c), sommets(p), { plein: true });
+          if (cuivres.includes(c)) d.trait(plansDe(c), sommets(p), { plein: true });
         }
         break;
       case "gr_text":
@@ -570,27 +584,34 @@ const MAX_TRAITS = 400_000;
 /** Lit un fichier de KiCad ; lève une erreur en français. `chemin` est celui de
  * la feuille dans le projet (« /uuid/uuid ») : il dit ses repères. */
 export function lireKicad(texte: string, chemin = "", maxTraits = MAX_TRAITS): Kicad {
-  if (/^EESchema Schematic/.test(texte)) throw new Error("Ce schéma vient de KiCad 5 : ouvre-le et enregistre-le avec KiCad 6 ou plus.");
+  if (/^EESchema Schematic/.test(texte)) throw new Error(dire("Ce schéma vient de KiCad 5 : ouvre-le et enregistre-le avec KiCad 6 ou plus."));
   const [racine] = lireNoeuds(texte).enfants;
   if (racine?.nom === "kicad_sch") return schema(racine, chemin || `/${mot(racine, "uuid")}`, maxTraits);
   if (racine?.nom === "kicad_pcb") return pcb(racine, maxTraits);
-  throw new Error("Ce fichier n'est ni un schéma ni un circuit de KiCad.");
+  throw new Error(dire("Ce fichier n'est ni un schéma ni un circuit de KiCad."));
 }
 
 /** « R2 » avant « R10 ». */
-const parRepere = (a: string, b: string) => a.localeCompare(b, "fr", { numeric: true });
+const parRepere = (a: string, b: string) => a.localeCompare(b, langue(), { numeric: true });
 
 /** La nomenclature : une ligne par valeur et empreinte. */
 export function nomenclature(composants: Composant[]) {
-  const lignes = new Map<string, { Repères: string[]; Valeur: string; Empreinte: string }>();
+  const groupes = new Map<string, { composant: Composant; refs: string[] }>();
   for (const c of [...composants].sort((a, b) => parRepere(a.ref, b.ref))) {
     const cle = JSON.stringify([c.valeur, c.empreinte]);
-    const l = lignes.get(cle);
-    if (l) l.Repères.push(c.ref);
-    else lignes.set(cle, { Repères: [c.ref], Valeur: c.valeur, Empreinte: c.empreinte });
+    const g = groupes.get(cle);
+    if (g) g.refs.push(c.ref);
+    else groupes.set(cle, { composant: c, refs: [c.ref] });
   }
+  const colonnes = [dire("Repères"), dire("Quantité"), dire("Valeur"), dire("Empreinte")];
+  const [reperes, quantite, valeur, empreinte] = colonnes;
   return {
-    colonnes: ["Repères", "Quantité", "Valeur", "Empreinte"],
-    lignes: [...lignes.values()].map((l) => ({ ...l, Repères: l.Repères.join(", "), Quantité: l.Repères.length })),
+    colonnes,
+    lignes: [...groupes.values()].map(({ composant: c, refs }) => ({
+      [reperes]: refs.join(", "),
+      [quantite]: refs.length,
+      [valeur]: c.valeur,
+      [empreinte]: c.empreinte,
+    })),
   };
 }

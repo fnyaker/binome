@@ -1,0 +1,50 @@
+{
+  ", {reussis} sur {essais}": ", {reussis} out of {essais}",
+  "Agent qui écrit les questions": "Agent that writes the questions",
+  "Chaque question est une clé de l'état : \"question:<id>\" vaut { \"question\", \"code\", \"choix\", \"bonne\", \"reponse\", \"source\", \"notion\", \"le\" }. question et reponse (l'explication, deux phrases) sont obligatoires ; code est un extrait court ; choix est une liste de 2 à 4 réponses et bonne le numéro de la bonne (1 pour la première) ; sans choix, l'humain répond de tête et se juge ; source vaut \"src/main.rs:12\" ; notion un ou deux mots ; le est la date RFC 3339. Du code dans une phrase se met entre accents graves. Écris-les avec modifier_carte, etat { \"question:<id>\": { … } }. Une bonne question fait raisonner : pourquoi ce choix, que se passe-t-il si une valeur change, où est le piège. Une seule idée par question, des mauvais choix plausibles, jamais une question sur un nom. Regarde celles qui existent pour ne pas te répéter. La carte écrit \"revision:<id>\" (boite, prochaine, essais, reussis, su) : lis-la pour savoir ce qui n'est pas acquis, ne l'écris pas. Ne donne pas les réponses dans le fil.": "Each question is a state key: \"question:<id>\" holds { \"question\", \"code\", \"choix\", \"bonne\", \"reponse\", \"source\", \"notion\", \"le\" }. question and reponse (the explanation, two sentences) are required; code is a short excerpt; choix is a list of 2 to 4 answers and bonne the number of the right one (1 for the first); without choix, the human answers in their head and judges themselves; source holds \"src/main.rs:12\"; notion one or two words; le is the RFC 3339 date. Code within a sentence goes between backticks. Write them with modifier_carte, etat { \"question:<id>\": { … } }. A good question makes people think: why this choice, what happens if a value changes, where the trap is. One idea per question, plausible wrong choices, never a question about a name. Look at the existing ones so you do not repeat yourself. The card writes \"revision:<id>\" (boite, prochaine, essais, reussis, su): read it to know what is not mastered yet, do not write it. Do not give the answers in the thread.",
+  "Demander": "Ask",
+  "Demandé : l'explication arrive dans le fil.": "Asked: the explanation will arrive in the thread.",
+  "Demandé : les questions arrivent ici.": "Asked: the questions will arrive here.",
+  "Des questions courtes sur ton projet, écrites par un agent, qui reviennent au bon moment pour ne pas s'oublier.": "Short questions about your project, written by an agent, that come back at the right time so they are not forgotten.",
+  "Effacer": "Delete",
+  "Effacer : {question}": "Delete: {question}",
+  "Envoi...": "Sending...",
+  "Explique-moi": "Explain it to me",
+  "Explique-moi autrement, avec un exemple du projet : « {question} »": "Explain it to me another way, with an example from the project: “{question}”",
+  "Explique-moi autrement, avec un exemple du projet : « {question} » J'avais répondu : « {reponse} »": "Explain it to me another way, with an example from the project: “{question}” I had answered: “{reponse}”",
+  "Je savais": "I knew it",
+  "Jours entre deux révisions": "Days between two reviews",
+  "Juste. Elle revient {quand}.": "Right. It comes back {quand}.",
+  "Montrer dans la carte Code": "Show in the Code card",
+  "Ou une notion : filtre RC, pointeur": "Or a topic: RC filter, pointer",
+  "Pas encore": "Not yet",
+  "Pas encore de question.": "No questions yet.",
+  "Pas encore. Elle revient {quand}.": "Not yet. It comes back {quand}.",
+  "Questions par quiz": "Questions per quiz",
+  "Quiz et révisions": "Quiz and review",
+  "Quiz sur le code récent": "Quiz on the recent code",
+  "Rien à revoir aujourd'hui. Prochaine question {quand}.": "Nothing to review today. Next question {quand}.",
+  "Réponses": "Answers",
+  "Suivante": "Next",
+  "Ta réponse": "Your answer",
+  "Ta réponse d'abord, même incertaine": "Your answer first, even if unsure",
+  "Toutes les questions ({n})": "All the questions ({n})",
+  "Tu as répondu : {reponse}": "You answered: {reponse}",
+  "Un agent en écrit sur ce qu'il vient de coder, ou sur une notion. Tu réponds, et chacune revient quand tu risques de l'oublier.": "An agent writes some about what it has just coded, or about a topic. You answer, and each one comes back when you are about to forget it.",
+  "Une bonne réponse passe à l'attente suivante, une erreur revient à la première.": "A right answer moves on to the next wait, a mistake goes back to the first.",
+  "Une notion à travailler": "A topic to work on",
+  "Voir la réponse": "Show the answer",
+  "nouvelle": "new",
+  "{aRevoir} à revoir, {enCours} en cours, {n} acquise": {
+    "one": "{aRevoir} to review, {enCours} in progress, {n} mastered",
+    "other": "{aRevoir} to review, {enCours} in progress, {n} mastered"
+  },
+  "Écris {n} question sur cette notion, avec des exemples du projet : « {notion} », dans cette carte ({carte}) : lire_carte en donne la forme.": {
+    "one": "Write {n} question about this topic, with examples from the project: “{notion}”, in this card ({carte}): lire_carte gives the format.",
+    "other": "Write {n} questions about this topic, with examples from the project: “{notion}”, in this card ({carte}): lire_carte gives the format."
+  },
+  "Écris {n} question sur le code que tu viens d'écrire, ou à défaut sur le dernier changement du projet, dans cette carte ({carte}) : lire_carte en donne la forme.": {
+    "one": "Write {n} question about the code you have just written, or failing that about the latest change in the project, in this card ({carte}): lire_carte gives the format.",
+    "other": "Write {n} questions about the code you have just written, or failing that about the latest change in the project, in this card ({carte}): lire_carte gives the format."
+  }
+}

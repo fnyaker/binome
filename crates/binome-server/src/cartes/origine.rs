@@ -14,6 +14,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use binome_core::cartes::{self, CardNetwork, Page};
+use binome_langue::langue;
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -280,6 +281,7 @@ async fn page(
         theme,
         bibliotheques: &bibliotheques,
         rust: module.as_ref(),
+        textes: carte.manifeste.textes.get(langue().code),
     });
     let mut r = corps.into_response();
     let h = r.headers_mut();

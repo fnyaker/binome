@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use binome_core::cartes::Carte;
 use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
 use binome_core::{Actor, ops};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -237,9 +238,13 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
         ));
     }
     if args["code"] == true {
+        let mut manifeste = m.manifeste.clone();
+        if let Some(langues) = binome_core::cartes::resumer_textes(&mut manifeste) {
+            texte.push_str(&tr!("Textes traduits : {langues}\n"));
+        }
         texte.push_str(&format!(
             "Manifeste : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
-            m.manifeste, m.html, m.css, m.js
+            manifeste, m.html, m.css, m.js
         ));
         if !m.rust.is_empty() {
             texte.push_str(&format!("\n--- rust ---\n{}", m.rust));

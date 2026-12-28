@@ -1,0 +1,13 @@
+{
+  "Accepter": "Accept",
+  "Bien fait": "Well done",
+  "Ce qui manque, dit à l'agent": "What is missing, said to the agent",
+  "Départ": "Start",
+  "Quand un agent finit, un autre vérifie qu'il a bien fait ce qui était demandé ; sinon, il le remet au travail.": "When an agent finishes, another one checks that it really did what was asked; if not, it sends the agent back to work.",
+  "Refuser": "Refuse",
+  "Relecture": "Review",
+  "Relire les réponses": "Review the answers",
+  "Relu": "Reviewed",
+  "Un agent vient de répondre. Vérifie qu'il a fait tout ce qui était demandé, et que ce qu'il affirme est vrai (regarde les fichiers si besoin). Ne chipote pas : refuse seulement s'il manque quelque chose d'important.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}": "An agent has just answered. Check that it did everything that was asked, and that what it claims is true (look at the files if needed). Do not nitpick: refuse only if something important is missing.\n\nRequest:\n{{ entree.demande }}\n\nAnswer from {{ entree.agent }}:\n{{ entree.reponse }}",
+  "Vrai si la demande est satisfaite": "True if the request is met"
+}

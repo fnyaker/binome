@@ -5,6 +5,7 @@
 //! sauf le code), `carte.html`, `carte.css` et `carte.js` ; `carte.rs` s'il a un
 //! module Rust (docs/rust.md).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
@@ -12,7 +13,7 @@ use binome_core::cartes::{self, Code, Manifest};
 use binome_core::modeles::{self, Modele, Niveau, identifiant};
 use binome_core::schema::ROOT_CANVAS;
 use binome_core::{Actor, ops};
-use binome_langue::tr;
+use binome_langue::{donnees, langue, tr};
 use serde_json::{Map, Value, json};
 
 use crate::AppState;
@@ -28,6 +29,23 @@ const GABARIT: [(&str, &str); 5] = [
         include_str!("../../../../web/src/cartes/sdk/binome.d.ts"),
     ),
 ];
+/// Les mêmes, écrits en anglais ; les types sont ceux du SDK.
+const GABARIT_EN: [(&str, &str); 4] = [
+    ("modele.json", include_str!("gabarit/en/modele.json")),
+    ("carte.html", include_str!("gabarit/en/carte.html")),
+    ("carte.css", include_str!("gabarit/en/carte.css")),
+    ("carte.js", include_str!("gabarit/en/carte.js")),
+];
+
+/// Les fichiers du gabarit dans la langue `code`.
+fn fichiers(code: &str) -> Vec<(&'static str, &'static str)> {
+    let mut out = GABARIT.to_vec();
+    if code == "en" {
+        out.splice(..GABARIT_EN.len(), GABARIT_EN);
+    }
+    out
+}
+
 /// La place du banc d'essai, à droite de la carte.
 const BANC: (f64, f64) = (360.0, 420.0);
 const ECART: f64 = 40.0;
@@ -45,15 +63,16 @@ pub fn gabarit(dossier: &Path) -> anyhow::Result<()> {
     let nom = std::path::absolute(dossier)?
         .file_name()
         .map_or(tr!("Carte").into(), |n| n.to_string_lossy().into_owned());
-    let mut modele: Value = serde_json::from_str(GABARIT[0].1)?;
+    let fichiers = fichiers(langue().code);
+    let mut modele: Value = serde_json::from_str(fichiers[0].1)?;
     let id = identifiant(&nom);
     modele["id"] = json!(if id.is_empty() { "carte" } else { &id });
     modele["nom"] = json!(nom);
     std::fs::write(
-        dossier.join(GABARIT[0].0),
+        dossier.join(fichiers[0].0),
         serde_json::to_string_pretty(&modele)? + "\n",
     )?;
-    for (fichier, contenu) in &GABARIT[1..] {
+    for (fichier, contenu) in &fichiers[1..] {
         std::fs::write(dossier.join(fichier), contenu)?;
     }
     Ok(())
@@ -232,6 +251,10 @@ fn banc(carte: &Manifest) -> (Code, Manifest) {
     let manifeste = Manifest {
         publie: carte.ecoute.clone(),
         ecoute: carte.publie.clone(),
+        textes: BTreeMap::from([(
+            "en".to_string(),
+            donnees::catalogue(include_str!("banc/en.json")),
+        )]),
         ..Manifest::default()
     };
     (code, manifeste)
@@ -251,6 +274,57 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(d.join("modele.json")).unwrap()).unwrap();
         f(&mut v);
         ecrire(d, "modele.json", &v.to_string());
+    }
+
+    #[test]
+    fn the_english_template_is_the_same_card() {
+        let (fr, en) = (fichiers("fr"), fichiers("en"));
+        let noms = |l: &[(&'static str, &'static str)]| l.iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(noms(&fr), noms(&en));
+        assert_eq!(fr[4], en[4]);
+        // Le même code, aux commentaires et aux textes près.
+        let code = |t: &str| -> Vec<String> {
+            t.lines()
+                .filter(|l| !l.trim_start().starts_with("//") && !l.starts_with("/* "))
+                .map(|l| l.split('>').next().unwrap_or_default().to_string())
+                .collect()
+        };
+        for i in 1..4 {
+            assert_ne!(fr[i].1, en[i].1, "{}", fr[i].0);
+            assert_eq!(code(fr[i].1), code(en[i].1), "{}", fr[i].0);
+        }
+        let mut lus =
+            [fr[0].1, en[0].1].map(|t| Modele::lire(&serde_json::from_str(t).unwrap()).unwrap());
+        assert_eq!(lus[1].nom, "Template");
+        let [a, b] = &mut lus;
+        (b.nom, b.description, b.aide) = (a.nom.clone(), a.description.clone(), a.aide.clone());
+        b.parametres[0].libelle = a.parametres[0].libelle.clone();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn the_bench_is_translated() {
+        let textes: donnees::Textes = serde_json::from_str(include_str!("banc/en.json")).unwrap();
+        let (html, js) = (
+            include_str!("banc/carte.html"),
+            include_str!("banc/carte.js"),
+        );
+        let dits = html
+            .split(['<', '>'])
+            .skip(2)
+            .step_by(2)
+            .chain(
+                js.split("binome.texte(\"")
+                    .skip(1)
+                    .map(|t| t.split('"').next().unwrap()),
+            )
+            .map(str::trim)
+            .filter(|t| t.chars().any(char::is_alphabetic))
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let fichier = "crates/binome-server/src/atelier/banc/en.json";
+        let fautes = donnees::fautes(&Value::Null, "", &dits, &textes, fichier);
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 {
   "id": "debat",
   "nom": "Débat",
-  "version": 1,
+  "version": 2,
   "description": "Deux agents défendent chacun une réponse, tu tranches, et ta décision va dans la mémoire du projet.",
   "aide": "L'humain écrit la question et lance le débat ; le flux Débat remplit \"debat:arguments\" ([A, B], chacun { \"these\", \"arguments\" : un par ligne, \"faille\" }) et, si l'humain le demande, \"debat:repliques\" ([{ \"texte\" }, { \"texte\" }]). \"debat\" garde la question ; \"verdict\" est la décision de l'humain : ne l'écris jamais. Pour lui proposer un débat quand deux solutions se valent, crée la carte avec etat { \"debat\": { \"question\", \"a\", \"b\" } } (a et b sont les deux positions, en quelques mots) : c'est lui qui le lance. Une décision déjà prise se retrouve avec chercher_connaissances.",
   "largeur": 620,

@@ -3,7 +3,8 @@ import { For, Show, createSignal } from "solid-js";
 import { type Action, type Groupe as Lieu, touchesDe } from "../actions";
 import type { Settings } from "../api";
 import { GROUPES, REGLABLES, conflitDe, regler } from "../raccourcis";
-import { combinaisons, refusDe } from "../touches";
+import { combinaisons } from "../touches";
+import { dite, refusDe } from "../touches-dites";
 import { Confirmer } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import { tr } from "../langues/langue";
@@ -33,7 +34,7 @@ export default function RaccourcisSection(props: { settings: Settings; save: (s:
       {...p.lien}
       class="mono"
       readOnly
-      value={touchesDe(p.a, props.settings)!}
+      value={dite(touchesDe(p.a, props.settings)!)}
       onBlur={() => setRefus(null)}
       onKeyDown={(e) => {
         // Pour sortir du champ et de la fenêtre.
@@ -62,9 +63,9 @@ export default function RaccourcisSection(props: { settings: Settings; save: (s:
                           <button
                             type="button"
                             class="petit discret"
-                            aria-label={tr("Revenir à {touchesDe} pour « {nom} »", { touchesDe: touchesDe(a, null), nom: a.nom })}
+                            aria-label={tr("Revenir à {touchesDe} pour « {nom} »", { touchesDe: dite(touchesDe(a, null)!), nom: a.nom })}
                             onClick={() => garder(regler(props.settings.shortcuts, a, null))}
-                          >{tr("Revenir à {touchesDe}", { touchesDe: touchesDe(a, null) })}</button>
+                          >{tr("Revenir à {touchesDe}", { touchesDe: dite(touchesDe(a, null)!) })}</button>
                         </Show>
                       </>
                     )}

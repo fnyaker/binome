@@ -8,7 +8,7 @@ use binome_agents::container;
 use binome_core::protocol::{
     AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
-use binome_store::heritage::{ApprovalMode, DEFAULT_AGENT_GUIDANCE, Effective, Overrides};
+use binome_store::heritage::{ApprovalMode, Effective, Overrides, default_agent_guidance};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, PendingPermission, State};
@@ -147,7 +147,7 @@ impl Inner {
                 }
                 texte
             }
-            Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
+            Err(_) => default_agent_guidance().to_string(),
         };
         self.avec_limites(agent, self.avec_role(agent, travail))
     }

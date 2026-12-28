@@ -38,6 +38,9 @@ Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 | `role` | le nom d'un rôle des réglages ; vide : tous les agents |
 | `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur ; un champ avec `si` (`regle=file`) ne se montre que si l'autre a cette valeur |
 
+Les modèles livrés suivent la langue de Binome ; leur code est le même dans
+toutes ([langues.md](langues.md) § 5).
+
 Le moteur vérifie les valeurs (`binome_core::modeles`). Dans le manifeste,
 `{{parametre}}` prend la valeur : régler un fichier ou un sujet donne à la carte
 ce droit et rien d'autre ; un paramètre vide ne laisse rien. Ce qu'on a ajouté au

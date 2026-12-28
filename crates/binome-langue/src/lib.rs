@@ -5,6 +5,8 @@
 //! Binome parle une langue à la fois, posée au démarrage et au changement du
 //! réglage. Tant que rien n'est posé, c'est le français du code.
 
+pub mod donnees;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -22,9 +24,12 @@ pub struct Langue {
     accord: fn(u64) -> &'static str,
 }
 
+/// Combien de langues.
+const NOMBRE: usize = 2;
+
 /// Les langues, celle par défaut d'abord. En ajouter une : son catalogue ici et
 /// dans `web/src/langues`, et sa ligne.
-pub static LANGUES: [Langue; 2] = [
+pub static LANGUES: [Langue; NOMBRE] = [
     Langue {
         code: "en",
         nom: "English",

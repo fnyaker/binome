@@ -21,7 +21,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         json!({ "type": "string", "description": tr!("L'id de la carte (voir lire_canevas).") });
     let manifeste = json!({
         "type": "object",
-        "description": tr!("Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), crates (celles que prend son module Rust, parmi celles que l'humain a cochées), publie et ecoute (sujets du bus et leur type : {{ \"projet/curseur\": \"valeur\" }}, voir guide_echanges), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{{md,txt}}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain)."),
+        "description": tr!("Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), crates (celles que prend son module Rust, parmi celles que l'humain a cochées), publie et ecoute (sujets du bus et leur type : {{ \"projet/curseur\": \"valeur\" }}, voir guide_echanges), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{{md,txt}}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain), textes (ses textes dans d'autres langues, voir docs/sdk-cartes.md : {{ \"en\": {{ \"Ajouter\": \"Add\" }} }})."),
         "properties": {
             "lit": { "type": "array", "items": { "type": "string" } },
             "modifie": { "type": "array", "items": { "type": "string" } },
@@ -29,7 +29,8 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "bibliotheques": { "type": "array", "items": { "type": "string", "enum": binome_core::cartes::BIBLIOTHEQUES.map(|(n, _)| n) } },
             "crates": { "type": "array", "items": { "type": "string" } },
             "fichiers": { "type": "array", "items": { "type": "string" } },
-            "fichiersEcrits": { "type": "array", "items": { "type": "string" } }
+            "fichiersEcrits": { "type": "array", "items": { "type": "string" } },
+            "textes": { "type": "object" }
         }
     });
     let etat = json!({ "type": "object", "description": tr!("Des clés de l'état partagé de la carte à écrire (null efface une clé) ; la carte les voit aussitôt par binome.etat.") });
@@ -330,6 +331,10 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         .edit(&actor, tr!("carte modifiée"), |doc| {
             cartes::editer(doc, id, &editions)?;
             if let Some(m) = &manifeste {
+                let mut m = m.clone();
+                if args["manifeste"].get("textes").is_none() {
+                    m.textes = avant.manifeste.textes.clone();
+                }
                 cartes::ecrire_valeur(doc, id, "manifeste", Some(&m.json()))?;
             }
             if let Some(t) = titre {
@@ -387,6 +392,8 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .as_deref()
         .map_or(tr!("l'humain").to_string(), |a| room.chat().agent_name(a));
     let e = &c.element;
+    let mut manifeste = c.manifeste.json();
+    let traduits = cartes::resumer_textes(&mut manifeste);
     let mut texte = tr!(
         "Carte « {} » ({id}) sur « {canevas} » en ({}, {}), {}×{}, créée par {createur}.\nManifeste : {}\nRéseau : {}\n",
         e.text,
@@ -394,9 +401,14 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         whole(e.y),
         whole(e.w),
         whole(e.h),
-        c.manifeste.json(),
+        manifeste,
         room.reseau(&c, mode_projet(room)).decrire()
     );
+    if let Some(langues) = traduits {
+        texte.push_str(&tr!(
+            "Textes traduits : {langues} (gardés tant que « manifeste » n'a pas de « textes »)\n"
+        ));
+    }
     if !c.couleurs.is_empty() {
         texte.push_str(&format!("Couleurs propres : {}\n", c.couleurs.join(", ")));
     }

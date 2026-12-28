@@ -24,21 +24,21 @@ async function envoyer(action, bilan) {
   try {
     dire(bilan(await action(par("sujet").value, JSON.parse(par("donnee").value))));
   } catch (e) {
-    dire(e instanceof SyntaxError ? "La donnée n'est pas du JSON." : e.message, true);
+    dire(e instanceof SyntaxError ? binome.texte("La donnée n'est pas du JSON.") : e.message, true);
   }
 }
 par("envoi").onsubmit = (e) => {
   e.preventDefault();
-  envoyer(binome.emettre, () => "Émis.");
+  envoyer(binome.emettre, () => binome.texte("Émis."));
 };
-par("appeler").onclick = () => envoyer(binome.appeler, (r) => `Réponse : ${JSON.stringify(r)}`);
+par("appeler").onclick = () => envoyer(binome.appeler, (r) => binome.texte("Réponse : {donnee}", { donnee: JSON.stringify(r) }));
 
 for (const nom of publie) {
   binome.repondre(nom, () => JSON.parse(par("retour").value));
   binome.ecouter(nom, (donnees) => {
     par("rien").hidden = true;
     const li = document.createElement("li");
-    li.textContent = `${nom} : ${JSON.stringify(donnees)}`;
+    li.textContent = binome.texte("{nom} : {donnee}", { nom, donnee: JSON.stringify(donnees) });
     par("evenements").prepend(li);
     while (par("evenements").childElementCount > 50) par("evenements").lastElementChild.remove();
   });

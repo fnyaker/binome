@@ -5,7 +5,7 @@ const { fichier, publie, selection } = binome.parametres.lire();
 const sortie = publie ? binome.canal(publie, "projet") : null;
 const choix = selection ? binome.canal(selection) : null;
 const toile = $("toile").getContext("2d");
-const nombre = (v) => v.toLocaleString("fr-FR", { maximumSignificantDigits: 5 });
+const nombre = (v) => v.toLocaleString(binome.region, { maximumSignificantDigits: 5 });
 
 /** Les feuilles lues : { nom, chemin, lu, boite } ; un circuit n'en a qu'une. */
 let feuilles = [];
@@ -76,7 +76,7 @@ function coter(v, densite, police) {
     toile.fillText(texte, mx, my + 1);
   };
   const ecrire = (m) => `${nombre(longueur(m))} mm`;
-  for (const m of mesures()) trait(m.a, m.b, m.nom ? `${m.nom} : ${ecrire(m)}` : ecrire(m));
+  for (const m of mesures()) trait(m.a, m.b, m.nom ? binome.texte("{nom} : {valeur}", { nom: m.nom, valeur: ecrire(m) }) : ecrire(m));
   if (!mesure || !survol) return;
   if (depart) return trait(depart, survol, ecrire({ a: depart, b: survol }));
   const [x, y] = ecran(survol);
@@ -134,7 +134,7 @@ $("chercher").onchange = () => {
   // Le repère exact, sinon une valeur : « 100nF » éclaire tous les condensateurs.
   const exacts = tous.filter((c) => c.ref.toLowerCase() === cherche);
   const trouves = exacts.length ? exacts : tous.filter((c) => c.valeur.toLowerCase().includes(cherche));
-  $("chercher").setCustomValidity(trouves.length ? "" : "Aucun composant n'a ce repère ni cette valeur.");
+  $("chercher").setCustomValidity(trouves.length ? "" : binome.texte("Aucun composant n'a ce repère ni cette valeur."));
   if (trouves.length) choisir([...new Set(trouves.map((c) => c.ref))]);
   else $("chercher").reportValidity();
 };
@@ -156,7 +156,7 @@ function mesurer(oui) {
   $("mesurer").setAttribute("aria-pressed", String(oui));
   $("vue").classList.toggle("mesure", oui);
   $("consigne").hidden = !oui;
-  $("consigne").textContent = "Clique le premier point. Les pastilles et les coins s'accrochent.";
+  $("consigne").textContent = binome.texte("Clique le premier point. Les pastilles et les coins s'accrochent.");
   dessiner();
 }
 $("mesurer").onclick = () => mesurer(!mesure);
@@ -164,13 +164,13 @@ $("mesurer").onclick = () => mesurer(!mesure);
 function poser(p) {
   if (!depart) {
     depart = p;
-    $("consigne").textContent = "Clique le second point.";
+    $("consigne").textContent = binome.texte("Clique le second point.");
     return dessiner();
   }
   const m = { a: depart, b: p };
   if (longueur(m) === 0) return;
   depart = null;
-  $("consigne").textContent = "Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.";
+  $("consigne").textContent = binome.texte("Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.");
   void binome.etat.ecrire(`mesure:${Math.random().toString(36).slice(2, 10)}`, { nom: "", ordre: (mesures().at(-1)?.ordre ?? 0) + 1, ...m });
   ouvrirPanneau(true);
 }
@@ -196,8 +196,8 @@ const el = (balise, props, ...enfants) => {
 };
 
 function listerComposants() {
-  const tous = [...new Map(feuilles.flatMap(composantsDe).map((c) => [c.ref, c])).values()].sort((a, b) => a.ref.localeCompare(b.ref, "fr", { numeric: true }));
-  $("titre-composants").textContent = `Composants (${tous.length})`;
+  const tous = [...new Map(feuilles.flatMap(composantsDe).map((c) => [c.ref, c])).values()].sort((a, b) => a.ref.localeCompare(b.ref, binome.langue, { numeric: true }));
+  $("titre-composants").textContent = binome.texte("Composants ({n})", { n: tous.length });
   $("composants").replaceChildren(
     ...tous.map((c) => {
       const b = el("button", { type: "button", title: c.empreinte, onclick: () => choisir(choisis.has(c.ref) ? [] : [c.ref]) }, el("b", { textContent: c.ref }), el("span", { textContent: c.valeur }));
@@ -233,10 +233,10 @@ function listerMesures() {
   if ($("mesures").contains(document.activeElement)) return;
   $("mesures").replaceChildren(
     ...liste.map((m, i) => {
-      const nom = el("input", { value: m.nom, placeholder: `Mesure ${i + 1}`, onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
-      nom.setAttribute("aria-label", `Nom de la mesure ${i + 1}`);
-      const x = el("button", { type: "button", textContent: "×", title: "Supprimer la mesure", onclick: () => void binome.etat.ecrire(m.cle, null) });
-      x.setAttribute("aria-label", `Supprimer la mesure ${i + 1}`);
+      const nom = el("input", { value: m.nom, placeholder: binome.texte("Mesure {n}", { n: i + 1 }), onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
+      nom.setAttribute("aria-label", binome.texte("Nom de la mesure {n}", { n: i + 1 }));
+      const x = el("button", { type: "button", textContent: "×", title: binome.texte("Supprimer la mesure"), onclick: () => void binome.etat.ecrire(m.cle, null) });
+      x.setAttribute("aria-label", binome.texte("Supprimer la mesure {n}", { n: i + 1 }));
       return el("li", {}, nom, el("b", { textContent: `${nombre(longueur(m))} mm` }), x);
     }),
   );
@@ -279,11 +279,11 @@ async function lire() {
       try {
         await ouvrir(s.nom || s.fichier, `${moi.chemin}/${s.uuid}`, cible);
       } catch (e) {
-        absentes.add(`Feuille « ${cible} » : ${e.message}`);
+        absentes.add(binome.texte("Feuille « {feuille} » : {erreur}", { feuille: cible, erreur: e.message }));
       }
     }
   };
-  await ouvrir("Première feuille", "", fichier);
+  await ouvrir(binome.texte("Première feuille"), "", fichier);
   return { lues, absentes: [...absentes] };
 }
 
@@ -311,11 +311,11 @@ async function charger() {
   let lecture;
   try {
     lecture = await lire();
-    if (!lecture.lues[0].boite) throw new Error("il est vide.");
+    if (!lecture.lues[0].boite) throw new Error(binome.texte("il est vide."));
   } catch (e) {
     if (moi !== tour) return;
     feuilles = [];
-    return dire(`« ${fichier} » : ${e.message}`, true);
+    return dire(binome.texte("« {fichier} » : {erreur}", { fichier, erreur: e.message }), true);
   }
   if (moi !== tour) return;
   // Relu : la feuille, la vue et les couches choisies restent.
@@ -328,7 +328,7 @@ async function charger() {
   dire("");
   const pcb = ici().lu.sorte === "pcb";
   $("mesurer").hidden = !pcb;
-  $("toile").setAttribute("aria-label", `${pcb ? "Circuit" : "Schéma"} ${fichier}`);
+  $("toile").setAttribute("aria-label", pcb ? binome.texte("Circuit {fichier}", { fichier }) : binome.texte("Schéma {fichier}", { fichier }));
   $("feuille").hidden = feuilles.length < 2;
   $("feuille").replaceChildren(...feuilles.map((f, i) => el("option", { value: String(i), textContent: f.nom })));
   $("feuille").value = String(courante);
@@ -348,7 +348,7 @@ binome.etat.surChangement(() => {
   dessiner();
 });
 if (fichier) {
-  dire("Lecture du fichier…");
+  dire(binome.texte("Lecture du fichier…"));
   const suivre = (chemins) => {
     // Une feuille d'un autre projet ne relit pas celui-ci.
     const dossier = fichier.replace(/[^/]*$/, "");
@@ -358,4 +358,4 @@ if (fichier) {
   const { feuilles: motif } = binome.parametres.lire();
   if (motif && /\.kicad_sch$/i.test(fichier)) void binome.fichiers.surChangement(motif, suivre);
   void charger();
-} else dire("Aucun schéma.\nDonne un .kicad_sch ou un .kicad_pcb, ou dépose-le sur le canevas.");
+} else dire(binome.texte("Aucun schéma.\nDonne un .kicad_sch ou un .kicad_pcb, ou dépose-le sur le canevas."));

@@ -1,5 +1,7 @@
 //! Les flux livrés avec Binome : des points de départ à copier dans un projet.
 
+use binome_core::modeles::identifiant;
+use binome_langue::donnees::{self, Textes};
 use serde_json::Value;
 
 use crate::modele::{Flux, Sorte};
@@ -61,15 +63,146 @@ const LIVRES: [(&str, &str); 16] = [
     ),
 ];
 
-/// Les flux livrés, dans l'ordre où on les propose.
+/// `(flux, langue, catalogue)` (voir `docs/langues.md` § 5).
+const TRADUCTIONS: [(&str, &str, &str); 16] = [
+    (
+        "ecrire-puis-critiquer",
+        "en",
+        include_str!("../livres/en/ecrire-puis-critiquer.json"),
+    ),
+    (
+        "avis-croises",
+        "en",
+        include_str!("../livres/en/avis-croises.json"),
+    ),
+    (
+        "tester-puis-corriger",
+        "en",
+        include_str!("../livres/en/tester-puis-corriger.json"),
+    ),
+    (
+        "relire-les-reponses",
+        "en",
+        include_str!("../livres/en/relire-les-reponses.json"),
+    ),
+    (
+        "relire-avant-push",
+        "en",
+        include_str!("../livres/en/relire-avant-push.json"),
+    ),
+    (
+        "un-autre-regard",
+        "en",
+        include_str!("../livres/en/un-autre-regard.json"),
+    ),
+    (
+        "point-du-matin",
+        "en",
+        include_str!("../livres/en/point-du-matin.json"),
+    ),
+    (
+        "departager",
+        "en",
+        include_str!("../livres/en/departager.json"),
+    ),
+    (
+        "juges-avant-de-finir",
+        "en",
+        include_str!("../livres/en/juges-avant-de-finir.json"),
+    ),
+    (
+        "verifier-apres-un-commit",
+        "en",
+        include_str!("../livres/en/verifier-apres-un-commit.json"),
+    ),
+    (
+        "compiler-puis-montrer",
+        "en",
+        include_str!("../livres/en/compiler-puis-montrer.json"),
+    ),
+    (
+        "deployer-puis-demander-l-avis",
+        "en",
+        include_str!("../livres/en/deployer-puis-demander-l-avis.json"),
+    ),
+    ("debat", "en", include_str!("../livres/en/debat.json")),
+    (
+        "pre-mortem",
+        "en",
+        include_str!("../livres/en/pre-mortem.json"),
+    ),
+    (
+        "retrospective",
+        "en",
+        include_str!("../livres/en/retrospective.json"),
+    ),
+    (
+        "quiz-apres-un-commit",
+        "en",
+        include_str!("../livres/en/quiz-apres-un-commit.json"),
+    ),
+];
+
+/// Les flux livrés dans la langue de Binome, dans l'ordre où on les propose.
 pub fn livres() -> Vec<(&'static str, Flux)> {
+    livres_en(binome_langue::langue().code)
+}
+
+/// Les mêmes dans la langue `code`. L'id ne change pas.
+pub fn livres_en(code: &str) -> Vec<(&'static str, Flux)> {
     LIVRES
         .iter()
         .filter_map(|(id, texte)| {
-            let v: Value = serde_json::from_str(texte).ok()?;
+            let mut v: Value = serde_json::from_str(texte).ok()?;
+            if let Some((.., json)) = TRADUCTIONS.iter().find(|(i, c, _)| i == id && *c == code) {
+                traduire(&mut v, &donnees::catalogue(json));
+            }
             Some((*id, Flux::lire(&v).ok()?))
         })
         .collect()
+}
+
+/// Traduit un flux. Le nom d'une étape la désigne aussi dans les gabarits
+/// (« Camp A » : `{{ camp-a.sortie }}`) : ils suivent sa traduction.
+fn traduire(flux: &mut Value, textes: &Textes) {
+    let etapes: Vec<(String, String)> = flux["noeuds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| {
+            let nom = n["nom"].as_str()?;
+            let traduit = textes.get(nom)?.as_str()?;
+            Some((identifiant(nom), identifiant(traduit)))
+        })
+        .collect();
+    donnees::traduire(flux, "", textes);
+    renommer(flux, &etapes);
+}
+
+/// Dans chaque gabarit, l'étape prend son nouveau nom.
+fn renommer(v: &mut Value, etapes: &[(String, String)]) {
+    match v {
+        Value::String(t) => {
+            let mut morceaux = t.split("{{");
+            let mut out = morceaux.next().unwrap_or_default().to_string();
+            for m in morceaux {
+                let dedans = m.trim_start();
+                let fin = dedans
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                    .unwrap_or(dedans.len());
+                let (etape, suite) = dedans.split_at(fin);
+                let nom = etapes.iter().find(|(avant, _)| avant == etape);
+                out.push_str("{{");
+                out.push_str(&m[..m.len() - dedans.len()]);
+                out.push_str(nom.map_or(etape, |(_, apres)| apres));
+                out.push_str(suite);
+            }
+            *t = out;
+        }
+        Value::Array(l) => l.iter_mut().for_each(|x| renommer(x, etapes)),
+        Value::Object(o) => o.values_mut().for_each(|x| renommer(x, etapes)),
+        _ => {}
+    }
 }
 
 /// Un flux copié marche tout de suite : une étape sans agent, ou dont l'agent
@@ -109,19 +242,65 @@ mod tests {
 
     #[test]
     fn every_shipped_flow_works_once_given_an_agent() {
-        let tous = livres();
-        assert_eq!(tous.len(), LIVRES.len());
         let projet = Projet {
             agents: vec!["Assistant".into()],
             flux: vec![],
         };
-        for (id, mut flux) in tous {
-            assert_eq!(flux.slug(), id);
-            assert!(!flux.description.is_empty());
-            assert!(!verifier(&flux, &projet).is_empty(), "il manque l'agent");
-            confier(&mut flux, &["Assistant".into()]);
-            assert_eq!(verifier(&flux, &projet), [], "{id}");
+        for code in ["fr", "en"] {
+            let tous = livres_en(code);
+            assert_eq!(tous.len(), LIVRES.len());
+            for (id, mut flux) in tous {
+                assert!(code != "fr" || flux.slug() == id);
+                assert!(!flux.description.is_empty());
+                assert!(!verifier(&flux, &projet).is_empty(), "il manque l'agent");
+                confier(&mut flux, &["Assistant".into()]);
+                assert_eq!(verifier(&flux, &projet), [], "{code} {id}");
+            }
         }
+        let noms =
+            |l: Vec<(&str, Flux)>| -> Vec<String> { l.into_iter().map(|(_, f)| f.nom).collect() };
+        assert_eq!(noms(livres()), noms(livres_en("fr")));
+        assert_eq!(livres_en("en")[1].1.nom, "Two opinions");
+    }
+
+    #[test]
+    fn every_shipped_text_has_its_translation() {
+        let mut fautes = Vec::new();
+        for (id, texte) in LIVRES {
+            let v: Value = serde_json::from_str(texte).unwrap();
+            for (_, langue, json) in TRADUCTIONS.iter().filter(|t| t.0 == id) {
+                let fichier = format!("crates/binome-flux/livres/{langue}/{id}.json");
+                let textes: Textes = serde_json::from_str(json).expect(&fichier);
+                fautes.extend(donnees::fautes(&v, "", &[], &textes, &fichier));
+            }
+            assert!(TRADUCTIONS.iter().any(|t| t.0 == id), "{id}");
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    }
+
+    #[test]
+    fn templates_follow_the_name_of_their_step() {
+        let mut v = json!({
+            "nom": "Débat",
+            "noeuds": [
+                { "nom": "Camp A", "params": { "consigne": "Lis {{ camp-a.sortie }}" } },
+                { "nom": "Fin", "params": { "valeur": "{{camp-a.sortie.x}} {{ entree.camp-a }} {{ fin }} {{ camp-ab }}" } }],
+            "liens": [{ "de": "Camp A", "vers": "Fin" }]
+        });
+        let textes = json!({
+            "Débat": "Debate", "Camp A": "Side A", "Lis {{ camp-a.sortie }}": "Read {{ camp-a.sortie }}"
+        });
+        traduire(&mut v, textes.as_object().unwrap());
+        assert_eq!(
+            v,
+            json!({
+                "nom": "Debate",
+                "noeuds": [
+                    { "nom": "Side A", "params": { "consigne": "Read {{ side-a.sortie }}" } },
+                    { "nom": "Fin", "params": { "valeur": "{{side-a.sortie.x}} {{ entree.camp-a }} {{ fin }} {{ camp-ab }}" } }],
+                "liens": [{ "de": "Side A", "vers": "Fin" }]
+            })
+        );
     }
 
     #[test]
