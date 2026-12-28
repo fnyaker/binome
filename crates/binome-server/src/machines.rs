@@ -180,3 +180,43 @@ pub(crate) async fn lien(
         tracing::info!(machine = %machine.nom, "machine partie");
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_connecteur::{Adresse, Connecteur, Fin, Inscription, Moyens, Route};
+    use futures_util::future::BoxFuture;
+
+    /// Un PC et son serveur dans le même programme.
+    struct Fil(Arc<Accueil>);
+
+    impl Route for Fil {
+        fn joindre<'a>(&'a self, _: &'a Adresse) -> BoxFuture<'a, std::io::Result<Box<dyn Prise>>> {
+            let (ici, la_bas) = tokio::io::duplex(65_536);
+            let accueil = self.0.clone();
+            tokio::spawn(async move { accueil.recevoir(la_bas).await.map(|_| ()) });
+            Box::pin(future::ok(Box::new(ici) as Box<dyn Prise>))
+        }
+    }
+
+    #[tokio::test]
+    async fn binome_qui_s_arrete_dit_au_revoir() {
+        let d = tempfile::tempdir().unwrap();
+        let machines = Machines::default();
+        // Rien d'ouvert : rien à faire.
+        machines.fermer().await;
+        let accueil = machines.accueil(&Store::open(d.path()).unwrap());
+        let accueil = accueil.unwrap_or_else(|_| panic!("l'accueil s'ouvre"));
+        let invitation = accueil.inviter("https://a.b".parse().unwrap(), VIE_CODE);
+        let chemin = d.path().join("pc.json");
+        Inscription::nouvelle(invitation.unwrap(), "PC")
+            .unwrap()
+            .garder(&chemin)
+            .unwrap();
+        let (rien, delais) = (Permis::default(), Delais::default());
+        let pc = Connecteur::lancer(chemin, Fil(accueil), Moyens::default(), rien, delais).unwrap();
+        let lien = pc.relie().await.unwrap();
+        machines.fermer().await;
+        assert_eq!(lien.fini(), Some(Fin::Adieu(Adieu::Arret)));
+    }
+}

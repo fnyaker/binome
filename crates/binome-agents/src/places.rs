@@ -236,6 +236,14 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn la_memoire_du_pc_se_lit() {
+        let total = std::fs::read_to_string("/proc/meminfo").ok();
+        let mo = memoire_du_pc();
+        assert_eq!(mo, total.and_then(|t| memoire_mo(&t)));
+        assert!(mo.is_none_or(|n| n > 100), "{mo:?}");
+    }
+
     /// Un serveur où deux fils tiennent.
     fn petit() -> Arc<Places> {
         Arc::new(Places::avec_serveur(Offre::Valeur(1), Offre::Valeur(2048)))
