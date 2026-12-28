@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
+use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Recette, Recettes};
+use binome_machines::{Genre, Vie};
 use binome_store::coffre::Masque;
 use binome_store::folders;
 use binome_store::heritage::{Effective, GraphicApps};
@@ -17,6 +19,7 @@ use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::reseau::NetworkPolicy;
 use super::{Chat, resources, runtime_choice};
+use crate::maitre::Chez;
 use crate::recettes::apercu::Cible;
 use crate::recettes::services::EnMarche;
 use crate::reseau::Gate;
@@ -41,6 +44,10 @@ pub(crate) struct Lancement {
     pub(crate) masque: Arc<Masque>,
     /// Le réseau filtré du conteneur, ouvert tant que la recette tourne.
     pub(crate) porte: Option<Gate>,
+    /// La place du conteneur sur sa machine.
+    pub(crate) place: Option<PlaceMachine>,
+    /// D'où il part : le conteneur du projet reste ouvert avec lui.
+    pub(crate) _chez: Option<Chez>,
     /// Sa fenêtre s'ouvre sur le bureau de l'humain, pas dans une carte.
     pub(crate) bureau: bool,
     /// Les services d'un fichier Compose.
@@ -164,8 +171,15 @@ impl Chat {
         std::fs::create_dir_all(&travail)
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let moteur = self.moteur_des_recettes(agent).await?;
-        let filtered = moteur.is_some() && effective.network != NetworkMode::Unlimited;
         let bureau = recette.ecran && effective.graphic_apps != GraphicApps::Card;
+        let chez = match moteur {
+            None => None,
+            // Le bureau de l'ordinateur ne se joint que depuis lui.
+            Some(moteur) if bureau => Some(Chez::Machine(moteur)),
+            Some(moteur) => Some(inner.chez(moteur, &effective, &etape).await?),
+        };
+        let regle = effective.network != NetworkMode::Unlimited;
+        let filtered = chez.as_ref().is_some_and(|c| c.filtre(regle));
         let port = match (recette.serveur && !recette.ecran, recette.port) {
             (false, _) => None,
             (true, Some(p)) => Some(p),
@@ -190,6 +204,8 @@ impl Chat {
             domaines: None,
             masque: inner.masque(),
             porte: None,
+            place: None,
+            _chez: None,
             bureau,
             services: None,
             prive: None,
@@ -200,7 +216,11 @@ impl Chat {
         let mut mots = programme(recette);
         // Où l'écran d'une application se laisse joindre.
         let ecran = if recette.ecran && !bureau {
-            let prive = crate::reseau::socket_dir().map_err(rate)?;
+            let prive = match &chez {
+                Some(chez) => chez.dossier_de_sockets(),
+                None => crate::reseau::socket_dir(),
+            };
+            let prive = prive.map_err(rate)?;
             let socket = prive.path().join(container::SCREEN_SOCKET);
             lancement.prive = Some(prive);
             lancement.cible = Some(Cible::Ecran(socket.clone()));
@@ -208,7 +228,7 @@ impl Chat {
         } else {
             None
         };
-        let Some(moteur) = moteur else {
+        let Some(chez) = chez else {
             if !lancement.dossier.is_dir() {
                 return Err(format!(
                     "Le dossier « {} » de la recette n'existe pas.",
@@ -232,8 +252,10 @@ impl Chat {
         };
 
         let imbrique = effective.nested_podman;
-        container::check_nested(&moteur, imbrique)?;
-        let image = container::ensure_recettes_image(&moteur, recettes, imbrique, etape).await?;
+        let moteur = chez.machine();
+        container::check_nested(moteur, imbrique)?;
+        let image = container::ensure_recettes_image(moteur, recettes, imbrique, &etape).await?;
+        chez.apporter(&image, &etape).await?;
         let caches = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         std::fs::create_dir_all(&caches).map_err(rate)?;
         let caches = caches.canonicalize().map_err(rate)?;
@@ -257,7 +279,8 @@ impl Chat {
                 session: Arc::default(),
                 mcp_hosts: Vec::new(),
             };
-            let gate = crate::reseau::open_gate(Arc::new(policy), &relays, Arc::default())
+            let dir = chez.dossier_de_sockets().map_err(rate)?;
+            let gate = crate::reseau::open_gate(dir, Arc::new(policy), &relays, Arc::default())
                 .map_err(rate)?;
             let dir = gate.dir().to_path_buf();
             if let Some(p) = port {
@@ -272,7 +295,7 @@ impl Chat {
         } else {
             container::NetworkPlan::Host
         };
-        let mounts: Vec<container::Mount> = dossiers
+        let mut mounts: Vec<container::Mount> = dossiers
             .into_iter()
             .filter(|c| c.problem.is_none())
             .map(|c| container::Mount {
@@ -282,7 +305,7 @@ impl Chat {
             })
             .collect();
         let limites = resources(&effective);
-        let mut volumes = container::volumes(moteur.kind, &mounts, container::selinux_enabled());
+        let mut volumes = Vec::new();
         let mut devices = container::nested_devices(imbrique);
         if bureau {
             let prive = crate::reseau::socket_dir().map_err(rate)?;
@@ -301,8 +324,11 @@ impl Chat {
         }
         if let Some(socket) = &ecran {
             // Un dossier à lui : /run/binome est celui du réseau filtré.
-            let dossier = socket.parent().unwrap_or(socket).display();
-            volumes.push(format!("{dossier}:{ECRAN_MONTE}"));
+            mounts.push(container::Mount {
+                host: socket.parent().unwrap_or(socket).to_path_buf(),
+                target: ECRAN_MONTE.into(),
+                write: true,
+            });
             let dedans = format!("{ECRAN_MONTE}/{}", container::SCREEN_SOCKET);
             mots.splice(0..0, ["binome-ecran".to_string(), dedans]);
         }
@@ -316,29 +342,36 @@ impl Chat {
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
             devices,
         };
+        let genre = match (recette.ecran, recette.serveur) {
+            (true, _) => Genre::Bureau,
+            (false, true) => Genre::Service,
+            (false, false) => Genre::Recette,
+        };
+        let demande = options.demande(genre, agent, &image, Vie::Ouverte);
+        let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+        let place = inner.agents.places().prendre(demande, attendre).await?;
+        lancement.place = Some(place);
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, RECETTES, &suffixe[..6]);
         let workdir = match recette.dossier.trim_matches('/') {
             "" => super::CONTAINER_WORKDIR.to_string(),
             d => format!("{}/{d}", super::CONTAINER_WORKDIR),
         };
-        let mut commande = container::run_program(
-            &moteur,
-            container::Run {
-                image: &image,
-                name: &nom,
-                project_dir: &travail,
-                home: &caches,
-                workdir: &workdir,
-                env,
-                program: mots,
-            },
-            &options,
-        );
-        commande.env.extend(secrets);
-        lancement.programme = commande;
+        let run = container::Run {
+            image: &image,
+            name: &nom,
+            project_dir: &travail,
+            home: &caches,
+            workdir: &workdir,
+            env,
+            program: mots,
+        };
+        let depart = chez.lancer(run, &options, &mounts)?;
+        lancement.programme = depart.commande;
+        lancement.programme.env.extend(secrets);
         lancement.dossier = travail;
-        lancement.retirer = Some(container::remove_command(&moteur, &nom));
+        lancement.retirer = Some(depart.retirer);
+        lancement._chez = Some(chez);
         Ok(lancement)
     }
 }

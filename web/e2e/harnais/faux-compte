@@ -1,0 +1,40 @@
+# Un faux harness qu'installe le faux npm : `nom` et `version` viennent de lui.
+# Il parle ACP juste assez pour la poignée de main, dit s'il est connecté, et sa
+# connexion affiche une adresse et un code. Dans ~/.faux-npm : `accepte` vaut
+# pour l'accord donné sur la page ; `colle` lui fait demander un code à coller.
+PATH=/usr/bin:/bin
+d="$HOME/.faux-npm"
+compte="$HOME/.$nom/auth.json"
+case "$1 $2" in
+  "--version "*) echo "$version"; exit 0 ;;
+  "login status"|"account status") echo "$nom" >> "$d/etats"; [ -s "$compte" ]; exit $? ;;
+  "login "*|"account login")
+    echo "Open this URL on any device:"
+    echo
+    echo "https://auth.exemple/activate?client_id=binome-essai&scope=profil%20modeles&state=$(printf 'a%.0s' 1 2 3 4 5 6 7 8 9 10)fin"
+    echo
+    printf 'and enter this code: \033[1mWXYZ-1234\033[0m\r\n'
+    env | grep '^BINOME_'
+    if [ -e "$d/colle" ]; then
+      printf 'Paste the code here: '
+      read -r code
+    else
+      echo "Waiting for authorization..."
+      while [ ! -e "$d/accepte" ]; do sleep 0.05; done
+      code=bon
+    fi
+    [ "$code" = bon ] || { echo "Invalid code."; exit 1; }
+    mkdir -p "$HOME/.$nom"
+    echo '{"compte":"essai@exemple.fr"}' > "$compte"
+    echo "Logged in."
+    exit 0 ;;
+esac
+read -r l
+echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentInfo":{"name":"'"$nom"'","version":"'"$version"'"}}}'
+read -r l
+if [ -s "$compte" ]; then
+  echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s1"}}'
+else
+  echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}'
+fi
+read -r l

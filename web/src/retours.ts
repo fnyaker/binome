@@ -54,6 +54,13 @@ export function creerRetours(w: Fenetre) {
     apres(ensuite: () => void) {
       setTimeout(() => (enRoute ? w.addEventListener("popstate", ensuite, { once: true }) : ensuite()));
     },
+    /** Fait `agir`, tout de suite, ou dès que la fenêtre retirée a rendu son
+     * entrée : reculer avant ne ferait que la rendre à sa place. */
+    quandCalme(agir: () => void) {
+      nettoyer();
+      if (enRoute) w.addEventListener("popstate", agir, { once: true });
+      else agir();
+    },
     /** Quelque chose s'ouvre ; `surRetour` le ferme pour de bon. */
     ouvrir(surRetour: () => void): Retour {
       const o: Ouverte = { surRetour, retiree: false };

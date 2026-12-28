@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
 
+import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { donnerRole, roleDe } from "../roles";
 import { ExtraFolder, Overrides, ProjectAgent, ProjectInfo, ProjectSettingsBody, ServeurMcp, api } from "../api";
 import {
@@ -19,6 +20,7 @@ import {
   agentNameError,
   agentRole,
   enSerie,
+  harnessPrefs,
   sameIds,
   makeDefaultAgent,
   optionOf,
@@ -322,6 +324,19 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
+          <Show when={settings() && montrerMachine(discovery()?.machines, pa().machine)}>
+            <Champ nom="Machine">
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={`Machine de ${pa().name}`}
+                  valeur={pa().machine ?? ""}
+                  options={choixDeMachine(discovery()?.machines, harnessPrefs(settings()!, pa().harness))}
+                  onChange={(m) => change({ machine: m || null })}
+                />
+              )}
+            </Champ>
+          </Show>
           <Champ nom="Contexte max (jetons)">
             {(l) => (
               <ChampContexte

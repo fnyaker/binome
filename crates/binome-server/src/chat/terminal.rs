@@ -75,7 +75,7 @@ impl Chat {
         let de = |a: binome_store::ProjectAgent| {
             let s = st.agents.get(&a.id)?.session.as_ref()?;
             Some(ConteneurAgent {
-                moteur: s.key.container.clone().filter(|_| s.session.is_alive())?,
+                moteur: s.chez.as_ref().filter(|_| s.session.is_alive())?.moteur(),
                 conteneur: s.conteneur.clone()?,
                 agent: a.id,
                 nom: a.name,
@@ -95,10 +95,7 @@ mod tests {
         let c = ConteneurAgent {
             agent: "a1".into(),
             nom: "Ada".into(),
-            moteur: Engine {
-                kind: RuntimeKind::Podman,
-                path: "/bin/podman".into(),
-            },
+            moteur: Engine::new(RuntimeKind::Podman, "/bin/podman".into()),
             conteneur: "binome-p-a1".into(),
         };
         let (ouvrir, fermer) = c.commandes("7@12;rm -rf");

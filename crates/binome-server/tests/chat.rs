@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/maitre.rs"]
+mod maitre;
 #[path = "chat/plugins.rs"]
 mod plugins;
 #[path = "chat/resume.rs"]
@@ -80,6 +82,8 @@ mod file;
 mod flux;
 #[path = "chat/graphique.rs"]
 mod graphique;
+#[path = "chat/harness.rs"]
+mod harness;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/images_retouche.rs"]
@@ -88,6 +92,8 @@ mod images_retouche;
 mod instantanes;
 #[path = "chat/langages.rs"]
 mod langages;
+#[path = "chat/machines.rs"]
+mod machines;
 #[path = "chat/methodes.rs"]
 mod methodes;
 #[path = "chat/modeles.rs"]
@@ -419,7 +425,8 @@ async fn build_env(
     settings.containers = containers;
     store.save_settings(&settings).unwrap();
     let search = Search {
-        dirs: vec![bin.path().to_path_buf()],
+        // Là où npm installe pour ce compte (`chat/harness.rs`), en dernier.
+        dirs: vec![bin.path().into(), home.path().join(".npm-global/bin")],
         home: Some(home.path().to_path_buf()),
         servers,
     };
@@ -2308,8 +2315,10 @@ async fn context_can_be_attached_in_a_private_channel() {
 // --- La route MCP -----------------------------------------------------------
 
 fn http() -> reqwest::Client {
+    // Un vrai moteur de conteneurs prend son temps (chat/maitre.rs).
+    let vrai = std::env::var_os("BINOME_ESSAI_MOTEUR").is_some();
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(if vrai { 150 } else { 20 }))
         .build()
         .unwrap()
 }
@@ -3472,6 +3481,185 @@ async fn the_container_is_removed_when_its_session_ends() {
     e.set_agents(vec![agent("a2", "Critique")]).await;
     let removed = e.wait_for_call("conteneur retiré", "podman rm").await;
     assert_eq!(removed, format!("podman rm -f {name}"));
+}
+
+impl Env {
+    /// Le serveur n'offre plus que `milliemes` de cœur, pour tous.
+    fn offrir(&self, milliemes: u32) {
+        let machine = binome_machines::Machine {
+            coeurs: binome_machines::Coeurs::milliemes(milliemes),
+            memoire_mo: 100_000,
+            gpu: false,
+            allumee: true,
+            plafonds: Default::default(),
+            projets: Some([self.project.clone()].into()),
+        };
+        let places = self.state.agents().places();
+        places
+            .regler_machine(binome_machines::SERVEUR, machine)
+            .unwrap();
+    }
+}
+
+/// Sans place, un agent attend, dit pourquoi, et part dès qu'une se libère.
+/// Un agent au repos n'en occupe pas : il reprend la sienne à son tour suivant.
+#[tokio::test]
+async fn an_agent_waits_for_room_on_the_machine() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.offrir(500);
+    let raison = "En attente d'une place : « serveur » n'a plus que 0 cœurs libres, il en faut 0,5";
+    let attend = |id: &'static str| {
+        move |v: &Value| v["type"] == "agentState" && v["agentId"] == id && v["detail"] == raison
+    };
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    c.say("@Critique, un avis ?").await;
+    c.expect("le second attend", attend("a2")).await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 1);
+
+    // Le premier a fini : sa place sert au second, sans fermer sa session.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("réponse du second", is_message("Critique", "done"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+
+    // Session déjà ouverte : il attend aussi avant de reprendre.
+    c.say("@Critique, lent").await;
+    c.expect("le second travaille", is_message("Critique", "streaming"))
+        .await;
+    c.say("@Assistant, bonjour").await;
+    c.expect("le premier attend", attend("a1")).await;
+    c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+    c.expect("réponse du premier", is_message("Assistant", "done"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+
+    // Son résumé de passation est un travail comme un autre.
+    c.say("@Critique, lent").await;
+    c.expect("le second travaille", is_message("Critique", "streaming"))
+        .await;
+    c.say("@Assistant /compacter").await;
+    c.expect("le résumé attend", attend("a1")).await;
+    c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+    c.expect("le résumé s'écrit", |v| {
+        v["type"] == "agentState" && v["agentId"] == "a1" && v["detail"] == "Résumé de passation…"
+    })
+    .await;
+}
+
+/// Au lancement aussi, avant que quiconque ouvre les Réglages.
+#[tokio::test]
+async fn what_the_computer_offers_is_known_from_the_start() {
+    let e = env(two_agents()).await;
+    let mut reglages = e.state.store().settings().unwrap();
+    reglages.machine_cores = binome_store::heritage::Limit::Fixed(1);
+    e.state.store().save_settings(&reglages).unwrap();
+    let search = Search {
+        dirs: vec![],
+        home: None,
+        servers: Vec::new(),
+    };
+    let store = Store::open(e.data.path()).unwrap();
+    let agents = Agents::with_search(store.root(), search);
+    let relance = AppState::with_agents(store, TOKEN, agents);
+    relance.init().await;
+    let demande = serde_json::from_value(json!({
+        "projet": e.project, "genre": "fil", "image": "image", "vie": "ouverte",
+        "besoins": { "coeurs": 2, "memoire_mo": 100 },
+    }))
+    .unwrap();
+    let refus = relance.agents().places().prendre(demande, |_| {}).await;
+    assert!(refus.unwrap_err().contains("offre 1 cœurs"));
+}
+
+/// « Arrêter » vaut tout de suite, même pour un agent qui attend une place.
+#[tokio::test]
+async fn stopping_an_agent_that_waits_for_room_takes_effect_at_once() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.offrir(500);
+    let attend = |v: &Value| {
+        v["type"] == "agentState"
+            && v["agentId"] == "a2"
+            && v["detail"].as_str().unwrap_or("").starts_with("En attente")
+    };
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    c.say("@Critique, un avis ?").await;
+    c.expect("le second attend", attend).await;
+    // Arrêter l'autre ne le concerne pas : il attend toujours, puis part.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("le second répond", is_message("Critique", "done"))
+        .await;
+
+    let lancements = e.engine_calls_starting("podman run").len();
+    c.say("@Assistant, lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    for message in ["@Critique, un avis ?", "@Critique /compacter"] {
+        c.say(message).await;
+        c.expect("le second attend", attend).await;
+        c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+        c.expect("le second est au repos", is_state("a2", "idle"))
+            .await;
+    }
+    let h = e.history().await;
+    assert_eq!(h["agents"][0]["state"], "thinking", "le premier continue");
+    let dits = texts(&h, "Binome").join("\n");
+    assert!(!dits.contains("Attente"), "{dits}");
+    assert!(dits.contains("Compactage de « Critique » annulé"), "{dits}");
+
+    // Sans session non plus.
+    e.set_agents(vec![agent("a1", "Assistant"), agent("a3", "Neuf")])
+        .await;
+    c.say("@Neuf, bonjour").await;
+    c.expect("le troisième attend", |v| {
+        v["type"] == "agentState"
+            && v["agentId"] == "a3"
+            && v["state"] == "starting"
+            && v["detail"].as_str().unwrap_or("").starts_with("En attente")
+    })
+    .await;
+    c.send(json!({ "type": "stop", "agentId": "a3" })).await;
+    c.expect("le troisième est au repos", is_state("a3", "idle"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), lancements);
+}
+
+#[tokio::test]
+async fn offering_more_in_the_settings_serves_who_waits() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let regler = async |cores: Value| {
+        let mut reglages = serde_json::to_value(e.state.store().settings().unwrap()).unwrap();
+        reglages["machineCores"] = cores;
+        let r = reqwest::Client::new()
+            .put(format!("http://{}/api/settings", e.host))
+            .header("x-binome-token", TOKEN)
+            .json(&reglages)
+            .send()
+            .await
+            .unwrap();
+        r.status().as_u16()
+    };
+    assert_eq!(regler(json!(0)).await, 400);
+    assert_eq!(regler(json!(1)).await, 200);
+    e.recettes(json!({ "tester": { "commande": "echo fait > temoin" } }));
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("il travaille", is_message("Assistant", "streaming"))
+        .await;
+    // Un agent au travail compte 0,5 cœur, une recette 1.
+    assert_eq!(e.recettes_api("POST", "/tester/lancer").await.0, 202);
+    e.attendre_journal("tester", "« serveur » n'a plus que 0,5 cœurs libres")
+        .await;
+    assert!(!e.travail().join("temoin").exists());
+    assert_eq!(regler(json!("none")).await, 200);
+    e.attendre_execution("elle part", recettes::etat("reussie"))
+        .await;
+    assert!(e.travail().join("temoin").exists());
 }
 
 #[tokio::test]

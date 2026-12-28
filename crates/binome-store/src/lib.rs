@@ -33,6 +33,7 @@ pub mod bilan;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
+pub mod coffre_fichier;
 pub mod conso;
 pub mod contexte;
 pub mod dictees;
@@ -2027,6 +2028,7 @@ mod tests {
             harness: "opencode".into(),
             model: Some("qwen".into()),
             effort: None,
+            machine: None,
             role: None,
             duplicable: true,
             spawned_by: None,

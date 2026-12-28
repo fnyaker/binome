@@ -71,6 +71,40 @@ describe("ce qui s'ouvre par-dessus une vue du téléphone", () => {
     expect(ensuite).toHaveBeenCalledTimes(2);
   });
 
+  it("rien ne bouge tant qu'une fenêtre quitte l'historique", () => {
+    const attendent: (() => void)[] = [];
+    const c = creerCouches(n.w, (f) => void attendent.push(f));
+    const calmer = () => attendent.splice(0).forEach((f) => f());
+    c.ouvrir({ sorte: "carte", id: "a" });
+    expect(c.courante()).toBeNull();
+    expect(n.pile).toHaveLength(1);
+    calmer();
+    expect(c.courante()).toEqual({ sorte: "carte", id: "a" });
+    const ensuite = vi.fn();
+    c.fermer(ensuite);
+    expect(n.w.history.back).not.toHaveBeenCalled();
+    calmer();
+    expect(ensuite).toHaveBeenCalledTimes(1);
+    expect(c.courante()).toBeNull();
+  });
+
+  it("deux appuis avant que le navigateur ait reculé ne font qu'un retour", () => {
+    const c = creerCouches(n.w);
+    const reculer = n.w.history.back.getMockImplementation()!;
+    n.w.history.back.mockImplementation(() => {});
+    c.ouvrir({ sorte: "carte", id: "a" });
+    const ensuite = vi.fn();
+    c.fermer(() => ensuite());
+    c.fermer(() => ensuite());
+    expect(n.w.history.back).toHaveBeenCalledTimes(1);
+    reculer();
+    expect(ensuite).toHaveBeenCalledTimes(2);
+    // Le suivant recule de nouveau.
+    c.ouvrir({ sorte: "carte", id: "b" });
+    c.fermer();
+    expect(n.w.history.back).toHaveBeenCalledTimes(2);
+  });
+
   it("une page rechargée repart sans rien d'ouvert", () => {
     n.pile[0] = { couche: { sorte: "carte", id: "vieille" } };
     expect(creerCouches(n.w).courante()).toBeNull();

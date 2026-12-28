@@ -8,6 +8,7 @@ use super::fichiers::{is_permission, json_de};
 use super::reseau::{env_value, faux_modeles};
 use super::securite::{app_approval, emergency};
 use super::*;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Une application : sa page dit la version de `version.txt` ; `casse` la
 /// fait échouer au démarrage, `lente` ne répond pas. Elle répond aussi à une mise à niveau, et
@@ -28,6 +29,19 @@ s.on("upgrade", (q, socket) => {
 if (version === "lente") setInterval(() => console.log("patience"), 20);
 else s.listen(process.env.PORT, "127.0.0.1", () => console.log("prête"));
 "#;
+
+/// Un port libre, hors de ceux que le système donne à qui n'en demande aucun :
+/// un autre test ne le prend pas avant que le programme essayé s'y mette.
+pub(super) fn port_fixe() -> u16 {
+    static SUIVANT: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let n = std::process::id() * 7 + SUIVANT.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (n % 10_000) as u16;
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+}
 
 impl Env {
     pub(super) fn recettes(&self, recettes: Value) {
@@ -90,6 +104,19 @@ impl Env {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("la version lente n'a rien dit");
+    }
+
+    /// Attend que le journal d'une recette contienne `texte`.
+    pub(super) async fn attendre_journal(&self, nom: &str, texte: &str) {
+        let mut journal = String::new();
+        for _ in 0..200 {
+            journal = self.recettes_api("GET", &format!("/{nom}/journal")).await.1;
+            if journal.contains(texte) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("« {texte} » n'est pas dans : {journal}");
     }
 
     /// Demande une page de l'aperçu de `montrer`, comme un navigateur.
@@ -536,10 +563,7 @@ async fn a_fixed_port_serves_one_version_at_a_time() {
     let e = sur_le_pc().await;
     let origine = e.origine_des_cartes().await;
     e.application("1");
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
+    let port = port_fixe();
     e.recettes(json!({ "montrer": {
         "commande": format!("PORT={port} exec node appli.js"), "serveur": true, "port": port, "recharge": "main"
     }}));
@@ -594,6 +618,40 @@ async fn a_recipe_that_becomes_a_server_replaces_the_running_one() {
     recette(true);
     assert_eq!(e.recettes_api("POST", "/montrer/lancer").await.0, 202);
     e.recettes_api("POST", "/montrer/arreter").await;
+}
+
+/// Un serveur qui tourne garde sa place ; la recette suivante l'attend, le dit,
+/// et part quand il s'arrête.
+#[tokio::test]
+async fn a_recipe_waits_for_room_and_gives_it_back() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    // Un serveur compte 0,25 cœur, une recette 1.
+    e.offrir(1200);
+    e.application("1");
+    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
+    e.recettes(json!({
+        "montrer": { "commande": "exec node appli.js", "serveur": true },
+        "tester": { "commande": "echo fait > temoin" }
+    }));
+    assert_eq!(e.recettes_api("POST", "/tester/lancer").await.0, 202);
+    let raison =
+        "En attente d'une place : « serveur » n'a plus que 0,95 cœurs libres, il en faut 1";
+    e.attendre_journal("tester", raison).await;
+    assert!(!e.travail().join("temoin").exists());
+    e.recettes_api("POST", "/montrer/arreter").await;
+    // Le fichier est là un peu avant la fin de la recette.
+    for _ in 0..200 {
+        let finie = e.tableau().await["executions"][1]["etat"] == "reussie";
+        if finie {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(e.travail().join("temoin").exists());
+    // Sa place est rendue : une autre du même poids tient encore.
+    e.ok("a1", "lancer_recette", json!({ "nom": "tester" }))
+        .await;
 }
 
 #[tokio::test]
