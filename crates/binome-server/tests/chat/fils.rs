@@ -291,8 +291,10 @@ async fn a_thread_with_its_effort_keeps_its_session_when_a_setting_is_saved() {
     let id = du_nom(&e.quiet().await, "Fond")["id"].clone();
     e.set_agents(two_agents()).await;
     let mut c = e.join("Maître").await;
-    c.say_in(id.as_str().unwrap(), "dis:deux").await;
-    e.quiet().await;
+    let id = id.as_str().unwrap();
+    c.say_in(id, "dis:deux").await;
+    c.expect("réponse", is_done_in("Critique", id.to_string()))
+        .await;
     // La même session : la seconde demande ne redonne pas la consigne.
     let demandes = e.prompts_of("Critique");
     assert_eq!(demandes.len(), 2, "{demandes:?}");
