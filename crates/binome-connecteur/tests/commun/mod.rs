@@ -2,6 +2,8 @@
 //! peut couper ou geler.
 #![allow(dead_code)]
 
+mod surveiller;
+
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,17 +23,8 @@ pub const MOYENS: Moyens = Moyens {
 };
 pub const DIX_MINUTES: Duration = Duration::from_secs(600);
 
-/// Un essai bloqué échoue au lieu d'attendre toujours. À part du moteur
-/// asynchrone, qu'une boucle sans fin occuperait tout entier.
 pub fn surveiller() {
-    static UNE_FOIS: std::sync::Once = std::sync::Once::new();
-    UNE_FOIS.call_once(|| {
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(60));
-            eprintln!("un essai est bloqué");
-            std::process::exit(101);
-        });
-    });
+    surveiller::surveiller(Duration::from_secs(60));
 }
 
 /// Le réseau entre les deux bouts.

@@ -223,6 +223,7 @@ mod tests {
     use super::*;
 
     fn registre() -> (tempfile::TempDir, Registre) {
+        crate::surveiller::surveiller(Duration::from_secs(60));
         let d = tempfile::tempdir().unwrap();
         let r = Registre::ouvrir(d.path().join("machines.json")).unwrap();
         (d, r)

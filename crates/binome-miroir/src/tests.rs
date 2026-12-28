@@ -1,3 +1,6 @@
+#[path = "../../binome-connecteur/tests/commun/surveiller.rs"]
+mod surveiller;
+
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -7,19 +10,6 @@ use binome_partage::Motif;
 use super::*;
 
 const ID: &str = "pc-1";
-
-/// Un essai bloqué échoue au lieu d'attendre toujours. À part du moteur
-/// asynchrone, qu'une boucle sans fin occuperait tout entier.
-fn surveiller() {
-    static UNE_FOIS: std::sync::Once = std::sync::Once::new();
-    UNE_FOIS.call_once(|| {
-        std::thread::spawn(|| {
-            std::thread::sleep(std::time::Duration::from_secs(120));
-            eprintln!("un essai est bloqué");
-            std::process::exit(101);
-        });
-    });
-}
 
 struct Banc {
     dir: tempfile::TempDir,
@@ -44,7 +34,7 @@ impl<T: Read> Read for Coupe<T> {
 
 impl Banc {
     fn nouveau(fichiers: &[(&str, &str)]) -> Self {
-        surveiller();
+        surveiller::surveiller(std::time::Duration::from_secs(120));
         let dir = tempfile::tempdir().unwrap();
         let depot = Depot::ouvrir(&dir.path().join("depot"), Limites::default()).unwrap();
         let poste = Poste::nouveau(dir.path().join("poste"));
