@@ -308,6 +308,39 @@ mod tests {
     }
 
     #[test]
+    fn un_pc_relie_ne_connait_pas_la_barriere() {
+        let harness = binome_agents::catalog::agent("claude-code").unwrap();
+        let juger = |strong_barrier| {
+            let app = binome_store::Settings {
+                strong_barrier,
+                ..Default::default()
+            };
+            let plan = ContainerPlan {
+                runtime: container::Runtime::new(container::RuntimeKind::Podman, "/x".into()),
+                harness_id: harness.id,
+                harness_name: "Claude Code",
+                command: "/x".into(),
+                recipe: harness.container.unwrap(),
+                pc_home: None,
+                resources: Resources::default(),
+                filtered: true,
+                effective: app.effective(&Default::default(), None),
+                machine: Choix::Seulement("pc".into()),
+            };
+            let place = Place {
+                workdir: "/p".into(),
+                folders: vec![],
+                lecture: false,
+                copie: None,
+                retires: vec![],
+            };
+            choix(&plan, &place)
+        };
+        assert_eq!(juger(false), Ok(Choix::Seulement("pc".into())));
+        assert!(juger(true).unwrap_err().contains("Barrière renforcée"));
+    }
+
+    #[test]
     fn un_agent_prend_un_quart_du_pc_ou_ce_qu_a_fixe_l_humain() {
         let pc = |coeurs, memoire_mo| Moyens { coeurs, memoire_mo };
         let mut e = binome_store::Settings::default().effective(&Default::default(), None);
