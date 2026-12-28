@@ -47,11 +47,11 @@ await binome.repondre("prix", (d) => d.n * 3);
 "#;
 
 impl Env {
-    async fn avec_moteur() -> Env {
+    pub(crate) async fn avec_moteur() -> Env {
         env_container(two_agents(), ContainerPref::Auto, &["podman"]).await
     }
 
-    async fn carte_backend(&self, code: &str, manifeste: Value) -> String {
+    pub(crate) async fn carte_backend(&self, code: &str, manifeste: Value) -> String {
         let args =
             json!({ "titre": "Mesures", "html": "x", "backend": code, "manifeste": manifeste });
         second_word(&self.ok("a1", "creer_carte", args).await)
@@ -77,7 +77,7 @@ impl Env {
         )
     }
 
-    async fn backend(&self, carte: &str, nom: &str, donnees: Value) -> (u16, Value) {
+    pub(crate) async fn backend(&self, carte: &str, nom: &str, donnees: Value) -> (u16, Value) {
         let corps = json!({ "nom": nom, "donnees": donnees });
         self.envoyer_backend(carte, "backend/appeler", corps).await
     }
@@ -90,7 +90,7 @@ impl Env {
         v
     }
 
-    async fn phase(&self, carte: &str) -> Value {
+    pub(crate) async fn phase(&self, carte: &str) -> Value {
         let url = format!(
             "http://{}/api/projects/{}/cartes/{carte}/backend",
             self.host, self.project
@@ -99,7 +99,7 @@ impl Env {
         r.unwrap().json().await.unwrap()
     }
 
-    async fn attendre_phase(&self, carte: &str, phase: &str) -> Value {
+    pub(crate) async fn attendre_phase(&self, carte: &str, phase: &str) -> Value {
         for _ in 0..400 {
             let v = self.phase(carte).await;
             if v["etat"]["phase"] == phase {
