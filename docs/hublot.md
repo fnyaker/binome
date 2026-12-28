@@ -52,9 +52,9 @@ Vers le bureau, une seule sorte, `16`, suivie d'un objet JSON dont `t` dit quoi 
 | `t` | Champs |
 | --- | --- |
 | `regarder` | `codecs` : ceux que la page sait lire, le préféré d'abord (`"h264"`, `"jpeg"`) ; `qualite` (§ 3) |
-| `arreter` | plus personne ne regarde |
+| `arreter` | plus personne ne regarde ; ce qui était tenu à la main est relâché. Le moteur l'envoie aussi quand la page disparaît |
 | `cle` | une image clé, après une erreur de décodage ; en JPEG, toutes les bandes |
-| `recu` | `numero` de la dernière image dessinée, `octets` reçus et `ms` écoulées depuis le `recu` d'avant ; toutes les 250 ms tant que des images arrivent |
+| `recu` | `numero` de la dernière image dessinée, `octets` reçus et `ms` écoulées depuis le `recu` d'avant ; toutes les 250 ms tant que des images arrivent. Le bureau écarte lui-même le temps où rien ne partait |
 | `taille` | `largeur`, `hauteur` : 320 à 3840 par 240 à 2160, ramenés à un nombre pair |
 | `souris` | `x`, `y` en points de l'écran |
 | `bouton` | `bouton` (`"gauche"`, `"milieu"`, `"droit"`), `bas` |
@@ -109,3 +109,36 @@ connaissent. Un geste : `{ "action", "coordinate"?, "text"?, … }`.
 50 gestes au plus par demande et 30 secondes en tout. La suite est vérifiée en
 entier avant le premier geste : une faute n'en laisse pas la moitié faite.
 Quoi qu'il arrive, toute touche et tout bouton tenus sont relâchés à la fin.
+
+## 5. L'image et les essais
+
+`conteneurs/hublot/Containerfile` fait l'image : Debian 13, labwc, Xwayland, le
+terminal foot et des polices. Les arguments du conteneur sont le programme à
+ouvrir. Elle marche sans aucun droit, sans réseau et en lecture seule, avec un
+`/tmp` et un dossier personnel en mémoire :
+
+```sh
+docker run --rm --init --cap-drop=ALL --security-opt=no-new-privileges \
+  --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/home/hublot:uid=1000 \
+  -v "$DOSSIER:/hublot:ro" -e HUBLOT_SOCKET=/hublot/prise \
+  -e HUBLOT_TAILLE=1280x800 binome-hublot foot
+```
+
+`hublot-ecran` a son propre `Cargo.toml`, hors de l'ensemble : le reste de Binome
+n'a pas besoin de x264. `cargo test` y lance un vrai labwc et un vrai terminal ;
+la CI le fait dans l'image (`--target essais`). Ce programme n'est pas muté : tout
+ce qui se calcule est dans `binome-hublot`, qui l'est.
+
+Mesuré en 1920 × 1080, sans carte graphique, netteté 25, sans plafond, en part
+d'un cœur :
+
+| | Processeur | Débit |
+| --- | --- | --- |
+| frappe | 20 % | 0,07 Mbit/s |
+| défilement d'un texte | 30 % | 5,2 Mbit/s |
+| vidéo, 30 images par seconde | 61 % | 5,1 Mbit/s |
+
+La première ligne a été prise avec un réglage de x264 un peu plus lent
+(`veryfast` au lieu de `superfast`). D'une touche à son image dans la page : 9 à
+12 ms pour une application Wayland, 16 à 30 ms pour une application X11, sur la
+même machine. Un bureau ouvert sur un terminal prend environ 50 Mio.

@@ -27,7 +27,7 @@ hublot_x264 *hublot_x264_ouvrir(int largeur, int hauteur, int images, int debit,
     hublot_x264 *h = calloc(1, sizeof *h);
     if (!h) return NULL;
     x264_param_t *p = &h->reglages;
-    if (x264_param_default_preset(p, "veryfast", "zerolatency") < 0) goto echec;
+    if (x264_param_default_preset(p, "superfast", "zerolatency") < 0) goto echec;
     p->i_log_level = X264_LOG_ERROR;
     p->i_width = largeur;
     p->i_height = hauteur;

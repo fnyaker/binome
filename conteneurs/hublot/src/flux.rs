@@ -151,7 +151,10 @@ impl Flux {
             let debit = (octets as u64 * 8)
                 .checked_div(consigne.debit.into())
                 .unwrap_or(0);
-            self.pas_avant = maintenant + image.max(debit);
+            // Le bureau dessine à son propre rythme : une image venue un peu tard
+            // ne retarde pas la suivante, sinon 30 par seconde en donneraient 20.
+            let prevue = self.pas_avant.max(maintenant.saturating_sub(image));
+            self.pas_avant = (prevue + image).max(maintenant + debit);
             return Ok(Some(self.pas_avant));
         }
         if self.demande.is_none() {

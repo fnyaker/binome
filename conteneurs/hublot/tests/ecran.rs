@@ -23,7 +23,10 @@ struct Bureau {
 
 impl Drop for Bureau {
     fn drop(&mut self) {
-        for p in self.processus.iter_mut().rev().chain([&mut self.ecran]) {
+        for p in [&mut self.ecran]
+            .into_iter()
+            .chain(self.processus.iter_mut().rev())
+        {
             let _ = p.kill();
             let _ = p.wait();
         }
