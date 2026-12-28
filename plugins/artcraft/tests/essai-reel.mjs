@@ -158,14 +158,8 @@ try {
   assert.equal(contient(TEXTE), false);
   t = Date.now();
   await cadre.locator("#enregistrer").click();
-  // Au réglage d'origine, Binome demande l'accord à chaque écriture d'une carte.
-  await statut("Attend ton accord dans Binome");
-  await image("5-accord");
-  await page.getByRole("button", { name: "Autoriser" }).first().click();
+  // Au réglage d'origine : Binome ne demande rien pour le fichier choisi en posant la carte.
   await statut("Enregistré");
-  // La suite de l'essai s'en passe, dans ce moteur jetable.
-  const reglages = await api("GET", "/api/settings");
-  await api("PUT", "/api/settings", { ...reglages, approvals: { ...reglages.approvals, card: "auto" } });
   dire("enregistré en", Date.now() - t, "ms ;", statSync(surDisque).size, "octets ; le texte est dans le fichier :", contient(TEXTE));
   assert.ok(contient(TEXTE));
   await page.waitForTimeout(1500);
