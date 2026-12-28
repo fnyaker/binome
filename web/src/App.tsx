@@ -13,6 +13,7 @@ import ProjectList from "./components/ProjectList";
 import ProjectView from "./components/ProjectView";
 import { suivreInternet } from "./internet";
 import { setAppelee } from "./micro";
+import { suivreMoi } from "./moi";
 import { RYTHME, cible, relireCentre, relireVues, setCible } from "./nouvelles";
 import { type PartageRecu, lirePartage } from "./partageRecu";
 import { entretenirSonnerie, suivreRegard } from "./sonnerie";
@@ -89,6 +90,7 @@ export default function App(props: { essai: Essai | null }) {
   void lirePartage().then(setPartage, () => setPartageRate(true));
   suivreNouvelles();
   suivreInternet(api.connexion);
+  suivreMoi();
   return (
     <>
       <ArretUrgence projectId={route()} />

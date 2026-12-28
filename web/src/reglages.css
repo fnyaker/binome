@@ -202,8 +202,30 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 .groupe-reglages .modele > .modele-etat { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-self: center; max-width: 320px; margin: 0; }
 .voix .outils-voix { display: block; margin: 0; }
 
+/* ---- Machines reliées (docs/connecteur.md) ---- */
+.machines-liste { list-style: none; margin: 0; padding: 0; }
+.machines-liste > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); min-height: 52px; padding: var(--space-12) var(--space-16); }
+.machines-liste > li + li { border-top: 1px solid var(--line); }
+.machines-liste .element-texte { flex-basis: 160px; }
+.machines-nom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.machines-arret { display: grid; gap: var(--space-8); flex-basis: 100%; }
+.machines-arret p, .machines-arret ul { margin: 0; overflow-wrap: anywhere; }
+.machines-arret ul { padding-left: var(--space-24); }
+.machines-pret { font-weight: 600; }
+.machines-arret-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.machines-ajout { padding: var(--space-16); border-top: 1px solid var(--line); }
+.machines-ajout ol { margin: 0 0 var(--space-12); padding-left: var(--space-24); }
+.machines-ajout li + li { margin-top: var(--space-8); }
+.machines-ajout p { margin: 0; }
+.machines-commande { display: flex; align-items: flex-start; gap: var(--space-8); margin-top: var(--space-8); padding: var(--space-8) var(--space-12); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-field); }
+.machines-commande code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.machines-commande .copier.pret { opacity: 1; }
+
 /* ---- Accès depuis un téléphone (docs/acces-distant.md) ---- */
 .acces-note { margin: 0; padding: 0 var(--space-16) var(--space-12); color: var(--text-dim); font-size: var(--size-13); overflow-wrap: anywhere; }
+.acces-ailleurs { padding-top: var(--space-16); }
+.element-depart { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--line); }
+.element-depart p { flex: 1 1 100%; margin: 0; font-size: var(--size-13); }
 .acces-etapes { padding: 0 var(--space-16) var(--space-16); font-size: var(--size-13); }
 .acces-etapes ol { margin: 0 0 var(--space-12); padding-left: var(--space-24); }
 .acces-etapes li + li { margin-top: var(--space-4); }

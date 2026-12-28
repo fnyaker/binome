@@ -5,6 +5,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use binome_store::acces::{AccesDistant, Mode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
@@ -12,7 +13,7 @@ use super::fichiers::json_de;
 use super::recettes::{etat, sur_le_pc};
 use super::*;
 
-const NOM: &str = "pc.exemple.ts.net";
+pub(super) const NOM: &str = "pc.exemple.ts.net";
 
 const TAILSCALE: &str = r#"#!/bin/sh
 d=$(dirname "$0")
@@ -45,13 +46,13 @@ async fn cartes_et_suivants() -> TcpListener {
 }
 
 /// Le PC vu d'un autre appareil, à travers Tailscale Serve.
-struct Loin {
-    e: Env,
-    port: u16,
+pub(super) struct Loin {
+    pub(super) e: Env,
+    pub(super) port: u16,
     cartes: u16,
 }
 
-async fn loin() -> Loin {
+pub(super) async fn loin() -> Loin {
     let e = sur_le_pc().await;
     let outil = e.bin.path().join("tailscale");
     std::fs::write(&outil, TAILSCALE).unwrap();
@@ -72,7 +73,7 @@ async fn loin() -> Loin {
 
 impl Loin {
     /// `/api/acces…`, depuis le PC.
-    async fn pc(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
+    pub(super) async fn pc(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
         let r = http()
             .request(
                 methode.parse().unwrap(),
@@ -88,7 +89,7 @@ impl Loin {
         (code, serde_json::from_str(&texte).unwrap_or(json!(texte)))
     }
 
-    async fn activer(&self) -> Value {
+    pub(super) async fn activer(&self) -> Value {
         let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": 1 });
         let (code, etat) = self.pc("PUT", "", voulu).await;
         assert_eq!(code, 200, "{etat}");
@@ -111,7 +112,13 @@ impl Loin {
             .header("x-forwarded-for", "100.64.0.9")
     }
 
-    async fn api(&self, jeton: &str, methode: &str, chemin: &str, corps: Value) -> (u16, String) {
+    pub(super) async fn api(
+        &self,
+        jeton: &str,
+        methode: &str,
+        chemin: &str,
+        corps: Value,
+    ) -> (u16, String) {
         let r = self
             .depuis(methode, self.port, chemin)
             .header("x-binome-token", jeton)
@@ -123,12 +130,39 @@ impl Loin {
     }
 
     /// Associe un appareil et rend son jeton.
-    async fn associer(&self, nom: &str) -> String {
+    pub(super) async fn associer(&self, nom: &str) -> String {
         let (_, c) = self.pc("POST", "/code", json!(null)).await;
-        let corps = json!({ "code": c["code"], "nom": nom });
+        self.echanger(&c, nom).await.expect("associé")
+    }
+
+    /// De même, avec un code du propriétaire.
+    async fn associer_le_sien(&self, nom: &str) -> String {
+        let voulu = json!({ "proprietaire": true });
+        let (_, c) = self.pc("POST", "/code", voulu).await;
+        self.echanger(&c, nom).await.expect("associé")
+    }
+
+    /// Échange ce code ; l'appareil se dit toujours au propriétaire, en vain.
+    async fn echanger(&self, c: &Value, nom: &str) -> Option<String> {
+        let corps = json!({ "code": c["code"], "nom": nom, "proprietaire": true });
         let (code, r) = self.api("", "POST", "/api/associer", corps).await;
+        assert!([200, 400].contains(&code), "{code} {r}");
+        (code == 200).then(|| json_de(&r)["jeton"].as_str().unwrap().to_string())
+    }
+
+    /// Ce que le moteur dit de lui-même à cet appareil.
+    async fn moi(&self, jeton: &str) -> Value {
+        let (code, r) = self.api(jeton, "GET", "/api/moi", json!(null)).await;
         assert_eq!(code, 200, "{r}");
-        json_de(&r)["jeton"].as_str().unwrap().to_string()
+        json_de(&r)
+    }
+
+    /// L'id de l'appareil de ce nom.
+    async fn id(&self, nom: &str) -> String {
+        let (_, etat) = self.pc("GET", "", json!(null)).await;
+        let l = etat["appareils"].as_array().unwrap();
+        let a = l.iter().find(|a| a["nom"] == nom).expect(nom);
+        a["id"].as_str().unwrap().to_string()
     }
 
     fn journal_tailscale(&self) -> Vec<String> {
@@ -216,6 +250,120 @@ async fn a_device_opens_a_terminal_only_if_allowed_until_it_is_not() {
         l.api(&jeton, "GET", "/api/projects", json!(null)).await.0,
         200
     );
+}
+
+fn moi(sur_la_machine: bool, proprietaire: bool, reglages: bool, terminal: bool) -> Value {
+    json!({ "surLaMachine": sur_la_machine, "proprietaire": proprietaire,
+            "reglages": reglages, "terminal": terminal })
+}
+
+#[tokio::test]
+async fn the_owner_right_comes_from_the_code_and_opens_what_the_pc_does() {
+    let l = loin().await;
+    l.activer().await;
+    // Demandé pour soi, puis pour un autre : seul le dernier vaut, et c'est lui
+    // qui dit le droit, pas l'appareil.
+    let (_, sien) = l.pc("POST", "/code", json!({ "proprietaire": true })).await;
+    assert_eq!(sien["proprietaire"], true);
+    let (_, autre) = l.pc("POST", "/code", json!({})).await;
+    assert_eq!(autre["proprietaire"], false);
+    assert_eq!(l.echanger(&sien, "Volé").await, None);
+    let invite = l.echanger(&autre, "Invité").await.unwrap();
+    let sien = l.associer_le_sien("Téléphone").await;
+    // Sans corps du tout, comme avant ; un corps incompris n'est pas un « non ».
+    let vide = http()
+        .post(format!("http://{}/api/acces/code", l.e.host))
+        .header("x-binome-token", TOKEN);
+    let vide: Value = vide.send().await.unwrap().json().await.unwrap();
+    assert_eq!(vide["proprietaire"], false);
+    let flou = json!({ "proprietaire": "oui" });
+    assert_eq!(l.pc("POST", "/code", flou).await.0, 400);
+
+    let r = http()
+        .get(format!("http://{}/api/moi", l.e.host))
+        .header("x-binome-token", TOKEN);
+    let pc: Value = r.send().await.unwrap().json().await.unwrap();
+    assert_eq!(pc, moi(true, true, true, true));
+    assert_eq!(l.moi(&invite).await, moi(false, false, false, false));
+    assert_eq!(l.moi(&sien).await, moi(false, true, true, true));
+
+    // L'invité n'obtient ni la liste, ni un code, ni un droit.
+    let fiche = format!("/api/acces/appareils/{}", l.id("Invité").await);
+    let tout = json!({ "proprietaire": true, "reglages": true, "terminal": true });
+    for (methode, chemin) in [
+        ("GET", "/api/acces"),
+        ("PUT", "/api/acces"),
+        ("POST", "/api/acces/code"),
+        ("PUT", fiche.as_str()),
+        ("DELETE", fiche.as_str()),
+    ] {
+        let (code, dit) = l.api(&invite, methode, chemin, tout.clone()).await;
+        assert_eq!(code, 403, "{methode} {chemin} : {dit}");
+    }
+    assert_eq!(l.moi(&invite).await, moi(false, false, false, false));
+
+    // Le propriétaire voit la liste, s'y reconnaît, et associe ; ouvrir et
+    // fermer l'accès restent à la machine.
+    let (_, etat) = l.api(&sien, "GET", "/api/acces", json!(null)).await;
+    let dits = |etat: &Value, champ: &str| -> Vec<Value> {
+        let l = etat["appareils"].as_array().unwrap();
+        l.iter().map(|a| a[champ].clone()).collect()
+    };
+    let etat = json_de(&etat);
+    assert_eq!(dits(&etat, "cetAppareil"), [false, true]);
+    assert_eq!(dits(&etat, "proprietaire"), [false, true]);
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    assert_eq!(dits(&etat, "cetAppareil"), [false, false]);
+    let ferme = json!({ "actif": false, "nom": NOM });
+    assert_eq!(l.api(&sien, "PUT", "/api/acces", ferme).await.0, 403);
+    let voulu = json!({ "proprietaire": true });
+    let (code, c) = l.api(&sien, "POST", "/api/acces/code", voulu.clone()).await;
+    assert_eq!(code, 200, "{c}");
+    let second = l.echanger(&json_de(&c), "Tablette").await.unwrap();
+    assert_eq!(l.moi(&second).await["proprietaire"], true);
+    let (code, etat) = l.api(&second, "PUT", &fiche, voulu).await;
+    assert_eq!(
+        (code, &json_de(&etat)["appareils"][0]["proprietaire"]),
+        (200, &json!(true))
+    );
+    assert_eq!(l.moi(&invite).await, moi(false, true, true, true));
+}
+
+/// Retirer le droit coupe l'appareil, et ce qu'il préparait : un code demandé
+/// quand il l'avait encore ne le lui rend pas.
+#[tokio::test]
+async fn an_owner_stripped_of_the_right_keeps_nothing_of_it() {
+    let l = loin().await;
+    l.activer().await;
+    let sien = l.associer_le_sien("Téléphone").await;
+    let fiche = format!("/appareils/{}", l.id("Téléphone").await);
+    let demander = async |jeton: &str| {
+        let voulu = json!({ "proprietaire": true });
+        let (code, c) = l.api(jeton, "POST", "/api/acces/code", voulu).await;
+        (code, serde_json::from_str::<Value>(&c).unwrap_or_default())
+    };
+    let mut ws = l.ws(&sien).await.unwrap();
+    let (_, c) = demander(&sien).await;
+    let retirer = json!({ "proprietaire": false });
+    let (_, etat) = l.pc("PUT", &fiche, retirer).await;
+    assert_eq!(etat["appareils"][0]["proprietaire"], false);
+    assert!(se_ferme(&mut ws).await, "sa connexion s'arrête");
+    assert_eq!(l.echanger(&c, "Revenu").await, None);
+    assert_eq!(l.moi(&sien).await, moi(false, false, false, false));
+    assert_eq!(demander(&sien).await.0, 403);
+
+    // Rendu, puis l'appareil est retiré : son code tombe aussi.
+    let rendre = json!({ "proprietaire": true });
+    assert_eq!(l.pc("PUT", &fiche, rendre).await.0, 200);
+    let (_, c) = demander(&sien).await;
+    // Le dernier propriétaire se retire lui-même.
+    let chemin = format!("/api/acces{fiche}");
+    assert_eq!(l.api(&sien, "DELETE", &chemin, json!(null)).await.0, 200);
+    assert_eq!(l.echanger(&c, "Revenu").await, None);
+    assert_eq!(l.api(&sien, "GET", "/api/moi", json!(null)).await.0, 401);
+    // La machine peut toujours en associer un autre.
+    let neuf = l.associer_le_sien("Neuf").await;
+    assert_eq!(l.moi(&neuf).await["proprietaire"], true);
 }
 
 /// Vrai si le moteur ferme cette connexion bientôt.
@@ -318,7 +466,11 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     let (_, lus) = l.api(&jeton, "GET", "/api/settings", json!(null)).await;
     let mut lus = json_de(&lus);
     let (code, texte) = reglages(lus.clone()).await;
-    assert_eq!((code, texte.contains("sur le PC")), (403, true), "{texte}");
+    assert_eq!(
+        (code, texte.contains("sur la machine")),
+        (403, true),
+        "{texte}"
+    );
     let projet = format!("/api/projects/{}", l.e.project);
     assert_eq!(l.api(&jeton, "DELETE", &projet, json!({})).await.0, 403);
     for chemin in ["/api/acces", "/api/captures"] {
@@ -810,19 +962,22 @@ async fn a_ticket_opens_only_the_preview_its_port_shows() {
     assert_eq!(entrer("autre").await, 403);
 }
 
-#[tokio::test]
-async fn the_local_certificate_serves_https_only_after_a_restart_too() {
-    // Une autre adresse de ce PC, pour ne pas dépendre de son réseau.
-    let distant = binome_store::acces::AccesDistant {
-        actif: true,
-        mode: binome_store::acces::Mode::Certificat,
-        nom: "127.0.0.2".into(),
-        apercus: 0,
-    };
+/// Un moteur qui démarre avec un accès déjà permis, comme après une coupure de
+/// courant. `pris` : ce qui tient déjà l'adresse de l'accès.
+async fn redemarrer(
+    mode: Mode,
+    nom: &str,
+    pris: Option<&mut Option<TcpListener>>,
+) -> (tempfile::TempDir, u16) {
     let data = tempfile::tempdir().unwrap();
     let store = Store::open(data.path()).unwrap();
     let s = Settings {
-        remote: distant,
+        remote: AccesDistant {
+            actif: true,
+            mode,
+            nom: nom.into(),
+            apercus: 0,
+        },
         ..Default::default()
     };
     store.save_settings(&s).unwrap();
@@ -831,11 +986,86 @@ async fn the_local_certificate_serves_https_only_after_a_restart_too() {
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
+    if let Some(pris) = pris {
+        *pris = Some(TcpListener::bind((nom, port)).await.unwrap());
+    }
     tokio::spawn(async move {
         // Les cartes d'abord, comme le fait `binome`.
         tokio::time::sleep(Duration::from_millis(50)).await;
         binome_server::serve(l, state).await
     });
+    (data, port)
+}
+
+/// L'état de l'accès d'un moteur lancé par [`redemarrer`], quand il convient.
+async fn acces_jusqu_a(port: u16, bon: impl Fn(&Value) -> bool) -> Value {
+    let mut etat = Value::Null;
+    for _ in 0..200 {
+        let r = http()
+            .get(format!("http://127.0.0.1:{port}/api/acces"))
+            .header("x-binome-token", TOKEN);
+        if let Ok(r) = r.send().await {
+            etat = r.json().await.unwrap();
+            if bon(&etat) {
+                return etat;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{etat}");
+}
+
+/// Après un redémarrage de la machine, Tailscale peut n'être pas prêt : il
+/// garde lui-même ce qu'il publie, et le moteur n'a pas à l'attendre.
+#[tokio::test]
+async fn after_a_restart_the_access_opens_before_tailscale_is_ready() {
+    let (_data, port) = redemarrer(Mode::Tailscale, NOM, None).await;
+    let etat = acces_jusqu_a(port, |e| e["adresse"].is_string()).await;
+    assert_eq!(etat["adresse"], format!("https://{NOM}:{port}"));
+    let ailleurs = tokio::net::TcpStream::connect(("127.0.0.2", port)).await;
+    assert!(ailleurs.is_err(), "seul Tailscale relie l'extérieur");
+}
+
+/// L'adresse de la machine n'est pas encore là, ou son port est tenu : l'accès
+/// s'ouvre de lui-même dès que c'est possible, sauf si on l'a fermé.
+#[tokio::test]
+async fn an_access_that_cannot_open_at_startup_opens_later_by_itself() {
+    let mut pris = None;
+    let (_data, port) = redemarrer(Mode::Certificat, "127.0.0.3", Some(&mut pris)).await;
+    let etat = acces_jusqu_a(port, |e| e["erreur"].is_string()).await;
+    assert_eq!(etat["adresse"], Value::Null);
+    // Une nouvelle tentative ratée ne cache pas l'erreur.
+    for _ in 0..30 {
+        acces_jusqu_a(port, |_| true).await["erreur"]
+            .as_str()
+            .expect("l'erreur reste dite");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(pris);
+    let etat = acces_jusqu_a(port, |e| e["adresse"].is_string()).await;
+    assert_eq!(etat["erreur"], Value::Null);
+
+    let mut pris = None;
+    let (_data, port) = redemarrer(Mode::Certificat, "127.0.0.3", Some(&mut pris)).await;
+    acces_jusqu_a(port, |e| e["erreur"].is_string()).await;
+    let r = http()
+        .put(format!("http://127.0.0.1:{port}/api/acces"))
+        .header("x-binome-token", TOKEN)
+        .json(&json!({ "actif": false }));
+    assert_eq!(r.send().await.unwrap().status(), 200);
+    drop(pris);
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let etat = acces_jusqu_a(port, |_| true).await;
+    assert_eq!(
+        (&etat["adresse"], &etat["erreur"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn the_local_certificate_serves_https_only_after_a_restart_too() {
+    // Une autre adresse de ce PC, pour ne pas dépendre de son réseau.
+    let (_data, port) = redemarrer(Mode::Certificat, "127.0.0.2", None).await;
     let lire = |schema: &str, chemin: &str| {
         http_sans_suivre()
             .get(format!("{schema}://127.0.0.2:{port}{chemin}"))

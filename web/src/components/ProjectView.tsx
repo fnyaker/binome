@@ -10,6 +10,7 @@ import { titreOnglet } from "../onglet";
 import { garderLieu, lieuGarde } from "../vues";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
+import { retours } from "../retours";
 import { etroite } from "../ecran";
 import { compter } from "../mots";
 import { actionDe, regles } from "../raccourcis";
@@ -87,7 +88,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
   // par-dessus se ferme par le bouton retour du navigateur.
   const [vue, setVue] = createSignal<Vue>(versLeFil ? "fil" : lireAppareil().vue);
-  const couches = creerCouches(window);
+  const couches = creerCouches(window, retours.quandCalme);
   onCleanup(couches.arreter);
   /** L'id de ce qui est ouvert de cette sorte, sur téléphone. */
   const ouvert = (sorte: "carte" | "doc") => {

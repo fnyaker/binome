@@ -39,7 +39,9 @@ Jeton de l'interface exigé.
 | `DELETE` même adresse | ferme et oublie |
 | `GET /ws/projects/{id}/terminal/{carte}` | binaire dans les deux sens ; le moteur dit aussi `{ t: "etat", terminal }`, `{ t: "rejoue" }` (le passé commence) et `{ t: "direct" }` (il est fini) ; la page dit `{ cols, rows }` |
 
-Moteur : `crates/binome-server/src/terminal/` (PTY par `pty-process`). Interface : `web/src/terminal.ts`, `web/src/components/TerminalVue.tsx` (`@xterm/xterm`, chargé avec la première carte Terminal).
+Moteur : `crates/binome-server/src/terminal/` (PTY par `pty-process`). Interface : `web/src/terminal.ts`, `web/src/components/TerminalVue.tsx` (la carte) autour de `TerminalEcran.tsx` (`@xterm/xterm`, chargé avec le premier terminal).
+
+Le relais (`terminal/api.rs::relayer`) et `TerminalEcran.tsx` servent aussi à se connecter à un harness depuis les Réglages ([harness-serveur.md](harness-serveur.md) § 4).
 
 ## 5. Limites
 

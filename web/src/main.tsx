@@ -39,7 +39,7 @@ const ouvrir = () => {
     },
   );
 };
-/** Un appareil inconnu du PC s'associe d'abord (docs/acces-distant.md). */
+/** Un appareil inconnu s'associe d'abord (docs/acces-distant.md). */
 const demander = (code: string | null, retire: boolean) => {
   const fermer = render(
     () => (

@@ -66,6 +66,65 @@ pub enum RuntimeKind {
 pub struct Runtime {
     pub kind: RuntimeKind,
     pub path: PathBuf,
+    /// Celui qui tourne dans un conteneur de ce moteur : `kind` est alors le
+    /// sien, et `path` reste la commande de l'ordinateur.
+    #[serde(skip)]
+    pub dedans: Option<Dedans>,
+}
+
+/// Le chemin vers un moteur qui tourne dans un conteneur (voir
+/// `docs/conteneur-de-projet.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dedans {
+    pub conteneur: String,
+    /// Ce qui, dans ce conteneur, lance la suite au bon endroit.
+    pub entree: Vec<String>,
+}
+
+impl Runtime {
+    /// Un moteur de l'ordinateur.
+    pub fn new(kind: RuntimeKind, path: PathBuf) -> Self {
+        Runtime {
+            kind,
+            path,
+            dedans: None,
+        }
+    }
+
+    /// Une commande de ce moteur.
+    pub fn commande(&self, args: Vec<String>) -> AcpCommand {
+        if self.dedans.is_some() {
+            return self.voisin(self.kind.command(), args, &[]);
+        }
+        AcpCommand {
+            program: self.path.clone(),
+            args,
+            env: vec![],
+        }
+    }
+
+    /// `programme`, là où tourne ce moteur. Les `variables` passent par leur
+    /// nom : leur valeur, prise dans l'environnement de la commande,
+    /// n'apparaît pas dans sa ligne.
+    pub fn voisin(&self, programme: &str, args: Vec<String>, variables: &[&str]) -> AcpCommand {
+        let mut commande = AcpCommand {
+            program: programme.into(),
+            args,
+            env: vec![],
+        };
+        if let Some(dedans) = &self.dedans {
+            let mut avant = ["exec", "-i"].map(String::from).to_vec();
+            for v in variables {
+                avant.extend(["-e", v].map(String::from));
+            }
+            avant.push(dedans.conteneur.clone());
+            avant.extend(dedans.entree.iter().cloned());
+            avant.push(programme.into());
+            commande.program = self.path.clone();
+            commande.args.splice(0..0, avant);
+        }
+        commande
+    }
 }
 
 /// Le choix de l'humain (réglage « Conteneurs »).
@@ -103,7 +162,7 @@ pub fn find_runtimes(dirs: &[PathBuf]) -> Vec<Runtime> {
     [RuntimeKind::Podman, RuntimeKind::Docker]
         .into_iter()
         .filter_map(|kind| {
-            detect::find_command(kind.command(), dirs).map(|path| Runtime { kind, path })
+            detect::find_command(kind.command(), dirs).map(|path| Runtime::new(kind, path))
         })
         .collect()
 }
@@ -421,11 +480,7 @@ pub fn documents_command(
         "/tmp/sortie",
         &format!("{DOCUMENT_MOUNT}/{nom}"),
     ));
-    AcpCommand {
-        program: runtime.path.clone(),
-        args,
-        env: vec![],
-    }
+    runtime.commande(args)
 }
 
 async fn ensure_built(
@@ -451,10 +506,11 @@ fn cannot_run(runtime: &Runtime, e: &std::io::Error) -> String {
 }
 
 /// `<moteur> image inspect <image>` réussit-il ?
-async fn has_image(runtime: &Runtime, tag: &str) -> Result<bool, String> {
-    let mut command = Command::new(&runtime.path);
+pub async fn has_image(runtime: &Runtime, tag: &str) -> Result<bool, String> {
+    let inspecter = runtime.commande(["image", "inspect", tag].map(String::from).to_vec());
+    let mut command = Command::new(&inspecter.program);
     command
-        .args(["image", "inspect", tag])
+        .args(&inspecter.args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -771,37 +827,6 @@ pub fn nested_devices(nested: bool) -> Vec<String> {
     fuse.into_iter().collect()
 }
 
-/// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
-pub fn run_command(
-    runtime: &Runtime,
-    image: &str,
-    name: &str,
-    project_dir: &Path,
-    home_copy: &Path,
-    recipe: &ContainerRecipe,
-    options: &RunOptions,
-) -> AcpCommand {
-    let env = recipe
-        .env
-        .iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect();
-    let program = std::iter::once(&recipe.program)
-        .chain(recipe.args)
-        .map(|a| a.to_string())
-        .collect();
-    let run = Run {
-        image,
-        name,
-        project_dir,
-        home: home_copy,
-        workdir: "/projet",
-        env,
-        program,
-    };
-    run_program(runtime, run, options)
-}
-
 /// Un programme à lancer dans un conteneur de Binome.
 pub struct Run<'a> {
     pub image: &'a str,
@@ -814,6 +839,29 @@ pub struct Run<'a> {
     /// `NOM=valeur`.
     pub env: Vec<String>,
     pub program: Vec<String>,
+}
+
+impl<'a> Run<'a> {
+    /// Le programme ACP d'un harness.
+    pub fn de(
+        recipe: &ContainerRecipe,
+        image: &'a str,
+        name: &'a str,
+        project_dir: &'a Path,
+        home: &'a Path,
+    ) -> Self {
+        let env = recipe.env.iter().map(|(cle, v)| format!("{cle}={v}"));
+        let programme = std::iter::once(&recipe.program).chain(recipe.args);
+        Run {
+            image,
+            name,
+            project_dir,
+            home,
+            workdir: "/projet",
+            env: env.collect(),
+            program: programme.map(|a| a.to_string()).collect(),
+        }
+    }
 }
 
 /// `<moteur> run …` : lance `run` avec le réseau, les limites et les dossiers
@@ -874,34 +922,37 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         args.push("binome-relais".into());
     }
     args.extend(program);
-    AcpCommand {
-        program: runtime.path.clone(),
-        args,
-        env: vec![],
-    }
+    runtime.commande(args)
 }
 
-/// Le même lancement (`run` ou `exec`), avec un terminal.
+/// Le même lancement (`run` ou `exec`), avec un terminal, jusque dans le
+/// conteneur de projet s'il passe par lui. Toutes ces commandes donnent le
+/// dossier de travail (`-w`) après leurs `-i` et avant le programme, dont les
+/// options ne regardent que lui.
 pub fn avec_terminal(mut commande: AcpCommand) -> AcpCommand {
-    if let Some(i) = commande.args.iter().position(|a| a == "-i") {
-        commande.args.insert(i + 1, "-t".into());
-    }
+    let options = commande.args.iter().position(|a| a == "-w").unwrap_or(0);
+    let suite = commande.args.split_off(options);
+    commande.args = commande
+        .args
+        .into_iter()
+        .flat_map(|a| {
+            let terminal = (a == "-i").then(|| "-t".to_string());
+            std::iter::once(a).chain(terminal)
+        })
+        .chain(suite)
+        .collect();
     commande
 }
 
 /// `<moteur> exec` : un programme de plus dans un conteneur qui tourne.
 pub fn exec_command(runtime: &Runtime, name: &str, workdir: &str, program: &[&str]) -> AcpCommand {
     let avant = ["exec", "-i", "-w", workdir, name];
-    AcpCommand {
-        program: runtime.path.clone(),
-        args: avant.iter().chain(program).map(|m| m.to_string()).collect(),
-        env: vec![],
-    }
+    runtime.commande(avant.iter().chain(program).map(|m| m.to_string()).collect())
 }
 
 /// Les variables d'un conteneur filtré : le proxy pour tous les clients
 /// HTTP (Node compris), sauf les ports locaux, et la table du relais.
-fn proxy_env(relays: &[u16]) -> Vec<String> {
+pub fn proxy_env(relays: &[u16]) -> Vec<String> {
     let port = proxy_port(relays);
     let proxy = format!("http://127.0.0.1:{port}");
     let mut table = vec![format!("{port}={SOCKET_MOUNT}/{PROXY_SOCKET}")];
@@ -925,15 +976,20 @@ fn proxy_env(relays: &[u16]) -> Vec<String> {
 /// `<moteur> ps -aq --filter label=…` : les conteneurs de Binome, d'un projet
 /// ou de tous.
 pub fn list_command(runtime: &Runtime, project: Option<&str>) -> AcpCommand {
+    lister(runtime, "-aq", project, &[])
+}
+
+fn lister(runtime: &Runtime, option: &str, project: Option<&str>, suite: &[&str]) -> AcpCommand {
     let filter = match project {
         Some(id) => format!("label={PROJECT_LABEL}={id}"),
         None => format!("label={PROJECT_LABEL}"),
     };
-    AcpCommand {
-        program: runtime.path.clone(),
-        args: vec!["ps".into(), "-aq".into(), "--filter".into(), filter],
-        env: vec![],
-    }
+    let args = ["ps", option, "--filter", &filter].into_iter();
+    runtime.commande(
+        args.chain(suite.iter().copied())
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
@@ -965,16 +1021,20 @@ pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String
 
 /// Compose, avec ce moteur : `podman compose` ou `docker compose`, sinon
 /// `podman-compose` s'il est dans `dossiers`. Rend le programme et ses premiers
-/// arguments.
+/// arguments. `variables` : celles que Compose doit voir, par leur nom.
 pub async fn compose(
     runtime: &Runtime,
     dossiers: &[PathBuf],
+    variables: &[&str],
 ) -> Result<(PathBuf, Vec<String>), String> {
-    let essai = AcpCommand {
-        program: runtime.path.clone(),
-        args: ["compose", "version"].map(String::from).to_vec(),
-        env: vec![],
-    };
+    if runtime.dedans.is_some() {
+        // Une image s'y fabrique avec la sortie du conteneur de projet : aucun
+        // autre réseau n'y mène dehors.
+        let reseau = vec!["--podman-build-args=--network=host".to_string()];
+        let c = runtime.voisin("podman-compose", reseau, variables);
+        return Ok((c.program, c.args));
+    }
+    let essai = runtime.commande(["compose", "version"].map(String::from).to_vec());
     if engine_output(&essai).await.is_ok() {
         return Ok((runtime.path.clone(), vec!["compose".into()]));
     }
@@ -998,12 +1058,8 @@ pub async fn states(
     runtime: &Runtime,
     project: &str,
 ) -> Result<BTreeMap<String, (String, String)>, String> {
-    let mut commande = list_command(runtime, Some(project));
-    commande.args[1] = "-a".into();
-    commande.args.extend([
-        "--format".into(),
-        "{{.Names}}|{{.State}}|{{.Status}}".into(),
-    ]);
+    let format = ["--format", "{{.Names}}|{{.State}}|{{.Status}}"];
+    let commande = lister(runtime, "-a", Some(project), &format);
     let vus = engine_output(&commande).await?;
     Ok(vus
         .lines()
@@ -1019,9 +1075,14 @@ pub async fn states(
 /// La fin de ce qu'a écrit un conteneur, ses deux sorties mêlées.
 pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
     let dire = |e: std::io::Error| format!("{} logs : {e}", runtime.path.display());
-    let mut commande = Command::new(&runtime.path);
+    let lire = runtime.commande(
+        ["logs", "--tail", LIGNES_LUES, name]
+            .map(String::from)
+            .to_vec(),
+    );
+    let mut commande = Command::new(&lire.program);
     commande
-        .args(["logs", "--tail", LIGNES_LUES, name])
+        .args(&lire.args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1043,11 +1104,7 @@ pub async fn remove_volumes(
     project: &str,
     compose: &str,
 ) -> Result<usize, String> {
-    let commande = |args: Vec<String>| AcpCommand {
-        program: runtime.path.clone(),
-        args,
-        env: vec![],
-    };
+    let commande = |args: Vec<String>| runtime.commande(args);
     let filtre = format!("label={PROJECT_LABEL}={project}");
     // Compose nomme les siens « <nom>_<volume> ».
     let nom = format!("name={compose}_");
@@ -1077,23 +1134,14 @@ pub async fn remove_labelled(runtime: &Runtime, project: Option<&str>) -> Result
     }
     let mut args = vec!["rm".to_string(), "-f".to_string()];
     args.extend(ids.iter().map(|id| id.to_string()));
-    engine_output(&AcpCommand {
-        program: runtime.path.clone(),
-        args,
-        env: vec![],
-    })
-    .await?;
+    engine_output(&runtime.commande(args)).await?;
     Ok(ids.len())
 }
 
 /// `<moteur> rm -f <nom>` : retire le conteneur (Docker ne l'arrête pas quand
 /// on tue son client).
 pub fn remove_command(runtime: &Runtime, name: &str) -> AcpCommand {
-    AcpCommand {
-        program: runtime.path.clone(),
-        args: ["rm", "-f", name].map(String::from).to_vec(),
-        env: vec![],
-    }
+    runtime.commande(["rm", "-f", name].map(String::from).to_vec())
 }
 
 #[cfg(all(test, unix))]
@@ -1103,12 +1151,23 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::SystemTime;
 
+    /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
+    fn run_command(
+        runtime: &Runtime,
+        image: &str,
+        name: &str,
+        project_dir: &Path,
+        home_copy: &Path,
+        recipe: &ContainerRecipe,
+        options: &RunOptions,
+    ) -> AcpCommand {
+        let run = Run::de(recipe, image, name, project_dir, home_copy);
+        run_program(runtime, run, options)
+    }
+
     #[test]
     fn a_terminal_opens_beside_a_running_program() {
-        let moteur = Runtime {
-            kind: RuntimeKind::Podman,
-            path: "/bin/podman".into(),
-        };
+        let moteur = Runtime::new(RuntimeKind::Podman, "/bin/podman".into());
         let nu = exec_command(&moteur, "c1", "/projet", &["sh", "-i"]);
         assert_eq!(nu.args, ["exec", "-i", "-w", "/projet", "c1", "sh", "-i"]);
         let avec = avec_terminal(nu);
@@ -1119,6 +1178,34 @@ mod tests {
         assert_eq!(avec.program, moteur.path);
         let sans = remove_command(&moteur, "c1");
         assert_eq!(avec_terminal(sans.clone()).args, sans.args);
+    }
+
+    #[tokio::test]
+    async fn an_engine_inside_a_container_is_reached_through_it() {
+        let mut moteur = Runtime::new(RuntimeKind::Podman, "/bin/docker".into());
+        moteur.dedans = Some(Dedans {
+            conteneur: "maitre".into(),
+            entree: ["entrer", "dedans"].map(String::from).to_vec(),
+        });
+        let vers = |c: AcpCommand| {
+            assert_eq!(c.program, Path::new("/bin/docker"));
+            c.args.join(" ")
+        };
+        assert_eq!(
+            vers(remove_command(&moteur, "c1")),
+            "exec -i maitre entrer dedans podman rm -f c1"
+        );
+        let shell = exec_command(&moteur, "c1", "/projet", &["sh", "-i"]);
+        assert_eq!(
+            vers(avec_terminal(shell)),
+            "exec -i -t maitre entrer dedans podman exec -i -t -w /projet c1 sh -i"
+        );
+        let (programme, debut) = compose(&moteur, &[], &["CLE", "AUTRE"]).await.unwrap();
+        assert_eq!(programme, Path::new("/bin/docker"));
+        assert_eq!(
+            debut.join(" "),
+            "exec -i -e CLE -e AUTRE maitre entrer dedans podman-compose --podman-build-args=--network=host"
+        );
     }
 
     #[test]
@@ -1242,11 +1329,11 @@ mod tests {
 
         let dossiers = [d.path().to_path_buf()];
         assert_eq!(
-            compose(&e, &dossiers).await,
+            compose(&e, &dossiers, &[]).await,
             Ok((e.path.clone(), vec!["compose".into()]))
         );
         std::fs::write(d.path().join("sans"), "").unwrap();
-        let sans = compose(&e, &dossiers).await.unwrap_err();
+        let sans = compose(&e, &dossiers, &[]).await.unwrap_err();
         assert!(
             sans.ends_with("installe docker-compose ou podman-compose."),
             "{sans}"
@@ -1257,8 +1344,8 @@ mod tests {
         };
         script(d.path(), "podman-compose", "");
         let seul = d.path().join("podman-compose");
-        assert_eq!(compose(&e, &dossiers).await, Ok((seul, vec![])));
-        let sans = compose(&autre, &dossiers).await.unwrap_err();
+        assert_eq!(compose(&e, &dossiers, &[]).await, Ok((seul, vec![])));
+        let sans = compose(&autre, &dossiers, &[]).await.unwrap_err();
         assert!(sans.contains("docker-compose-plugin"), "{sans}");
     }
 
@@ -1378,10 +1465,7 @@ mod tests {
     }
 
     fn runtime(kind: RuntimeKind, path: &str) -> Runtime {
-        Runtime {
-            kind,
-            path: PathBuf::from(path),
-        }
+        Runtime::new(kind, PathBuf::from(path))
     }
 
     fn podman() -> Runtime {
@@ -1578,10 +1662,7 @@ fi
 exit 0
 "#,
         );
-        Runtime {
-            kind: RuntimeKind::Podman,
-            path: dir.join("podman"),
-        }
+        Runtime::new(RuntimeKind::Podman, dir.join("podman"))
     }
 
     fn log(dir: &Path) -> Vec<String> {
@@ -2205,10 +2286,7 @@ if [ "$1" = ps ]; then cat "$d/conteneurs" 2>/dev/null; exit 0; fi
 exit 0
 "#,
         );
-        Runtime {
-            kind: RuntimeKind::Podman,
-            path: dir.join("podman"),
-        }
+        Runtime::new(RuntimeKind::Podman, dir.join("podman"))
     }
 
     #[tokio::test]
@@ -2253,16 +2331,10 @@ exit 0
     async fn a_failing_engine_is_reported_by_the_emergency_stop() {
         let dir = tempfile::tempdir().unwrap();
         script(dir.path(), "podman", "exit 3\n");
-        let engine = Runtime {
-            kind: RuntimeKind::Podman,
-            path: dir.path().join("podman"),
-        };
+        let engine = Runtime::new(RuntimeKind::Podman, dir.path().join("podman"));
         let err = remove_labelled(&engine, None).await.unwrap_err();
         assert!(err.contains("ps"), "{err}");
-        let missing = Runtime {
-            kind: RuntimeKind::Podman,
-            path: dir.path().join("absent"),
-        };
+        let missing = Runtime::new(RuntimeKind::Podman, dir.path().join("absent"));
         assert!(remove_labelled(&missing, None).await.is_err());
     }
 

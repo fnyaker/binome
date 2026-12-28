@@ -505,6 +505,7 @@ mod tests {
             harness: "absent".into(),
             model: None,
             effort: None,
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,

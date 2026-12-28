@@ -15,16 +15,15 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::Lieu;
 use super::session::{Geste, Phase, Session, Taille};
+use super::{Lieu, Terminaux};
 use crate::acces::{Associe, Coupure};
 use crate::cartes::api::Refus;
-use crate::room::Room;
 use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
 /// Un collage plus gros se refuse.
-const FRAPPE_MAX: usize = 1_048_576;
+pub(crate) const FRAPPE_MAX: usize = 1_048_576;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -89,22 +88,23 @@ async fn joindre(
     }
     Ok(ws
         .max_message_size(FRAPPE_MAX)
-        .on_upgrade(move |socket| relayer(socket, room, carte, coupure)))
+        .on_upgrade(async move |socket| relayer(socket, &room.terminaux, &carte, coupure).await))
 }
 
-/// Relie une page au terminal de sa carte, celui d'après compris, jusqu'à ce
-/// qu'elle parte ou perde son droit. Le terminal, lui, continue.
-async fn relayer(socket: WebSocket, room: Arc<Room>, carte: String, coupure: Coupure) {
+/// Relie une page au terminal rangé sous `cle` (une carte, un harness), celui
+/// d'après compris, jusqu'à ce qu'elle parte ou perde son droit. Le terminal,
+/// lui, continue.
+pub(crate) async fn relayer(socket: WebSocket, terminaux: &Terminaux, cle: &str, coupure: Coupure) {
     let (mut tx, rx) = socket.split();
     tokio::select! {
         () = coupure => {}
-        () = recevoir(rx, &room, &carte) => {}
-        _ = montrer(&mut tx, &room, &carte) => {}
+        () = recevoir(rx, terminaux, cle) => {}
+        _ = montrer(&mut tx, terminaux, cle) => {}
     }
     let _ = tx.send(Message::Close(None)).await;
 }
 
-async fn recevoir(mut rx: SplitStream<WebSocket>, room: &Room, carte: &str) {
+async fn recevoir(mut rx: SplitStream<WebSocket>, terminaux: &Terminaux, cle: &str) {
     while let Some(Ok(m)) = rx.next().await {
         let geste = match m {
             Message::Binary(b) => Geste::Taper(b.to_vec()),
@@ -114,7 +114,7 @@ async fn recevoir(mut rx: SplitStream<WebSocket>, room: &Room, carte: &str) {
             },
             _ => continue,
         };
-        if let Some(s) = room.terminaux.de(carte) {
+        if let Some(s) = terminaux.de(cle) {
             s.faire(geste).await;
         }
     }
@@ -126,13 +126,13 @@ async fn dire(tx: &mut Sortie, v: Value) -> Result<(), axum::Error> {
     tx.send(Message::Text(v.to_string().into())).await
 }
 
-/// L'état du terminal de la carte, puis tout ce qu'il écrit. Entre `rejoue` et
+/// L'état du terminal, puis tout ce qu'il écrit. Entre `rejoue` et
 /// `direct`, c'est du passé : la page n'y répond pas.
-async fn montrer(tx: &mut Sortie, room: &Room, carte: &str) -> Result<(), axum::Error> {
-    let mut change = room.terminaux.change.subscribe();
+async fn montrer(tx: &mut Sortie, terminaux: &Terminaux, cle: &str) -> Result<(), axum::Error> {
+    let mut change = terminaux.change.subscribe();
     loop {
         change.borrow_and_update();
-        let session = room.terminaux.de(carte);
+        let session = terminaux.de(cle);
         // Lue avant de la dire : un changement entre-temps se dira aussi.
         let phase = session.as_ref().map(|s| s.etat.borrow().phase);
         let etat = session.as_ref().map(|s| s.json());
@@ -145,20 +145,20 @@ async fn montrer(tx: &mut Sortie, room: &Room, carte: &str) -> Result<(), axum::
         };
         tokio::select! {
             r = suivre(tx, &s, phase) => return r,
-            () = remplacee(&mut change, room, carte, &s) => {}
+            () = remplacee(&mut change, terminaux, cle, &s) => {}
         }
     }
 }
 
-/// Attend que la carte ait un autre terminal, ou n'en ait plus.
+/// Attend qu'un autre terminal prenne la place, ou qu'il n'y en ait plus.
 async fn remplacee(
     change: &mut tokio::sync::watch::Receiver<()>,
-    room: &Room,
-    carte: &str,
+    terminaux: &Terminaux,
+    cle: &str,
     s: &Arc<Session>,
 ) {
     let encore = || {
-        let actuelle = room.terminaux.de(carte);
+        let actuelle = terminaux.de(cle);
         actuelle.is_some_and(|a| Arc::ptr_eq(&a, s))
     };
     while change.changed().await.is_ok() && encore() {}
