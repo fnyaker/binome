@@ -53,7 +53,8 @@ d=$(dirname "$0")
 case "$1" in
 image) grep -qx "$3" "$d/images" ;;
 load) cat >> "$d/images" ;;
-rm) echo "$3" >> "$d/retires"; kill -9 "$(cat "$d/pid.$3")" ;;
+rm) while [ -e "$d/rm-lent" ]; do sleep 0.01; done
+  echo "$3" >> "$d/retires"; kill -9 "$(cat "$d/pid.$3")" ;;
 run)
   echo "$*" >> "$d/lances"
   shift
@@ -439,6 +440,27 @@ async fn la_commande_tuee_le_lien_coupe_ou_le_projet_lache_arretent_le_conteneur
     assert!(erreurs.contains("n'a pas répondu"), "{erreurs}");
     m.atelier.fermer().await;
     assert!(m.lu("journal").contains("stop -t"));
+}
+
+/// Sinon le PC laisserait repartir ses conteneurs figés, en fermant, avant de les
+/// avoir retirés : ce qu'ils écriraient là se perdrait.
+#[tokio::test]
+async fn une_machine_reste_occupee_tant_qu_un_conteneur_s_y_retire() {
+    let m = Monde::nouveau().await;
+    let chez = m.chez("p1");
+    let depart = chez.lancer(sous("a", "exec sleep 1000"), None).unwrap();
+    let suivi = tokio::spawn(async move { suivre(&depart, Secrets::default(), empty()).await });
+    let pid = m.pid("a").await;
+    std::fs::write(m.d.path().join("dedans/rm-lent"), "").unwrap();
+    drop(chez);
+    // Ici, sa commande a fini tout de suite.
+    assert_eq!(suivi.await.unwrap().0, ECHEC);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(m.comptoir.occupe(&m.machine));
+    std::fs::remove_file(m.d.path().join("dedans/rm-lent")).unwrap();
+    m.finis().await;
+    assert!(m.lu("dedans/retires").contains('a'));
+    attendre_mort(&pid).await;
 }
 
 #[tokio::test]
