@@ -22,6 +22,7 @@ pub mod detect;
 pub mod ecran;
 pub mod images;
 pub mod local;
+pub mod places;
 pub mod session;
 pub mod versions;
 
@@ -198,6 +199,8 @@ pub struct Agents {
     /// Les versions npm choisies par l'humain.
     versions: Arc<RwLock<Choisies>>,
     timeout: Duration,
+    /// Les places des conteneurs, les mêmes pour tous les projets.
+    places: Arc<places::Places>,
 }
 
 impl Default for Agents {
@@ -217,7 +220,18 @@ impl Agents {
             disabled: Arc::default(),
             versions: Arc::default(),
             timeout: HANDSHAKE_TIMEOUT,
+            places: Arc::new(places::Places::de_cet_ordinateur()),
         }
+    }
+
+    /// Où les conteneurs prennent leur place.
+    pub fn places(&self) -> &Arc<places::Places> {
+        &self.places
+    }
+
+    /// Avec des places données (tests).
+    pub fn with_places(self, places: Arc<places::Places>) -> Self {
+        Self { places, ..self }
     }
 
     /// Délai de la poignée de main (par défaut [`HANDSHAKE_TIMEOUT`]).

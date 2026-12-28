@@ -52,7 +52,9 @@ pub struct Projet {
     /// Le sous-dossier de `sockets` où écoute le filtre qui sert à télécharger
     /// les images, et les ports de la machine qu'il relaie.
     pub filtre: Option<Filtre>,
-    /// Un volume d'images commun aux projets de la machine, en lecture seule.
+    /// Un volume d'images commun aux projets de la machine, en lecture seule :
+    /// celui d'un conteneur de projet qui ne sert qu'à les télécharger
+    /// ([`nom`]).
     pub reserve: Option<String>,
     /// La limite du projet entier. Absente : aucune.
     pub cpus: Option<String>,

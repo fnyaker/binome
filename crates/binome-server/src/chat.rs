@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::ws::Message;
 use binome_agents::connexion::{Connexion, Suivi};
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
+use binome_agents::places::Place as PlaceMachine;
 use binome_agents::{
     AcpCommand, Agents, ContainerRecipe, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig,
     SessionError, StopReason,
@@ -24,6 +25,7 @@ use binome_core::protocol::{
     ContextKind, HarnessCommand, ImageRef, MessageStatus, Pause, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
+use binome_machines::{Genre, Vie};
 use binome_store::coffre::{self, Masque};
 use binome_store::contexte::ContextSettings;
 use binome_store::folders::{self, Checked, Forbidden};
@@ -213,6 +215,8 @@ struct Active {
     secret_names: Vec<String>,
     /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
     mcp_names: Vec<String>,
+    /// La place de son conteneur sur sa machine.
+    _place: Option<PlaceMachine>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
@@ -1452,10 +1456,10 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (mut command, agent_cwd, cleanup, gate, suivi) = match launch {
-            Launch::Pc(command) => (command, None, None, None, None),
+        let (mut command, agent_cwd, cleanup, gate, suivi, place) = match launch {
+            Launch::Pc(command) => (command, None, None, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup, gate, suivi) = self
+                let (command, cleanup, gate, suivi, place) = self
                     .container_launch(agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
@@ -1464,6 +1468,7 @@ impl Inner {
                     Some(cleanup),
                     gate,
                     suivi,
+                    Some(place),
                 )
             }
         };
@@ -1507,6 +1512,7 @@ impl Inner {
             vu: Mutex::default(),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
+            _place: place,
             _gate: gate,
             _suivi: suivi,
             conteneur,
@@ -1536,7 +1542,16 @@ impl Inner {
         place: &Place,
         secrets: &[(String, String)],
         externes: &Externes,
-    ) -> Result<(AcpCommand, AcpCommand, Option<Gate>, Option<Suivi>), SessionError> {
+    ) -> Result<
+        (
+            AcpCommand,
+            AcpCommand,
+            Option<Gate>,
+            Option<Suivi>,
+            PlaceMachine,
+        ),
+        SessionError,
+    > {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
         // Le moteur veut des chemins absolus pour monter des dossiers.
@@ -1624,6 +1639,17 @@ impl Inner {
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
             devices: container::nested_devices(plan.nested),
         };
+        let demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
+        let sur_la_machine = self
+            .agents
+            .places()
+            .prendre(demande, |raison| {
+                let mut st = self.state.lock().unwrap();
+                let detail = format!("En attente d'une place : {raison}");
+                self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+            })
+            .await
+            .map_err(SessionError::Container)?;
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         Ok((
@@ -1639,6 +1665,7 @@ impl Inner {
             container::remove_command(&plan.runtime, &name),
             gate,
             suivi,
+            sur_la_machine,
         ))
     }
 

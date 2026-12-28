@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 
 use binome_maitre::image::{self, Podman};
 use binome_maitre::machine::{self, Machine};
-use binome_maitre::projet::{self, Projet};
+use binome_maitre::projet::{self, Filtre, Projet};
 use binome_maitre::sous::{self, Montage, Source, SousConteneur, Vie};
 use binome_maitre::{Commande, Genre, Moteur};
 
@@ -85,8 +85,11 @@ impl Essai {
             image,
             dossier: dossier.join("projet"),
             dossiers: vec![],
-            sockets: None,
-            filtre: None,
+            sockets: Some(dossier.join("sockets")),
+            filtre: Some(Filtre {
+                sous_dossier: "projet".into(),
+                relais: vec![],
+            }),
             reserve: None,
             cpus: None,
             memoire: machine.limites.then(|| "1g".into()),
@@ -171,6 +174,15 @@ fn a_project_lives_in_its_container_and_moves() {
         std::fs::write(chemin, contenu).unwrap();
     }
     std::os::unix::fs::symlink("/etc", dossier.join("projet/lien")).unwrap();
+    // Le filtre réseau, resté dehors : ici, il se contente de répondre.
+    let prise = dossier.join("sockets/projet/proxy.sock");
+    std::fs::create_dir_all(prise.parent().unwrap()).unwrap();
+    let ecoute = std::os::unix::net::UnixListener::bind(&prise).unwrap();
+    std::thread::spawn(move || {
+        for client in ecoute.incoming() {
+            std::io::Write::write_all(&mut client.unwrap(), b"filtre").unwrap();
+        }
+    });
     if let Some(proprietaire) = variable("BINOME_ESSAI_UID") {
         // L'essai tourne sous un autre compte que le moteur.
         let ordre = Command::new("chown")
@@ -186,6 +198,14 @@ fn a_project_lives_in_its_container_and_moves() {
     let charger = ["podman", "load", "-q"].map(String::from);
     let (charge, dit) = essayer(projet::dedans(&e.moteur, &id, &[], &charger), Some(&alpine));
     assert!(charge, "{dit}");
+
+    let sortir = ["socat", "-T2", "-", "TCP:127.0.0.1:3128"].map(String::from);
+    let vu = faire(projet::dedans(&e.moteur, &id, &[], &sortir));
+    assert_eq!(vu, "filtre");
+    // Un sous-conteneur n'a que son propre dossier de sockets.
+    let mut sortie = petit("sortie", None, "ls /run/binome; nc -w1 127.0.0.1 3128");
+    sortie.sockets = Some("projet".into());
+    assert_eq!(e.sous(&sortie).1, "proxy.sock");
 
     // Les fichiers du projet, un secret, et rien des autres conteneurs.
     let mut agent = petit(
@@ -254,6 +274,15 @@ fn a_project_lives_in_its_container_and_moves() {
         assert!(vu.starts_with("67108864\n50000 100000"), "{vu}");
         assert!(!vu.contains("209715200"), "{vu}");
     }
+
+    // Un autre projet de la machine se sert de ses images, sans les copier.
+    let mut voisin = Essai::nouveau(e.moteur.clone(), dossier, &format!("{id}-voisin"));
+    voisin.projet.reserve = Some(projet::nom(&id));
+    voisin.demarrer();
+    let vu = voisin.sous(&petit("ami", None, "echo reserve"));
+    assert_eq!(vu, (true, "reserve".into()));
+    faire(projet::arreter(&voisin.moteur, &voisin.projet.id));
+    voisin.effacer();
 
     // Une copie pendant que tout tourne est refusée.
     let copie = projet::exporter(&e.moteur, &id, &e.projet.image, &e.seccomp);

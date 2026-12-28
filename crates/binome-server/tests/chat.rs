@@ -3441,6 +3441,47 @@ async fn the_container_is_removed_when_its_session_ends() {
     assert_eq!(removed, format!("podman rm -f {name}"));
 }
 
+impl Env {
+    /// Le serveur n'offre plus que `milliemes` de cœur, pour tous.
+    fn offrir(&self, milliemes: u32) {
+        let machine = binome_machines::Machine {
+            coeurs: binome_machines::Coeurs::milliemes(milliemes),
+            memoire_mo: 100_000,
+            gpu: false,
+            allumee: true,
+            plafonds: Default::default(),
+            projets: None,
+        };
+        let places = self.state.agents().places();
+        places
+            .regler_machine(binome_machines::SERVEUR, machine)
+            .unwrap();
+    }
+}
+
+/// Sans place, un agent attend, dit pourquoi, et part dès qu'une se libère.
+#[tokio::test]
+async fn an_agent_waits_for_room_on_the_machine() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.offrir(500);
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    c.say("@Critique, un avis ?").await;
+    let raison = "En attente d'une place : « serveur » n'a plus que 0 cœurs libres, il en faut 0,5";
+    c.expect("il attend", |v| {
+        v["type"] == "agentState" && v["agentId"] == "a2" && v["detail"] == raison
+    })
+    .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 1);
+
+    // Le premier quitte le projet : sa place sert au second.
+    e.set_agents(vec![agent("a2", "Critique")]).await;
+    c.expect("réponse du second", is_message("Critique", "done"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+}
+
 #[tokio::test]
 async fn without_any_engine_the_automatic_choice_fails_clearly() {
     let e = env_container(two_agents(), ContainerPref::Auto, &[]).await;

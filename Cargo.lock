@@ -441,6 +441,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-core",
+ "binome-machines",
  "dirs",
  "futures-util",
  "mutants",
@@ -502,10 +503,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-machines"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "binome-maitre"
 version = "0.1.0"
 dependencies = [
  "binome-agents",
+ "binome-machines",
  "mutants",
  "serde",
  "serde_json",
@@ -524,6 +534,7 @@ dependencies = [
  "binome-connaissances",
  "binome-core",
  "binome-flux",
+ "binome-machines",
  "binome-store",
  "binome-voix",
  "calamine",

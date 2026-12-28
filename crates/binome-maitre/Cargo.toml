@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 mutants.workspace = true
 binome-agents.workspace = true
+binome-machines = { path = "../binome-machines" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

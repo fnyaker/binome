@@ -2,6 +2,8 @@
 //! conteneur de projet.
 
 use binome_agents::container::SOCKET_MOUNT;
+use binome_machines::{Demande, Reseau, Vie as Duree};
+use serde::{Deserialize, Serialize};
 
 use crate::projet::{DOSSIER, Erreur, dedans};
 use crate::{Commande, Moteur, mots, nom_valable};
@@ -13,7 +15,8 @@ pub const GROUPE: &str = "fr.binome.groupe";
 const VOLUME_PROJET: &str = "binome-projet";
 
 /// Ce qu'un sous-conteneur devient à son arrêt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Vie {
     /// Il disparaît (un agent, une recette).
     Ephemere,
@@ -22,7 +25,8 @@ pub enum Vie {
 }
 
 /// Ce qui est monté dans un sous-conteneur.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Source {
     /// Le dossier du projet entier.
     Projet,
@@ -36,7 +40,8 @@ pub enum Source {
     Volume(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Montage {
     pub source: Source,
     pub cible: String,
@@ -44,7 +49,8 @@ pub struct Montage {
 }
 
 /// Un sous-conteneur à lancer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SousConteneur {
     pub nom: String,
     pub image: String,
@@ -88,6 +94,28 @@ impl SousConteneur {
             detache: false,
             cpus: None,
             memoire: None,
+        }
+    }
+
+    /// Celui d'une demande, une fois sa machine choisie. Le reste (groupe,
+    /// montages, variables) se complète ensuite.
+    ///
+    /// Le conteneur de projet n'a pas de réseau : « filtré » et « illimité »
+    /// passent tous deux par le filtre de Binome, dans le sous-dossier de
+    /// sockets `nom` ; c'est lui qui laisse tout passer dans le second cas.
+    pub fn pour(nom: &str, demande: &Demande) -> Self {
+        let maximum = demande.maximum;
+        SousConteneur {
+            sockets: (demande.reseau != Reseau::Aucun).then(|| nom.into()),
+            programme: demande.commande.clone(),
+            vie: match demande.vie {
+                Duree::Tour | Duree::Vue => Vie::Ephemere,
+                Duree::Ouverte | Duree::Toujours => Vie::Garde,
+            },
+            detache: demande.vie != Duree::Tour,
+            cpus: maximum.coeurs.map(|c| f64::from(c).to_string()),
+            memoire: maximum.memoire_mo.map(|m| format!("{m}m")),
+            ..SousConteneur::nouveau(nom, &demande.image)
         }
     }
 
@@ -347,6 +375,40 @@ mod tests {
     }
 
     #[test]
+    fn a_request_becomes_a_sub_container() {
+        let demande = |reseau: &str, vie: &str| -> Demande {
+            serde_json::from_value(serde_json::json!({
+                "projet": "p1", "genre": "service", "image": "img:1",
+                "commande": ["serveur"], "reseau": reseau, "vie": vie,
+                "maximum": {"coeurs": 0.5, "memoire_mo": 256},
+            }))
+            .unwrap()
+        };
+        let s = SousConteneur::pour("web", &demande("aucun", "toujours"));
+        assert_eq!(
+            lance(&s),
+            "run --init --name web -d --network none --cpus 0.5 --memory 256m img:1 serveur"
+        );
+        for reseau in ["filtre", "illimite"] {
+            let s = SousConteneur::pour("web", &demande(reseau, "tour"));
+            assert_eq!(s.sockets.as_deref(), Some("web"));
+        }
+        let vie = |vie: &str| {
+            let s = SousConteneur::pour("web", &demande("aucun", vie));
+            (s.vie, s.detache)
+        };
+        assert_eq!(vie("tour"), (Vie::Ephemere, false));
+        assert_eq!(vie("vue"), (Vie::Ephemere, true));
+        assert_eq!(vie("ouverte"), (Vie::Garde, true));
+        assert_eq!(vie("toujours"), (Vie::Garde, true));
+
+        let mut sans = demande("aucun", "tour");
+        sans.maximum = Default::default();
+        let s = SousConteneur::pour("web", &sans);
+        assert_eq!((s.cpus, s.memoire), (None, None));
+    }
+
+    #[test]
     fn each_source_is_mounted_in_its_own_way() {
         let monte = |source: Source, ecriture| {
             montage(&Montage {
@@ -401,6 +463,9 @@ mod tests {
         assert_eq!(monte(Source::Volume("/etc".into()), "/x"), nom("/etc"));
         for cible in ["x", "/x:rw", "/x,y", "/\"x"] {
             assert_eq!(monte(Source::Projet, cible), chemin(cible));
+        }
+        for partie in ["a", "a/b", ".cache/x"] {
+            assert!(partie_valable(partie), "{partie}");
         }
         for partie in ["", "/etc", "a/../..", "./a", "a//b", "a,ro", "a\"b", "a/"] {
             assert_eq!(
