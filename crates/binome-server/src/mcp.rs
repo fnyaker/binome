@@ -941,10 +941,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 76);
-        assert_eq!(names(true).len(), 78);
-        assert_eq!(names(true)[..76], names(false)[..]);
-        assert_eq!(names(true)[76..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 80);
+        assert_eq!(names(true).len(), 82);
+        assert_eq!(names(true)[..80], names(false)[..]);
+        assert_eq!(names(true)[80..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -1002,6 +1002,10 @@ mod tests {
                 "lire_source",
                 "retenir",
                 "oublier",
+                "chercher_methode",
+                "lire_methode",
+                "ecrire_methode",
+                "retirer_methode",
                 "commiter",
                 "pousser",
                 "recuperer",
