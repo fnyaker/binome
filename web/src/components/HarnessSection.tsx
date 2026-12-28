@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 
 import { ConfigOption, Harness, Discovery, Settings, api } from "../api";
 import { COMPACTER_A, avecContexteModele, contexteModele } from "../contexte";
+import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { absenceOption, harnessPrefs, optionOf, withHarnessPrefs } from "../settings";
 import ChampContexte from "./ChampContexte";
 import { Choix } from "./Champs";
@@ -132,6 +133,19 @@ export default function HarnessSection(props: {
               />
             )}
           </Champ>
+          <Show when={montrerMachine(props.discovery?.machines, prefs().machine)}>
+            <Champ nom="Machine">
+              {(l) => (
+                <Choix
+                  {...l}
+                  label={`Machine de ${a().name}`}
+                  valeur={prefs().machine ?? ""}
+                  options={choixDeMachine(props.discovery?.machines)}
+                  onChange={(m) => props.save(withHarnessPrefs(s(), id, { machine: m || null }))}
+                />
+              )}
+            </Champ>
+          </Show>
         </div>
         <Show when={modeles().length > 0}>
           <details class="fiche-modeles">

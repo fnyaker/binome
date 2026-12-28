@@ -91,6 +91,8 @@ pub struct Discovery {
     pub local_servers: Vec<LocalServer>,
     /// Moteurs de conteneurs (Podman, Docker) trouvés dans les mêmes dossiers.
     pub container_runtimes: Vec<container::Runtime>,
+    /// Les machines où un agent peut travailler (voir `docs/machines.md`).
+    pub machines: Vec<places::EtatMachine>,
     pub scanning: bool,
 }
 
@@ -298,7 +300,9 @@ impl Agents {
     }
 
     pub async fn snapshot(&self) -> Discovery {
-        self.inner.read().await.clone()
+        let mut vu = self.inner.read().await.clone();
+        vu.machines = self.places().machines();
+        vu
     }
 
     /// Relance la détection puis se connecte à chaque agent trouvé.

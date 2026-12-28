@@ -25,7 +25,7 @@ use binome_core::protocol::{
     ContextKind, HarnessCommand, ImageRef, MessageStatus, Pause, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
-use binome_machines::{Genre, Vie};
+use binome_machines::{Choix, Genre, Reseau, SERVEUR, Vie};
 use binome_maitre::gestion::Maitres;
 use binome_store::coffre::{self, Masque};
 use binome_store::contexte::ContextSettings;
@@ -258,6 +258,8 @@ struct SessionKey {
     nested: bool,
     /// Il part du conteneur du projet.
     maitre: bool,
+    /// La machine demandée.
+    machine: Choix,
     /// Empreinte des secrets reçus : un secret changé relance la session.
     secrets: u64,
     /// Empreinte des serveurs MCP ajoutés reçus.
@@ -295,14 +297,15 @@ impl SessionKey {
         secrets: &[(String, String)],
         externes: &Externes,
     ) -> Self {
-        let (container, resources, filtered, nested, maitre) = match launch {
-            Launch::Pc(_) => (None, Resources::default(), false, false, false),
+        let (container, resources, filtered, nested, maitre, machine) = match launch {
+            Launch::Pc(_) => (None, Resources::default(), false, false, false, Choix::Auto),
             Launch::Container(plan) => (
                 Some(plan.runtime.clone()),
                 plan.resources.clone(),
                 plan.filtered,
                 plan.effective.nested_podman,
                 plan.effective.project_container,
+                plan.machine.clone(),
             ),
         };
         Self {
@@ -315,6 +318,7 @@ impl SessionKey {
             filtered,
             nested,
             maitre,
+            machine,
             secrets: fingerprint(secrets),
             mcp: externes.empreinte(),
         }
@@ -1080,6 +1084,10 @@ impl Inner {
             externes,
             avis_copie,
         } = resolved;
+        if let Some(panne) = self.sans_sa_machine(&agent, &launch) {
+            self.garder_avis(&agent.id, avis_copie);
+            return Err(panne);
+        }
         let demande = batch.last().map_or("", |m| m.text.as_str());
         let mut tour = if place.copie.is_some() {
             self.code.commencer_en_copie()
@@ -1388,11 +1396,20 @@ impl Inner {
             })?;
         let externes = Externes::de(&settings, &project, &agent, &values);
         let secrets = self.received_secrets(&settings, &project, &agent.id, values);
+        let machine = settings.machine_de(&agent);
         let launch = match container::pick(
             &discovery.container_runtimes,
             runtime_choice(effective.containers),
         )? {
             None => {
+                if let Choix::Seulement(nom) = &machine
+                    && nom != SERVEUR
+                {
+                    return error(format!(
+                        "L'agent « {} » ne travaille que sur « {nom} », et il lui faut pour cela un conteneur : le réglage « Conteneurs » dit « Sur le PC ».",
+                        agent.name
+                    ));
+                }
                 let Some(command) = harness.acp.clone() else {
                     return error(format!(
                         "Le harness « {} » de l'agent « {} » ne peut pas être lancé en ACP.",
@@ -1422,6 +1439,7 @@ impl Inner {
                     resources: resources(&effective),
                     filtered: effective.network != NetworkMode::Unlimited,
                     effective: effective.clone(),
+                    machine,
                 }))
             }
         };
@@ -1648,15 +1666,41 @@ impl Inner {
         // Le moteur veut des chemins absolus pour monter des dossiers.
         let root = std::fs::canonicalize(self.store.root())
             .map_err(|e| failed("Dossier des projets", e))?;
-        let (extra, lecture) = (&place.folders, place.lecture);
+        let extra = &place.folders;
         let project_dir =
             std::fs::canonicalize(&place.workdir).map_err(|e| failed("Dossier du projet", e))?;
+        let versions = self.agents.versions().await;
+        let nested = plan.effective.nested_podman;
+        let mut options = container::RunOptions {
+            project: self.project_id.clone(),
+            volumes: Vec::new(),
+            read_only: place.lecture,
+            cpus: plan.resources.cpus.clone(),
+            memory: plan.resources.memory.clone(),
+            network: container::NetworkPlan::Host,
+            pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
+            devices: container::nested_devices(nested),
+        };
+        // La place d'abord : la machine décide d'où viennent l'image et le reste.
+        let image = container::image_tag(plan.harness_id, &plan.recipe, nested, &versions);
+        let mut demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
+        demande.machine = plan.machine.clone();
+        if plan.filtre() {
+            demande.reseau = Reseau::Filtre;
+        }
+        let sa_place = self.agents.places().prendre(demande, |raison| {
+            let mut st = self.state.lock().unwrap();
+            let detail = format!("En attente d'une place : {raison}");
+            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+        });
+        let sur_la_machine = self.attendre_une_place(&agent.id, sa_place).await?;
+        ailleurs(sur_la_machine.machine()).map_err(SessionError::Container)?;
         let image = container::ensure_image(
             &plan.runtime,
             plan.harness_id,
             &plan.recipe,
-            plan.effective.nested_podman,
-            &self.agents.versions().await,
+            nested,
+            &versions,
             |step| {
                 tracing::info!(agent = %agent.name, "{step}");
                 let detail = format!(
@@ -1735,23 +1779,7 @@ impl Inner {
         } else {
             (None, container::NetworkPlan::Host)
         };
-        let options = container::RunOptions {
-            project: self.project_id.clone(),
-            volumes: Vec::new(),
-            read_only: lecture,
-            cpus: plan.resources.cpus.clone(),
-            memory: plan.resources.memory.clone(),
-            network,
-            pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
-            devices: container::nested_devices(plan.effective.nested_podman),
-        };
-        let demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
-        let place = self.agents.places().prendre(demande, |raison| {
-            let mut st = self.state.lock().unwrap();
-            let detail = format!("En attente d'une place : {raison}");
-            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
-        });
-        let sur_la_machine = self.attendre_une_place(&agent.id, place).await?;
+        options.network = network;
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         let run = container::Run::de(&plan.recipe, &image, &name, &project_dir, &home_copy);
@@ -2056,11 +2084,30 @@ struct Resolved {
     avis_copie: Option<String>,
 }
 
+impl ContainerPlan {
+    /// Son conteneur sort-il par le filtre ? Celui du projet n'a pas d'autre
+    /// sortie.
+    fn filtre(&self) -> bool {
+        self.filtered || self.effective.project_container
+    }
+}
+
 /// Où tourne l'agent : sur le PC, ou dans un conteneur.
 enum Launch {
     /// Commande ACP du harness détecté.
     Pc(AcpCommand),
     Container(Box<ContainerPlan>),
+}
+
+/// Une place prise ailleurs que sur le serveur ne se lance pas ici à la place :
+/// l'humain a choisi cette machine.
+fn ailleurs(machine: &str) -> Result<(), String> {
+    if machine == SERVEUR {
+        return Ok(());
+    }
+    Err(format!(
+        "« {machine} » ne sait pas encore faire tourner un agent"
+    ))
 }
 
 /// Ce que l'humain lit quand un harness a perdu sa connexion.
@@ -2092,6 +2139,8 @@ struct ContainerPlan {
     filtered: bool,
     /// Tous les réglages de l'agent.
     effective: Effective,
+    /// Où il travaille.
+    machine: Choix,
 }
 
 /// L'empreinte des secrets reçus (FNV-1a) : seule elle reste dans la clé de
@@ -2452,6 +2501,7 @@ mod tests {
             harness: "opencode".into(),
             model: None,
             effort: None,
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,
@@ -2461,6 +2511,38 @@ mod tests {
 
             overrides: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_plan_is_filtered_by_its_rules_or_by_the_container_of_the_project() {
+        let spec = binome_agents::catalog::agent("opencode").unwrap();
+        for (filtered, maitre, attendu) in [
+            (false, false, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let mut effective = Settings::default().effective(&Default::default(), None);
+            effective.project_container = maitre;
+            let plan = ContainerPlan {
+                runtime: Engine::new(container::RuntimeKind::Podman, "podman".into()),
+                harness_id: spec.id,
+                harness_name: spec.name,
+                command: "opencode".into(),
+                recipe: spec.container.unwrap(),
+                pc_home: None,
+                resources: Resources::default(),
+                filtered,
+                effective,
+                machine: Choix::Auto,
+            };
+            assert_eq!(plan.filtre(), attendu);
+        }
+    }
+
+    #[test]
+    fn a_place_elsewhere_is_never_used_here() {
+        assert_eq!(ailleurs(SERVEUR), Ok(()));
+        assert!(ailleurs("pc").unwrap_err().contains("« pc »"));
     }
 
     fn team() -> Vec<ProjectAgent> {
