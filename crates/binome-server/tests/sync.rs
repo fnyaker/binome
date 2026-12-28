@@ -484,7 +484,6 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["defaultHarness"], serde_json::Value::Null);
     assert_eq!(initial["relayLimit"], 8);
     assert_eq!(initial["containers"], "auto");
-    assert_eq!(initial["subagentLimit"], 10);
     assert_eq!(initial["extraFolders"], serde_json::json!([]));
     assert_eq!(initial["approvals"], serde_json::json!({}));
     assert_eq!(initial["cpus"], "auto");
@@ -555,7 +554,6 @@ async fn settings_are_saved_and_shape_new_projects() {
         "writeMode": "suggestion",
         "relayLimit": 5,
         "containers": "docker",
-        "subagentLimit": 3,
         "extraFolders": [],
         "mcpServers": [],
         "remote": { "actif": false, "mode": "tailscale", "nom": "", "apercus": 3 },

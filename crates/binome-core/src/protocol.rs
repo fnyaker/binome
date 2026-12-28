@@ -76,7 +76,11 @@ pub enum ClientMsg {
         #[serde(default)]
         name: Option<String>,
         members: Vec<String>,
+        #[serde(default)]
+        settings: ThreadSettings,
     },
+    /// Range un fil fini : ce qui y tourne s'arrête. `closed: false` le rouvre.
+    CloseChannel { channel: String, closed: bool },
     /// Arrête le tour en cours d'un agent (`agent_id` absent : tous), dans un
     /// fil ou dans tous (`thread` absent).
     Stop {
@@ -551,6 +555,33 @@ pub struct Channel {
     pub parent: Option<String>,
     /// Date de création, RFC 3339.
     pub at: String,
+    /// Ce que ceux qui y travaillent y ont de particulier.
+    #[serde(default, skip_serializing_if = "ThreadSettings::is_empty")]
+    pub settings: ThreadSettings,
+    /// Fini : rangé à part, sans session. Y écrire le rouvre.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+}
+
+/// Ce qu'un fil change aux réglages des agents qui y travaillent ; absent :
+/// comme ailleurs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ThreadSettings {
+    /// L'id d'un rôle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// Dans une copie des fichiers à eux, ou directement dans le projet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<bool>,
+}
+
+impl ThreadSettings {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1052,6 +1083,8 @@ mod tests {
             created_by: "Maître".into(),
             parent: None,
             at: "2026-01-02T03:04:05Z".into(),
+            settings: ThreadSettings::default(),
+            closed: false,
         }
     }
 
@@ -1119,13 +1152,24 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             open,
-            ClientMsg::OpenChannel { name: Some(ref n), ref members } if n == "Revue" && members == &["a1", "a2"]
+            ClientMsg::OpenChannel { name: Some(ref n), ref members, .. } if n == "Revue" && members == &["a1", "a2"]
         ));
         let unnamed: ClientMsg =
             serde_json::from_str(r#"{"type":"openChannel","members":["a1"]}"#).unwrap();
         assert!(matches!(
             unnamed,
-            ClientMsg::OpenChannel { name: None, ref members } if members == &["a1"]
+            ClientMsg::OpenChannel { name: None, ref members, ref settings }
+                if members == &["a1"] && settings.is_empty()
+        ));
+        let bas = r#"{"type":"openChannel","members":["a1"],"settings":{"effort":"low"}}"#;
+        assert!(matches!(
+            serde_json::from_str(bas).unwrap(),
+            ClientMsg::OpenChannel { settings: ThreadSettings { effort: Some(e), .. }, .. } if e == "low"
+        ));
+        let ferme = r#"{"type":"closeChannel","channel":"c1","closed":true}"#;
+        assert!(matches!(
+            serde_json::from_str(ferme).unwrap(),
+            ClientMsg::CloseChannel { channel, closed: true } if channel == "c1"
         ));
     }
 
@@ -1526,8 +1570,17 @@ mod tests {
         assert_eq!(lu.thread, MAIN_THREAD);
 
         let mut c = channel();
+        let absents = |c: &Channel| {
+            let c = json(c);
+            ["parent", "settings", "closed"].map(|k| c.get(k).is_none())
+        };
+        assert_eq!(absents(&c), [true; 3]);
         c.parent = Some(MAIN_THREAD.into());
+        c.closed = true;
+        c.settings.copy = Some(false);
         assert_eq!(json(&c)["parent"], MAIN_THREAD);
+        assert_eq!(json(&c)["closed"], true);
+        assert_eq!(json(&c)["settings"], parse(r#"{"copy":false}"#));
         let mut m = message();
         assert_eq!(m.author_thread(), m.channel);
         m.thread = Some("c1".into());

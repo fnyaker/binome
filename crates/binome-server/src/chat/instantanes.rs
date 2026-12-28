@@ -5,8 +5,8 @@
 use binome_store::ProjectAgent;
 use time::OffsetDateTime;
 
+use super::agents::free_name;
 use super::contexte::Control;
-use super::subagents::free_name;
 use super::{Chat, Instance, Runtime, securite};
 
 impl Chat {
@@ -42,7 +42,8 @@ impl Chat {
                     agent = ProjectAgent {
                         id: binome_core::new_id(),
                         name: free_name(&p.agents, modele.name.trim()),
-                        duplicable: false,
+                        max_instances: None,
+                        efforts: None,
                         spawned_by: None,
                         based_on: None,
                         ..modele.clone()

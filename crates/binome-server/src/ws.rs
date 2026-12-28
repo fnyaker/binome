@@ -149,8 +149,11 @@ async fn session(
                                     room.chat().say(&actor, &channel, &text, context, images);
                                 }
                             }
-                            ClientMsg::OpenChannel { name, members } => {
-                                room.chat().open_channel(&actor, name.as_deref(), &members);
+                            ClientMsg::OpenChannel { name, members, settings } => {
+                                room.chat().open_channel(&actor, name.as_deref(), &members, settings);
+                            }
+                            ClientMsg::CloseChannel { channel, closed } => {
+                                room.chat().close_channel(&channel, closed);
                             }
                             ClientMsg::Stop { agent_id, thread } => {
                                 room.arreter_les_relectures(agent_id.as_deref());

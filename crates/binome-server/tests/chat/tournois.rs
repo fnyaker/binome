@@ -63,14 +63,6 @@ impl Env {
         }
         panic!("{vus:?}");
     }
-
-    async fn du_systeme(&self) -> Vec<String> {
-        messages(&self.history().await)
-            .iter()
-            .filter(|m| m["authorId"] == "system")
-            .map(|m| m["text"].as_str().unwrap().to_string())
-            .collect()
-    }
 }
 
 fn deux(tache: &str) -> Value {

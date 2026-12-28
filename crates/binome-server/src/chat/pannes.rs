@@ -256,8 +256,8 @@ impl Inner {
         else {
             return false;
         };
-        let agent = project.agents.iter().find(|a| a.id == qui.agent());
-        let (Some(agent), Some(rt)) = (agent, st.agents.get(qui)) else {
+        let agent = self.agent_dans(&project, qui);
+        let (Some(agent), Some(rt)) = (&agent, st.agents.get(qui)) else {
             return false;
         };
         if st.halted || st.closed || rt.arrete {
@@ -329,7 +329,7 @@ impl Inner {
     ) -> Option<bool> {
         let halted = st.halted || st.closed;
         let project = self.store.project(&self.project_id).ok()?;
-        let agent = project.agents.iter().find(|a| a.id == qui.agent())?;
+        let agent = &self.agent_dans(&project, qui)?;
         let reglages = self.effective(&project, Some(&agent.overrides));
         let rt = st.agents.get_mut(qui)?;
         if halted || rt.arrete {
@@ -477,22 +477,6 @@ impl Inner {
                 salle.revoir_les_files();
             }
         });
-    }
-
-    /// Lance la tâche d'un agent, s'il a de quoi faire et n'en a pas déjà une.
-    pub(super) fn reveiller(self: &Arc<Self>, st: &mut State, qui: &Instance) {
-        let closed = st.closed;
-        let Some(rt) = st.agents.get_mut(qui) else {
-            return;
-        };
-        if closed || rt.running || (rt.pending.is_empty() && rt.control.is_none()) {
-            return;
-        }
-        rt.running = true;
-        self.revoir_les_files();
-        let inner = Arc::clone(self);
-        let id = qui.clone();
-        rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
     }
 }
 

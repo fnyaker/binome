@@ -240,13 +240,12 @@ impl Chat {
 }
 
 impl Inner {
-    /// Ses réglages donnent-ils une copie à cet agent ?
-    pub(super) fn veut_une_copie(&self, project: &ProjectInfo, agent_id: &str) -> bool {
-        let agent = project.agents.iter().find(|a| a.id == agent_id);
-        agent.is_some_and(|a| {
+    /// Ses réglages donnent-ils une copie à cet agent, dans ce fil ?
+    pub(super) fn veut_une_copie(&self, project: &ProjectInfo, qui: &Instance) -> bool {
+        self.agent_dans(project, qui).is_some_and(|a| {
             // Un rôle en lecture seule n'a rien à isoler : il lit le projet.
             self.effective(project, Some(&a.overrides)).workspace == Workspace::Copy
-                && !self.en_lecture(project, agent_id)
+                && !self.en_lecture(project, qui)
         })
     }
 
@@ -259,23 +258,24 @@ impl Inner {
         ) else {
             return;
         };
-        let agents: Vec<String> = project
-            .agents
-            .iter()
-            .filter(|a| self.veut_une_copie(&project, &a.id))
-            .map(|a| a.id.clone())
-            .collect();
-        let actives: Vec<String> = {
+        let actives: Vec<Instance> = {
             // Celui qui travaille encore dans la sienne la garde.
             let st = self.state.lock().unwrap();
             let actifs = st.agents.iter().filter(|(_, rt)| rt.running);
-            actifs.map(|(qui, _)| qui.cle()).collect()
+            actifs.map(|(qui, _)| qui.clone()).collect()
         };
-        // Celles d'un agent servent dans tous ses fils.
-        let utile = move |cle: &str| {
-            actives.iter().any(|a| a == cle)
-                || agents.iter().any(|a| a == Instance::de_cle(cle).agent())
-        };
+        // Celles d'aujourd'hui seulement : une copie qui naît sert.
+        let inutiles: Vec<String> = self
+            .code
+            .cles()
+            .into_iter()
+            .filter(|cle| {
+                let qui = Instance::de_cle(cle);
+                let range = self.find_channel(qui.fil()).is_some_and(|f| f.closed);
+                !actives.contains(&qui) && (range || !self.veut_une_copie(&project, &qui))
+            })
+            .collect();
+        let utile = move |cle: &str| !inutiles.iter().any(|i| i == cle);
         if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
             salle.arreter_recettes_en_copie(|cle| !utile(cle));
         }

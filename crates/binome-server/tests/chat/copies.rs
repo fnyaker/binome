@@ -309,26 +309,6 @@ async fn an_agent_in_its_copy_has_other_tools() {
 }
 
 #[tokio::test]
-async fn a_subagent_can_be_given_its_own_copy() {
-    let mut agents = two_agents();
-    agents[1]["duplicable"] = json!(true);
-    let e = env(agents).await;
-    let creer = async |copie: Value| {
-        let args = json!({ "base": "Critique", "copie": copie });
-        e.tool("a1", "creer_sous_agent", args).await
-    };
-    assert!(creer(json!("oui")).await.1);
-    for (copie, attendu) in [
-        (json!(true), json!("copy")),
-        (json!(false), json!("shared")),
-        (Value::Null, Value::Null),
-    ] {
-        assert!(!creer(copie).await.1);
-        assert_eq!(e.agents_now().last().unwrap()["workspace"], attendu);
-    }
-}
-
-#[tokio::test]
 async fn recipes_run_in_the_copy_beside_those_of_the_project() {
     let e = sur_le_pc().await;
     e.set_agents(un_en_copie()).await;

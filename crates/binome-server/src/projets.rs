@@ -98,7 +98,7 @@ fn agents_neufs(
     presents: &[ProjectAgent],
     voulus: &[AgentDeModele],
 ) -> Vec<ProjectAgent> {
-    let premier = presents.iter().find(|a| !a.is_subagent());
+    let premier = presents.iter().find(|a| !a.de_passage());
     let Some(harness) = s
         .default_harness
         .as_ref()
@@ -156,7 +156,7 @@ fn poser(
 
 /// Donne à ces flux les agents du projet ; le premier, à défaut du leur.
 fn confier(flux: &mut [Flux], agents: &[ProjectAgent]) {
-    let vrais = agents.iter().filter(|a| !a.is_subagent());
+    let vrais = agents.iter().filter(|a| !a.de_passage());
     let noms: Vec<String> = vrais.map(|a| a.name.clone()).collect();
     for f in flux {
         livres::confier(f, &noms);

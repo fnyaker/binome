@@ -259,7 +259,7 @@ impl Room {
             return self.fiche_flux(nom).map(Some);
         }
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
-        if !agents.iter().any(|a| !a.is_subagent()) {
+        if !agents.iter().any(|a| !a.de_passage()) {
             return Err("Le juge a besoin d'un agent dans le projet.".into());
         }
         Ok(self.flux_livre("departager"))

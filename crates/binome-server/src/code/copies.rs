@@ -533,7 +533,7 @@ impl Code {
         Ok(self.montrer_copie(&projet, cle.into()))
     }
 
-    fn cles(&self) -> Vec<String> {
+    pub(crate) fn cles(&self) -> Vec<String> {
         let entrees = std::fs::read_dir(self.dossier_copies());
         let noms = entrees.into_iter().flatten().filter_map(Result::ok);
         noms.filter_map(|e| e.file_name().into_string().ok())

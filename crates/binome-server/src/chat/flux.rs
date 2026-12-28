@@ -13,8 +13,8 @@ use binome_store::heritage::{ApprovalMode, Overrides};
 use binome_store::{AuditKind, ProjectAgent};
 use tokio::sync::{mpsc, oneshot};
 
+use super::agents::{free_name, name_taken};
 use super::serveurs::Externes;
-use super::subagents::{free_name, name_taken};
 use super::{
     CONTAINER_WORKDIR, Chat, Inner, Instance, Launch, MAIN_CHANNEL, Place, ailleurs, new_message,
     split_first_channel,
@@ -211,8 +211,16 @@ impl Chat {
             return Ok(c.id);
         }
         self.inner
-            .open_channel((agent_id, None), Some(nom), &[agent_id.to_string()], false)
-            .map(|(c, _)| c.id)
+            .open_channel(
+                &super::Origine {
+                    par: agent_id,
+                    parent: None,
+                },
+                Some(nom),
+                &[agent_id.to_string()],
+                Default::default(),
+            )
+            .map(|c| c.id)
     }
 
     /// L'agent, dans le fil de ce nom.
@@ -301,7 +309,8 @@ impl Chat {
             effort: rempli(effort).or_else(|| copie?.effort.clone()),
             machine: copie.and_then(|b| b.machine.clone()),
             role: base.and_then(|b| b.role.clone()),
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
             spawned_by: Some(format!("{PREFIXE}{execution}")),
             based_on: base.map(|b| b.id.clone()),
             folders: base.and_then(|b| b.folders.clone()),
@@ -327,17 +336,22 @@ impl Chat {
         })
     }
 
-    /// Les agents jetables qu'un arrêt de Binome a laissés dans le projet.
+    /// Les agents jetables qu'un arrêt de Binome a laissés dans le projet. Un
+    /// sous-agent d'avant les fils devient un agent comme les autres.
     pub(crate) fn retirer_les_jetables(&self) {
         let reste = self
             .project()
-            .is_some_and(|p| p.agents.iter().any(est_jetable));
+            .is_some_and(|p| p.agents.iter().any(ProjectAgent::de_passage));
         if reste {
             let _ = self
                 .inner
                 .store
                 .update_project(&self.inner.project_id, |p| {
-                    p.agents.retain(|a| !est_jetable(a))
+                    p.agents.retain(|a| !est_jetable(a));
+                    for a in &mut p.agents {
+                        a.spawned_by = None;
+                        a.based_on = None;
+                    }
                 });
         }
     }
@@ -374,7 +388,8 @@ impl Chat {
             effort: rempli(qui.effort),
             machine: None,
             role: None,
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
             spawned_by: None,
             based_on: None,
             folders: Some(Vec::new()),

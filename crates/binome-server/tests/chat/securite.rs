@@ -253,7 +253,7 @@ pub(crate) async fn emergency(e: &Env, body: Value) -> Value {
     res.json().await.unwrap()
 }
 
-const HALTED: &str = "Arrêt d'urgence : agents, sous-agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
+const HALTED: &str = "Arrêt d'urgence : agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
 
 #[tokio::test]
 async fn the_emergency_stop_kills_every_agent_in_mid_turn_and_nothing_restarts_alone() {
@@ -302,7 +302,7 @@ async fn the_emergency_stop_kills_every_agent_in_mid_turn_and_nothing_restarts_a
     e.ok(
         "a1",
         "ecrire",
-        json!({ "canal": "fil", "texte": "@Critique réveille-toi" }),
+        json!({ "fil": "fil", "texte": "@Critique réveille-toi" }),
     )
     .await;
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -504,7 +504,7 @@ async fn limits_and_agent_settings_are_checked_when_saved() {
     // Valide : enregistré à plat, à côté des champs du projet.
     let mut agents = two_agents();
     agents[0]["approvals"] = json!({ "delete": "auto" });
-    agents[0]["subagentLimit"] = json!(2);
+    agents[0]["maxInstances"] = json!(2);
     let res = e
         .put_project(json!({ "agents": agents, "relayLimit": 4, "writeMode": "suggestion" }))
         .await;
@@ -513,7 +513,7 @@ async fn limits_and_agent_settings_are_checked_when_saved() {
     assert_eq!(saved["relayLimit"], 4);
     assert_eq!(saved["writeMode"], "suggestion");
     assert_eq!(saved["agents"][0]["approvals"], json!({ "delete": "auto" }));
-    assert_eq!(saved["agents"][0]["subagentLimit"], 2);
+    assert_eq!(saved["agents"][0]["maxInstances"], 2);
     assert!(saved["agents"][1].get("approvals").is_none());
 }
 
@@ -579,10 +579,10 @@ async fn an_archived_project_stops_its_agents_and_is_read_only_for_them() {
     // Les outils d'écriture sont refusés, la lecture reste.
     let refused = "Le projet est archivé : il est en lecture seule pour les agents.";
     for (tool, args) in [
-        ("ecrire", json!({ "canal": "fil", "texte": "x" })),
+        ("ecrire", json!({ "fil": "fil", "texte": "x" })),
         (
-            "ouvrir_canal",
-            json!({ "agents": ["Critique"], "texte": "x" }),
+            "ouvrir_fil",
+            json!({ "agents": ["Critique"], "mission": "x" }),
         ),
         ("ajouter_note", json!({ "texte": "x" })),
         ("modifier_element", json!({ "id": id, "texte": "y" })),
@@ -591,8 +591,7 @@ async fn an_archived_project_stops_its_agents_and_is_read_only_for_them() {
         ("creer_cadre", json!({ "titre": "C", "elements": [id] })),
         ("modifier_cadre", json!({ "id": id, "plie": true })),
         ("ranger", json!({})),
-        ("creer_sous_agent", json!({ "base": "Critique" })),
-        ("tuer_sous_agent", json!({ "nom": "Critique" })),
+        ("fermer_fil", json!({ "fil": "Un" })),
         ("commiter", json!({ "message": "x" })),
         ("pousser", json!({})),
     ] {
@@ -647,21 +646,6 @@ impl Env {
         assert!(res.status().is_success());
         id
     }
-}
-
-#[tokio::test]
-async fn the_subagent_limit_of_the_calling_agent_applies() {
-    let mut agents = crew();
-    agents[0]["subagentLimit"] = json!(0);
-    let e = env(agents).await;
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        "Tu as déjà 0 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
-    );
-    // Scribe n'a pas de limite à lui : celle de l'application.
-    e.ok("a3", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
 }
 
 #[tokio::test]

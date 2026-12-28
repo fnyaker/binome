@@ -30,8 +30,8 @@ impl Poste {
 }
 
 impl Chat {
-    /// Les agents du projet, dans son ordre ; les sous-agents travaillent pour
-    /// celui qui les a créés, la file ne les compte pas.
+    /// Les agents du projet, dans son ordre ; ceux d'un flux n'y sont que le
+    /// temps d'une étape, la file ne les compte pas.
     pub(crate) fn postes(&self) -> Vec<Poste> {
         let Some(project) = self.project() else {
             return Vec::new();
@@ -89,12 +89,13 @@ impl Chat {
             return false;
         }
         if human {
-            st.relay_count = 0;
-            st.relay_blocked = false;
+            st.relais.clear();
+            st.fils_ouverts = 0;
             st.halted = false;
             st.human_name = author.name.clone();
         }
-        if relais && !inner.relais_permis(&mut st, &project) {
+        let ou = agents.first().map_or(MAIN_CHANNEL, Instance::fil);
+        if relais && !inner.relais_permis(&mut st, &project, ou) {
             return false;
         }
         // Une fois par fil, là où travaille chacun.

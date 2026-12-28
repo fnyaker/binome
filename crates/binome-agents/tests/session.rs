@@ -1166,17 +1166,17 @@ async fn the_faux_harness_calls_the_mcp_tools_on_request() {
         (
             "[fil] Maître : outil:ecrire fil bonjour tout le monde",
             "ecrire",
-            serde_json::json!({ "canal": "fil", "texte": "bonjour tout le monde" }),
+            serde_json::json!({ "fil": "fil", "texte": "bonjour tout le monde" }),
         ),
         (
             "[#Canal] Maître : outil:ouvrir Critique,Rédacteur Un message",
-            "ouvrir_canal",
-            serde_json::json!({ "agents": ["Critique", "Rédacteur"], "texte": "Un message" }),
+            "ouvrir_fil",
+            serde_json::json!({ "agents": ["Critique", "Rédacteur"], "mission": "Un message" }),
         ),
         (
             "[fil] Maître : outil:lire abc123",
-            "lire_canal",
-            serde_json::json!({ "canal": "abc123" }),
+            "lire_fil",
+            serde_json::json!({ "fil": "abc123" }),
         ),
         (
             "[fil] Maître : outil:agents",

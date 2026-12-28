@@ -37,7 +37,7 @@ pub(super) fn trier(
 }
 
 /// Un nombre à la française : « 1 200 ».
-fn nombre(n: u64) -> String {
+pub(super) fn nombre(n: u64) -> String {
     let chiffres = n.to_string();
     let mut dit = String::new();
     for (i, c) in chiffres.chars().enumerate() {
@@ -50,7 +50,7 @@ fn nombre(n: u64) -> String {
 }
 
 /// Des millionièmes de dollar : « 1 200,50 $ ».
-fn dollars(millioniemes: u64) -> String {
+pub(super) fn dollars(millioniemes: u64) -> String {
     let cents = millioniemes / 10_000;
     format!("{},{:02}\u{a0}$", nombre(cents / 100), cents % 100)
 }

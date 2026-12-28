@@ -420,18 +420,18 @@ fn tool_request(text: &str) -> Option<(String, Value)> {
     match command {
         "ecrire" => {
             let (canal, texte) = args.split_once(' ')?;
-            Some(("ecrire".into(), json!({ "canal": canal, "texte": texte })))
+            Some(("ecrire".into(), json!({ "fil": canal, "texte": texte })))
         }
         "ouvrir" => {
             let (noms, texte) = args.split_once(' ')?;
             let agents: Vec<&str> = noms.split(',').collect();
             Some((
-                "ouvrir_canal".into(),
-                json!({ "agents": agents, "texte": texte }),
+                "ouvrir_fil".into(),
+                json!({ "agents": agents, "mission": texte }),
             ))
         }
         "lire" if !args.trim().is_empty() => {
-            Some(("lire_canal".into(), json!({ "canal": args.trim() })))
+            Some(("lire_fil".into(), json!({ "fil": args.trim() })))
         }
         "agents" => Some(("lister_agents".into(), json!({}))),
         "json" => {

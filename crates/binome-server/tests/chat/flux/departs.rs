@@ -620,12 +620,17 @@ async fn at_the_start_projects_with_flows_open_unless_archived() {
                 let mut reste = p.agents[1].clone();
                 (reste.id, reste.name) = ("j".into(), "Reste".into());
                 reste.spawned_by = Some("flux:mort".into());
-                p.agents.retain(|a| a.id != "j");
-                p.agents.push(reste);
+                // Un sous-agent d'avant les fils.
+                let mut ancien = p.agents[1].clone();
+                (ancien.id, ancien.name) = ("s".into(), "Ancien".into());
+                ancien.spawned_by = Some("a1".into());
+                ancien.based_on = Some("a2".into());
+                p.agents.retain(|a| a.id != "j" && a.id != "s");
+                p.agents.extend([reste, ancien]);
             })
             .unwrap();
     };
-    let demarrer = || async {
+    let demarrer = async |archive: bool| {
         let search = Search {
             dirs: vec![],
             home: None,
@@ -635,24 +640,22 @@ async fn at_the_start_projects_with_flows_open_unless_archived() {
         let agents = Agents::with_search(store.root(), search);
         let autre = AppState::with_agents(store, TOKEN, agents);
         autre.init().await;
-        let noms: Vec<String> = autre
-            .store()
-            .project(&e.project)
-            .unwrap()
-            .agents
-            .into_iter()
-            .map(|a| a.name)
-            .collect();
+        let agents = autre.store().project(&e.project).unwrap().agents;
+        let noms: Vec<String> = agents.iter().map(|a| a.name.clone()).collect();
+        let ordinaires = agents
+            .iter()
+            .filter(|a| a.spawned_by.is_none() && a.based_on.is_none());
+        assert_eq!(ordinaires.count(), if archive { 2 } else { 3 });
         (salle_recit(&autre, &e.project, &x)["etat"].clone(), noms)
     };
     regler(true);
-    let (etat, noms) = demarrer().await;
+    let (etat, noms) = demarrer(true).await;
     assert_eq!(etat, "en-cours", "un projet archivé reste fermé");
-    assert_eq!(noms.len(), 3);
+    assert_eq!(noms.len(), 4);
     regler(false);
-    let (etat, noms) = demarrer().await;
+    let (etat, noms) = demarrer(false).await;
     assert_eq!(etat, "interrompue");
-    assert_eq!(noms, ["Assistant", "Critique"]);
+    assert_eq!(noms, ["Assistant", "Critique", "Ancien"]);
 }
 
 #[tokio::test]

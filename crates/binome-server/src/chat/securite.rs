@@ -22,20 +22,20 @@ const ALLOW: &str = "autoriser";
 /// L'option qui la refuse.
 const REFUSE: &str = "refuser";
 
-pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents, sous-agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
-pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents et sous-agents sont arrêtés.";
+pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
+pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents sont arrêtés.";
 pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du projet pour les relancer.";
 pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 43] = [
+pub(crate) const WRITE_TOOLS: [&str; 42] = [
     "retenir",
     "oublier",
     "ecrire",
     "observer_element",
     "ne_plus_observer",
-    "ouvrir_canal",
+    "ouvrir_fil",
     "ajouter_note",
     "modifier_element",
     "supprimer_element",
@@ -43,8 +43,7 @@ pub(crate) const WRITE_TOOLS: [&str; 43] = [
     "creer_cadre",
     "modifier_cadre",
     "ranger",
-    "creer_sous_agent",
-    "tuer_sous_agent",
+    "fermer_fil",
     "creer_carte",
     "modifier_carte",
     "essayer_carte",
@@ -131,9 +130,8 @@ impl Inner {
             Ok(p) => {
                 let e = self.effective(&p, Some(&agent.overrides));
                 let mut texte = e.agent_guidance;
-                // Un sous-agent ou l'agent d'un flux répond à un agent, pas à
-                // quelqu'un qui apprend.
-                let apprendre = if agent.is_subagent() {
+                // L'agent d'un flux ne répond pas à quelqu'un qui apprend.
+                let apprendre = if agent.de_passage() {
                     String::new()
                 } else {
                     e.apprentissage.consigne()
@@ -312,7 +310,7 @@ impl Chat {
         }
     }
 
-    /// Arrêt d'urgence du projet : tous ses agents et sous-agents. Les
+    /// Arrêt d'urgence du projet : tous ses agents. Les
     /// conteneurs sont retirés par [`sweep_containers`]. Rend le nombre
     /// d'agents arrêtés.
     pub fn emergency_stop(&self) -> usize {

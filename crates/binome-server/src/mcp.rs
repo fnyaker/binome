@@ -1,13 +1,13 @@
 //! Le serveur MCP de Binome : les outils que le moteur met à la disposition
 //! des agents (écrire, ouvrir un canal, lire, lister les agents et les
-//! dossiers, lire et modifier le canevas, créer et tuer des sous-agents),
+//! dossiers, lire et modifier le canevas, ouvrir des fils),
 //! parlés en JSON-RPC.
 //!
 //! Le moteur répond sur `POST /api/projects/{id}/mcp?agent={agentId}` ; un
 //! harness ne sait lancer que des serveurs MCP « stdio », d'où le pont
 //! (`binome mcp`, voir [`crate::bridge`]) qui relaie chaque ligne vers cette
 //! route. Les règles sont décrites dans `docs/conversation.md` et
-//! `docs/canevas-et-sous-agents.md`.
+//! `docs/canevas.md` et `docs/fils.md`.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -18,9 +18,9 @@ use sha2::{Digest, Sha256};
 
 use crate::AppState;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
+use crate::chat::fils::Voulu;
 use crate::chat::roles;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
-use crate::chat::subagents::SousAgent;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
 use crate::chat::{Instance, MAIN_CHANNEL};
@@ -175,7 +175,7 @@ fn initialize(params: &Value) -> Value {
 /// Les outils d'un agent : ceux de Binome, et les flux du projet ouverts aux
 /// agents.
 fn outils_de(room: &Room, qui: &Instance) -> Value {
-    let mut tools = tool_list(room.chat().is_ordinary(qui));
+    let mut tools = tool_list();
     if let Some(liste) = tools.as_array_mut() {
         if room.chat().en_copie(qui) {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
@@ -192,9 +192,8 @@ fn outils_de(room: &Room, qui: &Instance) -> Value {
     tools
 }
 
-/// Les outils, avec le schéma JSON de leurs arguments. Ceux des sous-agents
-/// ne sont listés que pour un agent `ordinary` (ni dupliquable ni sous-agent).
-fn tool_list(ordinary: bool) -> Value {
+/// Les outils, avec le schéma JSON de leurs arguments.
+fn tool_list() -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
     tools.extend(crate::cadres::tool_list());
@@ -215,9 +214,6 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::flux::outils::tool_list());
     tools.extend(crate::projets::tool_list());
     tools.extend(recettes::tool_list_services());
-    if ordinary {
-        tools.extend(subagent_tools());
-    }
     Value::Array(tools)
 }
 
@@ -225,12 +221,13 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 81] = [
+const LIBELLES: [(&str, &str); 80] = [
     ("ecrire", "Écrit un message"),
-    ("ouvrir_canal", "Parle à d'autres agents"),
-    ("lire_canal", "Relit la conversation"),
+    ("ouvrir_fil", "Ouvre un fil"),
+    ("fermer_fil", "Range un fil"),
+    ("lire_fil", "Relit la conversation"),
     ("relire_dictee", "Relit le texte exact de ta dictée"),
-    ("lister_canaux", "Regarde ses canaux"),
+    ("lister_fils", "Regarde ses fils"),
     ("lister_agents", "Regarde qui peut aider"),
     ("lister_dossiers", "Regarde ses dossiers"),
     ("lister_canevas", "Regarde les canevas"),
@@ -308,8 +305,6 @@ const LIBELLES: [(&str, &str); 81] = [
     ("modifier_flux", "Modifie un flux de travail"),
     ("lister_options", "Regarde les options du projet"),
     ("appliquer_option", "Propose une option pour le projet"),
-    ("creer_sous_agent", "Crée un sous-agent"),
-    ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
@@ -369,39 +364,51 @@ fn channel_tools() -> Vec<Value> {
     let tools = json!([
         {
             "name": "ecrire",
-            "description": "Publie un message dans le fil commun (« fil ») ou dans un canal privé dont tu es membre. Dans un canal privé, tous ses membres le reçoivent ; dans le fil, écris @Nom pour réveiller quelqu'un.",
+            "description": "Publie un message dans le fil principal (« fil ») ou dans un fil que tu as ouvert ou où tu travailles. Dans un fil à part, ceux qui y travaillent le reçoivent ; dans le principal, écris @Nom pour réveiller quelqu'un. Ta réponse, elle, va toujours dans le fil où tu es.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canal": { "type": "string", "description": "« fil », ou le nom ou l'id d'un canal dont tu es membre." },
+                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
                     "texte": { "type": "string", "description": "Le message à publier." }
                 },
-                "required": ["canal", "texte"]
+                "required": ["fil", "texte"]
             }
         },
         {
-            "name": "ouvrir_canal",
-            "description": "Ouvre un canal privé avec d'autres agents (toi compris) et y publie un premier message. Si un canal avec exactement ces membres existe déjà, il est réutilisé. Renvoie le nom du canal.",
+            "name": "ouvrir_fil",
+            "description": "Confie un travail à un agent dans un fil à part, avec un contexte neuf : à un autre agent, ou à toi-même (« moi ») pour travailler à deux endroits à la fois. Tu n'as pas besoin de demander à l'humain, qui voit et arrête ce qu'il veut. Regarde d'abord avec lister_agents ce que coûte chacun. La réponse te revient dans le fil où tu es : n'attends pas, continue ou finis. Rend ce que le travail devrait coûter.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Les noms des agents à inviter." },
-                    "texte": { "type": "string", "description": "Le premier message du canal." },
-                    "nom": { "type": "string", "description": "Le nom du canal (par défaut, les noms des membres)." }
+                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Les noms de ceux qui y travaillent ; « moi » : toi. Un seul le plus souvent." },
+                    "mission": { "type": "string", "description": "Ce qu'il doit faire, avec tout ce qu'il doit savoir : il ne voit rien de ta conversation." },
+                    "nom": { "type": "string", "description": "Le nom du fil, en quelques mots (par défaut, ceux des agents)." },
+                    "effort": { "type": "string", "description": "L'effort de réflexion dans ce fil : bas pour un travail simple. Par défaut, celui de l'agent." },
+                    "role": { "type": "string", "description": "Le rôle à tenir dans ce fil (voir lister_agents), avec sa consigne et ses droits." },
+                    "copie": { "type": "boolean", "description": "Travailler dans une copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent." }
                 },
-                "required": ["agents", "texte"]
+                "required": ["agents", "mission"]
             }
         },
         {
-            "name": "lire_canal",
-            "description": "Lit les derniers messages du fil ou d'un canal dont tu es membre, une ligne « [heure] auteur : texte » chacun.",
+            "name": "fermer_fil",
+            "description": "Range un fil dont tu n'as plus besoin, avec ceux qu'on a ouverts de là : ce qui y tourne s'arrête. Ses messages restent, et y écrire le rouvre.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "fil": { "type": "string", "description": "Le nom ou l'id du fil." } },
+                "required": ["fil"]
+            }
+        },
+        {
+            "name": "lire_fil",
+            "description": "Lit les derniers messages d'un fil, une ligne « [heure] auteur : texte » chacun.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canal": { "type": "string", "description": "« fil », ou le nom ou l'id d'un canal dont tu es membre." },
+                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
                     "nombre": { "type": "integer", "minimum": 1, "maximum": READ_MAX, "default": READ_DEFAULT, "description": "Nombre de messages à lire." }
                 },
-                "required": ["canal"]
+                "required": ["fil"]
             }
         },
         {
@@ -415,13 +422,13 @@ fn channel_tools() -> Vec<Value> {
             }
         },
         {
-            "name": "lister_canaux",
-            "description": "Liste le fil et les canaux privés dont tu es membre, avec leurs membres.",
+            "name": "lister_fils",
+            "description": "Liste le fil principal, ceux que tu as ouverts et ceux où tu travailles : qui y travaille, et s'il a fini.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "lister_agents",
-            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » dit qui peut aider ; « dupliquable » ou « sous-agent de … » précise le rôle.",
+            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » ; ce que coûte une tâche moyenne et combien de fois le tien, dans combien de fils il travaille à la fois, et l'effort qui lui convient.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -510,16 +517,16 @@ fn observation_tools() -> Vec<Value> {
     vec![
         json!({
             "name": "observer_element",
-            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome crée un sous-agent copie de « base » avec pour mission la consigne et ce qui s'est passé (action « sous_agent »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
+            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome ouvre pour toi un fil où « base » travaille, avec pour mission la consigne et ce qui s'est passé (action « fil »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": { "type": "string", "description": "L'id de l'élément à observer (voir lire_canevas)." },
                     "canevas": { "type": "string", "description": "Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent." },
                     "sujet": { "type": "string", "description": "Ou un sujet du bus des cartes (voir lister_sujets) : chaque publication compte." },
-                    "action": { "type": "string", "enum": ["notifier", "sous_agent"], "description": "notifier : un message pour toi ; sous_agent : un sous-agent copie de base." },
+                    "action": { "type": "string", "enum": ["notifier", "fil"], "description": "notifier : un message pour toi ; fil : un fil où base travaille." },
                     "consigne": { "type": "string", "description": "Ce qu'il faut faire des changements (jointe au message ou à la mission)." },
-                    "base": { "type": "string", "description": "Avec sous_agent : le nom d'un agent dupliquable (voir lister_agents)." },
+                    "base": { "type": "string", "description": "Avec fil : le nom de l'agent qui y travaille (voir lister_agents), toi compris." },
                     "delai": { "type": "number", "minimum": 0.1, "maximum": 3600, "description": "Secondes de calme avant le déclenchement (par défaut le réglage, 1 seconde)." }
                 },
                 "required": ["action"]
@@ -538,36 +545,6 @@ fn observation_tools() -> Vec<Value> {
             "name": "lister_observations",
             "description": "Liste les observations du projet : id, ce qui est observé, par qui, l'action, le délai et la consigne ; « (toi) » marque les tiennes.",
             "inputSchema": { "type": "object", "properties": {} }
-        }),
-    ]
-}
-
-/// Les outils des sous-agents (agents ordinaires seulement).
-fn subagent_tools() -> Vec<Value> {
-    vec![
-        json!({
-            "name": "creer_sous_agent",
-            "description": "Crée un sous-agent : une copie d'un agent dupliquable du projet. Avec une mission, un canal privé s'ouvre entre vous deux et la mission y est publiée, ce qui le réveille. Le nombre de sous-agents vivants est limité : tue ceux qui ont fini.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
-                    "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
-                    "role": { "type": "string", "description": "Le rôle à lui donner (voir lister_agents), avec sa consigne, ses droits et le modèle conseillé. Par défaut, celui de l'agent copié." },
-                    "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." },
-                    "copie": { "type": "boolean", "description": "Le faire travailler dans sa propre copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent copié." }
-                },
-                "required": ["base"]
-            }
-        }),
-        json!({
-            "name": "tuer_sous_agent",
-            "description": "Tue un sous-agent : son travail en cours est interrompu et il quitte le projet. Ses canaux et ses messages restent.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "nom": { "type": "string", "description": "Le nom (ou l'id) du sous-agent." } },
-                "required": ["nom"]
-            }
         }),
     ]
 }
@@ -604,22 +581,21 @@ async fn call_tool(
         "commiter" => depot::commiter(room, qui, args).await,
         "pousser" => depot::pousser(room, qui, &crate::depot::REGLE, depot::PATIENCE).await,
         "recuperer" => depot::recuperer(room, qui, &crate::depot::REGLE).await,
-        "ecrire" => text_arg(args, "canal").and_then(|canal| {
+        "ecrire" => text_arg(args, "fil").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
             chat.tool_write(qui, canal, texte)
         }),
-        "ouvrir_canal" => open_channel(chat, qui, args),
-        "lire_canal" => text_arg(args, "canal").and_then(|canal| {
+        "ouvrir_fil" => open_thread(chat, qui, args).await,
+        "fermer_fil" => text_arg(args, "fil").and_then(|fil| chat.tool_close(qui, fil)),
+        "lire_fil" => text_arg(args, "fil").and_then(|canal| {
             let count = count_arg(args)?;
             chat.tool_read(qui, canal, count)
         }),
         "relire_dictee" => opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(qui, id)),
-        "lister_canaux" => chat.tool_channels(qui),
-        "lister_agents" => chat.tool_agents(qui),
+        "lister_fils" => chat.tool_threads(qui),
+        "lister_agents" => chat.tool_agents(qui).await,
         "lister_dossiers" => chat.tool_folders(qui),
         "appeler_carte" => crate::bus::appeler_carte(room, qui, args).await,
-        "creer_sous_agent" => spawn_subagent(chat, qui, args),
-        "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(qui, nom)),
         other => match canvas::call(room, qui, other, args)
             .or_else(|| crate::cadres::call(room, qui, other, args))
             .or_else(|| crate::cartes::outils::call(room, qui, other, args))
@@ -705,39 +681,29 @@ fn short(text: &str, max: usize) -> String {
     }
 }
 
-fn spawn_subagent(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
-    let base = text_arg(args, "base")?;
-    let name = opt_text_arg(args, "nom")?;
-    let role = opt_text_arg(args, "role")?;
-    let mission = opt_text_arg(args, "mission")?;
-    let copie = match &args["copie"] {
-        Value::Null => None,
-        Value::Bool(b) => Some(*b),
-        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
-    };
-    chat.tool_spawn(
-        qui,
-        base,
-        SousAgent {
-            name,
-            role,
-            mission,
-            copie,
-        },
-    )
-}
-
-fn open_channel(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
-    let texte = text_arg(args, "texte")?;
-    let names: Vec<String> = args["agents"]
+async fn open_thread(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
+    let mission = text_arg(args, "mission")?;
+    let agents: Vec<String> = args["agents"]
         .as_array()
         .ok_or("Argument « agents » manquant ou invalide (liste de noms attendue).")?
         .iter()
         .map(|n| n.as_str().map(String::from))
         .collect::<Option<_>>()
         .ok_or("Argument « agents » invalide : des noms (texte) sont attendus.")?;
-    let name = args["nom"].as_str();
-    chat.tool_open(qui, &names, texte, name)
+    let copie = match &args["copie"] {
+        Value::Null => None,
+        Value::Bool(b) => Some(*b),
+        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
+    };
+    let voulu = Voulu {
+        agents,
+        mission,
+        nom: opt_text_arg(args, "nom")?,
+        role: opt_text_arg(args, "role")?,
+        effort: opt_text_arg(args, "effort")?,
+        copie,
+    };
+    chat.tool_open(qui, voulu).await
 }
 
 pub(crate) fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -888,7 +854,7 @@ mod tests {
 
     #[test]
     fn the_channel_tools_have_french_descriptions_and_object_schemas() {
-        let tools = tool_list(false);
+        let tools = tool_list();
         let names: Vec<_> = tools
             .as_array()
             .unwrap()
@@ -896,57 +862,50 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            names[..7],
+            names[..8],
             [
                 "ecrire",
-                "ouvrir_canal",
-                "lire_canal",
+                "ouvrir_fil",
+                "fermer_fil",
+                "lire_fil",
                 "relire_dictee",
-                "lister_canaux",
+                "lister_fils",
                 "lister_agents",
                 "lister_dossiers"
             ]
         );
-        assert_eq!(tools[6]["inputSchema"]["properties"], json!({}));
+        assert_eq!(tools[7]["inputSchema"]["properties"], json!({}));
         for tool in tools.as_array().unwrap() {
             assert!(!tool["description"].as_str().unwrap().is_empty());
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
-        assert_eq!(
-            tools[0]["inputSchema"]["required"],
-            json!(["canal", "texte"])
-        );
+        assert_eq!(tools[0]["inputSchema"]["required"], json!(["fil", "texte"]));
         assert_eq!(
             tools[1]["inputSchema"]["required"],
-            json!(["agents", "texte"])
+            json!(["agents", "mission"])
         );
-        assert_eq!(tools[2]["inputSchema"]["required"], json!(["canal"]));
+        assert_eq!(tools[3]["inputSchema"]["required"], json!(["fil"]));
         assert_eq!(
-            tools[2]["inputSchema"]["properties"]["nombre"]["maximum"],
+            tools[3]["inputSchema"]["properties"]["nombre"]["maximum"],
             100
         );
         assert_eq!(
-            tools[2]["inputSchema"]["properties"]["nombre"]["default"],
+            tools[3]["inputSchema"]["properties"]["nombre"]["default"],
             20
         );
     }
 
     #[test]
-    fn the_subagent_tools_are_listed_for_ordinary_agents_only() {
-        let names = |ordinary| -> Vec<String> {
-            tool_list(ordinary)
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|t| t["name"].as_str().unwrap().to_string())
-                .collect()
-        };
-        assert_eq!(names(false).len(), 76);
-        assert_eq!(names(true).len(), 78);
-        assert_eq!(names(true)[..76], names(false)[..]);
-        assert_eq!(names(true)[76..], ["creer_sous_agent", "tuer_sous_agent"]);
+    fn the_tools_come_in_a_stable_order() {
+        let names: Vec<String> = tool_list()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names.len(), 77);
         assert_eq!(
-            names(false)[16..22],
+            names[17..23],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -956,13 +915,13 @@ mod tests {
                 "revenir_carte"
             ]
         );
-        assert_eq!(names(false)[22], "finir_tache");
+        assert_eq!(names[23], "finir_tache");
         assert_eq!(
-            names(false)[23..26],
+            names[24..27],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[26..31],
+            names[27..32],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -972,7 +931,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[34..],
+            names[35..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -1018,12 +977,9 @@ mod tests {
                 "remettre_donnees"
             ]
         );
+        assert_eq!(names[14..17], ["creer_cadre", "modifier_cadre", "ranger"]);
         assert_eq!(
-            names(false)[13..16],
-            ["creer_cadre", "modifier_cadre", "ranger"]
-        );
-        assert_eq!(
-            names(false)[31..34],
+            names[32..35],
             [
                 "observer_element",
                 "ne_plus_observer",
@@ -1031,7 +987,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[7..10],
+            names[8..11],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
     }
@@ -1039,7 +995,7 @@ mod tests {
     #[test]
     fn every_tool_says_in_plain_words_what_it_does() {
         let copies = crate::chat::copies::tool_list();
-        let mut listed: Vec<String> = tool_list(true)
+        let mut listed: Vec<String> = tool_list()
             .as_array()
             .unwrap()
             .iter()
@@ -1076,7 +1032,7 @@ mod tests {
             "ecrire",
             "ajouter_note",
             "supprimer_element",
-            "creer_sous_agent",
+            "ouvrir_fil",
             "ouvrir_page",
             "lire_page",
             "commiter",
@@ -1113,8 +1069,8 @@ mod tests {
 
     #[test]
     fn arguments_are_checked() {
-        assert_eq!(text_arg(&json!({ "canal": "fil" }), "canal"), Ok("fil"));
-        assert!(text_arg(&json!({ "canal": 3 }), "canal").is_err());
+        assert_eq!(text_arg(&json!({ "fil": "fil" }), "fil"), Ok("fil"));
+        assert!(text_arg(&json!({ "fil": 3 }), "fil").is_err());
         assert!(text_arg(&json!({}), "canal").unwrap_err().contains("canal"));
         assert_eq!(count_arg(&json!({})), Ok(20));
         assert_eq!(count_arg(&json!({ "nombre": null })), Ok(20));

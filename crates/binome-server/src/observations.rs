@@ -13,14 +13,14 @@ use std::time::Duration;
 use binome_core::bus::{self, Evenement};
 use binome_core::changes::{self, Change};
 use binome_core::loro::{LoroDoc, VersionVector};
-use binome_core::observations::{self, NOTIFY, Observation, SUBAGENT};
+use binome_core::observations::{self, NOTIFY, Observation, THREAD};
 use binome_core::schema::kind;
 use binome_core::{Actor, ops};
 use serde_json::Value;
 
 use crate::chat::Instance;
 use crate::chat::canvas::{element_or_error, resolve_canvas};
-use crate::chat::subagents::SousAgent;
+use crate::chat::fils::Voulu;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::notifier::REREAD;
 use crate::room::Room;
@@ -70,9 +70,9 @@ fn observe(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> 
         return Err("Donne id (un élément), canevas ou sujet : un seul des trois.".into());
     }
     let action = text_arg(args, "action")?.trim();
-    if action != NOTIFY && action != SUBAGENT {
+    if action != NOTIFY && action != THREAD {
         return Err(format!(
-            "Action inconnue : « {action} ». Choisis notifier ou sous_agent."
+            "Action inconnue : « {action} ». Choisis notifier ou fil."
         ));
     }
     let delay_ms = match num_arg(args, "delai")? {
@@ -99,10 +99,10 @@ fn observe(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> 
             None,
         ),
     };
-    let base = if action == SUBAGENT {
+    let base = if action == THREAD {
         let base =
-            base.ok_or("Donne base : le nom d'un agent dupliquable (voir lister_agents).")?;
-        Some(room.chat().check_spawn(qui, base)?)
+            base.ok_or("Donne base : le nom de l'agent qui y travaillera (voir lister_agents).")?;
+        Some(room.chat().nom_d_agent(qui, base)?)
     } else {
         None
     };
@@ -138,7 +138,7 @@ fn observe(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> 
     }
     let target = room.read(|d| target_label(d, &observation));
     let what = match &base {
-        Some(base) => format!("un sous-agent copie de « {base} » sera créé"),
+        Some(base) => format!("un fil sera ouvert pour « {base} »"),
         None => "tu recevras un message".into(),
     };
     let quand = match observation.sujet {
@@ -252,7 +252,7 @@ fn list(room: &Room, qui: &Instance) -> Result<String, String> {
             });
             let me = if o.agent == qui.cle() { " (toi)" } else { "" };
             let action = match (&o.base, o.action.as_str()) {
-                (Some(base), SUBAGENT) => format!("sous-agent copie de « {base} »"),
+                (Some(base), THREAD) => format!("fil pour « {base} »"),
                 _ => NOTIFY.to_string(),
             };
             let mut line = format!(
@@ -398,14 +398,14 @@ impl Room {
         let relire = format!("Lis-les avec lire_evenements (sujet « {sujet} », depuis {point}).");
         let fin = dernier.horodatage;
         match (o.action.as_str(), &o.base) {
-            (SUBAGENT, Some(base)) => {
+            (THREAD, Some(base)) => {
                 let mission = format!(
-                    "{}\n\nLe sujet « {sujet} » a reçu {combien} (observation {id} de {observer}).\n\n{resume}\n\n{relire}\n\nRends compte à {observer} avec ecrire dans ce canal.",
+                    "{}\n\nLe sujet « {sujet} » a reçu {combien} (observation {id} de {observer}).\n\n{resume}\n\n{relire}",
                     o.instruction
                         .as_deref()
                         .unwrap_or("Regarde ces événements.")
                 );
-                self.spawn_for(o, base, &mission);
+                self.ouvrir_pour(o, base, &mission);
                 self.set_bus_point(&key(id), fin);
             }
             _ => {
@@ -423,31 +423,24 @@ impl Room {
         }
     }
 
-    /// Crée le sous-agent d'une observation, et le retient (un seul
-    /// déclenchement en cours) ; un refus est dit dans le fil.
-    fn spawn_for(&self, o: &Observation, base: &str, mission: &str) {
-        let chat = self.chat();
-        let observateur = Instance::de_cle(&o.agent);
-        match chat.tool_spawn(
-            &observateur,
-            base,
-            SousAgent {
-                mission: Some(mission),
-                ..Default::default()
-            },
-        ) {
-            Ok(_) => {
-                let sub = chat.project().and_then(|p| {
-                    p.agents
-                        .into_iter()
-                        .rfind(|a| a.spawned_by.as_deref() == Some(observateur.agent()))
-                });
-                if let Some(sub) = sub {
-                    self.spawned.lock().unwrap().insert(o.id.clone(), sub.id);
-                }
+    /// Ouvre le fil d'une observation, et le retient (un seul déclenchement en
+    /// cours) ; un refus est dit dans le fil principal.
+    fn ouvrir_pour(&self, o: &Observation, base: &str, mission: &str) {
+        let voulu = Voulu {
+            agents: vec![base.to_string()],
+            mission,
+            nom: None,
+            role: None,
+            effort: None,
+            copie: None,
+        };
+        let vus = binome_agents::Discovery::default();
+        match self.chat().ouvrir(&Instance::de_cle(&o.agent), voulu, &vus) {
+            Ok((fil, _)) => {
+                self.ouverts.lock().unwrap().insert(o.id.clone(), fil.id);
             }
-            Err(e) => chat.say_system(&format!(
-                "L'observation {} de {} n'a pas pu créer de sous-agent : {e}",
+            Err(e) => self.chat().say_system(&format!(
+                "L'observation {} de {} n'a pas pu ouvrir de fil : {e}",
                 o.id,
                 agent_name(self, o)
             )),
@@ -473,7 +466,7 @@ impl Room {
     pub(crate) fn forget_observation(&self, id: &str) {
         self.calme.cancel(&key(id));
         self.forget_point(&key(id));
-        self.spawned.lock().unwrap().remove(id);
+        self.ouverts.lock().unwrap().remove(id);
     }
 
     /// L'humain a fini : l'observation envoie les changements de ce qu'elle
@@ -500,12 +493,12 @@ impl Room {
             return;
         }
         let busy = match o.action.as_str() {
-            SUBAGENT => self
-                .spawned
+            THREAD => self
+                .ouverts
                 .lock()
                 .unwrap()
                 .get(id)
-                .is_some_and(|sub| chat.is_busy(sub)),
+                .is_some_and(|fil| chat.fil_occupe(fil)),
             _ => chat.est_occupee(&Instance::de_cle(&o.agent)),
         };
         if busy {
@@ -526,14 +519,14 @@ impl Room {
         let observer = agent_name(self, &o);
         let described = changes::describe(&changes);
         match (o.action.as_str(), &o.base) {
-            (SUBAGENT, Some(base)) => {
+            (THREAD, Some(base)) => {
                 let mission = format!(
-                    "{}\n\nL'humain a fini de modifier {target} (observation {id} de {observer}) :\n\n{described}\n\nRends compte à {observer} avec ecrire dans ce canal.",
+                    "{}\n\nL'humain a fini de modifier {target} (observation {id} de {observer}) :\n\n{described}",
                     o.instruction
                         .as_deref()
                         .unwrap_or("Regarde ces changements de l'humain.")
                 );
-                self.spawn_for(&o, base, &mission);
+                self.ouvrir_pour(&o, base, &mission);
                 self.set_point(&key(id), &now);
             }
             _ => {

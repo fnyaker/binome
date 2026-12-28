@@ -105,7 +105,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
@@ -594,7 +594,6 @@ pub fn router(state: AppState) -> Router {
             post(repartir),
         )
         .route("/api/projects/{id}/couts", get(couts))
-        .route("/api/projects/{id}/agents/{agent}", delete(tuer_agent))
         .route(
             "/api/projects/{id}/agents/{agent}/instantane",
             post(instantane),
@@ -1157,26 +1156,6 @@ async fn pauser_agent(
     let room = s.room_prete(&id).await?;
     room.chat()
         .pauser(&agent, p.pause)
-        .map_err(ApiError::BadRequest)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize)]
-struct ParQui {
-    /// Le nom de l'humain, pour le fil.
-    par: String,
-}
-
-/// L'humain tue un sous-agent.
-async fn tuer_agent(
-    State(s): State<AppState>,
-    Path((id, agent)): Path<(String, String)>,
-    Query(q): Query<ParQui>,
-) -> Result<StatusCode, ApiError> {
-    s.room_prete(&id)
-        .await?
-        .chat()
-        .tuer_sous_agent(&q.par, &agent)
         .map_err(ApiError::BadRequest)?;
     Ok(StatusCode::NO_CONTENT)
 }

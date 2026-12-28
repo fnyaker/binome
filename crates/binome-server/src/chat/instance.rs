@@ -77,18 +77,6 @@ impl Deref for Instance {
     }
 }
 
-/// Qui suit un fil à part : ceux qui y travaillent, et l'agent qui l'a ouvert,
-/// là où il l'a fait.
-pub(super) fn suivent(fil: &Channel) -> Vec<Instance> {
-    let mut qui: Vec<Instance> = fil
-        .members
-        .iter()
-        .map(|m| Instance::new(m, &fil.id))
-        .collect();
-    qui.extend(ouvreur(fil));
-    qui
-}
-
 /// L'agent qui a ouvert ce fil, là où il l'a fait ; `None` : l'humain, un flux.
 pub(super) fn ouvreur(fil: &Channel) -> Option<Instance> {
     let parent = fil.parent.as_deref()?;
@@ -136,10 +124,12 @@ impl super::State {
             .unwrap_or(AgentState::Idle)
     }
 
-    /// Un de ses fils a-t-il un tour en cours ?
-    pub(super) fn au_travail(&self, agent: &str) -> bool {
-        let mut toutes = self.agents.iter();
-        toutes.any(|(i, rt)| i.agent() == agent && rt.running)
+    /// Dans combien de fils il a un tour en cours.
+    pub(super) fn au_travail(&self, agent: &str) -> usize {
+        let toutes = self.agents.iter();
+        toutes
+            .filter(|(i, rt)| i.agent() == agent && rt.running)
+            .count()
     }
 
     /// Les instances d'un agent, dans tous ses fils.
@@ -188,29 +178,22 @@ mod tests {
     }
 
     #[test]
-    fn the_opener_follows_a_thread_from_where_it_opened_it() {
+    fn a_thread_opened_by_an_agent_is_followed_from_where_it_was() {
         let mut fil = Channel {
             id: "c1".into(),
-            name: "Essais".into(),
-            members: vec!["a1".into(), "a2".into()],
+            name: "Revue".into(),
+            members: vec!["a2".into()],
             created_by: "a1".into(),
             at: String::new(),
-            parent: Some("fil".into()),
+            parent: Some("c0".into()),
+            settings: Default::default(),
+            closed: false,
         };
-        // Il y travaille aussi : ce sont deux instances.
-        assert_eq!(
-            suivent(&fil),
-            [
-                Instance::new("a1", "c1"),
-                Instance::new("a2", "c1"),
-                Instance::principale("a1"),
-            ]
-        );
-        fil.members.remove(0);
+        assert_eq!(ouvreur(&fil), Some(Instance::new("a1", "c0")));
         assert!(en_est(&fil, "a1") && en_est(&fil, "a2") && !en_est(&fil, "a3"));
-        // Ouvert par l'humain.
+        // Ouvert par l'humain : ceux qui y travaillent, seuls.
         fil.parent = None;
-        assert_eq!(suivent(&fil), [Instance::new("a2", "c1")]);
+        assert_eq!(ouvreur(&fil), None);
         assert!(!en_est(&fil, "a1"));
     }
 }

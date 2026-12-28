@@ -1,17 +1,15 @@
 //! Ce que les agents peuvent faire par les outils MCP de Binome : écrire,
-//! ouvrir un canal, lire un canal, lister les canaux, les agents et les
-//! dossiers (les outils du canevas sont dans [`super::canvas`], ceux des
-//! sous-agents dans [`super::subagents`]).
+//! lire un fil, lister les fils, les agents et les dossiers (ouvrir et ranger un
+//! fil sont dans [`super::fils`], les outils du canevas dans [`super::canvas`]).
 //!
 //! Chaque fonction renvoie le texte du résultat, ou le texte de l'erreur
 //! (que l'agent lit, d'où des phrases complètes).
 
 use binome_core::protocol::{Channel, MessageStatus};
 use binome_core::{Actor, ActorKind};
-use binome_store::ProjectInfo;
+use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::instance::en_est;
-use super::subagents::role_suffix;
 use binome_store::ContainerPref;
 
 use super::{CONTAINER_WORKDIR, Chat, Instance, MAIN_CHANNEL, folders_report, new_message};
@@ -41,51 +39,6 @@ impl Chat {
         message.thread = qui.ailleurs_que(&id);
         self.inner.post(&mut st, message);
         Ok(format!("Message publié dans {name}."))
-    }
-
-    /// L'agent ouvre un canal avec les agents `names` (et lui-même), ou
-    /// retrouve celui qui a exactement ces membres, et y publie `text`.
-    /// Renvoie le nom du canal.
-    pub(crate) fn tool_open(
-        &self,
-        qui: &Instance,
-        names: &[String],
-        text: &str,
-        name: Option<&str>,
-    ) -> Result<String, String> {
-        if text.trim().is_empty() {
-            return Err("Le texte du message est vide.".into());
-        }
-        let (project, actor) = self.caller(qui)?;
-        let mut members = Vec::new();
-        for wanted in names {
-            let found = project
-                .agents
-                .iter()
-                .find(|a| a.name.trim().to_lowercase() == wanted.trim().to_lowercase());
-            let Some(found) = found else {
-                return Err(format!(
-                    "Agent inconnu : « {wanted} ». Utilise lister_agents pour connaître les noms."
-                ));
-            };
-            if found.id != qui.agent() && !members.contains(&found.id) {
-                members.push(found.id.clone());
-            }
-        }
-        if members.is_empty() {
-            return Err("Nomme au moins un autre agent que toi.".into());
-        }
-        let mut st = self.inner.state.lock().unwrap();
-        if st.closed {
-            return Err("Le projet est fermé.".into());
-        }
-        let (channel, _) = self
-            .inner
-            .open_channel((qui, Some(qui.fil())), name, &members, true)?;
-        let mut message = new_message(&actor, &channel.id, text, MessageStatus::Done);
-        message.thread = qui.ailleurs_que(&channel.id);
-        self.inner.post(&mut st, message);
-        Ok(channel.name)
     }
 
     /// Les `count` derniers messages du fil ou d'un canal dont l'agent est
@@ -124,58 +77,81 @@ impl Chat {
         Ok(lines.join("\n"))
     }
 
-    /// Le fil, et les canaux privés dont l'agent est membre.
-    pub(crate) fn tool_channels(&self, agent_id: &str) -> Result<String, String> {
-        let (project, _) = self.caller(agent_id)?;
+    /// Le fil principal, et ceux où l'agent travaille ou qu'il a ouverts, sans
+    /// ceux qui sont rangés.
+    pub(crate) fn tool_threads(&self, qui: &Instance) -> Result<String, String> {
+        let (project, _) = self.caller(qui)?;
+        let toi = |fil: &str| if fil == qui.fil() { " (tu es ici)" } else { "" };
         let mut lines = vec![format!(
-            "- {MAIN_CHANNEL} : le fil commun, avec l'humain et tous les agents"
+            "- {MAIN_CHANNEL} : le fil principal, avec l'humain et tous les agents{}",
+            toi(MAIN_CHANNEL)
         )];
-        for channel in self.inner.channels() {
-            if en_est(&channel, agent_id) {
-                lines.push(format!(
-                    "- {} (id {}) : {}",
-                    channel.name,
-                    channel.id,
-                    member_names(&project, &channel)
-                ));
+        let st = self.inner.state.lock().unwrap();
+        for fil in self.inner.channels() {
+            if fil.closed || !en_est(&fil, qui.agent()) {
+                continue;
             }
+            let travail = |m: &String| {
+                let rt = st.agents.get(&Instance::new(m, &fil.id));
+                rt.is_some_and(|rt| rt.running || rt.en_file.is_some())
+            };
+            let etat = if fil.members.iter().any(travail) {
+                "au travail"
+            } else {
+                "au repos"
+            };
+            lines.push(format!(
+                "- « {} » (id {}) : {}, {etat}{}",
+                fil.name,
+                fil.id,
+                member_names(&project, &fil),
+                toi(&fil.id)
+            ));
         }
         Ok(lines.join("\n"))
     }
 
-    /// Les agents du projet : nom, harness, modèle, au travail ou libre ;
+    /// Les agents du projet : nom, harness, modèle, prix, au travail ou libre ;
     /// « (toi) » pour l'appelant.
-    pub(crate) fn tool_agents(&self, qui: &Instance) -> Result<String, String> {
+    pub(crate) async fn tool_agents(&self, qui: &Instance) -> Result<String, String> {
         let (project, _) = self.caller(qui)?;
+        let offres = self.offres(qui, &project).await;
         let st = self.inner.state.lock().unwrap();
         let mut lines: Vec<String> = project
             .agents
             .iter()
             .map(|a| {
                 let model = a.model.as_deref().unwrap_or("modèle par défaut");
+                let effort = a
+                    .effort
+                    .as_ref()
+                    .map(|e| format!(", effort {e}"))
+                    .unwrap_or_default();
                 let me = if a.id == qui.agent() { " (toi)" } else { "" };
                 let metier = self
                     .inner
                     .role_de(a)
                     .map(|r| format!(", rôle {}", r.name.trim()))
                     .unwrap_or_default();
-                let role = role_suffix(a, &project.agents);
+                let passage = if a.de_passage() {
+                    ", agent jetable d'un flux"
+                } else {
+                    ""
+                };
                 let etat = match st.au_travail(&a.id) {
-                    _ if a.id == qui.agent() => "",
-                    true => ", au travail",
-                    _ => ", libre",
+                    0 => ", libre".to_string(),
+                    1 => ", au travail dans 1 fil".to_string(),
+                    n => format!(", au travail dans {n} fils"),
                 };
                 format!(
-                    "- {} : harness {}, {model}{metier}{role}{etat}{me}",
+                    "- {} : harness {}, {model}{effort}{metier}{passage}{etat}{me} ; {}",
                     a.name.trim(),
-                    a.harness
+                    a.harness,
+                    offres.get(&a.id).map_or("", String::as_str)
                 )
             })
             .collect();
-        // Utile seulement à qui a de quoi créer un sous-agent.
-        if self.is_ordinary(qui) && project.agents.iter().any(|a| a.duplicable) {
-            lines.extend(self.ligne_des_roles());
-        }
+        lines.extend(self.ligne_des_roles());
         Ok(lines.join("\n"))
     }
 
@@ -216,6 +192,13 @@ impl Chat {
         Ok(folders_report(&workdir, &place.folders, container))
     }
 
+    /// Le nom exact de cet agent du projet.
+    pub(crate) fn nom_d_agent(&self, qui: &Instance, nom: &str) -> Result<String, String> {
+        let (project, _) = self.caller(qui)?;
+        let agent = agent_nomme(&project, nom).ok_or_else(|| inconnu(nom))?;
+        Ok(agent.name.trim().to_string())
+    }
+
     /// Le projet et l'agent qui appelle (qui doit encore en faire partie).
     pub(crate) fn caller(&self, agent_id: &str) -> Result<(ProjectInfo, Actor), String> {
         let project = self
@@ -247,14 +230,31 @@ impl Chat {
         }
         let Some(channel) = self.inner.find_channel(reference) else {
             return Err(format!(
-                "Canal introuvable : « {reference} ». Utilise lister_canaux pour voir les tiens."
+                "Fil introuvable : « {reference} ». Utilise lister_fils pour voir les tiens."
             ));
         };
         if !en_est(&channel, agent_id) {
-            return Err(format!("Tu n'es pas membre du canal « {} ».", channel.name));
+            return Err(format!(
+                "Tu ne travailles pas dans le fil « {} ».",
+                channel.name
+            ));
         }
         Ok((channel.id, channel.name))
     }
+}
+
+/// L'agent de ce nom, sans tenir compte de la casse.
+pub(super) fn agent_nomme<'a>(project: &'a ProjectInfo, nom: &str) -> Option<&'a ProjectAgent> {
+    let nom = nom.trim().to_lowercase();
+    let mut agents = project.agents.iter();
+    agents.find(|a| a.name.trim().to_lowercase() == nom)
+}
+
+pub(super) fn inconnu(nom: &str) -> String {
+    format!(
+        "Agent inconnu : « {} ». Utilise lister_agents pour connaître les noms.",
+        nom.trim()
+    )
 }
 
 /// Les noms des membres d'un canal, séparés par des virgules.

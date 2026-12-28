@@ -65,8 +65,8 @@ pub use folders::ExtraFolder;
 pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
 
 pub use settings::{
-    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
-    Settings, Speech, Theme, VoiceEngine, WriteMode,
+    ContainerPref, DEFAULT_RELAY_LIMIT, EffortRange, HarnessPrefs, ProjectAgent, Settings, Speech,
+    Theme, VoiceEngine, WriteMode,
 };
 
 const INDEX_FILE: &str = "project.json";
@@ -887,51 +887,6 @@ impl Journal {
         Ok(out)
     }
 
-    /// Enregistre un nouveau canal privé.
-    pub fn add_channel(&self, c: &Channel) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO channels (id, name, members, created_by, at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                c.id,
-                c.name,
-                serde_json::to_string(&c.members)?,
-                c.created_by,
-                c.at
-            ],
-        )?;
-        self.garder_origine(c)
-    }
-
-    /// Les canaux privés, du plus ancien au plus récent.
-    pub fn channels(&self) -> Result<Vec<Channel>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, members, created_by, at, (SELECT parent FROM channel_parents WHERE channel_id = id) FROM channels ORDER BY rowid")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-                r.get(5)?,
-            ))
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            let (id, name, members, created_by, at, parent) = row?;
-            out.push(Channel {
-                id,
-                name,
-                members: serde_json::from_str(&members)?,
-                created_by,
-                at,
-                parent,
-            });
-        }
-        Ok(out)
-    }
-
     /// Le canal désigné par son id, ou à défaut par son nom (casse ignorée).
     pub fn find_channel(&self, reference: &str) -> Result<Option<Channel>> {
         let reference = reference.trim();
@@ -943,23 +898,6 @@ impl Journal {
                 .position(|c| c.name.to_lowercase() == wanted)
         });
         Ok(position.map(|i| channels[i].clone()))
-    }
-
-    /// Le fil que cet auteur a ouvert de `parent` avec exactement ces membres,
-    /// quel que soit l'ordre.
-    pub fn channel_with_members(
-        &self,
-        created_by: &str,
-        parent: &str,
-        members: &[String],
-    ) -> Result<Option<Channel>> {
-        let mut wanted = members.to_vec();
-        wanted.sort();
-        Ok(self.channels()?.into_iter().find(|c| {
-            let mut have = c.members.clone();
-            have.sort();
-            have == wanted && c.created_by == created_by && c.parent.as_deref() == Some(parent)
-        }))
     }
 
     /// `wanted` si aucun canal ne le porte déjà (casse ignorée, et « fil » est
@@ -1396,6 +1334,8 @@ mod tests {
             created_by: "Maître".into(),
             at: "2026-01-02T03:04:05Z".into(),
             parent: Some("fil".into()),
+            settings: Default::default(),
+            closed: false,
         }
     }
 
@@ -1492,47 +1432,6 @@ mod tests {
         // Un id l'emporte sur un nom identique.
         j.add_channel(&channel("c3", "c1", &["a1"])).unwrap();
         assert_eq!(j.find_channel("c1").unwrap().unwrap().name, "Éric · Zoé");
-    }
-
-    #[test]
-    fn a_channel_is_found_by_its_exact_members_whatever_the_order() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_, _, j) = journal_of(dir.path());
-        let duo = channel("c1", "Duo", &["a1", "a2"]);
-        let trio = channel("c2", "Trio", &["a1", "a2", "a3"]);
-        j.add_channel(&duo).unwrap();
-        j.add_channel(&trio).unwrap();
-        let ids = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            j.channel_with_members("Maître", "fil", &ids(&["a1", "a2"]))
-                .unwrap(),
-            Some(duo.clone())
-        );
-        assert_eq!(
-            j.channel_with_members("Maître", "fil", &ids(&["a2", "a1"]))
-                .unwrap(),
-            Some(duo)
-        );
-        assert_eq!(
-            j.channel_with_members("Maître", "fil", &ids(&["a3", "a1", "a2"]))
-                .unwrap(),
-            Some(trio)
-        );
-        assert_eq!(
-            j.channel_with_members("Maître", "fil", &ids(&["a1"]))
-                .unwrap(),
-            None
-        );
-        assert_eq!(
-            j.channel_with_members("Maître", "fil", &ids(&["a1", "a4"]))
-                .unwrap(),
-            None
-        );
-        assert_eq!(j.channel_with_members("Maître", "fil", &[]).unwrap(), None);
-        // Ouvert par un autre, ou d'un autre fil : ce n'est pas le même.
-        let trio = ids(&["a1", "a2", "a3"]);
-        assert_eq!(j.channel_with_members("a1", "fil", &trio).unwrap(), None);
-        assert_eq!(j.channel_with_members("Maître", "c9", &trio).unwrap(), None);
     }
 
     #[test]
@@ -2028,7 +1927,8 @@ mod tests {
             effort: None,
             machine: None,
             role: None,
-            duplicable: true,
+            max_instances: Some(2),
+            efforts: None,
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),

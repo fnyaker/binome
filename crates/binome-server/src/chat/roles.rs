@@ -5,16 +5,17 @@ use binome_store::roles::{self, Role};
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::securite::WRITE_TOOLS;
-use super::{Chat, Inner};
+use super::{Chat, Inner, Instance};
 
 /// Les outils qui écrivent, laissés à un rôle en lecture seule : parler,
 /// observer, noter, regarder une page. Tout autre outil de [`WRITE_TOOLS`]
 /// lui est refusé.
-const EN_LECTURE: [&str; 8] = [
+const EN_LECTURE: [&str; 9] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
-    "ouvrir_canal",
+    "ouvrir_fil",
+    "fermer_fil",
     "ajouter_note",
     "essayer_carte",
     "ouvrir_page",
@@ -51,13 +52,10 @@ impl Inner {
         roles::de(&settings.roles, agent.role.as_deref()).cloned()
     }
 
-    /// Le rôle d'un agent lui interdit-il de changer le projet ?
-    pub(super) fn en_lecture(&self, project: &ProjectInfo, agent_id: &str) -> bool {
-        project
-            .agents
-            .iter()
-            .find(|a| a.id == agent_id)
-            .and_then(|a| self.role_de(a))
+    /// Le rôle d'un agent, dans ce fil, lui interdit-il de changer le projet ?
+    pub(super) fn en_lecture(&self, project: &ProjectInfo, qui: &Instance) -> bool {
+        self.agent_dans(project, qui)
+            .and_then(|a| self.role_de(&a))
             .is_some_and(|r| r.read_only)
     }
 
@@ -71,13 +69,13 @@ impl Inner {
 }
 
 impl Chat {
-    pub(crate) fn lecture_seule(&self, agent_id: &str) -> bool {
+    pub(crate) fn lecture_seule(&self, qui: &Instance) -> bool {
         self.project()
-            .is_some_and(|p| self.inner.en_lecture(&p, agent_id))
+            .is_some_and(|p| self.inner.en_lecture(&p, qui))
     }
 
-    /// Le rôle demandé pour un sous-agent copié de `base`. Une copie n'a pas
-    /// plus de droits que son modèle.
+    /// Le rôle demandé pour `base` dans un fil : il n'y a pas plus de droits
+    /// qu'ailleurs.
     pub(super) fn role_demande(&self, base: &ProjectAgent, nom: &str) -> Result<Role, String> {
         let settings = self.inner.store.settings().unwrap_or_default();
         let Some(role) = roles::nomme(&settings.roles, nom) else {
@@ -94,7 +92,7 @@ impl Chat {
         };
         if !role.read_only && self.inner.role_de(base).is_some_and(|r| r.read_only) {
             return Err(format!(
-                "« {} » est en lecture seule : sa copie ne peut pas être « {} », qui écrit.",
+                "« {} » est en lecture seule : il ne peut pas être « {} », qui écrit.",
                 base.name.trim(),
                 role.name.trim()
             ));
@@ -106,7 +104,7 @@ impl Chat {
     pub(super) fn ligne_des_roles(&self) -> Option<String> {
         let settings = self.inner.store.settings().ok()?;
         let noms: Vec<&str> = settings.roles.iter().map(|r| r.name.trim()).collect();
-        (!noms.is_empty()).then(|| format!("Rôles à donner à un sous-agent : {}.", noms.join(", ")))
+        (!noms.is_empty()).then(|| format!("Rôles à donner dans un fil : {}.", noms.join(", ")))
     }
 }
 
@@ -124,7 +122,6 @@ mod tests {
             "creer_carte",
             "supprimer_element",
             "lancer_flux",
-            "creer_sous_agent",
         ] {
             assert!(!permis(outil), "{outil}");
         }
