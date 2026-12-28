@@ -1,10 +1,13 @@
-// Les PC reliés à ce Binome (docs/connecteur.md) : ce que montre la rubrique
+// Les machines reliées à ce Binome (docs/connecteur.md) : ce que montre la rubrique
 // « Machines » des réglages.
 
 import { vuIlYA } from "./acces";
 import { duree } from "./activite";
 import type { ArretMachine, Machine } from "./api";
 import { tr, trn } from "./langues/langue";
+
+/** Un worker est une machine sans personne devant (docs/workers.md). */
+export const sorte = (m: Machine) => (m.worker ? "worker" : "PC");
 
 /** Ce qu'offre une machine, s'il est connu, et quand elle était là si elle n'y
  * est plus. */
@@ -44,7 +47,7 @@ export interface VueArret {
   restes: string[];
 }
 
-export function vueArret(a: ArretMachine, maintenant = Date.now()): VueArret {
+export function vueArret(a: ArretMachine, quoi: string, maintenant = Date.now()): VueArret {
   const depuis = maintenant - Date.parse(a.depuis);
   const { etape } = a;
   const bloque = etape.genre === "bloque";
@@ -53,7 +56,7 @@ export function vueArret(a: ArretMachine, maintenant = Date.now()): VueArret {
       ? tr("Dernier envoi du projet « {projet} » ({rang} sur {total})", { projet: a.projet, rang: a.faits + 1, total: a.total })
       : tr("Dernier envoi du projet « {projet} »", { projet: a.projet })
     : tr("Arrêt de ce qui y tourne");
-  let texte = tr("Tu peux éteindre ce PC.");
+  let texte = tr("Tu peux éteindre ce {quoi}.", { quoi });
   if (etape.genre === "bloque") texte = tr("{envoi} bloqué : {raison}", { envoi, raison: etape.raison });
   else if (etape.genre === "enCours") texte = depuis >= LONG ? tr("{envoi}, depuis {duree}…", { envoi, duree: duree(depuis) }) : `${envoi}…`;
   return {

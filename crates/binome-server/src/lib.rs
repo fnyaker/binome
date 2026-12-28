@@ -1003,6 +1003,10 @@ pub fn router(state: AppState) -> Router {
         .route(connexions::api::RETOUR, get(connexions::api::retour))
         .route(binome_connecteur::CHEMIN, get(machines::lien))
         .route(
+            "/api/machines/programme/{jeton}",
+            get(machines::programme::donner),
+        )
+        .route(
             "/api/appels/{projet}/{flux}/{secret}",
             post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
                 flux::appels::CORPS_MAX,

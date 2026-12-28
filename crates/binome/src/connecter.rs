@@ -36,6 +36,9 @@ const REDEMANDER: &str =
 /// Pour retirer les conteneurs qui tournent encore à la fin.
 const RANGER: Duration = Duration::from_secs(60);
 
+/// Un worker qui s'inscrit n'attend pas plus un serveur qui ne répond pas.
+const INSCRIRE: Duration = Duration::from_secs(10);
+
 #[derive(clap::Args)]
 pub struct Options {
     /// L'invitation donnée par le serveur, la première fois. Ensuite, ce PC
@@ -62,6 +65,12 @@ pub struct Options {
     #[arg(long)]
     projets: Option<Projets>,
 
+    /// Inscrit cette machine comme worker, puis rend la main : un service la
+    /// garde ensuite reliée (docs/workers.md). Sauf choix contraire, elle
+    /// accepte tous les projets.
+    #[arg(long, requires = "invitation")]
+    worker: bool,
+
     /// Rend au serveur tout le travail en cours sur ce PC, sans attendre qu'il
     /// finisse, puis dit quand l'éteindre.
     #[arg(long, conflicts_with_all = ["invitation", "coeurs", "memoire", "projets"])]
@@ -71,6 +80,23 @@ pub struct Options {
     #[arg(long, requires = "eteindre")]
     forcer: bool,
 }
+
+/// Relancer la commande ne changerait rien : il faut l'humain.
+#[derive(Debug)]
+pub struct Definitif(String);
+
+impl Definitif {
+    /// Le code de fin (`EX_CONFIG`), que connaît `binome-worker.service`.
+    pub const CODE: i32 = 78;
+}
+
+impl std::fmt::Display for Definitif {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Definitif {}
 
 /// Les projets acceptés.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,7 +187,10 @@ impl Offre {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e).with_context(|| chemin.display().to_string()),
         };
-        if options.coeurs.is_none() && options.memoire.is_none() && options.projets.is_none() {
+        // Personne ne viendra le régler : un worker neuf sert à tout.
+        let neuf = options.worker && !chemin.exists();
+        let projets = options.projets.clone().or(neuf.then_some(Projets::Tous));
+        if options.coeurs.is_none() && options.memoire.is_none() && projets.is_none() {
             return Ok(offre);
         }
         if options.coeurs.is_some_and(|n| n > pc.coeurs) {
@@ -172,8 +201,8 @@ impl Offre {
         }
         offre.coeurs = options.coeurs.or(offre.coeurs);
         offre.memoire_mo = options.memoire.or(offre.memoire_mo);
-        if let Some(projets) = &options.projets {
-            offre.projets = projets.clone();
+        if let Some(projets) = projets {
+            offre.projets = projets;
         }
         std::fs::write(chemin, serde_json::to_vec_pretty(&offre)?)
             .with_context(|| tr!("{} impossible à écrire", chemin.display()))?;
@@ -294,10 +323,9 @@ fn explication(arret: Arret) -> String {
 fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result<PathBuf> {
     let Some(texte) = &options.invitation else {
         if !gardee.exists() {
-            bail!(
-                "{}",
-                tr!("Ce PC n'est relié à aucun serveur. {}", dire(REDEMANDER))
-            );
+            bail!(Definitif(format!(
+                "Ce PC n'est relié à aucun serveur. {REDEMANDER}"
+            )));
         }
         return Ok(gardee.into());
     };
@@ -308,10 +336,56 @@ fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result
         let u = rustix::system::uname();
         u.nodename().to_string_lossy().into_owned()
     });
-    Inscription::nouvelle(invitation, &nom)?
+    let mut inscription = Inscription::nouvelle(invitation, &nom)?;
+    inscription.worker = options.worker;
+    inscription
         .garder(neuve)
         .with_context(|| tr!("{} impossible à écrire", neuve.display()))?;
     Ok(neuve.into())
+}
+
+/// Inscrit un worker, ou retrouve l'inscription qu'il avait auprès du même
+/// serveur, puis coupe : son service prend la suite.
+async fn inscrire(
+    neuve: &Path,
+    gardee: &Path,
+    moyens: Moyens,
+    permis: Permis,
+) -> anyhow::Result<()> {
+    let invitee = Inscription::lire(neuve)?;
+    let ancienne = Inscription::lire(gardee).ok();
+    let retrouvee = ancienne.and_then(|a| invitee.retrouvee(&a));
+    let serveur = invitee.adresse.clone();
+    println!("Appel de {serveur}…");
+    for i in retrouvee.into_iter().chain([invitee]) {
+        i.garder(neuve)?;
+        let c = Connecteur::lancer(
+            neuve.into(),
+            RouteWeb,
+            moyens,
+            permis.clone(),
+            Delais::default(),
+        )?;
+        let mut etat = c.etat();
+        let jouee = etat.wait_for(|e| matches!(e, Etat::Relie(_) | Etat::Arrete(_)));
+        let _ = tokio::time::timeout(INSCRIRE, jouee).await;
+        let vu = etat.borrow().clone();
+        c.arreter().await;
+        match vu {
+            Etat::Relie(_) => {
+                std::fs::rename(neuve, gardee)
+                    .with_context(|| format!("{} impossible à écrire", gardee.display()))?;
+                println!("Inscrit auprès de {serveur}.");
+                return Ok(());
+            }
+            // Retiré du serveur : l'invitation le fait revenir, avec une clé neuve.
+            Etat::Arrete(Arret::Refus(Refus::Revoquee | Refus::Inconnue)) => {}
+            Etat::Arrete(arret) => bail!(Definitif(explication(arret))),
+            Etat::Attente(e) => bail!("Le serveur {serveur} n'a pas répondu ({e})."),
+            Etat::Appel => break,
+        }
+    }
+    bail!("Le serveur {serveur} n'a pas répondu.")
 }
 
 pub async fn lancer(options: Options) -> anyhow::Result<()> {
@@ -326,6 +400,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let offre = Offre::choisir(&dossier.join("offre.json"), &options, pc)?;
     let moyens = offre.moyens(pc);
     let travaux = travaux(&offre, moyens, &dossier)?;
+    if options.worker {
+        return inscrire(&neuve, &gardee, moyens, offre.projets.permis()).await;
+    }
 
     let serveur = Inscription::lire(&chemin)?.adresse;
     println!("{}", tr!("Appel de {serveur}…"));
@@ -339,6 +416,8 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let mut etat = connecteur.etat();
     let mut a_garder = options.invitation.is_some();
     let mut dernier_echec = String::new();
+    // Rien de neuf à dire quand seule la commande d'à côté a parlé.
+    let mut change = true;
     let fin = binome_server::fin_demandee();
     tokio::pin!(fin);
     let mut en_cours = JoinSet::new();
@@ -348,10 +427,10 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let mut a_prevenir: Vec<UnixStream> = Vec::new();
     let fini = async {
     loop {
-        let vu = etat.borrow_and_update().clone();
+        let vu = change.then(|| etat.borrow_and_update().clone());
         match vu {
-            Etat::Appel => {}
-            Etat::Relie(lien) => {
+            None | Some(Etat::Appel) => {}
+            Some(Etat::Relie(lien)) => {
                 if let Some(travaux) = &travaux {
                     en_cours.spawn(repondre(travaux.clone(), lien));
                 }
@@ -367,30 +446,34 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
                     offre.projets.dit()
                 ));
             }
-            Etat::Attente(e) => {
+            Some(Etat::Attente(e)) => {
                 let echec = e.to_string();
                 if echec != dernier_echec {
                     println!("{}", tr!("Serveur non joint ({echec}). Ce PC réessaie tout seul."));
                     dernier_echec = echec;
                 }
             }
-            Etat::Arrete(Arret::Demande) => {
+            Some(Etat::Arrete(Arret::Demande)) => {
                 println!("{}", explication(Arret::Demande));
                 return Ok(());
             }
-            Etat::Arrete(arret) => {
+            Some(Etat::Arrete(arret)) => {
                 if a_garder {
                     let _ = std::fs::remove_file(&neuve);
                 }
-                bail!(explication(arret));
+                bail!(Definitif(explication(arret)));
             }
         }
-        tokio::select! {
-            r = etat.changed() => r?,
-            () = &mut fin => connecteur.arreter().await,
+        change = tokio::select! {
+            r = etat.changed() => r.map(|()| true)?,
+            () = &mut fin => {
+                connecteur.arreter().await;
+                true
+            }
             Some(ici) = a_fermer.recv() => {
                 a_prevenir.push(ici);
                 connecteur.arreter().await;
+                true
             }
             Ok((mut ici, _)) = ecoute.accept() => {
                 let lien = match &*etat.borrow() {
@@ -403,8 +486,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
                         let _ = rendu.send(ici);
                     }
                 });
+                false
             }
-        }
+        };
     }
     }
     .await;
@@ -436,6 +520,7 @@ mod tests {
             coeurs,
             memoire,
             projets: None,
+            worker: false,
             eteindre: false,
             forcer: false,
         }

@@ -682,13 +682,15 @@ export interface EtatAcces {
   reglages: AccesDistant;
 }
 
-/** Un PC relié à ce Binome (docs/connecteur.md). */
+/** Un PC ou un worker relié à ce Binome (docs/connecteur.md). */
 export interface Machine {
   id: string;
   nom: string;
   inscriteLe: string;
   vueLe: string;
   reliee: boolean;
+  /** Installée pour servir Binome, sans personne devant (docs/workers.md). */
+  worker: boolean;
   /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
   moyens: { coeurs: number; memoireMo: number };
   /** Il rend son travail pour s'éteindre (docs/eteindre.md). */
@@ -753,8 +755,10 @@ export interface LiaisonVoulue {
 }
 
 export interface CodeMachine {
-  /** À coller sur le PC à relier. */
+  /** À coller sur la machine à relier. */
   commande: string;
+  /** Celui de ce Binome : un worker, qui le télécharge, doit avoir le même. */
+  processeur: string;
   invitation: string;
   secondes: number;
 }
@@ -1638,9 +1642,9 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
-  /** Les PC reliés (docs/connecteur.md). */
+  /** Les machines reliées (docs/connecteur.md). */
   machines: () => call<EtatMachines>("/api/machines"),
-  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  codeMachine: (worker: boolean) => call<CodeMachine>("/api/machines/code", { method: "POST", body: JSON.stringify({ worker }) }),
   eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
   garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
   retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),

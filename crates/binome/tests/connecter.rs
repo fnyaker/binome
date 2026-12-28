@@ -151,7 +151,7 @@ impl Serveur {
 
     /// L'invitation, avec l'adresse que ce test peut joindre.
     async fn invitation(&self) -> String {
-        let c = self.api("POST", "machines/code", json!(null)).await;
+        let c = self.api("POST", "machines/code", json!({})).await;
         let (_, secret) = c["invitation"].as_str().unwrap().split_once('#').unwrap();
         format!("http://127.0.0.1:{}#{secret}", self.port)
     }
@@ -200,7 +200,7 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     connecter(&autre, &[&prise]).attendre("Relié");
     let mut refuse = connecter(&maison, &[&prise]);
     refuse.attendre("Le serveur a refusé ce PC");
-    assert_eq!(refuse.enfant.wait().unwrap().code(), Some(1));
+    assert_eq!(refuse.enfant.wait().unwrap().code(), Some(78));
     pc.terminer();
     let mut pc = connecter(&maison, &[]);
     pc.attendre("Relié");
@@ -213,7 +213,8 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     s.api("DELETE", &format!("machines/{id}"), json!(null))
         .await;
     pc.attendre("a été retiré du serveur");
-    assert_eq!(pc.enfant.wait().unwrap().code(), Some(1));
+    // Le relancer n'y changerait rien : systemd le comprend à ce code.
+    assert_eq!(pc.enfant.wait().unwrap().code(), Some(78));
 
     // Un serveur qui s'arrête le dit, sans se faire attendre.
     let pc = connecter(&maison, &[&s.invitation().await]);
@@ -224,6 +225,58 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     assert!(debut.elapsed() < Duration::from_secs(10));
 }
 
+/// L'installation d'un worker l'inscrit, puis confie la suite à un service.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_worker_s_inscrit_puis_travaille_sans_rien_demander() {
+    let s = Serveur::nouveau().await;
+    let maison = s.dossier.path().join("maison");
+    let invitation = s.invitation().await;
+    let mut inscrit = connecter(&maison, &[&invitation, "--worker", "--nom", "ferme"]);
+    inscrit.attendre("Inscrit");
+    assert!(inscrit.enfant.wait().unwrap().success());
+    let m = &s.machines().await[0];
+    let vu = ["nom", "worker", "reliee"].map(|c| m[c].clone());
+    assert_eq!(vu, [json!("ferme"), json!(true), json!(false)]);
+
+    let service = connecter(&maison, &[]);
+    service.attendre("tous les projets");
+    assert_eq!(s.machines().await[0]["reliee"], true);
+    // Ce que fait systemd avant d'éteindre la machine.
+    connecter(&maison, &["--eteindre"]).attendre("Tu peux éteindre ce PC");
+    let suite: Vec<String> = service.lignes.iter().collect();
+    assert!(suite.iter().any(|l| l.contains("n'est plus relié")));
+    assert!(!suite.iter().any(|l| l.contains("Relié à")), "{suite:#?}");
+
+    // Le choix de l'humain passe avant, et une autre inscription le garde.
+    for args in [&["--projets", "p1"][..], &[]] {
+        let invitation = s.invitation().await;
+        let args = [&[&*invitation, "--worker"], args].concat();
+        assert!(connecter(&maison, &args).enfant.wait().unwrap().success());
+        connecter(&maison, &[]).attendre("conteneurs de : p1.");
+    }
+    // C'est toujours la même machine ; retirée du serveur, une neuve.
+    let id = s.machines().await[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(s.machines().await.len(), 1);
+    s.api("DELETE", &format!("machines/{id}"), json!(null))
+        .await;
+    let args = [&*s.invitation().await, "--worker"];
+    assert!(connecter(&maison, &args).enfant.wait().unwrap().success());
+    let retrouvees = s.machines().await;
+    assert_eq!(retrouvees.len(), 1);
+    assert_ne!(retrouvees[0]["id"], *id);
+
+    // Un code usé, ou un serveur absent, ne laisse pas l'installation attendre.
+    let ailleurs = s.dossier.path().join("ailleurs");
+    let mut refuse = connecter(&ailleurs, &[&invitation, "--worker"]);
+    assert_eq!(refuse.enfant.wait().unwrap().code(), Some(78));
+    let (_, secret) = invitation.split_once('#').unwrap();
+    let absent = format!("http://127.0.0.1:1#{secret}");
+    let mut absent = connecter(&maison, &[&absent, "--worker"]);
+    absent.attendre("n'a pas répondu");
+    assert_eq!(absent.enfant.wait().unwrap().code(), Some(1));
+    connecter(&maison, &[]).attendre("Relié");
+}
+
 #[test]
 fn une_mauvaise_commande_dit_quoi_faire() {
     let d = tempfile::tempdir().unwrap();
@@ -231,6 +284,7 @@ fn une_mauvaise_commande_dit_quoi_faire() {
         (&[][..], "aucun serveur"),
         (&["https://a.b"], "invitation illisible"),
         (&["--nom", "x"], "INVITATION"),
+        (&["--worker"], "INVITATION"),
         (&["--coeurs", "0"], "--coeurs"),
     ] {
         let mut c = connecter(d.path(), args);

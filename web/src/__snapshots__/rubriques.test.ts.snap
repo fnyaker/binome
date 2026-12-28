@@ -151,7 +151,7 @@ Diagnostic [diagnostic, recherche]
   Journal technique | log trace erreur moteur exporter bug aide
   Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Machines [machines, lien]
-  PC reliés | ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter
+  Machines reliées | PC ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas

@@ -2,6 +2,7 @@
 # Installe Binome sur un serveur Linux, ou le met à jour.
 #
 #   sudo ./installer.sh --binaire <chemin> [--essai]
+#   sudo ./installer.sh --binaire <chemin> [--essai] --worker [<invitation> [options]]
 #   sudo ./installer.sh --associer [--mode tailscale|certificat] [--nom <nom>]
 #   sudo ./installer.sh --adresse
 #
@@ -10,6 +11,9 @@
 #                       place : c'est une mise à jour, et l'ancien revient si le
 #                       nouveau ne démarre pas.
 #   --essai             montre ce qui serait fait, sans rien changer
+#   --worker            fait de cette machine un worker : elle lance des conteneurs
+#                       pour un serveur Binome (docs/workers.md). Ce qui suit va
+#                       à « binome connecter » ; sans rien, met seulement à jour
 #   --associer          donne l'accès à ton téléphone ou à ton ordinateur : ouvre
 #                       l'accès s'il est fermé, puis montre un QR et un code.
 #                       Ce qui suit va à « binome associer »
@@ -26,6 +30,7 @@ ICI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BINAIRE=
 ADRESSE=
 ASSOCIER=
+WORKER=
 while [ $# -gt 0 ]; do
   case $1 in
     --binaire)
@@ -40,12 +45,25 @@ while [ $# -gt 0 ]; do
       shift
       break
       ;;
+    --worker)
+      WORKER=1
+      shift
+      break
+      ;;
     -h | --aide | --help) aide; exit 0 ;;
     *) echouer "option inconnue : $1 (voir --aide)." ;;
   esac
   shift
 done
 exiger_root
+SERVICE=binome.service
+AUTRE=binome-worker.service
+if [ -n "$WORKER" ]; then
+  SERVICE=binome-worker.service
+  AUTRE=binome.service
+fi
+UNITE=$UNITES/$SERVICE
+JOURNAL="sudo journalctl -u ${SERVICE%.service} -n 50"
 CLE=$CONFIG/coffre.cle
 REGLAGES=$CONFIG/moteur.env
 
@@ -74,13 +92,18 @@ fi
 
 [ -n "$BINAIRE" ] || echouer "donne le programme à installer : --binaire <chemin>. Pour le construire, voir docs/installation-serveur.md."
 [ -f "$BINAIRE" ] || echouer "le programme $BINAIRE n'existe pas."
+[ ! -e "$UNITES/$AUTRE" ] ||
+  echouer "cette machine est déjà $([ -n "$WORKER" ] && echo "un serveur Binome, qui lance ses conteneurs lui-même" || echo "un worker : retire-le d'abord, avec retirer.sh")."
+if [ -n "$WORKER" ] && [ $# = 0 ] && [ ! -e "$INSCRIPTION" ]; then
+  echouer "ce worker n'a pas encore de serveur. Demande sa commande dans Binome : Réglages, « Machines », « Ajouter un worker »."
+fi
 # Le compte de service n'entre pas forcément dans le dossier de départ.
 cd /
 
 # --- La machine ---------------------------------------------------------------
 
 dire "Vérification de la machine"
-"$BASH" "$ICI/verifier.sh" --machine || echouer "règle les points bloquants ci-dessus, puis relance. Rien n'a été changé."
+"$BASH" "$ICI/verifier.sh" --machine ${WORKER:+--worker} || echouer "règle les points bloquants ci-dessus, puis relance. Rien n'a été changé."
 
 # --- Le compte ----------------------------------------------------------------
 
@@ -106,49 +129,51 @@ fi
 
 # --- Les dossiers, la clé, les réglages ---------------------------------------
 
-dire "Dossiers, clé et réglages"
+dire "Dossiers et réglages"
 if [ ! -d "$MAISON" ]; then
   faire mkdir -m 700 "$MAISON"
   faire chown "$COMPTE:$COMPTE" "$MAISON"
 fi
-# Ce dossier est au compte, qui peut y poser un lien : root n'y écrit rien et
-# n'y change aucun droit, c'est le compte qui le fait.
-for d in projets coffre; do
-  [ -d "$MAISON/$d" ] || faire runuser -u "$COMPTE" -- mkdir -p -m 700 "$MAISON/$d"
-done
-[ -d "$CONFIG" ] || faire mkdir -m 700 "$CONFIG"
 
-hasard() { head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
+if [ -z "$WORKER" ]; then
+  # Ce dossier est au compte, qui peut y poser un lien : root n'y écrit rien et
+  # n'y change aucun droit, c'est le compte qui le fait.
+  for d in projets coffre; do
+    [ -d "$MAISON/$d" ] || faire runuser -u "$COMPTE" -- mkdir -p -m 700 "$MAISON/$d"
+  done
+  [ -d "$CONFIG" ] || faire mkdir -m 700 "$CONFIG"
 
-# Écrit l'entrée dans un fichier neuf, lisible de root seul, d'un seul coup et
-# sans jamais remplacer : ln échoue si le fichier existe.
-deposer() {
-  local neuf
-  neuf=$(mktemp "$1.XXXXXX")
-  cat > "$neuf"
-  ln "$neuf" "$1"
-  rm -f "$neuf"
-}
+  hasard() { head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
 
-if [ -e "$CLE" ]; then
-  grep -qxE '[0-9a-f]{64}' "$CLE" ||
-    echouer "/etc/binome/coffre.cle n'est pas une clé (64 caractères hexadécimaux). Remets-la depuis ta sauvegarde ; rien ne l'a remplacée."
-  dire "  clé du coffre déjà là"
-elif [ -e "$MAISON/coffre/secrets.json" ]; then
-  echouer "il y a un coffre (/var/lib/binome/coffre/secrets.json) mais plus sa clé. Remets /etc/binome/coffre.cle depuis ta sauvegarde. Si elle est perdue, déplace ce coffre, puis relance : les secrets seront à redonner."
-elif [ -n "$ESSAI" ]; then
-  dire "  ferait : créer la clé du coffre, /etc/binome/coffre.cle"
-else
-  { hasard; echo; } | deposer "$CLE"
-  dire "  clé du coffre créée : sauvegarde /etc/binome/coffre.cle, ailleurs que les données"
-fi
+  # Écrit l'entrée dans un fichier neuf, lisible de root seul, d'un seul coup et
+  # sans jamais remplacer : ln échoue si le fichier existe.
+  deposer() {
+    local neuf
+    neuf=$(mktemp "$1.XXXXXX")
+    cat > "$neuf"
+    ln "$neuf" "$1"
+    rm -f "$neuf"
+  }
 
-if [ -e "$REGLAGES" ]; then
-  dire "  réglages déjà là"
-elif [ -n "$ESSAI" ]; then
-  dire "  ferait : créer /etc/binome/moteur.env, avec le port et un jeton neuf"
-else
-  deposer "$REGLAGES" << FIN
+  if [ -e "$CLE" ]; then
+    grep -qxE '[0-9a-f]{64}' "$CLE" ||
+      echouer "/etc/binome/coffre.cle n'est pas une clé (64 caractères hexadécimaux). Remets-la depuis ta sauvegarde ; rien ne l'a remplacée."
+    dire "  clé du coffre déjà là"
+  elif [ -e "$MAISON/coffre/secrets.json" ]; then
+    echouer "il y a un coffre (/var/lib/binome/coffre/secrets.json) mais plus sa clé. Remets /etc/binome/coffre.cle depuis ta sauvegarde. Si elle est perdue, déplace ce coffre, puis relance : les secrets seront à redonner."
+  elif [ -n "$ESSAI" ]; then
+    dire "  ferait : créer la clé du coffre, /etc/binome/coffre.cle"
+  else
+    { hasard; echo; } | deposer "$CLE"
+    dire "  clé du coffre créée : sauvegarde /etc/binome/coffre.cle, ailleurs que les données"
+  fi
+
+  if [ -e "$REGLAGES" ]; then
+    dire "  réglages déjà là"
+  elif [ -n "$ESSAI" ]; then
+    dire "  ferait : créer /etc/binome/moteur.env, avec le port et un jeton neuf"
+  else
+    deposer "$REGLAGES" << FIN
 # Lu par systemd au démarrage de Binome. Après un changement :
 #   sudo systemctl restart binome
 BINOME_PORT=7070
@@ -156,6 +181,7 @@ BINOME_PORT=7070
 # installer.sh.
 BINOME_TOKEN=$(hasard)
 FIN
+  fi
 fi
 
 if [ -z "$ESSAI" ]; then
@@ -165,7 +191,7 @@ if [ -z "$ESSAI" ]; then
     sleep 1
   done
   dire "Vérification du compte"
-  "$BASH" "$ICI/verifier.sh" || echouer "règle les points bloquants ci-dessus, puis relance. Binome n'a pas été démarré."
+  "$BASH" "$ICI/verifier.sh" ${WORKER:+--worker} || echouer "règle les points bloquants ci-dessus, puis relance. Binome n'a pas été démarré."
 fi
 
 # --- Le programme et le service -----------------------------------------------
@@ -174,6 +200,7 @@ dire "Programme et service"
 if [ -n "$ESSAI" ]; then
   dire "  ferait : installer $BINAIRE dans /usr/local/bin/binome, l'ancien gardé dans /usr/local/lib/binome"
   dire "  ferait : écrire /etc/systemd/system/$SERVICE"
+  [ $# = 0 ] || dire "  ferait : inscrire ce worker auprès de son serveur"
   faire systemctl daemon-reload
   faire systemctl enable "$SERVICE"
   faire systemctl restart "$SERVICE"
@@ -187,7 +214,7 @@ NEUF=$PROGRAMME.nouveau
 NEUVE=$UNITE.nouveau
 trap 'rm -f "$NEUF" "$NEUVE"' EXIT
 install -m 755 "$BINAIRE" "$NEUF"
-sed "s/@UID@/$(id -u "$COMPTE")/g" "$ICI/binome.service" > "$NEUVE"
+sed "s/@UID@/$(id -u "$COMPTE")/g" "$ICI/$SERVICE" > "$NEUVE"
 chmod 644 "$NEUVE"
 
 # Un programme construit pour une autre machine s'arrête ici, avant de toucher
@@ -195,6 +222,21 @@ chmod 644 "$NEUVE"
 version=$(runuser -u "$COMPTE" -- "$NEUF" --version 2>&1) ||
   echouer "ce programme ne tourne pas ici : $version
 Construis-le sur cette machine, ou sur une distribution qui n'est pas plus récente."
+
+# L'inscription d'un worker, avec le programme neuf. Ratée, elle ne change rien :
+# celle d'avant sert encore.
+if [ -n "$WORKER" ] && [ $# -gt 0 ]; then
+  dire "Inscription auprès du serveur"
+  tournait=
+  ! systemctl is-active --quiet "$SERVICE" || tournait=1
+  [ -z "$tournait" ] || systemctl stop "$SERVICE"
+  numero=$(id -u "$COMPTE")
+  if ! runuser -u "$COMPTE" -- env HOME=/var/lib/binome XDG_RUNTIME_DIR="/run/user/$numero" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$numero/bus" "$NEUF" connecter "$@" --worker; then
+    [ -z "$tournait" ] || systemctl start "$SERVICE"
+    echouer "ce worker n'est pas inscrit, pour la raison ci-dessus. Corrige, puis relance avec une commande neuve : Réglages, « Machines », « Ajouter un worker »."
+  fi
+fi
 
 # Il tourne, répond, et tourne encore un peu après sans avoir redémarré.
 repond() {
@@ -204,7 +246,7 @@ repond() {
     ! systemctl is-failed --quiet "$SERVICE" || return 1
     systemctl is-active --quiet "$SERVICE" || continue
     pid=$(systemctl show -p MainPID --value "$SERVICE")
-    curl -fsS --noproxy 127.0.0.1 --max-time 5 -o /dev/null "http://127.0.0.1:$(port)/" 2> /dev/null || continue
+    [ -n "$WORKER" ] || curl -fsS --noproxy 127.0.0.1 --max-time 5 -o /dev/null "http://127.0.0.1:$(port)/" 2> /dev/null || continue
     sleep 3
     systemctl is-active --quiet "$SERVICE" && [ "$pid" = "$(systemctl show -p MainPID --value "$SERVICE")" ] && return 0
   done
@@ -234,6 +276,10 @@ mv -f "$NEUVE" "$UNITE"
 systemctl enable --quiet "$SERVICE"
 
 if demarrer; then
+  if [ -n "$WORKER" ]; then
+    dire "Ce worker tourne ($version), et se relance seul. Il se voit dans Binome : Réglages, « Machines »."
+    exit 0
+  fi
   dire "Binome tourne ($version), sur cette machine seulement. Pour y entrer depuis ton téléphone ou ton ordinateur :"
   dire "  sudo $ICI/installer.sh --associer"
   dire "Le reste est dans docs/installation-serveur.md."
@@ -246,9 +292,10 @@ if [ -n "$RETOUR" ]; then
   cp -p "$RESERVE/binome.service.precedent" "$NEUVE"
   mv -f "$NEUVE" "$UNITE"
   if demarrer; then
-    echouer "la nouvelle version ne démarre pas : l'ancien binaire est revenu, et Binome tourne. Pour comprendre : sudo journalctl -u binome -n 50"
+    echouer "la nouvelle version ne démarre pas : l'ancien binaire est revenu, et Binome tourne. Pour comprendre : $JOURNAL"
   fi
-  echouer "la nouvelle version ne démarre pas, et l'ancien binaire, remis en place, non plus. Pour comprendre : sudo journalctl -u binome -n 50"
+  echouer "la nouvelle version ne démarre pas, et l'ancien binaire, remis en place, non plus. Pour comprendre : $JOURNAL"
 fi
 systemctl disable --now "$SERVICE"
-echouer "Binome ne démarre pas ; le service est arrêté. Pour comprendre : sudo journalctl -u binome -n 50 (un port déjà pris se change dans /etc/binome/moteur.env). Relance ensuite installer.sh."
+[ -z "$WORKER" ] || echouer "ce worker ne démarre pas ; le service est arrêté. Pour comprendre : $JOURNAL"
+echouer "Binome ne démarre pas ; le service est arrêté. Pour comprendre : $JOURNAL (un port déjà pris se change dans /etc/binome/moteur.env). Relance ensuite installer.sh."
