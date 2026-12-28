@@ -11,6 +11,7 @@ pub(crate) mod montrer;
 pub(crate) mod origine;
 pub(crate) mod outils;
 mod pages;
+pub(crate) mod pieces;
 pub(crate) mod prise;
 mod suivi;
 

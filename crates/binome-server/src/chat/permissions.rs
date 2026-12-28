@@ -53,6 +53,8 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "publier_evenement",
             "lire_evenements",
             "lister_sujets",
+            "lire_document",
+            "deposer_document",
         ],
     ),
     (

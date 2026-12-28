@@ -25,6 +25,8 @@ import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
+import binome_documents as documents  # noqa: F401 : `binome.documents`
+
 DOSSIER = os.environ.get("BINOME_CARTE", "/run/carte")
 _FICHIER = os.path.join(DOSSIER, "code", "principal.py")
 

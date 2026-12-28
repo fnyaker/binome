@@ -175,12 +175,13 @@ du champ `js` et non celle de la page.
 
 ```
 default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' O; style-src 'unsafe-inline' O;
-font-src O; img-src O data: blob:{réseau}; media-src data: blob:; connect-src {réseau ou 'none'};
+font-src O; img-src O data: blob:{réseau}; media-src O/d/ data: blob:; connect-src O/d/ {réseau};
 form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {'none', ou blob: avec occt}
 ```
 
-Sans réseau (le défaut), `connect-src 'none'` : `fetch`, `XMLHttpRequest`,
-`WebSocket` et `EventSource` échouent. Avec le réseau (§ 6), `connect-src` et
+Sans réseau (le défaut), `connect-src` ne mène qu'aux documents déposés dans le
+projet, `O/d/` ([back-end.md](back-end.md) § 5) : `fetch`, `XMLHttpRequest`,
+`WebSocket` et `EventSource` échouent partout ailleurs. Avec le réseau (§ 6), `connect-src` et
 `img-src` reçoivent les origines accordées (`*` : toutes). Une carte dont le
 manifeste a des fichiers (§ 14) reçoit aussi l'origine des cartes dans
 `connect-src` et `media-src`, pour lire un gros fichier par son adresse : elle
@@ -295,6 +296,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.backend.appeler(nom, donnees?, { delai }?)` | une fonction du back-end de la carte et sa réponse ([back-end.md](back-end.md) § 3) |
 | `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
 | `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
+| `binome.documents.deposer`, `.lire`, `.url` | un gros contenu à passer à une autre carte par sa référence ([back-end.md](back-end.md) § 5) |
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
@@ -308,7 +310,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`, `documents.deposer`, `documents.url`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
@@ -784,6 +786,8 @@ Routes de l'interface (le pont de l'interface les appelle pour la carte) :
 | `GET …/fichiers/lister?motif=` | `{ fichiers: [{ chemin, taille }] }` |
 | `GET …/fichiers/motif?motif=` | `{ motif, expression }` |
 | `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 16 Mio au plus |
+| `POST …/documents/deposer?nom=&type=` | le corps est le document ; rend sa référence ; 512 Mio au plus |
+| `GET …/documents/url?document=&nom=&type=` | `{ url }` |
 
 Lire ou lister hors des motifs : 403 « La carte n'a pas le droit de lire « x » :
 ajoute un motif à manifeste.fichiers. » ; un fichier absent : 404.

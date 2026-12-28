@@ -62,6 +62,8 @@ pub struct Room {
     pub(crate) questions: crate::bus::Questions,
     /// La surveillance des fichiers que lisent les cartes.
     pub(crate) liens: crate::cartes::fichiers::Liens,
+    /// Les documents que les cartes sont en train de déposer.
+    pub(crate) depots: crate::cartes::pieces::EnCours,
     /// Les captures d'écran qui attendent dans le compositeur.
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
@@ -172,6 +174,7 @@ impl Room {
             bus: Mutex::new(bus),
             questions: Default::default(),
             liens: Default::default(),
+            depots: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
             rust: Default::default(),
@@ -188,6 +191,7 @@ impl Room {
             frise: Default::default(),
         });
         room.regler_fichiers();
+        room.nettoyer_pieces(crate::cartes::pieces::DELAI);
         room.regler_code();
         room.lancer_les_backends();
         room.retenir_les_taches();

@@ -106,6 +106,8 @@ mod pannes;
 mod partage;
 #[path = "chat/permissions.rs"]
 mod permissions;
+#[path = "chat/pieces.rs"]
+mod pieces;
 #[path = "chat/plusieurs.rs"]
 mod plusieurs;
 #[path = "chat/projets.rs"]
@@ -2522,6 +2524,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "lire_document",
+            "deposer_document",
             "dessiner_croquis",
             "chercher",
             "lire_source",
@@ -3931,6 +3935,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "lire_document",
+            "deposer_document",
             "dessiner_croquis",
             "chercher",
             "lire_source",
@@ -5035,6 +5041,8 @@ async fn the_tool_list_depends_on_the_role() {
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
+        "lire_document",
+        "deposer_document",
         "dessiner_croquis",
         "chercher",
         "lire_source",

@@ -17,8 +17,8 @@ use tokio::net::UnixListener;
 use tokio::process::Command;
 
 use super::{Etat, Phase, Vivant, cle, droit_en_mots, droits_manquants, empreinte, messages};
-use crate::cartes::Erreur;
 use crate::cartes::prise::Prise;
+use crate::cartes::{Erreur, pieces};
 use crate::recettes::execution::{retirer_conteneur, signaler};
 use crate::reseau::Tache;
 use crate::room::Room;
@@ -35,13 +35,21 @@ const SOCKET: &str = "carte.sock";
 const LIGNE_MAX: u64 = 65_536;
 
 /// Ce que la bibliothèque de Binome pose à côté du code.
-const SDK: [(&str, &str); 5] = [
+const SDK: [(&str, &str); 7] = [
     ("binome.py", include_str!("../sdk/binome.py")),
+    (
+        "binome_documents.py",
+        include_str!("../sdk/binome_documents.py"),
+    ),
     ("lancer.py", include_str!("../sdk/lancer.py")),
     ("lancer.mjs", include_str!("../sdk/lancer.mjs")),
     (
         "node_modules/binome/index.mjs",
         include_str!("../sdk/binome.mjs"),
+    ),
+    (
+        "node_modules/binome/documents.mjs",
+        include_str!("../sdk/documents.mjs"),
     ),
     (
         "node_modules/binome/package.json",
@@ -264,6 +272,7 @@ struct Lance {
     retirer: AcpCommand,
     lecteurs: [tokio::task::JoinHandle<()>; 2],
     _socket: Tache,
+    _documents: pieces::Garde,
     _lancement: crate::chat::backend::Lancement,
     _prise: crate::chat::backend::DossierDePrise,
 }
@@ -289,9 +298,9 @@ async fn preparer(
             dossier: dossier.to_path_buf(),
         };
         poser_le_code(dossier, b, &c.code.backend)?;
-        prise.ecouter(SOCKET)
+        Ok((prise.ecouter(SOCKET)?, pieces::servir(&prise)?))
     };
-    let (lancement, prise, ecoute) = salle
+    let (lancement, prise, (ecoute, documents)) = salle
         .chat()
         .preparer_backend(b, c.createur.as_deref(), &cle(&v.carte), ouvrir, |etape| {
             dire(room, v, Phase::Preparation, etape)
@@ -318,6 +327,7 @@ async fn preparer(
         retirer: lancement.retirer.clone(),
         lecteurs,
         _socket: socket,
+        _documents: documents,
         _lancement: lancement,
         _prise: prise,
     })

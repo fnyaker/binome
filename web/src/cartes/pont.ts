@@ -52,6 +52,10 @@ export interface Hote {
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
   /** Écrit un fichier par le moteur, qui demande l'accord de l'humain. */
   ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
+  /** Dépose un document par le moteur, et rend sa référence (docs/back-end.md § 5). */
+  deposerDocument(contenu: Blob, nom: string, type: string): Promise<unknown>;
+  /** L'adresse d'un document pour cette carte. */
+  urlDocument(reference: { document: string; nom: string; type: string }): Promise<unknown>;
   /** Échap dans la carte : elle reprend sa taille. */
   echap(): void;
   /** Un défilement ou un pincement que la carte n'a pas fait sien. */
@@ -246,6 +250,15 @@ export function creerPontHote(
         else if (typeof base64 === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, base64 }));
         else throw new Refus("« texte » ou « base64 » doit être un texte.");
         return null;
+      }
+      case "documents.deposer": {
+        const { contenu } = a;
+        if (!(contenu instanceof Blob)) throw new Refus("« contenu » doit être un Blob.");
+        return hote.deposerDocument(contenu, texteNonVide(a.nom, "nom"), String(a.type ?? ""));
+      }
+      case "documents.url": {
+        const document = texteNonVide(a.document, "document");
+        return hote.urlDocument({ document, nom: String(a.nom ?? ""), type: String(a.type ?? "") });
       }
       case "taille": {
         if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))

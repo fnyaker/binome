@@ -35,6 +35,8 @@ beforeEach(() => {
     repondre: vi.fn(async () => {}),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
+    deposerDocument: vi.fn(async () => ({ document: "e1" })),
+    urlDocument: vi.fn(async () => ({ url: "/d/x" })),
     echap: vi.fn(),
     annuler: vi.fn(),
     erreur: vi.fn(),
@@ -485,5 +487,31 @@ describe("la molette d'une carte", () => {
     for (const m of [null, 3, { ...molette, deltaMode: 3 }, { ...molette, deltaX: "1" }, { ...molette, deltaY: NaN }, { ...molette, x: Infinity }, { ...molette, y: undefined }])
       dire(m);
     expect(hote.molette).not.toHaveBeenCalled();
+  });
+});
+
+describe("les documents", () => {
+  it("déposent un Blob par le moteur", async () => {
+    const contenu = new Blob(["abc"]);
+    expect(await appel(1, "documents.deposer", { contenu, nom: "a.csv", type: "text/csv" })).toEqual(
+      ok(1, { document: "e1" }),
+    );
+    expect(hote.deposerDocument).toHaveBeenCalledWith(contenu, "a.csv", "text/csv");
+    await appel(2, "documents.deposer", { contenu, nom: "a" });
+    expect(hote.deposerDocument).toHaveBeenLastCalledWith(contenu, "a", "");
+    expect(await appel(3, "documents.deposer", { contenu: "abc", nom: "a" })).toEqual(
+      ko(3, "« contenu » doit être un Blob."),
+    );
+    expect(await appel(4, "documents.deposer", { contenu })).toEqual(ko(4, "« nom » doit être un texte non vide."));
+    expect(hote.deposerDocument).toHaveBeenCalledTimes(2);
+  });
+
+  it("donnent leur adresse", async () => {
+    const reference = { document: "e1", nom: "a.png", type: "image/png" };
+    expect(await appel(1, "documents.url", { ...reference, taille: 3 })).toEqual(ok(1, { url: "/d/x" }));
+    expect(hote.urlDocument).toHaveBeenCalledWith(reference);
+    await appel(2, "documents.url", { document: "e1" });
+    expect(hote.urlDocument).toHaveBeenLastCalledWith({ document: "e1", nom: "", type: "" });
+    expect(await appel(3, "documents.url", {})).toEqual(ko(3, "« document » doit être un texte non vide."));
   });
 });

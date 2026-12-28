@@ -547,6 +547,51 @@ describe("les fichiers", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("dépose un document, quel que soit son contenu", async () => {
+    const depose = async (n: number, contenu: Parameters<typeof pont.binome.documents.deposer>[0], options?: { nom?: string; type?: string }) => {
+      const p = pont.binome.documents.deposer(contenu, options);
+      const envoi = appels()[n - 1] as { op: string; args: { contenu: Blob; nom: string; type: string } };
+      const reference = { document: `e${n}`, nom: "x", type: "y", taille: 1 };
+      depuisParent({ binome: 1, n, ok: true, valeur: reference });
+      await expect(p).resolves.toEqual(reference);
+      expect(envoi.op).toBe("documents.deposer");
+      expect(envoi.args.contenu).toBeInstanceOf(Blob);
+      const { contenu: blob, ...reste } = envoi.args;
+      return [blob.size, reste];
+    };
+    expect(await depose(1, "été")).toEqual([5, { nom: "document", type: "text/plain" }]);
+    expect(await depose(2, new Uint8Array([1, 2]))).toEqual([2, { nom: "document", type: "" }]);
+    expect(await depose(3, new Uint8Array([1, 2, 3]).buffer)).toEqual([3, { nom: "document", type: "" }]);
+    expect(await depose(4, new File(["abcd"], "a.png", { type: "image/png" }))).toEqual([4, { nom: "a.png", type: "image/png" }]);
+    expect(await depose(5, new Blob(["a"]))).toEqual([1, { nom: "document", type: "" }]);
+    expect(await depose(6, new File(["a"], "a.png", { type: "image/png" }), { nom: "b", type: "t" })).toEqual([1, { nom: "b", type: "t" }]);
+    await expect(pont.binome.documents.deposer({} as Blob)).rejects.toThrow(
+      "Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets.",
+    );
+    expect(appels()).toHaveLength(6);
+  });
+
+  it("donne l'adresse d'un document et le lit", async () => {
+    const charger = vi.fn(async (url: string) =>
+      url.includes("absent") ? new Response("", { status: 404 }) : new Response(new Uint8Array([7, 8]), { status: 200 }),
+    );
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: window, parent, charger });
+    const reference = { document: "e1", nom: "a.bin", type: "image/png", taille: 2 };
+    const u = pont.binome.documents.url(reference);
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "documents.url", args: { document: "e1", nom: "a.bin", type: "image/png" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { url: "/d/j/e1/a.bin" } });
+    const adresse = new URL("/d/j/e1/a.bin", window.location.href).href;
+    await expect(u).resolves.toBe(adresse);
+    const l = pont.binome.documents.lire(reference);
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { url: "/d/j/e1/a.bin" } });
+    expect(octets(await l)).toEqual([7, 8]);
+    expect(charger).toHaveBeenCalledWith(adresse);
+    const absent = pont.binome.documents.lire({ ...reference, nom: "absent" });
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: { url: "/d/j/e1/absent" } });
+    await expect(absent).rejects.toThrow("Lecture impossible : « absent » (404).");
+  });
+
   it("donne l'adresse d'un fichier et liste ceux d'un motif", async () => {
     const u = pont.binome.fichiers.url("img/p.png");
     expect(appels()).toEqual([{ binome: 1, n: 1, op: "fichiers.url", args: { chemin: "img/p.png" } }]);

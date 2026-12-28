@@ -1177,6 +1177,21 @@ export const carteApi = {
   /** `binome.fichiers.ecrire` : le moteur demande l'accord de l'humain. */
   ecrireFichier: (projet: string, carte: string, corps: { chemin: string; texte?: string; base64?: string }) =>
     appelCarte<void>(routeCarte(projet, carte, "/fichiers/ecrire"), corps),
+  /** `binome.documents.deposer` : le corps est le document ; rend sa référence. */
+  deposerDocument: async (projet: string, carte: string, contenu: Blob, nom: string, type: string) => {
+    const q = new URLSearchParams({ nom, type });
+    const res = await fetch(routeCarte(projet, carte, `/documents/deposer?${q}`), {
+      method: "POST",
+      headers: { ...entetes() },
+      body: contenu,
+    });
+    const texte = await res.text();
+    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+    return JSON.parse(texte) as unknown;
+  },
+  /** `binome.documents.url` : l'adresse d'un document pour cette carte. */
+  urlDocument: (projet: string, carte: string, reference: { document: string; nom: string; type: string }) =>
+    appelCarte<unknown>(routeCarte(projet, carte, `/documents/url?${new URLSearchParams(reference)}`), undefined, "GET"),
   /** Le moteur vérifie et normalise un manifeste. */
   verifierManifeste: (manifeste: unknown) =>
     appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),

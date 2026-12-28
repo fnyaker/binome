@@ -9,6 +9,8 @@
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
+import * as documents from "./documents.mjs";
+
 const DOSSIER = process.env.BINOME_CARTE ?? "/run/carte";
 const socket = createConnection(join(DOSSIER, "carte.sock"));
 socket.setEncoding("utf8");
@@ -128,6 +130,8 @@ const binome = {
   },
   flux: { lancer: (nom, entree) => operation("flux.lancer", { nom, entree: entree ?? {} }) },
   memoire: { retenir: (note) => operation("memoire.retenir", { ...note }) },
+  /** Les gros contenus que les cartes se passent (docs/back-end.md § 5). */
+  documents,
   /** Les fichiers de `manifeste.fichiers` et `fichiersEcrits`. */
   fichiers: {
     /** Un texte, ou un Buffer pour un binaire. */

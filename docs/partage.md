@@ -14,6 +14,7 @@ est un zip :
 | `projet.json` | le document : canevas, cartes, documents, flux, mémoire, modèles, vues |
 | `conversation.json`, `images/` | les 20 000 derniers messages, si la case est cochée (elle ne l'est pas) |
 | `fichiers/` | les fichiers du projet, si la case est cochée |
+| `pieces/` | les documents que les cartes se passent et que le projet cite encore ([back-end.md](back-end.md) § 5) |
 
 N'y sont jamais : les valeurs des secrets (remplacées par `[secret NOM]`
 partout, et un fichier qui en contient une n'est pas emporté), les accords, le

@@ -28,6 +28,7 @@
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
+//! - `/api/projects/{id}/cartes/{carte}/documents/…` — documents échangés entre cartes (voir `docs/back-end.md` § 5)
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
@@ -716,6 +717,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/modele",
             post(modeles::regler),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/documents/deposer",
+            post(cartes::pieces::routes::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/documents/url",
+            get(cartes::pieces::routes::url),
         )
         .route(
             "/api/projects/{id}/fichiers/deposer",

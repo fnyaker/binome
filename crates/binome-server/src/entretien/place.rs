@@ -25,6 +25,7 @@ use binome_voix::gestionnaire::State as EtatModele;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use crate::cartes::pieces;
 use crate::{ApiError, AppState, recettes, rust};
 
 /// Un nettoyage à la fois : deux gestes ne se marchent pas dessus.
@@ -81,16 +82,18 @@ pub(crate) enum Sorte {
     Corbeille,
     Sauvegardes,
     Versions,
+    Pieces,
 }
 
 impl Sorte {
-    const TOUTES: [Sorte; 6] = [
+    const TOUTES: [Sorte; 7] = [
         Sorte::Images,
         Sorte::Modeles,
         Sorte::Compilations,
         Sorte::Corbeille,
         Sorte::Sauvegardes,
         Sorte::Versions,
+        Sorte::Pieces,
     ];
 
     fn mot(self) -> &'static str {
@@ -101,6 +104,7 @@ impl Sorte {
             Sorte::Corbeille => "corbeille",
             Sorte::Sauvegardes => "sauvegardes",
             Sorte::Versions => "versions",
+            Sorte::Pieces => "pieces",
         }
     }
 
@@ -112,6 +116,7 @@ impl Sorte {
             Sorte::Corbeille => "Corbeille",
             Sorte::Sauvegardes => "Sauvegardes",
             Sorte::Versions => "Versions des fichiers",
+            Sorte::Pieces => "Documents des cartes",
         }
     }
 
@@ -130,6 +135,9 @@ impl Sorte {
             }
             Sorte::Versions => {
                 "Ce qui permet à la carte Code de comparer et de revenir en arrière."
+            }
+            Sorte::Pieces => {
+                "Les tableurs, images ou sons que des cartes se passent. Ceux que rien ne cite plus s'effacent seuls, un jour après, à l'ouverture du projet."
             }
         }
     }
@@ -477,6 +485,41 @@ impl AppState {
         lignes
     }
 
+    /// Les empreintes que cite un projet, ouvert ou fermé.
+    fn pieces_citees(&self, projet: &str) -> Option<HashSet<String>> {
+        let salle = self.inner.rooms.lock().unwrap().get(projet).cloned();
+        match salle {
+            Some(r) => r.pieces_citees(),
+            None => pieces::citees_sur_le_disque(self.store(), projet),
+        }
+    }
+
+    fn pieces(&self, projets: &HashMap<String, String>) -> Vec<Ligne> {
+        let mut lignes: Vec<Ligne> = projets
+            .iter()
+            .filter_map(|(id, nom)| {
+                let rangement = pieces::Rangement::de(self.store(), id);
+                let octets = rangement.poids();
+                if octets == 0 {
+                    return None;
+                }
+                let rendus = rangement.a_rendre(pieces::DELAI_A_LA_MAIN, || self.pieces_citees(id));
+                Some(Ligne {
+                    cle: format!("pieces:{id}"),
+                    nom: nom.clone(),
+                    detail: String::new(),
+                    octets,
+                    rendus,
+                    perte: "Les documents que ni l'état d'une carte, ni un sujet, ni un message ne cite plus. Les autres restent.".into(),
+                    sert: (rendus == 0)
+                        .then(|| "Rien à retirer : le projet s'en sert, ou ils viennent d'arriver.".into()),
+                })
+            })
+            .collect();
+        lignes.sort_by(|a, b| a.nom.cmp(&b.nom).then_with(|| a.cle.cmp(&b.cle)));
+        lignes
+    }
+
     async fn poste(&self, sorte: Sorte) -> Result<Poste, ApiError> {
         let (lignes, erreurs) = match sorte {
             Sorte::Images => self.images().await,
@@ -493,6 +536,7 @@ impl AppState {
                         Sorte::Corbeille => s.corbeille(),
                         Sorte::Sauvegardes => s.copies(&projets)?,
                         Sorte::Versions => s.versions(&projets),
+                        Sorte::Pieces => s.pieces(&projets),
                         Sorte::Images => Vec::new(),
                     })
                 };
@@ -544,6 +588,15 @@ impl AppState {
             Sorte::Sauvegardes => {
                 let (s, id) = (self.clone(), reste.to_string());
                 a_part(move || s.retirer_anciennes(&id).map_err(|e| e.to_string())).await
+            }
+            Sorte::Pieces => {
+                let (s, id) = (self.clone(), reste.to_string());
+                a_part(move || {
+                    let rangement = pieces::Rangement::de(s.store(), &id);
+                    rangement.nettoyer(pieces::DELAI_A_LA_MAIN, || s.pieces_citees(&id));
+                    Ok(())
+                })
+                .await
             }
             Sorte::Versions => {
                 let salle = self.inner.rooms.lock().unwrap().get(reste).cloned();

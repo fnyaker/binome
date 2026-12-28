@@ -395,3 +395,29 @@ async fn an_agent_tries_the_backend_it_writes() {
     let r = e.ok("a1", "creer_carte", args).await;
     assert!(r.contains("le champ backend est vide"), "{r}");
 }
+
+#[tokio::test]
+async fn two_backends_pass_a_big_document_by_its_reference() {
+    let e = Env::avec_moteur().await;
+    let python_ = r#"
+import binome
+@binome.repondre_a("faire")
+def faire(taille):
+    return binome.documents.deposer(b"x" * taille, nom="a.bin")
+"#;
+    let node = r#"
+import binome from "binome";
+binome.repondreA("compter", async (r) => (await binome.documents.lire(r)).length);
+"#;
+    let javascript = json!({ "backend": { "langage": "javascript" } });
+    let depose = e.carte_backend(python_, python()).await;
+    let lit = e.carte_backend(node, javascript).await;
+    let (statut, r) = e.backend(&depose, "faire", json!(3_000_000)).await;
+    assert_eq!(
+        (statut, &r["donnees"]["taille"]),
+        (200, &json!(3_000_000)),
+        "{r}"
+    );
+    let lu = e.backend(&lit, "compter", r["donnees"].clone()).await;
+    assert_eq!(lu, (200, json!({ "donnees": 3_000_000 })));
+}
