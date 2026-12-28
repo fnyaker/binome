@@ -143,6 +143,10 @@ pub struct ProjectInfo {
     /// sont dans le trousseau du système).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<coffre::SecretRef>,
+    /// Ce que le projet dit des plugins ; pour les autres, il suit
+    /// l'application (voir `docs/plugins.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<binome_core::plugins::Retenu>,
 }
 
 /// Accès à la racine des projets.
@@ -258,6 +262,7 @@ impl Store {
             mcp_servers: Vec::new(),
             workdir: None,
             secrets: Vec::new(),
+            plugins: Vec::new(),
         };
         write_atomic(&dir.join(INDEX_FILE), &serde_json::to_vec_pretty(&info)?)?;
         self.save_snapshot(id, doc)?;

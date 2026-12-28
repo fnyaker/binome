@@ -17,10 +17,11 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use binome_core::echange::reconstruire;
 use binome_core::images::reconnaitre;
+use binome_core::plugins::{Retenu, est_empreinte, est_nom};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{ActorKind, new_id};
 use binome_flux::Flux;
@@ -34,13 +35,16 @@ use serde_json::{Value, json};
 use walkdir::WalkDir;
 
 use crate::chat::MAIN_CHANNEL;
+use crate::plugins::depot::{Deja, Depot, DuProjet};
 
 use super::archive::{Archive, Ecriture};
 use super::{MAX_ECARTS, masquer};
 
 /// La version du fichier. Un fichier plus récent est refusé avec un message ;
 /// un plus ancien se convertit ici, à la lecture.
-pub(super) const VERSION: u64 = 1;
+/// La version 2 a des plugins ; sans eux, le fichier reste en version 1, qu'un
+/// Binome plus ancien ouvre.
+pub(super) const VERSION: u64 = 2;
 pub(super) const GENRE: &str = "projet";
 
 const FICHE: &str = "binome.json";
@@ -48,6 +52,8 @@ const DOCUMENT: &str = "projet.json";
 const CONVERSATION: &str = "conversation.json";
 const IMAGES: &str = "images/";
 const FICHIERS: &str = "fichiers/";
+const PLUGINS: &str = "plugins/";
+const MAX_PLUGINS: usize = 50;
 /// Un JSON se lit en mémoire.
 const MAX_JSON: u64 = 128 << 20;
 const MAX_IMAGE: u64 = 64 << 20;
@@ -57,12 +63,23 @@ const MAX_NAME: usize = 100;
 const MAX_MESSAGES: usize = 20_000;
 
 /// Ce que l'humain a choisi d'emporter.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Choix {
     #[serde(default)]
     pub fichiers: bool,
     #[serde(default)]
     pub conversation: bool,
+    /// Les plugins à emporter, par leur nom ; absent : tous ceux que leur
+    /// licence permet de donner.
+    pub plugins: Option<String>,
+}
+
+impl Choix {
+    /// Ce plugin part-il en entier ? Une licence qui ne le permet pas l'emporte.
+    pub fn emporte(&self, nom: &str, redistribuable: bool) -> bool {
+        let voulu = |liste: &String| liste.split(',').any(|n| n == nom);
+        redistribuable && self.plugins.as_ref().is_none_or(voulu)
+    }
 }
 
 /// Un agent : ce qu'il est, rien de ce qu'il a le droit de faire.
@@ -96,6 +113,8 @@ struct Fiche {
     agents: Vec<Agent>,
     #[serde(default)]
     roles: Vec<Role>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    plugins: Vec<Retenu>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -209,12 +228,14 @@ pub(super) struct Source<'a> {
     pub masque: &'a Masque,
     /// Noms de fichiers et de dossiers laissés de côté (réglage des sauvegardes).
     pub exclus: &'a [String],
+    /// Les plugins dont il se sert, et le dossier de ceux qu'on emporte.
+    pub plugins: &'a [(Retenu, Option<PathBuf>)],
     pub le: String,
 }
 
 pub(super) fn exporter<W: Write + Seek>(
     s: &Source,
-    choix: Choix,
+    choix: &Choix,
     z: &mut Ecriture<W>,
 ) -> Result<Vec<String>, String> {
     let dit = |e: &dyn std::fmt::Display| format!("Export impossible : {e}.");
@@ -229,7 +250,7 @@ pub(super) fn exporter<W: Write + Seek>(
     }
     let fiche = Fiche {
         binome: GENRE.into(),
-        version: VERSION,
+        version: if s.plugins.is_empty() { 1 } else { VERSION },
         nom: s.info.name.clone(),
         le: s.le.clone(),
         accent: s.info.accent.clone(),
@@ -246,6 +267,7 @@ pub(super) fn exporter<W: Write + Seek>(
             })
             .collect(),
         roles: siens,
+        plugins: s.plugins.iter().map(|(r, _)| r.clone()).collect(),
     };
     z.json(FICHE, &masquer(s.masque, json!(fiche)))?;
 
@@ -267,7 +289,42 @@ pub(super) fn exporter<W: Write + Seek>(
     if choix.fichiers {
         exporter_fichiers(s, z, &mut ecarts)?;
     }
+    for (r, contenu) in s.plugins {
+        match contenu {
+            Some(d) => exporter_plugin(&r.nom, d, z)?,
+            None => ecarts.dire(format!(
+                "Plugin « {} » : seuls son nom et sa version sont dans le fichier",
+                r.nom
+            )),
+        }
+    }
     Ok(ecarts.rendre())
+}
+
+/// Le contenu d'un plugin, tel qu'il a été installé : son empreinte le prouvera.
+fn exporter_plugin<W: Write + Seek>(
+    nom: &str,
+    dossier: &Path,
+    z: &mut Ecriture<W>,
+) -> Result<(), String> {
+    let panne = |e: &dyn std::fmt::Display| format!("Plugin « {nom} » illisible : {e}.");
+    for e in WalkDir::new(dossier).min_depth(1).sort_by_file_name() {
+        let e = e.map_err(|e| panne(&e))?;
+        if !e.file_type().is_file() {
+            continue;
+        }
+        let chemin = e.path().strip_prefix(dossier).unwrap_or(e.path());
+        let executable = e
+            .metadata()
+            .is_ok_and(|m| m.permissions().mode() & 0o100 != 0);
+        let f = fs::File::open(e.path()).map_err(|e| panne(&e))?;
+        z.ajouter(
+            &format!("{PLUGINS}{nom}/{}", chemin.display()),
+            f,
+            executable,
+        )?;
+    }
+    Ok(())
 }
 
 fn exporter_conversation<W: Write + Seek>(
@@ -398,6 +455,7 @@ pub(crate) struct Importe {
     /// À relire avant de travailler dans ce projet.
     pub attention: Vec<String>,
     pub ecarts: Vec<String>,
+    pub plugins: Vec<DuProjet>,
     /// Les rôles que ce PC n'avait pas.
     #[serde(skip)]
     pub roles: Vec<Role>,
@@ -654,7 +712,21 @@ pub(super) fn importer<R: Read + Seek>(
         ));
     }
     bilan.ecarts.into_iter().for_each(|e| ecarts.dire(e));
+    let retenus = lire_plugins(
+        fiche.plugins,
+        ici.store,
+        &mut a,
+        &mut attention,
+        &mut ecarts,
+    );
+    let projet = ici
+        .store
+        .update_project(&projet.id, |p| p.plugins = retenus)
+        .map_err(|e| e.to_string())?;
+    let doc = ici.store.load_doc(&projet.id).map_err(|e| e.to_string())?;
+    let plugins = Depot::de(ici.store).du_projet(&projet, &doc);
     Ok(Importe {
+        plugins,
         projet,
         elements: bilan.elements,
         cartes: bilan.cartes,
@@ -667,6 +739,57 @@ pub(super) fn importer<R: Read + Seek>(
         ecarts: ecarts.rendre(),
         roles,
     })
+}
+
+/// Les plugins du projet : ceux qui sont ici servent ; les autres, venus dans
+/// le fichier, attendent que l'humain les installe.
+fn lire_plugins<R: Read + Seek>(
+    recus: Vec<Retenu>,
+    store: &Store,
+    a: &mut Archive<R>,
+    attention: &mut Vec<String>,
+    ecarts: &mut Ecarts,
+) -> Vec<Retenu> {
+    let depot = Depot::de(store);
+    let mut gardes: Vec<Retenu> = Vec::new();
+    for mut r in recus.into_iter().take(MAX_PLUGINS) {
+        let bon = est_nom(&r.nom)
+            && est_empreinte(&r.empreinte)
+            && r.version.chars().count() <= MAX_NAME
+            && !r.version.chars().any(char::is_control)
+            && !gardes.iter().any(|g| g.nom == r.nom);
+        if !bon {
+            ecarts.dire("Un plugin mal nommé");
+            continue;
+        }
+        r.allume = true;
+        r.adresse = r
+            .adresse
+            .filter(|a| a.starts_with("https://") && a.len() <= 2000);
+        let dossier = format!("{PLUGINS}{}/", r.nom);
+        if depot.contenu(&r.nom, &r.empreinte).is_none() && !a.sous(&dossier).is_empty() {
+            match depot.examiner_part(a, &dossier, r.adresse.clone()) {
+                Ok(f) if f.empreinte == r.empreinte && f.nom == r.nom => {
+                    if depot.deja(&f) == Some(Deja::AutreContenu) {
+                        attention.push(format!(
+                            "Plugin « {} » : tu as déjà la version {}, avec un autre contenu.",
+                            f.nom, f.version
+                        ));
+                    }
+                }
+                Ok(f) => {
+                    depot.oublier(&f.empreinte);
+                    ecarts.dire(format!(
+                        "Plugin « {} » : son contenu n'est pas celui annoncé",
+                        r.nom
+                    ));
+                }
+                Err(e) => ecarts.dire(format!("Plugin « {} » : {e}", r.nom)),
+            }
+        }
+        gardes.push(r);
+    }
+    gardes
 }
 
 fn extraire_fichiers<R: Read + Seek>(

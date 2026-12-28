@@ -19,6 +19,9 @@ export interface Init {
   theme: string;
   /** Son module Rust (docs/rust.md) ; absent : elle n'en a pas. */
   rust?: RustDeLaPage;
+  /** Le plugin dont elle vient (docs/plugins.md § 3), et où sont ses fichiers
+   * sur l'origine des cartes ; absent ou `null` : aucun. */
+  plugin?: { nom: string; base: string } | null;
   /** Les fins de ligne de la page avant le html et avant le js. */
   lignes: { html: number; js: number };
 }
@@ -95,6 +98,9 @@ export interface Binome {
   };
   demander(question: string, agent?: string): Promise<unknown>;
   taille(largeur: number, hauteur: number): Promise<unknown>;
+  /** Elle garde un travail pas encore enregistré, ou plus : Binome ne la
+   * recharge pas et ne la quitte pas sans le dire. */
+  travail(enCours: boolean): void;
   /** Ouvre les réglages de la carte : pour une carte qui attend un paramètre. */
   reglages(): Promise<unknown>;
   theme: Theme & {
@@ -111,6 +117,12 @@ export interface Binome {
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
   /** Les fonctions de son module Rust (docs/rust.md). */
   rust(): Promise<ModuleRust>;
+  /** Le plugin de la carte, `null` sans plugin (docs/plugins.md § 3). */
+  plugin: {
+    nom: string;
+    /** L'adresse d'un fichier de `fichiers/`, pour `import()`, `fetch` ou `<img>`. */
+    adresse(chemin: string): string;
+  } | null;
   /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
    * celle de cet `id` ; rend `{ id }`. */
   memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };
@@ -400,6 +412,13 @@ export function installerPont(init: Init, env: Environnement) {
     ecouter,
     proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
   };
+  /** Un chemin de `fichiers/` : jamais vide, absolu, ni qui remonte. */
+  const adressePlugin = (base: string, chemin: string) => {
+    const segments = String(chemin ?? "").split("/");
+    if (segments.some((s) => ["", ".", ".."].includes(s)))
+      throw new Error(`« ${chemin ?? ""} » n'est pas un chemin de « fichiers/ » du plugin : écris par exemple « app.js » ou « polices/a.woff2 ».`);
+    return absolue(base + segments.map(encodeURIComponent).join("/"));
+  };
   const binome: Binome = {
     carte: { id: init.carte, titre: init.titre },
     etat: {
@@ -424,6 +443,7 @@ export function installerPont(init: Init, env: Environnement) {
     },
     demander: (question, agent) => appeler("demander", agent === undefined ? { question } : { question, agent }),
     taille: (largeur, hauteur) => appeler("taille", { largeur, hauteur }),
+    travail: (enCours) => envoyer({ signal: "travail", enCours: !!enCours }),
     reglages: () => appeler("reglages", {}),
     theme: {
       get nom() {
@@ -470,6 +490,7 @@ export function installerPont(init: Init, env: Environnement) {
       return p;
     },
     rust: () => moduleRust(),
+    plugin: init.plugin ? { nom: init.plugin.nom, adresse: (chemin) => adressePlugin(init.plugin!.base, chemin) } : null,
     memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
     flux: { lancer: (nom, entree) => appeler("flux.lancer", { nom, entree: entree ?? {} }) },
     fichiers: {
