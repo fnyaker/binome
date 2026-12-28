@@ -245,10 +245,12 @@ async fn a_real_engine_runs_the_whole_project_in_one_container() {
     println!("{dit}");
     assert!(dit.contains("répond"), "{dit}");
 
-    let mut c = e.join("Maître").await;
-    c.say("bonjour").await;
-    let vu = c.expect("réponse", is_message("Assistant", "done")).await;
-    println!("{}", vu["message"]["text"]);
+    e.join("Maître").await.say("bonjour").await;
+    longtemps("la réponse de l'agent", async || {
+        let vu = e.history().await["messages"].to_string();
+        (vu.contains("Reçu : bonjour"), vu)
+    })
+    .await;
 
     // Une image fabriquée là, avec la sortie du conteneur de projet ; une
     // partie du projet montée ; un service qui en joint un autre par son nom.
@@ -275,10 +277,12 @@ async fn a_real_engine_runs_the_whole_project_in_one_container() {
     println!("{dit}");
     assert!(dit.starts_with("« services » répond"), "{dit}");
     assert!(dit.contains("- ami : running"), "{dit}");
-    let journal = e
-        .ok("a1", "lire_journal", json!({ "nom": "services" }))
-        .await;
-    println!("{journal}");
+    longtemps("un service en joint un autre", async || {
+        let lire = json!({ "recette": "services", "service": "ami" });
+        let journal = e.ok("a1", "lire_journal", lire).await;
+        (journal.contains("ami : du projet"), journal)
+    })
+    .await;
     e.state.emergency_stop(Some(&e.project)).await;
     let r = http()
         .delete(format!("http://{}/api/projects/{}", e.host, e.project))
@@ -288,6 +292,20 @@ async fn a_real_engine_runs_the_whole_project_in_one_container() {
         .await
         .unwrap();
     assert_eq!(r.status(), 204);
+}
+
+/// Attend une minute au plus que `essai` réussisse ; il rend aussi ce qu'il voit.
+async fn longtemps(quoi: &str, essai: impl AsyncFn() -> (bool, String)) {
+    let mut vu = String::new();
+    for _ in 0..60 {
+        let (fini, dernier) = essai().await;
+        if fini {
+            return;
+        }
+        vu = dernier;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    panic!("{quoi} : {vu}");
 }
 
 /// L'image que Binome donne aux recettes de ce projet.

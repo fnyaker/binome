@@ -51,7 +51,8 @@ pub fn containerfile(podman: Podman) -> String {
         r#"FROM {}
 RUN dnf install -y --setopt=install_weak_deps=False iproute podman-compose socat util-linux && dnf clean all \
     && rm -rf /etc/containers/containers.conf.d /etc/containers/containers.rootless.conf.d /etc/containers/storage.rootful.conf.d /etc/containers/storage.rootless.conf.d \
-    && mkdir -p /etc/containers/containers.conf.d /etc/containers/storage.rootful.conf.d /etc/binome /var/lib/shared/storage
+    && mkdir -p /etc/containers/containers.conf.d /etc/containers/storage.rootful.conf.d /etc/binome /var/lib/shared/storage/overlay-images /var/lib/shared/storage/overlay-layers \
+    && touch /var/lib/shared/storage/overlay-images/images.lock /var/lib/shared/storage/overlay-layers/layers.lock
 COPY containers.conf /etc/containers/containers.conf.d/binome.conf
 COPY limites.conf resolv.conf /etc/binome/
 COPY storage.conf /etc/containers/storage.conf
@@ -107,6 +108,19 @@ mod tests {
         assert_eq!(Podman::pour(false), Podman::V5);
         assert!(containerfile(Podman::V6).starts_with("FROM quay.io/podman/stable:v6."));
         assert!(containerfile(Podman::V5).starts_with("FROM quay.io/podman/stable:v5."));
+    }
+
+    /// La réserve est lue sans pouvoir y écrire : un volume neuf reprend ce que
+    /// l'image a là, sans quoi Podman refuse de lancer quoi que ce soit.
+    #[test]
+    fn an_empty_reserve_is_already_a_store() {
+        let recette = containerfile(Podman::V6);
+        for fichier in ["overlay-images/images.lock", "overlay-layers/layers.lock"] {
+            assert!(
+                recette.contains(&format!(" /var/lib/shared/storage/{fichier}")),
+                "{fichier}"
+            );
+        }
     }
 
     #[test]

@@ -2285,8 +2285,10 @@ async fn context_can_be_attached_in_a_private_channel() {
 // --- La route MCP -----------------------------------------------------------
 
 fn http() -> reqwest::Client {
+    // Un vrai moteur de conteneurs prend son temps (chat/maitre.rs).
+    let vrai = std::env::var_os("BINOME_ESSAI_MOTEUR").is_some();
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(if vrai { 150 } else { 10 }))
         .build()
         .unwrap()
 }

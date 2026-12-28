@@ -196,7 +196,10 @@ fn a_project_lives_in_its_container_and_moves() {
     }
 
     let id = format!("essai-{}", std::process::id());
-    let e = Essai::nouveau(premier, dossier, &id);
+    let mut e = Essai::nouveau(premier, dossier, &id);
+    // Une réserve encore vide ne gêne pas les images du projet.
+    let neuve = format!("{id}-neuve");
+    e.projet.reserve = Some(projet::nom(&neuve));
     e.demarrer();
     let charger = ["podman", "load", "-q"].map(String::from);
     let (charge, dit) = essayer(dedans(&e.moteur, &id, &charger), Some(&alpine));
@@ -302,6 +305,9 @@ fn a_project_lives_in_its_container_and_moves() {
     assert!(reussi.success());
     println!("paquet : {} octets", paquet.metadata().unwrap().len());
     e.effacer();
+    for c in projet::effacer(&e.moteur, &neuve) {
+        essayer(c, None);
+    }
 
     // Ailleurs, le service repart seul, avec son état et ses propriétaires.
     let arrivee = Essai::nouveau(second, dossier, &id);
