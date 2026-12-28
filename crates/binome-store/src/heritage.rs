@@ -2154,7 +2154,8 @@ mod tests {
                 "network",
                 "flow",
                 "card",
-                "merge"
+                "merge",
+                "backend"
             ]
         );
         for (mode, text) in [

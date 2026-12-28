@@ -134,6 +134,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 10) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 | `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
+| `backend` : droits du back-end d'une carte | un back-end dont le manifeste demande le réseau, le dossier du projet, une image d'ailleurs ou de tourner toujours, à son premier lancement ; l'accord vaut pour cette carte et ces droits (voir [back-end.md](back-end.md) § 1) |
 | `projectOptions` : option d'un modèle de projet | l'outil MCP `appliquer_option` ; la carte montre ce qui s'ajoute. Elle n'est pas dans `approvals` : son réglage `projectOptions` sait aussi refuser (voir [modeles-de-projet.md](modeles-de-projet.md) § 4) |
 
 `tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne
