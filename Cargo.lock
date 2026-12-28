@@ -511,6 +511,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-maitre"
+version = "0.1.0"
+dependencies = [
+ "binome-agents",
+ "binome-machines",
+ "mutants",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "binome-server"
 version = "0.1.0"
 dependencies = [
