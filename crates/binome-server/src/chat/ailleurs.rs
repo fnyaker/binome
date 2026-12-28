@@ -123,7 +123,7 @@ impl Inner {
         let _ = self.machines.set(machines);
     }
 
-    fn secrets_du_projet(&self) -> Vec<String> {
+    pub(super) fn secrets_du_projet(&self) -> Vec<String> {
         self.masque().valeurs()
     }
 
@@ -148,14 +148,14 @@ impl Inner {
         let machines = self.machines.get();
         let rejointe =
             machines.and_then(|m| m.rejoindre(&self.store, &nom, &self.project_id, project_dir));
-        let (distance, moyens) =
-            rejointe.ok_or_else(|| rate(format!("« {nom} » n'est plus reliée.")))?;
-        let distance = Arc::new(distance);
+        // Partie, ou en train de s'éteindre.
+        let (distance, moyens) = rejointe.ok_or_else(|| SessionError::Machine(nom.clone()))?;
+        let partie = |e| distance.expliquer(rate(e));
         dire("copie du dossier du projet…");
         let echange = distance.echanger(&agent.name, self.secrets_du_projet());
         echange
             .await
-            .map_err(|e| rate(format!("Le dossier du projet n'est pas arrivé : {e}")))?;
+            .map_err(|e| partie(format!("Le dossier du projet n'est pas arrivé : {e}")))?;
 
         let versions = self.agents.versions().await;
         let image = Image {
@@ -166,8 +166,8 @@ impl Inner {
         let etiquette = image.etiquette.clone();
         dire("préparation de l'image…");
         let apportee = distance.chez.apporter(image, dire);
-        apportee.await.map_err(rate)?;
-        let suivi = self.installer(plan, &distance).await.map_err(rate)?;
+        apportee.await.map_err(partie)?;
+        let suivi = self.installer(plan, &distance).await.map_err(partie)?;
 
         // Le conteneur de projet n'a pas d'autre sortie que le filtre.
         let dossier = crate::reseau::socket_dir();

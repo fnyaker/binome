@@ -47,6 +47,11 @@ pub struct Distant {
     _garde: DropGuard,
 }
 
+/// Les conteneurs d'un projet, figés.
+pub struct Gel {
+    _flux: Flux,
+}
+
 /// Retire les sockets d'un conteneur fini.
 struct Retrait(Arc<Mutex<HashMap<String, Prise>>>, String);
 
@@ -107,6 +112,12 @@ impl Comptoir {
         let nom = dit("socket")?;
         let a_droit = p.machine == machine && Some(&*p.projet) == dit("projet");
         (a_droit && p.noms.contains(nom)).then(|| (p.dossier.join(nom), p.fin.clone()))
+    }
+
+    /// Reste-t-il un conteneur lancé sur cette machine ?
+    pub fn occupe(&self, machine: &str) -> bool {
+        let prises = self.prises.lock().unwrap();
+        prises.values().any(|p| p.machine == machine)
     }
 
     /// Les conteneurs lancés ou prêts à l'être, toutes machines confondues.
@@ -189,6 +200,27 @@ impl Distant {
     /// Range sur le PC la configuration d'un harness.
     pub async fn ranger(&self, foyer: Foyer) -> Result<(), String> {
         self.faire(Trame::Foyer(foyer), |_| {}).await
+    }
+
+    /// Fige sur le PC tous les conteneurs du projet, jusqu'à ce que le [`Gel`]
+    /// soit lâché ou le lien coupé.
+    pub async fn geler(&self) -> Result<Gel, String> {
+        let mut flux = demander(&self.lien, &self.projet, Trame::Gel).await?;
+        match Trame::lire(&mut flux).await {
+            Ok(Some(Trame::Gel)) => Ok(Gel { _flux: flux }),
+            Ok(Some(Trame::Refus(raison))) => Err(raison),
+            _ => Err("La liaison avec le PC a été coupée.".into()),
+        }
+    }
+
+    /// Arrête tout ce qu'il a lancé, et ne lance plus rien.
+    pub fn arreter(&self) {
+        self.fin.cancel();
+    }
+
+    /// Arrêté, ou le lien coupé : ce PC n'y reviendra que par un autre lien.
+    pub fn parti(&self) -> bool {
+        self.fin.is_cancelled() || self.lien.fini().is_some()
     }
 
     /// Demande quelque chose qui réussit ou non.

@@ -3,9 +3,11 @@
 //! acceptent des projets prennent rang dans les places
 //! (`binome-agents/src/places.rs`) : des agents peuvent y travailler.
 
+mod arret;
 pub(crate) mod miroirs;
 
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -18,7 +20,7 @@ use binome_connecteur::{
     Accueil, Adieu, Delais, Identite, Lien, Machine, Moyens, Permis, Prise, Registre,
     depuis_messages,
 };
-use binome_distant::{Comptoir, Distant, Offre, SOCKET};
+use binome_distant::{Comptoir, Distant, ETEINDRE, Offre, SOCKET};
 use binome_machines::Coeurs;
 use binome_store::Store;
 use futures_util::{SinkExt, StreamExt, future};
@@ -26,6 +28,7 @@ use serde_json::{Value, json};
 
 use crate::acces::Provenance;
 use crate::{ApiError, AppState};
+use arret::Arret;
 use miroirs::{Distance, Miroirs};
 
 /// Le temps d'aller jusqu'au PC, d'y installer Binome s'il le faut, et de
@@ -40,6 +43,11 @@ pub(crate) struct Machines {
     accueil: Mutex<Option<Arc<Accueil>>>,
     comptoir: Arc<Comptoir>,
     miroirs: Arc<Miroirs>,
+    /// Les projets qui travaillent sur une machine.
+    travaux: Mutex<Vec<Weak<Distance>>>,
+    /// Les machines qui s'éteignent, par leur id. Verrou pris avant celui des
+    /// `travaux` : un agent ne s'y glisse pas entre les deux.
+    arrets: Mutex<HashMap<String, Arc<Arret>>>,
 }
 
 impl Default for Machines {
@@ -52,6 +60,8 @@ impl Default for Machines {
             accueil: Mutex::default(),
             comptoir,
             miroirs: Arc::default(),
+            travaux: Mutex::default(),
+            arrets: Mutex::default(),
         }
     }
 }
@@ -74,8 +84,8 @@ impl Machines {
         let identite = Identite::du_fichier(&store.root().join("serveur.pem"))
             .map_err(|e| illisible("serveur.pem", &e))?;
         // Une machine n'ouvre ici que les sockets citées par ses conteneurs, que
-        // le comptoir vérifie une à une.
-        let permis = Permis::pour([SOCKET]);
+        // le comptoir vérifie une à une, et ne demande que son propre arrêt.
+        let permis = Permis::pour([SOCKET, ETEINDRE]);
         let a = Accueil::nouveau(identite, registre, permis, Delais::default());
         Ok(garde.insert(a).clone())
     }
@@ -86,20 +96,65 @@ impl Machines {
     }
 
     /// Le projet dont le dossier est `dossier`, sur la machine de ce nom, et ce
-    /// qu'elle offre.
+    /// qu'elle offre. Rien si elle n'est plus reliée, ou s'éteint.
     pub(crate) fn rejoindre(
         &self,
         store: &Store,
         nom: &str,
         projet: &str,
         dossier: &std::path::Path,
-    ) -> Option<(Distance, Moyens)> {
+    ) -> Option<(Arc<Distance>, Moyens)> {
         let machines = self.accueil(store).ok()?.machines();
         let m = machines.into_iter().find(|m| m.active() && m.nom == nom)?;
         let chez = self.distant(store, &m.id, projet)?;
         let miroirs = self.miroirs.clone();
-        let d = Distance::nouvelle(chez, nom, projet, dossier, store, miroirs);
+        let d = Arc::new(Distance::nouvelle(
+            chez, nom, projet, dossier, store, miroirs,
+        ));
+        let arrets = self.arrets.lock().unwrap();
+        if arrets.contains_key(&m.id) {
+            return None;
+        }
+        let mut travaux = self.travaux.lock().unwrap();
+        travaux.retain(|t| t.strong_count() > 0);
+        travaux.push(Arc::downgrade(&d));
         Some((d, m.moyens))
+    }
+
+    /// Ce qui travaille sur la machine de ce nom, par projet : jamais vide.
+    fn travaux(&self, nom: &str) -> BTreeMap<String, Vec<Arc<Distance>>> {
+        let mut projets: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let travaux = self.travaux.lock().unwrap();
+        let ici = travaux.iter().filter_map(Weak::upgrade);
+        for t in ici.filter(|t| t.machine == nom && !t.chez.parti()) {
+            projets.entry(t.projet.clone()).or_default().push(t);
+        }
+        projets
+    }
+
+    /// Y reste-t-il un conteneur ?
+    fn occupe(&self, id: &str) -> bool {
+        self.comptoir.occupe(id)
+    }
+
+    /// Cette machine a lâché : qui la redemande l'attend, sauf si elle est déjà
+    /// revenue.
+    pub(crate) fn constater(&self, store: &Store, places: &Places, nom: &str) {
+        let Ok(accueil) = self.accueil(store) else {
+            return;
+        };
+        let machines = accueil.machines();
+        let revenue = machines
+            .iter()
+            .find(|m| m.active() && m.nom == nom)
+            .is_some_and(|m| {
+                // L'ancien lien peut y être encore, fini.
+                let vit = accueil.lien(&m.id).is_some_and(|l| l.fini().is_none());
+                vit && !self.arrets.lock().unwrap().contains_key(&m.id)
+            });
+        if !revenue {
+            places.eteindre(nom);
+        }
     }
 
     /// Les machines connues prennent rang, éteintes tant qu'elles n'ont pas
@@ -125,9 +180,15 @@ impl Machines {
     }
 
     /// Répond à ce qu'une machine ouvre ici, jusqu'à la fin de son lien.
-    async fn repondre(&self, machine: &str, lien: &Lien) {
+    async fn repondre(&self, s: &AppState, machine: &Machine, lien: &Lien) {
         while let Some(entrant) = lien.accepter().await {
-            let (comptoir, machine) = (self.comptoir.clone(), machine.to_owned());
+            if entrant.entete.genre == ETEINDRE {
+                let forcer = entrant.entete.details["forcer"] == true;
+                let arret = eteindre(s, machine, lien, forcer);
+                tokio::spawn(async move { arret.raconter(entrant).await });
+                continue;
+            }
+            let (comptoir, machine) = (self.comptoir.clone(), machine.id.clone());
             tokio::spawn(async move { comptoir.recevoir(&machine, entrant).await });
         }
     }
@@ -177,14 +238,34 @@ async fn arriver(s: &AppState, m: &Machine, lien: &Lien) {
     }
 }
 
-/// Plus de lien avec elle, sauf si elle a déjà rappelé.
-fn partir(s: &AppState, accueil: &Accueil, m: &Machine) {
-    let places = s.agents().places();
-    let connue = places.machines().iter().any(|p| p.nom == m.nom);
-    // L'ancien lien peut y être encore, fini.
-    if connue && accueil.lien(&m.id).is_none_or(|l| l.fini().is_some()) {
-        placer(places, m, None, false);
+/// Vide cette machine pour qu'elle puisse s'éteindre, sans attendre la fin d'un
+/// tour. Déjà demandé : recommence ce qui bloque ou, `forcer`, s'en passe.
+fn eteindre(s: &AppState, m: &Machine, lien: &Lien, forcer: bool) -> Arc<Arret> {
+    let mut arrets = s.machines().arrets.lock().unwrap();
+    if let Some(a) = arrets.get(&m.id) {
+        a.insister(forcer);
+        return a.clone();
     }
+    let (arret, mut ordres) = Arret::nouveau();
+    arrets.insert(m.id.clone(), arret.clone());
+    s.agents().places().eteindre(&m.nom);
+    let (s, m, lien, a) = (s.clone(), m.clone(), lien.clone(), arret.clone());
+    tokio::spawn(async move {
+        let vider = async {
+            let _gels = a.vider(&s, &m, &mut ordres).await;
+            std::future::pending::<()>().await
+        };
+        let renonce = tokio::select! {
+            () = vider => false,
+            () = a.fin.cancelled() => true,
+            _ = lien.fin() => false,
+        };
+        s.machines().arrets.lock().unwrap().remove(&m.id);
+        if renonce {
+            arriver(&s, &m, &lien).await;
+        }
+    });
+    arret
 }
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -192,11 +273,16 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/machines", get(lister))
         .route("/api/machines/code", post(inviter))
         .route("/api/machines/{id}", delete(retirer))
+        .route(
+            "/api/machines/{id}/arret",
+            post(demander_arret).delete(renoncer),
+        )
 }
 
 /// Ce que l'interface montre d'une machine : jamais son empreinte.
-fn vue(m: &Machine, reliee: bool) -> Value {
+fn vue(m: &Machine, reliee: bool, arret: Option<&Arc<Arret>>) -> Value {
     json!({
+        "arret": arret.map(|a| a.etat()),
         "id": m.id, "nom": m.nom, "inscriteLe": m.inscrite_le, "vueLe": m.vue_le,
         "reliee": reliee, "moyens": m.moyens,
     })
@@ -209,8 +295,9 @@ fn adresse(s: &AppState) -> Option<String> {
 fn etat(s: &AppState, accueil: &Accueil) -> Json<Value> {
     let machines = accueil.machines();
     let actives = machines.iter().filter(|m| m.active());
+    let arrets = s.machines().arrets.lock().unwrap();
     let vues: Vec<Value> = actives
-        .map(|m| vue(m, accueil.lien(&m.id).is_some()))
+        .map(|m| vue(m, accueil.lien(&m.id).is_some(), arrets.get(&m.id)))
         .collect();
     Json(json!({ "adresse": adresse(s), "machines": vues }))
 }
@@ -258,6 +345,41 @@ async fn retirer(
     Ok(etat(&s, &accueil))
 }
 
+#[derive(Default, serde::Deserialize)]
+struct DemandeArret {
+    #[serde(default)]
+    forcer: bool,
+}
+
+/// `POST /api/machines/{id}/arret` : « J'éteins ce PC ».
+async fn demander_arret(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    corps: Option<Json<DemandeArret>>,
+) -> Result<Json<Value>, ApiError> {
+    let accueil = s.machines().accueil(s.store())?;
+    let machines = accueil.machines();
+    let m = machines.iter().find(|m| m.active() && m.id == id);
+    let m = m.ok_or_else(|| ApiError::NotFound(id.clone()))?;
+    let lien = accueil.lien(&id).ok_or_else(|| {
+        ApiError::Conflict(format!("« {} » n'est pas reliée en ce moment.", m.nom))
+    })?;
+    let forcer = corps.is_some_and(|Json(c)| c.forcer);
+    eteindre(&s, m, &lien, forcer);
+    Ok(etat(&s, &accueil))
+}
+
+/// `DELETE /api/machines/{id}/arret` : finalement, ce PC continue.
+async fn renoncer(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let accueil = s.machines().accueil(s.store())?;
+    let arret = s.machines().arrets.lock().unwrap().remove(&id);
+    arret.ok_or(ApiError::NotFound(id))?.fin.cancel();
+    Ok(etat(&s, &accueil))
+}
+
 fn tuyau(ws: WebSocket) -> impl Prise {
     let (ecriture, lecture) = ws.split();
     let lecture = lecture.filter_map(|m| {
@@ -302,7 +424,7 @@ pub(crate) async fn lien(
         tracing::info!(machine = %machine.nom, "machine reliée");
         let vivre = async {
             tokio::join!(
-                s.machines().repondre(&machine.id, &lien),
+                s.machines().repondre(&s, &machine, &lien),
                 arriver(&s, &machine, &lien),
             )
         };
@@ -310,7 +432,8 @@ pub(crate) async fn lien(
             _ = vivre => {}
             () = coupure => lien.fermer(Adieu::Arret),
         }
-        partir(&s, &accueil, &machine);
+        let places = s.agents().places();
+        s.machines().constater(s.store(), places, &machine.nom);
         tracing::info!(machine = %machine.nom, "machine partie");
     }))
 }

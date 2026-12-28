@@ -16,6 +16,7 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 | `--nom` | le nom à montrer ; par défaut, celui du PC |
 | `--coeurs`, `--memoire` (Mo) | ce que le PC offre au plus ; par défaut, tout. Gardé pour les fois suivantes, jamais plus que ce que le PC a |
 | `--projets` | les projets dont ce PC lance les conteneurs : `tous`, `aucun` (par défaut), ou leurs identifiants. Gardé aussi |
+| `--eteindre` | rend le travail en cours, puis dit quand éteindre ce PC ([eteindre.md](eteindre.md)) ; `--forcer` : sans attendre ce qui bloque |
 
 Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation ne remplace l'ancienne inscription qu'une fois acceptée. La commande s'arrête d'elle-même, avec la raison, si le PC est retiré, refusé, ou remplacé par une autre commande.
 
@@ -26,6 +27,7 @@ Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation
 | `GET /api/machines` | l'adresse à joindre (`null` : accès fermé) et les machines inscrites |
 | `POST /api/machines/code` | l'invitation et la commande ; 409 si l'accès est fermé |
 | `DELETE /api/machines/{id}` | retire la machine et la coupe |
+| `POST`, `DELETE /api/machines/{id}/arret` | « J'éteins ce PC », et y renoncer : [eteindre.md](eteindre.md) |
 | `/api/machines/lien` | la connexion d'une machine, sans jeton : elle prouve qui elle est à l'intérieur |
 
 Fermer l'accès coupe les machines ; elles reviennent seules à la réouverture. Côté serveur, `machines.json` et `serveur.pem` sont dans le dossier des projets. Un `machines.json` abîmé est une erreur montrée, jamais une liste vide.

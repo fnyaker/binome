@@ -179,6 +179,17 @@ impl Atelier {
                 }
                 self.dossiers.ranger(projet, &foyer).map(|()| 0)
             }
+            Trame::Gel => {
+                let id = conteneur_du_projet(projet)?;
+                let fige = self.maitres.geler(&self.moteur, &id, true).await;
+                if fige.is_ok() {
+                    let _ = dire.send(Trame::Gel).await;
+                    arret.cancelled().await;
+                }
+                // Même après un échec : une partie est peut-être figée.
+                let reparti = self.maitres.geler(&self.moteur, &id, false).await;
+                fige.and(reparti).map(|()| 0)
+            }
             Trame::Travail(travail) => {
                 let _place = self.places.prendre(&travail.sous)?;
                 let preparer = self.preparer(lien, projet, *travail, etape);

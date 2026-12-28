@@ -157,6 +157,11 @@ impl Places {
         Ok(())
     }
 
+    /// Plus rien ne part vers cette machine, jusqu'à ce qu'elle revienne.
+    pub fn eteindre(&self, nom: &str) {
+        self.etat.lock().unwrap().parc.couper(nom);
+    }
+
     /// Retire une machine de la liste.
     pub fn oublier_machine(&self, nom: &str) {
         self.etat.lock().unwrap().parc.oublier_machine(nom);

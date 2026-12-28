@@ -3,9 +3,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use binome_agents::SessionError;
 use binome_distant::Distant;
 use binome_miroir::{Echange, Erreur, echanger, sur_un_flux};
 use binome_partage::{Depot, Limites, Motif, Reunion};
@@ -74,12 +76,14 @@ impl Miroirs {
 pub(crate) struct Distance {
     pub(crate) chez: Distant,
     pub(crate) machine: String,
-    projet: String,
+    pub(super) projet: String,
     dossier: PathBuf,
     store: Store,
     miroirs: Arc<Miroirs>,
     /// Ce que l'agent doit savoir au tour suivant.
     avis: Mutex<Vec<String>>,
+    /// Le dernier échange avant l'arrêt demandé de cette machine a réussi.
+    rendu: AtomicBool,
     /// Les fichiers restés là-bas dont il est prévenu.
     dits: Mutex<BTreeSet<String>>,
 }
@@ -102,6 +106,7 @@ impl Distance {
             store: store.clone(),
             miroirs,
             avis: Mutex::default(),
+            rendu: AtomicBool::default(),
             dits: Mutex::default(),
         }
     }
@@ -110,14 +115,19 @@ impl Distance {
     /// les valeurs qui ne doivent pas partir. Rien ne se perd sur un échec : le
     /// prochain échange reprend.
     pub(crate) async fn echanger(&self, qui: &str, secrets: Vec<String>) -> Result<(), String> {
-        let fait = self.essayer(qui, secrets).await?;
+        if self.rendu.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let fait = self.dernier(qui, secrets).await?;
         let avis = avis(&fait, &mut self.dits.lock().unwrap());
         // Seul le dernier état compte : le précédent est peut-être réglé.
         *self.avis.lock().unwrap() = avis;
         Ok(())
     }
 
-    async fn essayer(&self, qui: &str, secrets: Vec<String>) -> Result<Echange, String> {
+    /// Comme [`Distance::echanger`] ; dit ce qui s'est passé au lieu de le
+    /// garder pour l'agent.
+    pub(super) async fn dernier(&self, qui: &str, secrets: Vec<String>) -> Result<Echange, String> {
         let verrou = self.miroirs.verrou(&self.projet, &self.machine);
         let garde = verrou.lock_owned().await;
         let flux = self.chez.dossier().await?;
@@ -136,6 +146,21 @@ impl Distance {
             echanger(&depot, &id, &dossier, &message, de, vers)
         });
         echange.await.map_err(|e: Erreur| e.to_string())
+    }
+
+    /// La machine va s'arrêter ; `tout` : ce qui y était est ici.
+    pub(super) fn rendre(&self, tout: bool) {
+        self.rendu.store(tout, Ordering::Release);
+    }
+
+    /// Une erreur pendant qu'il travaillait là-bas : la machine partie
+    /// l'explique mieux que ce qu'en dit le harness.
+    pub(crate) fn expliquer(&self, e: SessionError) -> SessionError {
+        if self.chez.parti() {
+            SessionError::Machine(self.machine.clone())
+        } else {
+            e
+        }
     }
 
     /// Ce que l'agent doit lire au début de son tour, une fois.

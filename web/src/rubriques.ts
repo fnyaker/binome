@@ -248,7 +248,7 @@ const APPLICATION: Rubrique[] = [
     id: "machines",
     nom: "Machines",
     icone: "lien",
-    reglages: [{ nom: "PC reliés", mots: "ordinateur serveur connecter ajouter machine worker cœurs mémoire distant" }],
+    reglages: [{ nom: "PC reliés", mots: "ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter" }],
   },
   {
     id: "appareils",

@@ -97,7 +97,7 @@ impl Serveur {
         );
         // Le harness et le moteur du serveur, où rien ne doit tourner.
         outil(dossier.path(), "claude", "");
-        outil(dossier.path(), "podman", "echo \"$*\" >> \"$0.journal\"");
+        outil(dossier.path(), "podman", AU_SERVEUR);
         let chemins = format!(
             "{}:{}",
             dossier.path().display(),
@@ -337,6 +337,11 @@ run)
 exec)
   shift
   while [ "$1" != binome-maitre ]; do shift; done
+  case "$2" in
+  geler) [ ! -e "$d/gel-casse" ] || { echo "un programme résiste" >&2; exit 1; }
+    kill -STOP "$(cat "$d/pid")"; exit ;;
+  degeler) kill -CONT "$(cat "$d/pid")"; exit ;;
+  esac
   shift 2
   PATH="$d/dedans:$PATH" exec "$@" ;;
 esac"#;
@@ -355,6 +360,14 @@ run)
   cd "$(cat "$d/projet")" && exec "$2" ;;
 esac"#;
 
+/// Le moteur du serveur : il note tout, et sait lancer le même agent.
+const AU_SERVEUR: &str = r#"d=$(dirname "$0")
+echo "$*" >> "$0.journal"
+[ "$1" = run ] || exit 0
+for a in "$@"; do case "$a" in *:/projet|*:/projet:*) p=${a%%:/projet*} ;; esac; done
+export HOME="$d/chez-lui"
+cd "$p" && exec "$d/outils/dedans/claude-agent-acp""#;
+
 /// L'agent : il dit ce qu'il voit de son dossier et de sa connexion, puis y
 /// ajoute une ligne.
 const AGENT: &str = r#"while read -r l; do
@@ -364,6 +377,11 @@ const AGENT: &str = r#"while read -r l; do
   *'"initialize"'*) dire '{"protocolVersion":1,"agentCapabilities":{}}' ;;
   *'"session/new"'*) dire '{"sessionId":"s1"}' ;;
   *'"session/prompt"'*)
+    # Un tour qui ne finit pas de lui-même, sauf à sa reprise.
+    case "$l" in
+    *"premier essai"*) echo repris >> travail.txt ;;
+    *longtemps*) while :; do i=$((i + 1)); echo "$i" >> compte.txt; sleep 0.01; done ;;
+    esac
     vu="$(cat lisez.txt) $(cat "$HOME/.claude/CLAUDE.md") $(tr -d '"' < "$HOME/.claude/.credentials.json")"
     echo fait >> travail.txt
     echo "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$vu\"}}}}"
@@ -430,77 +448,143 @@ impl Fil {
     }
 }
 
-/// Le serveur et le PC sont deux programmes : l'agent travaille sur le PC, dans
-/// un miroir du projet, et son travail revient à chaque tour.
-#[tokio::test(flavor = "multi_thread")]
-async fn un_agent_travaille_sur_le_pc_et_son_travail_revient() {
-    let s = Serveur::avec(&[]).await;
-    let chez_lui = s.dossier.path().join("chez-lui/.claude");
-    std::fs::create_dir_all(&chez_lui).unwrap();
-    std::fs::write(chez_lui.join("CLAUDE.md"), "sois bref").unwrap();
-    let compte = json!({
-        "claudeAiOauth": { "accessToken": "court", "refreshToken": "long", "expiresAt": 99_999_999_999_999_u64 },
-        "mcpOAuth": { "x": "long" },
-    });
-    std::fs::write(chez_lui.join(".credentials.json"), compte.to_string()).unwrap();
+/// Un serveur, un PC relié qui accepte tout, et un projet avec un agent.
+struct Monde {
+    s: Serveur,
+    outils: std::path::PathBuf,
+    maison: std::path::PathBuf,
+    chemins: String,
+    projet: String,
+    /// Le dossier du projet au serveur.
+    ici: std::path::PathBuf,
+}
 
-    let outils = s.dossier.path().join("outils");
-    std::fs::create_dir_all(outils.join("dedans")).unwrap();
-    outil(&outils, "podman", DEHORS);
-    outil(&outils.join("dedans"), "podman", DEDANS);
-    outil(&outils.join("dedans"), "claude-agent-acp", AGENT);
-    let info = json!({
-        "version": { "Version": "5.4.2" },
-        "host": {
-            "cgroupVersion": "v2", "cgroupManager": "systemd",
-            "cgroupControllers": ["cpu", "memory"], "security": { "rootless": true },
-            "idMappings": { "uidmap": [{ "size": 1 }, { "size": 65536 }], "gidmap": [{ "size": 1 }, { "size": 65536 }] },
-        },
-    });
-    std::fs::write(outils.join("info"), info.to_string()).unwrap();
-    let maison = s.dossier.path().join("maison");
-    let chemins = format!("{}:{}", outils.display(), std::env::var("PATH").unwrap());
-    let relier = |args: &[&str]| {
+impl Monde {
+    /// `machine` : où travaille l'agent.
+    async fn nouveau(machine: &str) -> (Self, Lance) {
+        let s = Serveur::avec(&[]).await;
+        let chez_lui = s.dossier.path().join("chez-lui/.claude");
+        std::fs::create_dir_all(&chez_lui).unwrap();
+        std::fs::write(chez_lui.join("CLAUDE.md"), "sois bref").unwrap();
+        let compte = json!({
+            "claudeAiOauth": { "accessToken": "court", "refreshToken": "long", "expiresAt": 99_999_999_999_999_u64 },
+            "mcpOAuth": { "x": "long" },
+        });
+        std::fs::write(chez_lui.join(".credentials.json"), compte.to_string()).unwrap();
+
+        let outils = s.dossier.path().join("outils");
+        std::fs::create_dir_all(outils.join("dedans")).unwrap();
+        outil(&outils, "podman", DEHORS);
+        outil(&outils.join("dedans"), "podman", DEDANS);
+        outil(&outils.join("dedans"), "claude-agent-acp", AGENT);
+        let info = json!({
+            "version": { "Version": "5.4.2" },
+            "host": {
+                "cgroupVersion": "v2", "cgroupManager": "systemd",
+                "cgroupControllers": ["cpu", "memory"], "security": { "rootless": true },
+                "idMappings": { "uidmap": [{ "size": 1 }, { "size": 65536 }], "gidmap": [{ "size": 1 }, { "size": 65536 }] },
+            },
+        });
+        std::fs::write(outils.join("info"), info.to_string()).unwrap();
+        let maison = s.dossier.path().join("maison");
+        let chemins = format!("{}:{}", outils.display(), std::env::var("PATH").unwrap());
+        let invitation = s.invitation().await;
+        let mut m = Monde {
+            s,
+            outils,
+            maison,
+            chemins,
+            projet: String::new(),
+            ici: "".into(),
+        };
+        let pc = m.relier(&[
+            &invitation,
+            "--nom",
+            "Tour",
+            "--memoire",
+            "2000",
+            "--projets",
+            "tous",
+        ]);
+        pc.attendre("tous les projets");
+
+        let projet =
+            m.s.api("POST", "projects", json!({ "name": "Essai" }))
+                .await;
+        let id = projet["id"].as_str().unwrap().to_owned();
+        let agent =
+            json!({ "id": "a1", "name": "Ada", "harness": "claude-code", "machine": machine });
+        m.s.api(
+            "PUT",
+            &format!("projects/{id}/settings"),
+            json!({ "agents": [agent] }),
+        )
+        .await;
+        m.ici =
+            m.s.dossier
+                .path()
+                .join("projets")
+                .join(&id)
+                .join("espace-agents");
+        std::fs::create_dir_all(&m.ici).unwrap();
+        std::fs::write(m.ici.join("lisez.txt"), "un").unwrap();
+
+        m.projet = id;
+        (m, pc)
+    }
+
+    fn relier(&self, args: &[&str]) -> Lance {
         Lance::nouveau(
             Command::new(env!("CARGO_BIN_EXE_binome"))
                 .arg("connecter")
                 .args(args)
-                .env("HOME", &maison)
-                .env("PATH", &chemins),
+                .env("HOME", &self.maison)
+                .env("PATH", &self.chemins),
         )
-    };
-    let invitation = s.invitation().await;
-    let mut pc = relier(&[
-        &invitation,
-        "--nom",
-        "Tour",
-        "--memoire",
-        "2000",
-        "--projets",
-        "tous",
-    ]);
-    pc.attendre("tous les projets");
+    }
 
-    let projet = s.api("POST", "projects", json!({ "name": "Essai" })).await;
-    let id = projet["id"].as_str().unwrap().to_owned();
-    let agent =
-        json!({ "id": "a1", "name": "Ada", "harness": "claude-code", "machine": "seulement:tour" });
-    s.api(
-        "PUT",
-        &format!("projects/{id}/settings"),
-        json!({ "agents": [agent] }),
-    )
-    .await;
-    let ici = s
-        .dossier
-        .path()
-        .join("projets")
-        .join(&id)
-        .join("espace-agents");
-    std::fs::create_dir_all(&ici).unwrap();
-    std::fs::write(ici.join("lisez.txt"), "un").unwrap();
+    /// Un fichier du projet, au serveur.
+    fn lu(&self, nom: &str) -> String {
+        std::fs::read_to_string(self.ici.join(nom)).unwrap_or_default()
+    }
 
-    let mut fil = Fil::ouvrir(&s, &id).await;
+    /// Le miroir du projet, sur le PC.
+    fn miroir(&self) -> std::path::PathBuf {
+        let projets = self.maison.join("Binome/connecteur/projets");
+        projets.join(&self.projet).join("dossier")
+    }
+
+    fn la_bas(&self, nom: &str) -> String {
+        std::fs::read_to_string(self.miroir().join(nom)).unwrap_or_default()
+    }
+
+    /// Attend que l'agent écrive sur le PC, dans un tour sans fin.
+    async fn au_travail(&self) {
+        let avant = self.la_bas("compte.txt").len();
+        attendre("l'agent au travail sur le PC", async || {
+            self.la_bas("compte.txt").len() > avant + 20
+        })
+        .await;
+    }
+}
+
+async fn attendre(quoi: &str, vrai: impl AsyncFn() -> bool) {
+    for _ in 0..1000 {
+        if vrai().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("{quoi} attendu");
+}
+
+/// Le serveur et le PC sont deux programmes : l'agent travaille sur le PC, dans
+/// un miroir du projet, et son travail revient à chaque tour.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_agent_travaille_sur_le_pc_et_son_travail_revient() {
+    let (m, mut pc) = Monde::nouveau("seulement:tour").await;
+    let (s, ici, outils) = (&m.s, &m.ici, &m.outils);
+    let mut fil = Fil::ouvrir(s, &m.projet).await;
     fil.dire("bonjour").await;
     let dit = fil.reponse().await;
     // Le jeton court, et rien d'autre de ce fichier.
@@ -528,22 +612,121 @@ async fn un_agent_travaille_sur_le_pc_et_son_travail_revient() {
 
     // Le PC parti, l'agent l'attend ; ce qui restait là-bas revient avec lui.
     assert!(pc.terminer().success());
-    std::fs::write(
-        maison.join(format!("Binome/connecteur/projets/{id}/dossier/oublie.txt")),
-        "là-bas",
-    )
-    .unwrap();
+    std::fs::write(m.miroir().join("oublie.txt"), "là-bas").unwrap();
     fil.dire("et là ?").await;
     let attend = |v: &Value| {
         let detail = v["detail"].as_str().or(v["agent"]["detail"].as_str());
         detail.is_some_and(|d| d.contains("« tour »"))
     };
     fil.attendre("l'attente de la machine", attend).await;
-    let pc = relier(&[]);
+    let pc = m.relier(&[]);
     pc.attendre("Relié");
     assert!(fil.reponse().await.starts_with("deux "));
     assert_eq!(
         std::fs::read_to_string(ici.join("oublie.txt")).unwrap(),
         "là-bas"
     );
+}
+
+/// « « tour » s'est éteinte », et le tour reprend ailleurs.
+fn parti(v: &Value) -> bool {
+    let texte = v["message"]["text"].as_str().unwrap_or_default();
+    texte.contains("« tour » s'est éteinte") && texte.contains("reprend ailleurs")
+}
+
+/// « J'éteins mon PC », depuis le PC : l'agent, coupé en plein tour, reprend au
+/// serveur, et rien de ce qu'il avait écrit ne manque.
+#[tokio::test(flavor = "multi_thread")]
+async fn eteindre_le_pc_n_attend_pas_l_agent_et_ne_perd_rien() {
+    let (m, mut pc) = Monde::nouveau("prefere:tour").await;
+    let mut fil = Fil::ouvrir(&m.s, &m.projet).await;
+    fil.dire("longtemps").await;
+    m.au_travail().await;
+    let mut ordre = m.relier(&["--eteindre"]);
+    ordre.attendre("Dernier envoi du projet « Essai » (1 sur 1)");
+    ordre.attendre("Tu peux éteindre ce PC");
+    assert!(ordre.enfant.wait().unwrap().success());
+    assert!(pc.enfant.wait().unwrap().success());
+    fil.attendre("la reprise", parti).await;
+    fil.reponse().await;
+    assert_eq!(m.lu("travail.txt"), "repris\nfait\n");
+    assert_eq!(m.lu("compte.txt"), m.la_bas("compte.txt"));
+
+    // Plus rien n'écoute.
+    let mut ordre = m.relier(&["--eteindre"]);
+    ordre.attendre("ne tourne pas");
+    assert!(ordre.enfant.wait().unwrap().success());
+}
+
+/// Le PC meurt sans prévenir : ce qui manque revient avec lui.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_pc_mort_en_plein_tour_rend_son_travail_a_son_retour() {
+    let (m, mut pc) = Monde::nouveau("prefere:tour").await;
+    let mut fil = Fil::ouvrir(&m.s, &m.projet).await;
+    fil.dire("longtemps").await;
+    m.au_travail().await;
+    pc.enfant.kill().unwrap();
+    pc.enfant.wait().unwrap();
+    let agent = std::fs::read_to_string(m.outils.join("pid")).unwrap();
+    Command::new("kill")
+        .args(["-9", agent.trim()])
+        .status()
+        .unwrap();
+    fil.attendre("la reprise", parti).await;
+    fil.reponse().await;
+    let pc = m.relier(&[]);
+    pc.attendre("Relié");
+    attendre("le travail resté sur le PC", async || {
+        m.lu("compte.txt") == m.la_bas("compte.txt")
+    })
+    .await;
+}
+
+/// Un conteneur qui ne se fige pas : l'humain insiste, renonce ou s'en passe.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_arret_bloque_laisse_choisir() {
+    let (m, _pc) = Monde::nouveau("prefere:tour").await;
+    let mut fil = Fil::ouvrir(&m.s, &m.projet).await;
+    let id = m.s.machines().await[0]["id"].as_str().unwrap().to_owned();
+    let route = format!("machines/{id}/arret");
+    let voir = async |genre: &str| {
+        attendre(genre, async || {
+            m.s.machines().await[0]["arret"]["etape"]["genre"] == genre
+        })
+        .await;
+        m.s.machines().await[0]["arret"].clone()
+    };
+    std::fs::write(m.outils.join("gel-casse"), "").unwrap();
+    fil.dire("longtemps").await;
+    m.au_travail().await;
+    m.s.api("POST", &route, json!({})).await;
+    let vu = voir("bloque").await;
+    let raison = vu["etape"]["raison"].as_str().unwrap();
+    assert!(raison.contains("un programme résiste"), "{vu}");
+    assert_eq!(vu["projet"], "Essai");
+    let mut ordre = m.relier(&["--eteindre"]);
+    ordre.attendre("--forcer");
+    assert!(!ordre.enfant.wait().unwrap().success());
+
+    // Renoncer : l'agent n'a rien vu, et continue là-bas.
+    m.s.api("DELETE", &route, json!({})).await;
+    assert_eq!(m.s.machines().await[0]["arret"], Value::Null);
+    m.au_travail().await;
+
+    m.s.api("POST", &route, json!({})).await;
+    voir("bloque").await;
+    m.s.api("POST", &route, json!({ "forcer": true })).await;
+    let vu = voir("pret").await;
+    assert_eq!((&vu["faits"], &vu["total"]), (&json!(1), &json!(1)));
+    assert_eq!(vu["restes"], json!([]));
+    fil.attendre("la reprise", parti).await;
+    fil.reponse().await;
+    assert_eq!(m.lu("compte.txt"), m.la_bas("compte.txt"));
+
+    // Resté allumé, il peut resservir.
+    std::fs::remove_file(m.outils.join("gel-casse")).unwrap();
+    m.s.api("DELETE", &route, json!({})).await;
+    fil.dire("/vider").await;
+    fil.dire("longtemps").await;
+    m.au_travail().await;
 }

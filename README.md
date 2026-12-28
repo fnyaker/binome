@@ -56,7 +56,7 @@ La même interface s'adapte à un petit écran (le fil, les cartes une par une, 
 
 Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Voir [docs/acces-distant.md](docs/acces-distant.md).
 
-Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Un agent peut y travailler, dans une copie du dossier du projet que Binome tient à jour. Voir [docs/connecteur.md](docs/connecteur.md) et [docs/conteneurs-distants.md](docs/conteneurs-distants.md).
+Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Un agent peut y travailler, dans une copie du dossier du projet que Binome tient à jour. Voir [docs/connecteur.md](docs/connecteur.md) et [docs/conteneurs-distants.md](docs/conteneurs-distants.md). « J'éteins ce PC » lui fait rendre son travail avant de l'éteindre : [docs/eteindre.md](docs/eteindre.md).
 
 ## Développer
 
@@ -117,7 +117,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Téléphone | `cd web && npx playwright test telephone` | Écran de 390 et 360 px, doigts simulés (déplacement, pincement, appui long), cibles de 44 px, approbations et arrêt au pouce, page « injoignable » sans réseau (voir [docs/telephone.md](docs/telephone.md)) |
 | Accès distant | `cargo test -p binome-server acces`, `cargo test -p binome-store acces`, `web/e2e/acces.spec.ts` | Fermé par défaut, code à usage unique, jeton refusé après retrait, droits d'un appareil, cartes et aperçus en HTTPS, faux `tailscale`, certificat local vérifié par un client TLS (voir [docs/acces-distant.md](docs/acces-distant.md)) |
 | Machines reliées | `cargo test -p binome-connecteur`, `cargo test -p binome-server --test chat machines`, `cargo test -p binome --test connecter`, `web/src/machines.test.ts`, `web/e2e/machines.spec.ts` | Un PC s'inscrit avec un code, se voit partir et revenir, se retire ; code déjà pris, serveur imité, coupures, accès fermé, appareil sans droit, avec la vraie commande `binome connecter` (voir [docs/connecteur.md](docs/connecteur.md)) |
-| Conteneurs distants | `cargo test -p binome-distant`, `cargo test -p binome --test connecter` | Un conteneur lancé sur un PC relié : entrée, sortie, code, arrêt, coupure, limites et projets du PC, secrets, sockets du filtre, contre un faux moteur ; un agent sur un PC, son travail et son retour après une coupure, entre deux programmes ; essai avec un vrai Podman ignoré d'office (voir [docs/conteneurs-distants.md](docs/conteneurs-distants.md)) |
+| Conteneurs distants | `cargo test -p binome-distant`, `cargo test -p binome --test connecter` | Un conteneur lancé sur un PC relié : entrée, sortie, code, arrêt, coupure, limites et projets du PC, secrets, sockets du filtre, contre un faux moteur ; un agent sur un PC, son travail et son retour après une coupure, le PC éteint ou tué en plein tour ([docs/eteindre.md](docs/eteindre.md)), entre deux programmes ; essai avec un vrai Podman ignoré d'office (voir [docs/conteneurs-distants.md](docs/conteneurs-distants.md)) |
 | Mutation Rust | `git diff main... -- 'crates/*.rs' > d.diff && cargo mutants --in-place --in-diff d.diff` | Chaque mutant des lignes changées doit être tué par un test |
 | Mutation front | `cd web && npx stryker run --mutate <fichiers changés>` | Score Stryker ≥ 95 % (rapport dans `web/reports/mutation`) |
 

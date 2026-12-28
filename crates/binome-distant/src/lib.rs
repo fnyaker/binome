@@ -14,7 +14,7 @@ mod prises;
 mod trame;
 
 pub use atelier::{Atelier, Dossiers, DossiersVides, Pret};
-pub use comptoir::{Comptoir, Distant, offre};
+pub use comptoir::{Comptoir, Distant, Gel, offre};
 pub use limites::Limites;
 pub use passeur::{ECHEC, arreter, passer};
 pub use trame::{Foyer, Image, Offre, Secrets, Trame, Travail};
@@ -28,5 +28,9 @@ pub const SOCKET: &str = "socket";
 /// Le genre des flux où passe le dossier d'un projet (`binome-miroir`). Même
 /// champ `projet`.
 pub const DOSSIER: &str = "dossier";
+/// Le genre du flux où le PC demande à s'éteindre : le serveur y raconte les
+/// étapes ([`Trame::Etape`]), jusqu'à [`Trame::Fin`]. Champ `forcer` : arrêter
+/// même sans le dernier échange.
+pub const ETEINDRE: &str = "eteindre";
 /// Le genre d'un flux où le PC dit ce qu'il accepte : une [`Trame::Offre`].
 pub const OFFRE: &str = "offre";

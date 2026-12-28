@@ -112,6 +112,9 @@ async fn faire(commande: &Commande, duree: Duration) -> Result<String, String> {
 /// Pour une commande qui ne télécharge ni ne fabrique rien.
 const COURT: Duration = Duration::from_secs(90);
 
+/// Pour figer des programmes : au-delà, il y a un problème à dire.
+const GEL: Duration = Duration::from_secs(20);
+
 impl Maitres {
     /// `reserve` : le nom de la réserve d'images de cette machine.
     pub fn new(porte: Porte, reserve: &str, delai: Duration) -> Arc<Self> {
@@ -268,6 +271,18 @@ impl Maitres {
         if let Some(ouvert) = case.take_if(|o| Arc::strong_count(o) == 1) {
             ouvert.fermer().await;
         }
+    }
+
+    /// Fige tout ce qui tourne dans le conteneur d'un projet, ou le fait
+    /// repartir. Sans effet s'il n'est pas ouvert.
+    pub async fn geler(&self, moteur: &Moteur, id: &str, figes: bool) -> Result<(), String> {
+        let case = self.case(moteur, id);
+        let case = case.lock().await;
+        if case.is_none() {
+            return Ok(());
+        }
+        faire(&projet::geler(moteur, id, figes), GEL).await?;
+        Ok(())
     }
 
     /// Efface le conteneur d'un projet supprimé et tout ce qu'il gardait, chez
