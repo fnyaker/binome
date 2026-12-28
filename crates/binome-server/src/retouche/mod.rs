@@ -679,4 +679,70 @@ mod tests {
         assert!(consigne(&"é".repeat(10_000)).is_ok());
         assert!(consigne(&"é".repeat(10_001)).is_err());
     }
+
+    fn salle(d: &std::path::Path) -> Arc<Room> {
+        let store = binome_store::Store::open(d).unwrap();
+        let id = store.create_project("Images").unwrap().id;
+        let recherche = binome_agents::Search::default();
+        let agents = binome_agents::Agents::with_search(d, recherche);
+        let etat = crate::AppState::with_agents(store, "jeton", agents);
+        etat.room(&id).unwrap()
+    }
+
+    fn humain() -> Actor {
+        serde_json::from_value(serde_json::json!({ "id": "h", "name": "Léa", "kind": "human" }))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn nothing_is_written_once_the_project_is_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let salle = salle(d.path());
+        let travail = d.path().join(&salle.id).join("espace-agents");
+        let lancer = || {
+            let n = Nouveau {
+                qui: humain(),
+                carte: None,
+                quoi: Quoi::Creer,
+                texte: "x".into(),
+                etape: "",
+            };
+            let jamais = |_| std::future::pending::<Result<(Vec<u8>, Cible), String>>();
+            salle.retouches.lancer(&salle, n, jamais).ok().unwrap().id
+        };
+        let finir = |id: &str, nom: &str| {
+            let fait = Ok((b"png".to_vec(), Cible::Neuf(nom.into())));
+            salle.retouches.finir(&salle, id, &humain(), fait);
+            travail.join(nom).exists()
+        };
+        assert!(finir(&lancer(), "avant.png"));
+        salle.close("fini");
+        // Demandé juste avant la fermeture, arrivé juste après.
+        assert!(!finir(&lancer(), "apres.png"));
+    }
+
+    #[tokio::test]
+    async fn the_image_of_a_file_is_read_once_until_it_changes() {
+        let r = Retouches::default();
+        let image = |chemin: &str, empreinte: &str| {
+            let blanche = binome_images::RgbaImage::new(1, 1);
+            let octets = binome_images::ecrire(&blanche, None, Format::Png).unwrap();
+            let s = Source {
+                chemin: chemin.into(),
+                empreinte: empreinte.into(),
+                octets,
+            };
+            r.image(s).ok().unwrap()
+        };
+        let lue = image("a.png", "1");
+        assert!(Arc::ptr_eq(&lue, &image("a.png", "1")));
+        r.oublier_vieille(Duration::from_secs(60));
+        assert!(Arc::ptr_eq(&lue, &image("a.png", "1")));
+        assert!(!Arc::ptr_eq(&lue, &image("b.png", "1")));
+        let lue = image("a.png", "1");
+        let changee = image("a.png", "2");
+        assert!(!Arc::ptr_eq(&lue, &changee));
+        r.oublier_vieille(Duration::ZERO);
+        assert!(!Arc::ptr_eq(&changee, &image("a.png", "2")));
+    }
 }
