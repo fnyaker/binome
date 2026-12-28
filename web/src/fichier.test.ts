@@ -163,6 +163,16 @@ describe("les versions d'un fichier", () => {
     fichiers: [c({ chemin: "autre.md", garde: false }), c(p)],
   });
 
+  it("dit « par toi » à qui porte le nom gardé dans ce navigateur", () => {
+    localStorage.setItem("binome.name", "Zoé");
+    const r = {
+      cote: "apres",
+      version: { quand: "2020-03-02T10:00:00Z", auteur: { sorte: "humain", id: null, nom: "Zoé" } },
+    } as unknown as Parameters<typeof apresVersion>[0];
+    expect(apresVersion(r)).toMatch(/, par toi$/);
+    localStorage.removeItem("binome.name");
+  });
+
   it("la plus récente en haut, chacune avec ce qui se relit", () => {
     const l = rangees([v(3), v(2, { garde: false }), v(1, { genre: "cree" })], "a.md", true);
     expect(l.map((r) => [r.version.id, r.cote, r.garde, r.origine])).toEqual([

@@ -14,8 +14,9 @@ export const PHRASE_MAX = 280;
 const ABREVIATIONS = /(?:^|[\s(])(?:M|MM|Mme|Mmes|Mlle|Dr|Pr|St|Ste|cf|ex|p|art|fig|vol|env|vs|[A-Z])\.$/;
 
 /** Une fin de phrase : sa ponctuation, ce qui se ferme avec elle, une espace,
- * et la suite (pas un guillemet fermant qui vient de s'écrire). */
-const FIN = /[.!?…]+(?:["'”)]|\s?»)*\s+(?=([^»]))/gu;
+ * et la suite (pas un guillemet fermant qui vient de s'écrire). Les espaces
+ * sont déjà resserrées. */
+const FIN = /[.!?…](?:["'”)]| ?»)* (?=([^»]))/gu;
 
 /** Les phrases d'un paragraphe. */
 export function decouper(paragraphe: string): string[] {
@@ -46,10 +47,12 @@ function raccourcir(phrase: string): string[] {
       continue;
     }
     const virgule = Math.max(ici.lastIndexOf(", "), ici.lastIndexOf("; "), ici.lastIndexOf(": "));
-    // Trop tôt, la virgule ferait un morceau de deux mots.
-    const coupe = virgule > PHRASE_MAX / 3 ? virgule + 1 : ici.length;
-    morceaux.push(ici.slice(0, coupe));
-    ici = `${ici.slice(coupe)} ${mot}`.trim();
+    const apres = `${ici.slice(virgule + 2)} ${mot}`;
+    // Trop tôt, la virgule ferait un morceau de deux mots ; et ce qui la suit
+    // doit tenir avec ce mot, sinon il se perdrait avec lui.
+    const coupe = virgule > PHRASE_MAX / 3 && apres.length <= PHRASE_MAX;
+    morceaux.push(coupe ? ici.slice(0, virgule + 1) : ici);
+    ici = coupe ? apres : mot;
   }
   morceaux.push(ici);
   // Un mot seul peut dépasser (une clé, une adresse) : il ne se lit pas.
@@ -67,12 +70,9 @@ function texteInline(noeuds: Inline[]): string {
           const dit = texteInline(n.children);
           return /^https?:/.test(dit) ? "un lien" : dit;
         }
-        case "img":
-          return n.alt;
-        case "br":
-          return " ";
         default:
-          return texteInline(n.children);
+          // Stryker disable next-line ConditionalExpression,StringLiteral: une image ou un retour à la ligne ne vient que d'un document, jamais d'un message.
+          return "children" in n ? texteInline(n.children) : "";
       }
     })
     .join("");
@@ -82,7 +82,7 @@ function texteInline(noeuds: Inline[]): string {
  * pictogrammes ne se lisent pas. */
 const dicible = (texte: string) =>
   texte
-    .replace(/[*`~#|[\]\\]+/g, "")
+    .replace(/[*`~#|[\]\\]/g, "")
     .replace(/[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\ufe0f\u200d]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -185,7 +185,6 @@ export class Lecteur {
     const stop = this.stop;
     this.stop = null;
     stop?.abort();
-    this.suite();
     if (stop) this.sortie.change(null);
     return ids;
   }

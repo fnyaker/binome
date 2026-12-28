@@ -97,6 +97,13 @@ describe("notifications système", () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
+  it("rouvrent la page demandée", async () => {
+    FausseNotification.permission = "granted";
+    await activerNotifications();
+    await prevenir(AVIS, "Projet", false, "/?projet=p2");
+    expect(FausseNotification.envoyees.at(-1)!.options!.data).toBe("/?projet=p2");
+  });
+
   it("passent par le service worker quand il est là (téléphone)", async () => {
     const showNotification = vi.fn(async () => {});
     vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ showNotification }) } });

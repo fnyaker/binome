@@ -24,7 +24,7 @@ describe("où en est un module", () => {
     expect(marqueRust(etat("compile"))).toBe("Rust : compilation…");
     expect(marqueRust(etat("echec", true, { erreurs: [faute, faute] }))).toBe("Rust : 2 erreurs");
     expect(marqueRust(etat("echec", true, { erreurs: [faute] }))).toBe("Rust : 1 erreur");
-    expect(marqueRust(etat("echec"))).toMatch(/^Rust : /);
+    expect(marqueRust(etat("echec"))).toBe("Rust : 0 erreur");
     expect(marqueRust(etat("impossible"))).toBe("Rust : pas compilé");
   });
 
@@ -72,9 +72,10 @@ describe("les crates permises", () => {
     expect(avec).toContain('\n  "lit"');
     expect(crateDuManifeste(avec, "glam")).toBe('{\n  "lit": [\n    "a"\n  ]\n}');
     expect(JSON.parse(crateDuManifeste(avec, "regex")!).crates).toEqual(["glam", "regex"]);
+    expect(JSON.parse(crateDuManifeste(crateDuManifeste(avec, "regex")!, "glam")!).crates).toEqual(["regex"]);
     expect(crateDuManifeste("", "glam")).toContain("glam");
     expect(crateDuManifeste("{", "glam")).toBeNull();
-    expect(crateDuManifeste("[]", "glam")).toBeNull();
+    for (const faux of ["[]", "null", "3", '"glam"']) expect(crateDuManifeste(faux, "glam")).toBeNull();
   });
 });
 

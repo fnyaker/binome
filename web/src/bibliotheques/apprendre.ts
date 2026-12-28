@@ -150,10 +150,11 @@ export function verdict(paris: Pari[]): string {
 
 /** Un texte et ses passages de code, entre accents graves. */
 export function morceaux(texte: string): { texte: string; code: boolean }[] {
+  // La capture du découpage met le code aux rangs impairs.
   return texte
-    .split(/(`[^`]+`)/)
-    .filter((t) => t !== "")
-    .map((t) => (/^`[^`]+`$/.test(t) ? { texte: t.slice(1, -1), code: true } : { texte: t, code: false }));
+    .split(/`([^`]+)`/)
+    .map((t, i) => ({ texte: t, code: i % 2 === 1 }))
+    .filter((m) => m.texte !== "");
 }
 
 // ---- Le clavier --------------------------------------------------------------

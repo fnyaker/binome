@@ -40,6 +40,8 @@ import {
   demandeFusion,
   diverge,
   identiteDe,
+  PROJET_CHANGE,
+  PROJET_REGLE,
   pousserPossible,
   recuperable,
   recentes,
@@ -382,6 +384,10 @@ describe("Git en mots", () => {
     expect(demande).toMatch(/^@Ada Fusionne « origin\/main » dans « main » : les deux ont avancé \(1 commit ici, 2 commits là-bas\)\. Le distant/);
     expect(demande).toContain("Garde le travail des deux côtés");
     expect(demande).toMatch(/Ne pousse pas\.$/);
+  });
+
+  it("annonce les réglages changés sous deux noms distincts", () => {
+    expect([PROJET_CHANGE, PROJET_REGLE]).toEqual(["binome:projet", "binome:projet-regle"]);
   });
 
   it("n'accepte un auteur que complet", () => {
