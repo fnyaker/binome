@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModeleInfo, Parametre } from "./api";
-import { chercherModeles, deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, montre, parNiveau, valeurDe } from "./modeles";
+import { aToi, chercherModeles, deplacer, iconeModele, ligneNeuve, marqueModele, modeleDe, montre, nomPlugin, parNiveau, valeurDe } from "./modeles";
 import type { LienModele } from "./schema";
 
 const modele = (niveau: ModeleInfo["niveau"], id: string, version = 1): ModeleInfo => ({
@@ -26,6 +26,21 @@ describe("modèles de cartes", () => {
       { titre: "Livrés avec Binome", modeles: [a, c] },
     ]);
     expect(parNiveau([modele("commun", "d")])[0].titre).toBe("Communs à tous les projets");
+  });
+
+  it("range chaque plugin sous son nom, avant les livrés", () => {
+    const [livre, z, a, a2, commun] = [modele("livre", "k"), modele("plugin", "zoo:k"), modele("plugin", "a.b:k"), modele("plugin", "a.b:l"), modele("commun", "k")];
+    expect(parNiveau([livre, z, a, a2, commun])).toEqual([
+      { titre: "Communs à tous les projets", modeles: [commun] },
+      { titre: "Plugin a.b", modeles: [a, a2] },
+      { titre: "Plugin zoo", modeles: [z] },
+      { titre: "Livrés avec Binome", modeles: [livre] },
+    ]);
+    expect(nomPlugin("meteo:carte")).toBe("meteo");
+  });
+
+  it("seuls les modèles gardés ici s'effacent et se partagent", () => {
+    expect((["projet", "commun", "livre", "plugin"] as const).filter((niveau) => aToi({ niveau }))).toEqual(["projet", "commun"]);
   });
 
   it("retrouve le modèle d'une carte à son niveau", () => {

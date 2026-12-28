@@ -5,11 +5,12 @@ d'après un modèle en est une **copie** : l'agent ou l'humain l'adapte sans
 toucher au modèle. Un modèle se donne en fichier ([partage.md](partage.md)) et
 s'écrit aussi sans agent ([sdk-cartes.md](sdk-cartes.md)).
 
-## 1. Trois niveaux
+## 1. Quatre niveaux
 
 | Niveau | Où | Qui l'écrit |
 | --- | --- | --- |
 | livré | dans Binome (`crates/binome-core/livres/<id>/`) | personne |
+| d'un plugin | dans un plugin allumé dans le projet, `plugin:id` ([plugins.md](plugins.md)) | personne |
 | commun à tous les projets | `<projets>/.modeles/<id>.json` | l'humain |
 | du projet | dans son document (`modeles`), donc sauvegardé et partagé avec lui | l'humain, un agent |
 
@@ -17,7 +18,7 @@ Un modèle est une carte, un canevas, ou un flux de travail. Les flux ont leur
 propre place à l'écran, « Nouveau flux » dans la carte Flux ([flux.md](flux.md) § 2) ;
 un flux et une carte d'un même niveau ne portent pas le même nom.
 
-Pour un même id, le modèle du projet passe avant le commun, puis le livré.
+Pour un même id, le modèle du projet passe avant le commun, celui d'un plugin, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
 **Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Recherche** ([recherche.md](recherche.md)), **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
 

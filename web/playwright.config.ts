@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { options, son } from "./e2e/navigateur";
+import { plugin, propose } from "./e2e/plugin-faux";
 
 // Test d'intégration navigateur : deux onglets sur le vrai moteur Rust.
 // Le moteur embarque web/dist : lancer `npm run build` avant.
@@ -111,6 +112,11 @@ writeFileSync(
     },
   ]),
 );
+// Les plugins proposés (e2e/plugins.spec.ts), servis au même endroit : un par thème.
+const PROPOSES = join(VOIX, "plugins.json");
+const LOIN = ["loin-encre", "loin-papier"];
+for (const nom of LOIN) writeFileSync(join(VOIX, `${nom}.binome-plugin`), plugin(nom, nom));
+writeFileSync(PROPOSES, JSON.stringify(LOIN.map((nom) => propose(nom, `http://127.0.0.1:${PORT_MODELES}/${nom}.binome-plugin`))));
 // Le micro simulé de Chromium lit ce son en boucle : un la continu, que la
 // détection de la parole par l'énergie prend pour de la parole.
 const SON = join(VOIX, "micro.wav");
@@ -154,7 +160,7 @@ export default defineConfig({
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
         `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
         `BINOME_MAJ_NPM=http://127.0.0.1:${PORT_MODELES}/npm BINOME_MAJ_GITHUB=http://127.0.0.1:${PORT_MODELES}/github ` +
-        `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
+        `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_PLUGINS_PROPOSES=${PROPOSES} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",
       url: `http://127.0.0.1:${PORT}/api/health`,

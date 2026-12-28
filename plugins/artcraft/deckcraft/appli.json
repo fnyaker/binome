@@ -1,0 +1,13 @@
+{
+  "id": "deckcraft",
+  "nom": "DeckCraft",
+  "modele": "presentation",
+  "formats": [
+    "pptx"
+  ],
+  "exemple": "une présentation (.pptx)",
+  "memoire": 300,
+  "commit": "4a677dae1687c80a374ce81c0688d859426a2162",
+  "i18n": "e388c15f1b3a5f0c4b6a8f7a9f1a2024f7aca832",
+  "wasmBindgen": "0.2.129"
+}
