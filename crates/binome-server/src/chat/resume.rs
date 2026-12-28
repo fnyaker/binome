@@ -36,6 +36,11 @@ impl Chat {
         infos.into_iter().map(une).collect()
     }
 
+    /// Bouge chaque fois qu'un agent change d'état.
+    pub(crate) fn changements(&self) -> u64 {
+        self.inner.state.lock().unwrap().changements
+    }
+
     pub(crate) fn etats_agents(&self) -> Vec<EtatAgent> {
         let Some(projet) = self.project() else {
             return Vec::new();

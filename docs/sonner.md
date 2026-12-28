@@ -46,6 +46,5 @@ Routes : `GET /api/sonnerie` (la clé, les abonnements de cet appareil), `PUT` (
 ## Limites
 
 - Essayé avec un faux service et l'exemple de la RFC, **pas encore avec un vrai téléphone** ni les vrais services.
-- Une réponse donnée en moins d'une seconde peut sonner jusqu'à 20 secondes plus tard.
 - Une demande réglée ailleurs laisse sa notification à l'écran jusqu'à ce qu'on la touche ou l'écarte.
 - Si l'application est tuée sans prévenir, l'appareil reste muet 30 secondes au plus, et ce qui arrive pendant ce temps ne sonne pas.

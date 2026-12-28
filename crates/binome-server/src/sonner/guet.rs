@@ -23,6 +23,8 @@ const RYTHME: Duration = Duration::from_secs(20);
 pub(super) struct Trace {
     pub(super) demandes: Vec<String>,
     pub(super) agents: Vec<(String, AgentState, bool)>,
+    /// Un tour plus bref que deux regards se voit ici.
+    pub(super) changements: u64,
 }
 
 impl Trace {
@@ -192,6 +194,7 @@ mod tests {
         Trace {
             demandes: vec![],
             agents: vec![("a".into(), etat, false)],
+            changements: 0,
         }
     }
 

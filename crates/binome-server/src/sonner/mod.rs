@@ -332,6 +332,7 @@ fn trace(room: &Room) -> Trace {
     let chat = room.chat();
     let agents = chat.etats_agents().into_iter();
     Trace {
+        changements: chat.changements(),
         demandes: chat.en_attente().into_iter().map(|d| d.id).collect(),
         agents: agents.map(|a| (a.id, a.etat, a.pause.is_some())).collect(),
     }
