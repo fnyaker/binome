@@ -406,8 +406,9 @@ impl Room {
     /// Ce flux travaille-t-il, ou vient-il de finir ? Ce qui change dans le
     /// dossier est alors sans doute de lui.
     pub(crate) fn flux_a_l_oeuvre(&self, flux: &str) -> bool {
-        self.flux.guet.lock().unwrap().echo(flux, Instant::now())
-            || self.flux.vivantes().iter().any(|e| e.flux == flux)
+        // Dans cet ordre : un flux qui finit entre les deux a déjà noté sa fin.
+        self.flux.vivantes().iter().any(|e| e.flux == flux)
+            || self.flux.guet.lock().unwrap().echo(flux, Instant::now())
     }
 
     /// Un événement du bus.
@@ -507,14 +508,15 @@ impl Room {
         true
     }
 
+    /// À noter avant que l'exécution ne quitte les vivantes, sans quoi ce
+    /// qu'elle vient d'écrire pourrait la relancer.
+    pub(super) fn noter_la_fin(&self, flux: &str) {
+        let mut guet = self.flux.guet.lock().unwrap();
+        guet.fins.insert(flux.to_string(), Instant::now());
+    }
+
     /// Une exécution vient de finir : ce qu'il faut en dire dans le fil.
     pub(super) fn flux_fini(&self, e: &Execution) {
-        self.flux
-            .guet
-            .lock()
-            .unwrap()
-            .fins
-            .insert(e.flux.clone(), Instant::now());
         let r = e.recit();
         let erreur = r.erreur.as_deref().unwrap_or("raison inconnue");
         let dit = gabarit::en_texte(&e.sortie());
@@ -886,6 +888,37 @@ mod tests {
         assert_eq!(recits[0].origine.genre, "minuteur");
         let date = recits[0].sortie.as_str().unwrap();
         assert!(date.starts_with(&ZonedDateTime::now().strftime("%Y-").to_string()));
+    }
+
+    /// De son départ à sa note de fin, sans trou : ce qu'il a écrit arrive
+    /// quand ça veut.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_flow_is_known_at_work_until_after_its_end() {
+        let (_dossier, room) = super::super::salle_d_essai();
+        let flux = Flux::lire(&json!({ "nom": "Court", "noeuds": [
+            { "nom": "Départ", "sorte": "depart" },
+            { "nom": "Fin", "sorte": "resultat", "params": { "valeur": "x" } }],
+            "liens": [{ "de": "Départ", "vers": "Fin" }] }))
+        .unwrap();
+        let mut id = String::new();
+        let fait = room.edit(&Actor::system(), "flux", |d| {
+            id = binome_flux::doc::creer(d, &flux).unwrap();
+            Ok(())
+        });
+        fait.unwrap();
+        for tour in 1..=5 {
+            room.flux.guet.lock().unwrap().fins.clear();
+            assert!(!room.flux_a_l_oeuvre(&id));
+            room.declencher(&id, "minuteur", "", json!({}));
+            let limite = Instant::now() + Duration::from_secs(10);
+            while room.flux.en_marche() || room.recits_flux(Some(&id), 10).len() < tour {
+                assert!(room.flux_a_l_oeuvre(&id), "tour {tour}");
+                assert!(Instant::now() < limite);
+            }
+            for _ in 0..2000 {
+                assert!(room.flux_a_l_oeuvre(&id), "tour {tour}, après");
+            }
+        }
     }
 
     #[test]
