@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use super::page;
 use super::session::{Session, hote_et_port};
 use crate::acces::Associe;
+use crate::chat::Instance;
 use crate::room::Room;
 use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
@@ -179,7 +180,7 @@ fn rendre(room: &Room, session: &Session, nom: &str) {
             &format!(
                 "{nom} t'a rendu la main sur le navigateur : relis la page (lire_page) et continue."
             ),
-            std::slice::from_ref(&session.agent),
+            &[Instance::de_cle(&session.agent)],
         );
     }
 }
@@ -340,7 +341,10 @@ impl Carte {
     /// il prend la main.
     async fn aller(&mut self, agent: &str, adresse: &str) -> Result<(), String> {
         let u = page::adresse(adresse)?;
-        let session = self.room.navigateur(&self.state, agent).await?;
+        let session = self
+            .room
+            .navigateur(&self.state, &Instance::de_cle(agent))
+            .await?;
         self.voulu = Some(agent.to_string());
         self.choisir();
         session.donner_la_main(true);

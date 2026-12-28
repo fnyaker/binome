@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -39,6 +39,7 @@ pub mod contexte;
 pub mod dictees;
 pub mod echange;
 pub mod fil;
+mod fils;
 pub mod flux;
 pub mod flux_versions;
 pub mod folders;
@@ -686,6 +687,7 @@ impl Journal {
         conn.execute_batch(bus::SCHEMA)?;
         conn.execute_batch(images::SCHEMA)?;
         conn.execute_batch(dictees::SCHEMA)?;
+        conn.execute_batch(fils::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
         conn.execute_batch(flux_versions::SCHEMA)?;
         conn.execute_batch(bilan::SCHEMA)?;
@@ -897,14 +899,14 @@ impl Journal {
                 c.at
             ],
         )?;
-        Ok(())
+        self.garder_origine(c)
     }
 
     /// Les canaux privés, du plus ancien au plus récent.
     pub fn channels(&self) -> Result<Vec<Channel>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, name, members, created_by, at FROM channels ORDER BY rowid")?;
+            .prepare("SELECT id, name, members, created_by, at, (SELECT parent FROM channel_parents WHERE channel_id = id) FROM channels ORDER BY rowid")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -912,17 +914,19 @@ impl Journal {
                 r.get::<_, String>(2)?,
                 r.get::<_, String>(3)?,
                 r.get::<_, String>(4)?,
+                r.get(5)?,
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, name, members, created_by, at) = row?;
+            let (id, name, members, created_by, at, parent) = row?;
             out.push(Channel {
                 id,
                 name,
                 members: serde_json::from_str(&members)?,
                 created_by,
                 at,
+                parent,
             });
         }
         Ok(out)
@@ -941,14 +945,20 @@ impl Journal {
         Ok(position.map(|i| channels[i].clone()))
     }
 
-    /// Le canal qui a exactement ces membres, quel que soit l'ordre.
-    pub fn channel_with_members(&self, members: &[String]) -> Result<Option<Channel>> {
+    /// Le fil que cet auteur a ouvert de `parent` avec exactement ces membres,
+    /// quel que soit l'ordre.
+    pub fn channel_with_members(
+        &self,
+        created_by: &str,
+        parent: &str,
+        members: &[String],
+    ) -> Result<Option<Channel>> {
         let mut wanted = members.to_vec();
         wanted.sort();
         Ok(self.channels()?.into_iter().find(|c| {
             let mut have = c.members.clone();
             have.sort();
-            have == wanted
+            have == wanted && c.created_by == created_by && c.parent.as_deref() == Some(parent)
         }))
     }
 
@@ -979,18 +989,6 @@ impl Journal {
         Ok(out)
     }
 
-    /// L'id du dernier message de cet auteur, tous canaux confondus.
-    pub fn last_message_of(&self, author_id: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id FROM messages WHERE author_id = ?1 ORDER BY rowid DESC LIMIT 1",
-                [author_id],
-                |r| r.get(0),
-            )
-            .optional()?)
-    }
-
     /// Enregistre un nouveau message de la conversation.
     pub fn add_message(&self, m: &ChatMessage) -> Result<()> {
         self.conn.execute(
@@ -1012,6 +1010,7 @@ impl Journal {
             ],
         )?;
         self.garder_dictee(m)?;
+        self.garder_fil(m)?;
         self.garder_images(m)
     }
 
@@ -1063,7 +1062,8 @@ impl Journal {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
                     (SELECT images FROM message_images WHERE message_id = messages.id),
-                    (SELECT brut FROM message_dictees WHERE message_id = messages.id)
+                    (SELECT brut FROM message_dictees WHERE message_id = messages.id),
+                    (SELECT thread FROM message_threads WHERE message_id = messages.id)
              FROM messages {suite}"
         ))?;
         let rows: Vec<RawMessage> = stmt
@@ -1166,6 +1166,7 @@ fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
             context: Vec::new(),
             images: Vec::new(),
             dictee: r.get(12)?,
+            thread: r.get(13)?,
         },
         (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?),
     ))
@@ -1383,6 +1384,7 @@ mod tests {
             context: Vec::new(),
             images: vec![],
             dictee: None,
+            thread: None,
         }
     }
 
@@ -1393,6 +1395,7 @@ mod tests {
             members: members.iter().map(|m| m.to_string()).collect(),
             created_by: "Maître".into(),
             at: "2026-01-02T03:04:05Z".into(),
+            parent: Some("fil".into()),
         }
     }
 
@@ -1501,20 +1504,35 @@ mod tests {
         j.add_channel(&trio).unwrap();
         let ids = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            j.channel_with_members(&ids(&["a1", "a2"])).unwrap(),
+            j.channel_with_members("Maître", "fil", &ids(&["a1", "a2"]))
+                .unwrap(),
             Some(duo.clone())
         );
         assert_eq!(
-            j.channel_with_members(&ids(&["a2", "a1"])).unwrap(),
+            j.channel_with_members("Maître", "fil", &ids(&["a2", "a1"]))
+                .unwrap(),
             Some(duo)
         );
         assert_eq!(
-            j.channel_with_members(&ids(&["a3", "a1", "a2"])).unwrap(),
+            j.channel_with_members("Maître", "fil", &ids(&["a3", "a1", "a2"]))
+                .unwrap(),
             Some(trio)
         );
-        assert_eq!(j.channel_with_members(&ids(&["a1"])).unwrap(), None);
-        assert_eq!(j.channel_with_members(&ids(&["a1", "a4"])).unwrap(), None);
-        assert_eq!(j.channel_with_members(&[]).unwrap(), None);
+        assert_eq!(
+            j.channel_with_members("Maître", "fil", &ids(&["a1"]))
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            j.channel_with_members("Maître", "fil", &ids(&["a1", "a4"]))
+                .unwrap(),
+            None
+        );
+        assert_eq!(j.channel_with_members("Maître", "fil", &[]).unwrap(), None);
+        // Ouvert par un autre, ou d'un autre fil : ce n'est pas le même.
+        let trio = ids(&["a1", "a2", "a3"]);
+        assert_eq!(j.channel_with_members("a1", "fil", &trio).unwrap(), None);
+        assert_eq!(j.channel_with_members("Maître", "c9", &trio).unwrap(), None);
     }
 
     #[test]
@@ -1560,7 +1578,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_message_of_an_author_is_found_in_any_channel() {
+    fn the_last_message_of_an_author_is_found_in_the_thread_it_works_in() {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, j) = journal_of(dir.path());
         for (id, auteur, canal) in [("m1", "a1", "fil"), ("m2", "a1", "c1"), ("m3", "a2", "fil")] {
@@ -1569,9 +1587,17 @@ mod tests {
             m.channel = canal.into();
             j.add_message(&m).unwrap();
         }
-        assert_eq!(j.last_message_of("a1").unwrap().as_deref(), Some("m2"));
-        assert_eq!(j.last_message_of("a2").unwrap().as_deref(), Some("m3"));
-        assert_eq!(j.last_message_of("a3").unwrap(), None);
+        // Écrit ailleurs, depuis le fil c1.
+        let mut m = chat_message("m4", "m4");
+        m.author_id = "a1".into();
+        m.thread = Some("c1".into());
+        j.add_message(&m).unwrap();
+        assert_eq!(j.recent_messages(1).unwrap(), [m]);
+        let dernier = |a, f| j.last_message_of(a, f).unwrap();
+        assert_eq!(dernier("a1", "fil").as_deref(), Some("m1"));
+        assert_eq!(dernier("a1", "c1").as_deref(), Some("m4"));
+        assert_eq!(dernier("a2", "fil").as_deref(), Some("m3"));
+        assert_eq!(dernier("a2", "c1"), None);
     }
 
     #[test]

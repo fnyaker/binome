@@ -231,7 +231,7 @@ impl Room {
 
     /// Écrit par un flux, ou par un agent qui travaille pour un flux ?
     pub(crate) fn d_un_flux(&self, auteur: &str) -> bool {
-        auteur.starts_with(PREFIXE) || self.chat().sert(auteur).is_some()
+        auteur.starts_with(PREFIXE) || self.chat().sert_un_flux(auteur)
     }
 
     fn fiches_guettees(&self) -> Vec<Fiche> {
@@ -541,7 +541,10 @@ impl Room {
                 self.chat().deliver_relais(
                     &Actor::system(),
                     &texte,
-                    &agent.map(|a| a.id).into_iter().collect::<Vec<_>>(),
+                    &agent
+                        .map(|a| crate::chat::Instance::principale(&a.id))
+                        .into_iter()
+                        .collect::<Vec<_>>(),
                 );
             }
             VERSION if r.etat == Etat::Reussie && !dit.trim().is_empty() => {

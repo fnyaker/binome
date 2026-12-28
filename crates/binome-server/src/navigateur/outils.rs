@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::page;
 use super::session::{Ou, Session, hote_et_port};
 use crate::AppState;
+use crate::chat::Instance;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::recettes::api;
 use crate::recettes::outils::Rendu;
@@ -103,7 +104,7 @@ fn oui(args: &Value, cle: &str) -> bool {
 fn destination(
     s: &AppState,
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     args: &Value,
 ) -> Result<(reqwest::Url, bool), String> {
     match (
@@ -125,7 +126,12 @@ fn destination(
     }
 }
 
-async fn ouvrir(s: &AppState, room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn ouvrir(
+    s: &AppState,
+    room: &Room,
+    agent: &Instance,
+    args: &Value,
+) -> Result<String, String> {
     let (adresse, apercu) = destination(s, room, agent, args)?;
     let taille = opt_text_arg(args, "taille")?
         .map(page::taille)
@@ -244,7 +250,7 @@ async fn agir(session: &Session, args: &Value) -> Result<String, String> {
 pub(crate) async fn call(
     s: &AppState,
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {

@@ -71,7 +71,7 @@ impl NetSession {
 /// (par un lien faible : la session appartient au projet).
 pub(super) struct NetworkPolicy {
     pub(super) inner: Weak<Inner>,
-    pub(super) agent_id: String,
+    pub(super) qui: super::Instance,
     pub(super) harness: String,
     pub(super) session: Arc<NetSession>,
     /// Les hôtes des serveurs MCP que l'humain a donnés à l'agent.
@@ -108,8 +108,8 @@ impl Inner {
             .project(&self.project_id)
             .map_err(|e| format!("projet illisible : {e}"))?;
         // Une recette lancée par l'humain suit les réglages du projet.
-        let agent = project.agents.iter().find(|a| a.id == policy.agent_id);
-        if agent.is_none() && policy.agent_id != super::recettes::RECETTES {
+        let agent = project.agents.iter().find(|a| a.id == policy.qui.agent());
+        if agent.is_none() && policy.qui.agent() != super::recettes::RECETTES {
             return Err("l'agent n'est plus dans le projet".into());
         }
         let effective = self.effective(&project, agent.map(|a| &a.overrides));
@@ -124,7 +124,7 @@ impl Inner {
                     .journal
                     .lock()
                     .unwrap()
-                    .is_domain_granted(&policy.agent_id, host)
+                    .is_domain_granted(&policy.qui, host)
                     .unwrap_or(false) =>
             {
                 Some("autorisé par l'humain (retenu)")
@@ -162,13 +162,7 @@ impl Inner {
         };
         let nouveau = (host.to_string(), outcome.to_string());
         if policy.session.logged.lock().unwrap().insert(nouveau) {
-            self.audit(
-                &policy.agent_id,
-                AuditKind::Network,
-                target,
-                detail,
-                outcome,
-            );
+            self.audit(&policy.qui, AuditKind::Network, target, detail, outcome);
         }
     }
 
@@ -196,12 +190,13 @@ impl Inner {
             let message_id = st
                 .in_flight
                 .values()
-                .find(|m| m.author_id == policy.agent_id)
+                .find(|m| super::Instance::auteur(m).as_ref() == Some(&policy.qui))
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
             let info = Permission {
                 request_id: binome_core::new_id(),
-                agent_id: policy.agent_id.clone(),
+                agent_id: policy.qui.to_string(),
+                thread: policy.qui.fil().to_string(),
                 message_id,
                 title: title.clone(),
                 detail: String::new(),
@@ -216,7 +211,7 @@ impl Inner {
             });
         }
         self.audit(
-            &policy.agent_id,
+            &policy.qui,
             AuditKind::Approval,
             &title,
             super::securite::kind_label(ApprovalKind::Network),
@@ -224,7 +219,7 @@ impl Inner {
         );
         let (inner, agent, host) = (
             Arc::downgrade(self),
-            policy.agent_id.clone(),
+            policy.qui.to_string(),
             host.to_string(),
         );
         tokio::spawn(async move {

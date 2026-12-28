@@ -13,6 +13,7 @@ use tokio::sync::oneshot;
 use super::lecture::{Fichier, Genre};
 use super::pousser::Envoi;
 use super::{ABSENT, Regle, choisir};
+use crate::chat::Instance;
 use crate::mcp::text_arg;
 use crate::room::Room;
 
@@ -94,7 +95,11 @@ fn fichiers_arg(args: &Value) -> Result<Option<Vec<String>>, String> {
 }
 
 /// `commiter { message, fichiers? }`.
-pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+pub(crate) async fn commiter(
+    room: &Room,
+    agent: &Instance,
+    args: &Value,
+) -> Result<String, String> {
     let message = text_arg(args, "message")?.trim();
     if message.is_empty() {
         return Err("Le message du commit est vide.".into());
@@ -144,7 +149,7 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(90);
 /// `pousser {}`.
 pub(crate) async fn pousser(
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     regle: &'static Regle,
     patience: Duration,
 ) -> Result<String, String> {
@@ -164,7 +169,7 @@ pub(crate) async fn pousser(
         .try_lock_owned()
         .map_err(|_| "Des flux relisent déjà ton envoi précédent : attends leur réponse.")?;
     let salle = room.me.upgrade().ok_or("Le projet est fermé.")?;
-    let (id, branche) = (agent.to_string(), envoi.branche.clone());
+    let (id, branche) = (agent.clone(), envoi.branche.clone());
     let (dire, fin) = oneshot::channel();
     let travail = tokio::spawn(async move {
         let _tour = tour;
@@ -193,7 +198,11 @@ pub(crate) async fn pousser(
 
 /// `recuperer {}`. L'accord vient avant le réseau : l'adresse est dans le dépôt,
 /// où un agent écrit.
-pub(crate) async fn recuperer(room: &Room, agent: &str, regle: &Regle) -> Result<String, String> {
+pub(crate) async fn recuperer(
+    room: &Room,
+    agent: &Instance,
+    regle: &Regle,
+) -> Result<String, String> {
     let source = room.preparer_retrait(regle).await?;
     room.chat()
         .approve_detail(
@@ -234,7 +243,12 @@ impl Drop for Arreter {
 }
 
 /// Les flux d'abord, puis l'accord de l'humain, puis l'envoi.
-async fn mener(room: &Room, agent: &str, regle: &Regle, envoi: &Envoi) -> Result<String, String> {
+async fn mener(
+    room: &Room,
+    agent: &Instance,
+    regle: &Regle,
+    envoi: &Envoi,
+) -> Result<String, String> {
     room.relire_envoi(Some(agent), envoi).await?;
     let mut detail = detail_envoi(envoi);
     if let Some(note) = room.version_avant_envoi()? {

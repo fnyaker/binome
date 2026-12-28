@@ -152,9 +152,9 @@ async fn session(
                             ClientMsg::OpenChannel { name, members } => {
                                 room.chat().open_channel(&actor, name.as_deref(), &members);
                             }
-                            ClientMsg::Stop { agent_id } => {
+                            ClientMsg::Stop { agent_id, thread } => {
                                 room.arreter_les_relectures(agent_id.as_deref());
-                                room.chat().stop(agent_id.as_deref()).await;
+                                room.chat().stop(agent_id.as_deref(), thread.as_deref()).await;
                             }
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&actor.name, &request_id, option_id);

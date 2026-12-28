@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use super::api::{Refus, salle_et_carte};
 use crate::AppState;
 use crate::acces::Associe;
+use crate::chat::Instance;
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::fichiers::{Contenu, Depot, Racines, deposer as copier_depot, lire_contenu};
 use crate::room::{ENGINE_CONN, Room};
@@ -421,7 +422,7 @@ pub(crate) async fn ecrire(
         c.element.text.trim(),
         chemin.texte()
     );
-    let agent = c.createur.clone().unwrap_or_default();
+    let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
     room.chat()
         .approve(&agent, ApprovalKind::Card, &titre)
         .await

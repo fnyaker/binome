@@ -15,7 +15,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use super::pannes::{EnSecours, duree};
-use super::{Active, Chat, Inner, State, contexte};
+use super::{Active, Chat, Inner, Instance, State, contexte};
 
 /// Une limite dont on ne sait pas quand elle repart : la plus courte des
 /// fenêtres connues.
@@ -264,14 +264,14 @@ impl Inner {
 
     /// Ce qui retient l'agent avant son prochain tour : la pause de l'humain,
     /// un budget atteint, ou le mode économie. L'annonce quand cela change.
-    pub(super) fn freiner(self: &Arc<Self>, st: &mut State, agent_id: &str) -> Option<Pause> {
+    pub(super) fn freiner(self: &Arc<Self>, st: &mut State, qui: &Instance) -> Option<Pause> {
         let project = self.store.project(&self.project_id).ok()?;
-        let actuel = self.pause(&project, agent_id);
-        let rt = st.agents.get(agent_id);
+        let actuel = self.pause(&project, qui);
+        let rt = st.agents.get(qui);
         // Un modèle de secours a son propre abonnement.
         let agent = &EnSecours::sur(
             rt.and_then(|rt| rt.secours.as_ref()),
-            project.agents.iter().find(|a| a.id == agent_id)?,
+            project.agents.iter().find(|a| a.id == qui.agent())?,
         );
         let attend =
             rt.is_some_and(|rt| rt.pending.iter().any(|m| m.author_kind != ActorKind::Human));
@@ -281,7 +281,7 @@ impl Inner {
         match self.frein(&project, agent, actuel, attend) {
             Ok((voulu, dit)) => {
                 if voulu != actuel
-                    && let Err(e) = self.poser_pause(st, agent_id, voulu)
+                    && let Err(e) = self.poser_pause(st, qui, voulu)
                 {
                     tracing::warn!("pause non enregistrée : {e}");
                 }
@@ -379,7 +379,10 @@ impl Inner {
         if self.pause(&project, agent_id) != Some(Pause::Economy) {
             return;
         }
-        let encore = self.freiner(&mut st, agent_id);
+        let encore = {
+            let qui = st.qui_attend(agent_id);
+            self.freiner(&mut st, &qui)
+        };
         let abonnement = harness(&agent.harness);
         match encore {
             None => {
@@ -449,7 +452,10 @@ impl Chat {
         let mut st = inner.state.lock().unwrap();
         for (agent, pause) in &project.pauses {
             if *pause != Pause::Human {
-                inner.freiner(&mut st, agent);
+                {
+                    let qui = st.qui_attend(agent);
+                    inner.freiner(&mut st, &qui)
+                };
             }
         }
     }

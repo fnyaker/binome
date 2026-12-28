@@ -7,7 +7,7 @@ use binome_agents::{AgentStatus as HarnessStatus, Block};
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus, ServerMsg};
 
-use super::{Inner, Runtime, new_message};
+use super::{Inner, Instance, Runtime, new_message};
 
 /// Ce que compte une image dans l'estimation du contexte, en caractères : une
 /// image d'écran vaut environ 1 500 jetons.
@@ -195,10 +195,11 @@ impl Inner {
 
     /// Retient et annonce ce que dit la session d'un agent (`None` : plus de
     /// session, on ne sait pas).
-    pub(super) fn annoncer_images(&self, agent_id: &str, rt: &mut Runtime, images: Option<bool>) {
+    pub(super) fn annoncer_images(&self, qui: &Instance, rt: &mut Runtime, images: Option<bool>) {
         if std::mem::replace(&mut rt.images, images) != images {
             self.emit(&ServerMsg::AgentImages {
-                agent_id: agent_id.to_string(),
+                agent_id: qui.to_string(),
+                thread: qui.fil().to_string(),
                 images,
             });
         }

@@ -19,6 +19,7 @@ use tokio::net::TcpListener;
 
 use super::epreuves::copie;
 use super::{Etat, Execution, prise, rapport};
+use crate::chat::Instance;
 use crate::chat::recettes::Lancement;
 use crate::chat::services::nom_compose;
 use crate::code::disque::{self, Lu};
@@ -425,7 +426,7 @@ impl Room {
     pub(crate) fn plan_services(
         &self,
         recette: &Recette,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<Plan, String> {
         let secrets = self.chat().noms_des_secrets(agent)?;
         Plan::lire(&self.racines_recettes()?, recette, &secrets)
@@ -446,7 +447,7 @@ impl Room {
         &self,
         nom: &str,
         recette: &Recette,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> bool {
         let marche = self.derniere_execution(nom).and_then(|e| e.services());
         let plan = self.plan_services(recette, agent);
@@ -513,7 +514,7 @@ impl Room {
     pub(crate) async fn remettre_donnees(
         &self,
         nom: &str,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<String, String> {
         let r = self.recettes()?.unwrap_or_default();
         let services = r.recettes.get(nom).is_some_and(Recette::est_compose);

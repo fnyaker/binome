@@ -5,7 +5,7 @@
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 
-use super::{Chat, MAIN_CHANNEL, new_message, recipients};
+use super::{Chat, new_message};
 
 /// Ce qu'un agent lit après une demande dictée.
 pub(super) fn mention(m: &ChatMessage) -> Option<String> {
@@ -44,7 +44,9 @@ impl Chat {
             message.dictee = Some(self.inner.masque().mask(brut));
             let mut sessions = Vec::new();
             if interrompre {
-                for agent in self.destinataires(&message) {
+                let project = self.project();
+                let visees = project.map(|p| self.inner.destinataires(&p, &message, &[]));
+                for agent in visees.unwrap_or_default() {
                     let attente = st
                         .agents
                         .get_mut(&agent)
@@ -63,26 +65,6 @@ impl Chat {
             active.session.cancel().await;
         }
         Some(id)
-    }
-
-    fn destinataires(&self, message: &ChatMessage) -> Vec<String> {
-        if message.channel != MAIN_CHANNEL {
-            return self
-                .inner
-                .find_channel(&message.channel)
-                .map(|c| c.members)
-                .unwrap_or_default();
-        }
-        let agents = self
-            .inner
-            .store
-            .project(&self.inner.project_id)
-            .map(|p| p.agents)
-            .unwrap_or_default();
-        recipients(&agents, message)
-            .into_iter()
-            .map(|a| a.id.clone())
-            .collect()
     }
 
     /// `relire_dictee` : la transcription exacte d'un message, ou du dernier

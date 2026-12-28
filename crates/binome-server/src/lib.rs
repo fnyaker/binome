@@ -343,8 +343,8 @@ impl AppState {
     }
 
     /// Le jeton qu'un agent a reçu avec ses outils.
-    pub(crate) fn jeton_agent(&self, projet: &str, agent: &str) -> String {
-        self.inner.mcp.jeton(projet, agent)
+    pub(crate) fn jeton_agent(&self, projet: &str, qui: &chat::Instance) -> String {
+        self.inner.mcp.jeton(projet, qui)
     }
 
     /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
@@ -1005,7 +1005,16 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
 #[derive(Deserialize)]
 pub(crate) struct McpQuery {
-    pub(crate) agent: Option<String>,
+    agent: Option<String>,
+    /// Le fil où il travaille ; absent : le principal.
+    fil: Option<String>,
+}
+
+impl McpQuery {
+    pub(crate) fn qui(&self) -> chat::Instance {
+        let fil = self.fil.as_deref().unwrap_or(chat::MAIN_CHANNEL);
+        chat::Instance::new(self.agent.as_deref().unwrap_or_default(), fil)
+    }
 }
 
 /// Serveur MCP d'un agent du projet : un message JSON-RPC par requête.
@@ -1016,12 +1025,13 @@ async fn mcp_endpoint(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let room = s.room(&id)?;
-    let agent = q.agent.unwrap_or_default();
-    if !s.store().project(&id)?.agents.iter().any(|a| a.id == agent) {
-        return Err(ApiError::NotFound(agent));
+    let qui = q.qui();
+    let agents = s.store().project(&id)?.agents;
+    if !agents.iter().any(|a| a.id == qui.agent()) || !room.chat().fil_existe(qui.fil()) {
+        return Err(ApiError::NotFound(qui.cle()));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(&s, &room, &agent, &message).await,
+        Ok(message) => mcp::handle(&s, &room, &qui, &message).await,
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,

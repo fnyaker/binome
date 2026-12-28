@@ -14,7 +14,7 @@ use binome_store::reseau::{NetworkMode, Rules, Verdict};
 use tokio::sync::watch;
 
 use super::reseau::{NetworkPolicy, reason};
-use super::{Chat, Inner};
+use super::{Chat, Inner, Instance};
 use crate::reseau::{Policy, est_du_reseau_local, est_le_pc};
 
 /// Ce qu'un outil attend l'accord de l'humain (le pont MCP abandonne à 120 s).
@@ -98,9 +98,9 @@ impl PolitiqueNavigateur {
         };
         let mut agents = inner.navigue_sur_le_pc.lock().unwrap();
         if sur_le_pc {
-            agents.insert(self.net.agent_id.clone());
+            agents.insert(self.net.qui.clone());
         } else {
-            agents.remove(&self.net.agent_id);
+            agents.remove(&self.net.qui);
         }
     }
 
@@ -143,7 +143,7 @@ impl PolitiqueNavigateur {
             if !proposee {
                 proposee = true;
                 let titre = format!("Ouvrir {cle} dans le navigateur");
-                let retenir = inner.approval_mode(&self.net.agent_id, ApprovalKind::Network)
+                let retenir = inner.approval_mode(&self.net.qui, ApprovalKind::Network)
                     == ApprovalMode::First;
                 inner.offer_domain(&self.net, &cle, titre, retenir);
             }
@@ -158,8 +158,8 @@ impl PolitiqueNavigateur {
 }
 
 impl Inner {
-    pub(super) fn navigue_sur_le_pc(&self, agent_id: &str) -> bool {
-        self.navigue_sur_le_pc.lock().unwrap().contains(agent_id)
+    pub(super) fn navigue_sur_le_pc(&self, qui: &Instance) -> bool {
+        self.navigue_sur_le_pc.lock().unwrap().contains(qui)
     }
 
     /// Le réglage « Navigateur des agents » de cet agent ; coupé s'il n'est
@@ -176,7 +176,7 @@ impl Inner {
 
     /// Ce refus peut-il se lever par une carte ?
     fn navigateur_demandable(&self, policy: &NetworkPolicy, raison: &str) -> bool {
-        self.acces_navigateur(&policy.agent_id) != BrowserAccess::Off
+        self.acces_navigateur(&policy.qui) != BrowserAccess::Off
             && [Verdict::NotListed, Verdict::Blocked]
                 .into_iter()
                 .any(|v| reason(v) == raison)
@@ -189,7 +189,7 @@ impl Inner {
         port: u16,
     ) -> Result<(), String> {
         let cle = &cle(host, port);
-        let agent_id = &policy.agent_id;
+        let agent_id = policy.qui.agent();
         let acces = self.acces_navigateur(agent_id);
         if acces == BrowserAccess::Off {
             return Err("le navigateur est coupé dans les réglages".into());
@@ -198,7 +198,7 @@ impl Inner {
             .store
             .project(&self.project_id)
             .map_err(|e| format!("projet illisible : {e}"))?;
-        let agent = project.agents.iter().find(|a| &a.id == agent_id);
+        let agent = project.agents.iter().find(|a| a.id == agent_id);
         let effective = self.effective(&project, agent.map(|a| &a.overrides));
         let mode = effective.approval(ApprovalKind::Network);
         let pc = est_le_pc(host);
@@ -244,14 +244,14 @@ impl Chat {
     /// La politique d'un navigateur neuf pour cet agent.
     pub(crate) fn politique_navigateur(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         moteur: u16,
         cartes: Option<u16>,
     ) -> Arc<PolitiqueNavigateur> {
         Arc::new(PolitiqueNavigateur {
             net: NetworkPolicy {
                 inner: Arc::downgrade(&self.inner),
-                agent_id: agent_id.to_string(),
+                qui: qui.clone(),
                 harness: String::new(),
                 session: Arc::default(),
                 mcp_hosts: Vec::new(),

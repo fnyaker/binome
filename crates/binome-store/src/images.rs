@@ -174,6 +174,7 @@ mod tests {
             context: vec![],
             images,
             dictee: None,
+            thread: None,
         }
     }
 

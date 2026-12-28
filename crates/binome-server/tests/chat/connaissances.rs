@@ -346,6 +346,7 @@ async fn an_old_project_is_searched_back_to_its_first_message() {
                 context: vec![],
                 images: vec![],
                 dictee: None,
+                thread: None,
             };
             journal.add_message(&message).unwrap();
         }

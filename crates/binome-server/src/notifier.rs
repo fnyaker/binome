@@ -132,10 +132,11 @@ impl Room {
                 continue;
             }
             let text = notify_text(&agent.name, &changes);
-            if self
-                .chat()
-                .deliver(actor, &text, std::slice::from_ref(&agent.id))
-            {
+            if self.chat().deliver(
+                actor,
+                &text,
+                &[crate::chat::Instance::principale(&agent.id)],
+            ) {
                 self.set_point(&key, &now);
             }
         }

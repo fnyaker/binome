@@ -187,8 +187,11 @@ impl Room {
             return;
         }
         let de = acteur(&t.id, &t.titre);
-        self.chat()
-            .deliver(&de, &message(&t.titre, d), std::slice::from_ref(&agent.id));
+        self.chat().deliver(
+            &de,
+            &message(&t.titre, d),
+            &[crate::chat::Instance::principale(&agent.id)],
+        );
         t.etat.insert(d.tache.clone(), prise);
     }
 

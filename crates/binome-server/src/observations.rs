@@ -18,6 +18,7 @@ use binome_core::schema::kind;
 use binome_core::{Actor, ops};
 use serde_json::Value;
 
+use crate::chat::Instance;
 use crate::chat::canvas::{element_or_error, resolve_canvas};
 use crate::chat::subagents::SousAgent;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
@@ -38,14 +39,14 @@ fn key(id: &str) -> String {
 /// Exécute l'outil d'observation `name` ; `None` si ce n'en est pas un.
 pub(crate) fn call(
     room: &Room,
-    agent_id: &str,
+    qui: &Instance,
     name: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
     Some(match name {
-        "observer_element" => observe(room, agent_id, args),
-        "ne_plus_observer" => text_arg(args, "id").and_then(|id| unobserve(room, agent_id, id)),
-        "lister_observations" => list(room, agent_id),
+        "observer_element" => observe(room, qui, args),
+        "ne_plus_observer" => text_arg(args, "id").and_then(|id| unobserve(room, qui, id)),
+        "lister_observations" => list(room, qui),
         _ => return None,
     })
 }
@@ -57,7 +58,7 @@ fn opt_filled<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, String>
         .filter(|t| !t.is_empty()))
 }
 
-fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+fn observe(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> {
     let element = opt_filled(args, "id")?;
     let canvas = opt_filled(args, "canevas")?;
     let sujet = opt_filled(args, "sujet")?;
@@ -83,7 +84,7 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     };
     let instruction = opt_filled(args, "consigne")?;
     let base = opt_filled(args, "base")?;
-    let (_, actor) = room.chat().caller(agent_id)?;
+    let (_, actor) = room.chat().caller(qui)?;
     // Ce qu'on observe doit exister (un sujet, lui, peut ne pas encore avoir
     // été publié).
     let (element, canvas, sujet) = match (element, canvas, sujet) {
@@ -101,18 +102,18 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let base = if action == SUBAGENT {
         let base =
             base.ok_or("Donne base : le nom d'un agent dupliquable (voir lister_agents).")?;
-        Some(room.chat().check_spawn(agent_id, base)?)
+        Some(room.chat().check_spawn(qui, base)?)
     } else {
         None
     };
     let existing = room.read(observations::list).into_iter().find(|o| {
-        o.agent == agent_id && o.element == element && o.canvas == canvas && o.sujet == sujet
+        o.agent == qui.cle() && o.element == element && o.canvas == canvas && o.sujet == sujet
     });
     let observation = Observation {
         id: existing
             .as_ref()
             .map_or_else(binome_core::new_id, |o| o.id.clone()),
-        agent: agent_id.to_string(),
+        agent: qui.cle(),
         agent_name: actor.name.trim().to_string(),
         element,
         canvas,
@@ -157,7 +158,9 @@ fn delay_label(room: &Room, o: &Observation) -> String {
         Some(ms) => seconds(ms),
         None => format!(
             "réglage, {}",
-            seconds(u64::from(room.chat().observation_delay(&o.agent)))
+            seconds(u64::from(
+                room.chat().observation_delay(&Instance::de_cle(&o.agent))
+            ))
         ),
     }
 }
@@ -186,13 +189,13 @@ fn target_label(doc: &LoroDoc, o: &Observation) -> String {
     format!("le canevas « {name} » (id {id})")
 }
 
-fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, String> {
-    let (_, actor) = room.chat().caller(agent_id)?;
+fn unobserve(room: &Room, qui: &Instance, reference: &str) -> Result<String, String> {
+    let (_, actor) = room.chat().caller(qui)?;
     let reference = reference.trim();
     let all = room.read(observations::list);
     let found = all.iter().find(|o| o.id == reference).or_else(|| {
         all.iter().find(|o| {
-            o.agent == agent_id
+            o.agent == qui.cle()
                 && [&o.element, &o.canvas, &o.sujet]
                     .iter()
                     .any(|x| x.as_deref() == Some(reference))
@@ -203,7 +206,7 @@ fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, Str
             "Observation introuvable : « {reference} ». Utilise lister_observations pour voir les tiennes."
         ));
     };
-    if o.agent != agent_id {
+    if o.agent != qui.cle() {
         return Err(format!(
             "L'observation {} est celle de {} : tu ne peux retirer que les tiennes.",
             o.id,
@@ -222,12 +225,16 @@ fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, Str
 fn agent_name(room: &Room, o: &Observation) -> String {
     room.chat()
         .project()
-        .and_then(|p| p.agents.into_iter().find(|a| a.id == o.agent))
+        .and_then(|p| {
+            p.agents
+                .into_iter()
+                .find(|a| a.id == Instance::de_cle(&o.agent).agent())
+        })
         .map_or_else(|| o.agent_name.clone(), |a| a.name.trim().to_string())
 }
 
-fn list(room: &Room, agent_id: &str) -> Result<String, String> {
-    room.chat().caller(agent_id)?;
+fn list(room: &Room, qui: &Instance) -> Result<String, String> {
+    room.chat().caller(qui)?;
     let all = room.read(observations::list);
     if all.is_empty() {
         return Ok("(aucune observation)".into());
@@ -243,7 +250,7 @@ fn list(room: &Room, agent_id: &str) -> Result<String, String> {
                     .map(|e| format!(" {}", short(&e.text)));
                 (target_label(d, o), text.unwrap_or_default())
             });
-            let me = if o.agent == agent_id { " (toi)" } else { "" };
+            let me = if o.agent == qui.cle() { " (toi)" } else { "" };
             let action = match (&o.base, o.action.as_str()) {
                 (Some(base), SUBAGENT) => format!("sous-agent copie de « {base} »"),
                 _ => NOTIFY.to_string(),
@@ -409,7 +416,7 @@ impl Room {
                     text.push_str(&format!("Consigne : {instruction}\n\n"));
                 }
                 text.push_str(&relire);
-                if chat.deliver(&Actor::system(), &text, std::slice::from_ref(&o.agent)) {
+                if chat.deliver(&Actor::system(), &text, &[Instance::de_cle(&o.agent)]) {
                     self.set_bus_point(&key(id), fin);
                 }
             }
@@ -420,8 +427,9 @@ impl Room {
     /// déclenchement en cours) ; un refus est dit dans le fil.
     fn spawn_for(&self, o: &Observation, base: &str, mission: &str) {
         let chat = self.chat();
+        let observateur = Instance::de_cle(&o.agent);
         match chat.tool_spawn(
-            &o.agent,
+            &observateur,
             base,
             SousAgent {
                 mission: Some(mission),
@@ -432,7 +440,7 @@ impl Room {
                 let sub = chat.project().and_then(|p| {
                     p.agents
                         .into_iter()
-                        .rfind(|a| a.spawned_by.as_deref() == Some(o.agent.as_str()))
+                        .rfind(|a| a.spawned_by.as_deref() == Some(observateur.agent()))
                 });
                 if let Some(sub) = sub {
                     self.spawned.lock().unwrap().insert(o.id.clone(), sub.id);
@@ -448,9 +456,9 @@ impl Room {
 
     /// (Ré)arme le minuteur d'une observation.
     fn arm(&self, o: &Observation) {
-        let ms = o
-            .delay_ms
-            .unwrap_or_else(|| u64::from(self.chat().observation_delay(&o.agent)));
+        let ms = o.delay_ms.unwrap_or_else(|| {
+            u64::from(self.chat().observation_delay(&Instance::de_cle(&o.agent)))
+        });
         let me = self.me.clone();
         let id = o.id.clone();
         self.calme
@@ -483,9 +491,11 @@ impl Room {
             return;
         }
         // L'agent a quitté le projet : personne à prévenir.
-        let present = chat
-            .project()
-            .is_some_and(|p| p.agents.iter().any(|a| a.id == o.agent));
+        let present = chat.project().is_some_and(|p| {
+            p.agents
+                .iter()
+                .any(|a| a.id == Instance::de_cle(&o.agent).agent())
+        });
         if !present {
             return;
         }
@@ -496,7 +506,7 @@ impl Room {
                 .unwrap()
                 .get(id)
                 .is_some_and(|sub| chat.is_busy(sub)),
-            _ => chat.is_busy(&o.agent),
+            _ => chat.est_occupee(&Instance::de_cle(&o.agent)),
         };
         if busy {
             self.arm(&o);
@@ -534,7 +544,7 @@ impl Room {
                     text.push_str(&format!("Consigne : {instruction}\n\n"));
                 }
                 text.push_str(REREAD);
-                if chat.deliver(&Actor::system(), &text, std::slice::from_ref(&o.agent)) {
+                if chat.deliver(&Actor::system(), &text, &[Instance::de_cle(&o.agent)]) {
                     self.set_point(&key(id), &now);
                 }
             }

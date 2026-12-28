@@ -13,8 +13,10 @@ export const MAX_COUREURS = 6;
 export const JUGE_LIVRE = "livre:departager";
 
 export interface Coureur extends Secours {
-  /** L'id de son agent, qui est aussi celui de sa copie. */
+  /** L'id de son agent. */
   id: string;
+  /** Sa copie ; vide : elle porte l'id de son agent. */
+  copie?: string;
   nom: string;
   etat: "court" | "fini" | "echec" | "arrete";
   /** Ce qu'il dit de son travail, ou pourquoi il a échoué. */
@@ -97,6 +99,9 @@ export function distinctions(coureurs: Coureur[]): Map<string, string[]> {
   return out;
 }
 
+/** L'id de la copie d'un coureur. */
+export const saCopie = (c: Coureur): string => c.copie || c.id;
+
 /** Les copies des autres, à effacer une fois le choix fait. */
 export const aRanger = (t: Tournoi, copies: Copie[]): string[] =>
-  copies.filter((c) => c.id !== t.choisi && t.coureurs.some((x) => x.id === c.id)).map((c) => c.id);
+  copies.filter((c) => t.coureurs.some((x) => x.id !== t.choisi && saCopie(x) === c.id)).map((c) => c.id);

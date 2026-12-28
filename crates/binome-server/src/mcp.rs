@@ -23,6 +23,7 @@ use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
 use crate::chat::subagents::SousAgent;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::chat::{Instance, MAIN_CHANNEL};
 use crate::depot::outils as depot;
 use crate::navigateur::outils as navigateur;
 use crate::observations;
@@ -49,11 +50,11 @@ impl McpLauncher {
         }
     }
 
-    /// Le jeton de cet agent, qui n'ouvre que son propre serveur MCP : celui du
+    /// Le jeton de cet agent dans ce fil, qui n'ouvre que son propre serveur MCP : celui du
     /// moteur est à l'humain, et ouvrirait tout le reste (les réglages, les
     /// accords, un terminal).
-    pub(crate) fn jeton(&self, project: &str, agent: &str) -> String {
-        let texte = [&self.secret, project, agent].join("\0");
+    pub(crate) fn jeton(&self, project: &str, qui: &Instance) -> String {
+        let texte = [&self.secret, project, &qui.cle()].join("\0");
         let empreinte = Sha256::digest(texte.as_bytes());
         empreinte.iter().map(|o| format!("{o:02x}")).collect()
     }
@@ -76,21 +77,21 @@ impl McpLauncher {
     }
 
     /// La description ACP (`mcpServers` de `session/new`) du serveur MCP de
-    /// `agent` dans `project`. `None` tant que le programme ou le port sont
+    /// `qui` dans `project`. `None` tant que le programme ou le port sont
     /// inconnus : l'agent n'a alors pas d'outils. Dans un conteneur
     /// (`container`), le pont est le script Node `binome-mcp` de l'image, qui ne
     /// demande que le port.
-    pub fn server(&self, project: &str, agent: &str, container: bool) -> Option<Value> {
+    pub(crate) fn server(&self, project: &str, qui: &Instance, container: bool) -> Option<Value> {
         let port = self.port.load(Ordering::SeqCst);
         if port == 0 {
             return None;
         }
-        let url = endpoint(port, project, agent);
+        let url = endpoint(port, project, qui);
         if container {
             return Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": [url, self.jeton(project, agent)],
+                "args": [url, self.jeton(project, qui)],
                 "env": []
             }));
         }
@@ -98,19 +99,23 @@ impl McpLauncher {
         Some(json!({
             "name": "binome",
             "command": command.to_string_lossy(),
-            "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
+            "args": ["mcp", "--url", url, "--token", self.jeton(project, qui)],
             "env": []
         }))
     }
 }
 
-/// L'adresse du serveur MCP d'un agent.
-fn endpoint(port: u16, project: &str, agent: &str) -> String {
-    format!(
+/// L'adresse du serveur MCP d'un agent dans un de ses fils.
+fn endpoint(port: u16, project: &str, qui: &Instance) -> String {
+    let mut adresse = format!(
         "http://127.0.0.1:{port}/api/projects/{}/mcp?agent={}",
         percent_encode(project),
-        percent_encode(agent)
-    )
+        percent_encode(qui)
+    );
+    if qui.fil() != MAIN_CHANNEL {
+        adresse.push_str(&format!("&fil={}", percent_encode(qui.fil())));
+    }
+    adresse
 }
 
 /// Encode tout sauf les caractères sûrs dans une URL (lettres, chiffres, `-_.~`).
@@ -126,9 +131,9 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
-/// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
+/// Traite un message JSON-RPC venu de l'agent `qui` du projet de `room`.
 /// `None` : rien à répondre (notification).
-pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
+pub async fn handle(s: &AppState, room: &Room, qui: &Instance, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -142,8 +147,8 @@ pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) 
     Some(match method {
         "initialize" => success(id, initialize(params)),
         "ping" | "notifications/initialized" => success(id, json!({})),
-        "tools/list" => success(id, json!({ "tools": outils_de(room, agent_id) })),
-        "tools/call" => match call_tool(s, room, agent_id, params).await {
+        "tools/list" => success(id, json!({ "tools": outils_de(room, qui) })),
+        "tools/call" => match call_tool(s, room, qui, params).await {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
@@ -169,19 +174,19 @@ fn initialize(params: &Value) -> Value {
 
 /// Les outils d'un agent : ceux de Binome, et les flux du projet ouverts aux
 /// agents.
-fn outils_de(room: &Room, agent_id: &str) -> Value {
-    let mut tools = tool_list(room.chat().is_ordinary(agent_id));
+fn outils_de(room: &Room, qui: &Instance) -> Value {
+    let mut tools = tool_list(room.chat().is_ordinary(qui));
     if let Some(liste) = tools.as_array_mut() {
-        if room.chat().en_copie(agent_id) {
+        if room.chat().en_copie(qui) {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
             liste.extend(crate::chat::copies::tool_list());
         }
-        if room.chat().lecture_seule(agent_id) {
+        if room.chat().lecture_seule(qui) {
             liste.retain(|t| t["name"].as_str().is_some_and(roles::permis));
         } else {
             liste.extend(crate::flux::outils::outils_du_projet(room));
         }
-        let propose = room.chat().propose(agent_id);
+        let propose = room.chat().propose(qui);
         liste.retain(|t| t["name"].as_str().is_some_and(&propose));
     }
     tools
@@ -572,7 +577,7 @@ fn subagent_tools() -> Vec<Value> {
 async fn call_tool(
     s: &AppState,
     room: &Room,
-    agent_id: &str,
+    qui: &Instance,
     params: &Value,
 ) -> Result<Value, String> {
     let chat = room.chat();
@@ -582,77 +587,76 @@ async fn call_tool(
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
-    let retire = chat.outil_retire(agent_id, name);
+    let retire = chat.outil_retire(qui, name);
     let outcome = match name {
         _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
         }
-        ecrit if !roles::permis(ecrit) && chat.lecture_seule(agent_id) => {
+        ecrit if !roles::permis(ecrit) && chat.lecture_seule(qui) => {
             Err(roles::LECTURE_SEULE.to_string())
         }
-        projet if HORS_COPIE.contains(&projet) && chat.en_copie(agent_id) => {
+        projet if HORS_COPIE.contains(&projet) && chat.en_copie(qui) => {
             Err(HORS_COPIE_TEXTE.to_string())
         }
-        "supprimer_element" => canvas::delete(room, agent_id, args).await,
-        "commiter" => depot::commiter(room, agent_id, args).await,
-        "pousser" => depot::pousser(room, agent_id, &crate::depot::REGLE, depot::PATIENCE).await,
-        "recuperer" => depot::recuperer(room, agent_id, &crate::depot::REGLE).await,
+        "supprimer_element" => canvas::delete(room, qui, args).await,
+        "commiter" => depot::commiter(room, qui, args).await,
+        "pousser" => depot::pousser(room, qui, &crate::depot::REGLE, depot::PATIENCE).await,
+        "recuperer" => depot::recuperer(room, qui, &crate::depot::REGLE).await,
         "ecrire" => text_arg(args, "canal").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
-            chat.tool_write(agent_id, canal, texte)
+            chat.tool_write(qui, canal, texte)
         }),
-        "ouvrir_canal" => open_channel(chat, agent_id, args),
+        "ouvrir_canal" => open_channel(chat, qui, args),
         "lire_canal" => text_arg(args, "canal").and_then(|canal| {
             let count = count_arg(args)?;
-            chat.tool_read(agent_id, canal, count)
+            chat.tool_read(qui, canal, count)
         }),
-        "relire_dictee" => {
-            opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(agent_id, id))
-        }
-        "lister_canaux" => chat.tool_channels(agent_id),
-        "lister_agents" => chat.tool_agents(agent_id),
-        "lister_dossiers" => chat.tool_folders(agent_id),
-        "appeler_carte" => crate::bus::appeler_carte(room, agent_id, args).await,
-        "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
-        "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
-        other => match canvas::call(room, agent_id, other, args)
-            .or_else(|| crate::cadres::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::montrer::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::annotations::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::file::call(room, agent_id, other, args))
-            .or_else(|| crate::croquis::call(room, agent_id, other, args))
-            .or_else(|| crate::modeles::call(room, agent_id, other, args))
-            .or_else(|| crate::bus::call(room, agent_id, other, args))
-            .or_else(|| observations::call(room, agent_id, other, args))
+        "relire_dictee" => opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(qui, id)),
+        "lister_canaux" => chat.tool_channels(qui),
+        "lister_agents" => chat.tool_agents(qui),
+        "lister_dossiers" => chat.tool_folders(qui),
+        "appeler_carte" => crate::bus::appeler_carte(room, qui, args).await,
+        "creer_sous_agent" => spawn_subagent(chat, qui, args),
+        "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(qui, nom)),
+        other => match canvas::call(room, qui, other, args)
+            .or_else(|| crate::cadres::call(room, qui, other, args))
+            .or_else(|| crate::cartes::outils::call(room, qui, other, args))
+            .or_else(|| crate::cartes::montrer::call(room, qui, other, args))
+            .or_else(|| crate::cartes::annotations::call(room, qui, other, args))
+            .or_else(|| crate::cartes::file::call(room, qui, other, args))
+            .or_else(|| crate::croquis::call(room, qui, other, args))
+            .or_else(|| crate::modeles::call(room, qui, other, args))
+            .or_else(|| crate::bus::call(room, qui, other, args))
+            .or_else(|| observations::call(room, qui, other, args))
         {
             Some(outcome) => outcome,
             None => {
-                let trouve = crate::connaissances::outils::call(room, agent_id, other, args);
+                let trouve = crate::connaissances::outils::call(room, qui, other, args);
                 let mut rendu = trouve.await.map(|r| r.map(Into::into));
                 if rendu.is_none() {
-                    rendu = recettes::call(s, room, agent_id, other, args).await;
+                    rendu = recettes::call(s, room, qui, other, args).await;
                 }
                 if rendu.is_none() {
-                    let flux = crate::flux::outils::call(room, agent_id, other, args);
+                    let flux = crate::flux::outils::call(room, qui, other, args);
                     rendu = flux.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let options = crate::projets::call(room, agent_id, other, args);
+                    let options = crate::projets::call(room, qui, other, args);
                     rendu = options.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    rendu = navigateur::call(s, room, agent_id, other, args).await;
+                    rendu = navigateur::call(s, room, qui, other, args).await;
                 }
                 if rendu.is_none() {
-                    let copie = chat.outil_copie(agent_id, other, args).await;
+                    let copie = chat.outil_copie(qui, other, args).await;
                     rendu = copie.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let nom = chat.agent_name(agent_id);
-                    let agent = (agent_id, nom.as_str());
+                    let nom = chat.nom_instance(qui);
+                    let cle = qui.cle();
+                    let agent = (cle.as_str(), nom.as_str());
                     let code = crate::code::outils::call(chat.code(), agent, other, args);
                     rendu = code.await.map(|r| r.map(Into::into));
                 }
@@ -676,7 +680,7 @@ async fn call_tool(
         Err(text) => (text, true),
     };
     chat.audit(
-        agent_id,
+        qui,
         binome_store::AuditKind::Tool,
         name,
         &short(&args.to_string(), 500),
@@ -701,7 +705,7 @@ fn short(text: &str, max: usize) -> String {
     }
 }
 
-fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
+fn spawn_subagent(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
     let base = text_arg(args, "base")?;
     let name = opt_text_arg(args, "nom")?;
     let role = opt_text_arg(args, "role")?;
@@ -712,7 +716,7 @@ fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, S
         _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
     };
     chat.tool_spawn(
-        agent_id,
+        qui,
         base,
         SousAgent {
             name,
@@ -723,7 +727,7 @@ fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, S
     )
 }
 
-fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
+fn open_channel(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
     let texte = text_arg(args, "texte")?;
     let names: Vec<String> = args["agents"]
         .as_array()
@@ -733,7 +737,7 @@ fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, Str
         .collect::<Option<_>>()
         .ok_or("Argument « agents » invalide : des noms (texte) sont attendus.")?;
     let name = args["nom"].as_str();
-    chat.tool_open(agent_id, &names, texte, name)
+    chat.tool_open(qui, &names, texte, name)
 }
 
 pub(crate) fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -774,18 +778,23 @@ fn count_arg(args: &Value) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
 
     #[test]
     fn nothing_can_be_launched_before_the_program_and_the_port_are_known() {
         let mcp = McpLauncher::new("jeton");
         assert_eq!(mcp.command(), None);
-        assert_eq!(mcp.server("p1", "a1", false), None);
+        assert_eq!(mcp.server("p1", &inst("a1"), false), None);
         mcp.set_port(4242);
-        assert_eq!(mcp.server("p1", "a1", false), None, "pas de programme");
+        assert_eq!(
+            mcp.server("p1", &inst("a1"), false),
+            None,
+            "pas de programme"
+        );
         let mcp = McpLauncher::new("jeton");
         mcp.set_command("/usr/bin/binome".into());
         assert_eq!(mcp.command(), Some(PathBuf::from("/usr/bin/binome")));
-        assert_eq!(mcp.server("p1", "a1", false), None, "pas de port");
+        assert_eq!(mcp.server("p1", &inst("a1"), false), None, "pas de port");
     }
 
     #[test]
@@ -794,13 +803,13 @@ mod tests {
         mcp.set_command("/usr/bin/binome".into());
         mcp.set_port(4242);
         assert_eq!(
-            mcp.server("proj-1", "a1", false),
+            mcp.server("proj-1", &inst("a1"), false),
             Some(json!({
                 "name": "binome",
                 "command": "/usr/bin/binome",
                 "args": [
                     "mcp", "--url", "http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a1",
-                    "--token", mcp.jeton("proj-1", "a1")
+                    "--token", mcp.jeton("proj-1", &inst("a1"))
                 ],
                 "env": []
             }))
@@ -808,7 +817,7 @@ mod tests {
         // Le port change d'un lancement à l'autre : on prend le dernier.
         mcp.set_port(7070);
         assert!(
-            mcp.server("p", "a", false).unwrap()["args"][2]
+            mcp.server("p", &inst("a"), false).unwrap()["args"][2]
                 .as_str()
                 .unwrap()
                 .starts_with("http://127.0.0.1:7070/")
@@ -818,34 +827,37 @@ mod tests {
     #[test]
     fn each_agent_has_a_token_of_its_own() {
         let mcp = McpLauncher::new("secret");
-        let jeton = mcp.jeton("p1", "a1");
+        let jeton = mcp.jeton("p1", &inst("a1"));
         assert_eq!(jeton.len(), 64);
         assert!(!jeton.contains("secret"));
-        assert_eq!(jeton, mcp.jeton("p1", "a1"));
+        assert_eq!(jeton, mcp.jeton("p1", &inst("a1")));
         for (p, a) in [("p1", "a2"), ("p2", "a1"), ("p1a", "1")] {
-            assert_ne!(jeton, mcp.jeton(p, a));
+            assert_ne!(jeton, mcp.jeton(p, &inst(a)));
         }
-        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", "a1"));
+        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", &inst("a1")));
     }
 
     #[test]
     fn in_a_container_the_server_is_the_node_bridge_of_the_image() {
         let mcp = McpLauncher::new("jeton");
-        assert_eq!(mcp.server("p1", "a1", true), None, "pas de port");
+        assert_eq!(mcp.server("p1", &inst("a1"), true), None, "pas de port");
         mcp.set_port(4242);
         // Le programme du PC n'est pas utilisé : le pont est dans l'image.
         assert_eq!(mcp.command(), None);
         assert_eq!(
-            mcp.server("proj-1", "a b", true),
+            mcp.server("proj-1", &inst("a b"), true),
             Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", "a b")],
+                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", &inst("a b"))],
                 "env": []
             }))
         );
         mcp.set_command("/usr/bin/binome".into());
-        assert_eq!(mcp.server("p", "a", true).unwrap()["command"], "binome-mcp");
+        assert_eq!(
+            mcp.server("p", &inst("a"), true).unwrap()["command"],
+            "binome-mcp"
+        );
     }
 
     #[test]
@@ -854,7 +866,7 @@ mod tests {
         assert_eq!(percent_encode("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(percent_encode("é"), "%C3%A9");
         assert_eq!(
-            endpoint(80, "p", "agent 1"),
+            endpoint(80, "p", &inst("agent 1")),
             "http://127.0.0.1:80/api/projects/p/mcp?agent=agent%201"
         );
     }

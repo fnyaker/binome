@@ -10,7 +10,7 @@ use binome_store::secours::Secours;
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use time::OffsetDateTime;
 
-use super::{Chat, Inner, Launch, Runtime, State, deconnecte, ensemble, flux};
+use super::{Chat, Inner, Instance, Launch, Runtime, State, deconnecte, ensemble, flux};
 
 /// Plus que toutes les relances de tous les modèles de secours : la boucle a
 /// une fin quoi qu'il arrive.
@@ -206,25 +206,19 @@ impl Inner {
     /// ou pourquoi il n'y en a pas.
     pub(super) async fn turn(
         self: &Arc<Self>,
-        agent_id: &str,
+        qui: &Instance,
         batch: Vec<ChatMessage>,
         attente: Option<&flux::Attente>,
     ) -> Result<ChatMessage, String> {
         let demandeurs = {
             let mut st = self.state.lock().unwrap();
-            let rt = st.agents.get_mut(agent_id).map(|rt| &mut rt.retours);
+            let rt = st.agents.get_mut(qui).map(|rt| &mut rt.retours);
             ensemble::demandeurs(&batch, rt)
         };
         let mut repris: Option<String> = None;
         let mut relances = 0;
         for _ in 0..MAX_ESSAIS {
-            let essai = self.essai(
-                agent_id,
-                &batch,
-                attente,
-                demandeurs.clone(),
-                repris.clone(),
-            );
+            let essai = self.essai(qui, &batch, attente, demandeurs.clone(), repris.clone());
             let panne = match essai.await {
                 Ok(done) => return Ok(done),
                 Err(Fin::Arret(raison)) => return Err(raison),
@@ -233,11 +227,11 @@ impl Inner {
             // Un essai qui n'a rien fait n'efface pas ce que sait le précédent.
             repris = panne.a_reprendre().or(repris);
             let mut st = self.state.lock().unwrap();
-            if self.reprendre_ailleurs(&mut st, agent_id, &panne) {
+            if self.reprendre_ailleurs(&mut st, qui, &panne) {
                 continue;
             }
-            let Some(relance) = self.suite(&mut st, agent_id, &panne, relances) else {
-                self.set_state(&mut st, agent_id, panne.etat, Some(panne.detail.clone()));
+            let Some(relance) = self.suite(&mut st, qui, &panne, relances) else {
+                self.set_state(&mut st, qui, panne.etat, Some(panne.detail.clone()));
                 self.post_system(&mut st, &panne.texte);
                 return Err(panne.texte);
             };
@@ -249,7 +243,7 @@ impl Inner {
     /// Son ordinateur est parti : le tour recommence, sur une autre machine s'il
     /// peut, sinon avec un modèle de secours, sinon au retour de la sienne. Dit
     /// au fil ce qui se passe, sauf si rien n'avait commencé.
-    fn reprendre_ailleurs(self: &Arc<Self>, st: &mut State, agent_id: &str, panne: &Panne) -> bool {
+    fn reprendre_ailleurs(self: &Arc<Self>, st: &mut State, qui: &Instance, panne: &Panne) -> bool {
         let Some(partie) = &panne.partie else {
             return false;
         };
@@ -262,8 +256,8 @@ impl Inner {
         else {
             return false;
         };
-        let agent = project.agents.iter().find(|a| a.id == agent_id);
-        let (Some(agent), Some(rt)) = (agent, st.agents.get(agent_id)) else {
+        let agent = project.agents.iter().find(|a| a.id == qui.agent());
+        let (Some(agent), Some(rt)) = (agent, st.agents.get(qui)) else {
             return false;
         };
         if st.halted || st.closed || rt.arrete {
@@ -305,7 +299,12 @@ impl Inner {
 
     /// La machine de l'agent est éteinte et un modèle de secours peut prendre
     /// le relais : ce tour passe à lui. Sans relève, l'agent attend sa machine.
-    pub(super) fn sans_sa_machine(&self, agent: &ProjectAgent, launch: &Launch) -> Option<Fin> {
+    pub(super) fn sans_sa_machine(
+        &self,
+        qui: &Instance,
+        agent: &ProjectAgent,
+        launch: &Launch,
+    ) -> Option<Fin> {
         let Launch::Container(plan) = launch else {
             return None;
         };
@@ -315,7 +314,7 @@ impl Inner {
         // Le sien, pas celui qui le remplace en ce moment.
         let sien = project.agents.iter().find(|a| a.id == agent.id)?;
         let st = self.state.lock().unwrap();
-        self.releve(st.agents.get(&agent.id)?, sien, &settings)?;
+        self.releve(st.agents.get(qui)?, sien, &settings)?;
         Some(Panne::machine(agent, nom))
     }
 
@@ -324,15 +323,15 @@ impl Inner {
     fn suite(
         self: &Arc<Self>,
         st: &mut State,
-        agent_id: &str,
+        qui: &Instance,
         panne: &Panne,
         relances: u32,
     ) -> Option<bool> {
         let halted = st.halted || st.closed;
         let project = self.store.project(&self.project_id).ok()?;
-        let agent = project.agents.iter().find(|a| a.id == agent_id)?;
+        let agent = project.agents.iter().find(|a| a.id == qui.agent())?;
         let reglages = self.effective(&project, Some(&agent.overrides));
-        let rt = st.agents.get_mut(agent_id)?;
+        let rt = st.agents.get_mut(qui)?;
         if halted || rt.arrete {
             return None;
         }
@@ -345,7 +344,7 @@ impl Inner {
         let Some(modele) = self.releve(rt, agent, &settings) else {
             // Au prochain message, on repart du premier.
             rt.secours = None;
-            self.annoncer_secours(agent_id, None);
+            self.annoncer_secours(qui, None);
             return None;
         };
         let premier = Secours::de(agent);
@@ -361,7 +360,7 @@ impl Inner {
             phrase(&panne.texte),
             nom(&modele)
         );
-        self.annoncer_secours(agent_id, Some(nom(&modele)));
+        self.annoncer_secours(qui, Some(nom(&modele)));
         let delai = sa_machine.is_none() && minutes > 0;
         rt.secours = Some(EnSecours {
             modele,
@@ -374,16 +373,17 @@ impl Inner {
         Some(false)
     }
 
-    fn annoncer_secours(&self, agent_id: &str, modele: Option<String>) {
+    fn annoncer_secours(&self, qui: &Instance, modele: Option<String>) {
         self.emit(&ServerMsg::AgentFallback {
-            agent_id: agent_id.to_string(),
+            agent_id: qui.to_string(),
+            thread: qui.fil().to_string(),
             model: modele,
         });
     }
 
     /// Donne à l'agent le modèle sur lequel il tourne en ce moment.
-    pub(super) fn en_service(&self, st: &mut State, agent: &mut ProjectAgent) {
-        let Some(rt) = st.agents.get_mut(&agent.id) else {
+    pub(super) fn en_service(&self, st: &mut State, qui: &Instance, agent: &mut ProjectAgent) {
+        let Some(rt) = st.agents.get_mut(qui) else {
             return;
         };
         let Some(s) = &rt.secours else { return };
@@ -395,16 +395,16 @@ impl Inner {
         let fini = revenue || s.jusqua.is_some_and(|t| t <= OffsetDateTime::now_utc());
         if fini || s.premier != Secours::de(agent) {
             rt.secours = None;
-            self.annoncer_secours(&agent.id, None);
+            self.annoncer_secours(qui, None);
         } else {
             s.modele.donner(agent);
         }
     }
 
     /// L'agent n'a pas lu cet avis sur sa copie : il l'aura au prochain essai.
-    pub(super) fn garder_avis(&self, agent_id: &str, avis: Option<String>) {
+    pub(super) fn garder_avis(&self, qui: &Instance, avis: Option<String>) {
         if let Some(avis) = avis
-            && let Err(e) = self.code.prevenir_copie(agent_id, avis)
+            && let Err(e) = self.code.prevenir_copie(&qui.cle(), avis)
         {
             Self::log_store_error("avis sur une copie non gardé", &e.texte());
         }
@@ -455,7 +455,9 @@ impl Inner {
             pause,
         });
         if pause.is_none() {
-            self.reveiller(st, agent_id);
+            for qui in st.instances_de(agent_id) {
+                self.reveiller(st, &qui);
+            }
             self.revoir_les_files();
         }
         Ok(true)
@@ -478,9 +480,9 @@ impl Inner {
     }
 
     /// Lance la tâche d'un agent, s'il a de quoi faire et n'en a pas déjà une.
-    pub(super) fn reveiller(self: &Arc<Self>, st: &mut State, agent_id: &str) {
+    pub(super) fn reveiller(self: &Arc<Self>, st: &mut State, qui: &Instance) {
         let closed = st.closed;
-        let Some(rt) = st.agents.get_mut(agent_id) else {
+        let Some(rt) = st.agents.get_mut(qui) else {
             return;
         };
         if closed || rt.running || (rt.pending.is_empty() && rt.control.is_none()) {
@@ -489,7 +491,7 @@ impl Inner {
         rt.running = true;
         self.revoir_les_files();
         let inner = Arc::clone(self);
-        let id = agent_id.to_string();
+        let id = qui.clone();
         rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
     }
 }
@@ -532,10 +534,11 @@ impl Chat {
     /// L'agent revient à son propre modèle dès son prochain tour.
     pub(crate) fn premier_modele(&self, agent_id: &str) {
         let mut st = self.inner.state.lock().unwrap();
-        if let Some(rt) = st.agents.get_mut(agent_id)
-            && rt.secours.take().is_some()
-        {
-            self.inner.annoncer_secours(agent_id, None);
+        for qui in st.instances_de(agent_id) {
+            let rt = st.agents.get_mut(&qui);
+            if rt.is_some_and(|rt| rt.secours.take().is_some()) {
+                self.inner.annoncer_secours(&qui, None);
+            }
         }
     }
 }
@@ -543,6 +546,7 @@ impl Chat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
     use binome_core::Actor;
     use binome_core::protocol::MessageStatus;
 
@@ -644,7 +648,7 @@ mod tests {
             let mut rt = Runtime::new();
             rt.arrete = arrete;
             st.agents.insert("a1".into(), rt);
-            inner.reprendre_ailleurs(st, "a1", panne)
+            inner.reprendre_ailleurs(st, &inst("a1"), panne)
         };
         assert!(!essayer(&mut st, false, &plantee(true)));
         assert!(!essayer(&mut st, true, &partie(Some(&commence))));
@@ -692,7 +696,7 @@ mod tests {
             rt.arrete = arrete;
             st.agents.insert("a1".into(), rt);
             (st.halted, st.closed) = (halted, closed);
-            let dit = chat.inner.suite(&mut st, "a1", &plantee(true), 0);
+            let dit = chat.inner.suite(&mut st, &inst("a1"), &plantee(true), 0);
             assert_eq!(dit, suite, "{halted} {arrete} {closed}");
         }
     }
@@ -709,9 +713,9 @@ mod tests {
             regle.unwrap();
             let mut st = chat.inner.state.lock().unwrap();
             st.agents.insert("a1".into(), Runtime::new());
-            let suite = chat.inner.suite(&mut st, "a1", &plantee(false), 0);
+            let suite = chat.inner.suite(&mut st, &inst("a1"), &plantee(false), 0);
             assert_eq!(suite, Some(false));
-            let en_secours = st.agents["a1"].secours.as_ref().unwrap();
+            let en_secours = st.agents[&inst("a1")].secours.as_ref().unwrap();
             assert_eq!(en_secours.jusqua.is_some(), revient, "{delai}");
         }
     }
@@ -740,8 +744,8 @@ mod tests {
             });
             st.agents.insert("a1".into(), rt);
             let mut en_service = agent.clone();
-            chat.inner.en_service(&mut st, &mut en_service);
-            assert_eq!(st.agents["a1"].secours.is_some(), reste);
+            chat.inner.en_service(&mut st, &inst("a1"), &mut en_service);
+            assert_eq!(st.agents[&inst("a1")].secours.is_some(), reste);
             assert_eq!(Secours::de(&en_service) == autre, reste);
         }
     }

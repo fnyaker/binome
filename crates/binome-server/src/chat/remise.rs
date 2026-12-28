@@ -6,7 +6,7 @@ use binome_core::protocol::MessageStatus;
 use binome_core::{Actor, ActorKind};
 use binome_store::roles::Role;
 
-use super::{Chat, MAIN_CHANNEL, new_message, securite};
+use super::{Chat, Instance, MAIN_CHANNEL, new_message, securite};
 
 /// Un agent du projet, vu par la file de tâches.
 pub(crate) struct Poste {
@@ -51,24 +51,24 @@ impl Chat {
             .collect()
     }
 
-    /// Publie `text` dans le fil au nom de `author` et le remet aux agents
-    /// `agents` (des ids d'agents du projet), sans lire les mentions du
+    /// Publie `text` dans le fil de chacun au nom de `author` et le remet aux agents
+    /// `agents`, sans lire les mentions du
     /// texte : une note qui cite « @tous » ne réveille personne. Un message
     /// de l'humain compte comme les siens (il relance après un arrêt
     /// d'urgence, remet le garde-fou à zéro). Un message de Binome ne part
     /// pas après un arrêt d'urgence. Un projet archivé ne remet rien. Rend `true` si le message est publié.
-    pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+    pub(crate) fn deliver(&self, author: &Actor, text: &str, agents: &[Instance]) -> bool {
         self.remettre(author, text, agents, false)
     }
 
     /// Comme [`Chat::deliver`], pour un message qu'un **agent** a provoqué
     /// (une tâche qu'il déplace en réveille un autre) : il compte dans le
     /// garde-fou des échanges entre agents (`relayLimit`).
-    pub(crate) fn deliver_relais(&self, author: &Actor, text: &str, agents: &[String]) -> bool {
+    pub(crate) fn deliver_relais(&self, author: &Actor, text: &str, agents: &[Instance]) -> bool {
         self.remettre(author, text, agents, true)
     }
 
-    fn remettre(&self, author: &Actor, text: &str, agents: &[String], relais: bool) -> bool {
+    fn remettre(&self, author: &Actor, text: &str, agents: &[Instance], relais: bool) -> bool {
         let inner = &self.inner;
         let mut st = inner.state.lock().unwrap();
         if st.closed {
@@ -97,14 +97,23 @@ impl Chat {
         if relais && !inner.relais_permis(&mut st, &project) {
             return false;
         }
-        let mut message = new_message(author, MAIN_CHANNEL, text, MessageStatus::Done);
-        message.text = inner.masque().mask(&message.text);
-        inner.persist_new(&message);
-        inner.emit(&binome_core::protocol::ServerMsg::Message {
-            message: message.clone(),
-        });
-        for id in agents {
-            inner.enqueue(&mut st, id, message.clone());
+        // Une fois par fil, là où travaille chacun.
+        let mut fils: Vec<&str> = Vec::new();
+        for qui in agents {
+            if !fils.contains(&qui.fil()) {
+                fils.push(qui.fil());
+            }
+        }
+        if fils.is_empty() {
+            fils.push(MAIN_CHANNEL);
+        }
+        for fil in fils {
+            let ici = inner.canal_ou_fil(fil);
+            let mut message = new_message(author, &ici, text, MessageStatus::Done);
+            inner.publish(&mut message);
+            for qui in agents.iter().filter(|q| q.fil() == fil) {
+                inner.enqueue(&mut st, qui, message.clone());
+            }
         }
         true
     }
@@ -136,7 +145,7 @@ impl Chat {
     pub(crate) fn canaux_prives(&self, agent: Option<&str>) -> Vec<String> {
         let canaux = self.inner.channels().into_iter();
         canaux
-            .filter(|c| agent.is_none_or(|a| c.members.iter().any(|m| m == a)))
+            .filter(|c| agent.is_none_or(|a| super::instance::en_est(c, a)))
             .map(|c| c.id)
             .collect()
     }
@@ -169,6 +178,11 @@ impl Chat {
         self.inner.nom_agent(agent_id)
     }
 
+    /// Le nom d'un agent, et celui de son fil s'il n'est pas dans le principal.
+    pub(crate) fn nom_instance(&self, qui: &Instance) -> String {
+        self.inner.nom_complet(&self.agent_name(qui), qui)
+    }
+
     /// Un message de Binome dans le fil, que personne ne reçoit.
     pub(crate) fn say_system(&self, text: &str) {
         let mut st = self.inner.state.lock().unwrap();
@@ -182,14 +196,30 @@ impl Chat {
         self.inner.state.lock().unwrap().halted
     }
 
+    /// Le fil principal, ou l'id d'un fil du projet.
+    pub(crate) fn fil_existe(&self, fil: &str) -> bool {
+        self.inner.channel_exists(fil)
+    }
+
+    /// Ce fil, ou le principal s'il n'existe plus.
+    pub(crate) fn fil_ou_principal(&self, fil: &str) -> String {
+        self.inner.canal_ou_fil(fil)
+    }
+
     /// L'agent travaille-t-il, ou a-t-il des messages en attente ?
     pub(crate) fn is_busy(&self, agent_id: &str) -> bool {
-        self.inner
-            .state
-            .lock()
-            .unwrap()
-            .agents
-            .get(agent_id)
+        let st = self.inner.state.lock().unwrap();
+        st.agents
+            .iter()
+            .filter(|(qui, _)| qui.agent() == agent_id)
+            .any(|(_, rt)| rt.running || !rt.pending.is_empty())
+    }
+
+    /// Cette instance-là travaille-t-elle, ou a-t-elle des messages en attente ?
+    pub(crate) fn est_occupee(&self, qui: &Instance) -> bool {
+        let st = self.inner.state.lock().unwrap();
+        st.agents
+            .get(qui)
             .is_some_and(|rt| rt.running || !rt.pending.is_empty())
     }
 

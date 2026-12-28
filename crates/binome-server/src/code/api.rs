@@ -17,6 +17,7 @@ use super::lecture::{Fichier, Liste, Paire, Trouves};
 use super::propositions::Demande;
 use super::reserves::Reserve;
 use super::{Code, Echec, invalide};
+use crate::chat::Instance;
 use crate::room::Room;
 use crate::{ApiError, AppState};
 
@@ -273,7 +274,7 @@ async fn proposer(
         .find(|a| a.id == p.agent)
         .ok_or_else(|| invalide("Cet agent n'est plus dans le projet."))?;
     let auteur = crate::acteur::nomme(&p.nom);
-    let ids = [agent.id.clone()];
+    let ids = [Instance::principale(&agent.id)];
     let (proposition, message) = sur(&room, move |c| {
         c.proposer(&Demande {
             chemin: &p.chemin,
@@ -337,8 +338,10 @@ async fn copies(State(s): State<AppState>, Path(id): Path<String>) -> Rendu<Json
     let copies = sur(&room, |c| c.copies()).await?;
     let agents = room.chat().project().map(|p| p.agents).unwrap_or_default();
     let vues = copies.into_iter().map(|copie| CopieVue {
-        vivant: agents.iter().any(|a| a.id == copie.id),
-        occupe: room.chat().is_busy(&copie.id),
+        vivant: agents
+            .iter()
+            .any(|a| a.id == Instance::de_cle(&copie.id).agent()),
+        occupe: room.chat().est_occupee(&Instance::de_cle(&copie.id)),
         copie,
     });
     Ok(Json(vues.collect()))
@@ -355,15 +358,16 @@ async fn paire_copie(
 }
 
 /// On ne touche pas à la copie d'un agent qui y travaille.
-fn copie_au_repos(room: &Room, agent: &str) -> Result<(), Echec> {
-    if !room.chat().is_busy(agent) {
+fn copie_au_repos(room: &Room, copie: &str) -> Result<(), Echec> {
+    let qui = Instance::de_cle(copie);
+    if !room.chat().est_occupee(&qui) {
         return Ok(());
     }
     Err(Echec::Refus(
         StatusCode::CONFLICT,
         format!(
             "{} travaille dans cette copie : attends la fin de son tour, ou arrête-le.",
-            room.chat().agent_name(agent)
+            room.chat().nom_instance(&qui)
         ),
     ))
 }
@@ -381,7 +385,7 @@ async fn reprendre_copie(
 ) -> Rendu<Json<Vec<String>>> {
     let room = s.room(&id)?;
     copie_au_repos(&room, &copie)?;
-    let message = room.chat().dernier_message(&copie);
+    let message = room.chat().dernier_message(&Instance::de_cle(&copie));
     sur(&room, move |c| {
         let faits = c.reprendre_copie(&Reprise {
             cle: copie.clone(),

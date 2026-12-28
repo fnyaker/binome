@@ -16,6 +16,7 @@ use serde_json::Value;
 use super::Execution;
 use super::epreuves::nom_apercu;
 use super::outils::page;
+use crate::chat::Instance;
 use crate::chat::MAIN_CHANNEL;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::Room;
@@ -33,7 +34,7 @@ pub(crate) fn rien_ne_repond(nom: &str) -> String {
 /// L'avis qu'un agent attend.
 #[derive(Debug)]
 pub(super) struct Demande {
-    agent: String,
+    agent: Instance,
     /// Ce qu'il veut savoir ; vide : l'avis en général.
     pub(super) question: String,
 }
@@ -42,24 +43,27 @@ impl Demande {
     /// La demande faite pour une version montrée.
     pub(super) fn de(v: &VersionMontree) -> Demande {
         Demande {
-            agent: v.agent.clone(),
+            agent: Instance::de_cle(&v.agent),
             question: v.question.clone(),
         }
     }
 }
 
 /// À qui va l'avis : l'agent qui le demande, sinon celui qui a lancé
-/// l'application, sinon l'agent par défaut.
+/// l'application, sinon l'agent par défaut ; chacun dans le fil où il l'a fait.
 pub(super) fn interlocuteur<'a>(
     agents: &'a [ProjectAgent],
     demande: Option<&Demande>,
     e: &Execution,
-) -> Option<&'a ProjectAgent> {
-    let id = |id: &str| agents.iter().find(|a| a.id == id);
+) -> Option<(Instance, &'a ProjectAgent)> {
+    let la = |qui: &Instance| {
+        let agent = agents.iter().find(|a| a.id == qui.agent())?;
+        Some((qui.clone(), agent))
+    };
     demande
-        .and_then(|d| id(&d.agent))
-        .or_else(|| e.agent.as_deref().and_then(id))
-        .or_else(|| agents.first())
+        .and_then(|d| la(&d.agent))
+        .or_else(|| e.agent.as_ref().and_then(la))
+        .or_else(|| agents.first().map(|a| (Instance::principale(&a.id), a)))
 }
 
 /// Ce que l'humain répond, en plus de son texte.
@@ -194,7 +198,7 @@ impl Room {
     /// version montrée est testée derrière. Rend aussi cette version.
     pub(super) async fn demander_avis(
         &self,
-        agent: &str,
+        agent: &Instance,
         args: &Value,
     ) -> Result<(String, VersionMontree), String> {
         let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
@@ -215,7 +219,7 @@ impl Room {
         self.atelier.table.lock().unwrap().avis.insert(
             nom.into(),
             Demande {
-                agent: agent.into(),
+                agent: agent.clone(),
                 question: question.into(),
             },
         );
@@ -236,7 +240,7 @@ impl Room {
 
     /// Remet les fichiers comme avant le dernier tour de l'agent ; `None` : il
     /// n'a rien changé que Binome garde, ou rien n'a pu être remis.
-    async fn annuler_dernier_tour(&self, agent: &str, humain: &str) -> Option<Retour> {
+    async fn annuler_dernier_tour(&self, agent: &Instance, humain: &str) -> Option<Retour> {
         let message = self.chat().dernier_message(agent)?;
         let (code, humain) = (Arc::clone(self.chat().code()), humain.to_string());
         let retour = tokio::task::spawn_blocking(move || {
@@ -273,17 +277,18 @@ impl Room {
         let demande = self.atelier.table.lock().unwrap().avis.remove(nom);
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         let agent = interlocuteur(&agents, demande.as_ref(), &e);
-        let retour = match agent {
-            Some(a) if choix == ChoixAvis::Annuler => {
-                self.annuler_dernier_tour(&a.id, &actor.name).await
+        let retour = match &agent {
+            Some((qui, _)) if choix == ChoixAvis::Annuler => {
+                self.annuler_dernier_tour(qui, &actor.name).await
             }
             _ => None,
         };
-        let agent = agent.map(|a| a.name.as_str());
         let tests = self.juger_versions(nom, reponse, texte).await;
+        let fil = agent.as_ref().map_or(MAIN_CHANNEL, |(qui, _)| qui.fil());
+        let fil = self.chat().fil_ou_principal(fil);
+        let agent = agent.map(|(_, a)| a.name.as_str());
         let texte = message(agent, nom, choix, retour.as_ref(), &tests, texte);
-        self.chat()
-            .say(actor, MAIN_CHANNEL, &texte, Vec::new(), images);
+        self.chat().say(actor, &fil, &texte, Vec::new(), images);
         self.annoncer_recettes();
     }
 }

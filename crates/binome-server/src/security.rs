@@ -83,7 +83,7 @@ pub(crate) async fn require_agent_token(
         )
             .into_response();
     }
-    let jeton = state.jeton_agent(&projet, &q.agent.unwrap_or_default());
+    let jeton = state.jeton_agent(&projet, &q.qui());
     exiger(&[&jeton, state.token()], req, next).await
 }
 

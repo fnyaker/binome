@@ -10,15 +10,13 @@ use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReaso
 use binome_core::protocol::{
     Activity, AgentContext, AgentState, ChatMessage, HarnessCommand, ServerMsg, ToolStatus,
 };
-use binome_store::ProjectAgent;
 use binome_store::contexte::ContextSettings;
 use binome_store::passations::{HandoffReason, HandoffWay, NewHandoff};
+use binome_store::{ProjectAgent, ProjectInfo};
 use time::OffsetDateTime;
 use tokio::sync::mpsc;
 
-use super::{
-    Active, Inner, MAIN_CHANNEL, Runtime, State, channel_recipients, recipients, securite,
-};
+use super::{Active, Inner, Instance, Runtime, State, securite};
 
 /// Caractères par jeton, pour l'estimation.
 const CHARS_PER_TOKEN: usize = 4;
@@ -305,28 +303,18 @@ impl Inner {
         };
         st.human_name = message.author_name.clone();
         self.publish(&mut message.clone());
-        let targets: Vec<ProjectAgent> = if message.channel == MAIN_CHANNEL {
-            recipients(&project.agents, message)
-                .into_iter()
-                .cloned()
-                .collect()
-        } else {
-            self.find_channel(&message.channel)
-                .map(|c| channel_recipients(&project.agents, &c, message))
-                .unwrap_or_default()
-                .into_iter()
-                .cloned()
-                .collect()
-        };
-        for agent in &targets {
+        for qui in &self.visees(&project, message) {
+            let Some(agent) = project.agents.iter().find(|a| a.id == qui.agent()) else {
+                continue;
+            };
             match command {
                 Command::Stop => {
-                    if let Some(active) = self.halt(st, &agent.id) {
+                    if let Some(active) = self.halt(st, qui) {
                         tokio::spawn(async move { active.session.cancel().await });
                     }
                 }
                 Command::Context => {
-                    let rt = st.agents.get(&agent.id);
+                    let rt = st.agents.get(qui);
                     let text = report(
                         &agent.name,
                         rt.and_then(|r| r.context).as_ref(),
@@ -337,27 +325,30 @@ impl Inner {
                 Command::Compact if project.archived => {
                     self.post_system(st, securite::ARCHIVED_TEXT);
                 }
-                Command::Compact => self.request(st, agent, Control::Compact),
-                Command::Clear => self.request(st, agent, Control::Clear),
+                Command::Compact => self.request(st, qui, Control::Compact),
+                Command::Clear => self.request(st, qui, Control::Clear),
             }
         }
         true
     }
 
+    /// Les instances que vise une commande de l'humain : dans un fil à part,
+    /// celles qui y travaillent, pas l'agent qui l'a ouvert d'ailleurs.
+    fn visees(&self, project: &ProjectInfo, message: &ChatMessage) -> Vec<Instance> {
+        let mut qui = self.destinataires(project, message, &[]);
+        qui.retain(|i| i.fil() == message.channel);
+        qui
+    }
+
     /// Demande un compactage ou un vidage, fait par la tâche de l'agent entre
     /// deux tours. Sans session ouverte, elle dit qu'il n'y a rien à faire.
-    pub(super) fn request(
-        self: &Arc<Self>,
-        st: &mut State,
-        agent: &ProjectAgent,
-        control: Control,
-    ) {
+    pub(super) fn request(self: &Arc<Self>, st: &mut State, qui: &Instance, control: Control) {
         let rt = st
             .agents
-            .entry(agent.id.clone())
+            .entry(qui.clone())
             .or_insert_with(super::Runtime::new);
         rt.control = Some(control);
-        self.reveiller(st, &agent.id);
+        self.reveiller(st, qui);
     }
 
     /// Le contexte effectif d'un agent qui tourne avec `model`.
@@ -379,34 +370,37 @@ impl Inner {
     pub(super) fn publish_context(
         &self,
         st: &mut State,
-        agent_id: &str,
+        qui: &Instance,
         context: Option<AgentContext>,
     ) {
-        if let Some(rt) = st.agents.get_mut(agent_id) {
+        if let Some(rt) = st.agents.get_mut(qui) {
             rt.context = context;
             if context.is_none() {
-                self.annoncer_images(agent_id, rt, None);
+                self.annoncer_images(qui, rt, None);
             }
         }
         self.emit(&ServerMsg::Context {
-            agent_id: agent_id.to_string(),
+            agent_id: qui.to_string(),
+            thread: qui.fil().to_string(),
             context,
         });
     }
 
     /// La session d'un agent est fermée (arrêt, changement de réglages) : sa
     /// jauge et ses commandes se vident, s'il en avait.
-    pub(super) fn forget_session(&self, agent_id: &str, rt: &mut Runtime) {
+    pub(super) fn forget_session(&self, qui: &Instance, rt: &mut Runtime) {
         if !std::mem::take(&mut rt.commands).is_empty() {
             self.emit(&ServerMsg::Commands {
-                agent_id: agent_id.to_string(),
+                agent_id: qui.to_string(),
+                thread: qui.fil().to_string(),
                 commands: Vec::new(),
             });
         }
-        self.annoncer_images(agent_id, rt, None);
+        self.annoncer_images(qui, rt, None);
         if rt.context.take().is_some() {
             self.emit(&ServerMsg::Context {
-                agent_id: agent_id.to_string(),
+                agent_id: qui.to_string(),
+                thread: qui.fil().to_string(),
                 context: None,
             });
         }
@@ -417,30 +411,31 @@ impl Inner {
     pub(super) fn after_turn(
         &self,
         st: &mut State,
-        agent_id: &str,
+        qui: &Instance,
         active: &Active,
         settings: ContextSettings,
     ) {
         let commands = active.session.commands();
-        if let Some(rt) = st.agents.get_mut(agent_id)
+        if let Some(rt) = st.agents.get_mut(qui)
             && rt.commands != commands
         {
             rt.commands = commands.clone();
             self.emit(&ServerMsg::Commands {
-                agent_id: agent_id.to_string(),
+                agent_id: qui.to_string(),
+                thread: qui.fil().to_string(),
                 commands,
             });
         }
         let context = active.track.lock().unwrap().context(settings);
-        self.publish_context(st, agent_id, Some(context));
+        self.publish_context(st, qui, Some(context));
     }
 
     /// À la fin d'un tour : le contexte de l'agent a-t-il atteint son seuil ?
     /// Jamais au premier tour après un compactage, pour qu'un résumé trop
     /// long ne fasse pas compacter à chaque tour.
-    pub(super) fn over_threshold(&self, agent_id: &str) -> bool {
+    pub(super) fn over_threshold(&self, qui: &Instance) -> bool {
         let st = self.state.lock().unwrap();
-        st.agents.get(agent_id).is_some_and(|rt| {
+        st.agents.get(qui).is_some_and(|rt| {
             rt.session
                 .as_ref()
                 .is_some_and(|a| !a.track.lock().unwrap().settle())
@@ -452,7 +447,7 @@ impl Inner {
     /// cours ; une fois fini, un message système et son résumé au journal.
     pub(super) fn harness_compaction(
         self: &Arc<Self>,
-        agent_id: &str,
+        qui: &Instance,
         message_id: &str,
         c: Compaction,
         active: &Active,
@@ -473,7 +468,7 @@ impl Inner {
             let context = active.track.lock().unwrap().context(settings);
             let summary = self.masque().mask(c.summary.as_deref().unwrap_or_default());
             self.add_handoff(&NewHandoff {
-                agent_id,
+                agent_id: qui,
                 agent_name: &name,
                 reason: HandoffReason::Harness,
                 way: HandoffWay::Harness,
@@ -512,11 +507,12 @@ impl Inner {
     /// Une demande d'autorisation y est refusée.
     async fn side_turn(
         self: &Arc<Self>,
+        qui: &Instance,
         agent: &ProjectAgent,
         active: &Active,
         prompt: &str,
     ) -> (String, Result<StopReason, SessionError>) {
-        let _au_travail = match self.mettre_au_travail(&agent.id, active).await {
+        let _au_travail = match self.mettre_au_travail(qui, active).await {
             Ok(t) => t,
             Err(e) => return (String::new(), Err(e)),
         };
@@ -552,12 +548,12 @@ impl Inner {
 
     /// Compacte le contexte d'un agent : son résumé de passation, puis
     /// `/compact` si son harness l'annonce, sinon une session neuve.
-    pub(super) async fn compact(self: &Arc<Self>, agent_id: &str, reason: HandoffReason) {
+    pub(super) async fn compact(self: &Arc<Self>, qui: &Instance, reason: HandoffReason) {
         let Some(mut agent) = self
             .store
             .project(&self.project_id)
             .ok()
-            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == qui.agent()))
         else {
             return;
         };
@@ -566,7 +562,7 @@ impl Inner {
             let mut st = self.state.lock().unwrap();
             let active = st
                 .agents
-                .get(agent_id)
+                .get(qui)
                 .and_then(|rt| rt.session.clone())
                 .filter(|a| a.session.is_alive());
             if active.is_none() {
@@ -578,16 +574,16 @@ impl Inner {
                 self.post_system(&mut st, &text);
             } else {
                 let detail = Some("Résumé de passation…".to_string());
-                self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
+                self.set_state(&mut st, qui, AgentState::Thinking, detail);
                 // Un arrêt vaut pour ce travail dès maintenant.
-                if let Some(rt) = st.agents.get_mut(agent_id) {
+                if let Some(rt) = st.agents.get_mut(qui) {
                     rt.arrete = false;
                 }
             }
             active
         };
         let Some(active) = active else { return };
-        self.en_service(&mut self.state.lock().unwrap(), &mut agent);
+        self.en_service(&mut self.state.lock().unwrap(), qui, &mut agent);
         let settings = self.context_settings(&agent, active.session.model().as_deref());
         let before = active.track.lock().unwrap().context(settings);
         let demande = if instantane {
@@ -599,14 +595,14 @@ impl Inner {
         } else {
             HANDOFF_PROMPT.to_string()
         };
-        let (summary, result) = self.side_turn(&agent, &active, &demande).await;
+        let (summary, result) = self.side_turn(qui, &agent, &active, &demande).await;
         let summary = self.masque().mask(summary.trim());
         if !matches!(result, Ok(StopReason::EndTurn)) || summary.is_empty() {
             let mut st = self.state.lock().unwrap();
             if result.is_err() {
-                self.drop_session(&mut st, agent_id, &active);
+                self.drop_session(&mut st, qui, &active);
             }
-            self.set_state(&mut st, agent_id, AgentState::Idle, None);
+            self.set_state(&mut st, qui, AgentState::Idle, None);
             let text = format!(
                 "{} de « {} » annulé : le résumé de passation n'a pas abouti.",
                 if instantane {
@@ -620,7 +616,7 @@ impl Inner {
         }
         let by_harness = !instantane && active.session.has_command("compact");
         self.add_handoff(&NewHandoff {
-            agent_id,
+            agent_id: qui,
             agent_name: &agent.name,
             reason,
             way: if by_harness {
@@ -635,8 +631,8 @@ impl Inner {
         if instantane {
             let mut st = self.state.lock().unwrap();
             let context = active.track.lock().unwrap().context(settings);
-            self.publish_context(&mut st, agent_id, Some(context));
-            self.set_state(&mut st, agent_id, AgentState::Idle, None);
+            self.publish_context(&mut st, qui, Some(context));
+            self.set_state(&mut st, qui, AgentState::Idle, None);
             let text = format!(
                 "Instantané de « {} » gardé. Pour repartir de là : son contexte, dans la liste des agents.",
                 agent.name
@@ -647,63 +643,63 @@ impl Inner {
             {
                 let mut st = self.state.lock().unwrap();
                 let detail = Some("Compactage (/compact)…".to_string());
-                self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
+                self.set_state(&mut st, qui, AgentState::Thinking, detail);
             }
             active
                 .track
                 .lock()
                 .unwrap()
                 .restart(summary.chars().count());
-            let (_, result) = self.side_turn(&agent, &active, "/compact").await;
+            let (_, result) = self.side_turn(qui, &agent, &active, "/compact").await;
             if result.is_ok() {
                 active.instructed.store(false, Ordering::SeqCst);
                 let mut st = self.state.lock().unwrap();
                 let context = active.track.lock().unwrap().context(settings);
-                self.publish_context(&mut st, agent_id, Some(context));
-                self.set_state(&mut st, agent_id, AgentState::Idle, None);
+                self.publish_context(&mut st, qui, Some(context));
+                self.set_state(&mut st, qui, AgentState::Idle, None);
                 let text = compacted_by_harness(&agent.name, reason, &before);
                 return self.post_system(&mut st, &text);
             }
         }
         // Une session neuve, qui recevra le résumé.
         let mut st = self.state.lock().unwrap();
-        self.drop_session(&mut st, agent_id, &active);
-        if let Some(rt) = st.agents.get_mut(agent_id) {
+        self.drop_session(&mut st, qui, &active);
+        if let Some(rt) = st.agents.get_mut(qui) {
             rt.handoff = Some(summary);
             rt.oubli = Some(OffsetDateTime::now_utc());
         }
-        self.set_state(&mut st, agent_id, AgentState::Idle, None);
+        self.set_state(&mut st, qui, AgentState::Idle, None);
         let text = compacted_by_binome(&agent.name, reason, &before);
         self.post_system(&mut st, &text);
     }
 
     /// Ferme la session `active` de l'agent, si c'est toujours la sienne.
-    fn drop_session(&self, st: &mut State, agent_id: &str, active: &Arc<Active>) {
-        if let Some(rt) = st.agents.get_mut(agent_id)
+    fn drop_session(&self, st: &mut State, qui: &Instance, active: &Arc<Active>) {
+        if let Some(rt) = st.agents.get_mut(qui)
             && rt.session.as_ref().is_some_and(|s| Arc::ptr_eq(s, active))
         {
             rt.session = None;
-            self.publish_context(st, agent_id, None);
+            self.publish_context(st, qui, None);
         }
     }
 
     /// `/vider` : ferme la session sans résumé.
-    pub(super) fn clear(self: &Arc<Self>, agent_id: &str) {
+    pub(super) fn clear(self: &Arc<Self>, qui: &Instance) {
         let name = self
             .store
             .project(&self.project_id)
             .ok()
-            .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
+            .and_then(|p| p.agents.into_iter().find(|a| a.id == qui.agent()))
             .map(|a| a.name)
             .unwrap_or_default();
         let mut st = self.state.lock().unwrap();
-        let Some(rt) = st.agents.get_mut(agent_id) else {
+        let Some(rt) = st.agents.get_mut(qui) else {
             return;
         };
         rt.handoff = None;
         rt.oubli = Some(OffsetDateTime::now_utc());
         let text = if rt.session.take().is_some() {
-            self.publish_context(&mut st, agent_id, None);
+            self.publish_context(&mut st, qui, None);
             format!(
                 "Session de « {name} » vidée : la prochaine repart de la consigne, sans résumé."
             )

@@ -65,8 +65,11 @@ enum EtatCoureur {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Coureur {
-    /// L'id de l'agent jetable : sa copie le garde après lui.
+    /// L'id de l'agent jetable.
     id: String,
+    /// Sa copie, qui reste après lui ; vide : elle porte son id (avant les fils).
+    #[serde(default)]
+    copie: String,
     nom: String,
     #[serde(flatten)]
     modele: Secours,
@@ -80,6 +83,21 @@ struct Coureur {
     duree_ms: u64,
     #[serde(default)]
     somme: Somme,
+}
+
+impl Coureur {
+    fn sa_copie(&self) -> &str {
+        if self.copie.is_empty() {
+            &self.id
+        } else {
+            &self.copie
+        }
+    }
+}
+
+/// Le fil où l'on suit la course.
+fn canal(titre: &str) -> String {
+    format!("Tournoi · {titre}")
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,6 +322,7 @@ impl Room {
             model_fallback: Some(Vec::new()),
             ..Overrides::default()
         };
+        let canal = canal(&self.titre_de_carte(carte));
         let mut jetables = Vec::new();
         let mut coureurs = Vec::new();
         for modele in d.coureurs {
@@ -320,12 +339,14 @@ impl Room {
                 .chat()
                 .creer_jetable(&execution, &nom, None, choix, reglages.clone())?;
             let nom = self.chat().agent_name(&j.id);
-            let (id, son_nom) = (j.id.clone(), nom.clone());
+            let copie = self.chat().instance_nommee(&canal, &j.id)?.cle();
+            let (cle, son_nom) = (copie.clone(), nom.clone());
             jetables.push(j);
-            self.sur_le_code(move |c| c.preparer_copie(&id, &son_nom))
+            self.sur_le_code(move |c| c.preparer_copie(&cle, &son_nom))
                 .await?;
             coureurs.push(Coureur {
                 id: jetables[jetables.len() - 1].id.clone(),
+                copie,
                 nom,
                 modele,
                 etat: EtatCoureur::Court,
@@ -370,7 +391,7 @@ impl Room {
                 let debut = Instant::now();
                 let etape = Etape {
                     de: acteur(&carte, &titre),
-                    canal: format!("Tournoi · {titre}"),
+                    canal: canal(&titre),
                     execution: format!("{PREFIXE}{carte}"),
                 };
                 let recu = salle
@@ -487,7 +508,7 @@ impl Room {
             if c.etat != EtatCoureur::Fini {
                 continue;
             }
-            let id = c.id.clone();
+            let id = c.sa_copie().to_string();
             let changes = self
                 .sur_le_code(move |code| {
                     let mut texte = String::new();
@@ -579,7 +600,7 @@ impl Room {
             .ok_or("Ce coureur n'est pas dans le tournoi.")?;
         let tache = t.consigne.lines().next().unwrap_or_default();
         let r = Reprise {
-            cle: c.id.clone(),
+            cle: c.sa_copie().to_string(),
             chemins: None,
             sceau,
             resume: format!("Tournoi : {tache}"),
@@ -676,6 +697,7 @@ mod tests {
     fn coureur(id: &str, nom: &str, etat: EtatCoureur) -> Coureur {
         Coureur {
             id: id.into(),
+            copie: String::new(),
             nom: nom.into(),
             modele: Secours {
                 harness: "h".into(),

@@ -65,6 +65,10 @@ mod ensemble;
 pub(crate) mod fil;
 pub(crate) mod flux;
 mod images;
+mod instance;
+pub(crate) use instance::Instance;
+#[cfg(test)]
+pub(crate) use instance::inst;
 mod instantanes;
 mod maitre;
 pub(crate) mod navigateur;
@@ -87,7 +91,7 @@ pub(crate) mod tools;
 
 /// Le canal principal : l'humain et tous les agents. Les canaux privés ont
 /// chacun leur identifiant.
-pub const MAIN_CHANNEL: &str = "fil";
+pub const MAIN_CHANNEL: &str = binome_core::protocol::MAIN_THREAD;
 /// Longueur maximale du nom d'un canal.
 const CHANNEL_NAME_LIMIT: usize = 64;
 /// Nombre de messages renvoyés à un client qui se connecte.
@@ -105,7 +109,7 @@ struct Inner {
     tx: broadcast::Sender<Outgoing>,
     journal: Mutex<Journal>,
     /// Les agents dont le navigateur montre un site du PC.
-    navigue_sur_le_pc: Mutex<HashSet<String>>,
+    navigue_sur_le_pc: Mutex<HashSet<Instance>>,
     state: Mutex<State>,
     /// Un agent vient d'être arrêté : ceux qui attendent une place regardent
     /// si c'est eux.
@@ -138,7 +142,8 @@ struct State {
     relay_count: u32,
     /// Le message système du garde-fou a déjà été publié.
     relay_blocked: bool,
-    agents: HashMap<String, Runtime>,
+    /// Une instance par agent et par fil où il travaille.
+    agents: HashMap<Instance, Runtime>,
     /// Messages en train d'être écrits, avec leur contenu à jour.
     in_flight: HashMap<String, ChatMessage>,
     permissions: Vec<PendingPermission>,
@@ -484,18 +489,24 @@ impl Chat {
         if st.closed {
             return;
         }
-        let _ = self.inner.open_channel(&actor.id, name, members, false);
+        let _ = self
+            .inner
+            .open_channel((&actor.id, None), name, members, false);
     }
 
-    /// Arrête le tour en cours d'un agent (ou de tous) et vide sa file.
-    pub async fn stop(&self, agent_id: Option<&str>) {
+    /// Arrête le tour en cours d'un agent (ou de tous) et vide sa file, dans un
+    /// fil ou dans tous.
+    pub async fn stop(&self, agent_id: Option<&str>, fil: Option<&str>) {
         let sessions = {
             let mut st = self.inner.state.lock().unwrap();
-            let ids: Vec<String> = match agent_id {
-                Some(id) => vec![id.to_string()],
-                None => st.agents.keys().cloned().collect(),
-            };
-            ids.iter()
+            let ici: Vec<Instance> = st
+                .agents
+                .keys()
+                .filter(|i| agent_id.is_none_or(|a| a == i.agent()))
+                .filter(|i| fil.is_none_or(|f| f == i.fil()))
+                .cloned()
+                .collect();
+            ici.iter()
                 .filter_map(|id| self.inner.halt(&mut st, id))
                 .collect::<Vec<_>>()
         };
@@ -551,7 +562,8 @@ impl Chat {
         self.inner.emit(&ServerMsg::PermissionDone {
             request_id: done.info.request_id,
         });
-        self.inner.resume_after_answer(&mut st, &done.info.agent_id);
+        let qui = Instance::new(&done.info.agent_id, &done.info.thread);
+        self.inner.resume_after_answer(&mut st, &qui);
     }
 
     /// S'abonne aux diffusions et construit l'historique à envoyer au client :
@@ -576,17 +588,17 @@ impl Chat {
             return;
         };
         let mut st = self.inner.state.lock().unwrap();
-        let removed: Vec<String> = st
+        let removed: Vec<Instance> = st
             .agents
             .iter()
-            .filter(|(id, rt)| rt.running && !project.agents.iter().any(|a| &a.id == *id))
+            .filter(|(i, rt)| rt.running && !project.agents.iter().any(|a| a.id == i.agent()))
             .map(|(id, _)| id.clone())
             .collect();
         for id in removed {
             self.inner.stop_runtime(&mut st, &id);
         }
-        st.agents.retain(|id, rt| {
-            let current = project.agents.iter().find(|a| &a.id == id);
+        st.agents.retain(|qui, rt| {
+            let current = project.agents.iter().find(|a| a.id == qui.agent());
             if rt.running {
                 return true;
             }
@@ -599,14 +611,15 @@ impl Chat {
             };
             if stale {
                 rt.session = None;
-                self.inner.forget_session(id, rt);
+                self.inner.forget_session(qui, rt);
             }
             current.is_some()
         });
         drop(st);
-        self.inner
-            .code
-            .garder_reserves(&|id| project.agents.iter().any(|a| a.id == id));
+        self.inner.code.garder_reserves(&|cle| {
+            let qui = Instance::de_cle(cle);
+            project.agents.iter().any(|a| a.id == qui.agent())
+        });
         // Le dossier de travail ou les dossiers partagés ont pu changer.
         self.inner.code.reglages_changes();
         self.inner.trier_copies();
@@ -684,35 +697,35 @@ impl Inner {
 
     /// Arrête le tour en cours d'un agent et vide sa file ; rend sa session
     /// à interrompre, s'il travaillait.
-    fn halt(&self, st: &mut State, agent_id: &str) -> Option<Arc<Active>> {
-        let rt = st.agents.get_mut(agent_id)?;
+    fn halt(&self, st: &mut State, qui: &Instance) -> Option<Arc<Active>> {
+        let rt = st.agents.get_mut(qui)?;
         rt.pending.clear();
         rt.control = None;
         rt.arrete = true;
         self.arrets.notify_waiters();
-        st.attentes.retain(|_, a| a.agent != agent_id);
-        let rt = st.agents.get_mut(agent_id)?;
+        st.attentes.retain(|_, a| a.agent != *qui);
+        let rt = st.agents.get_mut(qui)?;
         let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
-        self.drop_permissions_of(st, agent_id);
+        self.drop_permissions_of(st, qui);
         active
     }
 
     /// L'humain a arrêté le tour en cours de cet agent.
-    fn est_arrete(&self, agent_id: &str) -> bool {
+    fn est_arrete(&self, qui: &Instance) -> bool {
         let st = self.state.lock().unwrap();
-        st.agents.get(agent_id).is_some_and(|rt| rt.arrete)
+        st.agents.get(qui).is_some_and(|rt| rt.arrete)
     }
 
     /// Attend une place pour cet agent, sauf si l'humain l'arrête avant.
     async fn attendre_une_place<T>(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         place: impl Future<Output = Result<T, String>>,
     ) -> Result<T, SessionError> {
         let arret = async {
             loop {
                 let suivant = self.arrets.notified();
-                if self.est_arrete(agent_id) {
+                if self.est_arrete(qui) {
                     return;
                 }
                 suivant.await;
@@ -749,14 +762,15 @@ impl Inner {
         channel == MAIN_CHANNEL || self.channels().iter().any(|c| c.id == channel)
     }
 
-    /// Ouvre un canal privé entre les agents `members` (ids ; les inconnus et
-    /// les doublons sont écartés) et le diffuse. Avec `reuse`, un canal qui a
-    /// déjà exactement ces membres est renvoyé tel quel. Le booléen dit si le
+    /// Ouvre un fil où travaillent les agents `members` (ids ; les inconnus et
+    /// les doublons sont écartés) et le diffuse. `parent` : d'où un agent
+    /// l'ouvre. Avec `reuse`, celui qu'il a déjà ouvert de là avec exactement
+    /// ces membres est renvoyé tel quel. Le booléen dit si le
     /// canal vient d'être créé. L'appelant tient le verrou d'état : deux
     /// ouvertures simultanées ne peuvent pas se croiser.
     fn open_channel(
         &self,
-        creator: &str,
+        (creator, parent): (&str, Option<&str>),
         name: Option<&str>,
         members: &[String],
         reuse: bool,
@@ -775,14 +789,21 @@ impl Inner {
             return Err("Un canal a besoin d'au moins un agent du projet.".into());
         }
         let journal = self.journal.lock().unwrap();
-        if reuse && let Some(existing) = journal.channel_with_members(&ids).ok().flatten() {
+        if reuse
+            && let Some(parent) = parent
+            && let Ok(Some(existing)) = journal.channel_with_members(creator, parent, &ids)
+        {
             return Ok((existing, false));
         }
         let wanted = match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(name) => name.chars().take(CHANNEL_NAME_LIMIT).collect(),
-            None => ids
-                .iter()
-                .filter_map(|id| project.agents.iter().find(|a| &a.id == id))
+            // L'agent qui l'ouvre, puis ceux qui y travaillent.
+            None => parent
+                .map(|_| creator)
+                .into_iter()
+                .filter(|c| !ids.iter().any(|id| id == c))
+                .chain(ids.iter().map(String::as_str))
+                .filter_map(|id| project.agents.iter().find(|a| a.id == id))
                 .map(|a| a.name.trim())
                 .collect::<Vec<_>>()
                 .join(" · "),
@@ -795,6 +816,7 @@ impl Inner {
             members: ids,
             created_by: creator.to_string(),
             at: now_rfc3339(),
+            parent: parent.map(String::from),
         };
         journal.add_channel(&channel).map_err(|e| e.to_string())?;
         drop(journal);
@@ -806,7 +828,7 @@ impl Inner {
 
     /// Remet un message aux agents qui doivent le recevoir : ceux qu'il
     /// mentionne, et les `demandeurs`, dont c'est la réponse.
-    fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage, demandeurs: &[String]) {
+    fn route(self: &Arc<Self>, st: &mut State, message: &ChatMessage, demandeurs: &[Instance]) {
         let from_human = message.author_kind == ActorKind::Human;
         if from_human {
             st.relay_count = 0;
@@ -828,20 +850,7 @@ impl Inner {
             return;
         }
         st.archived_told = false;
-        let recipients = if message.channel == MAIN_CHANNEL {
-            let mut destinataires = recipients(&project.agents, message);
-            for a in &project.agents {
-                if demandeurs.contains(&a.id) && !destinataires.iter().any(|d| d.id == a.id) {
-                    destinataires.push(a);
-                }
-            }
-            destinataires
-        } else {
-            let Some(channel) = self.find_channel(&message.channel) else {
-                return;
-            };
-            channel_recipients(&project.agents, &channel, message)
-        };
+        let recipients = self.destinataires(&project, message, demandeurs);
         if recipients.is_empty() {
             if from_human && project.agents.is_empty() {
                 self.post_system(
@@ -854,24 +863,47 @@ impl Inner {
         if !from_human && !self.relais_permis(st, &project) {
             return;
         }
-        for agent in recipients {
-            if demandeurs.contains(&agent.id) {
+        for qui in recipients {
+            if demandeurs.contains(&qui) {
                 st.agents
-                    .entry(agent.id.clone())
+                    .entry(qui.clone())
                     .or_insert_with(Runtime::new)
                     .retours
                     .insert(message.id.clone());
             }
             if from_human
                 && self
-                    .pause(&project, &agent.id)
+                    .pause(&project, &qui)
                     .is_some_and(|p| p != Pause::Economy)
             {
-                let texte = format!("« {} » est en pause : ton message l'attend.", agent.name);
+                let nom = self.nom_agent(&qui);
+                let texte = format!("« {nom} » est en pause : ton message l'attend.");
                 self.post_system(st, &texte);
             }
-            self.enqueue(st, &agent.id, message.clone());
+            self.enqueue(st, &qui, message.clone());
         }
+    }
+
+    /// Les instances qui reçoivent `message`, d'après le fil où il est écrit.
+    fn destinataires(
+        &self,
+        project: &ProjectInfo,
+        message: &ChatMessage,
+        demandeurs: &[Instance],
+    ) -> Vec<Instance> {
+        if message.channel != MAIN_CHANNEL {
+            return self
+                .find_channel(&message.channel)
+                .map(|c| channel_recipients(&project.agents, &c, message))
+                .unwrap_or_default();
+        }
+        let mut qui = recipients(&project.agents, message);
+        for d in demandeurs {
+            if project.agents.iter().any(|a| a.id == d.agent()) && !qui.contains(d) {
+                qui.push(d.clone());
+            }
+        }
+        qui
     }
 
     /// Un agent en réveille un autre : permis tant que le garde-fou
@@ -895,45 +927,40 @@ impl Inner {
     }
 
     /// Met un message dans la file d'un agent et réveille sa tâche.
-    fn enqueue(self: &Arc<Self>, st: &mut State, agent_id: &str, message: ChatMessage) {
+    fn enqueue(self: &Arc<Self>, st: &mut State, qui: &Instance, message: ChatMessage) {
         if st.closed {
             return;
         }
-        let rt = st
-            .agents
-            .entry(agent_id.to_string())
-            .or_insert_with(Runtime::new);
+        let rt = st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
         rt.pending.push(message);
-        self.reveiller(st, agent_id);
+        self.reveiller(st, qui);
     }
 
-    fn set_state(&self, st: &mut State, agent_id: &str, state: AgentState, detail: Option<String>) {
-        let rt = st
-            .agents
-            .entry(agent_id.to_string())
-            .or_insert_with(Runtime::new);
+    fn set_state(&self, st: &mut State, qui: &Instance, state: AgentState, detail: Option<String>) {
+        let rt = st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
         if rt.state == state && rt.detail == detail {
             return;
         }
         rt.state = state;
         rt.detail = detail.clone();
         self.emit(&ServerMsg::AgentState {
-            agent_id: agent_id.to_string(),
+            agent_id: qui.to_string(),
+            thread: qui.fil().to_string(),
             state,
             detail,
         });
     }
 
     /// Retire les demandes d'autorisation d'un agent (agent arrêté).
-    fn drop_permissions_of(&self, st: &mut State, agent_id: &str) {
-        self.drop_permissions(st, |p| p.agent_id == agent_id);
+    fn drop_permissions_of(&self, st: &mut State, qui: &Instance) {
+        self.drop_permissions(st, |p| p.agent_id == qui.agent() && p.thread == qui.fil());
     }
 
     /// Retire les demandes d'un agent dont le tour est fini, sauf les cartes
     /// réseau : rien ne les attend, l'humain peut y répondre plus tard.
-    fn drop_turn_permissions_of(&self, st: &mut State, agent_id: &str) {
+    fn drop_turn_permissions_of(&self, st: &mut State, qui: &Instance) {
         self.drop_permissions(st, |p| {
-            p.agent_id == agent_id && p.kind != ApprovalKind::Network
+            p.agent_id == qui.agent() && p.thread == qui.fil() && p.kind != ApprovalKind::Network
         });
     }
 
@@ -964,17 +991,26 @@ impl Inner {
         let agents = project
             .iter()
             .flat_map(|p| p.agents.iter().map(move |a| (p, a)))
-            .map(|(p, a)| {
-                let rt = st.agents.get(&a.id);
+            .flat_map(|(p, a)| {
+                // Le fil principal d'abord, qu'il y ait déjà travaillé ou non.
+                let autres = st.agents.keys().filter(|i| i.agent() == a.id);
+                let autres = autres.filter(|i| i.fil() != MAIN_CHANNEL).cloned();
+                std::iter::once(Instance::principale(&a.id))
+                    .chain(autres)
+                    .map(move |i| (p, i))
+            })
+            .map(|(p, qui)| {
+                let rt = st.agents.get(&qui);
                 AgentStatus {
-                    agent_id: a.id.clone(),
+                    agent_id: qui.to_string(),
+                    thread: qui.fil().to_string(),
                     state: rt.map_or(AgentState::Idle, |r| r.state),
                     detail: rt.and_then(|r| r.detail.clone()),
                     context: rt.and_then(|r| r.context),
                     commands: rt.map(|r| r.commands.clone()).unwrap_or_default(),
                     images: rt.and_then(|r| r.images),
                     fallback: Self::secours(rt),
-                    pause: self.pause(p, &a.id),
+                    pause: self.pause(p, &qui),
                 }
             })
             .collect();
@@ -987,12 +1023,12 @@ impl Inner {
     }
 
     /// Traite la file d'un agent, tour après tour, jusqu'à ce qu'elle soit vide.
-    async fn run_agent(self: Arc<Self>, agent_id: String) {
+    async fn run_agent(self: Arc<Self>, qui: Instance) {
         loop {
             let step = {
                 let mut st = self.state.lock().unwrap();
-                let frein = self.freiner(&mut st, &agent_id);
-                let Some(rt) = st.agents.get_mut(&agent_id) else {
+                let frein = self.freiner(&mut st, &qui);
+                let Some(rt) = st.agents.get_mut(&qui) else {
                     return;
                 };
                 if let Some(control) = rt.control.take() {
@@ -1009,7 +1045,7 @@ impl Inner {
                     let (batch, mut rest) = flux::lot(passent, &st.attentes);
                     rest.extend(attendent);
                     let attente = batch.first().and_then(|m| st.attentes.remove(&m.id));
-                    if let Some(rt) = st.agents.get_mut(&agent_id) {
+                    if let Some(rt) = st.agents.get_mut(&qui) {
                         rt.pending = rest;
                         // Un arrêt vaut pour ce tour dès maintenant.
                         rt.arrete = false;
@@ -1020,23 +1056,23 @@ impl Inner {
             };
             match step {
                 Ok((batch, attente)) => {
-                    let fin = self.turn(&agent_id, batch, attente.as_ref()).await;
+                    let fin = self.turn(&qui, batch, attente.as_ref()).await;
                     if let Some(a) = attente {
                         // Le flux s'est arrêté entre-temps : personne n'attend.
                         let _ = a.fin.send(fin);
                     }
                     // Entre deux tours : le seuil est-il atteint ?
-                    if self.over_threshold(&agent_id) {
-                        self.compact(&agent_id, HandoffReason::Threshold).await;
+                    if self.over_threshold(&qui) {
+                        self.compact(&qui, HandoffReason::Threshold).await;
                     }
                 }
                 Err(contexte::Control::Compact) => {
-                    self.compact(&agent_id, HandoffReason::Command).await;
+                    self.compact(&qui, HandoffReason::Command).await;
                 }
                 Err(contexte::Control::Snapshot) => {
-                    self.compact(&agent_id, HandoffReason::Snapshot).await;
+                    self.compact(&qui, HandoffReason::Snapshot).await;
                 }
-                Err(contexte::Control::Clear) => self.clear(&agent_id),
+                Err(contexte::Control::Clear) => self.clear(&qui),
             }
         }
     }
@@ -1045,7 +1081,7 @@ impl Inner {
     /// l'attendre, son état en dit la raison, puis redevient ce qu'il était.
     async fn mettre_au_travail<'a>(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         active: &'a Active,
     ) -> Result<Option<AuTravail<'a>>, SessionError> {
         let Some(place) = &active.place else {
@@ -1054,26 +1090,26 @@ impl Inner {
         let avant = std::sync::OnceLock::new();
         let attendre = |raison: &str| {
             let mut st = self.state.lock().unwrap();
-            if let Some(rt) = st.agents.get(agent_id) {
+            if let Some(rt) = st.agents.get(qui) {
                 let _ = avant.set((rt.state, rt.detail.clone()));
             }
             let detail = format!("En attente d'une place : {raison}");
-            self.set_state(&mut st, agent_id, AgentState::Starting, Some(detail));
+            self.set_state(&mut st, qui, AgentState::Starting, Some(detail));
         };
         let au_travail = self
-            .attendre_une_place(agent_id, place.travailler(attendre))
+            .attendre_une_place(qui, place.travailler(attendre))
             .await;
         if let Some((etat, detail)) = avant.into_inner() {
-            self.set_state(&mut self.state.lock().unwrap(), agent_id, etat, detail);
+            self.set_state(&mut self.state.lock().unwrap(), qui, etat, detail);
         }
         au_travail.map(Some)
     }
 
     /// Le tour n'a pas pu partir : arrêté pendant qu'il attendait, ou en panne.
-    fn pas_parti(&self, agent: &ProjectAgent, erreur: SessionError) -> Fin {
+    fn pas_parti(&self, qui: &Instance, agent: &ProjectAgent, erreur: SessionError) -> Fin {
         let mut st = self.state.lock().unwrap();
-        if st.agents.get(&agent.id).is_some_and(|rt| rt.arrete) {
-            self.set_state(&mut st, &agent.id, AgentState::Idle, None);
+        if st.agents.get(qui).is_some_and(|rt| rt.arrete) {
+            self.set_state(&mut st, qui, AgentState::Idle, None);
             return Fin::Arret(flux::ARRETE.into());
         }
         Panne::session(agent, erreur, None)
@@ -1086,13 +1122,13 @@ impl Inner {
     /// interrompu avait déjà fait.
     async fn essai(
         self: &Arc<Self>,
-        agent_id: &str,
+        qui: &Instance,
         batch: &[ChatMessage],
         attente: Option<&flux::Attente>,
-        demandeurs: Vec<String>,
+        demandeurs: Vec<Instance>,
         repris: Option<String>,
     ) -> Result<ChatMessage, Fin> {
-        let resolved = match self.resolve(agent_id).await {
+        let resolved = match self.resolve(qui).await {
             Ok(r) => r,
             Err(error) => return Err(Panne::reglage(error)),
         };
@@ -1107,8 +1143,8 @@ impl Inner {
             externes,
             avis_copie,
         } = resolved;
-        if let Some(panne) = self.sans_sa_machine(&agent, &launch) {
-            self.garder_avis(&agent.id, avis_copie);
+        if let Some(panne) = self.sans_sa_machine(qui, &agent, &launch) {
+            self.garder_avis(qui, avis_copie);
             return Err(panne);
         }
         let demande = batch.last().map_or("", |m| m.text.as_str());
@@ -1118,23 +1154,23 @@ impl Inner {
             self.code.commencer(&agent.id, &agent.name, demande)
         };
         let active = match self
-            .session_for(&agent, launch, place, secrets, externes)
+            .session_for(qui, &agent, launch, place, secrets, externes)
             .await
         {
             Ok(active) => active,
             Err(e) => {
-                self.garder_avis(&agent.id, avis_copie);
-                return Err(self.pas_parti(&agent, e));
+                self.garder_avis(qui, avis_copie);
+                return Err(self.pas_parti(qui, &agent, e));
             }
         };
 
         // Sa place ne compte que pendant un tour : au repos, il ne bloque
         // personne.
-        let _au_travail = match self.mettre_au_travail(&agent.id, &active).await {
+        let _au_travail = match self.mettre_au_travail(qui, &active).await {
             Ok(t) => t,
             Err(e) => {
-                self.garder_avis(&agent.id, avis_copie);
-                return Err(self.pas_parti(&agent, e));
+                self.garder_avis(qui, avis_copie);
+                return Err(self.pas_parti(qui, &agent, e));
             }
         };
 
@@ -1176,10 +1212,7 @@ impl Inner {
             blocks.push(line);
         } else if !active.instructed.swap(true, Ordering::SeqCst) {
             let container = active.key.container.is_some();
-            let tools = self
-                .mcp
-                .server(&self.project_id, &agent.id, container)
-                .is_some();
+            let tools = self.mcp.server(&self.project_id, qui, container).is_some();
             let mut text = instruction(
                 &agent.name,
                 &project_name,
@@ -1206,13 +1239,11 @@ impl Inner {
             text.push_str(&secrets_instruction(&active.secret_names));
             text.push_str(&serveurs::consigne(&active.mcp_names));
             if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
-                text.push_str(&crate::connaissances::outils::consigne(
-                    &salle, agent_id, tools,
-                ));
+                text.push_str(&crate::connaissances::outils::consigne(&salle, qui, tools));
             }
             handoff = {
                 let mut st = self.state.lock().unwrap();
-                st.agents.get_mut(agent_id).and_then(|rt| rt.handoff.take())
+                st.agents.get_mut(qui).and_then(|rt| rt.handoff.take())
             };
             if let Some(summary) = &handoff {
                 text.push_str(&contexte::handoff_instruction(summary));
@@ -1231,21 +1262,21 @@ impl Inner {
             // Une commande du harness ne montrerait pas cet avis à l'agent.
             blocks.extend(avis_copie.clone());
             blocks.extend(active.distance.iter().flat_map(|d| d.avis()));
-            blocks.extend(crate::code::outils::avis(&tour.debut(&agent.id).await));
-            blocks.extend(self.code.avis_reserves(&agent.id));
+            blocks.extend(crate::code::outils::avis(&tour.debut(&qui.cle()).await));
+            blocks.extend(self.code.avis_reserves(&qui.cle()));
             // Une étape de flux ne reçoit que sa consigne.
             if attente.is_none() {
-                blocks.extend(self.rattrapage(&agent.id, &active, batch, &channel_name));
+                blocks.extend(self.rattrapage(qui, &active, batch, &channel_name));
             }
             blocks.extend(repris);
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
         let accepte = active.session.accepts_images();
         let envoi = self
-            .envoi(agent_id, &agent.name, &blocks, batch, accepte, !raw)
+            .envoi(qui, &agent.name, &blocks, batch, accepte, !raw)
             .await;
 
-        let reply = new_message(
+        let mut reply = new_message(
             &Actor {
                 id: agent.id.clone(),
                 name: agent.name.clone(),
@@ -1255,6 +1286,7 @@ impl Inner {
             "",
             MessageStatus::Streaming,
         );
+        reply.thread = qui.ailleurs_que(&channel);
         let message_id = reply.id.clone();
         if let Some(a) = attente {
             (a.commence)(&message_id);
@@ -1266,7 +1298,7 @@ impl Inner {
                 message: reply.clone(),
             });
             st.in_flight.insert(message_id.clone(), reply);
-            self.set_state(&mut st, agent_id, AgentState::Thinking, None);
+            self.set_state(&mut st, qui, AgentState::Thinking, None);
         }
 
         tour.partir(&message_id);
@@ -1293,27 +1325,27 @@ impl Inner {
                 // n'y avait encore rien à interrompre.
                 () = std::future::ready(()), if !parti => {
                     parti = true;
-                    if self.est_arrete(agent_id) {
+                    if self.est_arrete(qui) {
                         active.session.cancel().await;
                     }
                 }
                 Some(event) = events.recv() => {
-                    self.noter_fichiers(agent_id, touches.suivre(&event, &active.key));
+                    self.noter_fichiers(qui, touches.suivre(&event, &active.key));
                     let event = code::suivre(event, &active.key, &tour);
-                    self.signaler_ecritures(&agent, &event);
-                    self.on_event(agent_id, &message_id, event, &active, settings)
+                    self.signaler_ecritures(qui, &agent, &event);
+                    self.on_event(qui, &message_id, event, &active, settings)
                 }
                 () = &mut echanges => unreachable!("échanges sans fin"),
             }
         };
         // Le tour est fini : ce qui reste dans le canal date d'avant la réponse.
         while let Ok(event) = events.try_recv() {
-            self.noter_fichiers(agent_id, touches.suivre(&event, &active.key));
+            self.noter_fichiers(qui, touches.suivre(&event, &active.key));
             let event = code::suivre(event, &active.key, &tour);
-            self.signaler_ecritures(&agent, &event);
-            self.on_event(agent_id, &message_id, event, &active, settings);
+            self.signaler_ecritures(qui, &agent, &event);
+            self.on_event(qui, &message_id, event, &active, settings);
         }
-        self.noter_fichiers(agent_id, touches.finir());
+        self.noter_fichiers(qui, touches.finir());
         if let Some(d) = &active.distance
             && let Some(e) = self.echanger(&agent, d).await
         {
@@ -1347,7 +1379,7 @@ impl Inner {
                 message: done.clone(),
             });
             // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
-            self.drop_turn_permissions_of(&mut st, agent_id);
+            self.drop_turn_permissions_of(&mut st, qui);
             let written: usize = blocks
                 .iter()
                 .chain([&done.text, &done.thought])
@@ -1358,7 +1390,7 @@ impl Inner {
                 .lock()
                 .unwrap()
                 .add(written + envoi.caracteres());
-            self.after_turn(&mut st, agent_id, &active, settings);
+            self.after_turn(&mut st, qui, &active, settings);
             drop(st);
             self.compter(
                 &agent,
@@ -1371,28 +1403,31 @@ impl Inner {
         let mut demandeurs = demandeurs;
         if status == MessageStatus::Done && attente.is_none() {
             // Un flux de fin de tour peut le remettre au travail.
-            match self.fin_de_tour(&agent, batch, &done, demandeurs).await {
+            match self
+                .fin_de_tour(qui, &agent, batch, &done, demandeurs)
+                .await
+            {
                 Some(d) => demandeurs = d,
                 None => return Ok(done),
             }
         }
         let mut st = self.state.lock().unwrap();
         if let Some(e) = failure {
-            if let Some(rt) = st.agents.get_mut(agent_id) {
+            if let Some(rt) = st.agents.get_mut(qui) {
                 rt.session = None;
                 // La session suivante aura besoin de ce que celle-ci a reçu.
                 rt.handoff = handoff;
             }
-            self.publish_context(&mut st, agent_id, None);
+            self.publish_context(&mut st, qui, None);
             drop(st);
-            self.garder_avis(&agent.id, avis_copie);
+            self.garder_avis(qui, avis_copie);
             let e = match &active.distance {
                 Some(d) => d.expliquer(e),
                 None => e,
             };
             return Err(Panne::session(&agent, e, Some(done)));
         }
-        self.set_state(&mut st, agent_id, AgentState::Idle, None);
+        self.set_state(&mut st, qui, AgentState::Idle, None);
         if status == MessageStatus::Done && attente.is_none() && !done.text.trim().is_empty() {
             self.route(&mut st, &done, &demandeurs);
         }
@@ -1404,21 +1439,25 @@ impl Inner {
 
     /// Ce qu'il faut pour lancer un agent : sa définition, la commande ACP de
     /// son harness, le nom du projet et les noms des agents.
-    async fn resolve(&self, agent_id: &str) -> Result<Resolved, String> {
+    async fn resolve(&self, qui: &Instance) -> Result<Resolved, String> {
         let project = self
             .store
             .project(&self.project_id)
             .map_err(|e| format!("Projet illisible : {e}"))?;
-        let Some(mut agent) = project.agents.iter().find(|a| a.id == agent_id).cloned() else {
-            return Err(format!("L'agent {agent_id} n'est plus dans le projet."));
+        let Some(mut agent) = project.agents.iter().find(|a| a.id == qui.agent()).cloned() else {
+            return Err(format!(
+                "L'agent {} n'est plus dans le projet.",
+                qui.agent()
+            ));
         };
-        self.en_service(&mut self.state.lock().unwrap(), &mut agent);
-        self.resolve_agent(project, agent).await
+        self.en_service(&mut self.state.lock().unwrap(), qui, &mut agent);
+        self.resolve_agent(qui, project, agent).await
     }
 
     /// Comme [`Inner::resolve`], pour un agent déjà défini.
     async fn resolve_agent(
         &self,
+        qui: &Instance,
         project: ProjectInfo,
         agent: ProjectAgent,
     ) -> Result<Resolved, String> {
@@ -1501,15 +1540,15 @@ impl Inner {
         };
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
         let role = Role::of(&agent, &project.agents, effective.subagent_limit);
-        let mut place = self.place_of(&project, &agent, &settings)?;
+        let mut place = self.place_of(qui, &project, &agent, &settings)?;
         let mut avis_copie = None;
         if self.veut_une_copie(&project, &agent.id) {
             if !place.workdir.is_dir() {
                 let mut st = self.state.lock().unwrap();
                 let detail = Some("Préparation de sa copie de travail…".to_string());
-                self.set_state(&mut st, &agent.id, AgentState::Starting, detail);
+                self.set_state(&mut st, qui, AgentState::Starting, detail);
             }
-            let (code, id, nom) = (Arc::clone(&self.code), agent.id.clone(), agent.name.clone());
+            let (code, id, nom) = (Arc::clone(&self.code), qui.cle(), agent.name.clone());
             let prete = tokio::task::spawn_blocking(move || code.preparer_copie(&id, &nom))
                 .await
                 .map_err(|e| e.to_string())
@@ -1553,6 +1592,7 @@ impl Inner {
     /// des réglages, puis ceux du projet, filtrés par sa sélection), revérifiés.
     fn place_of(
         &self,
+        qui: &Instance,
         project: &ProjectInfo,
         agent: &ProjectAgent,
         settings: &Settings,
@@ -1562,7 +1602,7 @@ impl Inner {
         let forbidden = self.forbidden(&home, &backups);
         let copie = self.veut_une_copie(project, &agent.id);
         let workdir = if copie {
-            self.code.dossier_copie(&agent.id).map_err(|e| e.texte())?
+            self.code.dossier_copie(&qui.cle()).map_err(|e| e.texte())?
         } else {
             code::dossier_de_travail(&self.store, project, &forbidden)?
         };
@@ -1589,6 +1629,7 @@ impl Inner {
     /// définition actuelle, sinon une nouvelle.
     async fn session_for(
         self: &Arc<Self>,
+        qui: &Instance,
         agent: &ProjectAgent,
         launch: Launch,
         place: Place,
@@ -1598,10 +1639,7 @@ impl Inner {
         let key = SessionKey::of(agent, &launch, place, &secrets, &externes);
         {
             let mut st = self.state.lock().unwrap();
-            let rt = st
-                .agents
-                .entry(agent.id.clone())
-                .or_insert_with(Runtime::new);
+            let rt = st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
             if let Some(active) = &rt.session {
                 if active.key == key && active.session.is_alive() {
                     return Ok(Arc::clone(active));
@@ -1615,7 +1653,7 @@ impl Inner {
                     plan.harness_name
                 )),
             };
-            self.set_state(&mut st, &agent.id, AgentState::Starting, detail);
+            self.set_state(&mut st, qui, AgentState::Starting, detail);
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
@@ -1623,7 +1661,7 @@ impl Inner {
             Launch::Pc(command) => (command, None, None, None, None, None, None, None),
             Launch::Container(plan) => {
                 let l = self
-                    .container_launch(agent, &plan, &key.place, &secrets, &externes)
+                    .container_launch(qui, agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
                     l.commande,
@@ -1650,7 +1688,7 @@ impl Inner {
             effort: agent.effort.clone(),
             mcp_servers: self
                 .mcp
-                .server(&self.project_id, &agent.id, key.container.is_some())
+                .server(&self.project_id, qui, key.container.is_some())
                 .into_iter()
                 .chain(externes.descriptions)
                 .collect(),
@@ -1694,9 +1732,9 @@ impl Inner {
         if st.closed {
             return Err(SessionError::Exited(" (projet fermé)".into()));
         }
-        if let Some(rt) = st.agents.get_mut(&agent.id) {
+        if let Some(rt) = st.agents.get_mut(qui) {
             rt.session = Some(Arc::clone(&active));
-            self.annoncer_images(&agent.id, rt, Some(active.session.accepts_images()));
+            self.annoncer_images(qui, rt, Some(active.session.accepts_images()));
         }
         Ok(active)
     }
@@ -1708,6 +1746,7 @@ impl Inner {
     /// retire à la fin de la session.
     async fn container_launch(
         self: &Arc<Self>,
+        qui: &Instance,
         agent: &ProjectAgent,
         plan: &ContainerPlan,
         place: &Place,
@@ -1744,12 +1783,19 @@ impl Inner {
         let sa_place = self.agents.places().prendre(demande, |raison| {
             let mut st = self.state.lock().unwrap();
             let detail = format!("En attente d'une place : {raison}");
-            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+            self.set_state(&mut st, qui, AgentState::Starting, Some(detail));
         });
-        let sur_la_machine = self.attendre_une_place(&agent.id, sa_place).await?;
+        let sur_la_machine = self.attendre_une_place(qui, sa_place).await?;
         if sur_la_machine.machine() != SERVEUR {
             return self
-                .lancer_ailleurs(agent, plan, &project_dir, externes, options, sur_la_machine)
+                .lancer_ailleurs(
+                    (qui, agent),
+                    plan,
+                    &project_dir,
+                    externes,
+                    options,
+                    sur_la_machine,
+                )
                 .await;
         }
         let image = container::ensure_image(
@@ -1765,14 +1811,14 @@ impl Inner {
                     plan.harness_name
                 );
                 let mut st = self.state.lock().unwrap();
-                self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+                self.set_state(&mut st, qui, AgentState::Starting, Some(detail));
             },
         )
         .await
         .map_err(SessionError::Container)?;
         let dire = |etape: &str| {
             let mut st = self.state.lock().unwrap();
-            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(etape.into()));
+            self.set_state(&mut st, qui, AgentState::Starting, Some(etape.into()));
         };
         let chez = self
             .chez(plan.runtime.clone(), &plan.effective, dire)
@@ -1810,7 +1856,7 @@ impl Inner {
             .collect();
         let (gate, network) = if chez.filtre(plan.filtered) {
             let dossier = chez.dossier_de_sockets();
-            let (gate, network) = self.porte(agent, plan, externes, dossier).await?;
+            let (gate, network) = self.porte(qui, plan, externes, dossier).await?;
             (Some(gate), network)
         } else {
             (None, container::NetworkPlan::Host)
@@ -1840,7 +1886,7 @@ impl Inner {
     /// Ouvre le proxy et les relais d'un agent filtré, dans `dossier`.
     async fn porte(
         self: &Arc<Self>,
-        agent: &ProjectAgent,
+        qui: &Instance,
         plan: &ContainerPlan,
         externes: &Externes,
         dossier: std::io::Result<tempfile::TempDir>,
@@ -1853,7 +1899,7 @@ impl Inner {
         }
         let policy = reseau::NetworkPolicy {
             inner: Arc::downgrade(self),
-            agent_id: agent.id.clone(),
+            qui: qui.clone(),
             harness: plan.harness_id.to_string(),
             session: Arc::default(),
             mcp_hosts: externes.hotes.clone(),
@@ -1980,7 +2026,7 @@ impl Inner {
     /// Un événement du harness : mise à jour du message en cours et diffusion.
     fn on_event(
         self: &Arc<Self>,
-        agent_id: &str,
+        qui: &Instance,
         message_id: &str,
         event: Event,
         active: &Active,
@@ -1989,7 +2035,7 @@ impl Inner {
         let event = match event {
             Event::Usage(usage) => return active.track.lock().unwrap().report(usage),
             Event::Compaction(c) => {
-                match self.harness_compaction(agent_id, message_id, c, active, settings) {
+                match self.harness_compaction(qui, message_id, c, active, settings) {
                     Some(activity) => Event::Activity(activity),
                     None => return,
                 }
@@ -2023,7 +2069,7 @@ impl Inner {
                         None => m.activities.push(activity.clone()),
                     }
                 }
-                self.audit_activity(agent_id, previous.as_ref(), &activity);
+                self.audit_activity(qui, previous.as_ref(), &activity);
                 self.emit(&ServerMsg::Activity {
                     message_id: message_id.to_string(),
                     activity,
@@ -2032,7 +2078,7 @@ impl Inner {
             Event::Permission(request) => {
                 let deja_vu = request.tool.as_deref().is_some_and(|outil| {
                     crate::mcp::sans_demande(outil)
-                        || crate::mcp::geste_de_page(outil) && self.navigue_sur_le_pc(agent_id)
+                        || crate::mcp::geste_de_page(outil) && self.navigue_sur_le_pc(qui)
                 });
                 if deja_vu && let Some(option) = securite::allow_option(&request.options) {
                     // Un outil de Binome suit déjà les approbations de Binome :
@@ -2044,7 +2090,7 @@ impl Inner {
                     request,
                     toujours,
                     detail,
-                }) = self.juger(&mut st, agent_id, request, active)
+                }) = self.juger(&mut st, qui, request, active)
                 else {
                     return;
                 };
@@ -2053,19 +2099,20 @@ impl Inner {
                     None => self.masque().mask(&request.title),
                 };
                 let label = securite::kind_label(ApprovalKind::Permission);
-                let mode = self.approval_mode(agent_id, ApprovalKind::Permission);
+                let mode = self.approval_mode(qui, ApprovalKind::Permission);
                 if !toujours
-                    && self.granted(agent_id, ApprovalKind::Permission, mode)
+                    && self.granted(qui, ApprovalKind::Permission, mode)
                     && let Some(option) = securite::allow_option(&request.options)
                 {
                     let _ = request.reply.send(Some(option));
-                    self.audit(agent_id, AuditKind::Approval, &title, label, "automatique");
+                    self.audit(qui, AuditKind::Approval, &title, label, "automatique");
                     return;
                 }
-                self.audit(agent_id, AuditKind::Approval, &title, label, "demandée");
+                self.audit(qui, AuditKind::Approval, &title, label, "demandée");
                 let info = Permission {
                     request_id: binome_core::new_id(),
-                    agent_id: agent_id.to_string(),
+                    agent_id: qui.to_string(),
+                    thread: qui.fil().to_string(),
                     message_id: message_id.to_string(),
                     title,
                     detail,
@@ -2078,7 +2125,7 @@ impl Inner {
                     info,
                     reply: Some(request.reply),
                 });
-                self.set_state(&mut st, agent_id, AgentState::Waiting, None);
+                self.set_state(&mut st, qui, AgentState::Waiting, None);
             }
             Event::Usage(_) | Event::Compaction(_) => {}
         }
@@ -2276,6 +2323,7 @@ fn new_message(author: &Actor, channel: &str, text: &str, status: MessageStatus)
         context: Vec::new(),
         images: vec![],
         dictee: None,
+        thread: None,
     }
 }
 
@@ -2482,26 +2530,43 @@ fn split_first_channel(pending: Vec<ChatMessage>) -> (Vec<ChatMessage>, Vec<Chat
     pending.into_iter().partition(|m| m.channel == first)
 }
 
-/// Dans un canal privé, un message va à tous les agents membres sauf son
-/// auteur, sans mention nécessaire ; une mention d'un non-membre est ignorée.
-fn channel_recipients<'a>(
-    agents: &'a [ProjectAgent],
+/// Dans un fil à part, un message va à toutes les instances qui le suivent
+/// sauf celle qui l'écrit, sans mention nécessaire ; une mention de quelqu'un
+/// d'autre est ignorée. Un agent qui y écrit d'ailleurs ne s'y réveille
+/// lui-même que s'il a ouvert ce fil, se nomme ou y est seul.
+fn channel_recipients(
+    agents: &[ProjectAgent],
     channel: &Channel,
     message: &ChatMessage,
-) -> Vec<&'a ProjectAgent> {
-    channel
-        .members
-        .iter()
-        .filter(|id| **id != message.author_id)
-        .filter_map(|id| agents.iter().find(|a| &a.id == id))
-        .collect()
+) -> Vec<Instance> {
+    let suivent = instance::suivent(channel)
+        .into_iter()
+        .filter(|qui| agents.iter().any(|a| a.id == qui.agent()));
+    let Some(auteur) = Instance::auteur(message) else {
+        return suivent.collect();
+    };
+    let (lui, autres): (Vec<_>, Vec<_>) = suivent
+        .filter(|qui| *qui != auteur)
+        .partition(|qui| qui.agent() == auteur.agent());
+    let se_parle = autres.is_empty()
+        || instance::ouvreur(channel).as_ref() == Some(&auteur)
+        || auteur.fil() == channel.id
+        || mentions(agents, &message.text)
+            .iter()
+            .any(|a| a.id == auteur.agent());
+    if se_parle {
+        lui.into_iter().chain(autres).collect()
+    } else {
+        autres
+    }
 }
 
-/// Agents qui reçoivent `message` : ceux qu'il mentionne, ou l'agent par
-/// défaut si un humain écrit sans mentionner personne. L'auteur est exclu.
-fn recipients<'a>(agents: &'a [ProjectAgent], message: &ChatMessage) -> Vec<&'a ProjectAgent> {
+/// Qui reçoit `message`, écrit dans le fil principal : les agents qu'il
+/// mentionne, ou l'agent par défaut si un humain écrit sans mentionner
+/// personne. L'auteur est exclu, sauf s'il écrit depuis un autre fil.
+fn recipients(agents: &[ProjectAgent], message: &ChatMessage) -> Vec<Instance> {
     let mentioned = mentions(agents, &message.text);
-    let mut out: Vec<&ProjectAgent> = if mentioned.is_empty() {
+    let choisis: Vec<&ProjectAgent> = if mentioned.is_empty() {
         match (message.author_kind, agents.first()) {
             (ActorKind::Human, Some(default)) => vec![default],
             _ => vec![],
@@ -2509,8 +2574,12 @@ fn recipients<'a>(agents: &'a [ProjectAgent], message: &ChatMessage) -> Vec<&'a 
     } else {
         mentioned
     };
-    out.retain(|a| a.id != message.author_id);
-    out
+    let auteur = Instance::auteur(message);
+    choisis
+        .into_iter()
+        .map(|a| Instance::principale(&a.id))
+        .filter(|qui| auteur.as_ref() != Some(qui))
+        .collect()
 }
 
 /// Agents mentionnés dans `text` : `@Nom` (casse ignorée, la correspondance la
@@ -2627,6 +2696,10 @@ mod tests {
         agents.iter().map(|a| a.id.clone()).collect()
     }
 
+    fn cles(instances: &[Instance]) -> Vec<String> {
+        instances.iter().map(Instance::cle).collect()
+    }
+
     fn mentioned(text: &str) -> Vec<String> {
         who(&mentions(&team(), text))
     }
@@ -2720,7 +2793,7 @@ mod tests {
     }
 
     fn receivers(kind: ActorKind, author: &str, text: &str) -> Vec<String> {
-        who(&recipients(&team(), &msg(kind, author, text)))
+        cles(&recipients(&team(), &msg(kind, author, text)))
     }
 
     #[test]
@@ -2763,8 +2836,8 @@ mod tests {
         assert!(receivers(ActorKind::Agent, "a1", "@Assistant").is_empty());
         // Un humain dont l'identifiant ressemble à celui d'un agent n'est pas exclu pour autant…
         assert_eq!(receivers(ActorKind::Human, "a1", "@Critique"), ["a2"]);
-        // … mais l'auteur d'un message n'est jamais son propre destinataire.
-        assert!(receivers(ActorKind::Human, "a1", "bonjour").is_empty());
+        // … ni pris pour lui.
+        assert_eq!(receivers(ActorKind::Human, "a1", "bonjour"), ["a1"]);
     }
 
     #[test]
@@ -2841,6 +2914,7 @@ mod tests {
             members: members.iter().map(|m| m.to_string()).collect(),
             created_by: "h".into(),
             at: "2026-01-01T00:00:00Z".into(),
+            parent: None,
         }
     }
 
@@ -2852,7 +2926,7 @@ mod tests {
     ) -> Vec<String> {
         let mut m = msg(kind, author, text);
         m.channel = "c1".into();
-        who(&channel_recipients(&team(), &private(members), &m))
+        cles(&channel_recipients(&team(), &private(members), &m))
     }
 
     #[test]
@@ -2861,21 +2935,21 @@ mod tests {
         // Sans mention, dans l'ordre des membres.
         assert_eq!(
             private_receivers(&members, ActorKind::Human, "h", "bonjour"),
-            ["a2", "a3", "a1"]
+            ["a2@c1", "a3@c1", "a1@c1"]
         );
         assert_eq!(
             private_receivers(&members, ActorKind::Agent, "a3", "bonjour"),
-            ["a2", "a1"]
+            ["a2@c1", "a1@c1"]
         );
         // Une mention d'un non-membre ne le réveille pas ; un membre n'est pas servi deux fois.
         assert_eq!(
             private_receivers(&["a2"], ActorKind::Human, "h", "@Assistant @tous @Critique"),
-            ["a2"]
+            ["a2@c1"]
         );
         // Un membre qui n'est plus dans le projet est ignoré.
         assert_eq!(
             private_receivers(&["a2", "a9"], ActorKind::Human, "h", "x"),
-            ["a2"]
+            ["a2@c1"]
         );
         assert!(private_receivers(&["a2"], ActorKind::Agent, "a2", "moi").is_empty());
     }
@@ -3173,7 +3247,7 @@ mod tests {
             std::time::Duration::from_millis(50);
         let mut rx = chat.inner.tx.subscribe();
         let err = chat
-            .approve("a1", ApprovalKind::Delete, "Supprimer x")
+            .approve(&inst("a1"), ApprovalKind::Delete, "Supprimer x")
             .await
             .unwrap_err();
         assert_eq!(err, "L'humain n'a pas répondu à temps.");
@@ -3195,7 +3269,7 @@ mod tests {
 
         chat.shutdown();
         assert_eq!(
-            chat.approve("a1", ApprovalKind::Delete, "x").await,
+            chat.approve(&inst("a1"), ApprovalKind::Delete, "x").await,
             Err("Le projet est fermé.".into())
         );
     }
@@ -3210,13 +3284,13 @@ mod tests {
         let mut attend = Runtime::new();
         attend.state = AgentState::Waiting;
         st.agents.insert("attend".into(), attend);
-        chat.inner.resume_after_answer(&mut st, "repos");
-        chat.inner.resume_after_answer(&mut st, "inconnu");
+        chat.inner.resume_after_answer(&mut st, &inst("repos"));
+        chat.inner.resume_after_answer(&mut st, &inst("inconnu"));
         assert!(rx.try_recv().is_err(), "rien ne bouge");
-        assert!(!st.agents.contains_key("inconnu"));
-        chat.inner.resume_after_answer(&mut st, "attend");
-        assert_eq!(st.agents["attend"].state, AgentState::Thinking);
-        assert_eq!(st.agents["repos"].state, AgentState::Idle);
+        assert!(!st.agents.contains_key(&inst("inconnu")));
+        chat.inner.resume_after_answer(&mut st, &inst("attend"));
+        assert_eq!(st.agents[&inst("attend")].state, AgentState::Thinking);
+        assert_eq!(st.agents[&inst("repos")].state, AgentState::Idle);
         assert!(rx.try_recv().is_ok());
     }
 
@@ -3269,7 +3343,7 @@ mod tests {
         discovery.scan_and_connect().await;
 
         // Harness inconnu du PC.
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert_eq!(
             err,
             "Le harness « opencode » de l'agent « Assistant » est introuvable sur ce PC."
@@ -3280,19 +3354,19 @@ mod tests {
             .store
             .update_project(&id, |p| p.agents[0].harness = "claude-code".into())
             .unwrap();
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert_eq!(
             err,
             "Le harness « Claude Code » de l'agent « Assistant » ne peut pas être lancé en ACP."
         );
 
         // Agent retiré entre-temps.
-        let err = chat.inner.resolve("a9").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a9")).await.err().unwrap();
         assert_eq!(err, "L'agent a9 n'est plus dans le projet.");
 
         // Projet disparu.
         chat.inner.store.trash_project(&id).unwrap();
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert!(err.starts_with("Projet illisible : "), "{err}");
     }
 
@@ -3328,7 +3402,7 @@ mod tests {
         discovery.scan_and_connect().await;
 
         // Sur le PC : la commande ACP du harness détecté.
-        let resolved = chat.inner.resolve("a1").await.unwrap();
+        let resolved = chat.inner.resolve(&inst("a1")).await.unwrap();
         match resolved.launch {
             Launch::Pc(command) => assert_eq!(command.args, ["acp"]),
             Launch::Container(_) => panic!("devait tourner sur le PC"),
@@ -3336,7 +3410,7 @@ mod tests {
 
         // Automatique sans moteur : l'erreur du choix, pas un lancement sur le PC.
         set_containers(&chat, ContainerPref::Auto);
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert!(
             err.starts_with("Aucun moteur de conteneurs trouvé"),
             "{err}"
@@ -3344,13 +3418,13 @@ mod tests {
         set_containers(&chat, ContainerPref::Docker);
         install(bin.path(), "podman");
         discovery.scan_and_connect().await;
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert!(err.starts_with("Docker n'est pas installé"), "{err}");
 
         // Avec Podman : un plan de conteneur, avec la recette du harness et le
         // dossier personnel de la recherche.
         set_containers(&chat, ContainerPref::Auto);
-        let resolved = chat.inner.resolve("a1").await.unwrap();
+        let resolved = chat.inner.resolve(&inst("a1")).await.unwrap();
         let Launch::Container(plan) = resolved.launch else {
             panic!("devait tourner dans un conteneur");
         };
@@ -3380,10 +3454,10 @@ mod tests {
             .update_project(&id, |p| p.agents[0].harness = "claude-code".into())
             .unwrap();
         set_containers(&chat, ContainerPref::Off);
-        assert!(chat.inner.resolve("a1").await.is_err());
+        assert!(chat.inner.resolve(&inst("a1")).await.is_err());
         set_containers(&chat, ContainerPref::Podman);
         assert!(matches!(
-            chat.inner.resolve("a1").await.unwrap().launch,
+            chat.inner.resolve(&inst("a1")).await.unwrap().launch,
             Launch::Container(_)
         ));
 
@@ -3392,7 +3466,7 @@ mod tests {
             .store
             .update_project(&id, |p| p.agents[0].harness = "goose".into())
             .unwrap();
-        let err = chat.inner.resolve("a1").await.err().unwrap();
+        let err = chat.inner.resolve(&inst("a1")).await.err().unwrap();
         assert_eq!(
             err,
             "goose ne sait pas encore tourner en conteneur ; choisis « Sur le PC » dans les Réglages pour l'utiliser."
@@ -3446,7 +3520,7 @@ mod tests {
         let set = |state, detail: Option<&str>| {
             let mut st = chat.inner.state.lock().unwrap();
             chat.inner
-                .set_state(&mut st, "a1", state, detail.map(String::from));
+                .set_state(&mut st, &inst("a1"), state, detail.map(String::from));
         };
         set(AgentState::Idle, None);
         assert!(announced(&mut rx).is_empty(), "déjà au repos");

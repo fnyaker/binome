@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use self::lancer::{Commande, Conteneur, Git, Sortie, dernieres};
 use self::lecture::{Changement, Commit, Fichier, Genre};
 pub(crate) use self::pousser::{REGLE, Regle};
+use crate::chat::Instance;
 use crate::room::{ENGINE_CONN, Room};
 
 /// Les commits récents que montre la carte.
@@ -573,7 +574,7 @@ impl Room {
         message: &str,
         chemins: &[String],
         identite: Option<&Donnee>,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<String, String> {
         self.depot_modifiable()?;
         let message = message.trim();

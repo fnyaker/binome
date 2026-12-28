@@ -18,6 +18,7 @@ use tokio::process::Command;
 use tokio::sync::watch;
 
 use crate::AppState;
+use crate::chat::Instance;
 use crate::chat::navigateur::COUPE;
 use crate::room::Room;
 use session::Session;
@@ -98,8 +99,8 @@ fn commande(programme: &Path, options: Vec<String>) -> Command {
 }
 
 impl Navigateurs {
-    fn de(&self, agent: &str) -> Option<Arc<Session>> {
-        self.toutes().into_iter().find(|s| s.agent == agent)
+    fn de(&self, agent: &Instance) -> Option<Arc<Session>> {
+        self.toutes().into_iter().find(|s| s.agent == agent.cle())
     }
 
     fn toutes(&self) -> Vec<Arc<Session>> {
@@ -129,7 +130,7 @@ impl Room {
     }
 
     /// Le navigateur de l'agent, ouvert s'il ne l'est pas.
-    async fn navigateur(&self, s: &AppState, agent: &str) -> Result<Arc<Session>, String> {
+    async fn navigateur(&self, s: &AppState, agent: &Instance) -> Result<Arc<Session>, String> {
         let _tour = self.navigateurs.ouverture.lock().await;
         if !self.chat().navigateur_ouvert(agent) {
             return Err(COUPE.into());
@@ -150,7 +151,7 @@ impl Room {
         let politique = self
             .chat()
             .politique_navigateur(agent, s.port(), s.origine().port());
-        let session = Session::ouvrir(&programme, agent, politique, self.me.clone()).await?;
+        let session = Session::ouvrir(&programme, &agent.cle(), politique, self.me.clone()).await?;
         self.navigateurs
             .sessions
             .lock()

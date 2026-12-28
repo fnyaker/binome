@@ -16,7 +16,8 @@ pub const SUBAGENT: &str = "sous_agent";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
     pub id: String,
-    /// L'agent qui observe (id) et son nom au moment de la demande.
+    /// L'agent qui observe (son id, suivi de son fil hors du principal) et son
+    /// nom au moment de la demande.
     pub agent: String,
     pub agent_name: String,
     /// L'élément observé, le canevas, ou le sujet du bus des cartes (un seul

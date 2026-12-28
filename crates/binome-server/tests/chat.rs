@@ -76,6 +76,8 @@ mod fichiers;
 mod fil;
 #[path = "chat/file.rs"]
 mod file;
+#[path = "chat/fils.rs"]
+mod fils;
 #[path = "chat/flux.rs"]
 mod flux;
 #[path = "chat/graphique.rs"]
@@ -1436,6 +1438,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 context: vec![],
                 images: vec![],
                 dictee: None,
+                thread: None,
             })
             .unwrap();
     })
@@ -1484,6 +1487,7 @@ async fn only_the_last_200_messages_are_sent() {
                     context: vec![],
                     images: vec![],
                     dictee: None,
+                    thread: None,
                 })
                 .unwrap();
         }
@@ -1873,8 +1877,9 @@ async fn an_agent_opens_a_channel_with_a_tool() {
     c.say("outil:ouvrir Critique message").await;
     let channel = c.expect("canal annoncé", |v| v["type"] == "channel").await["channel"].clone();
     assert_eq!(channel["name"], "Assistant · Critique");
-    assert_eq!(channel["members"], json!(["a1", "a2"]));
+    assert_eq!(channel["members"], json!(["a2"]));
     assert_eq!(channel["createdBy"], "a1");
+    assert_eq!(channel["parent"], "fil");
     let id = channel["id"].as_str().unwrap().to_string();
 
     // Critique reçoit le message et répond dans le canal.
@@ -2138,7 +2143,7 @@ async fn an_agent_cannot_write_in_a_channel_it_is_not_a_member_of() {
 }
 
 #[tokio::test]
-async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
+async fn each_thread_has_its_own_queue_and_its_replies_go_back_to_it() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
     let x = c.open_channel(None, &["a2"]).await;
@@ -2147,42 +2152,37 @@ async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
         x["id"].as_str().unwrap().to_string(),
         y["id"].as_str().unwrap().to_string(),
     );
-    // Critique attend une autorisation : les messages suivants font la queue.
-    c.say("@Critique permission").await;
+    // Critique attend une autorisation dans « Critique » : les messages suivants
+    // y font la queue, sans retenir l'autre fil.
+    c.say_in(&x, "permission").await;
     let p = c.expect("demande", |v| v["type"] == "permission").await;
     c.say_in(&x, "un").await;
-    c.say_in(&y, "deux").await;
     c.say_in(&x, "trois").await;
-    c.expect("trois remis", |v| {
-        v["type"] == "message" && v["message"]["text"] == "trois"
-    })
-    .await;
-    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
-        .await;
+    c.say_in(&y, "deux").await;
     c.until("Revue répond", is_done_in("Critique", y.clone()))
         .await;
+    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+        .await;
+    c.until("Critique finit", |v| {
+        is_done_in("Critique", x.clone())(v)
+            && v["message"]["text"] == "Reçu : trois [modèle rapide]"
+    })
+    .await;
     let h = e.quiet().await;
 
-    // Un tour par canal : le plus ancien d'abord, ses messages groupés.
-    let prompts = e.prompts_of("Critique");
+    // Deux sessions, chacune avec sa consigne ; les messages en file, groupés.
+    let mut prompts = e.prompts_of("Critique");
     assert_eq!(prompts.len(), 3, "{prompts:?}");
-    assert_eq!(prompts[0][1], "[fil] Maître : @Critique permission");
-    assert_eq!(
-        prompts[1],
-        ["[#Critique] Maître : un", "[#Critique] Maître : trois"]
-    );
-    assert_eq!(prompts[2], ["[#Revue] Maître : deux"]);
-    assert_eq!(
-        in_channel(&h, &x),
-        [
-            ("Maître".to_string(), "un".to_string()),
-            ("Maître".to_string(), "trois".to_string()),
-            (
-                "Critique".to_string(),
-                "Reçu : trois [modèle rapide]".to_string()
-            ),
-        ]
-    );
+    let derniers: Vec<String> = prompts
+        .iter_mut()
+        .map(|p| p.split_off(p.len() - 1).remove(0))
+        .collect();
+    assert!(derniers.contains(&"[#Revue] Maître : deux".to_string()));
+    assert!(derniers.contains(&"[#Critique] Maître : trois".to_string()));
+    assert!(prompts.contains(&vec!["[#Critique] Maître : un".to_string()]));
+    let consignes = prompts.concat();
+    let consignes = consignes.iter().filter(|b| b.starts_with("Tu es l'agent"));
+    assert_eq!(consignes.count(), 2);
     assert_eq!(
         in_channel(&h, &y),
         [
@@ -2701,7 +2701,7 @@ async fn the_open_channel_tool_creates_or_reuses_a_channel() {
         .await;
     assert_eq!((name.as_str(), error), ("Revue", false));
     let announced = c.expect("canal annoncé", |v| v["type"] == "channel").await;
-    assert_eq!(announced["channel"]["members"], json!(["a1", "a2"]));
+    assert_eq!(announced["channel"]["members"], json!(["a2"]));
     assert_eq!(announced["channel"]["createdBy"], "a1");
     let id = announced["channel"]["id"].as_str().unwrap().to_string();
     c.expect("premier message", |v| {
@@ -2727,7 +2727,8 @@ async fn the_open_channel_tool_creates_or_reuses_a_channel() {
             && v["message"]["text"] == "second"
     })
     .await;
-    // Critique, lui, retrouve le même canal en nommant l'agent qui l'a ouvert.
+    // Critique, qui travaille dans le fil principal, en ouvre un à lui : c'est
+    // un autre travail, dont les réponses lui reviennent.
     let (from_critique, _) = e
         .tool(
             "a2",
@@ -2735,7 +2736,7 @@ async fn the_open_channel_tool_creates_or_reuses_a_channel() {
             json!({ "agents": ["Assistant"], "texte": "retour" }),
         )
         .await;
-    assert_eq!(from_critique, "Revue");
+    assert_eq!(from_critique, "Critique · Assistant");
 
     // Un nom pris par un autre canal est numéroté ; sans nom, les membres s'enchaînent.
     let (taken, _) = e
@@ -2788,7 +2789,7 @@ async fn the_open_channel_tool_creates_or_reuses_a_channel() {
         assert!(error, "{arguments} : {text}");
     }
     let channels = e.history().await["channels"].as_array().unwrap().len();
-    assert_eq!(channels, 3, "les refus n'ont rien créé");
+    assert_eq!(channels, 4, "les refus n'ont rien créé");
 }
 
 #[tokio::test]
@@ -4805,7 +4806,12 @@ async fn a_mission_wakes_the_subagent_in_a_private_channel() {
     assert_eq!(channel["createdBy"], "a1");
     let id = channel["id"].as_str().unwrap().to_string();
     let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-    assert_eq!(channel["members"], json!(["a1", copy_id]));
+    assert_eq!(
+        channel["members"],
+        json!([copy_id]),
+        "le chef suit sans y travailler"
+    );
+    assert_eq!(channel["parent"], "fil");
     // Le sous-agent répond avec le modèle de sa base.
     let reply = c.expect("réponse", is_done_in("Copie", id.clone())).await;
     assert_eq!(

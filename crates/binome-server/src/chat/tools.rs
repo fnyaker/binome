@@ -10,10 +10,11 @@ use binome_core::protocol::{Channel, MessageStatus};
 use binome_core::{Actor, ActorKind};
 use binome_store::ProjectInfo;
 
+use super::instance::en_est;
 use super::subagents::role_suffix;
 use binome_store::ContainerPref;
 
-use super::{CONTAINER_WORKDIR, Chat, MAIN_CHANNEL, folders_report, new_message};
+use super::{CONTAINER_WORKDIR, Chat, Instance, MAIN_CHANNEL, folders_report, new_message};
 
 /// Nombre de messages lus par défaut, et au plus.
 pub const READ_DEFAULT: usize = 20;
@@ -23,20 +24,21 @@ impl Chat {
     /// L'agent publie dans le fil ou dans un canal dont il est membre.
     pub(crate) fn tool_write(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         channel: &str,
         text: &str,
     ) -> Result<String, String> {
         if text.trim().is_empty() {
             return Err("Le texte du message est vide.".into());
         }
-        let (_, actor) = self.caller(agent_id)?;
+        let (_, actor) = self.caller(qui)?;
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
             return Err("Le projet est fermé.".into());
         }
-        let (id, name) = self.reachable(agent_id, channel)?;
-        let message = new_message(&actor, &id, text, MessageStatus::Done);
+        let (id, name) = self.reachable(qui, channel)?;
+        let mut message = new_message(&actor, &id, text, MessageStatus::Done);
+        message.thread = qui.ailleurs_que(&id);
         self.inner.post(&mut st, message);
         Ok(format!("Message publié dans {name}."))
     }
@@ -46,7 +48,7 @@ impl Chat {
     /// Renvoie le nom du canal.
     pub(crate) fn tool_open(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         names: &[String],
         text: &str,
         name: Option<&str>,
@@ -54,8 +56,8 @@ impl Chat {
         if text.trim().is_empty() {
             return Err("Le texte du message est vide.".into());
         }
-        let (project, actor) = self.caller(agent_id)?;
-        let mut members = vec![agent_id.to_string()];
+        let (project, actor) = self.caller(qui)?;
+        let mut members = Vec::new();
         for wanted in names {
             let found = project
                 .agents
@@ -66,19 +68,22 @@ impl Chat {
                     "Agent inconnu : « {wanted} ». Utilise lister_agents pour connaître les noms."
                 ));
             };
-            if !members.contains(&found.id) {
+            if found.id != qui.agent() && !members.contains(&found.id) {
                 members.push(found.id.clone());
             }
         }
-        if members.len() < 2 {
+        if members.is_empty() {
             return Err("Nomme au moins un autre agent que toi.".into());
         }
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
             return Err("Le projet est fermé.".into());
         }
-        let (channel, _) = self.inner.open_channel(agent_id, name, &members, true)?;
-        let message = new_message(&actor, &channel.id, text, MessageStatus::Done);
+        let (channel, _) = self
+            .inner
+            .open_channel((qui, Some(qui.fil())), name, &members, true)?;
+        let mut message = new_message(&actor, &channel.id, text, MessageStatus::Done);
+        message.thread = qui.ailleurs_que(&channel.id);
         self.inner.post(&mut st, message);
         Ok(channel.name)
     }
@@ -126,7 +131,7 @@ impl Chat {
             "- {MAIN_CHANNEL} : le fil commun, avec l'humain et tous les agents"
         )];
         for channel in self.inner.channels() {
-            if channel.members.iter().any(|m| m == agent_id) {
+            if en_est(&channel, agent_id) {
                 lines.push(format!(
                     "- {} (id {}) : {}",
                     channel.name,
@@ -140,24 +145,24 @@ impl Chat {
 
     /// Les agents du projet : nom, harness, modèle, au travail ou libre ;
     /// « (toi) » pour l'appelant.
-    pub(crate) fn tool_agents(&self, agent_id: &str) -> Result<String, String> {
-        let (project, _) = self.caller(agent_id)?;
+    pub(crate) fn tool_agents(&self, qui: &Instance) -> Result<String, String> {
+        let (project, _) = self.caller(qui)?;
         let st = self.inner.state.lock().unwrap();
         let mut lines: Vec<String> = project
             .agents
             .iter()
             .map(|a| {
                 let model = a.model.as_deref().unwrap_or("modèle par défaut");
-                let me = if a.id == agent_id { " (toi)" } else { "" };
+                let me = if a.id == qui.agent() { " (toi)" } else { "" };
                 let metier = self
                     .inner
                     .role_de(a)
                     .map(|r| format!(", rôle {}", r.name.trim()))
                     .unwrap_or_default();
                 let role = role_suffix(a, &project.agents);
-                let etat = match st.agents.get(&a.id) {
-                    _ if a.id == agent_id => "",
-                    Some(rt) if rt.running => ", au travail",
+                let etat = match st.au_travail(&a.id) {
+                    _ if a.id == qui.agent() => "",
+                    true => ", au travail",
                     _ => ", libre",
                 };
                 format!(
@@ -168,7 +173,7 @@ impl Chat {
             })
             .collect();
         // Utile seulement à qui a de quoi créer un sous-agent.
-        if self.is_ordinary(agent_id) && project.agents.iter().any(|a| a.duplicable) {
+        if self.is_ordinary(qui) && project.agents.iter().any(|a| a.duplicable) {
             lines.extend(self.ligne_des_roles());
         }
         Ok(lines.join("\n"))
@@ -177,11 +182,11 @@ impl Chat {
     /// Le dossier de travail et les dossiers supplémentaires de l'agent : ceux
     /// de sa session ouverte (ce qui est vraiment monté), sinon ceux que lui
     /// donneraient les réglages.
-    pub(crate) fn tool_folders(&self, agent_id: &str) -> Result<String, String> {
-        let (project, _) = self.caller(agent_id)?;
+    pub(crate) fn tool_folders(&self, qui: &Instance) -> Result<String, String> {
+        let (project, _) = self.caller(qui)?;
         let active = {
             let st = self.inner.state.lock().unwrap();
-            st.agents.get(agent_id).and_then(|rt| rt.session.clone())
+            st.agents.get(qui).and_then(|rt| rt.session.clone())
         };
         let (place, container) = match active {
             Some(active) => (active.key.place.clone(), active.key.container.is_some()),
@@ -194,9 +199,9 @@ impl Chat {
                 let agent = project
                     .agents
                     .iter()
-                    .find(|a| a.id == agent_id)
+                    .find(|a| a.id == qui.agent())
                     .ok_or("Tu ne fais plus partie du projet.")?;
-                let place = self.inner.place_of(&project, agent, &settings)?;
+                let place = self.inner.place_of(qui, &project, agent, &settings)?;
                 let containers = settings
                     .effective(&project.overrides, Some(&agent.overrides))
                     .containers;
@@ -245,7 +250,7 @@ impl Chat {
                 "Canal introuvable : « {reference} ». Utilise lister_canaux pour voir les tiens."
             ));
         };
-        if !channel.members.iter().any(|m| m == agent_id) {
+        if !en_est(&channel, agent_id) {
             return Err(format!("Tu n'es pas membre du canal « {} ».", channel.name));
         }
         Ok((channel.id, channel.name))

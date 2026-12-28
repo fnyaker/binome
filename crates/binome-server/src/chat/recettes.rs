@@ -18,7 +18,7 @@ use binome_store::reseau::{NetworkMode, Rules};
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::reseau::NetworkPolicy;
-use super::{Chat, resources, runtime_choice};
+use super::{Chat, Instance, resources, runtime_choice};
 use crate::maitre::Chez;
 use crate::recettes::apercu::Cible;
 use crate::recettes::services::EnMarche;
@@ -104,7 +104,7 @@ impl Chat {
     /// Le projet, l'agent `agent` et les réglages qui valent pour lui.
     pub(super) fn droits(
         &self,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<(ProjectInfo, Option<ProjectAgent>, Effective), String> {
         let project = self
             .inner
@@ -116,7 +116,7 @@ impl Chat {
                 project
                     .agents
                     .iter()
-                    .find(|a| a.id == id)
+                    .find(|a| a.id == id.agent())
                     .cloned()
                     .ok_or("L'agent qui a lancé la recette n'est plus dans le projet.")
             })
@@ -130,7 +130,7 @@ impl Chat {
     /// Le moteur de conteneurs des recettes de cet appelant (`None` : le PC).
     pub(crate) async fn moteur_des_recettes(
         &self,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<Option<Engine>, String> {
         let (_, _, effective) = self.droits(agent)?;
         let discovery = self.inner.agents.snapshot().await;
@@ -148,21 +148,23 @@ impl Chat {
         &self,
         recettes: &Recettes,
         recette: &Recette,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
         ailleurs: Option<&std::path::Path>,
         ports: &[u16],
         etape: impl Fn(&str),
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
         let (project, _, effective) = self.droits(agent)?;
-        let appelant = agent.unwrap_or(RECETTES);
+        let appelant = agent
+            .cloned()
+            .unwrap_or_else(|| Instance::principale(RECETTES));
         let settings = inner
             .store
             .settings()
             .map_err(|e| format!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;
-        let secrets = inner.received_secrets(&settings, &project, appelant, values);
-        let (mut travail, mut dossiers) = self.lieux_carte(agent)?;
+        let secrets = inner.received_secrets(&settings, &project, &appelant, values);
+        let (mut travail, mut dossiers) = self.lieux_carte(agent.map(|a| a.agent()))?;
         if let Some(copie) = ailleurs {
             // Comme pour son agent : les dossiers partagés s'y lisent.
             travail = copie.to_path_buf();
@@ -274,7 +276,7 @@ impl Chat {
             relays.dedup();
             let policy = NetworkPolicy {
                 inner: Arc::downgrade(inner),
-                agent_id: appelant.to_string(),
+                qui: appelant.clone(),
                 harness: String::new(),
                 session: Arc::default(),
                 mcp_hosts: Vec::new(),
@@ -347,7 +349,7 @@ impl Chat {
             (false, true) => Genre::Service,
             (false, false) => Genre::Recette,
         };
-        let demande = options.demande(genre, agent, &image, Vie::Ouverte);
+        let demande = options.demande(genre, agent.map(|a| a.agent()), &image, Vie::Ouverte);
         let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
         let place = inner.agents.places().prendre(demande, attendre).await?;
         lancement.place = Some(place);

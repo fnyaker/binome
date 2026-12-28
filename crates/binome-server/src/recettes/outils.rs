@@ -16,6 +16,7 @@ use super::execution::{Etat, Execution};
 use super::services::{self, PAS_EN_COPIE};
 use super::{Ailleurs, RELANCES_MAX, api, capture, ecran};
 use crate::AppState;
+use crate::chat::Instance;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::room::Room;
 
@@ -271,7 +272,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
 /// conteneur, elle ne peut rien de plus que lui. Sur le PC, c'est une commande
 /// comme une autre ; des services se fabriquent avec le réseau du PC ; publier
 /// en sort.
-async fn accorder(room: &Room, agent: &str, nom: &str, r: &Recette) -> Result<(), String> {
+async fn accorder(room: &Room, agent: &Instance, nom: &str, r: &Recette) -> Result<(), String> {
     let chat = room.chat();
     let titre = format!("Lancer « {nom} » : {}", r.quoi());
     let publie = nom == DEPLOYER;
@@ -296,7 +297,7 @@ async fn accorder(room: &Room, agent: &str, nom: &str, r: &Recette) -> Result<()
 
 async fn lancer(
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     ailleurs: Option<&Ailleurs>,
     nom: &str,
     args: &Value,
@@ -353,14 +354,14 @@ async fn rapport_complet(room: &Room, e: &Execution) -> String {
 
 /// Outil `deployer` : les services partent du projet, pas de la copie de
 /// l'agent.
-async fn deployer(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn deployer(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let nom = room.recette_services(opt_text_arg(args, "recette")?)?;
     lancer(room, agent, None, &nom, args).await
 }
 
 /// Outil `remettre_donnees`. Plus long que [`ATTENTE`], l'agent reprend la main
 /// et un message lui dit la fin.
-async fn remettre_donnees(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn remettre_donnees(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let nom = match opt_text_arg(args, "recette")? {
         Some(nom) => nom.to_string(),
         None => room.recette_des_donnees()?,
@@ -381,7 +382,7 @@ async fn remettre_donnees(room: &Room, agent: &str, args: &Value) -> Result<Stri
     }
     let me = room.me.upgrade().ok_or("Le projet est fermé.")?;
     let (dire, dite) = tokio::sync::oneshot::channel();
-    let agent = agent.to_string();
+    let agent = agent.clone();
     tokio::spawn(async move {
         let fin = me.remettre_donnees(&nom, Some(&agent)).await;
         // Personne n'attend plus : l'agent le lit dans le fil.
@@ -557,7 +558,7 @@ fn garder_images(s: &AppState, room: &Room, v: &VersionMontree) {
 pub(crate) async fn call(
     s: &AppState,
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {

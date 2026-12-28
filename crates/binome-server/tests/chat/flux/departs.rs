@@ -338,26 +338,32 @@ async fn a_stopped_flow_leaves_the_agent_to_the_others() {
     let (long, court) = (flux("Long", "sois lent"), flux("Court", "dis:court"));
     let long = e.lancer(&long, json!({})).await;
     c.expect("premier point", |v| v["type"] == "chunk").await;
+    // Un autre flux ne l'attend pas : il a son fil.
     let court = e.lancer(&court, json!({})).await;
-    e.wait_history("la question attend", |h| {
-        !texts(h, "Flux « Court »").is_empty()
-    })
-    .await;
-    c.say("@Critique humain").await;
+    assert_eq!(e.fini(&court).await["sortie"], "court");
+    c.expect("réponse au flux", is_message("Critique", "done"))
+        .await;
+    assert_eq!(e.recit(&long).await["etat"], "en-cours");
+    // Dans le fil du flux, l'humain attend son tour ; arrêté, il lui laisse la
+    // place.
+    let ou = e.history().await["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Flux · Long")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    c.say_in(&ou, "humain").await;
     c.expect("message remis", |v| v["message"]["authorName"] == "Maître")
         .await;
-    // Une question retirée de la file ; l'autre tour continue.
-    e.arreter(&court).await;
-    e.fini(&court).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(e.recit(&long).await["etat"], "en-cours");
-    // Le tour du flux arrêté s'interrompt, et l'humain passe.
     e.arreter(&long).await;
     let r = c.expect("réponse", is_message("Critique", "done")).await;
     let dit = r["message"]["text"].as_str().unwrap();
     assert!(dit.contains("humain"), "{dit}");
     let h = e.quiet().await;
-    assert_eq!(texts(&h, "Critique").len(), 2, "{h}");
+    assert_eq!(texts(&h, "Critique").len(), 3, "{h}");
 }
 
 #[tokio::test]
@@ -408,16 +414,11 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
     let f = e.flux(suite(
         "Question",
         json!({}),
-        vec![demande("Dit", "Critique", "dis:x")],
+        vec![demande("Dit", "Critique", "sois lent")],
     ));
     for retirer in [false, true] {
-        c.say("@Critique sois lent").await;
-        c.expect("premier point", |v| v["type"] == "chunk").await;
         let x = e.lancer(&f, json!({})).await;
-        c.expect("question", |v| {
-            v["message"]["authorName"] == "Flux « Question »"
-        })
-        .await;
+        c.expect("premier point", |v| v["type"] == "chunk").await;
         if retirer {
             e.set_agents(vec![agent("a1", "Assistant")]).await;
         } else {

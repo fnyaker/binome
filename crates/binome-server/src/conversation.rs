@@ -477,7 +477,7 @@ impl Session<'_> {
     async fn agir(&mut self, a: Action) -> Vec<Value> {
         match a {
             Action::Arreter => {
-                self.room.chat().stop(None).await;
+                self.room.chat().stop(None, None).await;
                 vec![json!({ "type": "arret" })]
             }
             Action::Condenser { demande, brut } => {

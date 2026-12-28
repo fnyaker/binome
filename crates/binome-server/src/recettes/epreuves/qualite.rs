@@ -9,6 +9,7 @@ use binome_store::qualite::{Bug, Genre, Mesure, Qualite};
 use serde_json::Value;
 
 use super::{Table, est_bonne, message, releve};
+use crate::chat::Instance;
 use crate::chat::now_rfc3339;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::{ENGINE_CONN, Room};
@@ -150,7 +151,7 @@ impl Room {
         if prete(&v) {
             let texte = "L'humain accepte ce qui a changé dans les tests : la version montrée est prête à commiter.";
             self.chat()
-                .deliver_relais(&Actor::system(), texte, &[v.agent]);
+                .deliver_relais(&Actor::system(), texte, &[Instance::de_cle(&v.agent)]);
         }
         true
     }

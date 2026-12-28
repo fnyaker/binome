@@ -544,7 +544,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Exécute l'outil `name` ; `None` si ce n'est pas un des siens.
 pub(crate) async fn call(
     room: &Room,
-    agent_id: &str,
+    agent_id: &crate::chat::Instance,
     name: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
@@ -591,7 +591,11 @@ fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
     out
 }
 
-async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+async fn appliquer(
+    room: &Room,
+    agent_id: &crate::chat::Instance,
+    args: &Value,
+) -> Result<String, String> {
     let (_, acteur) = room.chat().caller(agent_id)?;
     let reglage = room.chat().effective_agent(agent_id);
     if reglage.is_none_or(|e| e.project_options == ProjectOptions::Refuser) {

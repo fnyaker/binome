@@ -116,7 +116,7 @@ async fn each_model_works_in_its_copy_and_one_work_is_kept() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["id"] == second["id"])
+        .find(|x| x["id"] == second["copie"])
         .unwrap()["sceau"]
         .clone();
     assert_eq!(

@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 
 use super::contexte::Control;
 use super::subagents::free_name;
-use super::{Chat, Runtime, securite};
+use super::{Chat, Instance, Runtime, securite};
 
 impl Chat {
     /// L'agent écrit un résumé de son travail, entre deux tours ; sa session
@@ -15,7 +15,8 @@ impl Chat {
     pub(crate) fn instantane(&self, agent_id: &str) -> Result<(), String> {
         let agent = self.agent(agent_id)?;
         let mut st = self.inner.state.lock().unwrap();
-        self.inner.request(&mut st, &agent, Control::Snapshot);
+        self.inner
+            .request(&mut st, &Instance::principale(&agent.id), Control::Snapshot);
         Ok(())
     }
 
@@ -51,10 +52,8 @@ impl Chat {
                 .map_err(|e| e.to_string())?;
             self.inner.emit_agents(&info.agents);
         }
-        let rt = st
-            .agents
-            .entry(agent.id.clone())
-            .or_insert_with(Runtime::new);
+        let qui = Instance::principale(&agent.id);
+        let rt = st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
         if rt.running {
             return Err(format!(
                 "« {} » travaille : attends la fin de son tour, ou arrête-le.",
@@ -65,7 +64,7 @@ impl Chat {
         rt.handoff = Some(resume.text);
         rt.oubli = Some(OffsetDateTime::now_utc());
         if ouverte {
-            self.inner.publish_context(&mut st, &agent.id, None);
+            self.inner.publish_context(&mut st, &qui, None);
         }
         self.inner.post_system(
             &mut st,

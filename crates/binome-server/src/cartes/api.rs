@@ -18,6 +18,7 @@ use super::origine::nom_de_carte;
 use super::{Erreur, MAX_DEMANDES, acteur, outils};
 use crate::acces::{Associe, Provenance};
 use crate::bus::{Auteur, Refus as BusRefus};
+use crate::chat::Instance;
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::room::Room;
@@ -268,7 +269,11 @@ pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erre
                 c.element.text.trim(),
                 erreur.message
             );
-            chat.deliver(&Actor::system(), &texte, std::slice::from_ref(createur));
+            chat.deliver(
+                &Actor::system(),
+                &texte,
+                &[crate::chat::Instance::principale(createur)],
+            );
         }
     }
 }
@@ -486,7 +491,7 @@ pub(crate) async fn modifier(
         c.element.text.trim(),
         designation(&cible)
     );
-    let agent = c.createur.clone().unwrap_or_default();
+    let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
     room.chat()
         .approve(&agent, ApprovalKind::Card, &titre)
         .await
@@ -562,7 +567,7 @@ pub(crate) async fn retenir(
             "La carte « {} » veut écrire dans la mémoire du projet",
             c.element.text.trim()
         );
-        let agent = c.createur.clone().unwrap_or_default();
+        let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
         room.chat()
             .approve_detail(
                 &agent,
@@ -635,7 +640,7 @@ pub(crate) async fn demander(
     if !room.chat().deliver(
         &acteur(&carte, &c.element.text),
         &texte,
-        std::slice::from_ref(&agent.id),
+        &[Instance::principale(&agent.id)],
     ) {
         return Err(Refus(
             StatusCode::CONFLICT,

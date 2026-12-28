@@ -83,6 +83,9 @@ describe("la carte Tournoi", () => {
     const copies = ["a", "b", "z"].map((id) => ({ id }) as Copie);
     expect(aRanger(tournoi({ choisi: "a" }), copies)).toEqual(["b"]);
     expect(aRanger(tournoi(), copies)).toEqual(["a", "b"]);
+    // La copie d'un coureur dans son fil ne porte pas l'id de l'agent.
+    const ailleurs = tournoi({ choisi: "a", coureurs: [coureur("a", { copie: "a@c" }), coureur("b", { copie: "b@c" })] });
+    expect(aRanger(ailleurs, [{ id: "a@c" }, { id: "b@c" }] as Copie[])).toEqual(["b@c"]);
   });
 });
 

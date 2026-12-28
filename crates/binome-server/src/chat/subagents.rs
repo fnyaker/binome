@@ -11,7 +11,7 @@ use binome_core::protocol::{MessageStatus, ServerMsg};
 use binome_store::heritage::Workspace;
 use binome_store::{ProjectAgent, ProjectInfo};
 
-use super::{Chat, Inner, State, new_message};
+use super::{Chat, Inner, Instance, State, new_message};
 
 /// Ce qu'un agent demande pour son sous-agent.
 #[derive(Default)]
@@ -193,7 +193,7 @@ impl Chat {
     /// la `mission` dans un canal privé s'il y en a une.
     pub(crate) fn tool_spawn(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         base: &str,
         voulu: SousAgent<'_>,
     ) -> Result<String, String> {
@@ -207,9 +207,9 @@ impl Chat {
         if st.closed {
             return Err("Le projet est fermé.".into());
         }
-        let (project, actor) = self.caller(agent_id)?;
-        let base = spawn_base(&project, agent_id, base)?;
-        let caller = project.agents.iter().find(|a| a.id == agent_id);
+        let (project, actor) = self.caller(qui)?;
+        let base = spawn_base(&project, qui, base)?;
+        let caller = project.agents.iter().find(|a| a.id == qui.agent());
         let limit = self
             .inner
             .effective(&project, caller.map(|a| &a.overrides))
@@ -217,7 +217,7 @@ impl Chat {
         let alive = project
             .agents
             .iter()
-            .filter(|a| a.spawned_by.as_deref() == Some(agent_id))
+            .filter(|a| a.spawned_by.as_deref() == Some(qui))
             .count();
         if alive >= limit as usize {
             return Err(format!(
@@ -257,7 +257,7 @@ impl Chat {
                 .as_ref()
                 .map_or_else(|| base.role.clone(), |r| Some(r.id.clone())),
             duplicable: false,
-            spawned_by: Some(agent_id.to_string()),
+            spawned_by: Some(qui.to_string()),
             based_on: Some(base.id.clone()),
             folders: base.folders.clone(),
             mcp: base.mcp.clone(),
@@ -281,12 +281,13 @@ impl Chat {
         );
         let mut answer = format!("Sous-agent « {name} » créé à partir de « {base_name} ».");
         if let Some(mission) = mission.filter(|m| !m.trim().is_empty()) {
-            let members = [agent_id.to_string(), copy.id.clone()];
+            let members = [copy.id.clone()];
             let (channel, _) = self
                 .inner
-                .open_channel(agent_id, None, &members, true)
+                .open_channel((qui, Some(qui.fil())), None, &members, true)
                 .map_err(|e| format!("Sous-agent créé, mais pas la mission : {e}"))?;
-            let message = new_message(&actor, &channel.id, mission, MessageStatus::Done);
+            let mut message = new_message(&actor, &channel.id, mission, MessageStatus::Done);
+            message.thread = qui.ailleurs_que(&channel.id);
             self.inner.post(&mut st, message);
             answer.push_str(&format!(
                 " Mission envoyée dans le canal « {} ».",
@@ -371,7 +372,9 @@ impl Chat {
                 p.pauses.remove(agent_id);
             })
             .map_err(|e| format!("Suppression impossible : {e}"))?;
-        self.inner.stop_runtime(&mut st, agent_id);
+        for qui in st.instances_de(agent_id) {
+            self.inner.stop_runtime(&mut st, &qui);
+        }
         self.inner.emit_agents(&info.agents);
         self.inner.post_system(
             &mut st,
@@ -423,18 +426,18 @@ impl Inner {
     /// Arrête tout ce qui tourne pour un agent : sa tâche, sa session, son
     /// message en cours (qui passe à `cancelled`), ses demandes d'autorisation
     /// et sa file ; son état est oublié.
-    pub(super) fn stop_runtime(&self, st: &mut State, agent_id: &str) {
+    pub(super) fn stop_runtime(&self, st: &mut State, qui: &Instance) {
         // La session s'arrête avec l'état retiré (le processus est tué à sa fermeture).
-        if let Some(mut rt) = st.agents.remove(agent_id) {
+        if let Some(mut rt) = st.agents.remove(qui) {
             if let Some(task) = rt.task.take() {
                 task.abort();
             }
-            self.forget_session(agent_id, &mut rt);
+            self.forget_session(qui, &mut rt);
         }
         let flying: Vec<String> = st
             .in_flight
             .iter()
-            .filter(|(_, m)| m.author_id == agent_id)
+            .filter(|(_, m)| Instance::auteur(m).as_ref() == Some(qui))
             .map(|(id, _)| id.clone())
             .collect();
         for id in flying {
@@ -444,8 +447,8 @@ impl Inner {
                 self.emit(&ServerMsg::Message { message });
             }
         }
-        self.drop_permissions_of(st, agent_id);
-        st.attentes.retain(|_, a| a.agent != agent_id);
+        self.drop_permissions_of(st, qui);
+        st.attentes.retain(|_, a| a.agent != *qui);
     }
 }
 

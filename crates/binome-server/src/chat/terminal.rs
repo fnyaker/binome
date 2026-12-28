@@ -6,7 +6,7 @@ use binome_agents::container::{self, Runtime as Engine};
 use binome_core::recettes::{Recette, Recettes};
 
 use super::recettes::Lancement;
-use super::{CONTAINER_WORKDIR, Chat};
+use super::{CONTAINER_WORKDIR, Chat, Instance};
 
 /// Ce que lance un terminal dans un conteneur : bash s'il y est.
 const SHELL: &str = "export TERM=xterm-256color COLORTERM=truecolor; command -v bash >/dev/null 2>&1 && exec bash -l; exec sh -l";
@@ -72,16 +72,19 @@ impl Chat {
             return Vec::new();
         };
         let st = inner.state.lock().unwrap();
-        let de = |a: binome_store::ProjectAgent| {
-            let s = st.agents.get(&a.id)?.session.as_ref()?;
+        let de = |(a, qui): (&binome_store::ProjectAgent, Instance)| {
+            let s = st.agents.get(&qui)?.session.as_ref()?;
             Some(ConteneurAgent {
                 moteur: s.chez.as_ref().filter(|_| s.session.is_alive())?.moteur(),
                 conteneur: s.conteneur.clone()?,
-                agent: a.id,
-                nom: a.name,
+                agent: qui.cle(),
+                nom: inner.nom_complet(&a.name, &qui),
             })
         };
-        projet.agents.into_iter().filter_map(de).collect()
+        let tous = projet.agents.iter();
+        tous.flat_map(|a| st.instances_de(&a.id).into_iter().map(move |i| (a, i)))
+            .filter_map(de)
+            .collect()
     }
 }
 

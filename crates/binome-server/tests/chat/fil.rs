@@ -25,6 +25,7 @@ async fn long() -> Env {
                     context: vec![],
                     images: vec![],
                     dictee: None,
+                    thread: None,
                 })
                 .unwrap();
         }
