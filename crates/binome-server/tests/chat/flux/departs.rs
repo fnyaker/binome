@@ -441,10 +441,14 @@ async fn a_flow_keeps_its_place_when_another_agent_stops_or_leaves() {
     agents[1]["maxInstances"] = json!(1);
     let e = env(agents.clone()).await;
     let mut c = e.join("Maître").await;
-    c.say("@Assistant @Relecteur dis:prêt").await;
+    c.say("@Assistant dis:prêt").await;
     e.quiet().await;
-    c.say("@Critique sois lent").await;
-    c.expect("il travaille", |v| v["type"] == "chunk").await;
+    c.say("@Critique @Relecteur sois lent").await;
+    e.wait_history("ils travaillent", |h| {
+        let agents = h["agents"].as_array().unwrap();
+        agents.iter().filter(|a| a["state"] == "thinking").count() == 2
+    })
+    .await;
     // Critique est pris : la demande du flux attend dans sa file.
     let f = e.flux(suite(
         "Question",
