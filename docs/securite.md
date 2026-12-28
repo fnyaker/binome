@@ -270,6 +270,26 @@ extérieur, des données privées, et un réseau libre pour les envoyer.
   dit la même chose des serveurs MCP ajoutés. Une approbation ne peut venir que
   de l'interface de l'humain.
 
+### Ce qu'un agent peut écrire
+
+Un agent écrit dans le dossier du projet, et ses programmes dans les dossiers
+que leur conteneur partage. Un nom peut donc y changer à tout moment, même
+entre une vérification et l'ouverture. Binome, qui a les droits de l'humain, n'y
+fait jamais confiance à un chemin :
+
+- **Lire un fichier** : ouvert sans suivre de lien, puis vérifié une fois ouvert.
+- **Joindre une application** (aperçu, écran, services) : seule une vraie socket
+  s'ouvre, et c'est celle qui a été vérifiée ([apercu.md](apercu.md)).
+- **Services de Compose** : le moteur de conteneurs ne reçoit aucun chemin du
+  projet. Il a le projet entier, puis une partie désignée dans ce volume ; une
+  image se fabrique d'une copie privée. Compose ne reçoit que quelques variables
+  du PC ([services.md](services.md)).
+
+Un appareil associé qui n'a pas le droit aux réglages ne lit ni le diagnostic ni
+la place prise ([acces-distant.md](acces-distant.md)). Un projet importé montre
+d'abord ses fichiers qui peuvent lancer quelque chose, à toute profondeur
+([partage.md](partage.md)).
+
 ## 3. Arrêt d'urgence
 
 Un bouton toujours visible, « Arrêt d'urgence », et un raccourci clavier
