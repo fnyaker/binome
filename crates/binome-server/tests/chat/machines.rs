@@ -3,8 +3,8 @@
 //! connecteur ; il passe par l'accès distant, comme à travers un relais HTTPS.
 
 use binome_connecteur::{
-    Adresse, Arret, Connecteur, Delais, Etat, Inscription, Moyens, Permis, Prise, Refus, Route,
-    depuis_messages,
+    Adresse, Arret, Connecteur, Delais, Entete, Etat, Inscription, Moyens, Permis, Prise, Refus,
+    Route, depuis_messages,
 };
 use futures_util::future::{self, BoxFuture};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -78,11 +78,15 @@ async fn voir_reliee(l: &Loin, voulu: bool) -> Value {
 }
 
 fn lancer(l: &Loin, chemin: PathBuf) -> Connecteur {
+    lancer_avec(l, chemin, Permis::default())
+}
+
+fn lancer_avec(l: &Loin, chemin: PathBuf, permis: Permis) -> Connecteur {
     let delais = Delais {
         essai_min: Duration::from_millis(50),
         ..Delais::default()
     };
-    Connecteur::lancer(chemin, Relais(l.port), MOYENS, Permis::default(), delais).unwrap()
+    Connecteur::lancer(chemin, Relais(l.port), MOYENS, permis, delais).unwrap()
 }
 
 #[tokio::test]
@@ -212,4 +216,73 @@ async fn un_registre_abime_se_dit_et_ne_s_ecrase_pas() {
     assert_eq!(machines(&l, "GET", "").await.0, 200);
     let (code, texte) = l.api("", "GET", "/api/health", json!(null)).await;
     assert_eq!((code, json_de(&format!("\"{texte}\""))), (200, json!("ok")));
+}
+
+/// Le serveur lance un conteneur sur le PC par une commande ordinaire ; le PC ne
+/// joint au serveur que la socket citée (docs/conteneurs-distants.md).
+#[tokio::test]
+async fn un_conteneur_part_sur_un_pc_relie() {
+    use binome_distant::{CONTENEUR, SOCKET, Secrets, Trame, passer};
+    use binome_maitre::sous::SousConteneur;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let l = loin().await;
+    l.activer().await;
+    let (_, c) = machines(&l, "POST", "/code").await;
+    let d = tempfile::tempdir().unwrap();
+    let chemin = d.path().join("machine.json");
+    let invitation = c["invitation"].as_str().unwrap().parse().unwrap();
+    let inscription = Inscription::nouvelle(invitation, "Tour").unwrap();
+    inscription.garder(&chemin).unwrap();
+    assert!(l.e.state.projet_distant("inconnue", "p1").is_none());
+    let pc = lancer_avec(&l, chemin, Permis::pour([CONTENEUR]));
+    let id = voir_reliee(&l, true).await["id"].clone();
+    let projet = l.e.state.projet_distant(id.as_str().unwrap(), "p1");
+    let projet = projet.unwrap();
+
+    let ecoute = tokio::net::UnixListener::bind(d.path().join("filtre.sock")).unwrap();
+    tokio::spawn(async move {
+        let (mut s, _) = ecoute.accept().await.unwrap();
+        s.write_all(b"filtre").await.unwrap();
+    });
+    let citees = ["filtre.sock".to_string()];
+    let sous = SousConteneur::nouveau("a", "img:1");
+    let depart = projet.lancer(sous, Some((d.path(), &citees))).unwrap();
+    assert!(depart.commande.program.is_absolute());
+    assert_eq!(depart.commande.args[0], "conteneur-distant");
+    assert_eq!(
+        depart.retirer.args,
+        ["conteneur-distant", "--arreter", &depart.commande.args[1]]
+    );
+
+    // Le PC répond avec ce qu'il lit sur la socket.
+    let lien = pc.relie().await.unwrap();
+    let repondre = async {
+        let mut e = lien.accepter().await.unwrap();
+        assert_eq!(e.entete.details, json!({ "projet": "p1" }));
+        let Trame::Travail(t) = Trame::lire(&mut e.flux).await.unwrap().unwrap() else {
+            panic!("un travail attendu");
+        };
+        let details = json!({ "projet": "p1", "conteneur": t.id, "socket": "filtre.sock" });
+        let genre = SOCKET.to_string();
+        let mut s = lien.ouvrir(Entete { genre, details }).await.unwrap();
+        let mut lu = Vec::new();
+        s.read_to_end(&mut lu).await.unwrap();
+        Trame::Sortie(lu).ecrire(&mut e.flux).await.unwrap();
+        Trame::Fin(4).ecrire(&mut e.flux).await.unwrap();
+        e.flux.shutdown().await.unwrap();
+        // Le serveur ferme ensuite de son côté.
+        while let Ok(Some(_)) = Trame::lire(&mut e.flux).await {}
+    };
+    let socket = PathBuf::from(&depart.commande.args[1]);
+    let (mut sortie, entree) = (Vec::new(), tokio::io::empty());
+    let suivre = passer(
+        &socket,
+        Secrets::default(),
+        entree,
+        &mut sortie,
+        tokio::io::sink(),
+    );
+    let (code, ()) = tokio::join!(suivre, repondre);
+    assert_eq!((code, &*sortie), (4, &b"filtre"[..]));
 }

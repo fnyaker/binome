@@ -79,6 +79,17 @@ enum Command {
     /// part : un fichier piégé n'arrête que lui.
     #[command(hide = true)]
     TextePdf,
+    /// Relaie un conteneur lancé sur une machine reliée
+    /// (docs/conteneurs-distants.md).
+    #[command(hide = true)]
+    ConteneurDistant {
+        /// L'arrêter plutôt que le lancer.
+        #[arg(long)]
+        arreter: bool,
+        socket: PathBuf,
+        /// Les variables à lui donner, prises dans l'environnement.
+        secrets: Vec<String>,
+    },
     /// Prend une image de l'écran et la joint au message en cours du projet
     /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
     Capture(capture::Options),
@@ -111,6 +122,24 @@ async fn lancer() -> anyhow::Result<()> {
     }
     if let Some(Command::TextePdf) = args.command {
         return binome_server::texte_pdf();
+    }
+    if let Some(Command::ConteneurDistant {
+        arreter,
+        socket,
+        secrets,
+    }) = args.command
+    {
+        if arreter {
+            binome_distant::arreter(&socket).await;
+            return Ok(());
+        }
+        let valeur = |nom: String| std::env::var(&nom).ok().map(|v| (nom, v));
+        let secrets = binome_distant::Secrets(secrets.into_iter().filter_map(valeur).collect());
+        let (entree, sortie, erreurs) =
+            (tokio::io::stdin(), tokio::io::stdout(), tokio::io::stderr());
+        let code = binome_distant::passer(&socket, secrets, entree, sortie, erreurs).await;
+        // Une lecture de l'entrée peut encore attendre : rien ne l'interrompt.
+        std::process::exit(code);
     }
     if let Some(Command::Carte(action)) = args.command {
         return carte::lancer(action).await;

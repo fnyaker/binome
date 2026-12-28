@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 binome-server.workspace = true
 binome-connecteur = { path = "../binome-connecteur" }
+binome-distant = { path = "../binome-distant" }
+binome-maitre = { path = "../binome-maitre" }
 binome-voix.workspace = true
 binome-agents.workspace = true
 binome-store.workspace = true

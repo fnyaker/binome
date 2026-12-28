@@ -106,6 +106,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
+use binome_distant::Distant;
 use binome_maitre::gestion::Maitres;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
@@ -122,6 +123,7 @@ pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use connaissances::{Charger as ChargerSens, texte_pdf};
+pub use reseau::sortie_des_images;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -241,6 +243,12 @@ impl AppState {
 
     pub(crate) fn machines(&self) -> &machines::Machines {
         &self.inner.machines
+    }
+
+    /// Le projet `projet` sur la machine `machine`, si elle est reliée : de quoi
+    /// y lancer des conteneurs (voir `docs/conteneurs-distants.md`).
+    pub fn projet_distant(&self, machine: &str, projet: &str) -> Option<Distant> {
+        self.inner.machines.distant(self.store(), machine, projet)
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.

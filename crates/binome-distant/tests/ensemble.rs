@@ -134,7 +134,17 @@ impl Monde {
             std::fs::set_permissions(ou, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         std::fs::write(d.path().join("info"), info(gestion)).unwrap();
+        let moteur = Moteur::new(Genre::Podman, d.path().join("podman"));
+        let dossiers = Prets(d.path().into());
+        Self::relier(d, moteur, Box::new(dossiers), limites).await
+    }
 
+    async fn relier(
+        d: TempDir,
+        moteur: Moteur,
+        dossiers: Box<dyn Dossiers>,
+        limites: Limites,
+    ) -> Self {
         let serveur = Accueil::nouveau(
             Identite::nouvelle().unwrap(),
             Registre::ouvrir(d.path().join("machines.json")).unwrap(),
@@ -159,9 +169,9 @@ impl Monde {
 
         let porte: Porte = Box::new(|_| Ok(Box::new(())));
         let atelier = Atelier::nouveau(
-            Moteur::new(Genre::Podman, d.path().join("podman")),
+            moteur,
             Maitres::new(porte, "reserve", Duration::from_secs(3600)),
-            Box::new(Prets(d.path().into())),
+            dossiers,
             limites,
         );
         let comptoir = Comptoir::nouveau("/binome".into(), &["passer"], &["arreter", "x"]);
@@ -660,4 +670,113 @@ async fn un_serveur_qui_deborde_ou_se_tait_est_raccroche() {
     let mut f = ouvrir(Trame::FinEntree).await;
     let dit = Trame::lire(&mut f).await.unwrap();
     assert!(matches!(dit, Some(Trame::Refus(t)) if t.contains("version")));
+}
+
+/// Avec un vrai moteur : `BINOME_ESSAI_MOTEUR=docker=/usr/bin/docker` (ou
+/// `podman=…`), et `BINOME_ESSAI_DOSSIER`, un dossier que le moteur voit au même
+/// endroit.
+#[tokio::test]
+#[ignore = "demande un vrai moteur de conteneurs"]
+async fn un_vrai_moteur_lance_arrete_et_relie_les_sockets() {
+    let choix = std::env::var("BINOME_ESSAI_MOTEUR").unwrap();
+    let (genre, chemin) = choix.split_once('=').unwrap();
+    let genre = match genre {
+        "podman" => Genre::Podman,
+        _ => Genre::Docker,
+    };
+    let d = match std::env::var("BINOME_ESSAI_DOSSIER") {
+        Ok(ou) => tempfile::tempdir_in(ou).unwrap(),
+        Err(_) => tempfile::tempdir().unwrap(),
+    };
+    let moteur = Moteur::new(genre, chemin.into());
+    let texte = "FROM docker.io/library/python:3-alpine\n";
+    let delai = Duration::from_secs(600);
+    let fabriquer = ensure_image_within(&moteur, "distant", texte, |_| {}, delai);
+    let etiquette = fabriquer.await.unwrap();
+    let image = Image {
+        nom: "distant".into(),
+        containerfile: texte.into(),
+        etiquette: etiquette.clone(),
+    };
+    let projets = d.path().join("projets");
+    let limites = Limites {
+        strictes: false,
+        ..OFFRE
+    };
+    let dossiers = Box::new(DossiersVides(projets.clone()));
+    let m = Monde::relier(d, moteur, dossiers, limites).await;
+    let chez = m.chez("p1");
+    chez.apporter(image, |t| println!("{t}")).await.unwrap();
+
+    let ici = tempfile::tempdir().unwrap();
+    let ecoute = UnixListener::bind(ici.path().join("proxy.sock")).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = ecoute.accept().await {
+            let mut lu = [0; 6];
+            s.read_exact(&mut lu).await.unwrap();
+            s.write_all(b"depuis le serveur").await.unwrap();
+        }
+    });
+    let vrai = |nom: &str, script: &str| SousConteneur {
+        image: etiquette.clone(),
+        montages: vec![Montage {
+            source: Source::Projet,
+            cible: "/projet".into(),
+            ecriture: true,
+        }],
+        env: vec!["DOCKER_HOST".into()],
+        ..sous(nom, script)
+    };
+    let script = "cat > /projet/recu; echo $DOCKER_HOST; ls /run/binome; python3 -c '
+import socket
+s = socket.socket(socket.AF_UNIX)
+s.connect(\"/run/binome/proxy.sock\")
+s.sendall(b\"coucou\")
+print(s.recv(99).decode())'; echo mal >&2; exit 7";
+    let citees = ["proxy.sock".to_string()];
+    let depart = chez
+        .lancer(vrai("a", script), Some((ici.path(), &citees)))
+        .unwrap();
+    let entree = vec![b'x'; 700_000];
+    let (code, sortie, erreurs) =
+        suivre(&depart, secrets(&[("DOCKER_HOST", "motus")]), &*entree).await;
+    println!("{erreurs}");
+    let sortie = String::from_utf8(sortie).unwrap();
+    assert_eq!(
+        (code, sortie.as_str()),
+        (7, "motus\nproxy.sock\ndepuis le serveur\n")
+    );
+    assert_eq!(erreurs.lines().last(), Some("mal"));
+    let recu = std::fs::read(projets.join("p1/recu")).unwrap();
+    assert!(recu == entree);
+
+    let depart = chez
+        .lancer(vrai("b", "touch /projet/parti; exec sleep 1000"), None)
+        .unwrap();
+    let commande = socket(&depart);
+    let suivi = tokio::spawn(async move { suivre(&depart, Secrets::default(), empty()).await });
+    while !projets.join("p1/parti").exists() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let debut = std::time::Instant::now();
+    arreter(&commande).await;
+    assert_eq!(suivi.await.unwrap().0, ECHEC);
+    // Le nom est libre dès que le conteneur est retiré.
+    let mut dernier = (ECHEC, vec![], String::new());
+    for _ in 0..20 {
+        let depart = chez.lancer(vrai("b", "echo encore"), None).unwrap();
+        dernier = suivre(&depart, Secrets::default(), empty()).await;
+        if dernier.0 == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    println!("retiré et relancé en {:?}", debut.elapsed());
+    assert_eq!(
+        (dernier.0, &*dernier.1),
+        (0, &b"encore\n"[..]),
+        "{}",
+        dernier.2
+    );
+    m.atelier.fermer().await;
 }

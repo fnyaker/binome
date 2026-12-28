@@ -2,7 +2,7 @@
 
 Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des conteneurs pour lui. Le **connecteur** est le petit programme qui tourne sur cette machine. Ce document dit comment relier un PC, puis décrit le transport, la crate `binome-connecteur` : s'inscrire, rester relié, ouvrir des flux, envoyer des fichiers.
 
-**Une machine reliée ne reçoit encore aucun travail.** Elle se voit dans les Réglages, mais elle n'est pas dans les places ([machines.md](machines.md)), et son permis est vide : le PC refuse tout.
+**Une machine reliée ne reçoit encore aucun travail d'elle-même.** Elle se voit dans les Réglages, mais elle n'est pas dans les places ([machines.md](machines.md)). De quoi y lancer un conteneur existe : [conteneurs-distants.md](conteneurs-distants.md). Le PC refuse tout, tant que son humain n'a pas choisi ses projets.
 
 ## Relier un PC
 
@@ -15,6 +15,7 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 | sans invitation | revient au serveur déjà connu, avec la clé gardée |
 | `--nom` | le nom à montrer ; par défaut, celui du PC |
 | `--coeurs`, `--memoire` (Mo) | ce que le PC offre au plus ; par défaut, tout. Gardé pour les fois suivantes, jamais plus que ce que le PC a |
+| `--projets` | les projets dont ce PC lance les conteneurs : `tous`, `aucun` (par défaut), ou leurs identifiants. Gardé aussi |
 
 Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation ne remplace l'ancienne inscription qu'une fois acceptée. La commande s'arrête d'elle-même, avec la raison, si le PC est retiré, refusé, ou remplacé par une autre commande.
 
@@ -81,6 +82,7 @@ Chaque bout peut ouvrir un flux, avec un **genre** (« fichier », « conteneur 
 - **Permis.** Les genres acceptés, à quelles conditions, et le débit. Une condition porte sur un champ des détails : `{"conteneur": {"projet": ["…"]}}` n'accepte que les conteneurs de ce projet. Un champ absent est refusé. Le permis se change à chaud : les flux ouverts qui ne sont plus permis sont coupés. L'autre bout le reçoit, pour savoir quoi demander, et ne peut pas le changer.
 - **Débit.** Par flux et dans chaque sens, en octets par seconde. Celui qui ouvre peut limiter le sien davantage.
 - **Indépendance.** Un flux que personne ne lit se bloque seul. Au plus 200 flux ouverts par chaque bout ; ensuite, ouvrir attend. L'autre bout ne fait pas occuper plus de 256 Mio.
+- **Lien perdu.** Un flux qui attend l'apprend tout de suite, par une erreur ; ce qui était déjà arrivé reste à lire.
 - **Fin.** Fermer l'écriture (`shutdown`) dit que tout est envoyé. Lâcher un flux sans le faire donne une erreur à la lecture, comme une panne de réseau.
 
 ## Les fichiers

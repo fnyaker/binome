@@ -219,3 +219,88 @@ fn une_mauvaise_commande_dit_quoi_faire() {
         assert!(!c.enfant.wait().unwrap().success());
     }
 }
+
+/// Un PC ne lance des conteneurs que pour les projets choisis, et avec un moteur.
+#[tokio::test(flavor = "multi_thread")]
+async fn les_projets_acceptes_se_disent_et_demandent_un_moteur() {
+    let s = Serveur::nouveau().await;
+    let maison = s.dossier.path().join("maison");
+    let vide = s.dossier.path().join("vide");
+    std::fs::create_dir(&vide).unwrap();
+    let avec = |ou: &Path, args: &[&str]| {
+        Lance::nouveau(
+            Command::new(env!("CARGO_BIN_EXE_binome"))
+                .arg("connecter")
+                .args(args)
+                .env("HOME", &maison)
+                .env("PATH", ou),
+        )
+    };
+    let invitation = s.invitation().await;
+    let mut pc = avec(&vide, &[&invitation]);
+    pc.attendre("--projets");
+    pc.terminer();
+    // Le faux moteur n'est pas appelé tant que rien n'est demandé.
+    let outils = s.dossier.path().join("outils");
+    std::fs::create_dir(&outils).unwrap();
+    std::fs::write(outils.join("podman"), "#!/bin/sh\n").unwrap();
+    let droits = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(outils.join("podman"), droits).unwrap();
+    let mut pc = avec(&outils, &["--projets", "p1,p2"]);
+    pc.attendre("conteneurs de : p1, p2.");
+    assert!(pc.terminer().success());
+    let mut refuse = avec(&vide, &["--projets", "a/b"]);
+    refuse.attendre("identifiant d'un projet");
+    assert!(!refuse.enfant.wait().unwrap().success());
+}
+
+/// La commande que le serveur lance à la place d'un conteneur.
+#[tokio::test(flavor = "multi_thread")]
+async fn conteneur_distant_relaie_puis_s_arrete_sur_demande() {
+    use binome_distant::Trame;
+    use std::io::Write;
+
+    let d = tempfile::tempdir().unwrap();
+    let socket = d.path().join("s");
+    let ecoute = tokio::net::UnixListener::bind(&socket).unwrap();
+    let mut commande = Command::new(env!("CARGO_BIN_EXE_binome"));
+    commande
+        .arg("conteneur-distant")
+        .arg(&socket)
+        .args(["CLE", "ABSENTE"])
+        .env("CLE", "motus")
+        .env_remove("ABSENTE")
+        .stdin(Stdio::piped());
+    let mut c = Lance::nouveau(&mut commande);
+    let (mut s, _) = ecoute.accept().await.unwrap();
+    let Some(Trame::Secrets(secrets)) = Trame::lire(&mut s).await.unwrap() else {
+        panic!("les secrets d'abord");
+    };
+    assert_eq!(
+        serde_json::to_value(secrets).unwrap(),
+        json!({ "CLE": "motus" })
+    );
+    // Son entrée reste ouverte : elle finit quand même avec le conteneur.
+    let mut entree = c.enfant.stdin.take().unwrap();
+    entree.write_all(b"coucou").unwrap();
+    let recu = Trame::lire(&mut s).await.unwrap();
+    assert_eq!(recu, Some(Trame::Entree(b"coucou".to_vec())));
+    Trame::Sortie(b"oui\n".to_vec())
+        .ecrire(&mut s)
+        .await
+        .unwrap();
+    Trame::Fin(42).ecrire(&mut s).await.unwrap();
+    c.attendre("oui");
+    assert_eq!(c.enfant.wait().unwrap().code(), Some(42));
+
+    let mut commande = Command::new(env!("CARGO_BIN_EXE_binome"));
+    let mut c = Lance::nouveau(
+        commande
+            .args(["conteneur-distant", "--arreter"])
+            .arg(&socket),
+    );
+    let (mut s, _) = ecoute.accept().await.unwrap();
+    assert_eq!(Trame::lire(&mut s).await.unwrap(), Some(Trame::Arret));
+    drop(s);
+    assert!(c.enfant.wait().unwrap().success());
+}

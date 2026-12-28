@@ -615,7 +615,7 @@ impl Policy for Internet {
 /// Ouvre dans `dir` la sortie des moteurs qui tournent dans un conteneur de
 /// projet : ils téléchargent les images et les fabriquent. Aucun agent n'y a
 /// accès.
-pub(crate) fn sortie_des_images(dir: &Path) -> io::Result<binome_maitre::gestion::Garde> {
+pub fn sortie_des_images(dir: &Path) -> io::Result<binome_maitre::gestion::Garde> {
     Ok(Box::new(ecouter(
         dir,
         Arc::new(Internet),

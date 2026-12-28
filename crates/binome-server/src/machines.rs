@@ -1,8 +1,9 @@
 //! Les machines reliées à ce Binome (`docs/connecteur.md`) : les inscrire avec
 //! un code, les montrer, les retirer, et recevoir leur connexion.
 //!
-//! Aucune ne reçoit encore de travail : elles ne sont pas dans les places
-//! (`binome-agents/src/places.rs`).
+//! Aucune ne reçoit encore de travail d'elle-même : elles ne sont pas dans les
+//! places (`binome-agents/src/places.rs`). `AppState::projet_distant` y lance
+//! un conteneur.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,8 +14,9 @@ use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use binome_connecteur::{
-    Accueil, Adieu, Delais, Identite, Machine, Permis, Prise, Registre, depuis_messages,
+    Accueil, Adieu, Delais, Identite, Lien, Machine, Permis, Prise, Registre, depuis_messages,
 };
+use binome_distant::{Comptoir, Distant, SOCKET};
 use binome_store::Store;
 use futures_util::{SinkExt, StreamExt, future};
 use serde_json::{Value, json};
@@ -28,9 +30,19 @@ const VIE_CODE: Duration = Duration::from_secs(15 * 60);
 /// Un message ne porte qu'un enregistrement TLS, bien plus petit.
 const MESSAGE_MAX: usize = 1 << 20;
 
-/// L'accueil des machines, ouvert à la première demande.
-#[derive(Default)]
-pub(crate) struct Machines(Mutex<Option<Arc<Accueil>>>);
+/// L'accueil des machines, ouvert à la première demande, et les conteneurs
+/// qu'elles font tourner.
+pub(crate) struct Machines(Mutex<Option<Arc<Accueil>>>, Arc<Comptoir>);
+
+impl Default for Machines {
+    fn default() -> Self {
+        // Lu au démarrage : une mise à jour remplace ensuite ce fichier.
+        let binome = std::env::current_exe().unwrap_or_else(|_| "binome".into());
+        let passer = "conteneur-distant";
+        let comptoir = Comptoir::nouveau(binome, &[passer], &[passer, "--arreter"]);
+        Self(Mutex::default(), comptoir)
+    }
+}
 
 impl Machines {
     /// Un fichier illisible est une erreur, réessayée la fois suivante : le
@@ -49,9 +61,24 @@ impl Machines {
             .map_err(|e| illisible("machines.json", &e))?;
         let identite = Identite::du_fichier(&store.root().join("serveur.pem"))
             .map_err(|e| illisible("serveur.pem", &e))?;
-        // Une machine ne peut rien ouvrir ici : elle attend qu'on l'appelle.
-        let a = Accueil::nouveau(identite, registre, Permis::default(), Delais::default());
+        // Une machine n'ouvre ici que les sockets citées par ses conteneurs, que
+        // le comptoir vérifie une à une.
+        let permis = Permis::pour([SOCKET]);
+        let a = Accueil::nouveau(identite, registre, permis, Delais::default());
         Ok(garde.insert(a).clone())
+    }
+
+    pub(crate) fn distant(&self, store: &Store, machine: &str, projet: &str) -> Option<Distant> {
+        let lien = self.accueil(store).ok()?.lien(machine)?;
+        Some(self.1.chez(machine, lien, projet))
+    }
+
+    /// Répond à ce qu'une machine ouvre ici, jusqu'à la fin de son lien.
+    async fn repondre(&self, machine: &str, lien: &Lien) {
+        while let Some(entrant) = lien.accepter().await {
+            let (comptoir, machine) = (self.1.clone(), machine.to_owned());
+            tokio::spawn(async move { comptoir.recevoir(&machine, entrant).await });
+        }
     }
 
     /// Dit au revoir aux machines, qui rappelleront.
@@ -174,7 +201,7 @@ pub(crate) async fn lien(
         };
         tracing::info!(machine = %machine.nom, "machine reliée");
         tokio::select! {
-            _ = lien.fin() => {}
+            () = s.machines().repondre(&machine.id, &lien) => {}
             () = coupure => lien.fermer(Adieu::Arret),
         }
         tracing::info!(machine = %machine.nom, "machine partie");

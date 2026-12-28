@@ -1,19 +1,33 @@
 //! `binome connecter` : relie ce PC à un Binome installé sur un serveur, et
 //! garde le lien tant que la commande tourne (voir `docs/connecteur.md`).
 //!
-//! Le PC décide de ce qu'il offre. Pour l'instant, il n'accepte aucun travail :
-//! son permis est vide.
+//! Le PC décide de ce qu'il offre : rien, tant que son humain n'a pas dit pour
+//! quels projets.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, bail};
+use binome_agents::container::{RuntimeChoice, find_runtimes, pick};
+use binome_agents::detect::search_dirs;
 use binome_connecteur::{
-    Arret, Connecteur, Delais, Etat, Inscription, Invitation, Moyens, Permis, Refus, RouteWeb,
+    Arret, Conditions, Connecteur, Delais, Etat, Inscription, Invitation, Lien, Moyens, Permis,
+    Refus, RouteWeb,
 };
+use binome_distant::{Atelier, CONTENEUR, DossiersVides, Limites};
+use binome_maitre::gestion::{self, Maitres};
+use binome_maitre::nom_valable;
 use serde::{Deserialize, Serialize};
+use tokio::task::JoinSet;
 
 const REDEMANDER: &str =
     "Demande une nouvelle commande sur le serveur, dans Réglages, « Machines ».";
+
+/// Pour retirer les conteneurs qui tournent encore à la fin.
+const RANGER: Duration = Duration::from_secs(60);
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -34,6 +48,67 @@ pub struct Options {
     /// par défaut, toute.
     #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
     memoire: Option<u64>,
+
+    /// Les projets dont ce PC lance les conteneurs : « tous », « aucun », ou
+    /// leurs identifiants, séparés par des virgules. Gardé pour les fois
+    /// suivantes ; par défaut, aucun.
+    #[arg(long)]
+    projets: Option<Projets>,
+}
+
+/// Les projets acceptés.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Projets {
+    #[default]
+    Aucun,
+    Tous,
+    Seulement(BTreeSet<String>),
+}
+
+impl FromStr for Projets {
+    type Err = String;
+
+    fn from_str(texte: &str) -> Result<Self, String> {
+        match texte {
+            "tous" => return Ok(Self::Tous),
+            "aucun" => return Ok(Self::Aucun),
+            _ => {}
+        }
+        let ids: BTreeSet<String> = texte.split(',').map(|id| id.trim().into()).collect();
+        match ids.iter().find(|id| !nom_valable(id)) {
+            Some(faux) => Err(format!("« {faux} » n'est pas l'identifiant d'un projet")),
+            None => Ok(Self::Seulement(ids)),
+        }
+    }
+}
+
+impl Projets {
+    /// Ce que le serveur peut ouvrir ici.
+    fn permis(&self) -> Permis {
+        let conditions = match self {
+            Self::Aucun => return Permis::default(),
+            Self::Tous => Conditions::new(),
+            Self::Seulement(ids) => [("projet".into(), ids.clone())].into(),
+        };
+        Permis {
+            genres: [(CONTENEUR.into(), conditions)].into(),
+            debit: None,
+        }
+    }
+
+    fn dit(&self) -> String {
+        match self {
+            Self::Aucun => {
+                "Il ne lance aucun conteneur : choisis tes projets avec --projets.".into()
+            }
+            Self::Tous => "Il lance les conteneurs de tous les projets.".into(),
+            Self::Seulement(ids) => {
+                let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+                format!("Il lance les conteneurs de : {}.", ids.join(", "))
+            }
+        }
+    }
 }
 
 /// Ce que l'humain a choisi d'offrir ; absent : tout.
@@ -44,6 +119,7 @@ struct Offre {
     coeurs: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     memoire_mo: Option<u64>,
+    projets: Projets,
 }
 
 impl Offre {
@@ -55,7 +131,7 @@ impl Offre {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e).with_context(|| chemin.display().to_string()),
         };
-        if options.coeurs.is_none() && options.memoire.is_none() {
+        if options.coeurs.is_none() && options.memoire.is_none() && options.projets.is_none() {
             return Ok(offre);
         }
         if options.coeurs.is_some_and(|n| n > pc.coeurs) {
@@ -66,6 +142,9 @@ impl Offre {
         }
         offre.coeurs = options.coeurs.or(offre.coeurs);
         offre.memoire_mo = options.memoire.or(offre.memoire_mo);
+        if let Some(projets) = &options.projets {
+            offre.projets = projets.clone();
+        }
         std::fs::write(chemin, serde_json::to_vec_pretty(&offre)?)
             .with_context(|| format!("{} impossible à écrire", chemin.display()))?;
         Ok(offre)
@@ -80,6 +159,44 @@ impl Offre {
                 .map_or(pc.memoire_mo, |n| n.min(memoire_max(pc))),
         }
     }
+}
+
+/// De quoi lancer des conteneurs ici, si ce PC en accepte.
+fn atelier(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Option<Arc<Atelier>>> {
+    if offre.projets == Projets::Aucun {
+        return Ok(None);
+    }
+    if moyens.memoire_mo == 0 {
+        bail!("La mémoire de ce PC ne se lit pas : dis combien offrir avec --memoire (en Mo).");
+    }
+    let moteur = pick(&find_runtimes(&search_dirs()), RuntimeChoice::Auto);
+    let moteur = moteur.ok().flatten().context(
+        "Aucun moteur de conteneurs sur ce PC : installe Podman (ou Docker), ou relance avec --projets aucun.",
+    )?;
+    // Un Binome peut aussi tourner sur ce PC : il a sa propre réserve d'images.
+    let maitres = Maitres::new(
+        Box::new(binome_server::sortie_des_images),
+        "reserve-distant",
+        gestion::DELAI,
+    );
+    let limites = Limites {
+        moyens,
+        strictes: offre.coeurs.is_some() || offre.memoire_mo.is_some(),
+    };
+    let dossiers = Box::new(DossiersVides(dossier.join("projets")));
+    Ok(Some(Atelier::nouveau(moteur, maitres, dossiers, limites)))
+}
+
+/// Répond à ce que le serveur demande sur ce lien, jusqu'à sa fin et celle de
+/// tous les conteneurs lancés.
+async fn repondre(atelier: Arc<Atelier>, lien: Lien) {
+    let mut travaux = JoinSet::new();
+    while let Some(entrant) = lien.accepter().await {
+        let (atelier, lien) = (atelier.clone(), lien.clone());
+        travaux.spawn(async move { atelier.servir(&lien, entrant).await });
+        while travaux.try_join_next().is_some() {}
+    }
+    travaux.join_all().await;
 }
 
 /// Une mémoire illisible (0) ne limite rien : l'humain la connaît.
@@ -138,7 +255,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let (neuve, gardee) = (dossier.join("nouvelle.json"), dossier.join("machine.json"));
     let chemin = inscription(&options, &neuve, &gardee)?;
     let pc = moyens_du_pc();
-    let moyens = Offre::choisir(&dossier.join("offre.json"), &options, pc)?.moyens(pc);
+    let offre = Offre::choisir(&dossier.join("offre.json"), &options, pc)?;
+    let moyens = offre.moyens(pc);
+    let atelier = atelier(&offre, moyens, &dossier)?;
 
     let serveur = Inscription::lire(&chemin)?.adresse;
     println!("Appel de {serveur}…");
@@ -146,7 +265,7 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
         chemin,
         RouteWeb,
         moyens,
-        Permis::default(),
+        offre.projets.permis(),
         Delais::default(),
     )?;
     let mut etat = connecteur.etat();
@@ -154,19 +273,26 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let mut dernier_echec = String::new();
     let fin = binome_server::fin_demandee();
     tokio::pin!(fin);
+    let mut travaux = JoinSet::new();
+    let fini = async {
     loop {
         let vu = etat.borrow_and_update().clone();
         match vu {
             Etat::Appel => {}
-            Etat::Relie(_) => {
+            Etat::Relie(lien) => {
+                if let Some(atelier) = &atelier {
+                    travaux.spawn(repondre(atelier.clone(), lien));
+                }
                 if std::mem::take(&mut a_garder) {
                     std::fs::rename(&neuve, &gardee)
                         .with_context(|| format!("{} impossible à écrire", gardee.display()))?;
                 }
                 dernier_echec.clear();
                 println!(
-                    "Relié à {serveur}, avec {} cœurs et {} Mo offerts. Aucun travail n'y est encore confié.\nLaisse cette commande tourner ; Ctrl+C la termine.",
-                    moyens.coeurs, moyens.memoire_mo
+                    "Relié à {serveur}, avec {} cœurs et {} Mo offerts. {}\nLaisse cette commande tourner ; Ctrl+C la termine.",
+                    moyens.coeurs,
+                    moyens.memoire_mo,
+                    offre.projets.dit()
                 );
             }
             Etat::Attente(e) => {
@@ -192,6 +318,15 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
             () = &mut fin => connecteur.arreter().await,
         }
     }
+    }
+    .await;
+    connecteur.arreter().await;
+    // Le lien est fini : chaque conteneur se retire de lui-même.
+    let _ = tokio::time::timeout(RANGER, travaux.join_all()).await;
+    if let Some(atelier) = atelier {
+        atelier.fermer().await;
+    }
+    fini
 }
 
 #[cfg(test)]
@@ -209,7 +344,64 @@ mod tests {
             nom: None,
             coeurs,
             memoire,
+            projets: None,
         }
+    }
+
+    #[test]
+    fn les_projets_choisis_se_gardent_et_font_le_permis() {
+        let d = tempfile::tempdir().unwrap();
+        let chemin = d.path().join("offre.json");
+        let choisir = |texte: Option<&str>| {
+            let projets = texte.map(|t| t.parse().unwrap());
+            let options = Options {
+                projets,
+                ..options(None, None)
+            };
+            Offre::choisir(&chemin, &options, PC).unwrap()
+        };
+        let admet = |o: &Offre| {
+            ["p1", "p2", "p3"].map(|p| {
+                o.projets.permis().admet(&binome_connecteur::Entete {
+                    genre: CONTENEUR.into(),
+                    details: serde_json::json!({ "projet": p }),
+                })
+            })
+        };
+        assert_eq!(admet(&choisir(None)), [false; 3]);
+        for texte in ["p1, p2", "tous", "aucun"] {
+            let o = choisir(Some(texte));
+            assert_eq!(admet(&o), admet(&choisir(None)), "{texte}");
+            let voulu = match texte {
+                "tous" => ([true; 3], "tous les projets"),
+                "aucun" => ([false; 3], "aucun conteneur"),
+                _ => ([true, true, false], "p1, p2."),
+            };
+            assert_eq!(admet(&o), voulu.0);
+            assert!(o.projets.dit().contains(voulu.1), "{}", o.projets.dit());
+        }
+        // Rien d'autre n'est ouvert au serveur.
+        assert_eq!(Projets::Tous.permis().genres.len(), 1);
+        for faux in ["", "a,", "../x", "a b"] {
+            assert!(faux.parse::<Projets>().is_err(), "{faux}");
+        }
+        // Le fichier d'avant ce réglage.
+        std::fs::write(&chemin, r#"{"coeurs":2}"#).unwrap();
+        assert_eq!(choisir(None).projets, Projets::Aucun);
+    }
+
+    #[test]
+    fn sans_memoire_connue_ce_pc_ne_lance_rien() {
+        let d = tempfile::tempdir().unwrap();
+        let moyens = Moyens {
+            memoire_mo: 0,
+            ..PC
+        };
+        let mut offre = Offre::default();
+        assert!(atelier(&offre, moyens, d.path()).unwrap().is_none());
+        offre.projets = Projets::Tous;
+        let dit = atelier(&offre, moyens, d.path()).err().unwrap();
+        assert!(dit.to_string().contains("--memoire"), "{dit}");
     }
 
     #[test]
