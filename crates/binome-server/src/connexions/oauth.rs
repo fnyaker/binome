@@ -515,6 +515,30 @@ pub(crate) async fn revoquer(ou: &str, c: &Client, jeton: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn une_redirection_n_est_jamais_suivie() {
+        use axum::{Router, response::Redirect, routing::get};
+        let routes = Router::new()
+            .route("/", get(|| async { Redirect::temporary("/ailleurs") }))
+            .route("/ailleurs", get(|| async { "le jeton est arrivé" }));
+        let prise = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", prise.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(prise, routes).await });
+        let c = client(&url, Duration::from_secs(20)).unwrap();
+        assert_eq!(c.get(&url).send().await.unwrap().status(), 307);
+    }
+
+    #[tokio::test]
+    async fn un_service_muet_ne_retient_pas_binome() {
+        // La prise accepte la connexion, puis ne répond jamais.
+        let prise = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", prise.local_addr().unwrap());
+        let c = client(&url, Duration::from_millis(50)).unwrap();
+        let essai = tokio::time::timeout(Duration::from_secs(20), c.get(&url).send());
+        assert!(essai.await.expect("abandonné").unwrap_err().is_timeout());
+    }
 
     #[test]
     fn un_jeton_ne_va_qu_a_une_adresse_sure() {
