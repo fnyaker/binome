@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use tokio::process::Command;
 use tokio::sync::watch;
 
@@ -133,7 +133,7 @@ impl Room {
     async fn navigateur(&self, s: &AppState, agent: &str) -> Result<Arc<Session>, String> {
         let _tour = self.navigateurs.ouverture.lock().await;
         if !self.chat().navigateur_ouvert(agent) {
-            return Err(COUPE.into());
+            return Err(dire(COUPE).into());
         }
         if self.arrete() {
             return Err(tr!("Le projet est arrêté.").into());
@@ -147,7 +147,7 @@ impl Room {
             ));
         }
         let programme = crate::recettes::capture::navigateur(&s.agents().search_dirs());
-        let programme = programme.ok_or(ABSENT)?;
+        let programme = programme.ok_or(dire(ABSENT))?;
         let politique = self
             .chat()
             .politique_navigateur(agent, s.port(), s.origine().port());

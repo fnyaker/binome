@@ -565,10 +565,10 @@ fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
         None => tr!("Ce projet ne vient d'aucun modèle.\n").into(),
     };
     for (_, m) in modeles {
-        out += &format!("\nModèle « {} » ({}) : {}\n", m.nom, m.id, m.description);
+        out += &tr!("\nModèle « {} » ({}) : {}\n", m.nom, m.id, m.description);
         for (reference, o, _) in m.chaque() {
             let deja = recu.is_some_and(|r| r.options_de(&m.id).contains(&reference));
-            out += &format!("- {reference} : {}. {}", o.nom, o.description);
+            out += &tr!("- {reference} : {}. {}", o.nom, o.description);
             if !o.agents.is_empty() {
                 let noms: Vec<&str> = o.agents.iter().map(|a| a.nom.as_str()).collect();
                 out += &tr!(" Agents : {}.", noms.join(", "));
@@ -653,13 +653,13 @@ async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, 
 fn decrire_composition(modele: &ModeleDeProjet, c: &Composition) -> String {
     let mut texte = decrire_contenu(&c.contenu, "");
     for a in &c.agents {
-        texte += &format!("- agent « {} » : {}\n", a.nom, a.consigne);
+        texte += &tr!("- agent « {} » : {}\n", a.nom, a.consigne);
     }
     for f in noms_des_flux(&c.flux, &flux_de(modele)) {
-        texte += &format!("- flux « {f} »\n");
+        texte += &tr!("- flux « {f} »\n");
     }
     for r in c.reglages.en_mots() {
-        texte += &format!("- réglage « {r} », si le projet n'en a pas choisi un autre\n");
+        texte += &tr!("- réglage « {r} », si le projet n'en a pas choisi un autre\n");
     }
     texte
 }

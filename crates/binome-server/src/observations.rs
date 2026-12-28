@@ -16,7 +16,7 @@ use binome_core::loro::{LoroDoc, VersionVector};
 use binome_core::observations::{self, NOTIFY, Observation, SUBAGENT};
 use binome_core::schema::kind;
 use binome_core::{Actor, ops};
-use binome_langue::tr;
+use binome_langue::{dire, tr, trn};
 use serde_json::Value;
 
 use crate::chat::canvas::{element_or_error, resolve_canvas};
@@ -164,9 +164,13 @@ fn delay_label(room: &Room, o: &Observation) -> String {
     }
 }
 
-/// Des millisecondes en secondes, à la française : `0,4 s`, `2 s`.
+/// Des millisecondes en secondes : `0,4 s`, `2 s`.
 fn seconds(ms: u64) -> String {
-    format!("{} s", (ms as f64 / 1000.0).to_string().replace('.', ","))
+    let dit = (ms as f64 / 1000.0).to_string();
+    match dit.split_once('.') {
+        Some((entier, decimales)) => tr!("{entier},{decimales} s"),
+        None => format!("{dit} s"),
+    }
 }
 
 /// Ce qu'observe une observation, en mots : « la note X », « le portail X »,
@@ -245,19 +249,21 @@ fn list(room: &Room, agent_id: &str) -> Result<String, String> {
                     .map(|e| format!(" {}", short(&e.text)));
                 (target_label(d, o), text.unwrap_or_default())
             });
-            let me = if o.agent == agent_id { " (toi)" } else { "" };
+            let mut auteur = agent_name(room, o);
+            if o.agent == agent_id {
+                auteur = tr!("{auteur} (toi)");
+            }
             let action = match (&o.base, o.action.as_str()) {
                 (Some(base), SUBAGENT) => tr!("sous-agent copie de « {base} »"),
                 _ => NOTIFY.to_string(),
             };
             let mut line = tr!(
-                "- {} : {target}{text}, par {}{me} → {action}, délai {}",
+                "- {} : {target}{text}, par {auteur} → {action}, délai {}",
                 o.id,
-                agent_name(room, o),
                 delay_label(room, o)
             );
             if let Some(instruction) = &o.instruction {
-                line.push_str(&format!(", consigne : {}", short(instruction)));
+                line.push_str(&tr!(", consigne : {}", short(instruction)));
             }
             line
         })
@@ -274,7 +280,7 @@ fn short(text: &str) -> String {
     } else {
         ""
     };
-    format!("« {cut}{more} »")
+    tr!("« {cut}{more} »")
 }
 
 /// Le changement concerne-t-il ce qu'observe l'observation ?
@@ -379,10 +385,7 @@ impl Room {
         };
         let chat = self.chat();
         let observer = agent_name(self, o);
-        let combien = match recus.len() {
-            1 => "un événement".to_string(),
-            n => format!("{n} événements"),
-        };
+        let combien = trn!(recus.len(), "un événement", "{n} événements");
         let resume = tr!(
             "Le dernier, de {} ({}, horodatage {}) :\n{}",
             dernier.de.nom,
@@ -408,7 +411,7 @@ impl Room {
                     "@{observer} Observation {id} : le sujet « {sujet} » a reçu {combien}.\n\n{resume}\n\n"
                 );
                 if let Some(instruction) = &o.instruction {
-                    text.push_str(&format!("Consigne : {instruction}\n\n"));
+                    text.push_str(&tr!("Consigne : {instruction}\n\n"));
                 }
                 text.push_str(&relire);
                 if chat.deliver(&Actor::system(), &text, std::slice::from_ref(&o.agent)) {
@@ -533,9 +536,9 @@ impl Room {
                     "@{observer} Observation {id} : l'humain a fini de modifier {target}.\n\n{described}\n\n"
                 );
                 if let Some(instruction) = &o.instruction {
-                    text.push_str(&format!("Consigne : {instruction}\n\n"));
+                    text.push_str(&tr!("Consigne : {instruction}\n\n"));
                 }
-                text.push_str(REREAD);
+                text.push_str(dire(REREAD));
                 if chat.deliver(&Actor::system(), &text, std::slice::from_ref(&o.agent)) {
                     self.set_point(&key(id), &now);
                 }

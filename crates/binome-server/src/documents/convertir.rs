@@ -110,13 +110,11 @@ fn en_commande(c: AcpCommand) -> Command {
 /// Ce que LibreOffice a dit, en peu de mots.
 fn raison(erreur: &str) -> String {
     let dit: String = dernieres(erreur).chars().take(300).collect();
-    let dit = if dit.is_empty() {
-        String::new()
-    } else {
-        format!(" ({dit})")
-    };
-    format!(
-        "LibreOffice n'a pas pu convertir ce document{dit}. Il est peut-être abîmé, ou protégé par un mot de passe."
+    if dit.is_empty() {
+        return tr!("LibreOffice n'a pas pu convertir ce document. Il est peut-être abîmé, ou protégé par un mot de passe.").into();
+    }
+    tr!(
+        "LibreOffice n'a pas pu convertir ce document ({dit}). Il est peut-être abîmé, ou protégé par un mot de passe."
     )
 }
 
@@ -218,6 +216,14 @@ mkdir "$sortie""#;
         let d = tempfile::tempdir().unwrap();
         let (copie, _) = copier(&Corps::Octets(b"contenu".to_vec()), "docx").unwrap();
         convertir(&copie, &faux(d.path(), script), DELAI).await
+    }
+
+    #[test]
+    fn a_failed_conversion_says_what_libreoffice_said() {
+        let fin = "Il est peut-être abîmé, ou protégé par un mot de passe.";
+        let debut = "LibreOffice n'a pas pu convertir ce document";
+        assert_eq!(raison(""), format!("{debut}. {fin}"));
+        assert_eq!(raison("mot"), format!("{debut} (mot). {fin}"));
     }
 
     #[test]

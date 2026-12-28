@@ -17,7 +17,7 @@ use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::Fiche;
 use binome_flux::gabarit;
 use binome_flux::modele::Type;
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use binome_store::ProjectAgent;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use serde_json::{Map, Value, json};
@@ -470,10 +470,10 @@ impl Room {
     /// Un flux écrit par un agent attend l'humain ; on le lui dit une fois.
     pub(super) fn valide(&self, f: &Fiche) -> bool {
         if f.a_valider && self.flux.guet.lock().unwrap().signales.insert(f.id.clone()) {
-            self.chat().say_system(&format!(
+            self.chat().say_system(&tr!(
                 "Le flux « {} », écrit par {}, devait partir : valide-le d'abord dans la carte « Flux ».",
                 f.flux.nom,
-                if f.auteur_nom.is_empty() { "un agent" } else { &f.auteur_nom }
+                if f.auteur_nom.is_empty() { tr!("un agent") } else { &f.auteur_nom }
             ));
         }
         !f.a_valider
@@ -516,7 +516,7 @@ impl Room {
             .fins
             .insert(e.flux.clone(), Instant::now());
         let r = e.recit();
-        let erreur = r.erreur.as_deref().unwrap_or("raison inconnue");
+        let erreur = r.erreur.as_deref().unwrap_or(tr!("raison inconnue"));
         let dit = gabarit::en_texte(&e.sortie());
         match e.origine.genre.as_str() {
             "commande" => {
@@ -613,10 +613,11 @@ impl Room {
                         texte,
                     });
                 }
-                Etat::Refusee => self.chat().say_system(&format!(
-                    "Le flux « {nom} » refuse encore la réponse de {} après {fois} reprise{} : à toi de voir. {texte}",
-                    agent.name,
-                    if fois > 1 { "s" } else { "" }
+                Etat::Refusee => self.chat().say_system(&trn!(
+                    fois,
+                    "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprise : à toi de voir. {texte}",
+                    "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprises : à toi de voir. {texte}",
+                    agent = agent.name
                 )),
                 Etat::Echouee => self.chat().say_system(&tr!(
                     "La réponse de {} n'a pas été relue par le flux « {nom} ». {}",

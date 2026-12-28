@@ -14,7 +14,7 @@ use binome_agents::catalog::CATALOG;
 use binome_agents::container::{self, Runtime, RuntimeKind};
 use binome_agents::images::{self, Image};
 use binome_agents::versions::Choisies;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::Speech;
 use binome_store::poids::{Poids, peser};
 use binome_store::sauvegardes::Depot;
@@ -273,8 +273,20 @@ fn sous_dossiers(base: &Path) -> Vec<String> {
     noms
 }
 
-fn pluriel(n: usize, un: &str, plusieurs: &str) -> String {
-    format!("{n} {}", if n < 2 { un } else { plusieurs })
+/// Ce qu'on perd à retirer ces `vieilles` sauvegardes, quand `restent` copies.
+fn perte_des_copies(vieilles: usize, restent: usize) -> String {
+    if restent < 2 {
+        return trn!(
+            vieilles,
+            "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.",
+            "{n} anciennes sauvegardes automatiques. Tu ne pourras plus revenir à ces dates ; la dernière copie reste."
+        );
+    }
+    trn!(
+        vieilles,
+        "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.",
+        "{n} anciennes sauvegardes automatiques. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière."
+    )
 }
 
 /// Le contenu d'une corvée finie : ce que le disque a retrouvé.
@@ -373,7 +385,7 @@ impl AppState {
                 "compilations:recettes",
                 &id,
                 nom,
-                "recettes",
+                tr!("recettes"),
                 &quoi,
                 perte,
             ));
@@ -399,7 +411,7 @@ impl AppState {
             octets,
             rendus,
             perte: perte.into(),
-            sert: self.en_travail(id).then(|| TRAVAILLE.into()),
+            sert: self.en_travail(id).then(|| dire(TRAVAILLE).into()),
         }
     }
 
@@ -427,7 +439,6 @@ impl AppState {
         let lignes = depot.projets().into_iter().map(|id| {
             let toutes = depot.lister(&id);
             let vieilles = depot.anciennes(&id);
-            let restent = toutes.len() - vieilles.len();
             Ligne {
                 cle: format!("sauvegardes:{id}"),
                 nom: projets
@@ -435,22 +446,10 @@ impl AppState {
                     .cloned()
                     .or_else(|| Some(tr!("{} (supprimé)", toutes.first()?.projet)))
                     .unwrap_or_default(),
-                detail: pluriel(toutes.len(), "sauvegarde", "sauvegardes"),
+                detail: trn!(toutes.len(), "{n} sauvegarde", "{n} sauvegardes"),
                 octets: peser(&depot.dossiers(&id, &toutes)).octets,
                 rendus: peser(&depot.dossiers(&id, &vieilles)).rendus,
-                perte: format!(
-                    "{}. Tu ne pourras plus revenir à ces dates ; {}.",
-                    pluriel(
-                        vieilles.len(),
-                        "ancienne sauvegarde automatique",
-                        "anciennes sauvegardes automatiques"
-                    ),
-                    if restent < 2 {
-                        "la dernière copie reste".to_string()
-                    } else {
-                        format!("{restent} copies restent, dont la dernière")
-                    }
-                ),
+                perte: perte_des_copies(vieilles.len(), toutes.len() - vieilles.len()),
                 sert: vieilles
                     .is_empty()
                     .then(|| tr!("Rien à retirer : il ne reste que l'utile.").into()),
@@ -474,14 +473,14 @@ impl AppState {
                 Some(Ligne {
                     cle: format!("versions:{id}"),
                     nom: nom.clone(),
-                    detail: pluriel(nombre, "version", "versions"),
+                    detail: trn!(nombre, "{n} version", "{n} versions"),
                     octets: peser(&[dossier]).octets,
                     rendus,
                     perte: tr!("La carte Code ne montrera plus les changements passés et ne pourra plus y revenir. Les fichiers d'aujourd'hui ne bougent pas.").into(),
                     sert: if nombre == 0 {
                         Some(tr!("Rien à retirer : il ne reste que la dernière mesure des fichiers.").into())
                     } else {
-                        self.en_travail(id).then(|| TRAVAILLE.into())
+                        self.en_travail(id).then(|| dire(TRAVAILLE).into())
                     },
                 })
             })
@@ -830,7 +829,42 @@ mod tests {
         let err = vider(&d.path().join("f")).unwrap_err();
         assert!(err.contains("refusé"), "{err}");
         assert_eq!(sous_dossiers(d.path()), Vec::<String>::new());
-        assert_eq!(pluriel(1, "un", "des"), "1 un");
-        assert_eq!(pluriel(2, "un", "des"), "2 des");
+    }
+
+    #[test]
+    fn the_loss_of_old_backups_agrees_with_their_number() {
+        let suite = "Tu ne pourras plus revenir à ces dates ;";
+        for (vieilles, restent, dit) in [
+            (
+                0,
+                0,
+                "0 ancienne sauvegarde automatique. {} la dernière copie reste.",
+            ),
+            (
+                1,
+                1,
+                "1 ancienne sauvegarde automatique. {} la dernière copie reste.",
+            ),
+            (
+                2,
+                1,
+                "2 anciennes sauvegardes automatiques. {} la dernière copie reste.",
+            ),
+            (
+                1,
+                2,
+                "1 ancienne sauvegarde automatique. {} 2 copies restent, dont la dernière.",
+            ),
+            (
+                3,
+                5,
+                "3 anciennes sauvegardes automatiques. {} 5 copies restent, dont la dernière.",
+            ),
+        ] {
+            assert_eq!(
+                perte_des_copies(vieilles, restent),
+                dit.replace("{}", suite)
+            );
+        }
     }
 }

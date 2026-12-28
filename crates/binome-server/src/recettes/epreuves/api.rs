@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::qualite::Qualite;
 use serde::Deserialize;
 
@@ -55,7 +55,7 @@ pub(crate) async fn arreter(
     State(s): State<AppState>,
     Path(projet): Path<String>,
 ) -> Result<StatusCode, Refus> {
-    s.room(&projet)?.couper_epreuve(ARRETES);
+    s.room(&projet)?.couper_epreuve(dire(ARRETES));
     Ok(StatusCode::NO_CONTENT)
 }
 

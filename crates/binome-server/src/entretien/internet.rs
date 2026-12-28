@@ -61,12 +61,12 @@ pub(crate) struct Connexion {
     attend: Vec<String>,
 }
 
-/// Une liste en français : « a, b et c ».
+/// Une liste : « a, b et c ».
 fn enumerer(noms: &[&str]) -> String {
     match noms {
         [] => String::new(),
         [seul] => seul.to_string(),
-        [debut @ .., dernier] => format!("{} et {dernier}", debut.join(", ")),
+        [debut @ .., dernier] => tr!("{} et {dernier}", debut.join(", ")),
     }
 }
 
@@ -104,11 +104,11 @@ impl AppState {
             marche.push(tr!("Modèles locaux : {}", enumerer(&serveurs)));
         }
         if !harness.is_empty() {
-            let sauf = match serveurs.is_empty() {
-                true => "",
-                false => ", sauf réglés sur un modèle local",
-            };
-            attend.push(tr!("Réponses de {}{sauf}", enumerer(&harness)));
+            let harness = enumerer(&harness);
+            attend.push(match serveurs.is_empty() {
+                true => tr!("Réponses de {harness}"),
+                false => tr!("Réponses de {harness}, sauf réglés sur un modèle local"),
+            });
         }
         if let Ok(v) = self.voix_de_l_application().await {
             marche.extend(sur_ce_pc(&v));

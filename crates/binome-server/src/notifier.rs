@@ -12,7 +12,7 @@ use binome_core::Actor;
 use binome_core::changes::{self, Change};
 use binome_core::loro::Frontiers;
 use binome_core::protocol::ServerMsg;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 
 use crate::room::{ENGINE_CONN, Room};
 
@@ -31,7 +31,8 @@ pub(crate) fn notify_text(agent_name: &str, changes: &[Change]) -> String {
     tr!(
         "@{} Changements du canevas depuis ta dernière notification :\n\n{}\n\n{REREAD}",
         agent_name.trim(),
-        changes::describe(changes)
+        changes::describe(changes),
+        REREAD = dire(REREAD)
     )
 }
 

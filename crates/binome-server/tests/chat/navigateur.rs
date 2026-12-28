@@ -336,7 +336,7 @@ async fn an_agent_acts_in_the_page() {
             json!({ "action": "ecrire", "ref": nom, "texte": "refusé" }),
         )
         .await;
-    assert_eq!(refus, "Pas d'option « refusé ».");
+    assert_eq!(refus, "Pas d'option « refusé ». Options : a, b.");
     agir(json!({ "action": "ecrire", "ref": nom, "texte": "liste" })).await;
     agir(json!({ "action": "ecrire", "ref": nom, "texte": "" })).await;
     e.ordre("Input.dispatchKeyEvent", |k| k["key"] == "Delete")

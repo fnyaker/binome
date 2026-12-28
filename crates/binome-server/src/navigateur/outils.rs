@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 
 use super::page;
@@ -248,7 +248,7 @@ pub(crate) async fn call(
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {
-    let ouvert = |f: Option<Arc<Session>>| f.ok_or_else(|| PAS_OUVERT.to_string());
+    let ouvert = |f: Option<Arc<Session>>| f.ok_or_else(|| dire(PAS_OUVERT).to_string());
     let session = || ouvert(room.navigateurs.de(agent));
     let mut png = None;
     let texte = match nom {
