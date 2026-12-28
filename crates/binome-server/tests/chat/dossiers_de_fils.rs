@@ -15,10 +15,10 @@ impl Env {
         std::fs::read_to_string(self.dossier_fil(id).join(nom)).ok()
     }
 
-    /// Attend que ce fichier soit dans le dossier d'un fil.
+    /// Attend que ce fichier, écrit en entier, soit dans le dossier d'un fil.
     async fn arrive_dans(&self, id: &str, nom: &str) {
         for _ in 0..500 {
-            if self.lu_dans(id, nom).is_some() {
+            if self.lu_dans(id, nom).is_some_and(|t| t.ends_with('\n')) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -43,12 +43,7 @@ async fn a_thread_works_in_its_folder_and_shares_at_each_turn() {
     let deux = fil(&mut c, "Deux", &["a2"]).await;
     c.say_in(&un, "code:ecrit b.txt b\\n\nattend b.fini").await;
     // Tant qu'il travaille, le projet n'en voit rien.
-    for _ in 0..200 {
-        if e.lu_dans(&un, "b.txt").is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    e.arrive_dans(&un, "b.txt").await;
     assert_eq!(e.lu_dans(&un, "b.txt").as_deref(), Some("b\n"));
     assert_eq!(e.lu("b.txt"), None);
     std::fs::write(e.dossier_fil(&un).join("b.fini"), "").unwrap();
@@ -105,7 +100,7 @@ async fn a_conflict_goes_back_to_its_author_before_the_answer_leaves() {
     let un = fil(&mut c, "Un", &["a2"]).await;
     dans(&mut c, &un, "un mot").await;
     c.say_in(&un, "code:ecrit a.txt lui\\n\nattend fini").await;
-    for _ in 0..200 {
+    for _ in 0..500 {
         if e.lu_dans(&un, "a.txt").as_deref() == Some("lui\n") {
             break;
         }
@@ -267,7 +262,7 @@ async fn the_folder_of_a_closed_thread_goes_and_comes_back() {
     let un = fil(&mut c, "Un", &["a2"]).await;
     c.say_in(&un, "code:ecrit a.txt pas fini\\n\nattend jamais")
         .await;
-    for _ in 0..200 {
+    for _ in 0..500 {
         if e.lu_dans(&un, "a.txt").as_deref() == Some("pas fini\n") {
             break;
         }
@@ -275,7 +270,7 @@ async fn the_folder_of_a_closed_thread_goes_and_comes_back() {
     }
     c.send(json!({ "type": "closeChannel", "channel": un, "closed": true }))
         .await;
-    for _ in 0..200 {
+    for _ in 0..500 {
         if !e.dossier_fil(&un).exists() {
             break;
         }
