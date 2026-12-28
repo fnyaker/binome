@@ -647,7 +647,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "projectOptions": "refuser",
         "explainLevel": "detailed",
         "tryFirst": true,
-        "confidenceBadge": true
+        "confidenceBadge": true,
+        "machineCores": 3,
+        "machineMemory": "none"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

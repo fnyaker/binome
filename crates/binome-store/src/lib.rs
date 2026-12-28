@@ -33,6 +33,7 @@ pub mod bilan;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
+pub mod coffre_fichier;
 pub mod conso;
 pub mod contexte;
 pub mod dictees;
