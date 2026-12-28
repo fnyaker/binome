@@ -120,12 +120,18 @@ async fn a_page_calls_the_python_of_its_card() {
     let e = Env::avec_moteur().await;
     let id = e.carte_backend(PYTHON, python()).await;
     assert_eq!(e.phase(&id).await["etat"], json!({ "phase": "arrete" }));
+    let mut c = e.join("Maître").await;
     // Le premier appel le démarre.
     assert_eq!(
         e.backend(&id, "doubler", json!(21)).await,
         (200, json!({ "donnees": 42 }))
     );
     assert_eq!(e.phase(&id).await["etat"], json!({ "phase": "marche" }));
+    // Les pages affichées suivent.
+    c.expect("il marche", |v| {
+        v["type"] == "backend" && v["carte"] == *id && v["etat"]["phase"] == "marche"
+    })
+    .await;
     let run = e
         .engine_calls_starting("podman run --cap-drop ALL")
         .pop()
@@ -160,6 +166,10 @@ async fn a_page_calls_the_python_of_its_card() {
     e.geste(&id, "arreter").await;
     let etat = e.geste(&id, "vue").await["etat"].clone();
     assert_eq!(etat, json!({ "phase": "arrete", "raison": "à la main" }));
+    c.expect("il est arrêté", |v| {
+        v["type"] == "backend" && v["etat"]["raison"] == "à la main"
+    })
+    .await;
     assert_eq!(e.backend(&id, "doubler", json!(1)).await.0, 403);
     assert_eq!(e.engine_calls_starting("podman rm -f").len(), 1);
     // Ses données restent d'un lancement à l'autre.
