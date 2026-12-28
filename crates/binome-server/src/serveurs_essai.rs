@@ -15,10 +15,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
+use crate::connexions::relais;
 use crate::{ApiError, AppState};
 
 /// Un premier lancement peut télécharger le serveur (`uvx`, `npx`).
 const DELAI: Duration = Duration::from_secs(60);
+const MUET: &str = "Pas de réponse en 60 secondes.";
 /// Pages d'outils lues au plus : un serveur ne nous retient pas.
 const PAGES: usize = 20;
 
@@ -46,6 +48,15 @@ pub(crate) async fn essayer(
     State(s): State<AppState>,
     Json(d): Json<Demande>,
 ) -> Result<Json<Essai>, ApiError> {
+    if let Transport::Service { connexion, .. } = &d.serveur.transport {
+        // Ce que les agents recevraient, par le même relais.
+        let mut lien = relais::Essai::new(&s, connexion, &d.serveur.name);
+        let outils = tokio::time::timeout(DELAI, outils(&mut lien)).await;
+        let outils = outils
+            .unwrap_or_else(|_| Err(MUET.into()))
+            .map_err(ApiError::Conflict)?;
+        return Ok(Json(Essai { outils }));
+    }
     let serveur = valider(&[d.serveur])
         .map_err(ApiError::BadRequest)?
         .remove(0);
@@ -71,16 +82,18 @@ pub(crate) async fn essayer(
             Transport::Command { .. } => par_commande(&description, &dossier).await,
             Transport::Http { .. } => par_http(&description).await,
             Transport::Sse { .. } => par_sse(&description).await,
+            // Essayé plus haut.
+            Transport::Service { .. } => Ok(Vec::new()),
         }
     };
     let outils = tokio::time::timeout(DELAI, essai)
         .await
-        .unwrap_or_else(|_| Err(format!("Pas de réponse en {} secondes.", DELAI.as_secs())))
+        .unwrap_or_else(|_| Err(MUET.into()))
         .map_err(|e| ApiError::Conflict(Masque::new(valeurs).mask(&e)))?;
     Ok(Json(Essai { outils }))
 }
 
-fn bonjour() -> Value {
+pub(crate) fn bonjour() -> Value {
     json!({
         "jsonrpc": "2.0", "id": 0, "method": "initialize",
         "params": {
@@ -90,18 +103,18 @@ fn bonjour() -> Value {
     })
 }
 
-fn pret() -> Value {
+pub(crate) fn pret() -> Value {
     json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })
 }
 
 /// Un lien avec le serveur : une demande, sa réponse.
-trait Lien {
+pub(crate) trait Lien {
     async fn dire(&mut self, message: Value) -> Result<(), String>;
     async fn demander(&mut self, message: Value) -> Result<Value, String>;
 }
 
 /// La poignée de main, puis la liste des outils, page par page.
-async fn outils(lien: &mut impl Lien) -> Result<Vec<Outil>, String> {
+pub(crate) async fn outils(lien: &mut impl Lien) -> Result<Vec<Outil>, String> {
     lien.demander(bonjour()).await?;
     lien.dire(pret()).await?;
     let mut liste = Vec::new();
@@ -136,7 +149,7 @@ fn premiere_ligne(t: &str) -> String {
 }
 
 /// La réponse à `id` dans ce message ; `None` : un autre message.
-fn reponse(message: &Value, id: &Value) -> Option<Result<Value, String>> {
+pub(crate) fn reponse(message: &Value, id: &Value) -> Option<Result<Value, String>> {
     if message["id"] != *id || message.get("method").is_some() {
         return None;
     }
@@ -239,13 +252,13 @@ async fn par_commande(d: &Value, dossier: &Path) -> Result<Vec<Outil>, String> {
 }
 
 /// Les événements d'une réponse SSE (`event:` et `data:`).
-struct Flux {
-    reponse: reqwest::Response,
-    tampon: Vec<u8>,
+pub(crate) struct Flux {
+    pub(crate) reponse: reqwest::Response,
+    pub(crate) tampon: Vec<u8>,
 }
 
 impl Flux {
-    async fn suivant(&mut self) -> Result<(String, String), String> {
+    pub(crate) async fn suivant(&mut self) -> Result<(String, String), String> {
         loop {
             let texte = String::from_utf8_lossy(&self.tampon).replace("\r\n", "\n");
             if let Some((evenement, reste)) = texte.split_once("\n\n") {
@@ -279,7 +292,7 @@ impl Flux {
 
 /// `reqwest` cite l'adresse, qui peut porter un secret : on ne garde que la
 /// cause.
-fn joindre(e: reqwest::Error) -> String {
+pub(crate) fn joindre(e: reqwest::Error) -> String {
     let mut cause: &dyn std::error::Error = &e;
     while let Some(c) = cause.source() {
         cause = c;

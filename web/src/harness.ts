@@ -36,6 +36,8 @@ export interface HarnessConnu {
   connexion: boolean;
   voies: Voie[];
   note: string | null;
+  /** À lire avant même de l'installer. */
+  avis: string | null;
   /** Les conditions d'un abonnement, s'il y en a à lire. */
   abonnement: string | null;
   /** L'usage de l'abonnement a des limites à lire avant. */
