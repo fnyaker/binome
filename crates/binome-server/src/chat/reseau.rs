@@ -132,6 +132,9 @@ impl Inner {
             Verdict::NotListed if policy.mcp_hosts.iter().any(|h| h == host) => {
                 Some("autorisé (serveur MCP)")
             }
+            Verdict::NotListed if self.web_ouvert(&policy.agent_id, host) => {
+                Some("autorisé (recherche)")
+            }
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,
         };

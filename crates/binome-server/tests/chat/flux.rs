@@ -27,6 +27,9 @@ mod services;
 #[path = "flux/apprentissage.rs"]
 mod apprentissage;
 
+#[path = "flux/recherche.rs"]
+mod recherche;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};

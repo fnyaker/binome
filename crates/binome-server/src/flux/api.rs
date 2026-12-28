@@ -53,9 +53,14 @@ pub(crate) struct DeCarte {
     nom: String,
     #[serde(default)]
     entree: Value,
+    /// Les chercheurs lisent le web sans demander chaque site. Seule la carte
+    /// Recherche, que l'interface dessine, l'envoie : le pont d'une carte ne le
+    /// connaît pas.
+    #[serde(default)]
+    web: bool,
 }
 
-/// `POST …/cartes/{carte}/flux` `{ nom, entree }` : `binome.flux.lancer`,
+/// `POST …/cartes/{carte}/flux` `{ nom, entree, web? }` : `binome.flux.lancer`,
 /// pour un flux que le manifeste de la carte nomme.
 pub(crate) async fn lancer_de_carte(
     State(s): State<AppState>,
@@ -70,7 +75,10 @@ pub(crate) async fn lancer_de_carte(
         );
         return Err(Refus(StatusCode::FORBIDDEN, texte));
     }
-    let l = Lancement::de(Origine::de("carte", c.element.text.trim()));
+    let l = Lancement {
+        web: d.web && c.manifeste.recherche,
+        ..Lancement::de(Origine::de("carte", c.element.text.trim()))
+    };
     // Une carte livrée marche sans qu'on ajoute d'abord son flux au projet ;
     // celui du projet, que l'humain a pu régler, passe devant.
     let livre = match room.fiche_flux(&d.nom) {

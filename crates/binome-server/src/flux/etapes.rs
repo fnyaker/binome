@@ -41,6 +41,10 @@ const GRANDE_NOTE: (f64, f64) = (360.0, 280.0);
 const NOTE: (f64, f64) = (220.0, 140.0);
 /// La carte d'une question posée à l'humain.
 const QUESTION: (f64, f64) = (340.0, 300.0);
+/// La clé d'état qui dit à une carte l'exécution qui la remplit.
+const EXECUTION: &str = "execution";
+/// Le titre d'une telle carte : une question entière n'y tient pas.
+const TITRE: usize = 80;
 /// Où un élément du canevas dit quelle étape l'écrit.
 const MARQUE: &str = "flux";
 
@@ -178,20 +182,36 @@ async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value,
     let harness = n.texte("harness");
     // L'agent qui attend ce flux ne peut pas y travailler : une copie le fait.
     let occupe = base.is_some_and(|b| e.bloque.as_ref() == Some(&b.id));
+    let role = match base {
+        Some(b) if !n.texte("role").is_empty() => Some(chat.role_d_etape(b, n.texte("role"))?),
+        _ => None,
+    };
+    // Un rôle ne change pas l'agent du projet : une copie le prend.
+    let entier = !n.case("neuf") && !n.case("copie") && role.is_none();
     let _jetable: Option<Jetable>;
     let id = match base {
-        Some(b) if harness.is_empty() && !n.case("neuf") && !n.case("copie") && !occupe => {
+        Some(b) if harness.is_empty() && entier && !occupe => {
             _jetable = None;
             b.id.clone()
         }
         _ => {
             let choix = (harness, n.texte("modele"), n.texte("effort"));
+            let mut copie = base.cloned();
+            if let (Some(c), Some(r)) = (&mut copie, &role) {
+                c.role = Some(r.id.clone());
+                if let Some(conseil) = r.advised.as_ref().filter(|_| harness.is_empty()) {
+                    conseil.donner(c);
+                }
+            }
             let mut reglages = base.map(|b| b.overrides.clone()).unwrap_or_default();
             if n.case("copie") {
                 reglages.workspace = Some(Workspace::Copy);
             }
-            let j = chat.creer_jetable(&e.id, &n.nom, base, choix, reglages)?;
+            let j = chat.creer_jetable(&e.id, &n.nom, copie.as_ref(), choix, reglages)?;
             let id = j.id.clone();
+            if e.web && role.is_some_and(|r| r.read_only) {
+                chat.ouvrir_le_web(&id);
+            }
             _jetable = Some(j);
             id
         }
@@ -438,7 +458,10 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         .unwrap_or_default();
     let cible = n.texte("element");
     let marque = format!("{}:{}", e.flux, n.id);
-    let id = if cible.is_empty() {
+    let id = if cible.is_empty() && !n.texte("modele").is_empty() {
+        // Une carte neuve à chaque fois.
+        None
+    } else if cible.is_empty() {
         // La note que cette étape a déjà posée, si l'humain l'a gardée.
         room.read(|d| {
             ops::canvases(d)
@@ -455,15 +478,21 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         "" => texte.clone(),
         t => format!("{t}\n\n{texte}"),
     };
+    let modele = n.texte("modele");
+    if id.is_none() && !modele.is_empty() {
+        let etat = etat_a_ecrire(e, n, &texte)?;
+        let titre = titre.lines().next().unwrap_or_default();
+        let titre: String = titre.chars().take(TITRE).collect();
+        let id = crate::modeles::poser_rempli(room, &de, modele, &titre, &etat)?;
+        return Ok(json!({ "element": id }));
+    }
     if let Some(id) = id {
         let avant = room
             .read(|d| ops::element_info(d, &id))
             .map_err(|e| e.to_string())?;
         if avant.kind == kind::CARTE {
             // Une carte reçoit des valeurs dans son état, pas un nouveau titre.
-            let Value::Object(etat) = reponse::sortie_de_script(&texte) else {
-                return Err("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.".into());
-            };
+            let etat = etat_a_ecrire(e, n, &texte)?;
             room.edit(&de, "état de la carte", |d| {
                 etat.iter()
                     .try_for_each(|(c, v)| cartes::ecrire_etat(d, &id, c, Some(v)))
@@ -495,6 +524,18 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         })
         .map_err(echec)?;
     Ok(json!({ "element": id }))
+}
+
+/// Ce qu'une carte reçoit dans son état. Celle qu'un flux remplit d'après un
+/// modèle apprend aussi quelle exécution s'en occupe.
+fn etat_a_ecrire(e: &Execution, n: &Noeud, texte: &str) -> Result<Map<String, Value>, String> {
+    let Value::Object(mut etat) = reponse::sortie_de_script(texte) else {
+        return Err("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.".into());
+    };
+    if !n.texte("modele").is_empty() {
+        etat.insert(EXECUTION.into(), e.id.clone().into());
+    }
+    Ok(etat)
 }
 
 fn lire(room: &Room, n: &Noeud) -> Result<Value, String> {

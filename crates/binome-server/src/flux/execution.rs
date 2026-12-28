@@ -274,6 +274,8 @@ pub(crate) struct Execution {
     pub(crate) origine: Origine,
     /// Combien de flux l'ont appelée, l'un dans l'autre.
     pub(crate) profondeur: u32,
+    /// L'humain a ouvert le web à ses chercheurs, pour cette fois.
+    pub(super) web: bool,
     /// L'agent qui attend le résultat sans pouvoir rien faire d'autre.
     pub(crate) bloque: Option<String>,
     /// Elle ne prend pas de place : quelqu'un l'attend déjà.
@@ -310,6 +312,7 @@ pub(super) struct Depart {
     pub(super) essai: bool,
     pub(super) rejeu: Option<Rejeu>,
     pub(super) pas: bool,
+    pub(super) web: bool,
 }
 
 impl Execution {
@@ -344,6 +347,7 @@ impl Execution {
             nom: d.definition.nom.clone(),
             origine: d.origine,
             profondeur: d.profondeur,
+            web: d.web,
             bloque: d.bloque,
             hors_file: d.hors_file,
             essai: d.essai,

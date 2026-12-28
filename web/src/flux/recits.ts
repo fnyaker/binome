@@ -188,7 +188,7 @@ export function dernieres(recits: Recit[]): Record<string, Recit> {
 }
 
 /** Ce que l'éditeur montre déjà, ou que l'histoire dit ailleurs. */
-const REGLAGES = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
+const REGLAGES = ["agent", "neuf", "copie", "role", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
 
 /** Ce qu'une étape a reçu, sans ses réglages. `depart` : ce qu'on a donné au
  * flux, où une valeur seule garde son nom. */

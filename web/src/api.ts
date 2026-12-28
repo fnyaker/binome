@@ -1160,6 +1160,10 @@ export const fluxApi = {
   /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
   deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
     appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
+  /** Une recherche depuis sa carte ; `web` : l'humain laisse ses chercheurs lire
+   * le web sans demander chaque site (docs/recherche.md § 3). */
+  rechercher: (projet: string, carte: string, nom: string, entree: unknown, web: boolean): Lancee =>
+    appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree, web }),
   /** Exécute une seule étape, avec des valeurs d'exemple. */
   essayer: (projet: string, flux: string, etape: string, exemple: { entree: unknown; precedent: unknown; etapes: Record<string, unknown> }): Lancee =>
     appelCarte(routeFlux(projet, `/${flux}/etapes/${etape}/essayer`), exemple),

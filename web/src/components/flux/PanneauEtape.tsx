@@ -98,6 +98,10 @@ export default function PanneauEtape(props: {
     () => est("agent", "modele"),
     () => api.harnesses().catch(() => null),
   );
+  const [roles] = createResource(
+    () => est("agent"),
+    () => api.settings().then((s) => s.roles, () => []),
+  );
   const programme = () => harness()?.harnesses.find((h) => h.id === texte("harness"));
   const serveur = () => harness()?.localServers.find((s) => s.id === texte("serveur"));
   const programmes = () => (harness()?.harnesses ?? []).map((h) => ({ valeur: h.id, libelle: h.name }));
@@ -243,7 +247,7 @@ export default function PanneauEtape(props: {
                   onChange={(v) =>
                     v === JETABLE
                       ? regler({ neuf: true, agent: texte("agent") || (props.agents[0]?.name ?? "") })
-                      : regler({ neuf: null, copie: null, agent: v, harness: null, modele: null, effort: null })
+                      : regler({ neuf: null, copie: null, role: null, agent: v, harness: null, modele: null, effort: null })
                   }
                 />
               )}
@@ -263,11 +267,23 @@ export default function PanneauEtape(props: {
                     onChange={(agent) =>
                       agent
                         ? regler({ agent, harness: null, modele: null, effort: null })
-                        : regler({ agent: null, harness: programmes()[0]?.valeur ?? null })
+                        : regler({ agent: null, role: null, harness: programmes()[0]?.valeur ?? null })
                     }
                   />
                 )}
               </Reglage>
+              <Show when={texte("agent")}>
+                <Reglage nom="Rôle" aide="Le sien, ou un autre le temps de cette étape. Un rôle en lecture seule ne change rien au projet." problemes={siens()} champ="role">
+                  {(l) => (
+                    <Choix
+                      {...l}
+                      valeur={texte("role")}
+                      options={[{ valeur: "", libelle: "Le sien" }, ...(roles() ?? []).map((r) => ({ valeur: r.name, libelle: r.name }))]}
+                      onChange={(role) => regler({ role: role || null })}
+                    />
+                  )}
+                </Reglage>
+              </Show>
               <Show when={!texte("agent") || texte("harness")}>
                 <Reglage nom="Programme">
                   {(l) => (
@@ -509,10 +525,10 @@ export default function PanneauEtape(props: {
 
           <Match when={est("afficher")}>
             <Reglage nom="Où écrire" problemes={siens()} champ="element">
-              {(l) => <ChoixElement {...l} projet={sync.state} valeur={texte("element")} vide="Une note que le flux pose" onChange={(element) => regler({ element, titre: null })} />}
+              {(l) => <ChoixElement {...l} projet={sync.state} valeur={texte("element")} vide={texte("modele") ? `Une carte neuve (modèle « ${texte("modele")} »)` : "Une note que le flux pose"} onChange={(element) => regler({ element, titre: null })} />}
             </Reglage>
             <Show when={!texte("element")}>
-              <Texte cle="titre" nom="Titre de la note" lignes={1} />
+              <Texte cle="titre" nom="Titre" lignes={1} />
             </Show>
             <Texte cle="texte" nom="Texte" lignes={5} placeholder="{{ precedent }}" />
             <Show when={texte("element")}>

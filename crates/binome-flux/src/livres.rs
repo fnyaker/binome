@@ -5,12 +5,17 @@ use serde_json::Value;
 use crate::modele::{Flux, Sorte};
 
 /// Chaque flux livré : son id et son contenu.
-const LIVRES: [(&str, &str); 16] = [
+const LIVRES: [(&str, &str); 17] = [
     (
         "ecrire-puis-critiquer",
         include_str!("../livres/ecrire-puis-critiquer.json"),
     ),
     ("avis-croises", include_str!("../livres/avis-croises.json")),
+    // Chercher sur le web (voir `docs/recherche.md`).
+    (
+        "recherche-approfondie",
+        include_str!("../livres/recherche-approfondie.json"),
+    ),
     (
         "tester-puis-corriger",
         include_str!("../livres/tester-puis-corriger.json"),
