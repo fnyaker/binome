@@ -27,7 +27,7 @@ use crate::maitre::sous_conteneur;
 /// Le dossier où un PC garde les configurations de harness.
 const FOYERS: &str = "foyers";
 /// Un envoi de configuration tient dans une trame, même une fois échappé.
-const LOT_FOYER: u64 = 128 * 1024;
+const LOT_FOYER: u64 = 131_072;
 
 /// La mémoire d'un agent sur un petit PC, en Mo, si elle y tient.
 const MEMOIRE_MIN_MO: u64 = 1024;

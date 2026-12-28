@@ -97,6 +97,8 @@ impl Serveur {
         );
         // Le harness et le moteur du serveur, où rien ne doit tourner.
         outil(dossier.path(), "claude", "");
+        // Sans lui, demander ses modèles au harness le téléchargerait en entier.
+        outil(dossier.path(), "npx", "exit 1");
         outil(dossier.path(), "podman", AU_SERVEUR);
         let chemins = format!(
             "{}:{}",
@@ -380,7 +382,7 @@ const AGENT: &str = r#"while read -r l; do
     # Un tour qui ne finit pas de lui-même, sauf à sa reprise.
     case "$l" in
     *"premier essai"*) echo repris >> travail.txt ;;
-    *longtemps*) while :; do i=$((i + 1)); echo "$i" >> compte.txt; sleep 0.01; done ;;
+    *longtemps*) i=0; while [ "$i" -lt 6000 ]; do i=$((i + 1)); echo "$i" >> compte.txt; sleep 0.01; done ;;
     esac
     vu="$(cat lisez.txt) $(cat "$HOME/.claude/CLAUDE.md") $(tr -d '"' < "$HOME/.claude/.credentials.json")"
     echo fait >> travail.txt

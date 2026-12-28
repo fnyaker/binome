@@ -382,3 +382,19 @@ fn une_machine_oubliee_ne_prend_plus_rien() {
     assert!(p.demander("a", demande("seulement:pc", 1, 1)).is_err());
     assert_eq!(p.demander("b", demande("prefere:pc", 1, 1)), place(SERVEUR));
 }
+
+#[test]
+fn une_machine_coupee_reste_connue_et_se_fait_attendre() {
+    let mut p = parc();
+    p.couper("pc");
+    p.couper("inconnue");
+    let pc = p.machines().find(|(nom, _)| *nom == "pc").unwrap().1;
+    assert_eq!(
+        (pc.allumee, pc.memoire_mo),
+        (false, machine(8, 8000).memoire_mo)
+    );
+    let attend = p.demander("a", demande("seulement:pc", 1, 1)).unwrap();
+    assert!(matches!(attend, Reponse::Attente(_)));
+    let servi = p.regler_machine("pc", machine(8, 8000)).unwrap();
+    assert_eq!(servi, servis(&[("a", "pc")]));
+}

@@ -437,6 +437,10 @@ mod tests {
         }
         places.regler_machine("pc", pc(true)).unwrap();
         assert_eq!(places.eteinte(&seulement("pc")), None);
+        places.eteindre("pc");
+        assert_eq!(places.eteinte(&seulement("pc")).as_deref(), Some("pc"));
+        places.eteindre("inconnue");
+        assert_eq!(places.machines().len(), 2);
         places.oublier_machine("pc");
         assert_eq!(places.machines().len(), 1);
     }

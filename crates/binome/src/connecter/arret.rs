@@ -88,3 +88,106 @@ pub async fn demander(dossier: &Path, forcer: bool) -> anyhow::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use binome_connecteur::*;
+    use futures_util::future::BoxFuture;
+    use std::sync::Arc;
+
+    /// Un serveur dans le même programme.
+    struct Fil(Arc<Accueil>);
+
+    impl Route for Fil {
+        fn joindre<'a>(&'a self, _: &'a Adresse) -> BoxFuture<'a, io::Result<Box<dyn Prise>>> {
+            let (ici, la_bas) = tokio::io::duplex(65_536);
+            let accueil = self.0.clone();
+            tokio::spawn(async move { accueil.recevoir(la_bas).await.map(|_| ()) });
+            Box::pin(async { Ok(Box::new(ici) as Box<dyn Prise>) })
+        }
+    }
+
+    /// Ce que lit la commande `--eteindre`, et si le connecteur peut fermer.
+    async fn demande(lien: Option<Lien>, ordre: &[u8]) -> (Vec<Trame>, bool) {
+        let (mut elle, mut ici) = UnixStream::pair().unwrap();
+        Trame::Entree(ordre.to_vec())
+            .ecrire(&mut elle)
+            .await
+            .unwrap();
+        let rendu = rendre(&mut ici, lien).await.unwrap();
+        drop(ici);
+        let mut lu = Vec::new();
+        while let Some(t) = Trame::lire(&mut elle).await.unwrap() {
+            lu.push(t);
+        }
+        (lu, rendu)
+    }
+
+    #[tokio::test]
+    async fn ce_que_dit_le_serveur_arrive_et_la_fin_attend_la_fermeture() {
+        let d = tempfile::tempdir().unwrap();
+        let relier = async |permis| {
+            let accueil = Accueil::nouveau(
+                Identite::nouvelle().unwrap(),
+                Registre::ouvrir(d.path().join("machines.json")).unwrap(),
+                permis,
+                Delais::default(),
+            );
+            let invitation = accueil
+                .inviter(
+                    "https://a.b".parse().unwrap(),
+                    std::time::Duration::from_secs(60),
+                )
+                .unwrap();
+            let chemin = d.path().join("pc.json");
+            let inscription = Inscription::nouvelle(invitation, "PC").unwrap();
+            inscription.garder(&chemin).unwrap();
+            let (rien, moyens) = (Permis::default(), Moyens::default());
+            let route = Fil(accueil.clone());
+            let pc = Connecteur::lancer(chemin, route, moyens, rien, Delais::default()).unwrap();
+            let lien = pc.relie().await.unwrap();
+            let machine = accueil.machines().last().unwrap().id.clone();
+            (pc, lien, accueil.attendre(&machine).await)
+        };
+        let (pc, lien, serveur) = relier(Permis::pour([ETEINDRE])).await;
+        let etape = Trame::Etape("un".into());
+        let non = Trame::Refus("non".into());
+        for (ordre, dites, vues, fini) in [
+            // La fin ne se dit qu'une fois tout fermé ici.
+            (
+                FORCER,
+                vec![etape.clone(), Trame::Fin(0)],
+                vec![etape.clone()],
+                true,
+            ),
+            (&[][..], vec![non.clone()], vec![non.clone()], false),
+        ] {
+            let repondre = async {
+                let mut e = serveur.accepter().await.unwrap();
+                assert_eq!(e.entete.details["forcer"], ordre == FORCER);
+                for t in &dites {
+                    t.ecrire(&mut e.flux).await.unwrap();
+                }
+            };
+            let (vu, ()) = tokio::join!(demande(Some(lien.clone()), ordre), repondre);
+            assert_eq!(vu, (vues, fini));
+        }
+
+        let coupe = |vu: (Vec<Trame>, bool)| {
+            assert!(vu.1);
+            assert!(matches!(&vu.0[..], [Trame::Etape(t)] if t.contains("Serveur non joint")));
+        };
+        let raccrocher = async { drop(serveur.accepter().await) };
+        let (vu, ()) = tokio::join!(demande(Some(lien.clone()), &[]), raccrocher);
+        coupe(vu);
+        coupe(demande(None, &[]).await);
+        pc.arreter().await;
+        coupe(demande(Some(lien), &[]).await);
+
+        // Un serveur d'avant cet ordre.
+        let (_pc, lien, _serveur) = relier(Permis::default()).await;
+        let (vu, fini) = demande(Some(lien), &[]).await;
+        assert!(!fini && matches!(&vu[..], [Trame::Refus(t)] if t.contains("même version")));
+    }
+}
