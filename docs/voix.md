@@ -33,7 +33,8 @@ relire : une dictée gardée ne s'envoie jamais seule. « Jeter » les efface.
 Sans modèle installé, « Dicter » comme « Converser » ouvrent une proposition : installer un modèle du
 catalogue (taille, langues, licence, avec la progression du téléchargement), ou
 utiliser l'outil de dictée du PC détecté, avec son raccourci (et un bouton qui
-le déclenche quand sa commande est pilotable).
+le déclenche quand sa commande est pilotable). Quand aucun modèle ne marcherait
+sur ce PC, elle dit ce qui manque, sans rien proposer à télécharger.
 
 Pourquoi pas de WebAssembly dans la page : le seul calcul côté page est le
 décodage de l'enregistrement (Opus dans WebM), que le navigateur fait déjà en

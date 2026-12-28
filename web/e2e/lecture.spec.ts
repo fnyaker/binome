@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -239,6 +239,101 @@ test("la conversation vocale lit la réponse, et parler la coupe", async ({ page
   await lire.click();
   await expect(lire).toHaveAttribute("aria-pressed", "false");
   await expect(barre(page)).toBeHidden();
+});
+
+const SANS_ONNX = "ONNX Runtime introuvable : installe le paquet onnxruntime (1.24 ou plus) ou donne son chemin dans ORT_DYLIB_PATH";
+
+/** Ce que Binome dit de ses modèles, changé par `patch`. */
+async function modelesVus(page: Page, patch: Record<string, unknown>) {
+  const st = await (await page.request.get("/api/voix", { headers: entetes })).json();
+  st.models = st.models.map((m: object) => ({ ...m, ...patch }));
+  await page.route(/\/api\/voix(\?projet=.*)?$/, (r) => r.fulfill({ json: st }));
+}
+/** Rien ne dépasse du panneau, ni lui de l'écran. */
+async function tient(panneau: Locator) {
+  const depasse = await panneau.evaluate((p) => {
+    const bord = p.getBoundingClientRect();
+    return [p, ...p.querySelectorAll("*")]
+      .filter((e) => e.getBoundingClientRect().right > Math.min(bord.right, innerWidth) + 1 || e.getBoundingClientRect().left < bord.left - 1)
+      .map((e) => `${e.tagName}.${e.className}`);
+  });
+  expect(depasse).toEqual([]);
+  const b = (await panneau.boundingBox())!;
+  expect(b.y).toBeGreaterThanOrEqual(0);
+}
+async function demanderLecture(page: Page) {
+  await ecrire(page, "dis:Bonjour.");
+  const reponse = messageDe(page, "agent").last();
+  await expect(reponse).toHaveAttribute("data-status", "done");
+  await reponse.hover();
+  await reponse.getByRole("button", { name: "Lire le message" }).click();
+}
+
+for (const [ou, largeur] of [["ordinateur", 1440], ["téléphone", 390]] as const) {
+  test.describe(`panneau de la voix, ${ou}`, () => {
+    test.use({ viewport: { width: largeur, height: 844 } });
+
+    test("sans de quoi lire, il dit ce qui manque et ne propose rien d'inutile", async ({ page }) => {
+      await projet(page, `Sans ONNX ${ou}`);
+      await modelesVus(page, { usable: false, reason: SANS_ONNX });
+      await demanderLecture(page);
+      const manque = page.getByRole("dialog", { name: "Lecture à voix haute impossible" });
+      await expect(manque.getByRole("heading")).toHaveText("Ce PC ne peut pas encore lire à voix haute");
+      await expect(manque.getByRole("alert")).toHaveText(`${SANS_ONNX}.`);
+      await expect(manque).toContainText("relance Binome");
+      await expect(manque.locator(".modele")).toHaveCount(0);
+      await expect(manque.getByRole("button", { name: /Installer/ })).toHaveCount(0);
+      await tient(manque);
+      await capture(page, `voix-impossible-${largeur}`);
+      await manque.getByRole("button", { name: "Fermer" }).click();
+
+      // La dictée dit la même chose.
+      await page.getByRole("button", { name: "Dicter" }).click();
+      const dictee = page.getByRole("dialog", { name: "Dictée impossible" });
+      await expect(dictee.getByRole("alert")).toHaveText(`${SANS_ONNX}.`);
+      await expect(dictee.locator(".modele")).toHaveCount(0);
+      await tient(dictee);
+      await capture(page, `dictee-impossible-${largeur}`);
+    });
+
+    test("un état long passe à la ligne", async ({ page }) => {
+      await projet(page, `État long ${ou}`);
+      await modelesVus(page, { state: "error", message: `écriture refusée dans /home/${"dossier-sans-espace".repeat(5)} : le disque est plein` });
+      await demanderLecture(page);
+      const manque = page.getByRole("dialog", { name: "Installer une voix" });
+      await expect(manque).toContainText("le disque est plein");
+      await tient(manque);
+      await capture(page, `voix-erreur-${largeur}`);
+    });
+  });
+}
+
+test.describe("clavier du téléphone ouvert", () => {
+  test.use({ viewport: { width: 390, height: 340 } });
+
+  test("les panneaux du fil défilent au lieu de sortir de l'écran", async ({ page }) => {
+    await projet(page, "Petit écran");
+    // Le dernier choix du menu, au clavier.
+    await champ(page).pressSequentially("/");
+    const menu = page.getByRole("listbox", { name: "Commandes" });
+    await tient(menu);
+    await champ(page).press("ArrowUp");
+    const dernier = menu.getByRole("option").last();
+    await expect(dernier).toHaveAttribute("aria-selected", "true");
+    await expect(dernier).toBeInViewport({ ratio: 0.9 });
+    await champ(page).press("Home");
+    await champ(page).fill("");
+
+    const st = await (await page.request.get("/api/voix", { headers: entetes })).json();
+    st.models = Array.from({ length: 6 }, (_, i) => ({ ...st.models.find((m: { usage: string }) => m.usage === "transcription"), id: `m${i}`, name: `Modèle ${i}` }));
+    await page.route(/\/api\/voix(\?projet=.*)?$/, (r) => r.fulfill({ json: st }));
+    await page.getByRole("button", { name: "Dicter" }).click();
+    const panneau = page.getByRole("dialog", { name: "Installer un modèle de transcription" });
+    await expect(panneau.locator(".modele")).toHaveCount(6);
+    await tient(panneau);
+    await panneau.getByRole("button", { name: "Installer Modèle 5" }).scrollIntoViewIfNeeded();
+    await expect(panneau.getByRole("button", { name: "Installer Modèle 5" })).toBeInViewport();
+  });
 });
 
 test.describe("au téléphone", () => {
