@@ -308,7 +308,7 @@ enum Suite {
 }
 
 impl Code {
-    fn dossier_copies(&self) -> PathBuf {
+    pub(crate) fn dossier_copies(&self) -> PathBuf {
         self.dossier.with_file_name(binome_store::versions::COPIES)
     }
 

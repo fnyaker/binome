@@ -827,37 +827,6 @@ pub fn nested_devices(nested: bool) -> Vec<String> {
     fuse.into_iter().collect()
 }
 
-/// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
-pub fn run_command(
-    runtime: &Runtime,
-    image: &str,
-    name: &str,
-    project_dir: &Path,
-    home_copy: &Path,
-    recipe: &ContainerRecipe,
-    options: &RunOptions,
-) -> AcpCommand {
-    let env = recipe
-        .env
-        .iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect();
-    let program = std::iter::once(&recipe.program)
-        .chain(recipe.args)
-        .map(|a| a.to_string())
-        .collect();
-    let run = Run {
-        image,
-        name,
-        project_dir,
-        home: home_copy,
-        workdir: "/projet",
-        env,
-        program,
-    };
-    run_program(runtime, run, options)
-}
-
 /// Un programme à lancer dans un conteneur de Binome.
 pub struct Run<'a> {
     pub image: &'a str,
@@ -870,6 +839,29 @@ pub struct Run<'a> {
     /// `NOM=valeur`.
     pub env: Vec<String>,
     pub program: Vec<String>,
+}
+
+impl<'a> Run<'a> {
+    /// Le programme ACP d'un harness.
+    pub fn de(
+        recipe: &ContainerRecipe,
+        image: &'a str,
+        name: &'a str,
+        project_dir: &'a Path,
+        home: &'a Path,
+    ) -> Self {
+        let env = recipe.env.iter().map(|(cle, v)| format!("{cle}={v}"));
+        let programme = std::iter::once(&recipe.program).chain(recipe.args);
+        Run {
+            image,
+            name,
+            project_dir,
+            home,
+            workdir: "/projet",
+            env: env.collect(),
+            program: programme.map(|a| a.to_string()).collect(),
+        }
+    }
 }
 
 /// `<moteur> run …` : lance `run` avec le réseau, les limites et les dossiers
@@ -984,11 +976,20 @@ pub fn proxy_env(relays: &[u16]) -> Vec<String> {
 /// `<moteur> ps -aq --filter label=…` : les conteneurs de Binome, d'un projet
 /// ou de tous.
 pub fn list_command(runtime: &Runtime, project: Option<&str>) -> AcpCommand {
+    lister(runtime, "-aq", project, &[])
+}
+
+fn lister(runtime: &Runtime, option: &str, project: Option<&str>, suite: &[&str]) -> AcpCommand {
     let filter = match project {
         Some(id) => format!("label={PROJECT_LABEL}={id}"),
         None => format!("label={PROJECT_LABEL}"),
     };
-    runtime.commande(vec!["ps".into(), "-aq".into(), "--filter".into(), filter])
+    let args = ["ps", option, "--filter", &filter].into_iter();
+    runtime.commande(
+        args.chain(suite.iter().copied())
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// Lance une commande du moteur et rend sa sortie, ou une erreur qui la nomme.
@@ -1057,12 +1058,8 @@ pub async fn states(
     runtime: &Runtime,
     project: &str,
 ) -> Result<BTreeMap<String, (String, String)>, String> {
-    let mut commande = list_command(runtime, Some(project));
-    commande.args[1] = "-a".into();
-    commande.args.extend([
-        "--format".into(),
-        "{{.Names}}|{{.State}}|{{.Status}}".into(),
-    ]);
+    let format = ["--format", "{{.Names}}|{{.State}}|{{.Status}}"];
+    let commande = lister(runtime, "-a", Some(project), &format);
     let vus = engine_output(&commande).await?;
     Ok(vus
         .lines()
@@ -1150,6 +1147,20 @@ mod tests {
     use crate::catalog::agent;
     use std::os::unix::fs::PermissionsExt;
     use std::time::SystemTime;
+
+    /// `<moteur> run …` : lance le programme ACP du harness dans le conteneur.
+    fn run_command(
+        runtime: &Runtime,
+        image: &str,
+        name: &str,
+        project_dir: &Path,
+        home_copy: &Path,
+        recipe: &ContainerRecipe,
+        options: &RunOptions,
+    ) -> AcpCommand {
+        let run = Run::de(recipe, image, name, project_dir, home_copy);
+        run_program(runtime, run, options)
+    }
 
     #[test]
     fn a_terminal_opens_beside_a_running_program() {

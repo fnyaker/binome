@@ -430,10 +430,7 @@ pub(crate) mod tests {
             moteur(&r).await.1,
             Ok("info --format {{.Version.Version}}".into())
         );
-        let r = Runtime {
-            kind: RuntimeKind::Docker,
-            path,
-        };
+        let r = Runtime::new(RuntimeKind::Docker, path);
         assert_eq!(
             moteur(&r).await.1,
             Ok("info --format {{.ServerVersion}}".into())

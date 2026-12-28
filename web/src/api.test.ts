@@ -266,6 +266,7 @@ describe("réglages et suppression", () => {
   defectMinutes: 5,
   graphicApps: "card",
   nestedPodman: false,
+  projectContainer: false,
   terminalPc: false,
   codeDiagnostics: false,
   flowLimit: 3,

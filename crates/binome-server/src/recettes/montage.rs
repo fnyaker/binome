@@ -55,9 +55,13 @@ pub(crate) async fn verifier(
         RuntimeKind::Podman => ("Podman", "{{.Client.Version}}"),
     };
     let sienne = ["version", "--format", format].map(String::from);
+    let demande = moteur.commande(sienne.to_vec());
     let mut suite = debut.to_vec();
     suite.push("version".into());
-    let (sienne, son_compose) = tokio::join!(dire(&moteur.path, &sienne), dire(programme, &suite));
+    let (sienne, son_compose) = tokio::join!(
+        dire(&demande.program, &demande.args),
+        dire(programme, &suite)
+    );
     if sait_monter(moteur.kind, &sienne, &son_compose) {
         return Ok(());
     }

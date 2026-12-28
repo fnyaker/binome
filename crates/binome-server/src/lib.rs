@@ -69,6 +69,7 @@ mod fichiers;
 mod flux;
 mod images;
 mod langages;
+mod maitre;
 mod mcp;
 mod modeles;
 mod moments;
@@ -104,6 +105,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
+use binome_maitre::gestion::Maitres;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
@@ -140,6 +142,8 @@ struct Inner {
     sens: Arc<connaissances::sens::MoteurSens>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
+    /// Les conteneurs de projet de cette machine.
+    maitres: Arc<Maitres>,
     voice: Arc<Voice>,
     /// Le dossier des modèles quand le réglage `modelsDir` est absent.
     default_models: PathBuf,
@@ -180,6 +184,7 @@ impl AppState {
         let token = token.into();
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
+        let maitres = maitre::maitres(&store);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -188,6 +193,7 @@ impl AppState {
                 coffre: Arc::new(coffre::Coffre::new(Arc::new(
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
+                maitres,
                 token,
                 jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
@@ -335,6 +341,7 @@ impl AppState {
             &self.inner.agents,
             self.inner.mcp.clone(),
             self.inner.coffre.clone(),
+            self.inner.maitres.clone(),
             self.inner.sens.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
@@ -385,7 +392,7 @@ impl AppState {
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
         // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
-        let _ = std::fs::remove_dir_all(recettes::dossier_fabrique(self.store()));
+        let _ = std::fs::remove_dir_all(recettes::dossier_fabriques(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
         let s = self.clone();
         tokio::spawn(async move {
@@ -474,6 +481,7 @@ impl AppState {
             )
         }))
         .await;
+        self.inner.maitres.fermer_tout().await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -1182,6 +1190,8 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    let moteurs = s.agents().snapshot().await.container_runtimes;
+    s.inner.maitres.effacer(&moteurs, &id).await;
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
         tracing::warn!("adresses de flux du projet supprimé : {e}");
     }

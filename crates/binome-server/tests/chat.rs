@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/maitre.rs"]
+mod maitre;
 #[path = "chat/resume.rs"]
 mod resume;
 #[path = "chat/roles.rs"]

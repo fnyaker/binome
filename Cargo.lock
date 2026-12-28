@@ -586,6 +586,7 @@ dependencies = [
  "binome-core",
  "binome-flux",
  "binome-machines",
+ "binome-maitre",
  "binome-store",
  "binome-voix",
  "calamine",

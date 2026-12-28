@@ -240,6 +240,10 @@ pub struct Overrides {
     /// Podman dans les conteneurs du projet (voir `docs/conteneurs.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nested_podman: Option<bool>,
+    /// Tout ce qui tourne en conteneur part dans celui du projet (voir
+    /// `docs/conteneur-de-projet.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_container: Option<bool>,
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
@@ -428,6 +432,7 @@ pub struct Effective {
     pub browser: BrowserAccess,
     pub graphic_apps: GraphicApps,
     pub nested_podman: bool,
+    pub project_container: bool,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
@@ -602,6 +607,7 @@ impl Settings {
                 agent.map(|a| &a.graphic_apps),
             ),
             nested_podman: value(&self.nested_podman, &project.nested_podman, None),
+            project_container: value(&self.project_container, &project.project_container, None),
             workspace: value(
                 &self.workspace,
                 &project.workspace,
@@ -797,6 +803,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("testsGuard", o.tests_guard.is_some()),
         ("defectMinutes", o.defect_minutes.is_some()),
         ("nestedPodman", o.nested_podman.is_some()),
+        ("projectContainer", o.project_container.is_some()),
         ("gitIdentity", o.git_identity.is_some()),
         ("terminalPc", o.terminal_pc.is_some()),
         ("codeDiagnostics", o.code_diagnostics.is_some()),
@@ -1608,6 +1615,31 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Settings::default()).unwrap()["projectOptions"],
             "demander"
+        );
+    }
+
+    #[test]
+    fn a_project_gets_its_own_container_only_when_asked() {
+        let app = Settings::default();
+        let projet = |v: Option<bool>| Overrides {
+            project_container: v,
+            ..Default::default()
+        };
+        let choisi = |app: &Settings, v| app.effective(&projet(v), None).project_container;
+        assert!(!choisi(&app, None));
+        assert!(choisi(&app, Some(true)));
+        let partout = Settings {
+            project_container: true,
+            ..Settings::default()
+        };
+        assert!(choisi(&partout, None));
+        assert!(!choisi(&partout, Some(false)));
+        assert_eq!(validate_overrides(&projet(Some(true)), false), Ok(()));
+        let refus = validate_overrides(&projet(Some(true)), true).unwrap_err();
+        assert!(refus.contains("projectContainer"), "{refus}");
+        assert_eq!(
+            serde_json::to_value(projet(Some(true))).unwrap(),
+            serde_json::json!({ "projectContainer": true })
         );
     }
 

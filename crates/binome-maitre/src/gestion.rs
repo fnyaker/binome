@@ -270,6 +270,20 @@ impl Maitres {
         }
     }
 
+    /// Efface le conteneur d'un projet supprimé et tout ce qu'il gardait, chez
+    /// chacun de ces moteurs.
+    pub async fn effacer(&self, moteurs: &[Moteur], id: &str) {
+        for moteur in moteurs {
+            let case = self.case(moteur, id);
+            let mut case = case.lock().await;
+            for commande in projet::effacer(moteur, id) {
+                // La plupart des projets n'en ont pas.
+                let _ = faire(&commande, COURT).await;
+            }
+            *case = None;
+        }
+    }
+
     /// Ferme tous les conteneurs de projet : Binome s'arrête.
     pub async fn fermer_tout(&self) {
         let cases: Vec<Case> = self.cases.lock().unwrap().values().cloned().collect();
@@ -349,6 +363,11 @@ impl Bail {
     /// Le Podman du conteneur de projet.
     pub fn moteur(&self) -> Moteur {
         projet::interieur(&self.ouvert().moteur, &self.ouvert().demande.id)
+    }
+
+    /// Le moteur de la machine, où il tourne.
+    pub fn machine(&self) -> &Moteur {
+        &self.ouvert().moteur
     }
 
     /// Un sous-conteneur peut-il y avoir ses propres limites ?
