@@ -102,6 +102,9 @@ struct Inner {
     /// Les agents dont le navigateur montre un site du PC.
     navigue_sur_le_pc: Mutex<HashSet<String>>,
     state: Mutex<State>,
+    /// Un agent vient d'être arrêté : ceux qui attendent une place regardent
+    /// si c'est eux.
+    arrets: tokio::sync::Notify,
     /// Comment donner aux agents l'accès aux outils Binome (serveur MCP).
     mcp: Arc<McpLauncher>,
     /// Délai de réponse de l'humain à une approbation de Binome.
@@ -346,6 +349,7 @@ impl Chat {
                 journal: Mutex::new(journal),
                 navigue_sur_le_pc: Mutex::default(),
                 state: Mutex::new(State::default()),
+                arrets: Default::default(),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
                 coffre,
@@ -645,6 +649,7 @@ impl Inner {
         rt.pending.clear();
         rt.control = None;
         rt.arrete = true;
+        self.arrets.notify_waiters();
         st.attentes.retain(|_, a| a.agent != agent_id);
         let rt = st.agents.get_mut(agent_id)?;
         let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
@@ -656,6 +661,28 @@ impl Inner {
     fn est_arrete(&self, agent_id: &str) -> bool {
         let st = self.state.lock().unwrap();
         st.agents.get(agent_id).is_some_and(|rt| rt.arrete)
+    }
+
+    /// Attend une place pour cet agent, sauf si l'humain l'arrête avant.
+    async fn attendre_une_place<T>(
+        &self,
+        agent_id: &str,
+        place: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, SessionError> {
+        let arret = async {
+            loop {
+                let suivant = self.arrets.notified();
+                if self.est_arrete(agent_id) {
+                    return;
+                }
+                suivant.await;
+            }
+        };
+        tokio::select! {
+            biased;
+            place = place => place.map_err(SessionError::Container),
+            () = arret => Err(SessionError::Container(flux::ARRETE.into())),
+        }
     }
 
     fn post_system(self: &Arc<Self>, st: &mut State, text: &str) {
@@ -993,11 +1020,23 @@ impl Inner {
             let detail = format!("En attente d'une place : {raison}");
             self.set_state(&mut st, agent_id, AgentState::Starting, Some(detail));
         };
-        let au_travail = place.travailler(attendre).await;
+        let au_travail = self
+            .attendre_une_place(agent_id, place.travailler(attendre))
+            .await;
         if let Some((etat, detail)) = avant.into_inner() {
             self.set_state(&mut self.state.lock().unwrap(), agent_id, etat, detail);
         }
-        au_travail.map(Some).map_err(SessionError::Container)
+        au_travail.map(Some)
+    }
+
+    /// Le tour n'a pas pu partir : arrêté pendant qu'il attendait, ou en panne.
+    fn pas_parti(&self, agent: &ProjectAgent, erreur: SessionError) -> Fin {
+        let mut st = self.state.lock().unwrap();
+        if st.agents.get(&agent.id).is_some_and(|rt| rt.arrete) {
+            self.set_state(&mut st, &agent.id, AgentState::Idle, None);
+            return Fin::Arret(flux::ARRETE.into());
+        }
+        Panne::session(agent, erreur, None)
     }
 
     /// Un essai d'un tour : démarre la session si besoin, envoie les messages groupés et
@@ -1041,7 +1080,7 @@ impl Inner {
             Ok(active) => active,
             Err(e) => {
                 self.garder_avis(&agent.id, avis_copie);
-                return Err(Panne::session(&agent, e, None));
+                return Err(self.pas_parti(&agent, e));
             }
         };
 
@@ -1051,7 +1090,7 @@ impl Inner {
             Ok(t) => t,
             Err(e) => {
                 self.garder_avis(&agent.id, avis_copie);
-                return Err(Panne::session(&agent, e, None));
+                return Err(self.pas_parti(&agent, e));
             }
         };
 
@@ -1676,16 +1715,12 @@ impl Inner {
             devices: container::nested_devices(plan.nested),
         };
         let demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
-        let sur_la_machine = self
-            .agents
-            .places()
-            .prendre(demande, |raison| {
-                let mut st = self.state.lock().unwrap();
-                let detail = format!("En attente d'une place : {raison}");
-                self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
-            })
-            .await
-            .map_err(SessionError::Container)?;
+        let place = self.agents.places().prendre(demande, |raison| {
+            let mut st = self.state.lock().unwrap();
+            let detail = format!("En attente d'une place : {raison}");
+            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+        });
+        let sur_la_machine = self.attendre_une_place(&agent.id, place).await?;
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         Ok((

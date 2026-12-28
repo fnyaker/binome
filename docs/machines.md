@@ -75,6 +75,9 @@ réserve plus rien : cinquante agents au repos ne bloquent personne. Il reprend
 sur la même machine, avant les demandes neuves. La mémoire d'un conteneur au
 repos est réelle, mais pas comptée.
 
+« Arrêter » vaut tout de suite pour un agent qui attend une place : il quitte la
+file et redevient libre.
+
 Baisser une limite n'arrête rien : ce qui tourne finit.
 
 ## 4. L'attente

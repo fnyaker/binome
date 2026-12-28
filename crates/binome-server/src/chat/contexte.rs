@@ -579,6 +579,10 @@ impl Inner {
             } else {
                 let detail = Some("Résumé de passation…".to_string());
                 self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
+                // Un arrêt vaut pour ce travail dès maintenant.
+                if let Some(rt) = st.agents.get_mut(agent_id) {
+                    rt.arrete = false;
+                }
             }
             active
         };

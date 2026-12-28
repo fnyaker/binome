@@ -3507,6 +3507,61 @@ async fn an_agent_waits_for_room_on_the_machine() {
     .await;
 }
 
+/// « Arrêter » vaut tout de suite, même pour un agent qui attend une place.
+#[tokio::test]
+async fn stopping_an_agent_that_waits_for_room_takes_effect_at_once() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    e.offrir(500);
+    let attend = |v: &Value| {
+        v["type"] == "agentState"
+            && v["agentId"] == "a2"
+            && v["detail"].as_str().unwrap_or("").starts_with("En attente")
+    };
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    c.say("@Critique, un avis ?").await;
+    c.expect("le second attend", attend).await;
+    // Arrêter l'autre ne le concerne pas : il attend toujours, puis part.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("le second répond", is_message("Critique", "done"))
+        .await;
+
+    let lancements = e.engine_calls_starting("podman run").len();
+    c.say("@Assistant, lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    for message in ["@Critique, un avis ?", "@Critique /compacter"] {
+        c.say(message).await;
+        c.expect("le second attend", attend).await;
+        c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+        c.expect("le second est au repos", is_state("a2", "idle"))
+            .await;
+    }
+    let h = e.history().await;
+    assert_eq!(h["agents"][0]["state"], "thinking", "le premier continue");
+    let dits = texts(&h, "Binome").join("\n");
+    assert!(!dits.contains("Attente"), "{dits}");
+    assert!(dits.contains("Compactage de « Critique » annulé"), "{dits}");
+
+    // Sans session non plus.
+    e.set_agents(vec![agent("a1", "Assistant"), agent("a3", "Neuf")])
+        .await;
+    c.say("@Neuf, bonjour").await;
+    c.expect("le troisième attend", |v| {
+        v["type"] == "agentState"
+            && v["agentId"] == "a3"
+            && v["state"] == "starting"
+            && v["detail"].as_str().unwrap_or("").starts_with("En attente")
+    })
+    .await;
+    c.send(json!({ "type": "stop", "agentId": "a3" })).await;
+    c.expect("le troisième est au repos", is_state("a3", "idle"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), lancements);
+}
+
 #[tokio::test]
 async fn offering_more_in_the_settings_serves_who_waits() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
