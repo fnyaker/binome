@@ -22,8 +22,10 @@ impl Recus {
         l.iter().map(|(c, u, _)| (c.clone(), u.clone())).collect()
     }
 
+    /// Bien moins que les 20 secondes entre deux relectures d'office : c'est ce
+    /// qui change qui fait relire.
     async fn attendre(&self, n: usize) -> Vec<(String, String)> {
-        for _ in 0..400 {
+        for _ in 0..240 {
             if self.vus().len() >= n {
                 break;
             }

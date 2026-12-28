@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, Instant};
 
 use binome_core::protocol::AgentState;
+use binome_store::bilan::Fini;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use crate::resume::regles::{Lieu, Ligne};
 
@@ -39,6 +41,26 @@ pub(super) struct Reponse {
     /// Tel qu'il se montre.
     pub(super) nom: String,
     pub(super) quand: OffsetDateTime,
+}
+
+/// Les réponses des agents parmi les messages finis ; `sous` : les sous-agents.
+pub(super) fn reponses(
+    finis: &[Fini],
+    sous: &HashSet<String>,
+    nom: impl Fn(&str) -> String,
+) -> Vec<Reponse> {
+    let agents = finis
+        .iter()
+        .filter(|m| m.genre == "agent" && !m.erreur && !sous.contains(&m.auteur));
+    let reponse = |m: &Fini| {
+        Some(Reponse {
+            message: m.id.clone(),
+            auteur: m.auteur.clone(),
+            nom: nom(&m.nom),
+            quand: OffsetDateTime::parse(&m.quand, &Rfc3339).ok()?,
+        })
+    };
+    agents.filter_map(reponse).collect()
 }
 
 /// Ce qu'on vient de relire d'un projet.
@@ -90,10 +112,6 @@ impl Suivi {
             connues: HashSet::new(),
             repere,
         }
-    }
-
-    pub(super) fn repere(&self) -> OffsetDateTime {
-        self.repere
     }
 
     /// Faut-il relire le projet maintenant ?
@@ -207,6 +225,43 @@ mod tests {
     }
 
     #[test]
+    fn only_the_answers_of_the_main_agents_count() {
+        let fini = |id: &str, auteur: &str, genre: &str, erreur: bool, quand: &str| Fini {
+            id: id.into(),
+            auteur: auteur.into(),
+            nom: auteur.into(),
+            genre: genre.into(),
+            erreur,
+            quand: quand.into(),
+        };
+        let q = "1970-01-01T00:00:05Z";
+        let finis = [
+            fini("m1", "a", "agent", false, q),
+            fini("m2", "toi", "human", false, q),
+            fini("m3", "a", "agent", true, q),
+            fini("m4", "sous", "agent", false, q),
+            fini("m5", "a", "agent", false, "hier"),
+        ];
+        let lues = reponses(
+            &finis,
+            &HashSet::from(["sous".to_string()]),
+            str::to_uppercase,
+        );
+        let lues: Vec<_> = lues
+            .iter()
+            .map(|r| {
+                (
+                    r.message.as_str(),
+                    r.auteur.as_str(),
+                    r.nom.as_str(),
+                    r.quand,
+                )
+            })
+            .collect();
+        assert_eq!(lues, [("m1", "a", "A", T0 + 5 * S)]);
+    }
+
+    #[test]
     fn what_was_there_before_stays_quiet_and_each_thing_rings_once() {
         let t = Instant::now();
         let mut s = Suivi::nouveau(t, T0);
@@ -252,7 +307,7 @@ mod tests {
         let vieux = ("m0", "a", 5);
         s.a_lire(trace(AgentState::Idle), t);
         assert_eq!(s.nouveautes(repondu(&[vieux]), t + CALME), []);
-        assert_eq!(s.repere(), T0 + time::Duration::seconds(5));
+        assert_eq!(s.repere, T0 + time::Duration::seconds(5));
         assert_eq!(s.nouveautes(repondu(&[vieux]), t + CALME), [], "d'avant");
 
         let tout = [

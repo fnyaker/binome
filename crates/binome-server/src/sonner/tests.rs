@@ -152,7 +152,8 @@ fn an_unreadable_file_is_never_overwritten() {
     assert_eq!(std::fs::read_to_string(&fichier).unwrap(), "{");
     std::fs::remove_file(&fichier).unwrap();
     std::fs::create_dir(&fichier).unwrap();
-    assert!(Sonnerie::new(d.path()).identite().is_err());
+    let s = Sonnerie::new(d.path());
+    assert!(matches!(s.identite(), Err(ApiError::Unavailable(_))));
 }
 
 #[test]
@@ -160,7 +161,7 @@ fn a_screen_that_shows_binome_stays_quiet_for_a_moment() {
     let (_d, s) = sonnerie();
     let (t1, t2) = (Associe("t1".into()), "t2".to_string());
     s.noter_regard(Some(&t1), true);
-    let la = Instant::now();
+    let la = s.regards.lock().unwrap()[&Some(t1.0.clone())];
     assert!(s.regarde(Some(&t1.0), la));
     assert!(!s.regarde(Some(&t2), la) && !s.regarde(None, la));
     assert!(s.regarde(Some(&t1.0), la + PRESENCE - Duration::from_secs(1)));
@@ -168,7 +169,7 @@ fn a_screen_that_shows_binome_stays_quiet_for_a_moment() {
     s.noter_regard(Some(&t1), false);
     assert!(!s.regarde(Some(&t1.0), la));
     s.noter_regard(None, true);
-    assert!(s.regarde(None, la));
+    assert!(s.regarde(None, Instant::now()));
 }
 
 #[tokio::test]

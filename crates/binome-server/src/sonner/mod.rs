@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use crate::acces::Associe;
 use crate::resume::regles::{self, Lieu};
@@ -30,7 +29,7 @@ use crate::resume::{GARDE, faits};
 use crate::room::Room;
 use crate::{ApiError, AppState};
 use chiffre::{Destinataire, Identite};
-use guet::{Avis, Reponse, Suivi, Trace, Vu};
+use guet::{Avis, Suivi, Trace, Vu};
 
 /// Entre deux regards sur les projets ouverts.
 const PERIODE: Duration = Duration::from_secs(1);
@@ -338,31 +337,18 @@ fn trace(room: &Room) -> Trace {
     }
 }
 
-/// Relit un projet : ce qui attend, ce qui a échoué, qui a répondu depuis
-/// `repere`. Rend aussi son nom, secrets masqués.
-async fn relire(room: &Room, nom: &str, repere: OffsetDateTime) -> anyhow::Result<(String, Vu)> {
+/// Relit un projet : ce qui attend, ce qui a échoué, qui a répondu. Rend aussi
+/// son nom, secrets masqués.
+async fn relire(room: &Room, nom: &str) -> anyhow::Result<(String, Vu)> {
     room.chat().ensure_masque().await;
     let f = faits(room, OffsetDateTime::now_utc() - GARDE)?;
     let agents = room.chat().project().map(|p| p.agents).unwrap_or_default();
-    let sous = |id: &str| {
-        agents
-            .iter()
-            .any(|a: &ProjectAgent| a.id == id && a.is_subagent())
-    };
-    let reponses = f.finis.iter().filter_map(|m| {
-        let quand = OffsetDateTime::parse(&m.quand, &Rfc3339).ok()?;
-        let compte = m.genre == "agent" && !m.erreur && quand > repere && !sous(&m.auteur);
-        compte.then(|| Reponse {
-            message: m.id.clone(),
-            auteur: m.auteur.clone(),
-            nom: f.nom(&m.nom),
-            quand,
-        })
-    });
+    let sous = agents.into_iter().filter(ProjectAgent::is_subagent);
+    let sous = sous.map(|a| a.id).collect();
     let vu = Vu {
         attentes: regles::attentes(&f),
         echecs: regles::echecs(&f),
-        reponses: reponses.collect(),
+        reponses: guet::reponses(&f.finis, &sous, |n| f.nom(n)),
     };
     Ok((f.nom(nom), vu))
 }
@@ -418,7 +404,7 @@ impl AppState {
             let Ok(projet) = self.store().project(&room.id) else {
                 continue;
             };
-            let (nom, vu) = match relire(&room, &projet.name, suivi.repere()).await {
+            let (nom, vu) = match relire(&room, &projet.name).await {
                 Ok(lu) => lu,
                 Err(e) => {
                     tracing::warn!(projet = %room.id, "projet illisible pour ses notifications : {e:#}");
