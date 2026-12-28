@@ -80,8 +80,8 @@ pub(crate) fn lumiere(image: &mut RgbaImage, z: Pixels, r: Lumiere) {
         })
         .collect();
     // Ces forces gardent l'ordre des clartés : jamais d'image en négatif.
-    let ombres = r.ombres * if r.ombres > 0.0 { 2.0 } else { 1.0 };
-    let hautes = r.hautes * if r.hautes < 0.0 { 2.0 } else { 1.0 };
+    let ombres = r.ombres.max(2.0 * r.ombres);
+    let hautes = r.hautes.min(2.0 * r.hautes);
     couleurs(image, z, |c| {
         let c = c.map(|v| table[usize::from(octet(v))]);
         let l = clarte(c);
