@@ -1296,20 +1296,22 @@ impl Inner {
             std::future::pending::<()>().await
         };
         tokio::pin!(echanges);
-        let mut parti = false;
+        // Arrêté avant l'envoi, pendant que la session s'ouvrait : il n'y avait
+        // encore rien à interrompre. L'arrêt attend la fin de l'envoi, qui doit
+        // donc avancer en même temps : une grosse demande part en plusieurs fois.
+        let arret = async {
+            if self.est_arrete(qui) {
+                active.session.cancel().await;
+            }
+            std::future::pending::<()>().await
+        };
+        tokio::pin!(arret);
         let mut touches = code::Touches::default();
         let result = loop {
             tokio::select! {
                 biased;
                 result = &mut prompt => break result,
-                // Arrêté avant l'envoi, pendant que la session s'ouvrait : il
-                // n'y avait encore rien à interrompre.
-                () = std::future::ready(()), if !parti => {
-                    parti = true;
-                    if self.est_arrete(qui) {
-                        active.session.cancel().await;
-                    }
-                }
+                () = &mut arret => unreachable!("arrêt sans fin"),
                 Some(event) = events.recv() => {
                     self.noter_fichiers(qui, touches.suivre(&event, &active.key));
                     let event = code::suivre(event, &active.key, &tour);

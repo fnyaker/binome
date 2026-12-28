@@ -662,3 +662,17 @@ async fn stopping_an_agent_that_is_starting_stops_its_turn() {
     c.say("bonjour").await;
     c.expect("réponse", is_message("Assistant", "done")).await;
 }
+
+#[tokio::test]
+async fn stopping_a_starting_agent_works_even_when_the_request_is_huge() {
+    let e = env(two_agents()).await;
+    e.flags("--tarde");
+    let mut c = e.join("Maître").await;
+    // Plus gros que le tampon du tube : l'envoi se fait en plusieurs fois, et
+    // l'arrêt arrive au milieu.
+    c.say(&format!("{} sois lent", "x".repeat(400_000))).await;
+    c.expect("démarrage", is_state("a1", "starting")).await;
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("arrêt", is_message("Assistant", "cancelled"))
+        .await;
+}
