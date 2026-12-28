@@ -227,6 +227,8 @@ mod tests {
 
     fn fichier(dossier: &Path, nom: &str, contenu: &str, mode: u32) -> PathBuf {
         let chemin = dossier.join(nom);
+        // Celui d'avant est peut-être en lecture seule, même pour nous.
+        let _ = fs::remove_file(&chemin);
         fs::write(&chemin, contenu).unwrap();
         fs::set_permissions(&chemin, fs::Permissions::from_mode(mode)).unwrap();
         chemin
