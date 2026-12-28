@@ -258,32 +258,36 @@ mod tests {
         assert!(!s.garde());
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_fallen_server_is_kept_a_minute() {
-        let s = Serveur {
+    /// Un serveur sans programme derrière.
+    fn seul(fin: Option<(Fin, Instant)>) -> Serveur {
+        Serveur {
             client: Client::nouveau(Path::new("/p"), &Reglage::default()).0,
             nom: "essai".into(),
             arret: watch::Sender::new(false),
-            fin: watch::Sender::new(Some((Fin::Absent, Instant::now()))),
+            fin: watch::Sender::new(fin),
             servi: Mutex::new(Instant::now()),
-        };
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fallen_server_is_kept_a_minute() {
+        let s = seul(Some((Fin::Absent, Instant::now())));
         tokio::time::advance(Duration::from_secs(59)).await;
         assert!(s.garde());
         tokio::time::advance(Duration::from_secs(1)).await;
         assert!(!s.garde());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_server_nobody_uses_stops() {
-        let s = lancer("exec sleep 600").await;
-        tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(200)).await;
+        let s = seul(None);
+        let veille = s.veiller(None);
+        tokio::pin!(veille);
+        let mut pendant = async |n| tokio::time::timeout(Duration::from_secs(n), &mut veille).await;
+        assert!(pendant(202).await.is_err());
         s.servir();
-        tokio::time::sleep(Duration::from_secs(280)).await;
-        assert!(s.fin().is_none(), "encore utile");
-        tokio::time::sleep(Duration::from_secs(40)).await;
-        tokio::time::resume();
-        assert_eq!(fin(&s).await, Fin::Arrete);
+        assert!(pendant(296).await.is_err(), "encore utile");
+        assert_eq!(pendant(10).await, Ok(Fin::Arrete));
     }
 
     #[tokio::test]
