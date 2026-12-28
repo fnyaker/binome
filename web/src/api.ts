@@ -710,7 +710,9 @@ export interface EtatMachines {
 export interface CodeMachine {
   /** À coller sur la machine à relier. */
   commande: string;
-  /** Celui de ce Binome : un worker, qui le télécharge, doit avoir le même. */
+  /** Elle télécharge ce Binome et l'installe ; sinon, la machine doit déjà l'avoir. */
+  telecharge: boolean;
+  /** Celui de ce Binome : qui le télécharge doit avoir le même. */
   processeur: string;
   invitation: string;
   secondes: number;

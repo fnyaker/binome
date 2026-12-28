@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 
 import { type CodeMachine, type EtatMachines, type Machine, api } from "../api";
 import { errorText } from "../dossiers";
-import { arrivee, details, garder as memes, sorte } from "../machines";
+import { arrivee, commandesPc, details, garder as memes, sorte } from "../machines";
 import ArretMachine from "./ArretMachine";
 import BoutonCopier from "./BoutonCopier";
 import { Confirmer } from "./Champs";
@@ -10,6 +10,72 @@ import { Groupe } from "./Ligne";
 
 /** Un PC arrive ou part sans qu'on touche à l'écran. */
 const RELECTURE = 2000;
+
+function Commande(props: { texte: string }) {
+  return (
+    <div class="machines-commande">
+      <code>{props.texte}</code>
+      <BoutonCopier texte={() => props.texte} libelle="Copier la commande" />
+    </div>
+  );
+}
+
+const Limiter = () => (
+  <>
+    Pour ne pas tout offrir, ajoute par exemple <span class="mono">--coeurs 4 --memoire 8192</span> (en Mo).
+  </>
+);
+
+/** Relier un PC : ce qu'il acceptera, puis la commande à y coller. */
+function AjoutPc(props: { code: CodeMachine }) {
+  const [tous, setTous] = createSignal(false);
+  const commandes = () => commandesPc(props.code, tous());
+  const choix = (valeur: boolean, libelle: string, aide: string) => (
+    <label class="machines-choix">
+      <input type="radio" name="machines-projets" checked={tous() === valeur} onChange={() => setTous(valeur)} />
+      <span>
+        {libelle}
+        <span class="ligne-aide">{aide}</span>
+      </span>
+    </label>
+  );
+  return (
+    <>
+      <fieldset class="machines-projets">
+        <legend>Quels projets ce PC accepte-t-il ?</legend>
+        {choix(true, "Tous mes projets", "Il reçoit une copie des fichiers de chaque projet où un agent travaille chez lui.")}
+        {choix(false, "Aucun pour l'instant", "Il se voit ici, mais aucun agent n'y travaille. Tu changeras ce choix sur le PC.")}
+      </fieldset>
+      <Show
+        when={commandes().neuf}
+        fallback={
+          <>
+            <p>Sur l'autre PC, installe Binome, puis colle cette commande dans un terminal, et laisse-la tourner :</p>
+            <Commande texte={commandes().deja} />
+          </>
+        }
+      >
+        {(neuf) => (
+          <>
+            <p>
+              Sur un PC Linux au même processeur que ce Binome ({props.code.processeur}), colle cette commande dans un terminal. Elle y installe Binome, qui se
+              relance à chaque ouverture de session :
+            </p>
+            <Commande texte={neuf()} />
+            <details class="machines-autre">
+              <summary>Un autre processeur, ou un PC qui a déjà Binome</summary>
+              <p>Binome doit déjà y être installé. Ce PC est relié tant que cette commande tourne :</p>
+              <Commande texte={commandes().deja} />
+            </details>
+          </>
+        )}
+      </Show>
+      <p class="muted small">
+        L'invitation sert une fois et vaut quinze minutes. <Limiter />
+      </p>
+    </>
+  );
+}
 
 /** Rubrique « Machines » : les PC et les workers reliés à ce Binome, en ajouter, en retirer
  * (docs/connecteur.md). */
@@ -127,34 +193,21 @@ export default function MachinesSection(props: {
               <Show when={ajout()}>
                 {(a) => (
                   <div class="machines-ajout">
-                    <ol>
-                      <Show
-                        when={a().worker}
-                        fallback={<li>Sur l'autre PC, installe Binome.</li>}
-                      >
+                    <Show when={a().worker} fallback={<AjoutPc code={a().code} />}>
+                      <ol>
                         <li>
                           Prends une machine Linux avec systemd et Podman, au même processeur que ce Binome ({a().code.processeur}), qui n'a pas déjà un
                           serveur Binome.
                         </li>
-                      </Show>
-                      <li>
-                        {a().worker
-                          ? "Colle cette commande dans un terminal de cette machine. Elle y installe Binome, qui se relance seul :"
-                          : "Colle cette commande dans un terminal, et laisse-la tourner :"}
-                        <div class="machines-commande">
-                          <code>{a().code.commande}</code>
-                          <BoutonCopier texte={() => a().code.commande} libelle="Copier la commande" />
-                        </div>
-                      </li>
-                    </ol>
-                    <p class="muted small">
-                      Elle sert une fois et vaut quinze minutes.{" "}
-                      <Show when={a().worker} fallback={<>Pour que des agents y travaillent, ajoute <span class="mono">--projets tous</span>.</>}>
-                        Des agents de tous tes projets pourront y travailler.
-                      </Show>{" "}
-                      Pour ne pas tout offrir, ajoute par exemple{" "}
-                      <span class="mono">--coeurs 4 --memoire 8192</span> (en Mo).
-                    </p>
+                        <li>
+                          Colle cette commande dans un terminal de cette machine. Elle y installe Binome, qui se relance seul :
+                          <Commande texte={a().code.commande} />
+                        </li>
+                      </ol>
+                      <p class="muted small">
+                        Elle sert une fois et vaut quinze minutes. Des agents de tous tes projets pourront y travailler. <Limiter />
+                      </p>
+                    </Show>
                   </div>
                 )}
               </Show>

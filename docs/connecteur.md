@@ -7,11 +7,29 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 ## Relier un PC
 
 1. Ouvrir l'accès à Binome ([acces-distant.md](acces-distant.md)) : le PC passe par la même adresse que le téléphone.
-2. Dans Réglages, « Machines », « Ajouter un PC » donne une commande, bonne une fois et quinze minutes.
-3. La coller sur le PC, où Binome est installé : `binome connecter 'https://…#…'`. Il est relié tant qu'elle tourne.
+2. Dans Réglages, « Machines », « Ajouter un PC », choisir les projets que ce PC accepte. La commande vaut une fois et quinze minutes.
+3. La coller dans un terminal du PC, sans `sudo`.
+
+La commande télécharge le programme de ce serveur, vérifie son empreinte, puis lance `binome connecter --installer '…'`. Celui-ci vérifie le PC, l'inscrit, et le garde relié par un service de ta session : il revient à chaque ouverture, sans terminal. Un PC qui ne convient pas est refusé avant tout changement, avec le remède. S'il manque Podman ou ce qui l'accompagne, la commande à lancer est montrée, et ne part avec `sudo` qu'après un « oui ».
+
+**Ce qu'il faut** : un PC Linux dont la session est tenue par systemd, au même processeur que le serveur, et **Podman 5** ou plus récent (Debian 13, Ubuntu 25.04, Fedora 41, Arch) ou un Docker 26 sans root. Ubuntu 24.04 n'a que Podman 4 : le mettre à jour, ou y mettre Docker sans root **à la place** de Podman, que Binome choisit d'abord.
+
+| Sur le PC | Commande |
+| --- | --- |
+| voir ce qu'il fait | `systemctl --user status binome-connecteur`, `journalctl --user -u binome-connecteur -n 50` |
+| changer ses choix | `~/Binome/connecteur/binome connecter --installer --projets tous --coeurs 4` |
+| le mettre à jour, après le serveur | coller une commande neuve : le PC garde sa place, son nom et, sauf `--projets`, ses choix. Si le programme neuf ne tient pas, l'ancien revient |
+| le garder relié sans session ouverte | `loginctl enable-linger`, une fois : le service part alors avec la machine |
+| tout défaire | `~/Binome/connecteur/binome connecter --retirer`, puis le retirer dans les Réglages. Les copies des projets restent, et leur chemin est dit |
+
+Le programme est dans `~/Binome/connecteur/binome`, le service dans `~/.config/systemd/user/binome-connecteur.service`. `~/.local/bin/binome` y mène, si ce nom est libre.
+
+**Un PC qui a déjà Binome**, ou d'un autre processeur : `binome connecter 'https://…#…'`, donnée au même endroit, le relie tant qu'elle tourne.
 
 | Option | Effet |
 | --- | --- |
+| `--installer` | installe ce programme en service de la session ; sans invitation, garde le serveur déjà connu |
+| `--retirer` | défait `--installer` et oublie le serveur |
 | sans invitation | revient au serveur déjà connu, avec la clé gardée |
 | `--nom` | le nom à montrer ; par défaut, celui du PC |
 | `--coeurs`, `--memoire` (Mo) | ce que le PC offre au plus ; par défaut, tout. Gardé pour les fois suivantes, jamais plus que ce que le PC a |
@@ -99,6 +117,7 @@ Si la toute dernière réponse se perd, le même fichier peut arriver deux fois 
 ## Ce qu'appelle la suite
 
 - Serveur : `Accueil` (`inviter`, `recevoir`, `attendre`, `suivre`, `permettre`, `revoquer`, `fermer`), tenu par `binome-server/src/machines.rs`. `suivre` prévient des arrivées et des départs : c'est là que les places apprendront qu'une machine est là ou éteinte.
+- Service de la session (`binome/src/connecter/service.rs`, `installation/binome-connecteur.service`).
 - Machine (`binome/src/connecter.rs`) : `Inscription::nouvelle`, `Connecteur::lancer`, `relie`, `etat`, `permettre`, `arreter`.
 - Les deux : `Lien::ouvrir`, `Lien::accepter`, `envoyer_jusqu_au_bout`, `Reception::recevoir`.
 
@@ -107,8 +126,10 @@ Les refus voyagent comme des codes (`codeInvalide`, `revoquee`, `place`…), que
 ## Limites
 
 - Essayé dans un même processus, entre deux processus d'une même machine (le PC tué au milieu d'un envoi), et par un vrai WebSocket, en HTTP et derrière un relais HTTPS. **Pas essayé** entre deux vraies machines, ni par Tailscale.
-- Linux et macOS dans le code ; seul Linux est essayé. Pas de Windows.
+- `--installer` est essayé avec un faux `systemctl` et un faux Podman ; pas encore sous une vraie session systemd.
+- **macOS** : le lien marche dans le code, mais un agent n'y travaillerait pas. Son conteneur n'a pas de réseau et joint le serveur par des sockets Unix montées depuis le PC ; Podman les partage avec sa machine virtuelle par virtiofs, qui ne porte pas les sockets d'après plusieurs rapports ([seznam/jailoc 56](https://github.com/seznam/jailoc/issues/56), [podman 29195](https://github.com/containers/podman/issues/29195)). Pas essayé sur un Mac. Il faudrait faire tourner le connecteur dans cette machine virtuelle, ou y relayer les sockets. D'où l'absence de service launchd.
+- **Windows** : pas pris en charge. Les conteneurs y tournent dans WSL 2, qui est un Linux : le plus court serait d'y installer ce connecteur (WSL avec systemd et Podman 5), sans rien changer au code. Un vrai programme Windows demanderait de remplacer les sockets Unix et les droits de fichiers, et un service Windows. Ni l'un ni l'autre n'est essayé.
 - Le connecteur ne passe pas par un proxy d'entreprise (`HTTPS_PROXY`).
-- `binome connecter` se lance à la main : rien ne le relance au démarrage du PC. Une machine à part, elle, s'installe en service : [workers.md](workers.md). Sur macOS, la mémoire du PC ne se lit pas : la donner avec `--memoire`.
+- Une mise à jour du serveur n'atteint pas le PC toute seule.
 - La clé du PC est dans un fichier en 0600, pas encore dans le trousseau.
 - Seul le registre dit si une machine est inscrite : perdre `machines.json` ou `serveur.pem` oblige à toutes les inscrire de nouveau. Ils sont à mettre dans les sauvegardes.

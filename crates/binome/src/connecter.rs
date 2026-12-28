@@ -6,6 +6,7 @@
 
 mod arret;
 mod miroirs;
+mod service;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,7 @@ use tokio::net::UnixStream;
 use tokio::task::JoinSet;
 
 use miroirs::{Dedans, Miroirs, offrir};
+use service::Service;
 
 const REDEMANDER: &str =
     "Demande une nouvelle commande sur le serveur, dans Réglages, « Machines ».";
@@ -70,9 +72,18 @@ pub struct Options {
     #[arg(long, requires = "invitation")]
     worker: bool,
 
+    /// Garde ce PC relié par un service de ta session, relancé à chaque
+    /// ouverture (Linux). Relancé avec un programme plus récent : le met à jour.
+    #[arg(long, conflicts_with = "worker")]
+    installer: bool,
+
+    /// Défait --installer et oublie le serveur. Garde les copies des projets.
+    #[arg(long, exclusive = true)]
+    retirer: bool,
+
     /// Rend au serveur tout le travail en cours sur ce PC, sans attendre qu'il
     /// finisse, puis dit quand l'éteindre.
-    #[arg(long, conflicts_with_all = ["invitation", "coeurs", "memoire", "projets"])]
+    #[arg(long, conflicts_with_all = ["invitation", "coeurs", "memoire", "projets", "installer"])]
     eteindre: bool,
 
     /// Avec --eteindre : n'attend pas ce qui bloque ou traîne.
@@ -338,7 +349,7 @@ fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result
     Ok(neuve.into())
 }
 
-/// Inscrit un worker, ou retrouve l'inscription qu'il avait auprès du même
+/// Inscrit cette machine, ou retrouve l'inscription qu'elle avait auprès du même
 /// serveur, puis coupe : son service prend la suite.
 async fn inscrire(
     neuve: &Path,
@@ -388,25 +399,38 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     if options.eteindre {
         return arret::demander(&dossier, options.forcer).await;
     }
+    let service = Service::nouveau(&maison, &dossier);
+    if options.retirer {
+        return service.retirer();
+    }
+    if options.installer {
+        service::verifier(&mut std::io::stdin().lock())?;
+    }
     let (neuve, gardee) = (dossier.join("nouvelle.json"), dossier.join("machine.json"));
     let chemin = inscription(&options, &neuve, &gardee)?;
     let pc = moyens_du_pc();
     let offre = Offre::choisir(&dossier.join("offre.json"), &options, pc)?;
     let moyens = offre.moyens(pc);
     let travaux = travaux(&offre, moyens, &dossier)?;
+    let permis = offre.projets.permis();
     if options.worker {
-        return inscrire(&neuve, &gardee, moyens, offre.projets.permis()).await;
+        return inscrire(&neuve, &gardee, moyens, permis).await;
+    }
+    if options.installer {
+        if options.invitation.is_some() {
+            let tournait = service.suspendre()?;
+            let inscrit = inscrire(&neuve, &gardee, moyens, permis).await;
+            if inscrit.is_err() && tournait {
+                service.reprendre()?;
+            }
+            inscrit?;
+        }
+        return service.installer();
     }
 
     let serveur = Inscription::lire(&chemin)?.adresse;
     println!("Appel de {serveur}…");
-    let connecteur = Connecteur::lancer(
-        chemin,
-        RouteWeb,
-        moyens,
-        offre.projets.permis(),
-        Delais::default(),
-    )?;
+    let connecteur = Connecteur::lancer(chemin, RouteWeb, moyens, permis, Delais::default())?;
     let mut etat = connecteur.etat();
     let mut a_garder = options.invitation.is_some();
     let mut dernier_echec = String::new();
@@ -515,6 +539,8 @@ mod tests {
             memoire,
             projets: None,
             worker: false,
+            installer: false,
+            retirer: false,
             eteindre: false,
             forcer: false,
         }

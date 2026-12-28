@@ -3,10 +3,21 @@
 
 import { vuIlYA } from "./acces";
 import { duree } from "./activite";
-import type { ArretMachine, Machine } from "./api";
+import type { ArretMachine, CodeMachine, Machine } from "./api";
 
 /** Un worker est une machine sans personne devant (docs/workers.md). */
 export const sorte = (m: Machine) => (m.worker ? "worker" : "PC");
+
+/** Les commandes à coller sur un PC à relier : celle qui y installe Binome (absente si ce
+ * Binome-ci n'y marcherait pas), et celle d'un PC qui l'a déjà. `tous` : il accepte tous
+ * les projets, sinon aucun. */
+export function commandesPc(code: CodeMachine, tous: boolean): { neuf: string | null; deja: string } {
+  const projets = `--projets ${tous ? "tous" : "aucun"}`;
+  return {
+    neuf: code.telecharge ? `${code.commande} ${projets}` : null,
+    deja: `binome connecter '${code.invitation}' ${projets}`,
+  };
+}
 
 /** Ce qu'offre une machine, s'il est connu, et quand elle était là si elle n'y
  * est plus. */

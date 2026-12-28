@@ -317,7 +317,8 @@ struct DemandeCode {
 }
 
 /// `POST /api/machines/code` : la commande à coller sur le PC à relier, ou,
-/// `worker`, sur la machine à installer (`docs/workers.md`).
+/// `worker`, sur la machine à installer (`docs/workers.md`). Elle télécharge ce
+/// Binome ; s'il n'est pas pour Linux, un PC doit déjà avoir le sien.
 async fn inviter(
     State(s): State<AppState>,
     corps: Option<Json<DemandeCode>>,
@@ -328,8 +329,10 @@ async fn inviter(
             "Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».".into(),
         )
     })?;
-    let telecharger = if corps.is_some_and(|Json(c)| c.worker) {
-        Some(s.machines().programme.offrir(VIE_CODE).await?)
+    let worker = corps.is_some_and(|Json(c)| c.worker);
+    let programme = &s.machines().programme;
+    let telecharger = if worker || programme.pour_linux() {
+        Some(programme.offrir(VIE_CODE).await?)
     } else {
         None
     };
@@ -339,18 +342,25 @@ async fn inviter(
         .map_err(|e| ApiError::Internal(e.into()))?
         .to_string();
     // Entre apostrophes : certains terminaux donnent un sens au « # ».
+    let telecharge = telecharger.is_some();
+    let (fichier, lancer) = if worker {
+        ("binome-worker", "sudo ./binome-worker worker")
+    } else {
+        ("binome-pc", "./binome-pc connecter --installer")
+    };
     let commande = match telecharger {
         None => format!("binome connecter '{invitation}'"),
         // « -k » : le certificat peut être fait maison. L'empreinte, qui vient
         // de cet écran, dit si le programme est le bon.
         Some((jeton, empreinte)) => format!(
-            "curl -fSko binome-worker '{adresse}/api/machines/programme/{jeton}' && \
-             echo '{empreinte}  binome-worker' | sha256sum -c && \
-             chmod +x binome-worker && sudo ./binome-worker worker '{invitation}'"
+            "curl -fSko {fichier} '{adresse}/api/machines/programme/{jeton}' && \
+             echo '{empreinte}  {fichier}' | sha256sum -c && \
+             chmod +x {fichier} && {lancer} '{invitation}'"
         ),
     };
     Ok(Json(json!({
         "commande": commande,
+        "telecharge": telecharge,
         "processeur": std::env::consts::ARCH,
         "invitation": invitation,
         "secondes": VIE_CODE.as_secs(),
