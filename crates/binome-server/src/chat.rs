@@ -397,7 +397,6 @@ impl Chat {
     }
 
     /// Les valeurs que rien ne doit emporter.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(crate) fn secrets(&self) -> Vec<String> {
         self.inner.secrets_du_projet()
     }

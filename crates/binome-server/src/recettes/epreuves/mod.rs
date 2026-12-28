@@ -929,8 +929,9 @@ mod tests {
         std::fs::write(fichier, texte).unwrap();
         for (nom, delai, voulu) in [("a", 50, Etat::Arretee), ("b", 20_000, Etat::Reussie)] {
             let e = salle.lancer_recette(nom, None).unwrap();
-            detection::borner(&e, std::time::Duration::from_millis(delai)).await;
-            assert_eq!(e.etat(), voulu, "{nom}");
+            let borne = detection::borner(&e, std::time::Duration::from_millis(delai));
+            let dit = tokio::time::timeout(std::time::Duration::from_secs(15), borne).await;
+            assert_eq!((dit.is_ok(), e.etat()), (true, voulu), "{nom}");
         }
     }
 

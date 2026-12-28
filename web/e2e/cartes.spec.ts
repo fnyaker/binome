@@ -148,11 +148,13 @@ test("une carte sans réseau ne fait rien sortir par son adresse ni par WebRTC",
     await outil(page, "creer_carte", {
       titre: "Formulaire",
       html: `<form action="${adresse}"><input name="secret" value="3"></form><p id="f">prête</p>`,
-      js: "setTimeout(() => document.forms[0].submit(), 500);",
       x: 400,
       y: 0,
     });
     await expect(page.frameLocator('iframe[title="Formulaire"]').locator("#f")).toHaveText("prête");
+    // Envoyé une fois la carte vue : sa page disparaît aussitôt, refusée elle aussi.
+    await page.frameLocator('iframe[title="Formulaire"]').locator("#f").evaluate(() => void setTimeout(() => document.forms[0].submit()));
+    await expect(page.frameLocator('iframe[title="Formulaire"]').locator("#f")).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(recus).toEqual([]);
   } finally {

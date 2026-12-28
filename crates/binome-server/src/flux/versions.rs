@@ -64,8 +64,17 @@ impl Room {
         if suivi.auteur.as_ref().is_some_and(|a| a.id != auteur.id) {
             self.ranger(&mut suivi, None);
         }
+        // Un accord se range tout de suite : il vaut pour ce contenu-là, et une
+        // modification qui le suivrait de près le ferait oublier.
+        let accord = fiches.iter().any(|f| {
+            let avant = suivi.vues.iter().find(|a| a.id == f.id);
+            avant.is_some_and(|a| a.a_valider != f.a_valider)
+        });
         suivi.vues = fiches;
         suivi.auteur = Some(auteur.clone());
+        if accord {
+            self.ranger(&mut suivi, None);
+        }
     }
 
     /// Le calme est revenu : ce qui a changé fait une version.

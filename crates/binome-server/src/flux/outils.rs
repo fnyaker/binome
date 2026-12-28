@@ -554,17 +554,18 @@ mod tests {
         };
         let fil = || json!(room.chat().history()).to_string();
         let calme = || tokio::time::sleep(Duration::from_millis(200));
+        let fin = Some(Duration::from_secs(10));
         // Arrêté par l'humain : personne n'est réveillé.
         let e = lancer().await;
         e.arreter();
-        e.attendre(None).await;
+        assert!(e.attendre(fin).await);
         calme().await;
         assert!(!fil().contains("que tu as lancé"));
         let e = lancer().await;
         let etape = e.recit().demandes[0].etape.clone();
         room.repondre_flux(&e.id, &etape, json!({ "accepte": true }))
             .unwrap();
-        e.attendre(None).await;
+        assert!(e.attendre(fin).await);
         calme().await;
         let attendu = format!("Le flux que tu as lancé (exécution {}) a fini", e.id);
         assert!(fil().contains(&attendu), "{}", fil());

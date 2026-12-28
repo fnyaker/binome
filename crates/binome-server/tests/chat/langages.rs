@@ -80,6 +80,8 @@ async fn a_file_is_checked_once_the_human_says_so() {
                 "gravite": "erreur", "texte": "Nom inconnu.", "source": "faux E1" })
     );
     assert_eq!(r["constats"].as_array().unwrap().len(), 2);
+    let lu = e.code_get("fichier?chemin=a.py").await;
+    assert_eq!(r["empreinte"], lu["empreinte"], "le texte que l'éditeur a");
     assert_eq!(
         e.ok("a1", "diagnostics", args("a.py")).await,
         "a.py:2:3 erreur : Nom inconnu. (faux E1)\na.py:3:1 avertissement : Jamais utilisé. (faux E1)"

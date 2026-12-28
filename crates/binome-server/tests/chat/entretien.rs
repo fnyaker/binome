@@ -33,6 +33,20 @@ impl Env {
             .await
     }
 
+    /// Nettoie dès que plus rien ne travaille : le second agent finit parfois
+    /// après, et une compilation d'un autre essai retient les siennes.
+    async fn nettoyer_au_repos(&self, cle: &str) -> (u16, Value) {
+        let mut fait = self.nettoyer(cle).await;
+        for _ in 0..200 {
+            if fait.0 == 200 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            fait = self.nettoyer(cle).await;
+        }
+        fait
+    }
+
     fn conteneurs(&self, reste: &str) -> PathBuf {
         self.data.path().join(".conteneurs").join(reste)
     }
@@ -125,12 +139,14 @@ async fn a_project_at_work_keeps_its_caches() {
     assert_eq!(noms.len(), 3, "{l:?}");
     assert!(noms.contains(&(&json!("Projet supprimé"), &json!("Rust"))));
     assert!(noms.contains(&(&json!("Projet test"), &json!("recettes"))));
-    assert_eq!(e.nettoyer(&cle).await.0, 200);
+    let fait = e.nettoyer_au_repos(&cle).await;
+    assert_eq!(fait.0, 200, "{fait:?}");
     assert!(!home.exists() && module.exists(), "les modules restent");
     let caches = format!("compilations:recettes:{}", e.project);
-    assert_eq!(e.nettoyer(&caches).await.0, 200);
+    assert_eq!(e.nettoyer_au_repos(&caches).await.0, 200);
     assert!(!cache.exists());
-    assert_eq!(e.nettoyer("compilations:rust:disparu").await.0, 200);
+    let disparu = e.nettoyer_au_repos("compilations:rust:disparu").await;
+    assert_eq!(disparu.0, 200, "{disparu:?}");
     assert!(!e.conteneurs("rust/disparu").exists());
     assert!(e.lignes("compilations").await.is_empty());
 }
@@ -168,15 +184,7 @@ async fn versions_are_forgotten_and_the_files_stay() {
     let l = e.lignes("versions").await;
     assert_eq!(l[0]["detail"], "1 version");
     let cle = format!("versions:{}", e.project);
-    // Le second agent peut encore finir : on attend son repos.
-    let mut fait = e.nettoyer(&cle).await;
-    for _ in 0..100 {
-        if fait.0 == 200 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        fait = e.nettoyer(&cle).await;
-    }
+    let fait = e.nettoyer_au_repos(&cle).await;
     assert_eq!(fait.0, 200, "{fait:?}");
     assert!(e.versions().await.is_empty());
     assert_eq!(e.lu("a.txt").unwrap(), "deux\n");

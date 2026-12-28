@@ -177,7 +177,6 @@ impl Machines {
     }
 
     /// Répond à ce qu'une machine ouvre ici, jusqu'à la fin de son lien.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     async fn repondre(&self, s: &AppState, machine: &Machine, lien: &Lien) {
         while let Some(entrant) = lien.accepter().await {
             if entrant.entete.genre == ETEINDRE {

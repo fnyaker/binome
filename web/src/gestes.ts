@@ -18,6 +18,8 @@ export interface Boite extends Point {
 
 export const CAMERA_DEPART: Camera = { x: 80, y: 80, z: 1 };
 export const APPUI_LONG_MS = 450;
+/** Un minuteur plus en retard que ça : la page était figée. */
+const RETARD_MS = 100;
 /** En deçà, un doigt tremble : ce n'est pas un geste. */
 export const SEUIL_PX = 10;
 const ZOOM_MAX = 3;
@@ -77,6 +79,15 @@ export function creerGestes(hote: HoteGestes) {
     bouge = true;
     prise = { doigt, p: doigts.get(doigt)!, tenue: hote.saisir(element) };
   };
+  /** Saisit après un appui long. La page figée entre-temps, le doigt a pu bouger
+   * sans qu'elle le sache encore : on laisse arriver ses mouvements. */
+  const appuyer = (doigt: number, element: string) => {
+    const debut = Date.now();
+    attente = setTimeout(() => {
+      if (Date.now() - debut <= APPUI_LONG_MS + RETARD_MS) saisir(doigt, element);
+      else attente = setTimeout(() => saisir(doigt, element), RETARD_MS);
+    }, APPUI_LONG_MS);
+  };
   /** Les deux premiers doigts posés. */
   const deux = () => [...doigts.values()].slice(0, 2) as [Point, Point];
 
@@ -91,7 +102,7 @@ export function creerGestes(hote: HoteGestes) {
         bouge = false;
         depart = { p, cam: hote.camera() };
         if (element && choisi) saisir(doigt, element);
-        else if (element) attente = setTimeout(() => saisir(doigt, element), APPUI_LONG_MS);
+        else if (element) appuyer(doigt, element);
       } else {
         bouge = true;
         pince = { deux: deux(), cam: hote.camera() };

@@ -877,6 +877,15 @@ async fn questions_come_from_the_project() {
     e.repos().await;
     let (devis, plan) = ("Que dit devis.md ?", "Que dit plan.md ?");
     assert_eq!(questions().await, json!([devis, plan]));
+    // D'un fichier vide, rien à dire.
+    e.ecrire_fichier("vide.txt", "");
+    e.ecrire_fichier("fin.md", "un devis");
+    e.attendre_ref("devis", "fin.md").await;
+    e.repos().await;
+    let fin = "Que dit fin.md ?";
+    assert_eq!(questions().await, json!([fin, devis, plan]));
+    std::fs::remove_file(e.travail().join("fin.md")).unwrap();
+    e.attendre_rien("fin").await;
     // Puis un document ou un sous-canevas, un de chaque, trois au plus.
     e.modifier_le_document(|d| {
         ops::create_subcanvas(d, ROOT_CANVAS, " ", 0.0, 0.0).unwrap();
