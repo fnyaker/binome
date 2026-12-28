@@ -3,8 +3,10 @@
 //! le faire, et les plus vieux l'ignorent sans le dire.
 
 use std::path::Path;
+use std::process::Stdio;
 
 use binome_agents::container::{Runtime, RuntimeKind};
+use binome_agents::detect;
 use binome_core::compose::Compose;
 use binome_langue::tr;
 use tokio::process::Command;
@@ -33,8 +35,12 @@ fn sait_monter(moteur: RuntimeKind, sa_version: &str, compose: &str) -> bool {
 
 async fn dire(programme: &Path, args: &[String]) -> String {
     let mut c = Command::new(programme);
-    c.args(args).kill_on_drop(true);
-    let lu = c.stdin(std::process::Stdio::null()).output().await;
+    c.args(args).kill_on_drop(true).stdin(Stdio::null());
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let Ok(enfant) = detect::spawn(&mut c).await else {
+        return String::new();
+    };
+    let lu = enfant.wait_with_output().await;
     lu.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default()
 }
@@ -105,6 +111,24 @@ mod tests {
         assert_eq!(essai(".", "vieux").await, Ok(()), "le projet entier");
         let dit = essai("./src", "vieux").await.unwrap_err();
         assert!(dit.contains("(web), et Podman 5.4.0 ne sait pas"), "{dit}");
+    }
+
+    /// Un moteur qu'on vient d'installer peut être encore tenu en écriture.
+    #[tokio::test]
+    async fn an_engine_still_being_written_is_asked_again() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("moteur");
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.write_all(b"#!/bin/sh\necho 6.0.0\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let lache = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(f);
+        });
+        assert_eq!(dire(&path, &[]).await, "6.0.0\n");
+        lache.join().unwrap();
     }
 
     #[test]

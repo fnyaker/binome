@@ -196,7 +196,7 @@ struct Paquet {
 struct Harness {
     id: &'static str,
     nom: &'static str,
-    /// Vide : Binome n'installe pas ce harness et ne sait pas le vérifier.
+    /// Vide : ce harness ne vient pas de npm, Binome ne sait pas le vérifier.
     paquets: Vec<Paquet>,
     /// Ce qu'annonce la commande installée sur le PC.
     sur_ce_pc: Option<String>,

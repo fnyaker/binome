@@ -85,6 +85,11 @@ export default function HarnessInstaller(props: {
             </Match>
           </Switch>
         </div>
+        <Show when={h().avis}>
+          <div class="installer-suivi">
+            <p class="small">{h().avis}</p>
+          </div>
+        </Show>
         <Show when={h().installation}>
           {(i) => (
             <div class="installer-suivi">

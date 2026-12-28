@@ -161,8 +161,8 @@ pub enum Retour {
 #[serde(rename_all = "camelCase")]
 pub enum Abonnement {
     Permis,
-    /// Les conditions de l'éditeur ne sont pas claires pour un logiciel tiers.
-    AVerifier,
+    /// L'éditeur n'y accepte plus d'abonnement personnel.
+    Refuse,
     /// Le harness parle à plusieurs fournisseurs, chacun a ses conditions.
     SelonFournisseur,
 }
@@ -325,21 +325,23 @@ pub const RECETTES: &[Recette] = &[
         statut: Statut::ParAcp,
     },
     Recette {
-        id: "gemini",
-        source: Source::Npm {
-            paquet: "@google/gemini-cli",
-            node: (20, 0),
+        id: "antigravity",
+        source: Source::Installeur {
+            url: "https://antigravity.google/cli/install.sh",
+            outils: OUTILS,
+            env: &[],
+            version: None,
+            preuve: None,
         },
         voies: &[Voie {
-            env: &[("NO_BROWSER", "true")],
-            ..voie("google", &[], Parcours::CodeAColler)
+            // Comme par SSH, il range son compte dans un fichier : un conteneur
+            // ne verrait pas celui du trousseau.
+            env: &[("SSH_CONNECTION", "binome")],
+            ..voie("google", &["login", "--no-browser"], Parcours::CodeAColler)
         }],
-        abonnement: Abonnement::AVerifier,
+        abonnement: Abonnement::Permis,
         variables: &["GEMINI_API_KEY"],
-        statut: Statut::Fichier(&[
-            ".gemini/oauth_creds.json",
-            ".gemini/gemini-credentials.json",
-        ]),
+        statut: Statut::Commande(&["login", "--status"], Preuve::Code),
     },
     Recette {
         id: "copilot",
@@ -469,6 +471,23 @@ pub const RECETTES: &[Recette] = &[
         abonnement: Abonnement::Permis,
         variables: &["XAI_API_KEY"],
         statut: Statut::Fichier(&[".grok/auth.json"]),
+    },
+    Recette {
+        id: "gemini",
+        source: Source::Npm {
+            paquet: "@google/gemini-cli",
+            node: (20, 0),
+        },
+        voies: &[Voie {
+            env: &[("NO_BROWSER", "true")],
+            ..voie("google", &[], Parcours::CodeAColler)
+        }],
+        abonnement: Abonnement::Refuse,
+        variables: &["GEMINI_API_KEY"],
+        statut: Statut::Fichier(&[
+            ".gemini/oauth_creds.json",
+            ".gemini/gemini-credentials.json",
+        ]),
     },
 ];
 
@@ -794,7 +813,8 @@ impl Installateur {
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .env("HOME", &self.home)
-            // ~/.local/bin en est : aucun installeur ne touche donc à ~/.bashrc.
+            // ~/.local/bin en est : aucun installeur ne touche donc à ~/.bashrc,
+            // sauf celui d'Antigravity, qui l'ajoute au PATH quoi qu'il arrive.
             .env("PATH", std::env::join_paths(&self.dirs).unwrap_or_default())
             .env("LC_ALL", "C.UTF-8")
             .env(MARQUE, dossier)
@@ -1219,10 +1239,10 @@ pub mod textes {
     pub fn abonnement(a: Abonnement) -> &'static str {
         match a {
             Abonnement::Permis => binome_langue::tr!("Un abonnement à ce service s'emploie ainsi."),
-            Abonnement::AVerifier => {
+            Abonnement::Refuse => {
                 binome_langue::tr!(
-                    "L'éditeur interdit son abonnement aux logiciels tiers : dans le doute, une clé \
-                 d'API."
+                    "Aucun abonnement personnel n'y marche : une clé d'API payante, ou la licence \
+                 d'une entreprise."
                 )
             }
             Abonnement::SelonFournisseur => {
@@ -1242,7 +1262,8 @@ pub mod textes {
             }
             (_, "chatgpt") => binome_langue::tr!("Compte ChatGPT"),
             (_, "copilot" | "github") => binome_langue::tr!("Compte GitHub"),
-            (_, "google") => binome_langue::tr!("Compte Google ou clé d'API"),
+            ("gemini", _) => binome_langue::tr!("Clé d'API payante ou licence d'entreprise"),
+            (_, "google") => binome_langue::tr!("Compte Google"),
             ("qwen-code", _) => binome_langue::tr!("Compte Qwen ou clé d'API"),
             ("goose", _) => binome_langue::tr!("Clé d'API d'un fournisseur"),
             (_, "menu") => binome_langue::tr!("Autre fournisseur, à choisir dans un menu"),
@@ -1253,6 +1274,14 @@ pub mod textes {
             ("grok", _) => binome_langue::tr!("Compte xAI"),
             _ => binome_langue::tr!("Compte"),
         }
+    }
+
+    /// Ce qu'il faut savoir avant même d'installer ce harness.
+    pub fn avis(id: &str) -> Option<&'static str> {
+        (id == "gemini").then_some(binome_langue::tr!(
+            "Ne marche plus avec un compte Google personnel depuis le 18 juin 2026 : prends \
+             Antigravity, ou une clé d'API payante."
+        ))
     }
 
     /// Ce qu'il faut savoir en plus pour ce harness.
@@ -1276,10 +1305,16 @@ pub mod textes {
                  Quitter ensuite avec /quit."
                 )
             }
+            "antigravity" => {
+                binome_langue::tr!(
+                    "Si agy range déjà ton compte dans le trousseau du PC, un agent en conteneur ne le \
+                 voit pas : connecte-toi une fois ici."
+                )
+            }
             "gemini" => {
                 binome_langue::tr!(
-                    "Choisir « Sign in with Google », ou « Use Gemini API Key ». Quitter ensuite avec \
-                 /quit."
+                    "Choisir « Use Gemini API Key » ; « Sign in with Google » ne sert plus qu'à une \
+                 licence d'entreprise. Quitter ensuite avec /quit."
                 )
             }
             "pi" => {
@@ -1465,7 +1500,12 @@ mod tests {
             ("opencode", "chatgpt", methode, Evite),
             ("opencode", "menu", "auth login", Possible),
             ("qwen-code", "menu", "", Aucun),
-            ("gemini", "google", "NO_BROWSER=true ", Evite),
+            (
+                "antigravity",
+                "google",
+                "SSH_CONNECTION=binome login --no-browser",
+                Evite,
+            ),
             ("copilot", "github", "login --device-code", Evite),
             ("cursor", "cursor", "NO_OPEN_BROWSER=1 login", Aucun),
             ("goose", "menu", "configure", Possible),
@@ -1478,6 +1518,7 @@ mod tests {
                 Evite,
             ),
             ("grok", "xai", "login --device-auth", Evite),
+            ("gemini", "google", "NO_BROWSER=true ", Evite),
         ];
         assert_eq!(vues, attendues.map(|(h, v, c, r)| (h, v, c.to_string(), r)));
     }
@@ -1494,6 +1535,7 @@ mod tests {
         assert_eq!(v("goose", &aucune).unwrap(), "1.64.0");
         assert_eq!(v("cursor", &aucune), None);
         assert_eq!(v("devin", &aucune), None);
+        assert_eq!(v("antigravity", &aucune), None);
         let choix = |v: &str| {
             ["@openai/codex", "@github/copilot", "kimi"]
                 .map(|p| (p.to_string(), v.to_string()))
@@ -2017,6 +2059,30 @@ mod tests {
         assert_eq!(c.i.etat("goose").await, Connecte);
     }
 
+    #[tokio::test]
+    async fn antigravity_says_itself_whether_it_is_connected() {
+        let c = Compte::new();
+        let agy = |code: u8| format!("[ \"$*\" = 'login --status' ] && exit {code}; exit 9");
+        c.commande("agy", &agy(1));
+        assert_eq!(c.i.etat("antigravity").await, EtatConnexion::NonConnecte);
+        c.commande("agy", &agy(0));
+        assert_eq!(c.i.etat("antigravity").await, EtatConnexion::Connecte);
+        // Son fichier peut être périmé : seule sa commande compte.
+        assert_eq!(c.i.etat_sans_lancer("antigravity"), None);
+    }
+
+    /// Un compte Google personnel ne marche plus avec Gemini CLI : il ne passe
+    /// ni devant Antigravity, ni devant un autre.
+    #[test]
+    fn gemini_is_no_longer_an_ordinary_choice() {
+        assert_eq!(RECETTES.last().unwrap().id, "gemini");
+        assert_eq!(
+            recette("antigravity").unwrap().abonnement,
+            Abonnement::Permis
+        );
+        assert_eq!(recette("gemini").unwrap().abonnement, Abonnement::Refuse);
+    }
+
     #[test]
     fn every_error_says_what_to_do() {
         let chemin = PathBuf::from("/h/.local/bin/x");
@@ -2084,7 +2150,7 @@ mod tests {
         }
         for (a, mot) in [
             (Abonnement::Permis, "abonnement"),
-            (Abonnement::AVerifier, "clé d'API"),
+            (Abonnement::Refuse, "clé d'API payante"),
             (Abonnement::SelonFournisseur, "fournisseur"),
         ] {
             assert!(textes::abonnement(a).contains(mot));
@@ -2093,7 +2159,8 @@ mod tests {
             ("claude-code", "Pour toi seul"),
             ("codex", "réglages de sécurité de ChatGPT"),
             ("qwen-code", "Qwen Account"),
-            ("gemini", "Sign in with Google"),
+            ("antigravity", "trousseau"),
+            ("gemini", "Use Gemini API Key"),
             ("copilot", "en clair"),
             ("pi", "/login"),
             ("goose", "Manual Configuration"),
@@ -2101,6 +2168,12 @@ mod tests {
             assert!(textes::note(id).unwrap().contains(mot), "{id}");
         }
         assert_eq!(textes::note("grok"), None);
+        // Ce qu'il faut lire avant d'installer, et encore avant de se connecter.
+        let avis = textes::avis("gemini").unwrap();
+        for mot in ["18 juin 2026", "Antigravity", "clé d'API payante"] {
+            assert!(avis.contains(mot), "{avis}");
+        }
+        assert_eq!(textes::avis("antigravity"), None);
         let mut noms = HashSet::new();
         for r in RECETTES {
             let siens: HashSet<_> = r.voies.iter().map(|v| textes::voie(r.id, v.id)).collect();
@@ -2108,7 +2181,7 @@ mod tests {
             assert!(!siens.contains("Compte"), "{} : sans nom", r.id);
             noms.extend(siens);
         }
-        assert_eq!(noms.len(), 13);
+        assert_eq!(noms.len(), 14);
         assert_eq!(textes::voie("autre", "x"), "Compte");
     }
 }

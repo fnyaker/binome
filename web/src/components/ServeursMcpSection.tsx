@@ -2,7 +2,7 @@ import { For, Show, createSignal, type JSX, onCleanup } from "solid-js";
 
 import { type ProjectAgent, type ServeurMcp, api } from "../api";
 import { errorText } from "../dossiers";
-import { type Saisie, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe, sontOutils } from "../serveursMcp";
+import { type Saisie, type ServeurSaisi, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe, sontOutils } from "../serveursMcp";
 import { Choix, Confirmer } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
@@ -14,7 +14,7 @@ const MA_CLE = `\${secret:${tr("MA_CLE||nom d'un secret")}}`;
 // pas-un-texte : un en-tête HTTP
 const EN_TETE = `Authorization: Bearer ${MA_CLE}`;
 
-const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
+const GENRES: { valeur: Saisie["kind"]; libelle: string }[] = [
   { valeur: "command", libelle: tr("Commande") },
   { valeur: "http", libelle: tr("Adresse HTTP") },
   { valeur: "sse", libelle: tr("Adresse HTTP (ancien, SSE)") },
@@ -180,8 +180,8 @@ export default function ServeursMcpSection(props: {
       </Show>
       <div class="element-actions">
         <button class="petit discret" aria-label={tr("Essayer {name}", { name: s.name })} disabled={enEssai(s.name)} onClick={() => void essayer(s.name, s)}>{tr("Essayer")}</button>
-        <Show when={!herite}>
-          <button class="petit discret" aria-label={tr("Modifier {name}", { name: s.name })} onClick={() => ouvrir(saisieDe(s), s.name)}>{tr("Modifier")}</button>
+        <Show when={!herite && s.kind !== "service"}>
+          <button class="petit discret" aria-label={tr("Modifier {name}", { name: s.name })} onClick={() => ouvrir(saisieDe(s as ServeurSaisi), s.name)}>{tr("Modifier")}</button>
           <Confirmer
             nom={tr("Retirer")}
             titre={tr("Retirer {name}", { name: s.name })}
@@ -238,7 +238,7 @@ export default function ServeursMcpSection(props: {
         aide={
           props.projet
             ? tr("Coche les agents qui reçoivent chaque serveur.")
-            : tr("Proposés à tous les projets. Un serveur qui n'est pas « à tous les agents » se choisit dans les réglages de chaque projet.")
+            : tr("Proposés à tous les projets. Ton mail, ton agenda ou Notion se relient dans « Services reliés », sans clé à copier. Un serveur qui n'est pas « à tous les agents » se choisit dans les réglages de chaque projet.")
         }
         action={
           <Show when={saisie() === null && collage() === null}>
@@ -284,7 +284,7 @@ export default function ServeursMcpSection(props: {
                     {...l}
                     valeur={s().kind}
                     options={GENRES}
-                    onChange={(kind) => changer({ kind: kind as ServeurMcp["kind"] })}
+                    onChange={(kind) => changer({ kind: kind as Saisie["kind"] })}
                   />
                 )}
               </Ligne>

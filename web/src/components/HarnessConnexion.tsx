@@ -128,10 +128,10 @@ function Connexion(props: { h: HarnessConnu; relire: () => unknown; onFini: () =
         <p>{voie().explication}</p>
       </Show>
       <Show when={!lancee()}>
-        <Show when={props.h.note || props.h.abonnement || voie().retour}>
+        <Show when={props.h.avis || props.h.note || props.h.abonnement || voie().retour}>
           <div class="connexion-savoir" classList={{ prudence: props.h.prudence }}>
             <strong>{tr("À savoir avant")}</strong>
-            <For each={[props.h.note, props.h.abonnement, voie().retour]}>{(t) => <Show when={t}>{<p>{t}</p>}</Show>}</For>
+            <For each={[props.h.avis, props.h.note, props.h.abonnement, voie().retour]}>{(t) => <Show when={t}>{<p>{t}</p>}</Show>}</For>
           </div>
         </Show>
         <p class="small muted">{tr("Le terminal est celui de {nom} : Binome n'enregistre ni ce que tu y tapes, ni ce qui s'y affiche.", { nom: props.h.nom })}</p>

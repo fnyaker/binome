@@ -56,6 +56,7 @@ import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
+import ServicesSection from "./ServicesSection";
 import VoixSection from "./VoixSection";
 
 const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
@@ -700,6 +701,9 @@ export default function SettingsDialog(props: {
                       serveurs={s().mcpServers ?? []}
                       onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
                     />
+                  </Match>
+                  <Match when={id === "services"}>
+                    <ServicesSection onChange={reprendre} />
                   </Match>
                   <Match when={id === "plugins"}>
                     <PluginsSection onRoles={reprendre} />

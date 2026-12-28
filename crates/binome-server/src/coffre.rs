@@ -47,7 +47,7 @@ impl Coffre {
 
     /// Lance une opération du trousseau hors des tâches asynchrones : le
     /// Secret Service se parle par D-Bus, en bloquant.
-    async fn run<T: Send + 'static>(
+    pub(crate) async fn run<T: Send + 'static>(
         &self,
         op: impl FnOnce(&dyn Trousseau) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {

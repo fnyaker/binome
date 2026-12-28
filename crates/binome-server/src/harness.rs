@@ -299,9 +299,10 @@ impl Harness {
                 "connexion": self.connexions.ouvert(r.id),
                 "voies": voies.collect::<Vec<_>>(),
                 "note": textes::note(r.id),
+                "avis": textes::avis(r.id),
                 "abonnement": (r.abonnement != Abonnement::Permis)
                     .then(|| textes::abonnement(r.abonnement)),
-                "prudence": r.abonnement == Abonnement::AVerifier || r.id == "claude-code",
+                "prudence": r.abonnement == Abonnement::Refuse || r.id == "claude-code",
             })
         })
     }
