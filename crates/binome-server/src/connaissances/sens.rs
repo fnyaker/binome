@@ -348,10 +348,11 @@ mod tests {
         assert_eq!(m.passages(a, &["x"], || true).unwrap(), [None]);
         assert!(m.en_memoire());
         assert_eq!(charges.load(Ordering::SeqCst), 1);
-        // Un autre dossier de modèles : un autre exemplaire à la place.
+        // Un autre dossier de modèles : un autre exemplaire à la place. Le repos
+        // part de la fin de cet appel, donc jamais avant `debut`.
+        let debut = Instant::now();
         m.passages(Path::new("/b"), &["x"], || false).unwrap();
         assert_eq!(charges.load(Ordering::SeqCst), 2);
-        let debut = Instant::now();
         while m.en_memoire() {
             assert!(debut.elapsed() < Duration::from_secs(20));
             std::thread::sleep(Duration::from_millis(10));

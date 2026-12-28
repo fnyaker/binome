@@ -420,7 +420,7 @@ async fn the_known_crates_can_all_be_allowed() {
     );
 }
 
-fn etape(code: &str, reste: Value) -> Value {
+pub(super) fn etape(code: &str, reste: Value) -> Value {
     let mut params = json!({ "langage": "rust", "code": code });
     for (c, v) in reste.as_object().unwrap() {
         params[c] = v.clone();

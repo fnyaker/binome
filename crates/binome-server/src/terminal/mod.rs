@@ -19,8 +19,9 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::room::Room;
+pub(crate) use session::Taille;
 pub(crate) use session::a_binome;
-use session::{Session, Shell, Taille};
+use session::{Session, Shell};
 
 /// Terminaux ouverts à la fois dans un projet.
 const MAX: usize = 8;
@@ -37,7 +38,17 @@ pub(crate) enum Lieu {
     Pc,
 }
 
-/// Les terminaux d'un projet, un par carte ; un fini y reste, à relire.
+/// Pourquoi un terminal ne se range pas.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Plein {
+    /// Il y en a déjà un d'ouvert à cette place.
+    Pris,
+    /// Il y en a [`MAX`] ailleurs.
+    Trop,
+}
+
+/// Des terminaux, un par clé : les cartes d'un projet, ou les harness qui se
+/// connectent (`crate::harness`). Un fini y reste, à relire.
 #[derive(Default)]
 pub(crate) struct Terminaux {
     ouverts: Mutex<HashMap<String, Arc<Session>>>,
@@ -48,6 +59,39 @@ pub(crate) struct Terminaux {
 impl Terminaux {
     fn de(&self, carte: &str) -> Option<Arc<Session>> {
         self.ouverts.lock().unwrap().get(carte).cloned()
+    }
+
+    /// Y en a-t-il un d'ouvert à cette place ?
+    pub(crate) fn ouvert(&self, cle: &str) -> bool {
+        self.de(cle).is_some_and(|s| !s.finie())
+    }
+
+    /// Oublie celui-ci s'il est fini, et ce qu'il montrait.
+    pub(crate) fn oublier_fini(&self, cle: &str) {
+        if self.de(cle).is_some_and(|s| s.finie()) {
+            self.oublier(cle);
+        }
+    }
+
+    /// Lance un programme du PC dans un terminal neuf, rangé sous `cle`. Il
+    /// vit tant qu'on attend ce qui est rendu.
+    pub(crate) fn lancer(
+        &self,
+        cle: &str,
+        nom: &str,
+        programme: AcpCommand,
+        dossier: PathBuf,
+        taille: Taille,
+    ) -> Result<impl Future<Output = ()> + use<>, Plein> {
+        let (s, gestes) = Session::nouvelle(Lieu::Pc, nom);
+        self.ranger(cle, &s)?;
+        let shell = Shell {
+            programme,
+            dossier,
+            fermer: None,
+            _lancement: None,
+        };
+        Ok(async move { s.vivre(async { Ok(shell) }, taille, gestes).await })
     }
 
     /// La carte n'est plus là.
@@ -82,15 +126,13 @@ impl Terminaux {
 
     /// Range un terminal neuf, sauf si sa carte en a un ouvert, ou s'il y en a
     /// trop.
-    fn ranger(&self, carte: &str, s: &Arc<Session>) -> Result<(), String> {
+    fn ranger(&self, carte: &str, s: &Arc<Session>) -> Result<(), Plein> {
         let mut tous = self.ouverts.lock().unwrap();
         if tous.get(carte).is_some_and(|s| !s.finie()) {
-            return Err("Cette carte a déjà un terminal ouvert.".into());
+            return Err(Plein::Pris);
         }
         if tous.values().filter(|s| !s.finie()).count() >= MAX {
-            return Err(format!(
-                "{MAX} terminaux sont déjà ouverts dans ce projet : ferme-en un."
-            ));
+            return Err(Plein::Trop);
         }
         tous.insert(carte.to_string(), Arc::clone(s));
         self.change.send_replace(());
@@ -215,7 +257,12 @@ impl Room {
         std::fs::create_dir_all(&travail)
             .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let (s, gestes) = Session::nouvelle(lieu.clone(), &nom);
-        self.terminaux.ranger(carte, &s)?;
+        self.terminaux.ranger(carte, &s).map_err(|p| match p {
+            Plein::Pris => "Cette carte a déjà un terminal ouvert.".to_string(),
+            Plein::Trop => {
+                format!("{MAX} terminaux sont déjà ouverts dans ce projet : ferme-en un.")
+            }
+        })?;
         let qui = crate::acteur::humain();
         let noter = move |room: &Room, action: &str, issue: &str| {
             let chat = room.chat();
@@ -290,12 +337,12 @@ mod tests {
         t.ranger("c0", &premier).unwrap();
         assert!(Arc::ptr_eq(&t.de("c0").unwrap(), &premier));
         let deux = t.ranger("c0", &neuf(Lieu::Projet)).unwrap_err();
-        assert!(deux.contains("déjà un terminal"), "{deux}");
+        assert_eq!(deux, Plein::Pris);
         for i in 1..MAX {
             t.ranger(&format!("c{i}"), &neuf(Lieu::Pc)).unwrap();
         }
         let trop = t.ranger("c9", &neuf(Lieu::Pc)).unwrap_err();
-        assert!(trop.starts_with("8 terminaux"), "{trop}");
+        assert_eq!(trop, Plein::Trop);
         t.oublier("c1");
         assert!(t.de("c1").is_none());
         t.ranger("c9", &neuf(Lieu::Pc)).unwrap();
@@ -304,23 +351,25 @@ mod tests {
     #[tokio::test]
     async fn no_terminal_outlives_binome() {
         let t = Terminaux::default();
-        let (s, gestes) = Session::nouvelle(Lieu::Pc, "x");
-        t.ranger("c", &s).unwrap();
-        let shell = Shell {
-            programme: AcpCommand {
-                program: "/bin/sleep".into(),
-                args: vec!["300".into()],
-                env: vec![],
-            },
-            dossier: std::env::temp_dir(),
-            fermer: None,
-            _lancement: None,
+        let programme = || AcpCommand {
+            program: "/bin/sleep".into(),
+            args: vec!["300".into()],
+            env: vec![],
         };
-        let taille = serde_json::from_value(json!({ "cols": 80, "rows": 24 })).unwrap();
-        let vie = Arc::clone(&s);
-        tokio::spawn(async move { vie.vivre(async { Ok(shell) }, taille, gestes).await });
+        let taille = Taille { cols: 80, rows: 24 };
+        let lancer = || t.lancer("c", "x", programme(), std::env::temp_dir(), taille);
+        tokio::spawn(lancer().unwrap());
+        assert!(t.ouvert("c"));
+        assert!(!t.ouvert("d"));
+        assert_eq!(lancer().err(), Some(Plein::Pris));
+        t.oublier_fini("c");
+        assert!(t.ouvert("c"), "pas fini");
         let fin = tokio::time::timeout(std::time::Duration::from_secs(10), t.eteindre()).await;
-        assert!(fin.is_ok() && s.finie());
+        assert!(fin.is_ok());
+        assert!(!t.ouvert("c"));
+        assert!(t.de("c").unwrap().finie());
+        t.oublier_fini("c");
+        assert!(t.de("c").is_none());
     }
 
     #[test]

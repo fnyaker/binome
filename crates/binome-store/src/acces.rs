@@ -121,6 +121,10 @@ pub struct Appareil {
     /// Peut ouvrir un terminal ; non par défaut (`docs/terminal.md`).
     #[serde(default)]
     pub terminal: bool,
+    /// Celui du propriétaire : il peut tout ce que peut le PC, et associer
+    /// d'autres appareils ; non par défaut.
+    #[serde(default)]
+    pub proprietaire: bool,
 }
 
 fn empreinte(jeton: &str) -> String {
@@ -162,6 +166,7 @@ impl Appareil {
             vu_le: None,
             reglages: false,
             terminal: false,
+            proprietaire: false,
         }
     }
 }
