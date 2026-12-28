@@ -607,11 +607,12 @@ impl Chat {
             self.inner.stop_runtime(&mut st, &id);
         }
         st.agents.retain(|qui, rt| {
-            let current = project.agents.iter().find(|a| a.id == qui.agent());
+            // Tel qu'il travaille dans ce fil, qui peut changer son effort.
+            let current = self.inner.agent_dans(&project, qui);
             if rt.running {
                 return true;
             }
-            let stale = match (&rt.session, current) {
+            let stale = match (&rt.session, &current) {
                 (Some(active), Some(agent)) => !active
                     .key
                     .is_for(&pannes::EnSecours::sur(rt.secours.as_ref(), agent)),
