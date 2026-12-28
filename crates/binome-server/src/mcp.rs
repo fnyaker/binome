@@ -81,14 +81,38 @@ impl McpLauncher {
     /// (`container`), le pont est le script Node `binome-mcp` de l'image, qui ne
     /// demande que le port.
     pub fn server(&self, project: &str, agent: &str, container: bool) -> Option<Value> {
+        self.pont("binome", "mcp", project, agent, container)
+    }
+
+    /// De même pour le relais d'un service relié (`docs/services-relies.md`) :
+    /// tout harness sait lancer le pont, et l'accès reste au moteur.
+    pub(crate) fn service(
+        &self,
+        service: &str,
+        project: &str,
+        agent: &str,
+        container: bool,
+    ) -> Option<Value> {
+        let route = format!("services/{}/mcp", percent_encode(service));
+        self.pont(service, &route, project, agent, container)
+    }
+
+    fn pont(
+        &self,
+        nom: &str,
+        route: &str,
+        project: &str,
+        agent: &str,
+        container: bool,
+    ) -> Option<Value> {
         let port = self.port.load(Ordering::SeqCst);
         if port == 0 {
             return None;
         }
-        let url = endpoint(port, project, agent);
+        let url = endpoint(port, project, route, agent);
         if container {
             return Some(json!({
-                "name": "binome",
+                "name": nom,
                 "command": "binome-mcp",
                 "args": [url, self.jeton(project, agent)],
                 "env": []
@@ -96,7 +120,7 @@ impl McpLauncher {
         }
         let command = self.command()?;
         Some(json!({
-            "name": "binome",
+            "name": nom,
             "command": command.to_string_lossy(),
             "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
             "env": []
@@ -105,9 +129,9 @@ impl McpLauncher {
 }
 
 /// L'adresse du serveur MCP d'un agent.
-fn endpoint(port: u16, project: &str, agent: &str) -> String {
+fn endpoint(port: u16, project: &str, route: &str, agent: &str) -> String {
     format!(
-        "http://127.0.0.1:{port}/api/projects/{}/mcp?agent={}",
+        "http://127.0.0.1:{port}/api/projects/{}/{route}?agent={}",
         percent_encode(project),
         percent_encode(agent)
     )
@@ -866,7 +890,7 @@ mod tests {
         assert_eq!(percent_encode("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(percent_encode("é"), "%C3%A9");
         assert_eq!(
-            endpoint(80, "p", "agent 1"),
+            endpoint(80, "p", "mcp", "agent 1"),
             "http://127.0.0.1:80/api/projects/p/mcp?agent=agent%201"
         );
     }

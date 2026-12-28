@@ -104,6 +104,12 @@ const APPLICATION: Rubrique[] = [
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
   {
+    id: "services",
+    nom: "Services reliés",
+    icone: "reunion",
+    reglages: [{ nom: "Services reliés", mots: "google gmail mail courriel agenda calendrier drive notion linear compte connexion connecteur oauth relier" }],
+  },
+  {
     id: "cartes",
     nom: "Cartes",
     icone: "carte",
@@ -269,11 +275,14 @@ const APPLICATION: Rubrique[] = [
   },
 ];
 
-/** Les rubriques des Réglages ; l'accès d'un téléphone et les machines reliées
- * ne se montrent qu'au propriétaire, sur la machine ou sur un appareil à lui
+/** Ce qu'un appareil invité ne peut ni voir ni changer. */
+const AU_PROPRIETAIRE = ["machines", "services"];
+
+/** Les rubriques des Réglages ; l'accès d'un téléphone, les machines et les
+ * services reliés ne se montrent qu'au propriétaire, sur la machine ou sur un appareil à lui
  * (moi.ts). */
 export const rubriquesApplication = (proprietaire: boolean): Rubrique[] =>
-  APPLICATION.filter((r) => proprietaire || r.id !== "machines").map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
+  APPLICATION.filter((r) => proprietaire || !AU_PROPRIETAIRE.includes(r.id)).map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
 
 /** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
 const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";

@@ -64,6 +64,8 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Services reliés [services, reunion]
+  Services reliés | google gmail mail courriel agenda calendrier drive notion linear compte connexion connecteur oauth relier
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions

@@ -140,6 +140,11 @@ impl Actif {
         format!("{}:{port}", self.nom)
     }
 
+    /// Son nom est-il une simple adresse IP ?
+    pub(crate) fn par_adresse(&self) -> bool {
+        self.nom.parse::<IpAddr>().is_ok()
+    }
+
     /// L'origine de l'interface.
     pub(crate) fn origine(&self) -> String {
         self.origine_de(self.port)
@@ -434,6 +439,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
     // projets), ou lance un programme hors conteneur.
     let a_lui_seul = route.starts_with("/api/acces")
         || route.starts_with("/api/machines")
+        // Le courrier et les fichiers de l'humain.
+        || route.starts_with("/api/services")
         || route == "/api/serveurs-mcp/essai"
         || route.contains("/harnesses/{id}/installation")
         || route.contains("/harnesses/{id}/connexion");
@@ -981,6 +988,7 @@ mod tests {
         for (m, r) in [
             (&put, "/api/acces"),
             (&post, "/api/projects/{id}/mcp"),
+            (&post, "/api/projects/{id}/services/{service}/mcp"),
             (&post, "/api/captures"),
         ] {
             let refus = interdit(m, r, A_LUI).unwrap();
@@ -993,6 +1001,9 @@ mod tests {
             (&del, "/api/acces/appareils/{id}"),
             (&post, "/api/serveurs-mcp/essai"),
             (&get, "/api/machines"),
+            (&get, "/api/services"),
+            (&post, "/api/services/{id}/relier"),
+            (&del, "/api/services/{id}"),
             (&post, "/api/machines/code"),
             (&del, "/api/machines/{id}"),
             (&post, "/api/harnesses/{id}/installation"),

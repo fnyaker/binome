@@ -11,7 +11,7 @@ use binome_store::coffre;
 use binome_store::folders;
 use binome_store::heritage::{ApprovalMode, BrowserAccess, Effective};
 use binome_store::reseau::NetworkMode;
-use binome_store::serveurs_mcp::{effectifs, pour_agent};
+use binome_store::serveurs_mcp::{ServeurMcp, effectifs, pour_agent};
 use serde::Serialize;
 
 use super::runtime_choice;
@@ -33,6 +33,8 @@ struct Recu {
     mcp: Vec<String>,
     dossiers: Vec<String>,
     secrets: Vec<String>,
+    /// Les services reliés : le courrier, l'agenda, les fichiers de l'humain.
+    services: Vec<String>,
     /// Sans conteneur.
     sur_le_pc: bool,
 }
@@ -65,7 +67,12 @@ fn juger(agent_id: &str, e: &Effective, r: &Recu) -> Option<Risque> {
         libre.push("son navigateur va partout");
         gestes.push("limiter « Navigateur des agents » aux règles du réseau");
     }
-    if libre.is_empty() || r.dossiers.is_empty() && r.secrets.is_empty() {
+    let prives = [
+        ("dossiers", &r.dossiers),
+        ("secrets", &r.secrets),
+        ("services reliés", &r.services),
+    ];
+    if libre.is_empty() || prives.iter().all(|(_, noms)| noms.is_empty()) {
         return None;
     }
     // Un réseau libre rapporte déjà du contenu écrit par d'autres.
@@ -77,7 +84,7 @@ fn juger(agent_id: &str, e: &Effective, r: &Recu) -> Option<Risque> {
         dehors.push(format!("les serveurs MCP ({})", r.mcp.join(", ")));
     }
     let mut prive = Vec::new();
-    for (quoi, noms) in [("dossiers", &r.dossiers), ("secrets", &r.secrets)] {
+    for (quoi, noms) in prives {
         if !noms.is_empty() {
             prive.push(format!("{quoi} {}", noms.join(", ")));
         }
@@ -107,11 +114,13 @@ pub(crate) async fn lister(
         let e = settings.effective(&project.overrides, Some(&a.overrides));
         let serveurs = effectifs(&settings.mcp_servers, &project.mcp_servers);
         let dossiers = folders::effective(&settings.extra_folders, &project.extra_folders);
+        let (services, mcp): (Vec<_>, Vec<_>) = pour_agent(serveurs, a.mcp.as_deref())
+            .into_iter()
+            .partition(|m| m.connexion().is_some());
+        let noms = |l: Vec<ServeurMcp>| l.into_iter().map(|m| m.name).collect();
         let recu = Recu {
-            mcp: pour_agent(serveurs, a.mcp.as_deref())
-                .into_iter()
-                .map(|m| m.name)
-                .collect(),
+            mcp: noms(mcp),
+            services: noms(services),
             dossiers: folders::for_agent(dossiers, a.folders.as_deref())
                 .into_iter()
                 .map(|d| d.name)
@@ -140,6 +149,7 @@ mod tests {
             mcp: vec![],
             dossiers: vec!["Docs".into()],
             secrets: vec![],
+            services: vec![],
             sur_le_pc,
         }
     }

@@ -10,6 +10,7 @@ import {
   ligneDeCommande,
   lireConfiguration,
   lireVariables,
+  type ServeurSaisi,
   recoit,
   renommer,
   resume,
@@ -122,7 +123,7 @@ describe("saisie", () => {
   });
 
   it("se retrouve en modifiant un serveur", () => {
-    const cao: ServeurMcp = {
+    const cao: ServeurSaisi = {
       ...(commande("cao", true) as Extract<ServeurMcp, { kind: "command" }>),
       args: ["a b"],
       env: [
@@ -140,11 +141,14 @@ describe("saisie", () => {
       everyone: true,
     });
     expect(serveurDe(saisieDe(cao))).toEqual(cao);
-    const w = { ...web("w"), headers: [{ name: "X", value: "y" }] } as ServeurMcp;
+    const w = { ...web("w"), headers: [{ name: "X", value: "y" }] } as ServeurSaisi;
     expect(saisieDe(w)).toEqual({ name: "w", kind: "http", cible: "https://h/mcp", variables: "X: y", ports: "", everyone: false });
     expect(serveurDe(saisieDe(w))).toEqual({ ...w, ports: [] });
     expect(resume(cao)).toBe("uvx 'a b'");
     expect(resume(w)).toBe("https://h/mcp");
+    const service = (ecriture: boolean): ServeurMcp => ({ name: "gmail", kind: "service", connexion: "google", ecriture, everyone: false });
+    expect(resume(service(false))).toBe("Service relié, lecture seule");
+    expect(resume(service(true))).toBe("Service relié, lecture et écriture");
   });
 });
 
