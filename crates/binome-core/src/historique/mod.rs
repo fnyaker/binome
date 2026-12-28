@@ -156,10 +156,13 @@ fn premier_octet(source: &mut impl BufRead) -> io::Result<Option<u8>> {
     }
     loop {
         let lus = source.fill_buf()?;
+        if lus.is_empty() {
+            return Ok(None);
+        }
         let blancs = lus.iter().take_while(|o| o.is_ascii_whitespace()).count();
-        let (suivant, fini) = (lus.get(blancs).copied(), lus.is_empty());
+        let suivant = lus.get(blancs).copied();
         source.consume(blancs);
-        if suivant.is_some() || fini {
+        if suivant.is_some() {
             return Ok(suivant);
         }
     }
@@ -352,10 +355,14 @@ fn sans_moities(brut: &str) -> String {
     };
     let (haute, basse) = (0xd800..0xdc00, 0xdc00..0xe000);
     let mut out = String::with_capacity(brut.len());
-    let mut i = 0;
-    while let Some(saut) = brut[i..].find('\\') {
-        out.push_str(&brut[i..i + saut]);
-        i += saut;
+    // Ce qui est déjà recopié.
+    let mut fait = 0;
+    for (i, _) in brut.match_indices('\\') {
+        // La fin d'une suite déjà lue.
+        if i < fait {
+            continue;
+        }
+        out.push_str(&brut[fait..i]);
         let seule = code(i).filter(|c| haute.contains(c) || basse.contains(c));
         let paire = seule.is_some_and(|c| haute.contains(&c))
             && code(i + 6).is_some_and(|c| basse.contains(&c));
@@ -369,9 +376,9 @@ fn sans_moities(brut: &str) -> String {
             }
         };
         out.push_str(donne);
-        i += pris;
+        fait = i + pris;
     }
-    out.push_str(&brut[i..]);
+    out.push_str(&brut[fait..]);
     out
 }
 
