@@ -182,9 +182,14 @@ fn ecrire_params(m: &LoroMap, voulus: &Map<String, Value>) -> Result<()> {
 /// Range un flux neuf ; rend son id.
 pub fn creer(doc: &LoroDoc, flux: &Flux) -> Result<String> {
     let id = new_id();
-    doc.get_map(FLUX).insert_container(&id, LoroMap::new())?;
-    remplacer(doc, &id, flux)?;
+    creer_sous(doc, &id, flux)?;
     Ok(id)
+}
+
+/// Range un flux neuf sous cet id (import d'un projet).
+pub fn creer_sous(doc: &LoroDoc, id: &str, flux: &Flux) -> Result<()> {
+    doc.get_map(FLUX).insert_container(id, LoroMap::new())?;
+    remplacer(doc, id, flux)
 }
 
 /// Fait du flux `id` ce que dit `flux`, en ne touchant qu'à ce qui change.
@@ -259,6 +264,11 @@ pub fn remplacer(doc: &LoroDoc, id: &str, flux: &Flux) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Allume ou éteint ses déclencheurs.
+pub fn activer(doc: &LoroDoc, id: &str, actif: bool) -> Result<()> {
+    poser(&existant(doc, id)?, "actif", &actif.into())
 }
 
 /// Qui l'a écrit, et s'il attend l'accord de l'humain.
@@ -354,9 +364,10 @@ mod tests {
         signer(&doc, &id, None, false).unwrap();
         let f = trouver(&doc, &id).unwrap();
         assert_eq!((f.auteur.as_deref(), f.a_valider), (Some("a1"), false));
-        let m = existant(&doc, &id).unwrap();
-        m.insert("actif", false).unwrap();
-        assert!(!trouver(&doc, &id).unwrap().actif);
+        for actif in [false, true] {
+            activer(&doc, &id, actif).unwrap();
+            assert_eq!(trouver(&doc, &id).unwrap().actif, actif);
+        }
     }
 
     #[test]

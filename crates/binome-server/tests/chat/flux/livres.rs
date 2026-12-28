@@ -5,7 +5,7 @@ use super::*;
 
 /// Un flux livré, confié à l'assistant ; chaque agent dit ce que `dit` donne
 /// pour son nom, à la place de sa consigne.
-fn livre(id: &str, dit: &[(&str, &str)]) -> Value {
+pub(super) fn livre(id: &str, dit: &[(&str, &str)]) -> Value {
     let (_, mut f) = binome_flux::livres::livres()
         .into_iter()
         .find(|(i, _)| *i == id)

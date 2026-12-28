@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { offrir } from "../actions";
 import { contextFromSelection, ContextItem } from "../chat";
@@ -11,10 +11,11 @@ import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { etroite } from "../ecran";
 import { compter } from "../mots";
+import { actionDe, regles } from "../raccourcis";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
-import { carteCode, nomDe } from "../code";
+import { carteCode, PROJET_CHANGE, PROJET_REGLE, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
 import { carteConnaissances } from "../connaissances";
 import { type MontrerFichier, carteFichier, endroitDe } from "../fichier";
@@ -24,14 +25,19 @@ import { regrouper } from "../quand";
 import { cleLieu, entreesReglages, lieuxDuProjet, noterEndroit } from "../palette";
 import { RUBRIQUES_PROJET } from "../rubriques";
 import { ProjectSync } from "../sync";
-import { type AvisAttendu, avisAttendus } from "../apercu";
+import { pressee } from "../touches";
+import { type AvisAttendu, apercuDe, avisAttendus } from "../apercu";
 import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
 import { vouloirFlux } from "../flux/voulu";
+import { type Ou, cible, relireCentre, setCible } from "../nouvelles";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
+import MonNom from "./MonNom";
+import SansInternet from "./SansInternet";
+import { Cloche, FenetreNouvelles, Retour, allerVoir } from "./Nouvelles";
 import CartesTelephone from "./CartesTelephone";
 import ChatPanel, { AvisCard, PermissionCard } from "./ChatPanel";
 import { ContexteDialog, JaugeContexte } from "./ContexteAgent";
@@ -48,6 +54,8 @@ import { definirAccents } from "../theme/accent";
 
 /** En dessous, la conversation s'ouvre à la demande : le canevas garde sa place. */
 const FIL_OUVERT = 1000;
+/** Les fenêtres de l'application ; « resume » : les notifications, au résumé du projet. */
+type Fenetre = "settings" | "project" | "audit" | "avis" | "resume";
 /** À partir d'ici, un document a sa colonne à côté du canevas (projet.css). */
 const QUATRE_COLONNES = 1440;
 
@@ -96,10 +104,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   /** Le réglage que montrent les réglages en s'ouvrant. */
   const [aMontrer, setAMontrer] = createSignal<string>();
-  const [dialog, setDialog] = createSignal<"settings" | "project" | "audit" | null>(null);
+  const [dialog, setDialog] = createSignal<Fenetre | null>(null);
   const fermerFenetre = () => (setDialog(null), setAMontrer(undefined));
   /** Une fenêtre ouverte depuis le panneau du téléphone prend sa place. */
-  const ouvrirFenetre = (d: "settings" | "project" | "audit") => {
+  const ouvrirFenetre = (d: Fenetre) => {
     if (panneau()) couches.fermer(() => setDialog(d));
     else setDialog(d);
   };
@@ -108,6 +116,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const [info, { mutate: setInfo, refetch: relireInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
+  // Un réglage du projet gardé hors de sa fenêtre (l'auteur des commits).
+  const relireProjet = () => void relireInfo();
+  window.addEventListener(PROJET_CHANGE, relireProjet);
+  onCleanup(() => window.removeEventListener(PROJET_CHANGE, relireProjet));
   // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
   // Chacune une seule fois : une ancienne n'efface pas ce qui a changé depuis.
   const poussee = createMemo(() => sync.chat().roster);
@@ -256,6 +268,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       couches.ouvrir({ sorte: "carte", id: a.carte });
     } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id: a.carte }));
   };
+  const voirCarte = (carte: string) => voirApercu({ canevas: st.elements[carte].canvas, carte });
   /** Ouvre un flux dans la carte Flux ; il n'y en a pas : elle se pose d'abord. */
   const voirFlux = async (flux: string) => {
     const cartes = Object.entries(st.elements).filter(([, e]) => estCarteFlux(e));
@@ -299,6 +312,37 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     for (const a of avisNouveaux(avisVus, avis())) signaler(a);
     avisVus = avis();
   });
+  /** Là où mène une ligne des notifications. */
+  const allerNouvelle = ({ t, id }: Ou) => {
+    if (t === "message") return liaison.aller({ t, id });
+    if (t === "reglage") return montrerReglage("settings")(id);
+    if (t === "agent") return void ouvrirEquipe();
+    if (t === "flux") return void voirFlux(id);
+    if (t === "code") return void ouvrirCarte(() => carteCode(st.elements, currentCanvas()) ?? poserModele("code"));
+    if (t === "apercu") {
+      const montre = Object.keys(st.elements).find((c) => apercuDe(st.elements[c]) === id);
+      return void ouvrirCarte(() => montre ?? poserModele("apercu", { parametres: { recette: id } }));
+    }
+    if (!st.elements[id]) return void setEchecOuvrir({ titre: "Cette carte n'est plus là", texte: "Elle a été supprimée depuis." });
+    liaison.aller({ t, id });
+  };
+  createEffect(() => {
+    const c = cible();
+    if (!sync.ready() || c?.projet !== props.projectId) return;
+    setCible(null);
+    untrack(() => allerNouvelle(c.ou));
+  });
+  // La cloche suit tout de suite ce que le projet ouvert attend.
+  createEffect(
+    on(
+      () => sync.chat().permissions.length + avis().length + attentes().length,
+      () => {
+        const bientot = setTimeout(() => void relireCentre(api.notifications, () => props.projectId), 500);
+        onCleanup(() => clearTimeout(bientot));
+      },
+      { defer: true },
+    ),
+  );
   // Le titre de l'onglet : le projet, et combien de choses attendent.
   createEffect(() => {
     const aVoir = nonLus() + sync.chat().permissions.length + avis().length + attentes().length;
@@ -391,15 +435,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && panneau()) return couches.fermer();
     // Un champ annule sa propre frappe ; une fenêtre cache ce qui changerait.
-    if (!(e.ctrlKey || e.metaKey) || !clavierLibre()) return;
-    const k = e.key.toLowerCase();
-    if (k === "z" && !e.shiftKey) {
-      e.preventDefault();
-      sync.undo.undo();
-    } else if ((k === "z" && e.shiftKey) || k === "y") {
-      e.preventDefault();
-      sync.undo.redo();
-    }
+    if (!clavierLibre()) return;
+    const a = actionDe(e, regles());
+    // Libérées par un autre réglage, elles feraient annuler au navigateur la
+    // dernière frappe d'un champ qu'on a quitté.
+    if (!a && pressee(e, ["Ctrl+Z", "Ctrl+Maj+Z", "Ctrl+Y"])) e.preventDefault();
+    if (a !== "annuler" && a !== "retablir") return;
+    e.preventDefault();
+    if (a === "annuler") sync.undo.undo();
+    else sync.undo.redo();
   };
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
@@ -425,6 +469,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       reglages: () => ouvrirFenetre("settings"),
       reglagesProjet: { si: () => !!info(), agir: () => ouvrirFenetre("project") },
       audit: () => ouvrirFenetre("audit"),
+      nouvelles: () => ouvrirFenetre("avis"),
       projets: () => props.onLeave(),
       equipe: { si: () => !enRevue(), agir: () => void ouvrirEquipe() },
       document: { si: () => sync.ready() && !sync.readOnly() && sections().length > 0, agir: () => addDocument(sections()[0][0]) },
@@ -497,6 +542,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
             </span>
           </Show>
+          <SansInternet court />
+          <Cloche onOuvrir={() => ouvrirFenetre("avis")} />
           <BoutonPalette court />
         </header>
       </Show>
@@ -510,7 +557,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               <Icone nom="retour" />
               Projets
             </button>
-            <Show when={etroite()}>
+            <Show
+              when={etroite()}
+              fallback={
+                <>
+                  <SansInternet />
+                  <Cloche onOuvrir={() => ouvrirFenetre("avis")} />
+                </>
+              }
+            >
               <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>
@@ -659,10 +714,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
           <h3>Présents</h3>
           <ul class="peers">
-            <li>
-              <span class="dot" style={{ background: actorColor(sync.actor.id) }} />
-              {sync.actor.name} (toi)
-            </li>
+            <MonNom sync={sync} />
             <For each={Object.values(sync.peers())}>
               {(p) => (
                 <li>
@@ -761,7 +813,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={dialog() === "project" && info()}>
         <ProjectSettingsDialog
           project={info() as ProjectInfo}
-          onSaved={(p) => setInfo(p)}
+          onSaved={(p) => {
+            setInfo(p);
+            window.dispatchEvent(new Event(PROJET_REGLE));
+          }}
           montrer={aMontrer()}
           onClose={fermerFenetre}
         />
@@ -825,6 +880,15 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           />
         )}
       </Show>
+      <Show when={dialog() === "avis" || dialog() === "resume"}>
+        <FenetreNouvelles
+          projet={props.projectId}
+          vue={dialog() as "avis" | "resume"}
+          onAller={(projet, ou) => (setDialog(null), ou.t === "reglage" ? allerNouvelle(ou) : allerVoir(projet, ou))}
+          onClose={() => setDialog(null)}
+        />
+      </Show>
+      <Retour projet={props.projectId} onVoir={() => ouvrirFenetre("resume")} />
       <Show when={dialog() === "audit"}>
         <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />
       </Show>
@@ -854,6 +918,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         viser={messageVise()}
         avis={avis()}
         onVoirApercu={voirApercu}
+        onVoirCarte={voirCarte}
         attentesFlux={attentes().length}
         onVoirFlux={voirFlux}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
@@ -870,7 +935,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0 || fluxAilleurs()}>
           <div class="approbations" role="region" aria-label="Approbations en attente">
             <Show when={fluxAilleurs()}>
-              <AttentesFlux sync={sync} onVoir={voirFlux} />
+              <AttentesFlux sync={sync} onVoir={voirFlux} onVoirApercu={voirCarte} />
             </Show>
             <For each={avisAilleurs()}>{(a) => <AvisCard avis={a} onVoir={() => voirApercu(a)} />}</For>
             <For each={sync.chat().permissions}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>

@@ -52,7 +52,7 @@ impl Erreur {
         Erreur {
             message: couper(message.trim(), MAX_MESSAGE),
             champ: champ
-                .filter(|c| ["js", "html", "bibliotheque", "page", "bus"].contains(c))
+                .filter(|c| ["js", "html", "rust", "bibliotheque", "page", "bus"].contains(c))
                 .map(String::from),
             ligne,
             colonne,

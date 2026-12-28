@@ -154,12 +154,12 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .md a, .md .lien-fichier { color: var(--accent-ink); }
 .md .lien-fichier { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
 /* Copier : discret, là au survol, au clavier et toujours au doigt. */
-.copier { flex: none; width: 24px; height: 24px; min-height: 0; }
+.copier, .lire { flex: none; width: 24px; height: 24px; min-height: 0; }
 .copier.fait { color: var(--success); }
 .copier.echec { color: var(--danger); }
 @media (hover: hover) {
-  .copier.pret { opacity: 0; }
-  .bloc-code:hover > .copier.pret, .chat-message:hover > header > .copier.pret, .copier.pret:focus-visible { opacity: 1; }
+  :is(.copier, .lire).pret { opacity: 0; }
+  .bloc-code:hover > .copier.pret, .chat-message:hover > header > .message-actions > .pret, :is(.copier, .lire).pret:focus-visible { opacity: 1; }
 }
 .mention { background: var(--accent-wash); color: var(--text); font-weight: 600; border-radius: var(--space-4); padding: 0 var(--space-2); }
 .permission-card { border: 1px solid var(--accent-ink); border-radius: var(--radius-cover); padding: var(--space-12); margin: var(--space-8) 0; background: var(--surface-1); }
@@ -167,6 +167,8 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 /* Le message et les fichiers d'un commit, les commits à pousser. */
 .permission-detail { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow-y: auto; margin-bottom: var(--space-8); padding: var(--space-8); background: var(--code-fill); border-radius: var(--radius-field); }
 .permission-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* Posés au-dessus du champ : ce qui ne tient pas dans l'écran défile. */
+.mention-menu, .micro-proposition { max-height: min(60dvh, calc(100dvh - 17rem)); overflow-y: auto; overscroll-behavior: contain; }
 /* Menu des mentions : verre de niveau 2 (SHP-06). */
 .mention-menu {
   position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; margin: 0; padding: var(--space-4);
@@ -196,6 +198,7 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .micro-ligne > :first-child { flex: 1; }
 .proposition-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .micro-proposition {
+  overflow-wrap: anywhere;
   position: absolute; left: var(--space-12); right: var(--space-12); bottom: 100%; padding: var(--space-12);
   background: var(--glass-2); backdrop-filter: var(--blur-2);
   border: 1px solid var(--glass-line); border-radius: var(--radius-menu); box-shadow: var(--shadow-2); z-index: var(--z-menu);
@@ -217,13 +220,44 @@ button.context-chip { min-height: 0; font-weight: 400; font-family: var(--font-m
 .conversation-texte { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 .conversation-delai { height: 2px; background: var(--accent-ink); transform-origin: left; animation: conversation-depart linear both; }
 @keyframes conversation-depart { to { transform: scaleX(0); } }
+.conversation-lire { gap: var(--space-4); margin-right: auto; }
+.conversation-lire[aria-pressed="true"] { background: var(--accent-wash); color: var(--text); font-weight: 600; }
+/* Ce qui se lit à voix haute (docs/lecture.md). */
+.lecture-barre {
+  display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-8); padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--surface-1); font-size: var(--size-13);
+}
+.lecture-barre > .icone { color: var(--accent-ink); flex: none; }
+.lecture-texte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-avis { flex: 1; margin: 0; }
+.chat-panel.collapsed .lecture-place {
+  position: fixed; right: var(--space-16); bottom: 72px; z-index: var(--z-notice); max-width: min(420px, calc(100vw - 2 * var(--space-16)));
+}
+.chat-panel.collapsed .lecture-barre { margin: 0; border-radius: var(--radius-pill); box-shadow: var(--shadow-2); }
 .dictee p { margin: var(--space-4) 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
-.modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; gap: var(--space-8); }
+/* Badge de confiance (docs/apprentissage.md § 4) : trois barres, jamais la
+   couleur seule. */
+.confiance { color: var(--text-dim); min-width: 0; }
+.confiance summary { display: inline-flex; align-items: center; gap: var(--space-8); max-width: 100%; cursor: pointer; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-12); }
+.confiance summary::-webkit-details-marker { display: none; }
+.confiance-jauge { flex: none; display: inline-flex; align-items: end; gap: 2px; }
+.confiance-jauge i { width: 4px; height: 12px; border: 1px solid var(--text-dim); border-radius: 1px; }
+.confiance-jauge i:nth-child(1) { height: 6px; }
+.confiance-jauge i:nth-child(2) { height: 9px; }
+.confiance-jauge i:nth-child(1), .confiance:not([data-niveau="basse"]) i:nth-child(2), .confiance[data-niveau="haute"] i { background: var(--text); border-color: var(--text); }
+.confiance-doute { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confiance[open] .confiance-doute { display: none; }
+.confiance p, .confiance ul { margin: var(--space-4) 0 0; overflow-wrap: anywhere; }
+.confiance ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.confiance button { min-height: 0; padding: var(--space-2) 0; text-decoration: underline; white-space: normal; text-align: left; font-size: inherit; }
+.modeles, .outils-voix { list-style: none; margin: var(--space-8) 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 .modele { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); }
 .modele-titre, .modele-etat { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
 .modele-etat { margin-top: var(--space-4); }
 .modele-etat progress { flex: 1; min-width: 80px; accent-color: var(--accent-ink); }
 .modele .row-actions { margin-left: auto; }
+/* Une cause d'indisponibilité est une phrase : elle passe à la ligne. */
+.modele .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: var(--radius-cover); padding-block: var(--space-2); }
 /* Images jointes et captures d'écran (docs/captures.md). */
 .images-jointes { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0 0 var(--space-8); padding: 0; }
 .images-jointes li > span { display: flex; justify-content: space-between; align-items: center; }

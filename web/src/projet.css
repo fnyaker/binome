@@ -53,7 +53,7 @@
   background: var(--glass-1); border-right: 1px solid var(--glass-line);
 }
 .cote-tete { flex: none; padding: var(--space-8) var(--space-12) var(--space-12); border-bottom: 1px solid var(--line); }
-.cote-haut { display: flex; justify-content: space-between; }
+.cote-haut { display: flex; align-items: center; justify-content: space-between; }
 .back { gap: var(--space-4); min-height: var(--icon-button); padding: 0 var(--space-8) 0 var(--space-4); font-size: var(--size-13); }
 .project-name {
   width: 100%; min-height: 0; margin-top: var(--space-4); padding: var(--space-2) var(--space-8); text-overflow: ellipsis;
@@ -96,6 +96,11 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .agent-ligne > button.icon { margin-left: auto; }
 .project-agents .error { overflow-wrap: anywhere; }
 .peers li { padding: var(--space-4) var(--space-8); }
+.sidebar .peers .mon-nom { display: flex; flex-wrap: wrap; align-items: center; padding-block: 0; min-height: var(--icon-button); }
+.mon-nom-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sidebar .peers .mon-nom-aide { flex: 1 1 100%; white-space: normal; text-align: left; font-size: var(--size-13); }
+.mon-nom form { flex: 1; display: flex; gap: var(--space-4); min-width: 0; }
+.mon-nom input { flex: 1; min-width: 0; }
 .journal > summary { cursor: pointer; list-style: none; }
 .journal > summary::-webkit-details-marker { display: none; }
 .journal > summary .icone { transition: transform var(--duration-fast) var(--ease-standard); }
@@ -153,17 +158,22 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-message { min-width: 0; line-height: 1.5; }
 .chat-message header { display: flex; align-items: center; gap: var(--space-8); min-height: 22px; }
 .chat-message .author { font-weight: 600; }
-.chat-message header .copier { margin-left: auto; }
-.chat-message .msg-stop { margin-left: auto; gap: var(--space-4); }
+.message-actions { display: flex; gap: var(--space-4); margin-left: auto; }
+.chat-message .msg-stop { gap: var(--space-4); }
 /* L'humain parle dans une bulle à droite ; l'agent écrit à même le fil. */
 .chat-message[data-author-kind="human"] {
-  align-self: flex-end; max-width: 88%; padding: var(--space-8) var(--space-12);
+  align-self: flex-end; max-width: min(88%, calc(100% - 56px)); padding: var(--space-8) var(--space-12);
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) var(--space-4) var(--radius-card);
 }
 /* À gauche de la bulle, pour ne pas l'élargir. */
 .chat-message[data-author-kind="human"] { position: relative; }
-.chat-message[data-author-kind="human"] header .copier { position: absolute; right: 100%; top: var(--space-8); }
+.chat-message[data-author-kind="human"] .message-actions { position: absolute; right: 100%; top: var(--space-8); }
+@media (pointer: coarse) {
+  .chat-message[data-author-kind="human"] { max-width: calc(100% - 92px); }
+}
 .fil-jour { align-self: center; }
+.charger-fil { align-self: center; flex: none; }
+.fil-refus { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin: 0 0 var(--space-4); }
 .chat-message.system .system-text { padding: 0 var(--space-16); color: var(--text-dim); font-size: var(--size-12); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 /* Celui que la carte Connaissances vient de montrer. */
 .chat-message.vise { border-radius: var(--radius-field); animation: message-vise calc(var(--duration-screen) * 6) var(--ease-standard); }
@@ -205,6 +215,9 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
   & .chat-panel { flex: 1; border: 0; font-size: var(--size-15); }
   & .chat-panel.collapsed { display: contents; }
   & .chat-panel.collapsed .partage { bottom: calc(var(--barre) + var(--space-8)); }
+  /* Dans le flux, au-dessus des vues : elle ne couvre aucun outil. */
+  & .chat-panel.collapsed .lecture-place { position: static; max-width: none; }
+  & .chat-panel.collapsed .lecture-barre { margin: var(--space-4) var(--space-8); }
   & :is(.replier, .chat-toggle) { display: none; }
   & .chat-tabs { flex-wrap: nowrap; overflow-x: auto; }
   & .chat-tabs > * { flex: none; }

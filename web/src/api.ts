@@ -1,12 +1,16 @@
 // Accès au moteur local : jeton de session, identité de l'acteur, API HTTP.
 
 import type { Qualite } from "./qualite";
-import type { Recette, TableauRecettes, Taille } from "./apercu";
+import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { Diagnostic } from "./diagnostic";
+import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
+import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
+import type { CrateConnue, EtatRust } from "./rust";
 
 const TOKEN_KEY = "binome.token";
 
@@ -39,13 +43,33 @@ export function localActor(): Actor {
     id = "h-" + crypto.randomUUID().slice(0, 8);
     sessionStorage.setItem("binome.actorId", id);
   }
-  return { id, name: localStorage.getItem("binome.name") || "Humain", kind: "human" };
+  return { id, name: localStorage.getItem("binome.name") || SANS_NOM, kind: "human" };
+}
+
+/** Le nom de qui n'en a pas donné. */
+export const SANS_NOM = "Humain";
+
+const abonnesNom = new Set<(nom: string) => void>();
+/** Appelle `f` quand la personne change de nom dans cet onglet ; rend de quoi arrêter. */
+export function surNom(f: (nom: string) => void): () => void {
+  abonnesNom.add(f);
+  return () => abonnesNom.delete(f);
 }
 
 export function setLocalName(name: string) {
-  localStorage.setItem("binome.name", name.trim() || "Humain");
+  localStorage.setItem("binome.name", name.trim() || SANS_NOM);
+  for (const f of abonnesNom) f(localActor().name);
 }
 
+/** Le jeton, et qui demande (docs/acces-distant.md, « À plusieurs »). Un
+ * en-tête ne porte que de l'ASCII. */
+export const entetes = () => ({
+  "x-binome-token": sessionToken(),
+  "x-binome-acteur": JSON.stringify(localActor()).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+});
+
+/** Où s'ouvre une application à fenêtre (docs/apercu.md § 4). */
+export type GraphicApps = "card" | "desktop" | "desktopX11";
 export type PreviewTests = "now" | "after" | "off";
 export type WriteMode = "direct" | "suggestion";
 /** Thème : Encre (sombre), Papier (clair) ou celui du système. */
@@ -53,11 +77,18 @@ export type Theme = "system" | "encre" | "papier";
 
 /** Les catégories d'actions d'agent qui demandent l'accord de l'humain
  * (voir `docs/securite.md`). */
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge";
+/** Qui signe les commits. */
+export interface AuteurGit {
+  name: string;
+  email: string;
+}
+
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
 export type ProjectOptions = "demander" | "autoriser" | "refuser";
+export type ExplainLevel = "off" | "short" | "detailed" | "beginner";
 /** Limite d'une ressource d'un conteneur : défaut prudent, aucune, ou une
  * valeur (cœurs pour `cpus`, Mo pour `memory`). */
 export type Limit = "auto" | "none" | number;
@@ -78,6 +109,9 @@ export type Workspace = "shared" | "copy";
 export type VoiceBusy = "wait" | "interrupt";
 export type VoiceSensitivity = "low" | "normal" | "high";
 export type VoiceEngine = "binome" | "tool" | "off";
+/** Quand un message se lit à voix haute (docs/lecture.md) : au bouton, aussi
+ * pendant que l'agent répond, ou jamais. */
+export type Speech = "button" | "auto" | "off";
 
 /** Un modèle qui prend le relais (docs/pannes.md) ; `null` : celui du harness. */
 export interface Secours {
@@ -138,6 +172,13 @@ export interface Overrides {
   /** Domaines perso bloqués (liste noire). */
   networkBlock?: string[] | null;
   browser?: BrowserAccess | null;
+  graphicApps?: GraphicApps | null;
+  /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
+  nestedPodman?: boolean | null;
+  /** L'auteur des commits de ce projet. */
+  gitIdentity?: AuteurGit | null;
+  terminalPc?: boolean | null;
+  codeDiagnostics?: boolean | null;
   /** Familles d'outils de Binome retirées. */
   toolsOff?: FamilleOutils[] | null;
   /** Motifs de commandes refusées d'office, puis toujours demandées. */
@@ -174,6 +215,13 @@ export interface Overrides {
   voiceCondenser?: string | null;
   voiceBusy?: VoiceBusy | null;
   voiceSensitivity?: VoiceSensitivity | null;
+  speech?: Speech | null;
+  speechVoice?: string | null;
+  /** En pour cent. */
+  speechSpeed?: number | null;
+  /** Projet seulement, comme `voiceReply`. */
+  speechLanguage?: string | null;
+  voiceReply?: boolean | null;
   /** Cartes : projet seulement (docs/cartes.md). */
   cardNetwork?: CardNetwork | null;
   cardHistory?: boolean | null;
@@ -185,6 +233,10 @@ export interface Overrides {
   knowledgeExclude?: string[] | null;
   knowledgeCitations?: boolean | null;
   agentMemory?: boolean | null;
+  /** Apprendre en travaillant (docs/apprentissage.md § 1). */
+  explainLevel?: ExplainLevel | null;
+  tryFirst?: boolean | null;
+  confidenceBadge?: boolean | null;
   projectOptions?: ProjectOptions | null;
   /** Minutes avant qu'un fichier réservé se libère (0 : jamais), projet seulement. */
   reserveMinutes?: number | null;
@@ -206,6 +258,9 @@ export interface Overrides {
   flowDepth?: number | null;
   flowHistory?: number | null;
   flowVersions?: number | null;
+  /** Le Rust des cartes et des flux (docs/rust.md). */
+  rustCrates?: string[] | null;
+  rustCacheMb?: number | null;
   /** Dossier des fichiers déposés, dans le dossier de travail (projet seulement). */
   dropFolder?: string | null;
   /** Sauvegarde automatique toutes les n heures (0 : jamais), projet seulement. */
@@ -393,6 +448,17 @@ export interface Settings {
   commandBlock: string[];
   commandAsk: string[];
   browser: BrowserAccess;
+  /** Où s'ouvrent les applications à fenêtre. */
+  graphicApps: GraphicApps;
+  /** Podman dans les conteneurs du projet. */
+  nestedPodman: boolean;
+  /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
+   * une adresse vides l'oublient. */
+  gitIdentity?: AuteurGit;
+  /** Ouvrir un terminal hors conteneur, sur le PC (docs/terminal.md). */
+  terminalPc: boolean;
+  /** Les diagnostics d'un serveur de langage (docs/code.md § 6). */
+  codeDiagnostics: boolean;
   /** Secrets de l'application (noms seulement) : ils se changent par
    * `api.putSecret`, jamais par l'enregistrement des réglages. */
   secrets: SecretRef[];
@@ -432,6 +498,16 @@ export interface Settings {
   /** Une demande dite pendant qu'un agent travaille. */
   voiceBusy: VoiceBusy;
   voiceSensitivity: VoiceSensitivity;
+  /** Lire les messages à voix haute (docs/lecture.md). */
+  speech: Speech;
+  /** `auto`, ou l'id d'une voix de `VoiceStatus.voices`. */
+  speechVoice: string;
+  /** En pour cent. */
+  speechSpeed: number;
+  /** `auto`, ou `fr`, `en`… */
+  speechLanguage: string;
+  /** La conversation vocale lit les réponses. */
+  voiceReply: boolean;
   /** Les phrases qui commandent, au lieu d'être envoyées. */
   voiceWords: { stop: string[]; wait: string[]; cancel: string[] };
   /** Touche « maintenir pour parler ». */
@@ -454,6 +530,12 @@ export interface Settings {
   knowledgeCitations: boolean;
   /** Les agents écrivent dans la mémoire du projet. */
   agentMemory: boolean;
+  /** Ce que les agents expliquent de leurs choix (docs/apprentissage.md § 1). */
+  explainLevel: ExplainLevel;
+  /** Ils attendent la proposition de l'humain avant de donner la leur. */
+  tryFirst: boolean;
+  /** Ils disent ce qui est incertain, et leurs sources. */
+  confidenceBadge: boolean;
   /** Les options de modèle de projet que veulent ajouter les agents. */
   projectOptions: ProjectOptions;
   reserveMinutes: number;
@@ -482,12 +564,24 @@ export interface Settings {
   flowDepth: number;
   flowHistory: number;
   flowVersions: number;
+  /** Les crates que prennent les modules Rust : `nom@version` (docs/rust.md). */
+  rustCrates: string[];
+  /** Ce que gardent leurs compilations, par projet, en Mio. */
+  rustCacheMb: number;
   /** Raccourci qui capture l'écran partagé. */
   captureShortcut: string;
   /** Une sauvegarde automatique toutes les n heures (0 : jamais). */
   backupEvery: number;
   /** Les fichiers du projet (`espace-agents`) aussi. */
   backupFiles: boolean;
+  /** Chercher des versions plus récentes chaque jour, ou à la demande. */
+  updateCheck: "daily" | "manual";
+  /** Les versions des harness choisies, par paquet ; réglées par `choisirVersions`. */
+  harnessVersions: Record<string, string>;
+  /** Place du journal technique, en Mo ; 0 : éteint. */
+  journalSize: number;
+  /** Les raccourcis changés par l'humain, par action (docs/reperes.md § 1). */
+  shortcuts: Record<string, string>;
   /** Dossier des sauvegardes ; `null` : `~/Binome/sauvegardes`. */
   backupDir: string | null;
   /** Une sauvegarde gardée par jour, puis par semaine. */
@@ -511,10 +605,14 @@ export interface AccesDistant {
 export interface AppareilAssocie {
   id: string;
   nom: string;
+  /** Qui s'en sert ; vide : associé avant qu'on le demande. */
+  personne: string;
   associeLe: string;
   vuLe: string | null;
   /** Peut changer les réglages, les secrets, et supprimer. */
   reglages: boolean;
+  /** Peut ouvrir un terminal (docs/terminal.md). */
+  terminal: boolean;
 }
 
 /** L'état de l'accès distant (`GET /api/acces`). */
@@ -535,6 +633,89 @@ export interface CodeAcces {
   /** Le QR, en SVG. */
   qr: string;
   secondes: number;
+}
+
+/** Une chose que Binome garde sur le disque (docs/entretien.md § 1). */
+export interface LignePlace {
+  cle: string;
+  nom: string;
+  detail?: string;
+  octets: number;
+  /** Ce que son nettoyage rend. */
+  rendus: number;
+  /** Ce qui sera perdu. */
+  perte: string;
+  /** Pourquoi elle ne se nettoie pas en ce moment. */
+  sert?: string;
+}
+
+export interface PostePlace {
+  cle: "images" | "modeles" | "compilations" | "corbeille" | "sauvegardes" | "versions";
+  nom: string;
+  aide: string;
+  octets: number;
+  lignes: LignePlace[];
+  erreurs?: string[];
+}
+
+export interface Place {
+  /** Du disque des projets ; `null` : le PC ne l'a pas dit. */
+  libre: number | null;
+  taille: number | null;
+  postes: PostePlace[];
+}
+
+/** Internet manque-t-il à ce PC (docs/entretien.md § 4) ? */
+export interface Connexion {
+  internet: boolean;
+  /** Vides quand Internet est là. */
+  marche: string[];
+  attend: string[];
+}
+
+/** La fin du journal technique du moteur (docs/entretien.md § 3). */
+export interface JournalTechnique {
+  /** La plus récente à la fin. */
+  lignes: string[];
+  octets: number;
+  /** L'export en a plus. */
+  coupe: boolean;
+}
+
+/** Un paquet npm qu'installe Binome (docs/entretien.md § 2). */
+export interface PaquetHarness {
+  nom: string;
+  /** Celle que Binome installe et lance. */
+  version: string;
+  origine: string;
+  /** La dernière publiée ; `null` : pas encore vue. */
+  derniere: string | null;
+  nouvelle: boolean;
+}
+
+export interface VersionsHarness {
+  id: string;
+  nom: string;
+  /** Vide : Binome ne sait pas vérifier ce harness. */
+  paquets: PaquetHarness[];
+  /** Ce qu'annonce la commande du PC. */
+  surCePc: string | null;
+  pcAncien: boolean;
+}
+
+export interface MisesAJour {
+  /** Quand la dernière vérification a abouti. */
+  quand: string | null;
+  enCours: boolean;
+  erreurs: string[];
+  binome: {
+    version: string;
+    commit: string;
+    date: string;
+    /** Les commandes à taper, dans l'ordre. */
+    marche: string[];
+  } & ({ etat: "a-jour" } | { etat: "nouvelle"; texte: string } | { etat: "inconnu"; pourquoi: string });
+  harness: VersionsHarness[];
 }
 
 /** Une sauvegarde d'un projet (docs/sauvegardes.md). */
@@ -581,9 +762,9 @@ export type ModelState = "absent" | "partial" | "installed" | "downloading" | "e
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: "whisper" | "parakeet" | "silero" | "granite";
+  engine: "whisper" | "parakeet" | "silero" | "granite" | "supertonic";
   /** `sens` : la recherche par le sens (docs/connaissances.md § 2). */
-  usage: "transcription" | "vad" | "sens";
+  usage: "transcription" | "vad" | "sens" | "lecture";
   size: number;
   languages: string;
   license: string;
@@ -613,11 +794,30 @@ export type VoiceAction =
   | { kind: "tool"; tool: string }
   | { kind: "off" };
 
+/** Une voix prête à lire : de Supertonic, de Piper ou d'un serveur Kokoro. */
+export interface VoiceName {
+  id: string;
+  name: string;
+  source: string;
+  french: boolean;
+}
+
+/** Une phrase à lire ; `voix` et `vitesse` : à la place de celles des réglages. */
+export interface PhraseALire {
+  texte: string;
+  projet?: string;
+  agent?: string | null;
+  voix?: string;
+  vitesse?: number;
+}
+
 /** L'état de la voix (`GET /api/voix`). */
 export interface VoiceStatus {
-  settings: { engine: VoiceEngine; model: string; language: string; autoSend: boolean; shortcut: string };
+  settings: { engine: VoiceEngine; model: string; language: string; autoSend: boolean; shortcut: string; speech: Speech; reply: boolean };
   tools: VoiceTool[];
   models: VoiceModel[];
+  /** Les voix qui peuvent lire les messages. */
+  voices: VoiceName[];
   engines: string[];
   modelsDir: string;
   action: VoiceAction;
@@ -757,7 +957,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: {
       "content-type": "application/json",
-      "x-binome-token": sessionToken(),
+      ...entetes(),
     },
   });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
@@ -778,6 +978,8 @@ export interface CodeVersion extends VersionCarte {
   html: string;
   css: string;
   js: string;
+  /** Son module Rust ; vide, elle n'en a pas. */
+  rust: string;
   /** Le manifeste en JSON. */
   manifest: string;
 }
@@ -816,7 +1018,7 @@ export interface ModeleInfo {
 async function appelCarte<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
   const res = await fetch(path, {
     ...(body === undefined && method === "POST" ? {} : { method, body: JSON.stringify(body) }),
-    headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+    headers: { "content-type": "application/json", ...entetes() },
   });
   const texte = await res.text();
   if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
@@ -833,16 +1035,28 @@ export const carteApi = {
     const q = new URLSearchParams({ hote });
     if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
-    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] } }>(
+    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] }; rust: EtatRust | null }>(
       routeCarte(projet, carte, `/adresse?${q}`),
     );
   },
+  /** Où en est son module Rust (docs/rust.md) ; `null` : elle n'en a pas. */
+  rust: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), undefined, "GET"),
+  /** Compile encore son module, après un échec. */
+  recompiler: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), {}),
+  /** Des crates connues, à permettre dans les réglages. */
+  crates: () => appelCarte<CrateConnue[]>("/api/rust/crates", undefined, "GET"),
+  /** Celles que permet ce projet. */
+  cratesPermises: (projet: string) =>
+    appelCarte<string[]>(`/api/projects/${encodeURIComponent(projet)}/rust/crates`, undefined, "GET"),
   erreur: (projet: string, carte: string, erreur: unknown) =>
     appelCarte<void>(routeCarte(projet, carte, "/erreurs"), erreur),
   modifier: (projet: string, carte: string, element: string, champs: Record<string, unknown>) =>
     appelCarte<void>(routeCarte(projet, carte, "/modifier"), { element, champs }),
   demander: (projet: string, carte: string, question: string, agent?: string) =>
     appelCarte<void>(routeCarte(projet, carte, "/demander"), { question, agent }),
+  /** `binome.memoire.retenir` : l'id de la note gardée. */
+  retenir: (projet: string, carte: string, note: { titre: string; texte: string; id?: string }) =>
+    appelCarte<{ id: string }>(routeCarte(projet, carte, "/retenir"), note),
   versions: (projet: string, carte: string) => appelCarte<VersionCarte[]>(routeCarte(projet, carte, "/versions")),
   version: (projet: string, carte: string, n: number) =>
     appelCarte<CodeVersion>(routeCarte(projet, carte, `/versions/${n}`)),
@@ -994,6 +1208,13 @@ export interface ModeleFlux {
   flux: Flux;
 }
 
+async function texteDe(route: string, options: RequestInit = {}): Promise<string> {
+  const res = await fetch(route, { ...options, headers: { ...entetes() } });
+  const texte = await res.text();
+  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  return texte;
+}
+
 /** Les recettes du projet et son aperçu (docs/apercu.md). */
 export const recettesApi = {
   lister: (projet: string) => appelCarte<TableauRecettes>(routeRecettes(projet)),
@@ -1001,25 +1222,26 @@ export const recettesApi = {
    * montrer l'application d'un sous-dossier. */
   proposer: (projet: string, dossier?: string) => appelCarte<void>(routeRecettes(projet, "", "/proposer"), { dossier }),
   /** La commande que l'humain donne pour montrer son application. */
-  definir: (projet: string, nom: string, recette: Pick<Recette, "commande" | "dossier" | "port">) =>
+  definir: (projet: string, nom: string, recette: Commande) =>
     appelCarte<void>(routeRecettes(projet, nom), recette, "PUT"),
   /** L'image de l'aperçu, à joindre à un avis. */
   capture: async (projet: string, nom: string, taille: Taille) => {
     const res = await fetch(routeRecettes(projet, nom, `/capture?taille=${taille}`), {
       method: "POST",
-      headers: { "x-binome-token": sessionToken() },
+      headers: { ...entetes() },
     });
     if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
     return res.blob();
   },
   lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
   arreter: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/arreter"), {}),
-  journal: async (projet: string, nom: string) => {
-    const res = await fetch(routeRecettes(projet, nom, "/journal"), { headers: { "x-binome-token": sessionToken() } });
-    const texte = await res.text();
-    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
-    return texte;
-  },
+  journal: (projet: string, nom: string) => texteDe(routeRecettes(projet, nom, "/journal")),
+  /** Les services d'un fichier Compose (docs/services.md). */
+  services: (projet: string, nom: string) => appelCarte<EtatServices>(routeRecettes(projet, nom, "/services")),
+  journalService: (projet: string, nom: string, service: string) =>
+    texteDe(routeRecettes(projet, nom, `/services/${encodeURIComponent(service)}/journal`)),
+  /** Remet les données d'essai à zéro ; rend ce qui a été fait. */
+  donnees: (projet: string, nom: string) => texteDe(routeRecettes(projet, nom, "/donnees"), { method: "POST" }),
 };
 
 const routeApercus = (projet: string, reste: string) => `/api/projects/${encodeURIComponent(projet)}/apercus/${reste}`;
@@ -1035,12 +1257,7 @@ export const apercusApi = {
   eprouver: (projet: string, version: string) => appelCarte<void>(routeApercus(projet, `${version}/eprouver`), {}),
   /** Ce que valent les tests, dans le temps (docs/qualite.md). */
   qualite: (projet: string) => call<Qualite>(`/api/projects/${encodeURIComponent(projet)}/qualite`),
-  journal: async (projet: string, version: string) => {
-    const res = await fetch(routeApercus(projet, `${version}/journal`), { headers: { "x-binome-token": sessionToken() } });
-    const texte = await res.text();
-    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
-    return texte;
-  },
+  journal: (projet: string, version: string) => texteDe(routeApercus(projet, `${version}/journal`)),
   image: (projet: string, version: string) => `${routeApercus(projet, `${version}/image`)}?token=${sessionToken()}`,
 };
 
@@ -1062,7 +1279,7 @@ async function deposer(projet: string, fichier: Blob, nom: string, place?: Place
   }
   const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/fichiers/deposer?${q}`, {
     method: "POST",
-    headers: { "x-binome-token": sessionToken() },
+    headers: { ...entetes() },
     body: fichier,
   });
   const texte = await res.text();
@@ -1082,7 +1299,7 @@ export interface ReglagesImages {
 async function appelImages(projet: string, reste: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(`/api/projects/${encodeURIComponent(projet)}/${reste}`, {
     ...init,
-    headers: { "x-binome-token": sessionToken() },
+    headers: { ...entetes() },
   });
   if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
   return res;
@@ -1128,6 +1345,14 @@ export const api = {
   journal: (id: string, limit = 50) =>
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
+  diagnostic: () => call<Diagnostic>("/api/diagnostic"),
+  notifications: () => call<DuProjet[]>("/api/notifications"),
+  /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
+  resume: (id: string, depuis?: string) => {
+    const { id: moi, name } = localActor();
+    const q = new URLSearchParams({ moi, nom: name, ...(depuis && { depuis }) });
+    return call<Resume>(`/api/projects/${id}/resume?${q}`);
+  },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
   settings: () => call<Settings>("/api/settings"),
@@ -1179,6 +1404,20 @@ export const api = {
     call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  journalTechnique: () => call<JournalTechnique>("/api/journal-technique"),
+  viderJournalTechnique: () => call<void>("/api/journal-technique", { method: "DELETE" }),
+  exporterJournalTechnique: async (): Promise<string> => {
+    const r = await fetch("/api/journal-technique/export", { headers: entetes() });
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    return r.text();
+  },
+  connexion: () => call<Connexion>("/api/connexion"),
+  misesAJour: () => call<MisesAJour>("/api/mises-a-jour"),
+  verifierMisesAJour: () => call<MisesAJour>("/api/mises-a-jour/verifier", { method: "POST" }),
+  choisirVersions: (harness: string, versions: Record<string, string>) =>
+    call<MisesAJour>(`/api/mises-a-jour/harness/${harness}`, { method: "PUT", body: JSON.stringify({ versions }) }),
+  place: () => call<Place>("/api/place"),
+  nettoyer: (cle: string) => call<{ rendus: number }>("/api/place/nettoyer", { method: "POST", body: JSON.stringify({ cle }) }),
   sauvegardes: () => call<{ dossier: string; projets: ProjetSauvegarde[] }>("/api/sauvegardes"),
   sauvegarder: (id: string) => call<Sauvegarde>(`/api/projects/${id}/sauvegardes`, { method: "POST" }),
   restaurer: (id: string, nom: string) =>
@@ -1203,8 +1442,15 @@ export const api = {
   acces: () => call<EtatAcces>("/api/acces"),
   reglerAcces: (r: AccesDistant) => call<EtatAcces>("/api/acces", { method: "PUT", body: JSON.stringify(r) }),
   codeAcces: () => call<CodeAcces>("/api/acces/code", { method: "POST" }),
-  permettreAppareil: (id: string, reglages: boolean) =>
-    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify({ reglages }) }),
+  permettreAppareil: (id: string, droits: { reglages?: boolean; terminal?: boolean }) =>
+    call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "PUT", body: JSON.stringify(droits) }),
+  /** Les terminaux de l'humain (docs/terminal.md). */
+  terminal: {
+    lieux: (projet: string, carte: string) => call<Lieux>(`/api/projects/${projet}/terminal/${carte}`),
+    ouvrir: (projet: string, carte: string, o: { lieu: Lieu; accord: boolean } & TailleTerminal) =>
+      call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
+  },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
@@ -1212,11 +1458,22 @@ export const api = {
     const path = projet === undefined ? "/api/voix/transcrire" : `/api/voix/transcrire?projet=${encodeURIComponent(projet)}`;
     const res = await fetch(path, {
       method: "POST",
-      headers: { "content-type": "audio/wav", "x-binome-token": sessionToken() },
+      headers: { "content-type": "audio/wav", ...entetes() },
       body: wav,
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
     return res.json() as Promise<Transcript>;
+  },
+  /** Le son (WAV) d'une phrase lue à voix haute. */
+  lireVoix: async (p: PhraseALire, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const res = await fetch("/api/voix/lire", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...entetes() },
+      body: JSON.stringify(p),
+      signal,
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    return res.arrayBuffer();
   },
 };
 

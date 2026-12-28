@@ -4,7 +4,7 @@
 //! l'agent corrige ; bonne et testée, elle est prête à commiter.
 
 pub(crate) mod api;
-mod copie;
+pub(crate) mod copie;
 mod detection;
 mod qualite;
 mod releve;
@@ -215,6 +215,11 @@ impl Room {
         }
         self.broadcast_json(ENGINE_CONN, &message(&versions));
         rendu
+    }
+
+    /// Les versions montrées, la plus récente d'abord.
+    pub(crate) fn montrees(&self) -> Vec<VersionMontree> {
+        self.epreuves(|t| t.versions().clone())
     }
 
     /// Les versions montrées pour qui se connecte ; rien s'il n'y en a pas.
@@ -918,8 +923,9 @@ mod tests {
         std::fs::write(fichier, texte).unwrap();
         for (nom, delai, voulu) in [("a", 50, Etat::Arretee), ("b", 20_000, Etat::Reussie)] {
             let e = salle.lancer_recette(nom, None).unwrap();
-            detection::borner(&e, std::time::Duration::from_millis(delai)).await;
-            assert_eq!(e.etat(), voulu, "{nom}");
+            let borne = detection::borner(&e, std::time::Duration::from_millis(delai));
+            let dit = tokio::time::timeout(std::time::Duration::from_secs(15), borne).await;
+            assert_eq!((dit.is_ok(), e.etat()), (true, voulu), "{nom}");
         }
     }
 

@@ -8,7 +8,7 @@ use super::{Champ, Code};
 /// Un remplacement demandé par l'agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Remplacement {
-    /// Absent : les trois champs sont cherchés.
+    /// Absent : tous les champs sont cherchés.
     pub champ: Option<Champ>,
     pub avant: String,
     pub apres: String,
@@ -51,7 +51,7 @@ fn lire_un(n: usize, item: &Value) -> Result<Remplacement, String> {
         Some(v) => {
             let nom = v.as_str().map_or_else(|| v.to_string(), str::to_string);
             Some(Champ::depuis(&nom).ok_or_else(|| {
-                format!("Remplacement {n} : champ « {nom} » inconnu (html, css ou js).")
+                format!("Remplacement {n} : champ « {nom} » inconnu (html, css, js ou rust).")
             })?)
         }
     };
@@ -83,7 +83,9 @@ pub fn planifier(
         let n = i + 1;
         let champs: Vec<Champ> = match r.champ {
             Some(c) => vec![c],
-            None => Champ::TOUS.to_vec(),
+            None => (Champ::TOUS.into_iter())
+                .filter(|c| *c != Champ::Rust || !code.rust.is_empty())
+                .collect(),
         };
         let edition = if r.avant.is_empty() {
             match r.champ {
@@ -164,6 +166,7 @@ mod tests {
             html: html.into(),
             css: css.into(),
             js: js.into(),
+            ..Code::default()
         }
     }
 
@@ -218,11 +221,11 @@ mod tests {
         );
         assert_eq!(
             err(json!([{ "champ": "manifeste", "avant": "a", "après": "b" }])),
-            "Remplacement 1 : champ « manifeste » inconnu (html, css ou js)."
+            "Remplacement 1 : champ « manifeste » inconnu (html, css, js ou rust)."
         );
         assert_eq!(
             err(json!([{ "champ": 2, "avant": "a", "après": "b" }])),
-            "Remplacement 1 : champ « 2 » inconnu (html, css ou js)."
+            "Remplacement 1 : champ « 2 » inconnu (html, css, js ou rust)."
         );
     }
 
@@ -331,5 +334,33 @@ mod tests {
             vide
         );
         assert_eq!(planifier(&c, &[r(None, "", "y")]).unwrap_err(), vide);
+    }
+
+    #[test]
+    fn the_rust_module_is_searched_when_there_is_one() {
+        let mut c = Code {
+            html: "a".into(),
+            ..Code::default()
+        };
+        let r = |champ, avant: &str| Remplacement {
+            champ,
+            avant: avant.into(),
+            apres: "z".into(),
+        };
+        let e = planifier(&c, &[r(None, "f64")]).unwrap_err();
+        assert!(e.ends_with("introuvable dans html, css et js."), "{e}");
+        c.rust = "fn f(x: f64) {}".into();
+        let (editions, apres) = planifier(&c, &[r(None, "f64")]).unwrap();
+        assert_eq!(editions[0].champ, Champ::Rust);
+        assert_eq!(apres.rust, "fn f(x: z) {}");
+        let e = planifier(&c, &[r(None, "absent")]).unwrap_err();
+        assert!(
+            e.ends_with("introuvable dans html, css, js et rust."),
+            "{e}"
+        );
+        // Le premier code d'un champ vide.
+        c.rust.clear();
+        let (_, apres) = planifier(&c, &[r(Some(Champ::Rust), "")]).unwrap();
+        assert_eq!(apres.rust, "z");
     }
 }

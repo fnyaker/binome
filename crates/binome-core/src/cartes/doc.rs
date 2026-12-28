@@ -35,6 +35,10 @@ pub fn creer(
     let id = ops::create_element(doc, canevas, kind::CARTE, x, y, w, h, titre)?;
     let e = ops::element(doc, &id)?;
     for champ in Champ::TOUS {
+        // Une carte sans Rust reste comme avant.
+        if champ == Champ::Rust && code.rust.is_empty() {
+            continue;
+        }
         let t = e.insert_container(champ.nom(), LoroText::new())?;
         t.insert(0, code.champ(champ))?;
     }
@@ -78,6 +82,7 @@ pub fn lire(doc: &LoroDoc, id: &str) -> Result<Carte> {
             html: texte("html"),
             css: texte("css"),
             js: texte("js"),
+            rust: texte("rust"),
         },
         manifeste: Manifest::lire(&v["manifeste"]).unwrap_or_default(),
         etat: v["etat"].as_object().cloned().unwrap_or_default(),
@@ -138,8 +143,11 @@ pub fn editer(doc: &LoroDoc, id: &str, editions: &[Edition]) -> Result<()> {
 /// Remet tout le code d'une carte (retour à une version) : chaque texte est
 /// changé par la plus petite différence.
 pub fn remettre(doc: &LoroDoc, id: &str, code: &Code) -> Result<()> {
-    carte(doc, id)?;
+    let e = carte(doc, id)?;
     for champ in Champ::TOUS {
+        if champ == Champ::Rust && code.rust.is_empty() && e.get("rust").is_none() {
+            continue;
+        }
         // Sans délai imparti, le calcul de la différence ne peut pas échouer.
         texte(doc, id, champ)?
             .update(code.champ(champ), Default::default())
@@ -165,6 +173,7 @@ mod tests {
             html: html.into(),
             css: css.into(),
             js: js.into(),
+            ..Code::default()
         }
     }
 
@@ -239,6 +248,29 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_card_has_a_rust_module_only_when_it_needs_one() {
+        let doc = projet();
+        let place = (0.0, 0.0, 1.0, 1.0);
+        let vide = Manifest::default();
+        let id = creer(&doc, "root", place, "", &code("a", "", ""), &vide, None).unwrap();
+        let a_rust = |id: &str| json(&doc)["elements"][id].get("rust").is_some();
+        remettre(&doc, &id, &code("b", "", "")).unwrap();
+        assert!(!a_rust(&id));
+        let avec = Code {
+            rust: "fn f() {}".into(),
+            ..code("b", "", "")
+        };
+        remettre(&doc, &id, &avec).unwrap();
+        assert_eq!(lire(&doc, &id).unwrap().code, avec);
+        // Le retirer vide son texte.
+        remettre(&doc, &id, &code("b", "", "")).unwrap();
+        assert_eq!(lire(&doc, &id).unwrap().code.rust, "");
+        let id = creer(&doc, "root", place, "", &avec, &vide, None).unwrap();
+        assert!(a_rust(&id));
+        assert_eq!(lire(&doc, &id).unwrap().code, avec);
     }
 
     #[test]

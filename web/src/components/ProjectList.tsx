@@ -7,7 +7,10 @@ import { ilYA } from "../quand";
 import DeleteProjectDialog from "./DeleteProjectDialog";
 import HarnessPanel from "./HarnessPanel";
 import Icone from "./Icone";
+import ImporterProjet from "./ImporterProjet";
 import NouveauProjet from "./NouveauProjet";
+import SansInternet from "./SansInternet";
+import { Cloche, FenetreNouvelles, allerVoir } from "./Nouvelles";
 import { BoutonPalette, reglagesApplication } from "./Palette";
 import SettingsDialog from "./SettingsDialog";
 
@@ -18,12 +21,14 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
   /** Le réglage à montrer en ouvrant les réglages, ou aucun en particulier ; `null` : fermés. */
   const [reglages, setReglages] = createSignal<{ montrer?: string } | null>(null);
   const [deleting, setDeleting] = createSignal<ProjectInfo | null>(null);
+  const [nouvelles, setNouvelles] = createSignal(false);
   const [avecModele, setAvecModele] = createSignal(false);
+  const [importer, setImporter] = createSignal(false);
   const [echec, setEchec] = createSignal<string | null>(null);
 
   let champNom!: HTMLInputElement;
   offrir({
-    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), reglages: () => setReglages({}) },
+    gestes: { nouveauProjet: () => champNom.focus(), projetModele: () => setAvecModele(true), importer: () => setImporter(true), nouvelles: () => setNouvelles(true), reglages: () => setReglages({}) },
     autres: () => reglagesApplication((montrer) => setReglages({ montrer })),
   });
 
@@ -42,6 +47,8 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       <header>
         <h1>Binome</h1>
         <BoutonPalette />
+        <SansInternet />
+        <Cloche onOuvrir={() => setNouvelles(true)} />
         <button class="ghost settings-button" title="Réglages" onClick={() => setReglages({})}>
           <Icone nom="reglages" />
           Réglages
@@ -58,10 +65,16 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
         />
         <button type="submit" class="primary">Créer</button>
       </form>
-      <button class="depart-modele" onClick={() => setAvecModele(true)}>
-        <Icone nom="modele" />
-        Partir d'un modèle…
-      </button>
+      <div class="departs">
+        <button class="depart-modele" onClick={() => setAvecModele(true)}>
+          <Icone nom="modele" />
+          Partir d'un modèle…
+        </button>
+        <button class="depart-modele" onClick={() => setImporter(true)}>
+          <Icone nom="dossier" />
+          Importer un projet…
+        </button>
+      </div>
       <Show when={echec()}>
         <p class="error" role="alert">{echec()}</p>
       </Show>
@@ -131,8 +144,21 @@ export default function ProjectList(props: { onOpen: (id: string) => void }) {
       <Show when={avecModele()}>
         <NouveauProjet nom={name()} onNom={setName} onCree={(p) => props.onOpen(p.id)} onClose={() => setAvecModele(false)} />
       </Show>
+      <Show when={importer()}>
+        <ImporterProjet onOuvrir={props.onOpen} onImporte={() => void refetch()} onClose={() => setImporter(false)} />
+      </Show>
       <Show when={reglages()}>
         {(r) => <SettingsDialog montrer={r().montrer} onClose={() => setReglages(null)} />}
+      </Show>
+      <Show when={nouvelles()}>
+        <FenetreNouvelles
+          onAller={(projet, ou) => {
+            if (ou.t !== "reglage") return allerVoir(projet, ou);
+            setNouvelles(false);
+            setReglages({ montrer: ou.id });
+          }}
+          onClose={() => setNouvelles(false)}
+        />
       </Show>
       <Show when={deleting()} keyed>
         {(p) => (

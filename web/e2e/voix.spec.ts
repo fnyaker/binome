@@ -68,7 +68,9 @@ test("sans modèle, le micro propose d'en installer un, puis la dictée écrit d
   await page.keyboard.down("Control");
   await page.keyboard.down("Space");
   await expect(page.getByRole("button", { name: "Arrêter la dictée" })).toBeVisible();
-  await page.waitForTimeout(1200);
+  // Assez long pour qu'il reste du son si le micro simulé cale un moment :
+  // d'un quart de seconde reçu, le moteur dit n'avoir rien entendu.
+  await page.waitForTimeout(2500);
   await page.keyboard.up("Space");
   await page.keyboard.up("Control");
   await expect(champ(page)).toHaveValue(`Note : ${PHRASE} ${PHRASE}`);

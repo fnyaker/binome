@@ -149,8 +149,67 @@ exports[`garde ses catalogues 1`] = `
       "valeur": "javascript",
     },
     {
+      "libelle": "Rust",
+      "valeur": "rust",
+    },
+    {
       "libelle": "Recettes du projet",
       "valeur": "recette",
+    },
+    {
+      "libelle": "Fabriquer les images des services",
+      "valeur": "image",
+    },
+    {
+      "libelle": "Lancer les services",
+      "valeur": "services",
+    },
+  ],
+  "MORCEAUX": [
+    {
+      "aide": "La recette « construire » du projet",
+      "icone": "code",
+      "nom": "Compiler",
+      "params": {
+        "code": "construire",
+        "delai": 3600,
+        "langage": "recette",
+      },
+      "sorte": "script",
+      "titre": "Compiler",
+    },
+    {
+      "aide": "Celles du fichier Compose, sans rien lancer",
+      "icone": "code",
+      "nom": "Images",
+      "params": {
+        "delai": 3600,
+        "langage": "image",
+      },
+      "sorte": "script",
+      "titre": "Fabriquer les images",
+    },
+    {
+      "aide": "Lance les services, rend leur adresse et leur état",
+      "icone": "lecture",
+      "nom": "Déployer",
+      "params": {
+        "delai": 3600,
+        "langage": "services",
+      },
+      "sorte": "script",
+      "titre": "Déployer sur ce PC",
+    },
+    {
+      "aide": "Tu regardes l'aperçu, puis tu acceptes ou refuses",
+      "icone": "bouclier",
+      "nom": "Avis",
+      "params": {
+        "apercu": "montrer",
+        "texte": "Regarde l'aperçu : le résultat te va ?",
+      },
+      "sorte": "validation",
+      "titre": "Demander l'avis",
     },
   ],
   "TESTS": [
@@ -249,7 +308,7 @@ exports[`garde ses catalogues 1`] = `
     [
       "script",
       {
-        "aide": "Une commande, du Python, du JavaScript ou des recettes",
+        "aide": "Une commande, du Python, du JavaScript, du Rust ou des recettes",
         "icone": "code",
         "nom": "Script",
       },

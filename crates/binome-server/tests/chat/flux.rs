@@ -21,6 +21,12 @@ mod bibliotheque;
 #[path = "flux/livres.rs"]
 mod livres;
 
+#[path = "flux/services.rs"]
+mod services;
+
+#[path = "flux/apprentissage.rs"]
+mod apprentissage;
+
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ops};
 use binome_flux::{Flux, doc};
@@ -128,7 +134,7 @@ impl Env {
     }
 
     /// Lance et attend la fin.
-    async fn mener(&self, v: Value, entree: Value) -> Value {
+    pub(crate) async fn mener(&self, v: Value, entree: Value) -> Value {
         let id = self.flux(v);
         let e = self.lancer(&id, entree).await;
         self.fini(&e).await

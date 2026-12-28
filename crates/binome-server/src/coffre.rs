@@ -10,22 +10,34 @@ use axum::extract::{Query, State};
 use binome_store::coffre::{self, SecretRef, Source, Trousseau};
 use serde::{Deserialize, Serialize};
 
+use crate::entretien::journal::Journal;
 use crate::{ApiError, AppState};
 
 /// Le trousseau des secrets, remplaçable (tests, `BINOME_TROUSSEAU=memoire`).
 pub struct Coffre {
     vault: RwLock<Arc<dyn Trousseau>>,
+    /// Le journal technique, qui n'écrit aucune valeur lue ici.
+    journal: std::sync::OnceLock<Arc<Journal>>,
 }
 
 impl Coffre {
     pub fn new(vault: Arc<dyn Trousseau>) -> Self {
         Self {
             vault: RwLock::new(vault),
+            journal: Default::default(),
         }
     }
 
     pub fn set(&self, vault: Arc<dyn Trousseau>) {
         *self.vault.write().unwrap() = vault;
+    }
+
+    pub(crate) fn noter_dans(&self, journal: Arc<Journal>) {
+        let _ = self.journal.set(journal);
+    }
+
+    pub(crate) fn journal(&self) -> Option<Arc<Journal>> {
+        self.journal.get().cloned()
     }
 
     fn vault(&self) -> Arc<dyn Trousseau> {
@@ -50,7 +62,11 @@ impl Coffre {
         if sources.is_empty() {
             return Ok(Vec::new());
         }
-        self.run(move |v| coffre::resolve(v, &sources)).await
+        let valeurs = self.run(move |v| coffre::resolve(v, &sources)).await?;
+        if let Some(j) = self.journal.get() {
+            j.cacher(&valeurs);
+        }
+        Ok(valeurs)
     }
 }
 
@@ -79,6 +95,24 @@ impl AppState {
             Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
             Err(e) => tracing::warn!("corbeille : {e}"),
         }
+    }
+}
+
+impl AppState {
+    /// Efface tout de suite un projet de la corbeille, et les valeurs de ses
+    /// secrets avant lui.
+    pub(crate) async fn jeter(&self, dossier: &str) -> Result<(), String> {
+        let (s, dossier) = (self.clone(), dossier.to_string());
+        let jeter = move |vault: &dyn Trousseau| {
+            let retirer = |cles: &[String]| {
+                let mut cles = cles.iter();
+                cles.try_for_each(|cle| vault.remove(cle)).map_err(|e| {
+                    format!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
+                })
+            };
+            s.store().jeter(&dossier, retirer)
+        };
+        self.coffre().run(jeter).await
     }
 }
 

@@ -16,7 +16,8 @@
   texte. Le choix vaut pour tous les documents, sur ce navigateur.
 - **Raccourcis** (`web/src/actions.ts`) : la touche « ? », ou « Raccourcis
   clavier » dans les options du canevas, les montre tous, ceux des réglages
-  compris. Un raccourci neuf s'y ajoute.
+  compris. Un raccourci neuf s'y ajoute. Réglages, « Raccourcis clavier », les
+  change ([reperes.md](reperes.md) § 1).
 - **Se repérer** ([reperes.md](reperes.md)) : la minicarte près du zoom, les
   signets dans la barre latérale (« Garder cette vue… »), les cadres (Ctrl+G) et
   les liens entre cartes.

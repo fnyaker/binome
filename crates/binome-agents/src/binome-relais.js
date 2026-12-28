@@ -12,7 +12,8 @@
 // locaux restent ainsi joignables à leurs adresses habituelles, et rien
 // d'autre. BINOME_ENTREES, au même format, fait l'inverse : le moteur joint par
 // la socket une application qui écoute ce port dans le conteneur (l'aperçu,
-// docs/apercu.md). Une fois tous les ports ouverts, il lance le programme du harness
+// docs/apercu.md) ; avec `hôte:port=socket`, l'application est un autre
+// conteneur du même réseau (les services d'un projet). Une fois tous les ports ouverts, il lance le programme du harness
 // (entrée, sortie et erreurs partagées) et s'arrête avec lui.
 "use strict";
 
@@ -25,7 +26,8 @@ function table(text) {
     .filter((entry) => entry.includes("="))
     .map((entry) => {
       const at = entry.indexOf("=");
-      return { port: Number(entry.slice(0, at)), socket: entry.slice(at + 1) };
+      const [port, host = "localhost"] = entry.slice(0, at).split(":").reverse();
+      return { port: Number(port), host, socket: entry.slice(at + 1) };
     });
 }
 
@@ -58,9 +60,9 @@ const servers = [
     listen: (server, ready) => server.listen(port, "127.0.0.1", ready),
   })),
   // « localhost » : une application peut n'écouter qu'en IPv4 ou qu'en IPv6.
-  ...table(process.env.BINOME_ENTREES).map(({ port, socket }) => ({
+  ...table(process.env.BINOME_ENTREES).map(({ port, host, socket }) => ({
     name: socket,
-    target: { host: "localhost", port },
+    target: { host, port },
     // Le moteur n'est pas root : il doit pouvoir écrire dans la socket. Son
     // dossier, lui, n'est lisible que par l'humain.
     listen: (server, ready) => server.listen({ path: socket, writableAll: true, readableAll: true }, ready),

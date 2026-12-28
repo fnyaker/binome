@@ -25,6 +25,11 @@ pub const TESTER: &str = "tester";
 pub const TESTER_VITE: &str = "tester-vite";
 /// La recette qui publie : toujours soumise à l'accord de l'humain.
 pub const DEPLOYER: &str = "deployer";
+/// La recette qui remet la base et les fichiers d'essai à zéro. Elle réussie,
+/// ce qui est montré repart.
+pub const DONNEES: &str = "donnees";
+/// La recette qui lance les conteneurs du projet, telle que Binome la propose.
+pub const SERVICES: &str = "services";
 
 const MAX_RECETTES: usize = 50;
 const MAX_NOM: usize = 40;
@@ -61,6 +66,8 @@ pub enum Recharge {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recette {
+    /// Vide quand `compose` la remplace.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub commande: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -79,6 +86,16 @@ pub struct Recette {
     pub port: Option<u16>,
     #[serde(default, skip_serializing_if = "est_defaut")]
     pub recharge: Recharge,
+    /// Elle ouvre une fenêtre (GTK, Qt, SDL, un jeu…) et non un port : la carte
+    /// Aperçu montre son écran.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ecran: bool,
+    /// Un fichier Compose du projet : Binome le vérifie et lance ses services.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub compose: String,
+    /// Le service que montre l'aperçu ; absent : le premier qui a une page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
     /// Motifs des fichiers qui relancent un serveur ; vide : tout le dossier
     /// de travail, sauf ce qui se fabrique (voir [`IGNORES`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -125,6 +142,9 @@ impl Default for Recette {
             serveur: false,
             port: None,
             recharge: Recharge::default(),
+            ecran: false,
+            compose: String::new(),
+            service: None,
             surveille: Vec::new(),
         }
     }
@@ -192,6 +212,10 @@ impl Recettes {
     /// dans `dossier`.
     pub fn dans(mut self, dossier: &str) -> Recettes {
         for r in self.recettes.values_mut() {
+            if r.est_compose() {
+                r.compose = format!("{dossier}/{}", r.compose);
+                continue;
+            }
             r.dossier = match r.dossier.as_str() {
                 "" => dossier.to_string(),
                 d => format!("{dossier}/{d}"),
@@ -216,6 +240,10 @@ impl Recettes {
         }
         let mut r: Recettes = serde_json::from_str(texte).map_err(faux)?;
         r.verifier()?;
+        for r in r.recettes.values_mut() {
+            // Elles tournent aussi jusqu'à ce qu'on les arrête.
+            r.serveur |= r.ecran || r.est_compose();
+        }
         r.outils.sort();
         r.outils.dedup();
         r.paquets.sort();
@@ -258,13 +286,21 @@ impl Recette {
     pub fn nouvelle(commande: &str) -> Recette {
         Recette {
             commande: commande.into(),
-            description: String::new(),
-            dossier: String::new(),
-            delai: DELAI,
-            serveur: false,
-            port: None,
-            recharge: Recharge::Relance,
-            surveille: Vec::new(),
+            ..Recette::default()
+        }
+    }
+
+    /// Lance-t-elle les services d'un fichier Compose ?
+    pub fn est_compose(&self) -> bool {
+        !self.compose.is_empty()
+    }
+
+    /// Ce qu'elle lance, en une ligne.
+    pub fn quoi(&self) -> String {
+        if self.est_compose() {
+            format!("les services de {}", self.compose)
+        } else {
+            self.commande.clone()
         }
     }
 
@@ -274,7 +310,18 @@ impl Recette {
                 "un nom a de 1 à {MAX_NOM} minuscules sans accent, chiffres ou tirets"
             ));
         }
-        if self.commande.trim().is_empty() || self.commande.chars().count() > MAX_COMMANDE {
+        if self.est_compose() {
+            if !self.commande.is_empty() || !self.dossier.is_empty() || self.ecran {
+                return Err(
+                    "« compose » va sans « commande », sans « dossier » et sans « ecran »".into(),
+                );
+            }
+            if !dedans(&self.compose) {
+                return Err("« compose » est un fichier du dossier de travail".into());
+            }
+        } else if self.service.is_some() {
+            return Err("« service » va avec « compose »".into());
+        } else if self.commande.trim().is_empty() || self.commande.chars().count() > MAX_COMMANDE {
             return Err(format!(
                 "une commande de 1 à {MAX_COMMANDE} caractères est attendue"
             ));
@@ -287,6 +334,9 @@ impl Recette {
         }
         if !(1..=DELAI_MAX).contains(&self.delai) {
             return Err(format!("« delai » va de 1 à {DELAI_MAX} secondes"));
+        }
+        if self.ecran && self.port.is_some() {
+            return Err("une recette « ecran » n'a pas de port".into());
         }
         if self.port == Some(0) {
             return Err("« port » va de 1 à 65535".into());
@@ -474,6 +524,32 @@ mod tests {
     }
 
     #[test]
+    fn a_window_or_services_also_run_until_stopped() {
+        let r = une(json!({ "commande": "./jeu", "ecran": true })).unwrap();
+        assert!(r.recettes["a"].serveur && r.recettes["a"].ecran);
+        assert_eq!(r.recettes["a"].quoi(), "./jeu");
+        let r = une(json!({ "compose": "sous/compose.yaml", "service": "web", "port": 80 }));
+        let r = r.unwrap().recettes["a"].clone();
+        assert!(r.serveur && r.est_compose() && r.commande.is_empty());
+        assert_eq!(r.quoi(), "les services de sous/compose.yaml");
+        assert!(!r.sur(&[]).ecran);
+        let e = |v: Value| une(v).unwrap_err();
+        for v in [
+            json!({ "compose": "c", "commande": "x" }),
+            json!({ "compose": "c", "dossier": "x" }),
+            json!({ "compose": "c", "ecran": true }),
+        ] {
+            assert!(e(v).contains("va sans « commande »"));
+        }
+        assert!(e(json!({ "compose": "../c" })).contains("un fichier du dossier de travail"));
+        assert!(e(json!({ "commande": "x", "service": "web" })).contains("va avec « compose »"));
+        assert!(
+            e(json!({ "commande": "x", "ecran": true, "port": 1 })).contains("n'a pas de port")
+        );
+        assert!(e(json!({ "ecran": true })).contains("4000 caractères"));
+    }
+
+    #[test]
     fn at_most_fifty_recipes() {
         let n = |n: usize| {
             let r: BTreeMap<String, Value> = (0..n)
@@ -503,5 +579,16 @@ mod tests {
         assert!(relance(&src, "src/a/b.rs"));
         assert!(relance(&src, "Cargo.toml"));
         assert!(!relance(&src, "README.md"));
+    }
+
+    #[test]
+    fn a_compose_file_seen_from_above_keeps_its_folder() {
+        let r = Recettes::lire(
+            r#"{ "version": 1, "recettes": { "montrer": { "compose": "compose.yaml" } } }"#,
+        )
+        .unwrap()
+        .dans("site");
+        let vue = &r.recettes["montrer"];
+        assert_eq!((&*vue.compose, &*vue.dossier), ("site/compose.yaml", ""));
     }
 }

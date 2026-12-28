@@ -24,6 +24,7 @@ import type { AvisAttendu } from "../apercu";
 import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
 import { etapes, outilsDe, texteDe } from "../activite";
+import { extraire } from "../confiance";
 import { lireCitation } from "../code";
 import { lireEtiquette } from "../annotations";
 import { consigneALAgent } from "../messageAgent";
@@ -47,7 +48,10 @@ import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Cap
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
+import { ChargerFil, creerRemontee } from "./filAncien";
 import AttentesFlux from "./flux/Attentes";
+import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture";
+import Confiance from "./Confiance";
 import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
 
@@ -141,7 +145,7 @@ function TexteSysteme(props: { texte: string }) {
   );
 }
 
-function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string }) {
+function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string; lecture: Lecture }) {
   const m = () => props.m;
   return (
     <article
@@ -158,11 +162,14 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <span class="author">{m().authorName}</span>
           <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
           <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
-          <Show when={m().status !== "streaming" && m().text}>
-            <BoutonCopier texte={() => m().text} libelle="Copier le message" />
-          </Show>
+          <span class="message-actions">
+            <BoutonLire l={props.lecture} m={m()} />
+            <Show when={m().status !== "streaming" && m().text}>
+              <BoutonCopier texte={() => m().text} libelle="Copier le message" />
+            </Show>
+          </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => props.sync.stop(m().authorId)}>
+            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
               <Icone nom="stop" taille={16} />
               Arrêter
             </button>
@@ -175,7 +182,17 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
         <Index each={etapes(m())}>
           {(e) => (
             <Switch>
-              <Match when={texteDe(e())}>{(t) => <Markdown text={t()} texte={(x) => <Mentioned text={x} agents={props.agents} />} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
+              <Match when={texteDe(e())}>
+                {(t) => {
+                  const lu = () => (m().authorKind === "agent" ? extraire(t()) : { texte: t(), badge: null });
+                  return (
+                    <>
+                      <Markdown text={lu().texte} texte={(x) => <Mentioned text={x} agents={props.agents} />} onOuvrir={liaisonDe(props.sync).ouvrir} />
+                      <Show when={lu().badge}>{(b) => <Confiance badge={b()} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Show>
+                    </>
+                  );
+                }}
+              </Match>
               <Match when={outilsDe(e())}>{(o) => <Outils outils={o()} fini={m().status !== "streaming"} onOuvrir={liaisonDe(props.sync).ouvrir} />}</Match>
             </Switch>
           )}
@@ -253,6 +270,7 @@ export default function ChatPanel(props: {
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
   onVoirApercu: (a: AvisAttendu) => void;
+  onVoirCarte: (carte: string) => void;
   /** Ce que les flux attendent de l'humain : combien, et de quoi aller le voir. */
   attentesFlux: number;
   onVoirFlux: (flux: string) => void;
@@ -275,7 +293,10 @@ export default function ChatPanel(props: {
   const current = createMemo(() => (tab() === FIL || channel() ? tab() : FIL));
   const currentChannel = () => (current() === FIL ? undefined : channel());
   const shown = createMemo(() => channelMessages(chat().messages, current()));
-  const parId = createMemo(() => new Map(shown().map((m) => [m.id, m])));
+  // Les plus anciens, à la demande (docs/conversation.md).
+  const remontee = creerRemontee({ projet: sync.projectId, canal: current, derniers: shown, recus: () => chat().messages.length });
+  const tous = createMemo(remontee.tous);
+  const parId = createMemo(() => new Map(tous().map((m) => [m.id, m])));
   // Participants que l'on peut mentionner dans l'onglet courant.
   const scope = createMemo<Mentionable[]>(() => {
     const c = currentChannel();
@@ -364,6 +385,9 @@ export default function ChatPanel(props: {
   const [rang, setRang] = createSignal<number | null>(null);
   const [caret, setCaret] = createSignal(0);
   const [pick, setPick] = createSignal(0);
+  /** Le choix fait au clavier reste visible quand le menu défile. */
+  const enVue = (choisi: () => boolean) => (li: HTMLLIElement) =>
+    createEffect(() => choisi() && queueMicrotask(() => li.scrollIntoView({ block: "nearest" })));
   const [dismissed, setDismissed] = createSignal(false);
   const [unsent, setUnsent] = createSignal(false);
   const completion = createMemo(() => (dismissed() ? null : completeMention(text(), caret(), scope())));
@@ -411,6 +435,8 @@ export default function ChatPanel(props: {
     inserer,
     ouvrir: () => props.open || props.onToggle(),
   });
+  // Lire les messages à voix haute (docs/lecture.md), même panneau replié.
+  const lecture = creerLecture({ sync, agents: () => props.agents });
   const [ajout, setAjout] = createSignal(false);
   const [echecAjout, setEchecAjout] = createSignal<string | null>(null);
   const ajouter = async (harness: string) => {
@@ -452,13 +478,29 @@ export default function ChatPanel(props: {
     if (list) setEnBas(list.scrollHeight - list.scrollTop - list.clientHeight < 40);
   };
 
+  /** Charge plus de messages sans bouger ce qu'on lit : `repere`, son élément. */
+  const charger = async (page: () => Promise<unknown>, repere: string | undefined) => {
+    const e = () => repere && list?.querySelector(`[data-message-id="${CSS.escape(repere)}"]`);
+    const haut = (x = e()) => (x ? x.getBoundingClientRect().top : 0);
+    const avant = haut();
+    const caler = () => list?.scrollBy(0, haut() - avant);
+    setEnBas(false);
+    await page();
+    caler();
+    // Le navigateur a pu le faire aussi, à l'image suivante.
+    requestAnimationFrame(caler);
+  };
+
   createEffect(
     on(
       () => props.viser?.n,
-      () => {
-        const m = chat().messages.find((x) => x.id === props.viser?.id);
-        if (!m) return;
+      async (n) => {
+        const id = props.viser?.id;
+        if (!id) return;
         setEnBas(false);
+        const m = { id, channel: chat().messages.find((x) => x.id === id)?.channel ?? (await remontee.trouver(id)) };
+        // Illisible, ou un autre a été demandé entre-temps.
+        if (!m.channel || props.viser?.n !== n) return;
         setTab(m.channel);
         // Le panneau vient peut-être de s'ouvrir : ses messages arrivent avec l'image suivante.
         requestAnimationFrame(() => {
@@ -586,6 +628,7 @@ export default function ChatPanel(props: {
           <Show when={props.agents.length > 0}>
             <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
           </Show>
+          <BarreLecture l={lecture} projectId={sync.projectId} />
           <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
@@ -642,7 +685,7 @@ export default function ChatPanel(props: {
               Canal
             </button>
             <Show when={thinking()}>
-              <button class="stop-all" aria-label="Tout arrêter" onClick={() => sync.stop()}>
+              <button class="stop-all" aria-label="Tout arrêter" onClick={() => (sync.stop(), lecture.arreter())}>
                 <Icone nom="stop" taille={16} />
                 Tout arrêter
               </button>
@@ -681,18 +724,24 @@ export default function ChatPanel(props: {
           <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
-        <div class="chat-messages" role="log" aria-label="Messages" ref={list} onScroll={onScroll}>
+        <div class="chat-messages" role="log" aria-label="Messages" aria-live={remontee.occupe() ? "off" : "polite"} ref={list} onScroll={onScroll}>
           {/* Par id : un morceau reçu change le message sans le recréer, ce qui
               est déplié ou sélectionné le reste. */}
-          <For each={shown().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
+          <Show when={remontee.plus()}>
+            <ChargerFil libelle="Messages plus anciens" r={remontee} onCharger={() => void charger(remontee.versAvant, tous()[0]?.id)} />
+          </Show>
+          <For each={tous().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
             {(id, i) => (
               <Show when={parId().get(id)}>
                 {(m) => (
                   <>
-                    <Show when={jourChange(shown()[i() - 1]?.at, m().at, Date.now())}>
+                    <Show when={remontee.trouAvant() === id}>
+                      <ChargerFil libelle="La suite de ces messages" r={remontee} onCharger={() => void charger(remontee.versApres, tous()[i() - 1]?.id)} />
+                    </Show>
+                    <Show when={jourChange(remontee.trouAvant() === id ? undefined : tous()[i() - 1]?.at, m().at, Date.now())}>
                       {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
                     </Show>
-                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} />
+                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} lecture={lecture} />
                   </>
                 )}
               </Show>
@@ -702,15 +751,26 @@ export default function ChatPanel(props: {
         </div>
 
         <footer class="chat-input">
+          <Show when={remontee.erreur()}>
+            {(t) => (
+              <p class="error small fil-refus" role="alert">
+                {t()}
+                <button class="icon" aria-label="Fermer l'avis" onClick={remontee.oublier}>
+                  <Icone nom="fermer" taille={14} />
+                </button>
+              </p>
+            )}
+          </Show>
           <Show when={!enBas()}>
             <button class="small vers-la-fin" onClick={descendre}>
               <Icone nom="descendre" taille={14} />
               Derniers messages
             </button>
           </Show>
+          <BarreLecture l={lecture} projectId={sync.projectId} />
           {/* Sur téléphone, c'est au-dessus des vues (ProjectView). */}
           <Show when={!etroite()}>
-            <AttentesFlux sync={sync} onVoir={props.onVoirFlux} />
+            <AttentesFlux sync={sync} onVoir={props.onVoirFlux} onVoirApercu={props.onVoirCarte} />
           </Show>
           <For each={etroite() ? [] : props.avis}>
             {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}
@@ -746,6 +806,7 @@ export default function ChatPanel(props: {
                   <For each={c().names}>
                     {(n, i) => (
                       <li
+                        ref={enVue(() => i() === pick())}
                         role="option"
                         aria-selected={i() === pick()}
                         classList={{ active: i() === pick() }}
@@ -767,6 +828,7 @@ export default function ChatPanel(props: {
                   <For each={c().items}>
                     {(item, i) => (
                       <li
+                        ref={enVue(() => i() === pick())}
                         role="option"
                         aria-selected={i() === pick()}
                         classList={{ active: i() === pick() }}
@@ -834,7 +896,7 @@ export default function ChatPanel(props: {
                   onSend={() => void send()}
                   onFocus={() => input?.focus()}
                 />
-                <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} />
+                <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} lecture={lecture} />
                 <button
                   class="send primary"
                   aria-label="Envoyer"

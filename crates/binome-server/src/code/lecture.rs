@@ -150,6 +150,20 @@ pub(crate) struct Fichier {
     pub(super) dernier: Option<Auteur>,
 }
 
+impl Fichier {
+    pub(crate) fn chemin(&self) -> &str {
+        &self.chemin
+    }
+
+    pub(crate) fn texte(&self) -> Option<&str> {
+        self.texte.as_deref()
+    }
+
+    pub(crate) fn empreinte(&self) -> &str {
+        &self.empreinte
+    }
+}
+
 /// L'empreinte d'un contenu lu, comme la mesure la calcule.
 pub(super) fn empreinte_de(fiche: &Fiche, octets: Option<&[u8]>) -> String {
     octets.map_or_else(|| mesure::gros(fiche), empreinte)

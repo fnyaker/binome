@@ -235,7 +235,7 @@ export function rangees(versions: Version[], chemin: string, toutes: boolean): R
 }
 
 const parQui = (a: Auteur) =>
-  a.sorte === "dehors" ? "hors de Binome" : `par ${a.sorte === "agent" && a.id ? a.nom : auteurDe(a).toLowerCase()}`;
+  a.sorte === "dehors" ? "hors de Binome" : `par ${["Toi", "Plusieurs agents"].includes(auteurDe(a)) ? auteurDe(a).toLowerCase() : auteurDe(a)}`;
 
 /** « Version de 14:32, par Assistant » : ce que dit le bandeau. */
 export function apresVersion(r: RangVersion, maintenant = Date.now()): string {

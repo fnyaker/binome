@@ -1,7 +1,8 @@
 // Les routes du code et de Git (docs/code.md § 5).
 
-import { localActor, sessionToken } from "./api";
+import { localActor, entetes } from "./api";
 import type { Base, Changement, Entree, EtatGit, Fichier, Identite, Paire, Proposition, Version } from "./code";
+import type { RapportCode } from "./constats";
 import type { Copie, MiseAJour } from "./copies";
 import type { Reserve } from "./reserves";
 
@@ -33,7 +34,7 @@ export function routesCode(projet: string, sujet = "code") {
     const octets = corps instanceof Blob;
     const res = await fetch(adresse(route, q), {
       method,
-      headers: { "content-type": octets ? "application/octet-stream" : "application/json", "x-binome-token": sessionToken() },
+      headers: { "content-type": octets ? "application/octet-stream" : "application/json", ...entetes() },
       body: corps === undefined || octets ? corps : JSON.stringify(corps),
     }).catch(() => {
       throw new Error("Binome ne répond pas. Réessaie dans un instant.");
@@ -89,15 +90,19 @@ export function codeApi(projet: string) {
     proposer: (p: { chemin: string; base: Base | null; texte: string; commentaire: string; agent: string }) =>
       faire<Proposition>("/propositions", { ...p, nom: nom() }),
     retirer: (id: number) => appeler<void>("DELETE", `/propositions/${id}`),
+    /** Ce qu'un serveur de langage trouve dans le fichier enregistré. */
+    diagnostics: (chemin: string) => lire<RapportCode>("/diagnostics", { chemin }),
     git: () => lire<EtatGit>("/git"),
     paireGit: (chemin: string) => lire<Paire>("/git/fichier", { chemin }),
     commit: (id: string) => lire<{ message: string; fichiers: Changement[] }>(`/git/commits/${id}`),
     paireCommit: (id: string, chemin: string) => lire<Paire>(`/git/commits/${id}/fichier`, { chemin }),
     creerDepot: () => faire<EtatGit>("/git/depot", {}),
     branche: (nomBranche: string, creer: boolean) => faire<EtatGit>("/git/branche", { nom: nomBranche, creer }),
-    commiter: (message: string, chemins: string[], identite?: Identite) =>
+    commiter: (message: string, chemins: string[], identite?: Identite & { projet: boolean }) =>
       faire<EtatGit>("/git/commit", { message, chemins, identite }),
     pousser: (adresse?: string) => faire<EtatGit>("/git/pousser", { adresse }),
+    /** `regarder` : compte ce qui est neuf, sans faire avancer la branche. */
+    recuperer: (regarder: boolean) => faire<{ etat: EtatGit; neufs: number }>("/git/recuperer", { regarder }),
   };
 }
 

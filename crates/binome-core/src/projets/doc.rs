@@ -77,6 +77,11 @@ pub fn retenir(doc: &LoroDoc, modele: &ModeleDeProjet, options: &[String]) -> Re
             liste.push(o.clone());
         }
     }
+    ecrire_recu(doc, &r)
+}
+
+/// Range ce que le projet a reçu (création, import d'un projet).
+pub fn ecrire_recu(doc: &LoroDoc, r: &Recu) -> Result<()> {
     let table = doc.get_map(MODELE_DE_PROJET);
     if let Some(champs) = json!(r).as_object() {
         for (cle, v) in champs {
@@ -119,13 +124,15 @@ pub fn installer(
     Ok(liste)
 }
 
-fn emploie(c: &Contenu, id: &str) -> bool {
+/// Ce contenu pose-t-il une carte de ce modèle ?
+pub fn emploie(c: &Contenu, id: &str) -> bool {
     c.cartes.iter().any(|x| x.modele == id)
         || c.canevas.iter().any(|s| emploie(&s.contenu, id))
         || c.cadres.iter().any(|x| emploie(&x.contenu, id))
 }
 
-fn renommer(c: &mut Contenu, noms: &[(&str, String)]) {
+/// Fait employer à ce contenu d'autres ids de modèles : `(vieux, neuf)`.
+pub fn renommer(c: &mut Contenu, noms: &[(&str, String)]) {
     for carte in &mut c.cartes {
         if let Some((_, neuf)) = noms.iter().find(|(vieux, _)| *vieux == carte.modele) {
             carte.modele = neuf.clone();

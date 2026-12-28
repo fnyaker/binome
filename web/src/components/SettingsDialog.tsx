@@ -4,7 +4,7 @@ import { CardNetwork, Settings, api, localActor, setLocalName } from "../api";
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
-import { DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
+import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { rubriquesApplication } from "../rubriques";
 import { APPROVAL_KINDS, REGLAGES_CHANGES } from "../securite";
@@ -27,11 +27,18 @@ import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
+import ApprentissageSection from "./ApprentissageSection";
 import ConnaissancesSection from "./ConnaissancesSection";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
+import DiagnosticSection from "./DiagnosticSection";
+import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
+import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
+import JournalTechnique from "./JournalTechnique";
+import EntretienSection from "./EntretienSection";
+import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import FluxSection from "./FluxSection";
 import FoldersSection from "./FoldersSection";
 import HarnessSection, { suivreHarness } from "./HarnessSection";
@@ -40,6 +47,7 @@ import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
+import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
 import SecretsSection from "./SecretsSection";
@@ -378,6 +386,32 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Applications à fenêtre"
+          aide="Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris."
+        >
+          {(l) => (
+            <Choix
+              {...l}
+              valeur={s().graphicApps}
+              options={APPLIS_GRAPHIQUES}
+              onChange={(v) => save({ ...s(), graphicApps: v as Settings["graphicApps"] })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Podman dans les conteneurs"
+          aide="Un agent y lance ses propres conteneurs, sans droit de plus sur le PC. Il faut Podman, et une image plus lourde."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().nestedPodman}
+              onChange={(e) => save({ ...s(), nestedPodman: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Arrêt d'urgence">
         <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>
@@ -492,7 +526,55 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
+      <Ligne nom="Crates permises" aide={AIDE_CRATES} large sansChamp refus={refusDe("rustCrates")}>
+        {() => <CratesRust label="Crates permises" valeur={s().rustCrates} onChange={(rustCrates) => regler("rustCrates", { ...s(), rustCrates })} />}
+      </Ligne>
+      <Ligne nom="Compilations Rust : place gardée (Mio)" aide="Par projet. Au-delà, la compilation suivante repart de zéro.">
+        {(l) => (
+          <Nombre {...l} min={256} max={51_200} valeur={s().rustCacheMb} onChange={(rustCacheMb) => save({ ...s(), rustCacheMb })} />
+        )}
+      </Ligne>
     </Groupe>
+  );
+
+  const code = (s: () => Settings) => (
+    <>
+      <Groupe titre="Git">
+        <Ligne nom="Auteur des commits" aide={AIDE_IDENTITE} large sansChamp refus={refusDe("auteur")}>
+          {() => (
+            <ChampIdentite
+              label="Auteur des commits"
+              valeur={s().gitIdentity ?? { name: "", email: "" }}
+              onChange={(i) => regler("auteur", { ...s(), gitIdentity: i ?? { name: "", email: "" } })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Diagnostics">
+        <Ligne nom="Diagnostics du code" aide={AIDE_DIAGNOSTICS}>
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().codeDiagnostics}
+              onChange={(e) => save({ ...s(), codeDiagnostics: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+      <Groupe titre="Terminal">
+        <Ligne nom="Terminal sur le PC, hors conteneur" aide={AIDE_TERMINAL_PC}>
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().terminalPc}
+              onChange={(e) => save({ ...s(), terminalPc: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+      </Groupe>
+    </>
   );
 
   const dossiers = (s: () => Settings) => (
@@ -550,7 +632,7 @@ export default function SettingsDialog(props: {
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
                   <Match when={id === "roles"}>
-                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} />
+                    <RolesSection roles={s().roles} harness={actifs()} onChange={(roles) => save({ ...s(), roles })} onRelire={reprendre} />
                   </Match>
                   <Match when={id === "couts"}>{couts(s)}</Match>
                   <Match when={id === "securite"}>{securite(s)}</Match>
@@ -565,8 +647,12 @@ export default function SettingsDialog(props: {
                     />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
+                  <Match when={id === "code"}>{code(s)}</Match>
                   <Match when={id === "connaissances"}>
                     <ConnaissancesSection settings={s()} save={saveVerifie} />
+                  </Match>
+                  <Match when={id === "apprentissage"}>
+                    <ApprentissageSection settings={s()} save={saveVerifie} />
                   </Match>
                   <Match when={id === "dossiers"}>{dossiers(s)}</Match>
                   <Match when={id === "voix"}>
@@ -577,6 +663,16 @@ export default function SettingsDialog(props: {
                   </Match>
                   <Match when={id === "flux"}>
                     <FluxSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "raccourcis"}>
+                    <RaccourcisSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "entretien"}>
+                    <EntretienSection settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "diagnostic"}>
+                    <DiagnosticSection />
+                    <JournalTechnique settings={s()} save={save} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

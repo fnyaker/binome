@@ -133,12 +133,10 @@ export function cibleDe(r: Resultat): Cible | null {
 /** Pourquoi une source ne peut plus se montrer ; `null` : elle est là. */
 export function absente(
   c: Cible,
-  la: { elements: Record<string, unknown>; documents: Record<string, unknown>; messages: { id: string }[] },
+  la: { elements: Record<string, unknown>; documents: Record<string, unknown> },
 ): string | null {
   if (c.t === "carte" && !la.elements[c.id]) return "Cette carte n'existe plus.";
   if (c.t === "document" && !la.documents[c.id]) return "Ce document n'existe plus.";
-  if (c.t === "message" && !la.messages.some((m) => m.id === c.id))
-    return "Ce message est trop ancien pour s'afficher dans la conversation. Tu peux encore le citer.";
   return null;
 }
 

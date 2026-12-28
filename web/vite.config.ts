@@ -23,6 +23,7 @@ const BIBLIOTHEQUES: [string, string][] = [
 // Chacune est un script classique complet, sans morceau partagé.
 const MAISON: [string, string, string][] = [
   ["src/bibliotheques/donnees.ts", "donnees.js", "Donnees"],
+  ["src/bibliotheques/apprendre.ts", "apprendre.js", "Apprendre"],
   ["src/bibliotheques/plan/index.ts", "plan.js", "Plan"],
   ["src/bibliotheques/trois/index.ts", "trois.js", "Trois"],
   ["src/bibliotheques/occt.ts", "occt.js", "Occt"],
@@ -55,6 +56,26 @@ function bibliotheques(): Plugin {
   };
 }
 
+// La page de l'écran d'une application à fenêtre (docs/apercu.md § 4) : noVNC
+// (MPL-2.0) et le peu que Binome y ajoute, en un module servi par l'origine de
+// l'aperçu, avec sa licence.
+function ecran(): Plugin {
+  return {
+    name: "binome-ecran",
+    apply: "build",
+    async writeBundle(options) {
+      const dir = `${options.dir ?? "dist"}/ecran`;
+      await build({
+        configFile: false,
+        logLevel: "warn",
+        publicDir: false,
+        build: { target: "esnext", outDir: dir, emptyOutDir: false, lib: { entry: "src/fenetre/ecran.ts", formats: ["es"], fileName: () => "ecran.js" } },
+      });
+      copyFileSync(fileURLToPath(new URL("./node_modules/@novnc/novnc/LICENSE.txt", import.meta.url)), `${dir}/novnc.licence.txt`);
+    },
+  };
+}
+
 // Ce que pdf.js va chercher à côté de lui : tables de caractères, polices
 // standard, décodeurs d'images et profils de couleurs. Copiés tels quels, avec
 // leurs licences : rien ne se charge d'ailleurs.
@@ -76,7 +97,7 @@ function pdfjs(): Plugin {
 
 // Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
 // d'un fichier à part qu'un script classique ne pourrait pas importer.
-const COPIES_DU_PONT = ["../defiler"];
+const COPIES_DU_PONT = ["../defiler", "../touches"];
 
 function pontSeul(): Plugin {
   return {
@@ -94,7 +115,7 @@ function pontSeul(): Plugin {
 // En développement, `npm run dev` sert l'interface sur :5173 et relaie l'API et
 // le WebSocket vers le moteur Rust (lancé avec `--token dev --no-open`).
 export default defineConfig({
-  plugins: [solid(), wasm(), pontSeul(), bibliotheques(), pdfjs()],
+  plugins: [solid(), wasm(), pontSeul(), bibliotheques(), ecran(), pdfjs()],
   build: {
     target: "esnext",
     outDir: "dist",

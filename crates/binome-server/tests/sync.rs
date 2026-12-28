@@ -2,7 +2,7 @@
 //! direct, et le moteur peut lui-même écrire dans le projet.
 
 // Le JSON de tous les réglages est long.
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 use std::time::Duration;
 
@@ -493,6 +493,8 @@ async fn settings_are_saved_and_shape_new_projects() {
     // Le plus sûr par défaut : liste blanche, fournisseur du modèle coché.
     assert_eq!(initial["network"], "allowlist");
     assert_eq!(initial["browser"], "rules");
+    assert_eq!(initial["graphicApps"], "card");
+    assert_eq!(initial["nestedPodman"], false);
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
@@ -515,6 +517,8 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["testsGuard"], true);
     assert_eq!(initial["defectMinutes"], 5);
     assert_eq!(initial["flowVersions"], 30);
+    assert_eq!(initial["rustCrates"], serde_json::json!([]));
+    assert_eq!(initial["rustCacheMb"], 2048);
     assert_eq!(initial["modelFallback"], serde_json::json!([]));
     assert_eq!(initial["fallbackReturn"], 60);
     assert_eq!(initial["harnessRestarts"], 1);
@@ -525,12 +529,19 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["economyResume"], false);
     assert_eq!(initial["roles"].as_array().unwrap().len(), 4);
     assert_eq!(initial["captureShortcut"], "Ctrl+Alt+C");
+    assert_eq!(initial["updateCheck"], "daily");
+    assert_eq!(initial["harnessVersions"], serde_json::json!({}));
+    assert_eq!(initial["journalSize"], 5);
+    assert_eq!(initial["shortcuts"], serde_json::json!({}));
     assert_eq!(initial["knowledge"], "on");
     assert_eq!(initial["knowledgeModel"], "auto");
     assert_eq!(initial["knowledgeExclude"], serde_json::json!([]));
     assert_eq!(initial["knowledgeCitations"], true);
     assert_eq!(initial["agentMemory"], true);
     assert_eq!(initial["projectOptions"], "demander");
+    assert_eq!(initial["explainLevel"], "off");
+    assert_eq!(initial["tryFirst"], false);
+    assert_eq!(initial["confidenceBadge"], false);
 
     let wanted = serde_json::json!({
         "theme": "encre",
@@ -557,6 +568,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "networkAllow": ["exemple.fr"],
         "networkBlock": ["pub.exemple.com"],
         "browser": "off",
+        "graphicApps": "desktop",
+        "nestedPodman": true,
         "observationDelay": 2500,
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",
@@ -569,7 +582,14 @@ async fn settings_are_saved_and_shape_new_projects() {
         "economyAt": 90,
         "economyResume": true,
         "roles": [{ "id": "poete", "name": "Poète", "prompt": "Réponds en vers.", "readOnly": true }],
+        "gitIdentity": { "name": "Ada", "email": "ada@exemple.fr" },
+        "terminalPc": true,
+        "codeDiagnostics": true,
         "codeHistory": 500,
+        "updateCheck": "manual",
+        "harnessVersions": {},
+        "journalSize": 7,
+        "shortcuts": { "annuler": "Alt+Z" },
         "reserveMinutes": 15,
         "voiceEngine": "tool",
         "voiceModel": "whisper-small",
@@ -581,6 +601,11 @@ async fn settings_are_saved_and_shape_new_projects() {
         "voiceCondenser": "ollama/qwen3:4b",
         "voiceBusy": "interrupt",
         "voiceSensitivity": "low",
+        "speech": "auto",
+        "speechVoice": "piper:fr_fr-upmc-medium",
+        "speechSpeed": 130,
+        "speechLanguage": "fr",
+        "voiceReply": true,
         "voiceWords": { "stop": ["halte"], "wait": [], "cancel": ["non"] },
         "modelsDir": "/srv/modeles",
         "cardNetwork": "none",
@@ -607,13 +632,18 @@ async fn settings_are_saved_and_shape_new_projects() {
         "testsGuard": false,
         "defectMinutes": 7,
         "flowVersions": 9,
+        "rustCrates": ["glam@0.34"],
+        "rustCacheMb": 512,
         "captureShortcut": "Alt+C",
         "knowledge": "off",
         "knowledgeModel": "off",
         "knowledgeExclude": ["prive/"],
         "knowledgeCitations": false,
         "agentMemory": false,
-        "projectOptions": "refuser"
+        "projectOptions": "refuser",
+        "explainLevel": "detailed",
+        "tryFirst": true,
+        "confidenceBadge": true
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

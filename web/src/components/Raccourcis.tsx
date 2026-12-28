@@ -1,15 +1,20 @@
-import { For, createResource } from "solid-js";
+import { For } from "solid-js";
 
-import { api } from "../api";
-import { raccourcis } from "../raccourcis";
+import { actionsOffertes } from "../actions";
+import { raccourcis, regles } from "../raccourcis";
+import { retours } from "../retours";
 import Modal from "./Modal";
 
 /** Tous les raccourcis, avec ceux que l'humain a réglés. */
 export default function Raccourcis(props: { onClose: () => void }) {
-  const [reglages] = createResource(() => api.settings().catch(() => null));
+  // L'écran ouvert dit comment y aller ; la fenêtre se ferme d'abord.
+  const reglerLesTouches = () => {
+    props.onClose();
+    retours.apres(() => actionsOffertes(null).find((a) => a.cle === "reglages:raccourcis")?.agir());
+  };
   return (
-    <Modal title="Raccourcis clavier" onClose={props.onClose}>
-      <For each={raccourcis(reglages() ?? null)}>
+    <Modal title="Raccourcis clavier" onClose={props.onClose} pied={<button onClick={reglerLesTouches}>Changer les raccourcis</button>}>
+      <For each={raccourcis(regles())}>
         {(g) => (
           <section class="raccourcis">
             <h3 class="etiquette">{g.titre}</h3>

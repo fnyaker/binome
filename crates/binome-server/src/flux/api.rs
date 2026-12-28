@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use binome_core::Actor;
+use binome_core::modeles::livree;
 use binome_flux::{Flux, verifier};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -70,9 +71,14 @@ pub(crate) async fn lancer_de_carte(
         return Err(Refus(StatusCode::FORBIDDEN, texte));
     }
     let l = Lancement::de(Origine::de("carte", c.element.text.trim()));
-    let e = room
-        .lancer_flux(Quoi::Reference(&d.nom), d.entree, l)
-        .map_err(refus)?;
+    // Une carte livrée marche sans qu'on ajoute d'abord son flux au projet ;
+    // celui du projet, que l'humain a pu régler, passe devant.
+    let livre = match room.fiche_flux(&d.nom) {
+        Err(_) if room.read(|doc| livree(doc, &c)) => room.flux_livre(&d.nom),
+        _ => None,
+    };
+    let quoi = livre.map_or(Quoi::Reference(&d.nom), |f| Quoi::Fiche(Box::new(f)));
+    let e = room.lancer_flux(quoi, d.entree, l).map_err(refus)?;
     Ok(Json(json!({ "execution": e.id })))
 }
 

@@ -1,19 +1,28 @@
 //! Point d'entrée : `binome [--port 7070] [--port-cartes 7071] [--data <dossier>] [--no-open]`, et
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
-//! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`).
+//! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
+//! et `binome carte` : écrire une carte sans agent (voir `carte`).
 
 mod capture;
+mod carte;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
-use binome_server::AppState;
+use binome_server::{AppState, Construction, Journal, Sources};
 use binome_store::Store;
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, fmt};
+
+/// La recherche de versions plus récentes attend que le lancement soit loin.
+const PREMIERE_VERIFICATION: Duration = Duration::from_secs(120);
 
 #[derive(Parser)]
 #[command(
@@ -71,6 +80,9 @@ enum Command {
     /// Prend une image de l'écran et la joint au message en cours du projet
     /// ouvert, sans l'envoyer. À lier à un raccourci du bureau.
     Capture(capture::Options),
+    /// Écrit et essaie une carte du canevas, sans agent (docs/sdk-cartes.md).
+    #[command(subcommand)]
+    Carte(carte::Action),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -95,21 +107,47 @@ async fn lancer() -> anyhow::Result<()> {
     if let Some(Command::TextePdf) = args.command {
         return binome_server::texte_pdf();
     }
+    if let Some(Command::Carte(action)) = args.command {
+        return carte::lancer(action).await;
+    }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {
         return capture::lancer(options, &data).await;
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
+    // Les traces vont dans le terminal et dans le journal technique, que
+    // l'humain lit depuis Diagnostic (docs/entretien.md § 3).
+    let place = store.settings().unwrap_or_default().journal_size;
+    let journal = Arc::new(Journal::new(store.root(), dirs::home_dir(), place));
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with(fmt::layer())
+        .with(fmt::layer().with_ansi(false).with_writer(journal.clone()))
+        .init();
+    let avant = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        tracing::error!("le moteur a buté : {p}");
+        avant(p);
+    }));
+
     let agents = binome_agents::Agents::new(store.root());
     let token = args.token.unwrap_or_else(binome_server::random_token);
     let voice = voice(&store, &agents)?;
     let state = AppState::with_voice(store, token.clone(), agents, voice);
+    state.suivre_journal(journal);
+    let defaut = Sources::default();
+    state.suivre_mises_a_jour(
+        Construction {
+            commit: env!("BINOME_COMMIT").into(),
+            date: env!("BINOME_COMMIT_DATE").into(),
+            sources: concat!(env!("CARGO_MANIFEST_DIR"), "/../..").into(),
+        },
+        // Un autre registre ou un autre GitHub (tests, réseau d'entreprise).
+        Sources {
+            npm: std::env::var("BINOME_MAJ_NPM").unwrap_or(defaut.npm),
+            github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
+        },
+    );
     // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
     // (les secrets disparaissent à l'arrêt).
     if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {
@@ -120,6 +158,7 @@ async fn lancer() -> anyhow::Result<()> {
     }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
+    state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));
     if !args.no_agents {
         // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
         let agents = state.agents().clone();

@@ -78,6 +78,8 @@ const APPLICATION: Rubrique[] = [
       { nom: "Conteneurs", mots: "podman docker isolation" },
       { nom: "Processeurs par conteneur", mots: "cpu cœurs limite" },
       { nom: "Mémoire par conteneur (Mo)", mots: "ram limite" },
+      { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
+      { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },
@@ -104,6 +106,18 @@ const APPLICATION: Rubrique[] = [
       { nom: "Historique du code des cartes", mots: "versions" },
       { nom: "Versions des fichiers : place gardée (Mo)", mots: "code historique annuler différences" },
       { nom: "Événements par seconde et par carte", mots: "bus débit" },
+      { nom: "Crates permises", mots: "rust wasm bibliothèque dépendance crates.io compiler module" },
+      { nom: "Compilations Rust : place gardée (Mio)", mots: "wasm cache cargo compiler module disque" },
+    ],
+  },
+  {
+    id: "code",
+    nom: "Code et terminal",
+    icone: "code",
+    reglages: [
+      { nom: "Auteur des commits", mots: "git identité nom adresse email user.name signature" },
+      { nom: "Diagnostics du code", mots: "lsp erreurs avertissements serveur de langage rust-analyzer pyright pylsp typescript souligner" },
+      { nom: "Terminal sur le PC, hors conteneur", mots: "shell console bash commande ligne" },
     ],
   },
   {
@@ -117,6 +131,16 @@ const APPLICATION: Rubrique[] = [
       { nom: "Modèle de sens", mots: "installer télécharger supprimer granite sémantique" },
       { nom: "Citer les sources", mots: "agents références" },
       { nom: "Mémoire écrite par les agents", mots: "retenir oublier notes" },
+    ],
+  },
+  {
+    id: "apprentissage",
+    nom: "Apprentissage",
+    icone: "idee",
+    reglages: [
+      { nom: "Explications des agents", mots: "expliquer justifier détail débutant pourquoi apprendre" },
+      { nom: "Essaie d'abord", mots: "proposition prédiction chercher apprendre" },
+      { nom: "Badge de confiance", mots: "incertitude sources fiable doute" },
     ],
   },
   {
@@ -152,6 +176,11 @@ const APPLICATION: Rubrique[] = [
       { nom: "Sensibilité du micro", mots: "conversation converser" },
       { nom: "Si l'agent travaille quand tu parles", mots: "conversation interrompre converser" },
       { nom: "Retirer les hésitations avec", mots: "conversation condenseur ollama converser" },
+      { nom: "Lire les réponses à voix haute", mots: "conversation converser synthèse parler" },
+      { nom: "Lire les messages", mots: "voix haute synthèse vocale parler écouter tts" },
+      { nom: "Voix qui lit", mots: "lire voix haute synthèse vocale supertonic piper kokoro homme femme" },
+      { nom: "Vitesse de lecture (%)", mots: "lire voix haute lent rapide" },
+      { nom: "Langue lue", mots: "lire voix haute français anglais" },
       { nom: "Dire pour arrêter les agents", mots: "commande vocale" },
       { nom: "Dire pour garder la demande ouverte", mots: "commande vocale" },
       { nom: "Dire pour oublier la demande", mots: "commande vocale" },
@@ -183,6 +212,36 @@ const APPLICATION: Rubrique[] = [
     ],
   },
   {
+    id: "raccourcis",
+    nom: "Raccourcis clavier",
+    icone: "clavier",
+    // Pas action par action : la palette montrerait deux fois « Annuler ».
+    reglages: [
+      { nom: "Raccourcis partout", mots: "touche combinaison palette annuler rétablir aide changer conflit" },
+      { nom: "Raccourcis du canevas", mots: "touche combinaison dupliquer grouper supprimer zoom changer conflit" },
+    ],
+  },
+  {
+    id: "entretien",
+    nom: "Entretien",
+    icone: "entretien",
+    reglages: [
+      { nom: "Mises à jour", mots: "version nouvelle récente update mettre installer harness npm github image" },
+      { nom: "Chercher des mises à jour", mots: "vérifier internet automatique jamais version" },
+      { nom: "Place sur le disque", mots: "nettoyer libérer espace vider corbeille images conteneurs modèles compilations sauvegardes versions ménage plein" },
+    ],
+  },
+  {
+    id: "diagnostic",
+    nom: "Diagnostic",
+    icone: "recherche",
+    reglages: [
+      { nom: "Diagnostic du PC", mots: "panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport" },
+      { nom: "Journal technique", mots: "log trace erreur moteur exporter bug aide" },
+      { nom: "Place du journal technique (Mo, 0 : pas de journal)", mots: "log trace taille éteindre" },
+    ],
+  },
+  {
     id: "appareils",
     nom: "Appareils",
     icone: "ecran",
@@ -191,6 +250,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
       { nom: "Défilement sur le canevas", mots: "molette touchpad pavé tactile souris trackpad zoom pincer deux doigts" },
       { nom: "Me prévenir quand les agents ont fini ou m'attendent", mots: "notification alerte approbation accord avis navigateur" },
+      { nom: "Résumé à mon retour", mots: "absence nouveautés notifications bilan pause" },
       ACCES,
     ],
   },
@@ -200,6 +260,9 @@ const APPLICATION: Rubrique[] = [
  * PC lui-même (`local`). */
 export const rubriquesApplication = (local: boolean): Rubrique[] =>
   APPLICATION.map((r) => ({ ...r, reglages: r.reglages.filter((x) => local || x !== ACCES) }));
+
+/** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
+const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";
 
 /** Les rubriques des Réglages du projet. */
 export const RUBRIQUES_PROJET: Rubrique[] = [
@@ -214,7 +277,7 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     nom: "Comportement",
     icone: "reglages",
     reglages: [
-      ...REGLAGES.map((r) => ({ nom: r.libelle, mots: "hériter remplacer" })),
+      ...REGLAGES.map((r) => ({ nom: r.libelle, mots: `hériter remplacer ${motsDe(r.libelle)}`.trimEnd() })),
       { nom: "Accords retenus", mots: "approbation permission oublier révoquer autorisé domaine" },
     ],
   },
@@ -228,10 +291,15 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {
     id: "modele",
-    nom: "Modèle de projet",
+    nom: "Export et modèle",
     icone: "modele",
     bouton: true,
-    reglages: [{ nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" }],
+    reglages: [
+      { nom: "Exporter le projet", mots: "fichier partager donner transférer autre pc sortir" },
+      { nom: "Avec les fichiers du projet", mots: "exporter" },
+      { nom: "Avec la conversation", mots: "exporter messages" },
+      { nom: "Garder comme modèle de projet", mots: "réutiliser enregistrer gabarit copier" },
+    ],
   },
   {
     id: "apparence",

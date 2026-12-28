@@ -3,6 +3,7 @@
 
 import { Show, createEffect, createSignal, onCleanup } from "solid-js";
 
+import { actionDe, regles } from "../raccourcis";
 import Icone from "./Icone";
 
 /** Le temps de lire un avis et d'annuler. */
@@ -65,10 +66,10 @@ export function AvisCarte(props: { a: ReturnType<typeof creerAvis> }) {
 
 /** Ce que la carte sait faire d'une touche ne va pas au canevas. */
 export function retenirTouche(e: KeyboardEvent) {
-  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+  const action = actionDe(e, regles());
   // Échap a fermé quelque chose dans la carte : elle reste agrandie.
   const pris = e.key === "Escape" && e.defaultPrevented;
-  const duCanevas = ["Delete", "Backspace"].includes(e.key) || e.key.startsWith("Arrow") || (ctrl && "ad".includes(e.key.toLowerCase()));
+  const duCanevas = ["Delete", "Backspace"].includes(e.key) || e.key.startsWith("Arrow") || action === "toutChoisir" || action === "dupliquer" || action === "supprimer";
   if (pris || duCanevas) e.stopPropagation();
 }
 

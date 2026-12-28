@@ -7,7 +7,7 @@ pub(crate) mod appels;
 pub(crate) mod bibliotheque;
 mod crochets;
 mod etapes;
-mod execution;
+pub(crate) mod execution;
 pub(crate) mod outils;
 mod recettes;
 pub(crate) mod rejouer;
@@ -17,12 +17,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use binome_core::Actor;
+use binome_core::modeles::identifiant;
 use binome_core::protocol::ServerMsg;
 use binome_flux::doc::{self, Fiche};
 use binome_flux::gabarit::{ENTREE, PRECEDENT};
 use binome_flux::modele::{Lien, SORTIE, lire_champs};
 use binome_flux::verifier::{self, Projet};
-use binome_flux::{Flux, Noeud, Sorte, declencheurs};
+use binome_flux::{Flux, Noeud, Sorte, declencheurs, livres};
 use binome_store::flux::ESSAI;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -57,6 +58,10 @@ impl Marches {
     /// Une place vient peut-être de se libérer.
     pub(super) fn appeler_les_suivants(&self) {
         self.place.notify_waiters();
+    }
+
+    pub(crate) fn en_marche(&self) -> bool {
+        !self.vivantes.lock().unwrap().is_empty()
     }
 
     fn vivantes(&self) -> Vec<Arc<Execution>> {
@@ -127,6 +132,25 @@ impl Room {
     pub(crate) fn fiche_flux(&self, reference: &str) -> Result<Fiche, String> {
         self.read(|d| doc::trouver(d, reference))
             .ok_or_else(|| format!("Le projet n'a pas de flux « {reference} »."))
+    }
+
+    /// Un flux livré avec Binome, par son id ou son nom, confié au premier agent
+    /// du projet.
+    pub(crate) fn flux_livre(&self, reference: &str) -> Option<Fiche> {
+        let voulu = identifiant(reference);
+        let (id, mut flux) = livres::livres().into_iter().find(|(id, _)| *id == voulu)?;
+        let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
+        let premier = agents.iter().find(|a| !a.is_subagent());
+        let noms: Vec<String> = premier.map(|a| a.name.clone()).into_iter().collect();
+        livres::confier(&mut flux, &noms);
+        Some(Fiche {
+            id: id.to_string(),
+            flux,
+            actif: true,
+            auteur: None,
+            auteur_nom: String::new(),
+            a_valider: false,
+        })
     }
 
     /// Ce que la vérification d'un flux doit savoir du projet.
@@ -489,6 +513,7 @@ async fn vivre(room: Arc<Room>, e: Arc<Execution>) {
         }
     };
     e.finir(fin, &room.chat().masque());
+    room.noter_la_fin(&e.flux);
     room.flux.vivantes.lock().unwrap().retain(|x| x.id != e.id);
     room.ranger_flux(&e);
     room.annoncer_flux(&e);
@@ -553,4 +578,51 @@ pub(crate) fn salle_d_essai() -> (tempfile::TempDir, Arc<Room>) {
     let projet = store.create_project("P").unwrap().id;
     let room = crate::AppState::new(store, "jeton").room(&projet).unwrap();
     (dossier, room)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_works_while_one_of_its_flows_runs() {
+        let (_d, room) = salle_d_essai();
+        assert!(!room.flux.en_marche() && !room.en_travail());
+        let depart = Depart {
+            flux: "f".into(),
+            definition: livres::livres().remove(0).1,
+            contexte: Map::new(),
+            origine: Origine::de("main", ""),
+            parent: None,
+            profondeur: 0,
+            bloque: None,
+            hors_file: false,
+            essai: false,
+            rejeu: None,
+            pas: false,
+        };
+        let e = Execution::nouvelle(depart, &room.chat().masque());
+        room.flux.vivantes.lock().unwrap().push(e);
+        assert!(room.flux.en_marche() && room.en_travail());
+    }
+
+    #[test]
+    fn a_shipped_flow_goes_to_the_first_agent_of_the_human() {
+        let (_d, room) = salle_d_essai();
+        let agent = |nom: &str, parent: Option<&str>| -> binome_store::ProjectAgent {
+            let v = json!({ "id": nom, "name": nom, "harness": "x", "spawnedBy": parent });
+            serde_json::from_value(v).unwrap()
+        };
+        let agents = vec![agent("Aide", Some("Ada")), agent("Ada", None)];
+        assert!(agents[0].is_subagent() && !agents[1].is_subagent());
+        let store = room.chat().store();
+        store
+            .update_project(&room.id, |p| p.agents = agents)
+            .unwrap();
+        let f = room.flux_livre("Débat").unwrap();
+        assert_eq!(f.id, "debat");
+        let mut siens = f.flux.noeuds.iter().filter(|n| n.sorte == Sorte::Agent);
+        assert_eq!(siens.next().unwrap().texte("agent"), "Ada");
+        assert!(room.flux_livre("inconnu").is_none());
+    }
 }

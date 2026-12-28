@@ -1,0 +1,16 @@
+[package]
+name = "binome-carte"
+description = "Ce qu'un module Rust d'une carte ou d'un flux de Binome appelle (voir docs/rust.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Sans dépendance : ces sources partent telles quelles avec chaque module, qui
+# se compile alors sans réseau.
+[lib]
+name = "binome"
+
+[dev-dependencies]
+mutants.workspace = true

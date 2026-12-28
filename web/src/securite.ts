@@ -74,6 +74,7 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "delete", label: "Suppression" },
   { kind: "commit", label: "Commit Git" },
   { kind: "push", label: "Push Git" },
+  { kind: "pull", label: "Récupération Git" },
   { kind: "network", label: "Accès réseau nouveau" },
   { kind: "flow", label: "Flux créé par un agent" },
   { kind: "card", label: "Écriture d'une carte" },

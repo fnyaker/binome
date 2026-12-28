@@ -6,22 +6,83 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{DEPLOYER, MONTRER, Outil, Recette, Recettes, Recharge};
+use super::{DEPLOYER, DONNEES, MONTRER, Outil, Recette, Recettes, Recharge, SERVICES};
+use crate::compose;
 
 /// Le nom d'une recette, et les noms courants des commandes qui lui vont, du
 /// meilleur au moins bon.
-const NOMS: [(&str, &[&str]); 6] = [
+const NOMS: [(&str, &[&str]); 7] = [
     ("lancer", &["lancer", "run"]),
     ("construire", &["construire", "build", "all"]),
     ("verifier", &["verifier", "check", "lint", "typecheck"]),
     ("tester", &["tester", "test"]),
     (MONTRER, &["montrer", "dev", "serve", "start"]),
     (DEPLOYER, &["deployer", "deploy", "release"]),
+    (
+        DONNEES,
+        &["donnees", "db:reset", "db:seed", "reset-db", "seed"],
+    ),
 ];
 /// Où chercher l'interface web quand la racine n'en a pas.
 const DOSSIERS_WEB: [&str; 6] = ["", "web", "frontend", "client", "ui", "app"];
 /// Les bibliothèques Rust qui servent des pages.
 const SERVEURS_RUST: [&str; 5] = ["axum", "actix-web", "rocket", "warp", "leptos_axum"];
+
+/// Les bibliothèques qui ouvrent une fenêtre, et leurs paquets Debian.
+const FENETRES_RUST: [(&str, &[&str]); 9] = [
+    ("gtk4", &["libgtk-4-dev"]),
+    ("gtk", &["libgtk-3-dev"]),
+    ("sdl2", &["libsdl2-dev"]),
+    ("eframe", FENETRE_GL),
+    ("iced", FENETRE_GL),
+    ("slint", FENETRE_GL),
+    ("winit", FENETRE_GL),
+    ("macroquad", FENETRE_GL),
+    (
+        "bevy",
+        &[
+            "libasound2-dev",
+            "libudev-dev",
+            "libwayland-dev",
+            "libxkbcommon-x11-0",
+            "mesa-vulkan-drivers",
+        ],
+    ),
+];
+/// OpenGL par le processeur, et ce que `winit` charge en marche.
+const FENETRE_GL: &[&str] = &[
+    "libgl1-mesa-dri",
+    "libx11-xcb1",
+    "libxcursor1",
+    "libxi6",
+    "libxkbcommon-x11-0",
+    "libxrandr2",
+];
+const FENETRES_PYTHON: [(&str, &[&str]); 5] = [
+    ("tkinter", &["python3-tk"]),
+    ("pygame", &["python3-pygame"]),
+    ("gi", &["gir1.2-gtk-3.0", "gir1.2-gtk-4.0", "python3-gi"]),
+    ("PyQt5", &["python3-pyqt5"]),
+    ("PySide2", &["python3-pyside2.qtwidgets"]),
+];
+const PROGRAMMES_PYTHON: [&str; 5] = ["main.py", "app.py", "jeu.py", "game.py", "__main__.py"];
+
+/// Des logiciels Rust d'ailleurs, installés tels quels depuis crates.io (voir
+/// `docs/rust.md` § 6) : version, ce qu'on leur demande, ce que cela montre.
+const TRUNK: (&str, &str, &str) = (
+    "0.22.3",
+    "serve --address 127.0.0.1 --port $PORT",
+    "L'application Rust, compilée en WASM par Trunk.",
+);
+const MDBOOK: (&str, &str, &str) = (
+    "0.5.4",
+    "serve --hostname 127.0.0.1 --port $PORT",
+    "Le livre du projet, avec mdBook.",
+);
+/// Le livre, quand le projet montre déjà une application.
+const LIVRE: &str = "livre";
+/// La première fois, l'outil se compile.
+const DELAI_INSTALLATION: u32 = 1800;
 
 /// Les programmes qui servent souvent l'application, quand rien d'autre ne le dit.
 const SERVEURS_NODE: [&str; 4] = ["server.js", "serveur.js", "app.js", "index.js"];
@@ -51,19 +112,39 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
     if let Some(t) = lire("Cargo.toml") {
         p.cargo(&t, lire("src/main.rs").is_some());
     }
-    if premier(&["compose.yaml", "compose.yml", "docker-compose.yml"]).is_some() {
-        p.ajouter(
-            "services",
-            recette(
-                "docker compose up -d",
-                "Lance les services Compose (Docker sur le PC).",
-            ),
-        );
+    if let Some(fichier) = compose::FICHIERS.iter().find(|f| lire(f).is_some()) {
+        let r = Recette {
+            compose: fichier.to_string(),
+            serveur: true,
+            // Refabriquer une image à chaque enregistrement serait trop long.
+            recharge: Recharge::Main,
+            ..recette("", "Les conteneurs du projet, lancés par Binome.")
+        };
+        p.ajouter(SERVICES, r);
+    }
+    let page = lire("index.html");
+    // Trunk marque ses liens dans la page : la servir telle quelle ne
+    // montrerait rien.
+    if premier(&["Trunk.toml"]).is_some()
+        || page.as_deref().is_some_and(|t| t.contains("data-trunk"))
+    {
+        p.installe("trunk", MONTRER, &TRUNK);
+    }
+    if lire("book.toml").is_some() {
+        let nom = if p.0.recettes.contains_key(MONTRER) {
+            LIVRE
+        } else {
+            MONTRER
+        };
+        p.installe("mdbook", nom, &MDBOOK);
     }
     if !p.0.recettes.contains_key(MONTRER) {
         p.programme(&lire);
     }
-    if lire("index.html").is_some() {
+    if !p.0.recettes.contains_key(MONTRER) {
+        p.fenetre(&lire);
+    }
+    if page.is_some() {
         p.ajouter(
             MONTRER,
             Recette {
@@ -74,6 +155,13 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
                 )
             },
         );
+    }
+    // Rien d'autre à montrer : ce sont les services que l'on regarde.
+    let recettes = &mut p.0.recettes;
+    if !recettes.contains_key(MONTRER)
+        && let Some(r) = recettes.remove(SERVICES)
+    {
+        recettes.insert(MONTRER.into(), r);
     }
     p.0
 }
@@ -170,6 +258,26 @@ impl Proposition {
         }
     }
 
+    /// Un serveur écrit en Rust, installé la première fois et gardé ensuite.
+    fn installe(
+        &mut self,
+        outil: &str,
+        nom: &str,
+        (version, suite, description): &(&str, &str, &str),
+    ) {
+        self.outil(Outil::Rust);
+        let commande = format!(
+            "export PATH=\"$HOME/.cargo/bin:$PATH\"; command -v {outil} >/dev/null || cargo install {outil} --version {version} --locked && exec {outil} {suite}"
+        );
+        let r = Recette {
+            serveur: true,
+            delai: DELAI_INSTALLATION,
+            recharge: Recharge::Chaud,
+            ..recette(&commande, description)
+        };
+        self.ajouter(nom, r);
+    }
+
     /// Un petit serveur Node ou Python, reconnu à ce qu'il contient.
     fn programme(&mut self, lire: impl Fn(&str) -> Option<String>) {
         let cherche = |noms: &[&'static str], signes: &[&str]| {
@@ -233,6 +341,40 @@ impl Proposition {
         servir(commande, description, None);
     }
 
+    /// Une application à fenêtre, reconnue à la bibliothèque qu'elle utilise.
+    fn fenetre(&mut self, lire: impl Fn(&str) -> Option<String>) {
+        let mut ouvrir = |commande: String, paquets: &[&str], description: &str| {
+            self.0.paquets.extend(paquets.iter().map(|p| p.to_string()));
+            self.0.paquets.sort();
+            self.0.paquets.dedup();
+            let r = Recette {
+                ecran: true,
+                serveur: true,
+                ..recette(&commande, description)
+            };
+            self.ajouter(MONTRER, r);
+        };
+        if let Some(t) = lire("Cargo.toml").filter(|_| lire("src/main.rs").is_some())
+            && let Some((_, paquets)) = FENETRES_RUST.iter().find(|(n, _)| depend_de(&t, n))
+        {
+            return ouvrir("cargo run".into(), paquets, "La fenêtre du programme.");
+        }
+        for nom in PROGRAMMES_PYTHON {
+            let Some(code) = lire(nom) else { continue };
+            let importe = |n: &str| {
+                code.lines().map(str::trim).any(|l| {
+                    let mut mots = l.split([' ', '.', ',']);
+                    matches!(mots.next(), Some("import" | "from")) && mots.next() == Some(n)
+                })
+            };
+            if let Some((_, paquets)) = FENETRES_PYTHON.iter().find(|(n, _)| importe(n)) {
+                // Le Python du système voit les paquets Debian.
+                let commande = format!("exec /usr/bin/python3 {nom}");
+                return ouvrir(commande, paquets, "La fenêtre du programme.");
+            }
+        }
+    }
+
     fn cargo(&mut self, texte: &str, programme: bool) {
         self.outil(Outil::Rust);
         // À côté d'une interface web, les recettes Rust gardent leur nom propre.
@@ -259,11 +401,7 @@ impl Proposition {
         ]);
         if programme {
             recettes.insert("lancer", recette("cargo run", "Lance le programme."));
-            let sert = |l: &str| {
-                let nom = l.split(['=', '.']).next().unwrap_or("").trim();
-                SERVEURS_RUST.contains(&nom)
-            };
-            if texte.lines().any(sert) {
+            if SERVEURS_RUST.iter().any(|n| depend_de(texte, n)) {
                 let r = Recette {
                     serveur: true,
                     ..recette("cargo run", "L'application doit écouter le port $PORT.")
@@ -276,6 +414,13 @@ impl Proposition {
             self.ajouter(&nom, r);
         }
     }
+}
+
+/// Une ligne de `Cargo.toml` nomme-t-elle cette dépendance ?
+fn depend_de(cargo: &str, nom: &str) -> bool {
+    cargo
+        .lines()
+        .any(|l| l.split(['=', '.']).next().unwrap_or("").trim() == nom)
 }
 
 /// Le port que l'application écoute quoi qu'on lui dise (`listen(3000`) ;
@@ -469,6 +614,37 @@ mod tests {
     }
 
     #[test]
+    fn known_rust_tools_are_installed_once_then_serve() {
+        let dit = |outil: &str, version: &str, suite: &str| {
+            format!(
+                "export PATH=\"$HOME/.cargo/bin:$PATH\"; command -v {outil} >/dev/null || cargo install {outil} --version {version} --locked && exec {outil} {suite}"
+            )
+        };
+        let livre = dit("mdbook", "0.5.4", "serve --hostname 127.0.0.1 --port $PORT");
+        let r = projet(&[("book.toml", "")]);
+        assert_eq!(commandes(&r), [("montrer", &*livre)]);
+        assert_eq!(r.outils, [Outil::Rust]);
+        let m = &r.recettes[MONTRER];
+        assert!(m.serveur);
+        assert_eq!((m.recharge, m.delai), (Recharge::Chaud, 1800));
+        // L'application passe devant son livre.
+        let r = projet(&[("book.toml", ""), ("Makefile", "dev:\n")]);
+        assert_eq!(commandes(&r), [("livre", &*livre), ("montrer", "make dev")]);
+        let trunk = dit("trunk", "0.22.3", "serve --address 127.0.0.1 --port $PORT");
+        for fichiers in [
+            [("Trunk.toml", ""), ("Cargo.toml", "")],
+            [
+                ("index.html", "<link data-trunk rel=\"rust\">"),
+                ("Cargo.toml", ""),
+            ],
+        ] {
+            assert_eq!(projet(&fichiers).recettes[MONTRER].commande, trunk);
+        }
+        let r = projet(&[("index.html", "<p>")]);
+        assert!(r.recettes[MONTRER].commande.starts_with("python3"));
+    }
+
+    #[test]
     fn a_justfile_or_a_makefile_comes_first() {
         let r = projet(&[
             (
@@ -583,9 +759,60 @@ mod tests {
             commandes(&r),
             [
                 ("montrer", "python3 -m http.server $PORT --bind 127.0.0.1"),
-                ("services", "docker compose up -d"),
+                ("services", ""),
             ]
         );
+        let s = &r.recettes[SERVICES];
+        assert_eq!(
+            (s.compose.as_str(), s.recharge),
+            ("compose.yaml", Recharge::Main)
+        );
+        assert!(
+            Recettes::lire(&r.json()).is_ok(),
+            "ce qui est proposé se relit"
+        );
         assert!(r.recettes[MONTRER].serveur);
+    }
+
+    #[test]
+    fn a_program_with_a_window_shows_its_screen() {
+        for (fichiers, commande, paquet) in [
+            (
+                &[
+                    ("Cargo.toml", "[dependencies]\neframe = \"1\""),
+                    ("src/main.rs", ""),
+                ][..],
+                "cargo run",
+                "libgl1-mesa-dri",
+            ),
+            (
+                &[("jeu.py", "import sys\nimport pygame, os")],
+                "exec /usr/bin/python3 jeu.py",
+                "python3-pygame",
+            ),
+            (
+                &[("main.py", "from tkinter import ttk")],
+                "exec /usr/bin/python3 main.py",
+                "python3-tk",
+            ),
+        ] {
+            let r = projet(fichiers);
+            let m = &r.recettes[MONTRER];
+            assert_eq!(m.commande, commande);
+            assert!(m.ecran && m.serveur && m.port.is_none());
+            assert!(r.paquets.iter().any(|p| p == paquet), "{:?}", r.paquets);
+            assert!(Recettes::lire(&r.json()).is_ok());
+        }
+        // Un simple mot dans le code ne suffit pas, ni une bibliothèque sans programme.
+        let rien = projet(&[("main.py", "# import tkinter\nprint('gi')")]);
+        assert!(!rien.recettes.contains_key(MONTRER));
+        let rien = projet(&[("Cargo.toml", "gtk4 = \"1\"")]);
+        assert!(!rien.recettes.contains_key(MONTRER));
+    }
+
+    #[test]
+    fn a_seed_command_resets_the_trial_data() {
+        let r = projet(&[("package.json", r#"{"scripts":{"db:reset":"x","seed":"y"}}"#)]);
+        assert!(r.recettes[DONNEES].commande.ends_with("npm run db:reset"));
     }
 }

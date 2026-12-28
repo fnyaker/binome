@@ -98,12 +98,14 @@ impl Sorte {
                 "serveur", "harness", "modele", "effort", "consigne", "texte", "champs", "delai",
                 "essais",
             ],
-            Sorte::Script => &["langage", "code", "entree", "dossier", "delai", "essais"],
+            Sorte::Script => &[
+                "langage", "code", "crates", "entree", "dossier", "delai", "essais",
+            ],
             Sorte::Afficher => &["element", "titre", "texte", "ajouter"],
             Sorte::Lire => &["element", "document", "fichier"],
             Sorte::Publier => &["sujet", "donnees", "portee"],
             Sorte::Saisie => &["texte", "champs", "carte", "delai"],
-            Sorte::Validation => &["texte", "carte", "delai"],
+            Sorte::Validation => &["texte", "apercu", "carte", "delai"],
             Sorte::Condition => &["tests", "un_seul"],
             Sorte::Reunir => &[],
             Sorte::Boucle => &["tours", "liste", "tests", "un_seul"],
@@ -112,6 +114,9 @@ impl Sorte {
         }
     }
 }
+
+/// Le langage d'une étape « Script » compilée par Binome (docs/rust.md).
+pub const RUST: &str = "rust";
 
 /// La sortie principale d'une étape, et celle qu'elle prend si elle échoue.
 pub const SORTIE: &str = "sortie";

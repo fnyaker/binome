@@ -13,7 +13,6 @@ use binome_core::cartes::{self, Carte};
 use binome_core::protocol::ChatMessage;
 use binome_core::{Actor, CoreError, ops};
 use binome_flux::doc::Fiche;
-use binome_flux::livres;
 use binome_store::conso::Somme;
 use binome_store::heritage::{Overrides, Workspace};
 use binome_store::secours::Secours;
@@ -241,22 +240,11 @@ impl Room {
         if nom != JUGE_LIVRE {
             return self.fiche_flux(nom).map(Some);
         }
-        let (id, mut flux) = livres::livres()
-            .into_iter()
-            .find(|(id, _)| JUGE_LIVRE.ends_with(id))
-            .ok_or("Le flux « Départager » manque.")?;
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
-        let premier = agents.iter().find(|a| a.spawned_by.is_none());
-        let premier = premier.ok_or("Le juge a besoin d'un agent dans le projet.")?;
-        livres::confier(&mut flux, std::slice::from_ref(&premier.name));
-        Ok(Some(Fiche {
-            id: id.to_string(),
-            flux,
-            actif: true,
-            auteur: None,
-            auteur_nom: String::new(),
-            a_valider: false,
-        }))
+        if !agents.iter().any(|a| !a.is_subagent()) {
+            return Err("Le juge a besoin d'un agent dans le projet.".into());
+        }
+        Ok(self.flux_livre("departager"))
     }
 
     async fn lancer_tournoi(self: &Arc<Self>, carte: &str, d: Demande) -> Result<(), String> {

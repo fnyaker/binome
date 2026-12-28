@@ -38,6 +38,26 @@ Ctrl+K ne prend rien à un éditeur ou à une carte de Binome qui s'en sert, ni 
 une carte HTML qui a le focus (c'est une autre page), et n'ouvre rien par-dessus
 une fenêtre déjà ouverte.
 
+### Changer un raccourci
+
+Réglages, « Raccourcis clavier » (ou « Changer les raccourcis » dans la fenêtre
+de la touche « ? ») : choisis un champ, presse les nouvelles touches. Elles
+servent aussitôt partout : canevas, cartes, menus, palette, titres des boutons.
+Sur un Mac, Cmd vaut Ctrl ; un chiffre se lit à sa place, quel que soit le clavier.
+
+- **Se changent** : palette, aide, annuler et rétablir, tout choisir, dupliquer,
+  grouper, supprimer, tout voir, zoomer sur le choix, 100 %. L'arrêt d'urgence,
+  la voix et la capture gardent leur rubrique. Entrée, Échap, Tab, les flèches et
+  copier-coller sont fixes.
+- **Refusés** : une lettre ou un chiffre seul (il s'écrit), les touches fixes, et
+  celles que le navigateur garde (Ctrl+T, N et W, avec ou sans Maj). D'autres,
+  selon le navigateur ou le système, peuvent ne jamais arriver jusqu'à Binome.
+- **Conflit** : les deux lignes le disent. En attendant, l'arrêt d'urgence, la
+  voix et la capture passent d'abord, puis la première de la liste.
+- **Revenir** : par ligne, ou « Tout remettre comme à l'origine ». Seuls les
+  écarts sont retenus (`shortcuts` des réglages, communs à tous les appareils) ;
+  changé, un raccourci perd aussi ses secondes touches (Ctrl+Y, Retour arrière).
+
 ## 2. Se repérer
 
 - **Minicarte** : un bouton près du zoom la montre ; les éléments en petit, la
@@ -120,11 +140,13 @@ que l'historique ne sait plus rejouer se dit, et ne se propose plus.
 
 API :
 
-- `GET /api/projects/{id}/moments?canevas=&limite=&avant=` : `{ moments: [{ id,
+- `GET /api/projects/{id}/moments?canevas=&limite=&avant=&pair=` : `{ moments: [{ id,
   quand, auteurId, auteur, sorte, resume, elements }], avant, perdus }`, du plus
   ancien au plus récent ; 200 par page, 500 au plus. `avant` demande la page
   précédente (`null` : c'est tout) ; une page peut être vide et avoir une suite.
-  `perdus` : il y en a eu d'autres, qui ne se rejouent plus.
+  `perdus` : il y en a eu d'autres, qui ne se rejouent plus. `pair` nomme le
+  navigateur (son pair Loro) : `recus` dit alors combien de ses opérations le
+  moteur a, et la page redemande tant qu'un geste est encore en route.
 - `GET …/moments/{moment}?canevas=` : `{ canevas, elements: [{ id, genre, x, y, w,
   h, texte, cible, modele, marque }], reste }`. Jamais de code, d'état ni de
   secret ; 2 000 éléments et 4 000 caractères par texte au plus ; `marque` :

@@ -82,7 +82,7 @@ fil dit de lancer `claude auth login` sur le PC.
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
 généré : Node 22 (Debian bookworm), git, curl, Python 3, uv, ripgrep, jq, procps,
-les paquets npm du harness (`npm install -g …`), le pont MCP
+les paquets npm du harness à leur version épinglée ([entretien.md](entretien.md) § 2), le pont MCP
 `/usr/local/bin/binome-mcp` et le relais réseau `/usr/local/bin/binome-relais`
 (`crates/binome-agents/src/binome-relais.js`). Elle s'appelle `binome-<harness>:<empreinte>` : 12
 chiffres de l'empreinte (FNV-1a) du `Containerfile`. Quand la recette change,
@@ -130,7 +130,25 @@ Les recettes du projet (`tester`, `montrer`…, voir [apercu.md](apercu.md))
 tournent dans leur propre image, `binome-recettes:<empreinte>`, avec Node,
 Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` est
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
-harness.
+harness. Le terminal de l'humain s'ouvre dans la même image ([terminal.md](terminal.md)).
+
+## Podman dans les conteneurs
+
+« Podman dans les conteneurs » (`nestedPodman`, application ou projet, coupé par
+défaut) ajoute Podman à l'image des agents et des recettes, pour qu'ils
+fabriquent et lancent eux-mêmes des conteneurs. Il tourne sous un compte sans
+droits, sans `--privileged` ni socket du PC : seul l'appareil `/dev/fuse` est
+donné en plus. Limites :
+
+- il demande Podman comme moteur : avec Docker, le lancement est refusé, avec la
+  raison ;
+- les conteneurs du dedans partagent le réseau de celui qui les lance : filtré,
+  il passe par le proxy ;
+- ce qu'ils gardent disparaît avec le conteneur ;
+- il n'a pas encore été essayé avec un vrai Podman.
+
+Pour une base ou une API, préférer les services du projet, que Binome vérifie et
+montre (voir [services.md](services.md)).
 
 ## Git
 
@@ -138,7 +156,7 @@ Quand le projet ou un de ses agents tourne en conteneur, Git tourne lui aussi
 dans l'image des recettes, sans réseau (`--network none`), et jamais sur le PC
 dans le dossier du projet : un agent peut écrire dans `.git` de quoi lancer un
 programme. Sans moteur de conteneurs, Git répond par une erreur ; il ne se
-rabat pas sur le PC. Voir [code.md](code.md) § 4.
+rabat pas sur le PC. Les serveurs de langage suivent la même règle, le projet en lecture seule. Voir [code.md](code.md) § 4 et § 6.
 
 ## Ce qui reste à faire
 

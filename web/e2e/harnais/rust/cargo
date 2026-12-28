@@ -1,0 +1,40 @@
+#!/bin/sh
+# Faux Cargo : le vrai script de Binome (rust/compiler.sh) le lance dans le faux
+# conteneur, jamais un vrai `cargo build`. La source dit ce qu'il répond :
+#   FAUTE   une erreur du compilateur, à sa ligne
+#   LENT    une compilation d'une seconde
+# Une carte reçoit le module `BINOME_FAUX_WASM`. Un programme n'est qu'un mot, que
+# le faux conteneur joue : il rend son entrée, ou échoue si sa source contient
+# ÉCHOUE (`/bin/cat` pèse, selon le système, plus que ce que Binome accepte). La
+# crate glam manque tant que `cargo fetch` n'est pas passé.
+echo "$*" >> "$HOME/cargo.log"
+source=lib.rs
+[ -e main.rs ] && source=main.rs
+if [ "$1" = fetch ]; then
+  grep -q '^regex = ' Cargo.toml && { echo "error: failed to download regex" >&2; exit 101; }
+  mkdir -p "$HOME/.cargo/registry"
+  exit 0
+fi
+if grep -q '^\(glam\|regex\) = ' Cargo.toml && [ ! -d "$HOME/.cargo/registry" ]; then
+  echo "error: no matching package named \`glam\` found" >&2
+  echo "As a reminder, you're using offline mode (--offline)" >&2
+  exit 101
+fi
+if grep -q LENT "$source"; then sleep 1; fi
+ligne=$(grep -n FAUTE "$source" | head -n 1 | cut -d: -f1)
+if [ -n "$ligne" ]; then
+  printf '{"reason":"compiler-message","target":{"name":"module"},"message":{"level":"error","message":"mismatched types","spans":[{"is_primary":true,"line_start":%s,"column_start":5,"label":"expected `f64`, found `&str`"}],"children":[{"level":"help","message":"remove the quotes"}]}}\n' "$ligne"
+  echo "error: could not compile \`module\`" >&2
+  exit 101
+fi
+# cargo build --release --offline --target <cible> --message-format=json
+fait="$CARGO_TARGET_DIR/$5/release"
+mkdir -p "$fait"
+if [ "$source" = lib.rs ]; then
+  cp "$BINOME_FAUX_WASM" "$fait/module.wasm"
+elif grep -q ÉCHOUE "$source"; then
+  printf '\177ELF faux : échoue\n' > "$fait/module"
+else
+  printf '\177ELF faux : rend\n' > "$fait/module"
+fi
+echo '{"reason":"build-finished","success":true}'

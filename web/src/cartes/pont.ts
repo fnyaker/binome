@@ -37,6 +37,8 @@ export interface Hote {
   ecouter(sujet: string): Promise<unknown>;
   /** Lance un flux que le manifeste nomme : rend son résultat une fois fini. */
   lancerFlux(nom: string, entree: unknown): Promise<unknown>;
+  /** Garde une note dans la mémoire du projet, ou corrige celle de cet `id`. */
+  retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown>;
   /** Les derniers événements d'un sujet que la carte écoute. */
   historique(sujet: string, nombre: number): Promise<unknown>;
   /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
@@ -207,6 +209,10 @@ export function creerPontHote(
         return hote.ecouter(texteNonVide(a.sujet, "sujet"));
       case "flux.lancer":
         return hote.lancerFlux(texteNonVide(a.nom, "nom"), a.entree ?? {});
+      case "memoire.retenir": {
+        const note = { titre: texteNonVide(a.titre, "titre"), texte: texteNonVide(a.texte, "texte") };
+        return hote.retenir(a.id === undefined ? note : { ...note, id: texteNonVide(a.id, "id") });
+      }
       case "bus.historique":
         return hote.historique(texteNonVide(a.sujet, "sujet"), entierAttendu(a.nombre, "nombre"));
       case "bus.appeler": {
@@ -308,6 +314,7 @@ export function creerPontHote(
     envoyerFichiers: (chemins: unknown) => envoyer({ evenement: "fichiers", chemins }),
     envoyerTheme: (theme: { nom: string; accent: Record<string, string> | null }) =>
       envoyer({ evenement: "theme", theme }),
+    envoyerTouches: (touches: { annuler: string[]; retablir: string[] }) => envoyer({ evenement: "touches", touches }),
     /** La carte n'est plus affichée : ce qui y attendait part quand même. */
     fermer() {
       for (const [sujet, [donnees, portee]] of gardees)

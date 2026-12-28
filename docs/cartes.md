@@ -23,6 +23,7 @@ dans `cartes.rs`) :
 | --- | --- | --- |
 | `text` | texte | le titre (comme une note) |
 | `html`, `css`, `js` | textes | le code, coopératif comme tout texte |
+| `rust` | texte, facultatif | son module Rust, compilé en WebAssembly ([rust.md](rust.md)) |
 | `manifeste` | valeur (objet JSON) | les droits que la carte demande (§ 6) |
 | `etat` | carte Loro (clé → valeur JSON) | l'état partagé, synchronisé entre onglets et agents |
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
@@ -47,7 +48,8 @@ hérité du canevas parent), voir § 6.
   "publie": ["projet/curseur"],
   "ecoute": { "projet/brochage": { "type": "object", "required": ["broches"] } },
   "fichiers": ["meca/**/*.step", "/dossiers/Docs/*.md"],
-  "fichiersEcrits": ["rapports/*.csv"]
+  "fichiersEcrits": ["rapports/*.csv"],
+  "crates": ["glam"]
 }
 ```
 
@@ -84,15 +86,18 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
 - `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
   [reperes.md](reperes.md) § 6) ;
+- `terminal` : `true` ; la carte est un terminal, que seul l'humain ouvre
+  (voir [terminal.md](terminal.md)) ;
 - `qualite` : `true` ; l'interface montre alors ce que valent les tests du
   projet (voir [qualite.md](qualite.md)) ;
+- `memoire` : `true` ; la carte peut garder une note dans la mémoire du projet (§ 6) ;
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, fichier, connaissances,
-  qualite, equipe, tournoi, croquis, flux, editeurFlux. »), pour qu'une faute
+  fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
+  qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux. »), pour qu'une faute
   de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -227,17 +232,24 @@ Servies hors ligne par l'origine des cartes, copiées de `node_modules` dans
 | `d3` | `/bibliotheques/d3.js` (`d3/dist/d3.min.js`, global `d3`) | 7.9.2 | ISC |
 | `mermaid` | `/bibliotheques/mermaid.js` (global `mermaid`) | 13.0.0 | MIT |
 | `donnees` | `/bibliotheques/donnees.js` (`web/src/bibliotheques/donnees.ts`, global `Donnees`) | Binome | AGPL-3.0 |
+| `apprendre` | `/bibliotheques/apprendre.js` (`web/src/bibliotheques/apprendre.ts`, global `Apprendre`) | Binome | AGPL-3.0 |
 | `plan` | `/bibliotheques/plan.js` (`web/src/bibliotheques/plan/`, global `Plan`) | Binome | AGPL-3.0 |
 | `trois` | `/bibliotheques/trois.js` (`web/src/bibliotheques/trois/`, global `Trois`, avec three.js 0.188.0) | Binome | AGPL-3.0 (three.js : MIT) |
 | `occt` | `/bibliotheques/occt.js` (`web/src/bibliotheques/occt.ts`, global `Occt`), qui charge `occt-import-js` 0.0.23 (`.js` et `.wasm`) | Binome | AGPL-3.0 (`occt-import-js` et OpenCascade : LGPL-2.1, licences copiées à côté) |
 
-Les quatre dernières sont à Binome, pour que chaque carte ne les réécrive pas :
+Les cinq dernières sont à Binome, pour que chaque carte ne les réécrive pas :
 
 - **`Donnees`** lit ce qui se montre en graphique ou en table. `deTexte(texte)`
   (CSV ou JSON) et `deBus(donnees, horodatage)` rendent `{ colonnes: [{ nom,
   sorte }], lignes }`, `sorte` valant `nombre`, `date` ou `texte` ; `tableDeFlux()` et
   `ajouterPoint(table, point, max)` gardent les derniers points d'un flux ;
   `graduations`, `dateCourte` et `ecrireNombre` écrivent les axes.
+- **`Apprendre`** fait réviser et mesure une confiance ([apprentissage.md](apprentissage.md)).
+  `reviser(avant, su, aujourdhui, intervalles)` rend la prochaine date d'une question
+  (Leitner), `trier` et `bilan` ce qui attend ; `score`, `tranches`, `suivi` et
+  `verdict` lisent une liste de `{ sur, juste }` (Brier) ; `jour`, `plusTard` et
+  `dansCombien` comptent en jours ; `morceaux` sépare le code d'une phrase ;
+  `garderFocus(zone, dessiner)` redessine sans faire perdre le clavier.
 - **`Plan`** montre un dessin. `naviguer(element, { boite, dessiner, cliquer?,
   survoler?, kMax? })` donne le zoom et le déplacement (souris, molette, doigts, clavier) à
   n'importe quel dessin ; `lireDxf(texte)` rend une scène (couches, traits,
@@ -254,6 +266,9 @@ Les quatre dernières sont à Binome, pour que chaque carte ne les réécrive pa
 Une carte peut aussi écrire elle-même `<script src="/bibliotheques/d3.js">`.
 
 ## 4. Le pont `binome`
+
+Pour écrire une carte dans son éditeur et l'essayer sans agent :
+[sdk-cartes.md](sdk-cartes.md).
 
 `/pont.js` est chargé avant tout le reste et définit `window.binome`. Il parle à
 l'interface par `postMessage` ; chaque côté vérifie la source (`event.source`
@@ -283,6 +298,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
 | `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 8) |
+| `binome.memoire.retenir({ titre, texte, id? })` | garde une note dans la mémoire du projet, ou corrige celle de cet `id` ; promesse de `{ id }` (§ 6) |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
 de lire « x » : ajoute-le à manifeste.lit. »).
@@ -291,7 +307,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
@@ -423,6 +439,12 @@ de l'agent créateur (son niveau de réglage, sa mémoire « la première fois �
 une carte de l'humain suit le réglage du projet. Une carte ne modifie ni un
 canevas, ni le code, le manifeste ou les droits d'une autre carte, ni les
 siens.
+
+**Écrire dans la mémoire du projet** (`memoire` au manifeste) : `POST
+/api/projects/{id}/cartes/{carte}/retenir { titre, texte, id? }` → `{ id }`, signé du nom
+de la carte, avec le même accord `card`. Exception : une carte livrée avec Binome et
+restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de l'humain.
+Comme un agent, une carte ne change pas une note épinglée ; les secrets sont masqués.
 
 **Réseau**, à deux niveaux (décision de Maître), puis carte par carte. Le mode
 effectif d'une carte est celui de son canevas, sinon du canevas parent, et
@@ -871,11 +893,9 @@ inconnu aussi (404).
 - Rust et WebAssembly : tout le calcul des cartes est en Rust dans le moteur
   (manifeste, origines, remplacements, couleurs en dur, droits, CSP, page) ;
   l'interface n'en garde qu'un miroir de quelques lignes (le mode réseau d'un
-  canevas, pour sa barre). Rien ne tourne encore en WebAssembly dans la page :
-  il faudrait la cible `wasm32-unknown-unknown` et `wasm-bindgen` dans la
-  chaîne de construction et la CI, pour un gain nul sur ces calculs. Ce sera
-  utile pour des cartes dont le code est du Rust compilé (rendu 3D,
-  simulations) : une bibliothèque locale de plus, servie comme Chart.js.
+  canevas, pour sa barre). Les calculs de la page restent en JavaScript,
+  mesure à l'appui ([rust.md](rust.md) § 8) ; une carte, elle, peut porter son
+  module Rust.
 - Un changement du réglage `cardNetwork` du projet ou de l'application compte
   au prochain chargement d'une carte (celui d'un canevas la recharge tout de
   suite).

@@ -1,0 +1,25 @@
+/* La carte Terminal (docs/terminal.md). */
+.terminal-carte { background: var(--surface-1); border-radius: 0 0 var(--radius-card) var(--radius-card); overflow: hidden; }
+.terminal-carte:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.terminal-barre { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-4) var(--space-12); border-bottom: 1px solid var(--line); }
+.terminal-ou { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-12); color: var(--text-dim); }
+.terminal-ou.fini { white-space: normal; overflow-wrap: anywhere; }
+/* Hors conteneur : on ne doit pas l'oublier. */
+.terminal-ou.pc { color: var(--warning); font-weight: 600; }
+.terminal-barre button.icon { flex: none; min-width: 26px; min-height: 26px; padding: 0; }
+.terminal-cadre { flex: 1; min-height: 0; padding: var(--space-8) var(--space-4) var(--space-4) var(--space-12); overflow: hidden; cursor: text; }
+.terminal-cadre[hidden] { display: none; }
+.terminal-cadre .xterm { height: 100%; }
+/* Le noir de xterm dépasse d'une fraction de ligne sous la dernière. */
+.terminal-cadre .xterm .xterm-viewport { background-color: transparent; }
+.terminal-cadre.repos { opacity: 0.6; }
+.terminal-choix {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--space-12);
+  padding: var(--space-16); overflow: auto; text-align: center; color: var(--text-dim);
+}
+.terminal-choix p { margin: 0; max-width: 46ch; }
+.terminal-choix strong { color: var(--text); }
+.terminal-cadre:not([hidden]) ~ .terminal-choix { flex: none; border-top: 1px solid var(--line); }
+.terminal-gestes { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
+.terminal-touches { display: flex; gap: var(--space-4); padding: var(--space-8); overflow-x: auto; border-top: 1px solid var(--line); }
+.terminal-touches button { flex: none; min-width: 44px; min-height: 40px; padding: 0 var(--space-8); font-size: var(--size-13); user-select: none; -webkit-user-select: none; }

@@ -6,7 +6,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from
 import { texteDe, etapes as etapesDe } from "../../activite";
 import { api } from "../../api";
 import { avantElles, departsPossibles, prets } from "../../flux/rejouer";
-import { type Flux, type Noeud, depart, fluxDe, nu } from "../../flux/modele";
+import { type Flux, type Noeud, depart, estDuCode, fluxDe, nu } from "../../flux/modele";
 import { type Etape, type Passage, type Recit, direDuree, direEtape, direEtat, direOrigine, enCours, enTexte, questions, recu } from "../../flux/recits";
 import type { ProjectSync } from "../../sync";
 import Icone from "../Icone";
@@ -170,7 +170,7 @@ export default function SuiviFlux(props: {
         {(n) => <Valeur nom={`« ${n.nom} » a donné`} valeur={dernier(n.id)?.sortie ?? dernier(n.id)?.erreur} titre={titre} />}
       </For>
       <Valeur nom="Elle va recevoir" valeur={recu(dernier(p.etape.id)?.entree)} />
-      <Show when={p.etape.sorte === "script" && !p.etape.params.entree && p.etape.params.langage !== "recette"}>
+      <Show when={p.etape.sorte === "script" && !p.etape.params.entree && estDuCode(p.etape)}>
         <span class="muted small">Elle va recevoir tout ce que le flux a déjà donné.</span>
       </Show>
       <span class="flux-gestes">

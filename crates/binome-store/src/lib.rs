@@ -29,12 +29,15 @@ use time::format_description::well_known::Rfc3339;
 pub mod acces;
 pub mod apercus;
 pub mod appels;
+pub mod bilan;
 pub mod bus;
 pub mod cartes;
 pub mod coffre;
 pub mod conso;
 pub mod contexte;
 pub mod dictees;
+pub mod echange;
+pub mod fil;
 pub mod flux;
 pub mod flux_versions;
 pub mod folders;
@@ -45,6 +48,7 @@ pub mod modeles;
 mod moments;
 pub mod passations;
 pub mod permissions;
+pub mod poids;
 pub mod projets;
 pub mod qualite;
 pub mod reseau;
@@ -60,7 +64,7 @@ pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
 
 pub use settings::{
     ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
-    Settings, Theme, VoiceEngine, WriteMode,
+    Settings, Speech, Theme, VoiceEngine, WriteMode,
 };
 
 const INDEX_FILE: &str = "project.json";
@@ -368,6 +372,46 @@ impl Store {
         Ok(purged)
     }
 
+    /// Les projets de la corbeille, le plus récemment supprimé d'abord.
+    pub fn corbeille(&self) -> Vec<Jete> {
+        let entrees = fs::read_dir(self.root.join(TRASH_DIR)).into_iter();
+        let mut out: Vec<Jete> = entrees
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter_map(|e| {
+                let (chemin, dossier) = (e.path(), e.file_name().into_string().ok()?);
+                let raw = fs::read(chemin.join(INDEX_FILE)).ok();
+                let info = raw.and_then(|r| format::lire_index(&r).ok());
+                let quand = fs::read_to_string(chemin.join(DELETED_AT_FILE));
+                Some(Jete {
+                    dossier,
+                    chemin,
+                    nom: info.map(|i| i.name),
+                    quand: quand.unwrap_or_default().trim().to_string(),
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.quand.cmp(&a.quand));
+        out
+    }
+
+    /// Efface tout de suite un projet de la corbeille, nommé par son dossier.
+    /// `avant` : comme pour [`Store::purge_trash`], mais son échec se dit.
+    pub fn jeter(
+        &self,
+        dossier: &str,
+        avant: impl Fn(&[String]) -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), String> {
+        let jete = self.corbeille().into_iter().find(|j| j.dossier == dossier);
+        let jete = jete.ok_or("Ce projet n'est plus dans la corbeille.")?;
+        let cles = self
+            .secrets_orphelins(&jete.chemin)
+            .map_err(|e| e.to_string())?;
+        avant(&cles)?;
+        fs::remove_dir_all(&jete.chemin).map_err(|e| e.to_string())
+    }
+
     /// Les clés des secrets du projet rangé dans `jete` (un dossier de la
     /// corbeille) que ni le projet vivant du même identifiant, restauré d'une
     /// sauvegarde, ni une autre copie dans la corbeille ne déclare.
@@ -440,6 +484,18 @@ impl Store {
         }
         Ok(self.root.join(id))
     }
+}
+
+/// Un projet de la corbeille.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Jete {
+    /// Le nom de son dossier dans la corbeille.
+    pub dossier: String,
+    pub chemin: PathBuf,
+    /// `None` : son index ne se lit plus.
+    pub nom: Option<String>,
+    /// Quand il y est arrivé (RFC 3339), vide si on ne sait plus.
+    pub quand: String,
 }
 
 /// Un identifiant de projet : jamais un chemin.
@@ -631,6 +687,7 @@ impl Journal {
         conn.execute_batch(dictees::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
         conn.execute_batch(flux_versions::SCHEMA)?;
+        conn.execute_batch(bilan::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -973,7 +1030,7 @@ impl Journal {
         if changed == 0 {
             return Err(StoreError::NotFound(m.id.clone()));
         }
-        Ok(())
+        self.noter_fin(&m.id, m.status)
     }
 
     /// Les `limit` derniers messages, du plus ancien au plus récent.
@@ -986,26 +1043,31 @@ impl Journal {
     /// Les messages les plus récents d'abord, ceux d'un seul canal si `channel`
     /// est donné.
     fn latest_messages(&self, channel: Option<&str>, limit: usize) -> Result<Vec<ChatMessage>> {
-        let filter = if channel.is_some() {
-            "WHERE channel = ?2"
-        } else {
-            ""
-        };
+        let limit = limit as i64;
+        match channel {
+            Some(channel) => self.lire_messages(
+                "WHERE channel = ?1 ORDER BY rowid DESC LIMIT ?2",
+                params![channel, limit],
+            ),
+            None => self.lire_messages("ORDER BY rowid DESC LIMIT ?1", params![limit]),
+        }
+    }
+
+    /// Les messages que choisit et range `suite` (la fin de la requête).
+    pub(crate) fn lire_messages(
+        &self,
+        suite: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<ChatMessage>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
                     (SELECT images FROM message_images WHERE message_id = messages.id),
                     (SELECT brut FROM message_dictees WHERE message_id = messages.id)
-             FROM messages {filter} ORDER BY rowid DESC LIMIT ?1"
+             FROM messages {suite}"
         ))?;
-        let limit = limit as i64;
-        let rows: Vec<RawMessage> = match channel {
-            Some(channel) => stmt
-                .query_map(params![limit, channel], raw_message)?
-                .collect::<Result<_, _>>()?,
-            None => stmt
-                .query_map([limit], raw_message)?
-                .collect::<Result<_, _>>()?,
-        };
+        let rows: Vec<RawMessage> = stmt
+            .query_map(params, raw_message)?
+            .collect::<Result<_, _>>()?;
         let mut out = Vec::new();
         for (mut m, (kind, status, activities, context, images)) in rows {
             m.author_kind = from_word(&kind)?;
@@ -1024,9 +1086,15 @@ impl Journal {
     /// s'écrivait) ne se terminera jamais : on le passe en erreur.
     /// Renvoie le nombre de messages corrigés.
     pub fn fail_streaming_messages(&self) -> Result<usize> {
+        let en_cours = word(&MessageStatus::Streaming);
+        self.conn.execute(
+            "INSERT OR IGNORE INTO message_fins (message_id, at)
+             SELECT id, ?1 FROM messages WHERE status = ?2",
+            params![now(), en_cours],
+        )?;
         Ok(self.conn.execute(
             "UPDATE messages SET status = ?1 WHERE status = ?2",
-            params![word(&MessageStatus::Error), word(&MessageStatus::Streaming)],
+            params![word(&MessageStatus::Error), en_cours],
         )?)
     }
 
@@ -1299,7 +1367,7 @@ mod tests {
         assert_eq!(lignes().len(), creation.len() + 5);
     }
 
-    fn chat_message(id: &str, text: &str) -> ChatMessage {
+    pub(crate) fn chat_message(id: &str, text: &str) -> ChatMessage {
         ChatMessage {
             id: id.into(),
             channel: "fil".into(),
@@ -1327,7 +1395,7 @@ mod tests {
         }
     }
 
-    fn journal_of(dir: &Path) -> (Store, String, Journal) {
+    pub(crate) fn journal_of(dir: &Path) -> (Store, String, Journal) {
         let store = Store::open(dir).unwrap();
         let p = store.create_project("m").unwrap();
         let j = store.journal(&p.id).unwrap();
@@ -2010,6 +2078,72 @@ mod tests {
         assert_eq!(purger().unwrap(), 1);
         assert!(!trashed.exists());
         assert_eq!(store.list_projects().unwrap(), vec![keep]);
+    }
+
+    #[test]
+    fn one_project_of_the_trash_is_erased_on_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.corbeille(), []);
+        let mettre = |nom: &str, quand: &str| {
+            let p = store.create_project(nom).unwrap();
+            store
+                .update_project(&p.id, |p| {
+                    p.secrets = vec![coffre::SecretRef {
+                        name: "CLE".into(),
+                        agents: None,
+                    }]
+                })
+                .unwrap();
+            store.trash_project(&p.id).unwrap();
+            let chemin = dir.path().join(TRASH_DIR).join(&p.id);
+            fs::write(chemin.join(DELETED_AT_FILE), format!("{quand}\n")).unwrap();
+            p.id
+        };
+        let vieux = mettre("Vieux", "2026-01-01T00:00:00Z");
+        let neuf = mettre("Neuf", "2026-02-01T00:00:00Z");
+        // Un fichier perdu là n'est pas un projet ; un index illisible, si.
+        fs::write(dir.path().join(TRASH_DIR).join("note.txt"), "x").unwrap();
+        fs::create_dir(dir.path().join(TRASH_DIR).join("casse")).unwrap();
+        let vus: Vec<_> = store
+            .corbeille()
+            .into_iter()
+            .map(|j| (j.dossier, j.nom, j.quand))
+            .collect();
+        let ligne = |id: &str, nom: &str, q: &str| (id.into(), Some(nom.into()), q.into());
+        assert_eq!(
+            vus,
+            [
+                ligne(&neuf, "Neuf", "2026-02-01T00:00:00Z"),
+                ligne(&vieux, "Vieux", "2026-01-01T00:00:00Z"),
+                ("casse".into(), None, String::new()),
+            ]
+        );
+        // Le trousseau refuse : le projet reste, et l'erreur se dit.
+        assert_eq!(
+            store.jeter(&vieux, |_| Err("fermé".into())),
+            Err("fermé".into())
+        );
+        assert_eq!(store.corbeille().len(), 3);
+        let cles = std::cell::RefCell::new(Vec::new());
+        let garder = |c: &[String]| {
+            cles.borrow_mut().extend_from_slice(c);
+            Ok(())
+        };
+        store.jeter(&vieux, garder).unwrap();
+        assert_eq!(*cles.borrow(), [format!("projet/{vieux}/CLE")]);
+        assert!(!dir.path().join(TRASH_DIR).join(&vieux).exists());
+        assert!(dir.path().join(TRASH_DIR).join(&neuf).exists());
+        // Un nom qui n'est pas dans la liste ne mène nulle part.
+        for faux in ["..", &vieux, "note.txt", ""] {
+            assert!(
+                store
+                    .jeter(faux, |_| Ok(()))
+                    .unwrap_err()
+                    .contains("corbeille")
+            );
+        }
+        assert!(dir.path().join(TRASH_DIR).join("note.txt").exists());
     }
 
     #[test]

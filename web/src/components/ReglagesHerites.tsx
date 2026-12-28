@@ -1,18 +1,22 @@
 import { For, Show, createSignal } from "solid-js";
 
-import { Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings } from "../api";
+import { AuteurGit, Harness, Limit, LocalServer, NetworkCatalog, Overrides, ProjectAgent, Secours, Settings, VoiceName } from "../api";
 import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
+import { choixDeVoix } from "../lecture";
 import { Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
 import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
+import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
 import AccordsRetenus from "./AccordsRetenus";
 import { AIDE_MOTIFS, Choix, Familles, Motifs, Nombre } from "./Champs";
 import Ligne, { Groupe, type Lien } from "./Ligne";
 import LimitField from "./LimitField";
+import CratesRust, { AIDE_CRATES } from "./CratesRust";
+import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
 import { DomainesField, ListesReseau } from "./Reseau";
 
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
@@ -20,12 +24,14 @@ const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   consigne: AIDE_CONSIGNE,
   motifs: AIDE_MOTIFS,
   secours: AIDE_SECOURS,
+  crates: AIDE_CRATES,
   familles: AIDE_FAMILLES,
+  identite: AIDE_IDENTITE,
   budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
 };
 
 /** L'aide d'un seul réglage. */
-const AIDES_DE: Partial<Record<Cle, string>> = { commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES };
+const AIDES_DE: Partial<Record<Cle, string>> = { commandBlock: AIDE_COMMANDES, commandAsk: AIDE_DEMANDEES, terminalPc: AIDE_TERMINAL_PC, codeDiagnostics: AIDE_DIAGNOSTICS };
 
 /** Rubrique « Comportement » des réglages du projet : pour le projet ou un de
  * ses agents, chaque réglage rangé par thème, avec sa source (hérité ou
@@ -41,6 +47,8 @@ export default function ReglagesHerites(props: {
   catalogue?: NetworkCatalog;
   /** Les modèles de transcription proposés pour la voix (`GET /api/voix`). */
   modeles?: { valeur: string; libelle: string }[];
+  /** Les voix de ce PC qui lisent les messages. */
+  voix?: VoiceName[];
   /** Les serveurs de modèles locaux, pour le condenseur. */
   serveurs?: LocalServer[];
   /** Les harness détectés et actifs, pour les modèles de secours. */
@@ -75,6 +83,8 @@ export default function ReglagesHerites(props: {
         return choix(() => r.choix!);
       case "modele":
         return choix(() => [{ valeur: "auto", libelle: afficher(r.cle, "auto") }, ...(props.modeles ?? [])]);
+      case "voix":
+        return choix(() => choixDeVoix(props.voix ?? [], String(e().valeur)));
       case "condenseur":
         return choix(() => [{ valeur: "", libelle: afficher(r.cle, "") }, ...condenseurs(props.serveurs ?? [], String(e().valeur))]);
       case "case":
@@ -88,7 +98,7 @@ export default function ReglagesHerites(props: {
           />
         );
       case "nombre":
-        return <Nombre {...commun} min={r.min ?? 0} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
+        return <Nombre {...commun} min={r.min ?? 0} max={r.max} valeur={e().valeur as number} onChange={(n) => changer(r.cle, n)} />;
       case "secondes":
         return (
           <Nombre
@@ -150,6 +160,8 @@ export default function ReglagesHerites(props: {
         return <Motifs {...commun} exemple="docker *" valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "familles":
         return <Familles label={commun.label} retirees={e().valeur as string[]} onChange={(f) => changer(r.cle, f)} />;
+      case "crates":
+        return <CratesRust label={commun.label} valeur={e().valeur as string[]} onChange={(liste) => changer(r.cle, liste)} />;
       case "secours":
         return (
           <ChampSecours
@@ -159,6 +171,8 @@ export default function ReglagesHerites(props: {
             onChange={(liste) => changer(r.cle, liste)}
           />
         );
+      case "identite":
+        return <ChampIdentite label={commun.label} valeur={e().valeur as AuteurGit} onChange={(i) => changer(r.cle, i ?? undefined)} />;
       case "budget":
         return <ChampBudget label={commun.label} valeur={e().valeur as Budget} onChange={(b) => changer(r.cle, b)} />;
       case "domaines":
@@ -173,8 +187,8 @@ export default function ReglagesHerites(props: {
         nom={court}
         cle={r.libelle}
         aide={AIDES[r.sorte] ?? AIDES_DE[r.cle]}
-        large={["listes", "familles", "consigne", "secours", "budget"].includes(r.sorte)}
-        sansChamp={["listes", "familles", "secours", "budget"].includes(r.sorte)}
+        large={["crates", "listes", "familles", "consigne", "secours", "budget", "identite"].includes(r.sorte)}
+        sansChamp={["crates", "listes", "familles", "secours", "budget", "identite"].includes(r.sorte)}
         refus={refus()?.cle === r.cle ? refus()!.texte : null}
         donnees={{
           "data-cle": r.cle,

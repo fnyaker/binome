@@ -212,6 +212,17 @@ impl Acces {
                 .is_ok_and(|l| l.iter().any(|a| a.id == id))
     }
 
+    /// Cette connexion peut-elle porter un terminal ? Depuis le PC, oui.
+    pub(crate) fn permet_terminal(&self, appareil: Option<&Associe>) -> bool {
+        let Some(Associe(id)) = appareil else {
+            return true;
+        };
+        let appareils = self.appareils.lock().unwrap();
+        appareils
+            .as_ref()
+            .is_ok_and(|l| l.iter().any(|a| &a.id == id && a.terminal))
+    }
+
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
     /// est refusée. Une autre page ouverte dans le navigateur se trahit par
     /// son `Origin`.
@@ -326,18 +337,42 @@ impl Acces {
     }
 }
 
+/// Ce que l'humain a permis de plus à un appareil.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Droits {
+    pub(crate) reglages: bool,
+    pub(crate) terminal: bool,
+}
+
+impl From<&Appareil> for Droits {
+    fn from(a: &Appareil) -> Self {
+        Droits {
+            reglages: a.reglages,
+            terminal: a.terminal,
+        }
+    }
+}
+
 /// Ce qu'un appareil n'a pas le droit de faire ; `None` : permis. `route` est
 /// le motif de la route, pas l'adresse demandée.
-pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<&'static str> {
+pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<&'static str> {
     // L'essai d'un serveur MCP lance un programme sur le PC.
     let au_pc = ["/api/captures", "/api/serveurs-mcp/essai"].contains(&route);
     if route.starts_with("/api/acces") || route.ends_with("/mcp") || au_pc {
         return Some("Cela se fait seulement sur le PC.");
     }
+    if route.contains("/terminal") {
+        return (!droits.terminal).then_some(
+            "Cet appareil ne peut pas ouvrir de terminal. Permets-le sur le PC, dans Réglages, « Accès depuis un téléphone ».",
+        );
+    }
     let lecture = methode == Method::GET;
     let reglage = match route {
         // Les dossiers du PC, pour en partager un.
         "/api/folders" => true,
+        // Il dit ce que fait le PC, au-delà des projets.
+        "/api/diagnostic" => true,
+        r if r.starts_with("/api/journal-technique") || r.starts_with("/api/place") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
             !lecture
@@ -348,14 +383,18 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
                     "/api/sauvegardes",
+                    "/api/mises-a-jour",
                     "/api/voix/modeles",
                     "/api/voix/outils",
+                    // Un projet, des rôles venus d'ailleurs.
+                    "/api/importer",
+                    "/api/partage/importer",
                 ]
                 .iter()
                 .any(|p| r.starts_with(p))
         }
     };
-    (reglage && !reglages).then_some(
+    (reglage && !droits.reglages).then_some(
         "Cet appareil ne peut pas changer les réglages. Permets-le sur le PC, dans Réglages, « Accès depuis un téléphone ».",
     )
 }
@@ -508,6 +547,21 @@ mod tests {
             .iter()
             .map(|(n, v)| (n.parse().unwrap(), HeaderValue::from_static(v)))
             .collect()
+    }
+
+    #[test]
+    fn un_terminal_se_permet_appareil_par_appareil() {
+        let (_d, s, a) = acces();
+        let appareil = |id: &str, terminal| {
+            let mut a = Appareil::nouveau(id, "x", "j", "2026-01-01T00:00:00Z");
+            a.terminal = terminal;
+            a
+        };
+        a.changer(&s, |l| *l = vec![appareil("1", true), appareil("2", false)])
+            .unwrap();
+        let permis = |id: &str| a.permet_terminal(Some(&Associe(id.into())));
+        assert!(a.permet_terminal(None), "depuis le PC");
+        assert!(permis("1") && !permis("2") && !permis("3"));
     }
 
     #[test]
@@ -732,6 +786,10 @@ mod tests {
 
     #[test]
     fn ce_qu_un_appareil_ne_peut_pas_faire() {
+        const TOUT: Droits = Droits {
+            reglages: true,
+            terminal: true,
+        };
         let (get, put, post, del) = (Method::GET, Method::PUT, Method::POST, Method::DELETE);
         for (m, r) in [
             (&get, "/api/acces"),
@@ -741,11 +799,28 @@ mod tests {
             (&post, "/api/serveurs-mcp/essai"),
         ] {
             assert!(
-                interdit(m, r, true)
+                interdit(m, r, TOUT)
                     .unwrap()
                     .contains("seulement sur le PC"),
                 "{r}"
             );
+        }
+        // Un terminal vaut plus que les réglages : il a son propre accord.
+        for (m, r) in [
+            (&get, "/ws/projects/{id}/terminal/{carte}"),
+            (&get, "/api/projects/{id}/terminal/{carte}"),
+            (&post, "/api/projects/{id}/terminal/{carte}"),
+        ] {
+            let sans = Droits {
+                terminal: false,
+                ..TOUT
+            };
+            assert!(interdit(m, r, sans).unwrap().contains("terminal"), "{r}");
+            let avec = Droits {
+                reglages: false,
+                ..TOUT
+            };
+            assert_eq!(interdit(m, r, avec), None, "{r}");
         }
         for (m, r) in [
             (&put, "/api/settings"),
@@ -753,15 +828,30 @@ mod tests {
             (&put, "/api/secrets"),
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
+            (&post, "/api/place/nettoyer"),
+            (&get, "/api/place"),
+            (&get, "/api/diagnostic"),
+            (&get, "/api/journal-technique"),
+            (&get, "/api/journal-technique/export"),
+            (&del, "/api/journal-technique"),
+            (&post, "/api/mises-a-jour/verifier"),
+            (&put, "/api/mises-a-jour/harness/codex"),
             (&post, "/api/voix/modeles/{id}"),
             (&post, "/api/voix/outils/{id}/basculer"),
+            (&post, "/api/importer"),
+            (&post, "/api/partage/importer"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
             (&post, "/api/projects/{id}/flux/{flux}/adresse"),
             (&del, "/api/projects/{id}/flux/{flux}/adresse"),
         ] {
-            assert!(interdit(m, r, false).unwrap().contains("réglages"), "{r}");
-            assert_eq!(interdit(m, r, true), None, "{r}");
+            assert!(
+                interdit(m, r, Droits::default())
+                    .unwrap()
+                    .contains("réglages"),
+                "{r}"
+            );
+            assert_eq!(interdit(m, r, TOUT), None, "{r}");
         }
         for (m, r) in [
             (&get, "/api/settings"),
@@ -769,13 +859,15 @@ mod tests {
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),
+            (&get, "/api/projects/{id}/export"),
+            (&post, "/api/partage"),
             (&post, "/api/projects"),
             (&post, "/api/emergency-stop"),
             (&post, "/api/voix/transcrire"),
             (&post, "/api/projects/{id}/sauvegardes"),
             (&get, "/ws/projects/{id}"),
         ] {
-            assert_eq!(interdit(m, r, false), None, "{r}");
+            assert_eq!(interdit(m, r, Droits::default()), None, "{r}");
         }
     }
 }

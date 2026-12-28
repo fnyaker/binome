@@ -4,6 +4,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { api } from "../../api";
+import { partager } from "../../echange";
 import {
   ajouterEtape,
   creerFlux,
@@ -15,7 +16,7 @@ import {
   supprimerEtape,
   supprimerFlux,
 } from "../../flux/ecrire";
-import { FAMILLES, type Fiche, type Flux, type Probleme, SORTES, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsNeufs } from "../../flux/modele";
+import { FAMILLES, MORCEAUX, type Fiche, type Flux, type Probleme, SORTES, type Morceau, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsDuMorceau, paramsNeufs } from "../../flux/modele";
 import { enCours } from "../../flux/recits";
 import { libre, placeApres, placeSeule } from "../../flux/trace";
 import type { Point } from "../../gestes";
@@ -92,14 +93,18 @@ export default function EditeurFlux(props: {
   createEffect(() => panneau()?.genre === "etape" && !choisie() && setPanneau(null));
   const choisir = (e: string | null) => setPanneau(e ? { genre: "etape", id: e } : null);
 
-  const ajouter = (sorte: Sorte, depuis?: { de: string; sortie: string }, place?: Point) => {
+  /** Une étape neuve, ou un morceau tout réglé. */
+  const ajouter = (quoi: Sorte | Morceau, depuis?: { de: string; sortie: string }, place?: Point) => {
     const f = props.flux;
     const de = depuis && f.noeuds.find((n) => n.id === depuis.de);
     const p = place ? libre(f.noeuds, place) : de ? placeApres(f, de, depuis.sortie) : placeSeule(f);
-    const nom = nomLibre(SORTES[sorte].nom, f.noeuds.map((n) => n.nom));
+    const tout = typeof quoi === "object" ? quoi : null;
+    const sorte = tout?.sorte ?? (quoi as Sorte);
+    const params = tout ? paramsDuMorceau(tout, de) : paramsNeufs(sorte, props.agents[0]?.name);
+    const nom = nomLibre((tout ?? SORTES[sorte]).nom, f.noeuds.map((n) => n.nom));
     let neuve = "";
     sync.edit(
-      (d) => (neuve = ajouterEtape(d, id, { sorte, nom, params: paramsNeufs(sorte, props.agents[0]?.name), ...p }, de ? depuis : undefined)),
+      (d) => (neuve = ajouterEtape(d, id, { sorte, nom, params, ...p }, de ? depuis : undefined)),
       "étape ajoutée",
     );
     if (neuve) choisir(neuve);
@@ -206,6 +211,12 @@ export default function EditeurFlux(props: {
                     <Ligne nom="Garder comme modèle du projet" agir={() => garder("projet", "« Nouveau flux » le propose dans ce projet.")} />
                     <Ligne nom="Garder comme modèle pour tous" agir={() => garder("commun", "« Nouveau flux » le propose dans tous tes projets.")} />
                   </Show>
+                  <Ligne
+                    nom="Partager dans un fichier"
+                    agir={() =>
+                      agir(() => partager(props.flux.nom, { projet: sync.projectId, flux: [id] }), "Fichier enregistré. Il s'ouvre depuis « Nouveau flux ».")
+                    }
+                  />
                   <Ligne nom="Supprimer" agir={retirer} />
                 </>
               );
@@ -254,7 +265,7 @@ export default function EditeurFlux(props: {
                 onFermer={() => setPanneau(null)}
                 onSupprimer={() => supprimer(e)}
                 onChoisir={choisir}
-                onAjouter={(sortie, sorte) => ajouter(sorte, { de: e, sortie })}
+                onAjouter={(sortie, quoi) => ajouter(quoi, { de: e, sortie })}
               />
             )}
           </Match>
@@ -285,6 +296,20 @@ export default function EditeurFlux(props: {
                       </div>
                     )}
                   </For>
+                  <div class="flux-famille">
+                    <span class="etiquette">Du code à ton avis</span>
+                    <For each={MORCEAUX}>
+                      {(m) => (
+                        <button class="flux-sorte" onClick={() => ajouter(m, p().depuis, p().place)}>
+                          <Icone nom={m.icone} />
+                          <span>
+                            <strong>{m.titre}</strong>
+                            <span class="muted small">{m.aide}</span>
+                          </span>
+                        </button>
+                      )}
+                    </For>
+                  </div>
                 </div>
               </aside>
             )}

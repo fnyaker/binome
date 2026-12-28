@@ -24,6 +24,7 @@ struct Env {
     home: tempfile::TempDir,
     _data: tempfile::TempDir,
     fake: FakeTranscriber,
+    voice: Arc<Voice>,
 }
 
 fn script(dir: &Path, name: &str, body: &str) {
@@ -75,6 +76,11 @@ async fn env() -> Env {
             "languages": "fr", "license": "MIT", "page": "https://x", "why": "pour le test",
             "files": [{ "name": "lent.bin", "url": format!("{url}/lent.bin"),
                         "size": 10, "sha256": sha(&[1u8; 10]) }]
+        }, {
+            "id": "lecture", "name": "Lecture", "engine": "supertonic", "usage": "lecture",
+            "languages": "fr", "license": "MIT", "page": "https://x", "why": "pour le test",
+            "files": [{ "name": "vocoder.onnx", "url": format!("{url}/vocoder.onnx"),
+                        "size": 3, "sha256": sha(b"son") }]
         }])
         .to_string(),
     )
@@ -98,7 +104,7 @@ async fn env() -> Env {
         Arc::new(move || (dirs.clone(), Some(h.clone()))),
         fake.clone(),
     );
-    let state = AppState::with_voice(store, TOKEN, agents, voice);
+    let state = AppState::with_voice(store, TOKEN, agents, voice.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
     tokio::spawn(binome_server::serve(listener, state));
@@ -109,6 +115,7 @@ async fn env() -> Env {
         home,
         _data: data,
         fake,
+        voice,
     }
 }
 
@@ -249,7 +256,7 @@ async fn the_status_gives_settings_models_tools_and_what_the_microphone_does() {
     assert_eq!(
         s["settings"],
         json!({ "engine": "binome", "model": "auto", "language": "auto",
-                "autoSend": false, "shortcut": "Ctrl+Space" })
+                "autoSend": false, "shortcut": "Ctrl+Space", "speech": "button", "reply": false })
     );
     assert_eq!(s["action"], json!({ "kind": "propose" }));
     assert_eq!(s["tools"], json!([]));
@@ -600,5 +607,102 @@ async fn the_default_voice_keeps_its_models_in_the_binome_folder() {
     assert_eq!(
         without_home.voice().manager().dir(),
         PathBuf::from(data.path()).join(".modeles")
+    );
+}
+
+/// Lire à voix haute (docs/lecture.md) : la voix et la vitesse de l'agent, de
+/// son projet, ou celles qu'on essaie.
+#[tokio::test]
+async fn une_phrase_se_lit_avec_la_voix_de_l_agent() {
+    let e = env().await;
+    let lire = async |corps: Value| {
+        let r = e
+            .req(reqwest::Method::POST, "/api/voix/lire")
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        let (code, genre) = (r.status().as_u16(), r.headers()["content-type"].clone());
+        (code, genre, r.bytes().await.unwrap())
+    };
+    let (code, _, texte) = lire(json!({ "texte": "Bonjour." })).await;
+    assert_eq!(code, 409);
+    assert!(String::from_utf8_lossy(&texte).contains("installe Supertonic"));
+    assert_eq!(e.get("/api/voix").await["voices"], json!([]));
+
+    let d = e.home.path().join("Binome/modeles/lecture");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("vocoder.onnx"), b"son").unwrap();
+    let v = e.get("/api/voix").await;
+    assert_eq!(v["voices"][0]["id"], "lecture:f1");
+    assert_eq!(v["voices"].as_array().unwrap().len(), 10);
+    assert_eq!(v["settings"]["speech"], "button");
+    assert_eq!(v["settings"]["reply"], false);
+
+    let mut s = e.get("/api/settings").await;
+    s["speechVoice"] = json!("lecture:m1");
+    let (code, t) = e
+        .status("/api/settings", reqwest::Method::PUT, Some(s))
+        .await;
+    assert_eq!(code, 200, "{t}");
+    let p = e.project().await;
+    let id = p["id"].as_str().unwrap().to_string();
+    let corps = json!({
+        "agents": [
+            { "id": "a", "name": "Ada", "harness": "opencode", "speechVoice": "lecture:f3", "speechSpeed": 120 },
+            { "id": "b", "name": "Bob", "harness": "opencode" }
+        ],
+        "speechSpeed": 80, "speechLanguage": "fr", "speech": "auto", "voiceReply": true
+    });
+    let (code, t) = e
+        .status(
+            &format!("/api/projects/{id}/settings"),
+            reqwest::Method::PUT,
+            Some(corps),
+        )
+        .await;
+    assert_eq!(code, 200, "{t}");
+    let v = e.get(&format!("/api/voix?projet={id}")).await;
+    assert_eq!(v["settings"]["speech"], "auto");
+    assert_eq!(v["settings"]["reply"], true);
+
+    let (code, genre, son) = lire(json!({ "projet": id, "agent": "a", "texte": "Un." })).await;
+    assert_eq!((code, genre.to_str().unwrap()), (200, "audio/wav"));
+    assert!(son.starts_with(b"RIFF"));
+    for corps in [
+        json!({ "projet": id, "agent": "b", "texte": "Deux." }),
+        json!({ "projet": id, "agent": "parti", "texte": "Trois." }),
+        json!({ "texte": "Quatre." }),
+        json!({ "texte": "Cinq.", "voix": "lecture:f5", "vitesse": 200 }),
+    ] {
+        assert_eq!(lire(corps).await.0, 200);
+    }
+    let lues: Vec<(String, String, String, u32)> = e
+        .voice
+        .lecteur()
+        .lues()
+        .into_iter()
+        .map(|(t, v, l, n)| (t, v, l, (n * 100.0 / 1.05).round() as u32))
+        .collect();
+    let lue = |t: &str, v: &str, l: &str, n| (t.to_string(), v.to_string(), l.to_string(), n);
+    assert_eq!(
+        lues,
+        [
+            lue("Un.", "f3", "fr", 120),
+            lue("Deux.", "m1", "fr", 80),
+            lue("Trois.", "m1", "fr", 80),
+            lue("Quatre.", "m1", "auto", 100),
+            lue("Cinq.", "f5", "auto", 200),
+        ]
+    );
+    assert_eq!(lire(json!({ "texte": "" })).await.0, 400);
+    assert_eq!(lire(json!({ "texte": "x", "vitesse": 0 })).await.0, 400);
+    assert_eq!(
+        lire(json!({ "projet": "absent", "texte": "x" })).await.0,
+        404
+    );
+    assert_eq!(
+        lire(json!({ "texte": "x", "voix": "autre:f1" })).await.0,
+        409
     );
 }

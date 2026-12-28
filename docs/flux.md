@@ -18,7 +18,7 @@ nomme les étapes par leur nom.
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
 | `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
-| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; ou des recettes du projet | `sortie`, `erreur` |
+| `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; du Rust, que Binome compile ([rust.md](rust.md) § 5) ; ou des recettes du projet | `sortie`, `erreur` |
 | `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
 | `lire` | un élément, un document ou un fichier texte (1 Mio au plus) | `sortie`, `erreur` |
 | `publier` | un événement sur le bus des cartes ([cartes.md](cartes.md) § 12) | `sortie`, `erreur` |
@@ -45,6 +45,15 @@ avec le résumé de son journal. `tester?` passe une recette que le projet n'a p
 Sans fichier de recettes, celles que Binome propose sont d'abord écrites.
 `deployer` ne part pas d'un flux.
 
+**Images et services.** Avec le `langage` `image`, un script fabrique les images des
+services du projet sans rien lancer ; avec `services`, il les lance, attend qu'ils
+répondent et rend `{ recette, adresse, services }`. `code` nomme la recette, vide : la
+première. L'humain accepte ce que le fichier Compose lancera, une fois par exécution
+([services.md](services.md)) ; ce temps d'attente compte dans le `delai` de l'étape.
+
+**Avis sur l'application.** Une `validation` avec `apercu` (le nom d'une recette, `montrer`
+d'habitude) pose la carte Aperçu si elle manque, et « Voir l'aperçu » y mène.
+
 **Champs.** `texte`, `texte_long`, `nombre`, `case`, `choix`, `liste`, `json`.
 Sur une étape agent ou modèle, ils imposent une réponse structurée ; une réponse
 mal écrite est redemandée une fois.
@@ -68,7 +77,9 @@ juge d'un tournoi, [tournoi.md](tournoi.md)), juges avant de finir
 (trois juges à la fin d'un tour, un refus remet l'agent au travail), vérifier après
 un commit (`verifier` et `tester` ; si ça casse, un agent explique dans une note),
 compiler puis montrer (`construire` et `montrer`, avec un agent qui corrige : Rust,
-Node, Python et tout ce que les recettes savent faire).
+Node, Python et tout ce que les recettes savent faire), déployer puis demander l'avis
+(images, services, avis ; un refus revient à l'agent, quatre tours au plus), débat, pré-mortem, rétrospective et
+quiz après un commit ([apprentissage.md](apprentissage.md)).
 
 « Garder comme modèle du projet » et « … pour tous » (menu du flux) le rangent dans
 la bibliothèque des modèles ([modeles.md](modeles.md) § 1) ; le même nom en fait une
@@ -227,7 +238,8 @@ d'avant au premier changement. Les outils des agents ne les lisent pas.
 
 `binome.flux.lancer(nom, entree?)` lance un flux et rend une promesse de son
 résultat ; un échec, un refus ou un arrêt la rejette, avec la raison. Le manifeste
-nomme les flux permis : `"flux": ["relecture"]`. Une carte ne lance rien d'autre.
+nomme les flux permis : `"flux": ["relecture"]`. Une carte ne lance rien d'autre. Une
+carte livrée et restée telle quelle lance le flux livré de ce nom si le projet n'en a pas.
 
 ## 9. API et outils des agents
 

@@ -1,0 +1,30 @@
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-12); overflow: auto; }
+p { margin: 0; overflow-wrap: anywhere; }
+#bilan, #etat, .aide { color: var(--text-dim); font-size: var(--size-12); }
+#refus { color: var(--danger); font-size: var(--size-12); }
+#etat:empty, #refus:empty { display: none; }
+#zone { display: grid; gap: var(--space-12); min-width: 0; }
+#zone > * { min-width: 0; }
+.question { font-size: var(--size-15); font-weight: 600; }
+pre { margin: 0; padding: var(--space-8); overflow: auto; max-height: 220px; background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-field); }
+.choix { display: grid; gap: var(--space-8); }
+.choix button { justify-content: start; text-align: left; white-space: normal; border-radius: var(--radius-field); padding: var(--space-8) var(--space-12); font-weight: 400; overflow-wrap: anywhere; }
+.choix button:disabled { opacity: 1; }
+.choix .bonne { border-color: var(--success); font-weight: 600; }
+.choix .fausse { border-color: var(--danger); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.discret { padding: 0; text-decoration: underline; }
+.verdict { font-weight: 600; }
+.verdict.su { color: var(--success); }
+.verdict.pas-su { color: var(--danger); }
+textarea { width: 100%; resize: vertical; }
+#demande { display: grid; gap: var(--space-8); }
+#recent { justify-self: start; }
+.notion { display: flex; gap: var(--space-8); }
+.notion input { flex: 1; min-width: 0; }
+#toutes ul { list-style: none; margin: var(--space-8) 0 0; padding: 0; display: grid; gap: var(--space-8); }
+#toutes li { display: flex; gap: var(--space-8); align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--space-8); }
+#toutes li > div { min-width: 0; }
+#toutes button { flex: none; font-size: var(--size-12); padding: 0 var(--space-12); }
+summary { cursor: pointer; }

@@ -18,6 +18,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
 use super::apercu::{self, Cible};
+use super::services::EnMarche;
 use crate::chat::recettes::Lancement;
 use crate::room::Room;
 
@@ -29,6 +30,11 @@ const LIGNE_MAX: u64 = 65_536;
 const PAS: Duration = Duration::from_millis(150);
 /// Laissé à un programme pour finir proprement.
 const GRACE: Duration = Duration::from_secs(3);
+/// Compose arrête d'abord chaque service, qui finit d'écrire ses données.
+const GRACE_SERVICES: Duration = Duration::from_secs(20);
+/// Ouverte sur le bureau, rien ne dit que sa fenêtre est là : si elle tient ce
+/// temps, elle marche.
+const TIENT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -77,6 +83,9 @@ struct Vie {
     cible: Option<Cible>,
     domaines: Option<Vec<String>>,
     pc: bool,
+    /// Sa fenêtre s'ouvre sur le bureau de l'humain.
+    bureau: bool,
+    services: Option<Arc<EnMarche>>,
 }
 
 pub(crate) struct Execution {
@@ -116,6 +125,8 @@ impl Execution {
                 cible: None,
                 domaines: None,
                 pc: false,
+                bureau: false,
+                services: None,
             }),
             etat: watch::Sender::new(Etat::Preparation),
             arret: watch::Sender::new(false),
@@ -152,6 +163,15 @@ impl Execution {
 
     pub(crate) fn cible(&self) -> Option<Cible> {
         self.vie.lock().unwrap().cible.clone()
+    }
+
+    /// Les services qu'elle fait tourner, et leurs ports ouverts sur ce PC.
+    pub(crate) fn services(&self) -> Option<Arc<EnMarche>> {
+        self.vie.lock().unwrap().services.clone()
+    }
+
+    pub(super) fn bureau(&self) -> bool {
+        self.vie.lock().unwrap().bureau
     }
 
     pub(crate) fn domaines(&self) -> Option<Vec<String>> {
@@ -206,8 +226,11 @@ impl Execution {
         json!({
             "id": self.id,
             "recette": self.recette,
-            "commande": self.definition.commande,
+            "commande": self.definition.quoi(),
             "serveur": self.definition.serveur,
+            "ecran": self.definition.ecran,
+            "bureau": self.bureau(),
+            "services": self.definition.est_compose(),
             "agent": self.agent,
             "etat": etat,
             "code": self.code(),
@@ -250,6 +273,8 @@ impl Execution {
             v.code = code;
             v.duree = Some(self.debut.elapsed());
             v.cible = None;
+            // Ferme leurs ports sur ce PC.
+            v.services = None;
         }
         self.etat.send_replace(etat);
     }
@@ -284,12 +309,23 @@ async fn vivre(
             a.finie().await;
         }
         let room = room.upgrade().ok_or("Le projet est fermé.")?;
+        let agent = e.agent.as_deref();
+        if e.definition.est_compose() {
+            let plan = room.plan_services(&e.definition, agent)?;
+            return room
+                .chat()
+                .preparer_services(&e.recette, recettes, &plan, agent, false, |etape| {
+                    e.noter(etape)
+                })
+                .await;
+        }
         room.chat()
             .preparer_recette(
                 recettes,
                 &e.definition,
-                e.agent.as_deref(),
+                agent,
                 e.ailleurs.as_deref(),
+                &room.ports_des_services(),
                 |etape| e.noter(etape),
             )
             .await
@@ -316,6 +352,8 @@ async fn vivre(
         v.cible = lancement.cible.clone();
         v.domaines = lancement.domaines.clone();
         v.pc = lancement.retirer.is_none();
+        v.bureau = lancement.bureau;
+        v.services = lancement.services.clone();
     }
     let lecteurs = [
         suivre(e, &lancement.masque, enfant.stdout.take().expect("tube")),
@@ -330,20 +368,27 @@ async fn vivre(
         _ = arret.wait_for(|a| *a) => (Etat::Arretee, None),
         s = enfant.wait() => {
             let code = s.ok().and_then(|s| s.code());
-            // Un serveur qui rend la main ne sert plus rien.
-            let bon = code == Some(0) && !e.definition.serveur;
-            (if bon { Etat::Reussie } else { Etat::Echouee }, code)
+            let fermee = e.definition.ecran && e.etat() == Etat::Prete;
+            let etat = match code {
+                // L'humain a fermé sa fenêtre.
+                Some(0) if fermee => Etat::Arretee,
+                // Un serveur qui rend la main ne sert plus rien.
+                Some(0) if !e.definition.serveur => Etat::Reussie,
+                _ => Etat::Echouee,
+            };
+            (etat, code)
         }
         () = trop_long(room, e) => {
-            e.noter(&if e.definition.serveur {
-                format!("Aucune réponse de l'application en {} s : écoute-t-elle bien le port $PORT ?", e.definition.delai)
-            } else {
-                format!("Arrêtée après {} s (« delai » de la recette).", e.definition.delai)
-            });
+            e.noter(&trop(&e.definition));
             (Etat::TropLongue, None)
         }
     };
-    fermer(&mut enfant, pid, lancement.retirer.as_ref()).await;
+    let grace = if lancement.services.is_some() {
+        GRACE_SERVICES
+    } else {
+        GRACE
+    };
+    fermer(&mut enfant, pid, grace, &lancement).await;
     for lecteur in lecteurs {
         let arreter = lecteur.abort_handle();
         if tokio::time::timeout(Duration::from_secs(2), lecteur)
@@ -356,10 +401,66 @@ async fn vivre(
     fin
 }
 
+/// Ce que dit une recette arrêtée parce qu'elle a trop duré.
+fn trop(r: &Recette) -> String {
+    let delai = r.delai;
+    if r.ecran {
+        format!("Aucune fenêtre en {delai} s : l'application en ouvre-t-elle une ?")
+    } else if r.est_compose() {
+        format!("Les services ne sont pas prêts après {delai} s (« delai » de la recette).")
+    } else if r.serveur {
+        format!("Aucune réponse de l'application en {delai} s : écoute-t-elle bien le port $PORT ?")
+    } else {
+        format!("Arrêtée après {delai} s (« delai » de la recette).")
+    }
+}
+
+/// Ce que Compose reçoit de l'environnement de Binome : de quoi se lancer et
+/// joindre le moteur de conteneurs. Il remplace des variables dans ce qu'il
+/// lit : le reste n'a pas à être à sa portée.
+fn sert_a_compose(nom: &str) -> bool {
+    const NOMS: [&str; 17] = [
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "TMPDIR",
+        "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "SSH_AUTH_SOCK",
+        "REGISTRY_AUTH_FILE",
+        "PODMAN_COMPOSE_PROVIDER",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        // Le faux moteur des tests.
+        "BINOME_NODE",
+    ];
+    NOMS.contains(&nom)
+        || ["DOCKER_", "CONTAINER_", "CONTAINERS_"]
+            .iter()
+            .any(|d| nom.starts_with(d))
+        || ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"]
+            .contains(&nom.to_ascii_uppercase().as_str())
+}
+
+/// Le programme, prêt à se lancer. `compose` : avec un environnement réduit.
+fn commande(c: &AcpCommand, compose: bool) -> Command {
+    let mut p = Command::new(&c.program);
+    if compose {
+        let gardees = std::env::vars_os();
+        p.env_clear()
+            .envs(gardees.filter(|(n, _)| n.to_str().is_some_and(sert_a_compose)));
+    }
+    p.args(&c.args).envs(c.env.iter().map(|(k, v)| (k, v)));
+    p
+}
+
 fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
-    Command::new(&l.programme.program)
-        .args(&l.programme.args)
-        .envs(l.programme.env.iter().map(|(k, v)| (k, v)))
+    commande(&l.programme, l.compose)
         .current_dir(&l.dossier)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -373,12 +474,23 @@ fn ouvrir(l: &Lancement) -> std::io::Result<Child> {
 /// qui finit, le temps de répondre pour un serveur (ensuite, jamais).
 async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
     let delai = Duration::from_secs(e.definition.delai.into());
-    let Some(cible) = e.cible() else {
-        return tokio::time::sleep(delai).await;
-    };
+    let (cible, services) = (e.cible(), e.services());
+    let projet = room.upgrade().map(|r| r.id.clone()).unwrap_or_default();
     let reponse = async {
-        while !apercu::repond(&cible).await {
-            tokio::time::sleep(PAS).await;
+        match (&cible, &services) {
+            (Some(cible), _) => {
+                while !apercu::repond(cible).await {
+                    tokio::time::sleep(PAS).await;
+                }
+            }
+            // Des services sans page : ils tournent tous.
+            (None, Some(s)) => {
+                while !s.debout(&projet).await {
+                    tokio::time::sleep(PAS).await;
+                }
+            }
+            (None, None) if e.bureau() => tokio::time::sleep(TIENT).await,
+            (None, None) => std::future::pending().await,
         }
     };
     if tokio::time::timeout(delai, reponse).await.is_err() {
@@ -392,18 +504,21 @@ async fn trop_long(room: &Weak<Room>, e: &Arc<Execution>) {
 }
 
 /// Arrête le programme et tout ce qu'il a lancé, puis retire son conteneur.
-async fn fermer(enfant: &mut Child, pid: Option<u32>, retirer: Option<&AcpCommand>) {
+async fn fermer(enfant: &mut Child, pid: Option<u32>, grace: Duration, l: &Lancement) {
     signaler(pid, rustix::process::Signal::TERM);
-    let _ = tokio::time::timeout(GRACE, enfant.wait()).await;
+    let _ = tokio::time::timeout(grace, enfant.wait()).await;
     signaler(pid, rustix::process::Signal::KILL);
-    if let Some(c) = retirer {
-        retirer_conteneur(c).await;
+    if let Some(c) = &l.retirer {
+        jusqu_au_bout(commande(c, l.compose)).await;
     }
 }
 
 pub(crate) async fn retirer_conteneur(c: &AcpCommand) {
-    let retrait = Command::new(&c.program)
-        .args(&c.args)
+    jusqu_au_bout(commande(c, false)).await;
+}
+
+async fn jusqu_au_bout(mut retrait: Command) {
+    let retrait = retrait
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -450,6 +565,96 @@ fn suivre(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_removal_is_over_when_it_returns() {
+        let d = tempfile::tempdir().unwrap();
+        let temoin = d.path().join("retire");
+        let c = AcpCommand {
+            program: "sh".into(),
+            args: vec!["-c".into(), "sleep 0.1; : > \"$FAIT\"".into()],
+            env: vec![("FAIT".into(), temoin.to_str().unwrap().into())],
+        };
+        retirer_conteneur(&c).await;
+        assert!(temoin.exists());
+    }
+
+    #[test]
+    fn compose_only_gets_what_it_needs() {
+        for bon in [
+            "PATH",
+            "HOME",
+            "DOCKER_HOST",
+            "CONTAINERS_CONF",
+            "CONTAINER_HOST",
+            "https_proxy",
+            "NO_PROXY",
+        ] {
+            assert!(sert_a_compose(bon), "{bon}");
+        }
+        for non in [
+            "",
+            "ANTHROPIC_API_KEY",
+            "GITHUB_TOKEN",
+            "COMPOSE_FILE",
+            "COMPOSE_PROFILES",
+            "MON_PATH",
+            "path",
+        ] {
+            assert!(!sert_a_compose(non), "{non}");
+        }
+        let c = AcpCommand {
+            program: "x".into(),
+            args: vec!["a".into()],
+            env: vec![("CLE".into(), "v".into())],
+        };
+        let noms = |compose| -> Vec<String> {
+            let p = commande(&c, compose);
+            let env = p.as_std().get_envs();
+            env.map(|(n, _)| n.to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(noms(false), ["CLE"], "le reste s'hérite");
+        assert!(noms(true).iter().all(|n| n == "CLE" || sert_a_compose(n)));
+        assert!(noms(true).contains(&"PATH".to_string()));
+    }
+
+    #[test]
+    fn a_recipe_that_takes_too_long_says_what_was_expected() {
+        let r = |ecran, compose: &str, serveur| Recette {
+            delai: 7,
+            ecran,
+            compose: compose.into(),
+            serveur,
+            ..Recette::default()
+        };
+        for (r, dit) in [
+            (r(true, "", true), "Aucune fenêtre en 7 s"),
+            (
+                r(false, "c", true),
+                "Les services ne sont pas prêts après 7 s",
+            ),
+            (r(false, "", true), "Aucune réponse de l'application en 7 s"),
+            (r(false, "", false), "Arrêtée après 7 s"),
+        ] {
+            assert!(trop(&r).starts_with(dit), "{dit}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recipe_that_shows_nothing_is_never_said_ready() {
+        for (bureau, attendu) in [(false, Etat::Preparation), (true, Etat::Prete)] {
+            let r = Recette {
+                delai: 60,
+                ..Recette::default()
+            };
+            let e = Execution::nouvelle("x", r, None, None);
+            e.vie.lock().unwrap().bureau = bureau;
+            let salle = Weak::new();
+            let attente = tokio::time::timeout(Duration::from_secs(59), trop_long(&salle, &e));
+            assert!(attente.await.is_err());
+            assert_eq!(e.etat(), attendu, "sur le bureau : {bureau}");
+        }
+    }
 
     #[test]
     fn the_log_keeps_the_end_and_counts_what_it_lost() {

@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { MOLETTES, type ModeMolette, TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
+import { ABSENCES, type Absence, MOLETTES, type ModeMolette, TAILLES_TEXTE, type TailleTexte, VUES, type Vue, appliquerTexte, ecrireAppareil, lireAppareil } from "../appareil";
 import { activerNotifications, desactiverNotifications, notificationsActives, notificationsPossibles } from "../notifications";
 import { Choix } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
@@ -75,6 +75,11 @@ export default function AppareilSection() {
                 case_.checked = notifs();
               }}
             />
+          )}
+        </Ligne>
+        <Ligne nom="Résumé à mon retour" aide="Ce qui a changé, ce qui t'attend et ce qui a échoué pendant ton absence.">
+          {(l) => (
+            <Choix {...l} valeur={appareil().absence} options={ABSENCES} onChange={(v) => setAppareil(ecrireAppareil({ absence: v as Absence }))} />
           )}
         </Ligne>
       </Groupe>

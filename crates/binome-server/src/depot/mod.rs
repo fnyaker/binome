@@ -9,6 +9,7 @@ pub(crate) mod lancer;
 mod lecture;
 pub(crate) mod outils;
 mod pousser;
+mod recuperer;
 mod relecture;
 #[cfg(test)]
 mod tests;
@@ -87,6 +88,16 @@ pub(crate) struct Identite {
     pub(crate) email: String,
 }
 
+/// Un auteur que l'humain vient de donner, et où le garder.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct Donnee {
+    #[serde(flatten)]
+    pub(crate) qui: Identite,
+    /// Pour ce projet seulement.
+    #[serde(default)]
+    pub(crate) projet: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Distant {
     nom: String,
@@ -109,6 +120,8 @@ pub(crate) struct EtatGit {
     branche: Option<String>,
     branches: Vec<String>,
     distant: Option<Distant>,
+    /// La branche du distant que suit celle-ci (`origin/main`).
+    suivie: Option<String>,
     avance: usize,
     retard: usize,
     fichiers: Vec<Fichier>,
@@ -124,6 +137,7 @@ impl EtatGit {
             branche: None,
             branches: Vec::new(),
             distant: None,
+            suivie: None,
             avance: 0,
             retard: 0,
             fichiers: Vec::new(),
@@ -225,6 +239,10 @@ fn expliquer(s: &Sortie) -> String {
             "would be overwritten by checkout",
             "Des fichiers changés seraient perdus en changeant de branche : fais d'abord un commit.",
         ),
+        (
+            "You have not concluded your",
+            "Une fusion est en cours dans ce dépôt : demande à un agent de la finir, ou finis-la dans un terminal.",
+        ),
         ("already exists", "Cette branche existe déjà."),
         ("invalid reference", "Cette branche n'existe pas."),
         ("nothing to commit", "Rien n'a changé dans ces fichiers."),
@@ -297,6 +315,10 @@ struct Lu {
     tete: Option<String>,
     /// L'adresse du distant, telle qu'elle est écrite.
     adresse: Option<String>,
+    /// D'où l'on récupère : la même, sauf si le dépôt a une adresse d'envoi à part.
+    source: Option<String>,
+    /// La branche du distant que suit la branche en cours.
+    amont: Option<String>,
     /// Le distant a déjà ce commit sous ce nom de branche.
     a_jour: bool,
 }
@@ -307,9 +329,13 @@ async fn image(room: &Room, conteneur: &Conteneur, attente: Duration) -> Result<
     // Des recettes illisibles n'empêchent pas Git.
     let recettes = room.recettes().ok().flatten().unwrap_or_default();
     let (moteur, me) = (conteneur.moteur.clone(), room.me.clone());
+    let imbrique = room
+        .chat()
+        .effective_project()
+        .is_some_and(|p| p.nested_podman);
     let construction = tokio::spawn(async move {
         let construite = Arc::new(AtomicBool::new(false));
-        let image = container::ensure_recettes_image(&moteur, &recettes, |_| {
+        let image = container::ensure_recettes_image(&moteur, &recettes, imbrique, |_| {
             construite.store(true, Ordering::Relaxed);
         })
         .await;
@@ -348,9 +374,9 @@ impl Room {
         Ok(racines.travail().join(".git").symlink_metadata().is_ok())
     }
 
-    /// Git dans le dossier du projet : en conteneur dès qu'un agent y est.
-    async fn git(&self) -> Result<Git, String> {
-        let travail = self.racines_recettes()?.travail().to_path_buf();
+    /// Le conteneur où tourne ce qui lit le dossier du projet pour Binome, son
+    /// image prête ; `None` : le PC.
+    pub(crate) async fn conteneur_pret(&self) -> Result<Option<Conteneur>, String> {
         let mut conteneur = self.chat().conteneur_git()?;
         if let Some(c) = &mut conteneur {
             c.image = image(self, c, ATTENTE_IMAGE).await?;
@@ -358,6 +384,13 @@ impl Room {
             std::fs::create_dir_all(&c.home).map_err(rate)?;
             c.home = c.home.canonicalize().map_err(rate)?;
         }
+        Ok(conteneur)
+    }
+
+    /// Git dans le dossier du projet : en conteneur dès qu'un agent y est.
+    async fn git(&self) -> Result<Git, String> {
+        let travail = self.racines_recettes()?.travail().to_path_buf();
+        let conteneur = self.conteneur_pret().await?;
         Ok(Git {
             travail,
             pc: self.chat().git_du_pc(),
@@ -374,19 +407,25 @@ impl Room {
         self.git().await
     }
 
-    /// L'auteur des commits : la configuration globale de Git sur le PC, sinon
-    /// celui que l'humain a donné à Binome.
+    /// L'auteur des commits : celui donné à Binome, pour le projet puis pour
+    /// l'application, sinon la configuration globale de Git sur le PC.
     async fn identite(&self) -> Option<Identite> {
-        let lue = pousser::config_globale(&self.chat().git_du_pc(), r"^user\.(name|email)$").await;
-        let valeur = |cle: &str| lue.iter().rfind(|(k, _)| k == cle).map(|(_, v)| v.clone());
-        let globale = valeur("user.name")
-            .zip(valeur("user.email"))
-            .and_then(|(nom, email)| GitIdentity::new(&nom, &email).ok());
-        let i = globale.or_else(|| self.chat().identite_gardee())?;
+        let gardee = self.chat().identite_gardee();
+        let i = match gardee {
+            Some(i) => i,
+            None => self.identite_du_pc().await?,
+        };
         Some(Identite {
             nom: i.name,
             email: i.email,
         })
+    }
+
+    async fn identite_du_pc(&self) -> Option<GitIdentity> {
+        let lue = pousser::config_globale(&self.chat().git_du_pc(), r"^user\.(name|email)$").await;
+        let valeur = |cle: &str| lue.iter().rfind(|(k, _)| k == cle).map(|(_, v)| v.clone());
+        let (nom, email) = valeur("user.name").zip(valeur("user.email"))?;
+        GitIdentity::new(&nom, &email).ok()
     }
 
     /// L'état du dépôt ; une erreur y est dite, jamais rendue.
@@ -533,7 +572,7 @@ impl Room {
         &self,
         message: &str,
         chemins: &[String],
-        identite: Option<&Identite>,
+        identite: Option<&Donnee>,
         agent: Option<&str>,
     ) -> Result<String, String> {
         self.depot_modifiable()?;
@@ -550,9 +589,9 @@ impl Room {
             return Err("Choisis au moins un fichier.".into());
         }
         let auteur = match identite {
-            Some(i) => {
-                let i = GitIdentity::new(&i.nom, &i.email)?;
-                self.chat().garder_identite(&i)?;
+            Some(d) => {
+                let i = GitIdentity::new(&d.qui.nom, &d.qui.email)?;
+                self.chat().garder_identite(&i, d.projet)?;
                 i
             }
             None => {
@@ -636,7 +675,7 @@ async fn lire(git: &Git) -> Result<Lu, String> {
                 "--local",
                 "-z",
                 "--get-regexp",
-                r"^(remote\..*\.(url|pushurl)|branch\..*\.remote)$",
+                r"^(remote\..*\.(url|pushurl)|branch\..*\.(remote|merge))$",
             ])
             .facultative(),
             Commande::nouvelle([
@@ -681,7 +720,10 @@ async fn lire(git: &Git) -> Result<Lu, String> {
     let config = lecture::config(&config.sortie);
     // Un nom que Git n'aurait pas accepté n'est pas une branche.
     let branche = statut.branche.filter(|b| adresse::branche_valide(b));
-    let distant = lecture::distant(&config, branche.as_deref().unwrap_or_default());
+    let ici = branche.as_deref().unwrap_or_default();
+    let distant = lecture::distant(&config, ici, lecture::ENVOI);
+    let source = lecture::distant(&config, ici, lecture::LECTURE).map(|(_, a)| a);
+    let amont = lecture::amont(&config, ici).filter(|b| adresse::branche_valide(b));
     let suivie = distant
         .as_ref()
         .zip(branche.as_ref())
@@ -701,7 +743,7 @@ async fn lire(git: &Git) -> Result<Lu, String> {
                     "Plus de {FICHIERS_MAX} fichiers changés : seuls les premiers sont listés. Écarte les dossiers fabriqués avec un .gitignore."
                 )
             }),
-            branche,
+            branche: branche.clone(),
             branches: refs
                 .iter()
                 .filter_map(|(_, nom)| nom.strip_prefix("refs/heads/"))
@@ -711,6 +753,10 @@ async fn lire(git: &Git) -> Result<Lu, String> {
                 nom: nom.clone(),
                 adresse: adresse::sans_secret(a),
             }),
+            suivie: distant
+                .as_ref()
+                .zip(amont.as_ref().or(branche.as_ref()))
+                .map(|((nom, _), b)| format!("{nom}/{b}")),
             avance,
             retard,
             fichiers: statut.fichiers,
@@ -719,6 +765,8 @@ async fn lire(git: &Git) -> Result<Lu, String> {
         },
         tete: statut.tete,
         adresse: distant.map(|(_, a)| a),
+        source,
+        amont,
         a_jour,
     })
 }

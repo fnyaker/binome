@@ -1,0 +1,22 @@
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-12); overflow: auto; container-type: inline-size; }
+p { margin: 0; overflow-wrap: anywhere; }
+#etat, .aide { color: var(--text-dim); font-size: var(--size-12); }
+#refus { color: var(--danger); font-size: var(--size-12); }
+#etat:empty, #refus:empty { display: none; }
+#depart, #debat, #trancher { display: grid; gap: var(--space-12); min-width: 0; }
+#depart[hidden], #debat:empty { display: none; }
+#depart > label, #trancher > label { font-size: var(--size-13); font-weight: 600; }
+#depart > button { justify-self: start; }
+.positions, .camps { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); }
+.positions label { display: grid; gap: var(--space-4); font-size: var(--size-13); }
+.case { display: flex; gap: var(--space-8); align-items: center; }
+textarea { width: 100%; resize: vertical; }
+input:not([type="checkbox"]) { width: 100%; }
+article { display: grid; gap: var(--space-8); align-content: start; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-12); }
+article.choisi { border-color: var(--accent-ink); }
+article ul { margin: 0; padding-left: var(--space-16); display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
+h2 { font-size: var(--size-17); }
+.texte { white-space: pre-wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; }
+@container (max-width: 460px) { .positions, .camps { grid-template-columns: 1fr; } }

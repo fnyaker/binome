@@ -28,6 +28,7 @@ beforeEach(() => {
     emettre: vi.fn(async () => ({ sujet: "x", horodatage: 1 })),
     ecouter: vi.fn(async () => null),
     lancerFlux: vi.fn(async () => "fait"),
+    retenir: vi.fn(async () => ({ id: "n1" })),
     historique: vi.fn(async () => [1, 2]),
     appeler: vi.fn(async () => ({ somme: 3 })),
     repondre: vi.fn(async () => {}),
@@ -224,6 +225,17 @@ describe("le bus d'événements", () => {
     expect(await appel(2, "flux.lancer", { nom: "Tri" })).toEqual(ok(2, "fait"));
     expect(hote.lancerFlux).toHaveBeenLastCalledWith("Tri", {});
     expect(await appel(3, "flux.lancer", {})).toEqual(ko(3, "« nom » doit être un texte non vide."));
+  });
+
+  it("garde une note dans la mémoire du projet, ou la corrige", async () => {
+    expect(await appel(1, "memoire.retenir", { titre: "T", texte: "x" })).toEqual(ok(1, { id: "n1" }));
+    expect(hote.retenir).toHaveBeenLastCalledWith({ titre: "T", texte: "x" });
+    await appel(2, "memoire.retenir", { titre: "T", texte: "x", id: "n1", autre: 1 });
+    expect(hote.retenir).toHaveBeenLastCalledWith({ titre: "T", texte: "x", id: "n1" });
+    expect(await appel(3, "memoire.retenir", { titre: "", texte: "x" })).toEqual(ko(3, "« titre » doit être un texte non vide."));
+    expect(await appel(4, "memoire.retenir", { titre: "T" })).toEqual(ko(4, "« texte » doit être un texte non vide."));
+    expect(await appel(5, "memoire.retenir", { titre: "T", texte: "x", id: 3 })).toEqual(ko(5, "« id » doit être un texte non vide."));
+    expect(hote.retenir).toHaveBeenCalledTimes(2);
   });
 
   it("s'abonne par le moteur, qui rend la dernière valeur", async () => {
@@ -436,6 +448,8 @@ describe("ce que l'interface envoie", () => {
 
   it("l'état et le thème", () => {
     pont.envoyerEtat({ n: 2 });
+    pont.envoyerTouches({ annuler: ["Alt+U"], retablir: [] });
+    expect(recu.pop()).toEqual({ binome: 1, evenement: "touches", touches: { annuler: ["Alt+U"], retablir: [] } });
     pont.envoyerTheme({ nom: "papier", accent: null });
     expect(recu).toEqual([
       { binome: 1, evenement: "etat", etat: { n: 2 } },

@@ -110,3 +110,5 @@
   .projet-options .projet-case + .projet-option-detail { margin-top: calc(-1 * var(--space-8)); }
   .projet-modele input, .projet-options label.projet-case input { margin-left: -11px; }
 }
+.departs { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: calc(-1 * var(--space-16)); }
+.departs .depart-modele { margin-top: 0; }

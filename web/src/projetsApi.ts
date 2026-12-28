@@ -1,13 +1,13 @@
 // Les routes des modèles de projet (docs/modeles-de-projet.md § 6).
 
-import { type ProjectInfo, sessionToken } from "./api";
+import { type ProjectInfo, entetes } from "./api";
 import type { Ajout, ModeleProjet, Plan, Recu } from "./projets";
 
 /** Une erreur porte la phrase du moteur, telle quelle. */
 async function appeler<T>(method: string, route: string, corps?: unknown): Promise<T> {
   const res = await fetch(`/api/${route}`, {
     method,
-    headers: { "content-type": "application/json", "x-binome-token": sessionToken() },
+    headers: { "content-type": "application/json", ...entetes() },
     body: JSON.stringify(corps),
   }).catch(() => {
     throw new Error("Binome ne répond pas. Réessaie dans un instant.");

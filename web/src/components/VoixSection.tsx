@@ -1,9 +1,11 @@
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
 
-import { Settings, VoiceBusy, VoiceEngine, VoiceSensitivity, api } from "../api";
+import { Settings, type Speech, VoiceBusy, VoiceEngine, VoiceSensitivity, api } from "../api";
 import { condenseurs, mots, phrases } from "../conversation";
 import { errorText } from "../dossiers";
-import { LANGUES, MOTEURS_VOIX, PENDANT_LE_TRAVAIL, SENSIBILITES, afficher } from "../heritage";
+import { jouer } from "../hautParleur";
+import { LANGUES, LECTURES, MOTEURS_VOIX, PENDANT_LE_TRAVAIL, SENSIBILITES, afficher } from "../heritage";
+import { choixDeVoix } from "../lecture";
 import { applyProgress, toolHint } from "../voix";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
@@ -14,6 +16,8 @@ const COMMANDES = [
   { cle: "wait", libelle: "Dire pour garder la demande ouverte" },
   { cle: "cancel", libelle: "Dire pour oublier la demande" },
 ] as const;
+
+const EXEMPLE = "Bonjour ! C'est avec cette voix que je lis les messages.";
 
 /** Rubrique « Voix » des réglages de l'application : qui transcrit, puis les
  * modèles, la dictée et la conversation, ou les outils du PC ; ce qui ne sert
@@ -58,6 +62,32 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
     const a = etat()?.action;
     return a?.kind === "record" ? etat()!.models.find((m) => m.id === a.model)?.name : undefined;
   };
+  const lectures = () => (etat()?.models ?? []).filter((m) => m.usage === "lecture");
+  const voix = () => etat()?.voices ?? [];
+  const relancer = async () => {
+    setScanning(true);
+    await agir(() => api.scanVoix());
+    setScanning(false);
+  };
+  // « Essayer » : la phrase d'exemple, avec les réglages du moment.
+  const [essai, setEssai] = createSignal<AbortController | null>(null);
+  const [echecEssai, setEchecEssai] = createSignal<string | null>(null);
+  const essayer = async () => {
+    const ici = new AbortController();
+    setEssai(ici);
+    setEchecEssai(null);
+    try {
+      await jouer(await api.lireVoix({ texte: EXEMPLE }, ici.signal), ici.signal);
+    } catch (e) {
+      if (!ici.signal.aborted) setEchecEssai(errorText(e));
+    }
+    setEssai((e) => (e === ici ? null : e));
+  };
+  const taire = () => {
+    essai()?.abort();
+    setEssai(null);
+  };
+  onCleanup(taire);
   const parBinome = () => s().voiceEngine === "binome";
   const AIDES: Record<VoiceEngine, string> = {
     binome: "Ta voix reste sur ce PC.",
@@ -121,7 +151,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             </p>
           </Show>
           <Modeles
-            models={(etat()?.models ?? []).filter((m) => m.usage !== "sens")}
+            models={(etat()?.models ?? []).filter((m) => m.usage === "transcription" || m.usage === "vad")}
             onInstall={(id) => agir(() => api.installModel(id))}
             onRemove={(id) => agir(() => api.removeModel(id))}
           />
@@ -227,6 +257,21 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             )}
           </Ligne>
           <Ligne
+            nom="Lire les réponses à voix haute"
+            aide="Parler les fait taire. Un casque évite que le micro entende la lecture."
+            refus={refusDe("réponses")}
+          >
+            {(l) => (
+              <input
+                {...l}
+                type="checkbox"
+                aria-label="Conversation : lire les réponses à voix haute"
+                checked={s().voiceReply}
+                onChange={(e) => regler("réponses", { voiceReply: e.currentTarget.checked })}
+              />
+            )}
+          </Ligne>
+          <Ligne
             nom="Retirer les hésitations avec"
             aide="Un petit modèle local (Ollama, LM Studio…) ; ton texte exact reste sous le message."
             refus={refusDe("condenseur")}
@@ -259,6 +304,86 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
         </Groupe>
       </Show>
 
+      <Groupe
+        nu
+        titre="Lire à voix haute"
+        aide={
+          <span role="status">
+            {voix().length > 0
+              ? "Tout se passe sur ce PC. La lecture s'arrête dès que tu parles ou que tu écris."
+              : "Pas encore de voix : installe celle de Binome. Une voix Piper ou un serveur Kokoro de ce PC servent aussi."}
+          </span>
+        }
+        action={
+          <button class="petit discret" disabled={scanning()} onClick={relancer}>
+            {scanning() ? "Recherche en cours…" : "Chercher des voix"}
+          </button>
+        }
+      >
+        <Show when={erreur() && !parBinome()}>
+          <p class="error small" role="alert">
+            {erreur()}
+          </p>
+        </Show>
+        <Modeles
+          models={lectures()}
+          onInstall={(id) => agir(() => api.installModel(id))}
+          onRemove={(id) => agir(() => api.removeModel(id))}
+        />
+        <div class="groupe-lignes">
+          <Ligne nom="Lire les messages" refus={refusDe("lecture")}>
+            {(l) => (
+              <Choix
+                {...l}
+                label="Lecture : quand"
+                valeur={s().speech}
+                options={LECTURES}
+                onChange={(v) => regler("lecture", { speech: v as Speech })}
+              />
+            )}
+          </Ligne>
+          <Ligne nom="Voix qui lit" aide="Un agent peut avoir la sienne : Réglages du projet, Comportement." refus={refusDe("voix") ?? echecEssai()}>
+            {(l) => (
+              <>
+                <Choix
+                  {...l}
+                  label="Lecture : voix"
+                  valeur={s().speechVoice}
+                  options={choixDeVoix(voix(), s().speechVoice)}
+                  onChange={(speechVoice) => regler("voix", { speechVoice })}
+                />
+                <button class="petit" disabled={voix().length === 0} onClick={() => (essai() ? taire() : void essayer())}>
+                  {essai() ? "Arrêter" : "Essayer"}
+                </button>
+              </>
+            )}
+          </Ligne>
+          <Ligne nom="Vitesse de lecture (%)" refus={refusDe("vitesse")}>
+            {(l) => (
+              <Nombre
+                {...l}
+                label="Lecture : vitesse"
+                min={50}
+                max={200}
+                valeur={s().speechSpeed}
+                onChange={(speechSpeed) => regler("vitesse", { speechSpeed })}
+              />
+            )}
+          </Ligne>
+          <Ligne nom="Langue lue" refus={refusDe("langue lue")}>
+            {(l) => (
+              <Choix
+                {...l}
+                label="Lecture : langue"
+                valeur={s().speechLanguage}
+                options={LANGUES}
+                onChange={(speechLanguage) => regler("langue lue", { speechLanguage })}
+              />
+            )}
+          </Ligne>
+        </div>
+      </Groupe>
+
       <Show when={s().voiceEngine === "tool"}>
         <Groupe
           nu
@@ -267,11 +392,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             <button
               class="petit discret"
               disabled={scanning()}
-              onClick={async () => {
-                setScanning(true);
-                await agir(() => api.scanVoix());
-                setScanning(false);
-              }}
+              onClick={relancer}
             >
               {scanning() ? "Détection en cours…" : "Relancer la détection"}
             </button>

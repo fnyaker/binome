@@ -11,6 +11,11 @@ const essai: Rubrique[] = [
 const noms = (q: string) => chercher(essai, q).map((t) => [t.rubrique.id, t.reglage]);
 
 describe("recherche d'un réglage", () => {
+  it("trouve un réglage du projet avec les mots de l'application", () => {
+    expect(chercher(RUBRIQUES_PROJET, "pyright").map((t) => t.reglage)).toEqual(["Diagnostics du code"]);
+    expect(chercher(RUBRIQUES_PROJET, "bash").map((t) => t.reglage)).toEqual(["Terminal sur le PC, hors conteneur"]);
+  });
+
   it("trouve un libellé sans égard aux accents, à la casse ni à l'ordre des mots", () => {
     expect(noms("theme")).toEqual([["general", "Thème"]]);
     expect(noms("  AUTORISES dom ")).toEqual([["reseau", "Domaines autorisés"]]);

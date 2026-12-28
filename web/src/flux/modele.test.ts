@@ -7,6 +7,8 @@ import {
   BORNES_FLUX,
   type Declencheur,
   FAMILLES,
+  MORCEAUX,
+  paramsDuMorceau,
   type Flux,
   JOURS,
   LANGAGES,
@@ -26,6 +28,7 @@ import {
   exemple,
   entreeDe,
   estCarteFlux,
+  estDuCode,
   fluxDe,
   fluxNeuf,
   identifiant,
@@ -137,6 +140,37 @@ describe("les étapes", () => {
     expect(autresRecettes(" tester ? \nconstruire?\nautre", projet)).toEqual(["montrer"]);
     expect(ajouterRecette("", "tester")).toBe("tester");
     expect(ajouterRecette("construire?\n\n", "tester")).toBe("construire?\ntester");
+  });
+
+  it("s'enchaînent toutes faites, du code à l'avis", () => {
+    expect(MORCEAUX.map((m) => [m.nom, m.sorte])).toEqual([
+      ["Compiler", "script"],
+      ["Images", "script"],
+      ["Déployer", "script"],
+      ["Avis", "validation"],
+    ]);
+    const avis = MORCEAUX[3];
+    expect(paramsDuMorceau(MORCEAUX[1], undefined)).toEqual({ langage: "image", delai: 3600 });
+    expect(paramsDuMorceau(avis, undefined).apercu).toBe("montrer");
+    // Après un déploiement, c'est lui qu'on regarde.
+    const apres = (langage: string): Noeud => ({ id: "x", sorte: "script", nom: "Mes services", x: 0, y: 0, params: { langage } });
+    expect(paramsDuMorceau(avis, apres("services")).apercu).toBe("{{ mes-services.sortie.recette }}");
+    expect(paramsDuMorceau(avis, apres("recette")).apercu).toBe("montrer");
+    expect(paramsDuMorceau(MORCEAUX[0], apres("services"))).toEqual({ langage: "recette", code: "construire", delai: 3600 });
+  });
+
+  it("distinguent le code écrit des recettes nommées", () => {
+    const du = (langage: string) => estDuCode({ params: { langage } });
+    expect(["shell", "python", "javascript", "rust"].map(du)).toEqual([true, true, true, true]);
+    expect(["recette", "image", "services"].map(du)).toEqual([false, false, false]);
+  });
+
+  it("disent ce qu'elles font des services", () => {
+    const dit = (params: Record<string, unknown>) => resumeEtape({ id: "x", sorte: "script", nom: "x", x: 0, y: 0, params }, String, "f");
+    expect(dit({ langage: "image" })).toBe("Fabrique les images des services");
+    expect(dit({ langage: "services" })).toBe("Lance les services");
+    expect(dit({ langage: "services", code: " boutique " })).toBe("Lance les services de « boutique »");
+    expect(dit({ langage: "shell", code: "ls" })).toBe("ls");
   });
 
   it("naissent réglées pour partir", () => {
@@ -361,7 +395,7 @@ it("garde ses catalogues", () => {
     sorties(sorte as Sorte).map((x) => `${x} : ${libelleSortie(x)}`),
     paramsNeufs(sorte as Sorte, "Zoé"),
   ]);
-  expect({ APPORTE, BORNES_FLUX, FAMILLES, JOURS, LANGAGES, TESTS, etapes }).toMatchSnapshot();
+  expect({ APPORTE, BORNES_FLUX, FAMILLES, JOURS, LANGAGES, MORCEAUX, TESTS, etapes }).toMatchSnapshot();
 });
 
 it("écrit chaque accent sans lui", () => {

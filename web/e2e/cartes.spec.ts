@@ -148,11 +148,13 @@ test("une carte sans réseau ne fait rien sortir par son adresse ni par WebRTC",
     await outil(page, "creer_carte", {
       titre: "Formulaire",
       html: `<form action="${adresse}"><input name="secret" value="3"></form><p id="f">prête</p>`,
-      js: "setTimeout(() => document.forms[0].submit(), 500);",
       x: 400,
       y: 0,
     });
     await expect(page.frameLocator('iframe[title="Formulaire"]').locator("#f")).toHaveText("prête");
+    // Envoyé une fois la carte vue : sa page disparaît aussitôt, refusée elle aussi.
+    await page.frameLocator('iframe[title="Formulaire"]').locator("#f").evaluate(() => void setTimeout(() => document.forms[0].submit()));
+    await expect(page.frameLocator('iframe[title="Formulaire"]').locator("#f")).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(recus).toEqual([]);
   } finally {
@@ -168,11 +170,13 @@ test("une carte qui boucle est figée, puis se recharge", async ({ page }) => {
   await outil(page, "creer_carte", {
     titre: "Boucle",
     html: '<p id="p">prête</p>',
-    // Elle ne boucle qu'à son premier chargement.
-    js: "if (location.search.endsWith('v=1')) setTimeout(() => { for (;;) {} }, 300);",
+    // Elle ne boucle qu'à son premier chargement, une fois touchée : bloquée
+    // trop tôt, Playwright ne pourrait pas la lire.
+    js: "if (location.search.endsWith('v=1')) document.getElementById('p').onclick = () => setTimeout(() => { for (;;) {} }, 300);",
   });
   const carte = page.locator(".element.carte");
   await expect(page.frameLocator(".element.carte iframe").locator("#p")).toHaveText("prête");
+  await page.frameLocator(".element.carte iframe").locator("#p").click();
   // L'interface reste utilisable pendant que la carte boucle.
   await expect(carte.locator(".carte-figee")).toContainText("Carte figée : elle ne répondait plus.", { timeout: 15_000 });
   await expect(carte.locator("iframe")).toHaveCount(0);

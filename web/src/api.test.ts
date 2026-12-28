@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, garderJeton, localActor, sessionToken, setLocalName, wsUrl } from "./api";
+import { type ExtraFolder, type ServeurMcp, type Settings, actorColor, api, auditQuery, entetes, garderJeton, localActor, sessionToken, setLocalName, surNom, wsUrl } from "./api";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -46,6 +46,26 @@ describe("acteur local", () => {
     expect(localActor().name).toBe("Humain");
     expect(localStorage.getItem("binome.name")).toBe("Humain");
   });
+
+  it("annonce un nouveau nom à qui le suit", () => {
+    const dits: string[] = [];
+    const arreter = surNom((n) => dits.push(n));
+    setLocalName(" Léa");
+    arreter();
+    setLocalName("Tom");
+    expect(dits).toEqual(["Léa"]);
+  });
+
+  it("signe chaque requête, en ASCII", () => {
+    history.replaceState(null, "", "/#token=j");
+    sessionToken();
+    setLocalName("Zoé 日");
+    const e = entetes();
+    expect(e["x-binome-token"]).toBe("j");
+    expect(e["x-binome-acteur"]).toMatch(/^[ -~]+$/);
+    expect(e["x-binome-acteur"]).toContain("Zo\\u00e9 \\u65e5");
+    expect(JSON.parse(e["x-binome-acteur"])).toEqual(localActor());
+  });
 });
 
 describe("couleur d'acteur", () => {
@@ -71,7 +91,7 @@ describe("API HTTP", () => {
     expect(await api.listProjects()).toEqual([{ id: "p" }]);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/projects");
-    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+    expect(init.headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) });
   });
 
   it("envoie le nom d'un nouveau projet en POST", async () => {
@@ -177,6 +197,8 @@ describe("réglages et suppression", () => {
       secrets: [],
       observationDelay: 1000,
       busRate: 50,
+      rustCrates: [],
+      rustCacheMb: 2048,
       agentGuidance: "",
       workspace: "shared",
   modelFallback: [],
@@ -196,6 +218,11 @@ describe("réglages et suppression", () => {
     voiceCondenser: "",
     voiceBusy: "wait",
     voiceSensitivity: "normal",
+    speech: "button",
+    speechVoice: "auto",
+    speechSpeed: 100,
+    speechLanguage: "auto",
+    voiceReply: false,
     voiceWords: { stop: ["stop"], wait: [], cancel: [] },
     voiceShortcut: "Ctrl+Space",
       modelsDir: null,
@@ -210,9 +237,16 @@ describe("réglages et suppression", () => {
   commandAsk: ["sudo"],
   knowledgeCitations: true,
   agentMemory: true,
+  explainLevel: "off",
+  tryFirst: false,
+  confidenceBadge: false,
   projectOptions: "demander",
       reserveMinutes: 60,
   dropFolder: "deposes",
+  updateCheck: "daily",
+  harnessVersions: {},
+  journalSize: 5,
+  shortcuts: {},
   backupEvery: 24,
   backupFiles: true,
   backupDir: null,
@@ -228,6 +262,10 @@ describe("réglages et suppression", () => {
   previewPending: 1,
   testsGuard: true,
   defectMinutes: 5,
+  graphicApps: "card",
+  nestedPodman: false,
+  terminalPc: false,
+  codeDiagnostics: false,
   flowLimit: 3,
   flowStepMinutes: 10,
   flowMinutes: 60,
@@ -373,7 +411,7 @@ describe("voix", () => {
     expect(calls[1][0]).toBe("/api/voix/transcrire");
     expect(calls[0][1]).toEqual({
       method: "POST",
-      headers: { "content-type": "audio/wav", "x-binome-token": "tok" },
+      headers: { "content-type": "audio/wav", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
       body: wav,
     });
   });
@@ -381,6 +419,80 @@ describe("voix", () => {
   it("rend le message du moteur quand la transcription échoue", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("aucun modèle", { status: 409 })));
     await expect(api.transcribe(new ArrayBuffer(0))).rejects.toThrow(new Error("409 aucun modèle"));
+  });
+});
+
+describe("lecture à voix haute", () => {
+  it("demande le son d'une phrase et peut y renoncer", async () => {
+    vi.stubGlobal("sessionStorage", { getItem: () => "tok", setItem: () => {} });
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2])));
+    vi.stubGlobal("fetch", fetch);
+    const { signal } = new AbortController();
+    const phrase = { projet: "p1", agent: "a1", texte: "Bonjour." };
+    expect((await api.lireVoix(phrase, signal)).byteLength).toBe(2);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/voix/lire", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
+      body: JSON.stringify(phrase),
+      signal,
+    });
+  });
+
+  it("rend la raison du moteur", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("aucune voix", { status: 409 })));
+    await expect(api.lireVoix({ texte: "a" })).rejects.toThrow(new Error("409 aucune voix"));
+  });
+});
+
+describe("entretien et nouvelles", () => {
+  it("appelle les routes de l'entretien", async () => {
+    const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response('{"rendus":3}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.diagnostic();
+    await api.notifications();
+    await api.journalTechnique();
+    await api.viderJournalTechnique();
+    await api.connexion();
+    await api.misesAJour();
+    await api.verifierMisesAJour();
+    await api.choisirVersions("opencode", { "opencode-ai": "1.2.3" });
+    await api.place();
+    await expect(api.nettoyer("images/x")).resolves.toEqual({ rendus: 3 });
+    expect(fetch.mock.calls.map(([u, i]) => [i.method, u, i.body])).toEqual([
+      [undefined, "/api/diagnostic", undefined],
+      [undefined, "/api/notifications", undefined],
+      [undefined, "/api/journal-technique", undefined],
+      ["DELETE", "/api/journal-technique", undefined],
+      [undefined, "/api/connexion", undefined],
+      [undefined, "/api/mises-a-jour", undefined],
+      ["POST", "/api/mises-a-jour/verifier", undefined],
+      ["PUT", "/api/mises-a-jour/harness/opencode", '{"versions":{"opencode-ai":"1.2.3"}}'],
+      [undefined, "/api/place", undefined],
+      ["POST", "/api/place/nettoyer", '{"cle":"images/x"}'],
+    ]);
+  });
+
+  it("exporte le journal technique en texte, ou dit pourquoi pas", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async (_u: string, _i: RequestInit) => new Response("ligne 1\nligne 2", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.exporterJournalTechnique()).resolves.toBe("ligne 1\nligne 2");
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/journal-technique/export", {
+      headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("journal éteint", { status: 409 })));
+    await expect(api.exporterJournalTechnique()).rejects.toThrow(new Error("409 journal éteint"));
+  });
+
+  it("demande ce qui s'est passé sans nos propres gestes, depuis une date s'il y en a une", async () => {
+    const fetch = vi.fn(async (_u: string) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    setLocalName("Zoé & co");
+    const { id } = localActor();
+    await api.resume("p1");
+    await api.resume("p1", "2026-01-02T03:04:05Z");
+    const debut = `/api/projects/p1/resume?moi=${id}&nom=Zo%C3%A9+%26+co`;
+    expect(fetch.mock.calls.map(([u]) => u)).toEqual([debut, `${debut}&depuis=2026-01-02T03%3A04%3A05Z`]);
   });
 });
 
@@ -426,7 +538,23 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/emettre", "POST", JSON.stringify({ sujet: "x", donnees: null })],
       ["/api/projects/p1/cartes/c1/ecouter?sujet=projet%2Fbrochage", "GET", undefined],
     ]);
-    expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok" });
+    expect(calls[0][1].headers).toEqual({ "content-type": "application/json", "x-binome-token": "tok", "x-binome-acteur": expect.any(String) });
+  });
+
+  it("appelle les routes du Rust des cartes", async () => {
+    const fetch = vi.fn(async () => new Response("null", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.carte.rust("p 1", "c1")).resolves.toBeNull();
+    await api.carte.recompiler("p1", "c1");
+    await api.carte.crates();
+    await api.carte.cratesPermises("p 1");
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ["/api/projects/p%201/cartes/c1/rust", "GET", undefined],
+      ["/api/projects/p1/cartes/c1/rust", "POST", "{}"],
+      ["/api/rust/crates", "GET", undefined],
+      ["/api/projects/p%201/rust/crates", "GET", undefined],
+    ]);
   });
 
   it("appelle les routes des fichiers d'une carte", async () => {
@@ -458,7 +586,7 @@ describe("cartes", () => {
     await api.deposer("p1", fichier, "c.png");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls[0][0]).toBe("/api/projects/p%201/fichiers/deposer?nom=a+b.png&canevas=root&x=11&y=-3");
-    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok" }, body: fichier });
+    expect(calls[0][1]).toEqual({ method: "POST", headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) }, body: fichier });
     expect(calls[1][0]).toBe("/api/projects/p1/fichiers/deposer?nom=c.png");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Fichier trop gros : 2,0 Gio au plus.", { status: 413 })));
     await expect(api.deposer("p1", fichier, "g.bin")).rejects.toThrow(/^Fichier trop gros : 2,0 Gio au plus\.$/);
@@ -482,7 +610,15 @@ describe("cartes", () => {
     ]);
     expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: "{}" });
     expect(fetch.mock.calls[2][1]).toMatchObject({ method: "POST", body: "{}" });
-    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok" } });
+    expect(fetch.mock.calls[3][1]).toEqual({ headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } });
+    await api.recettes.services("p1", "s");
+    await api.recettes.journalService("p1", "s", "a b");
+    await api.recettes.donnees("p1", "s");
+    expect(fetch.mock.calls.slice(4).map(([url, init]) => [url, init.method])).toEqual([
+      ["/api/projects/p1/recettes/s/services", undefined],
+      ["/api/projects/p1/recettes/s/services/a%20b/journal", undefined],
+      ["/api/projects/p1/recettes/s/donnees", "POST"],
+    ]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Rien de lancé.", { status: 409 })));
     await expect(api.recettes.journal("p1", "montrer")).rejects.toThrow(/^Rien de lancé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
@@ -494,7 +630,7 @@ describe("cartes", () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response("tout passe", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await expect(api.apercus.journal("p 1", "v1")).resolves.toBe("tout passe");
-    expect(fetch.mock.calls[0]).toEqual(["/api/projects/p%201/apercus/v1/journal", { headers: { "x-binome-token": "tok" } }]);
+    expect(fetch.mock.calls[0]).toEqual(["/api/projects/p%201/apercus/v1/journal", { headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } }]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Plus gardé.", { status: 404 })));
     await expect(api.apercus.journal("p1", "v1")).rejects.toThrow(/^Plus gardé\.$/);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
@@ -592,7 +728,7 @@ describe("cartes", () => {
     await expect((await api.recettes.capture("p1", "montrer", "telephone")).text()).resolves.toBe("octets");
     expect(image.mock.calls[0]).toEqual([
       "/api/projects/p1/recettes/montrer/capture?taille=telephone",
-      { method: "POST", headers: { "x-binome-token": "tok" } },
+      { method: "POST", headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) } },
     ]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Aucun navigateur.", { status: 409 })));
     await expect(api.recettes.capture("p1", "montrer", "telephone")).rejects.toThrow(/^Aucun navigateur\.$/);
@@ -612,7 +748,7 @@ describe("cartes", () => {
     await api.images.lireCapture("p1", "c 1.png");
     await api.images.retirerCapture("p1", "c 1.png");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
-    const entetes = { "x-binome-token": "tok" };
+    const entetes = { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) };
     expect(calls).toEqual([
       ["/api/projects/p%201/images?nom=a+b.png", { method: "POST", headers: entetes, body: octets }],
       ["/api/projects/p%201/images", { headers: entetes }],
@@ -673,6 +809,16 @@ describe("cartes", () => {
       ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, donnees: 2 })],
       ["/api/projects/p1/cartes/c1/repondre", JSON.stringify({ appel: 7, erreur: "non" })],
     ]);
+  });
+
+  it("garde une note d'une carte dans la mémoire du projet", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: "n1" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(api.carte.retenir("p1", "c1", { titre: "T", texte: "x" })).resolves.toEqual({ id: "n1" });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/projects/p1/cartes/c1/retenir",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ titre: "T", texte: "x" }) }),
+    );
   });
 
   it("rend le message du moteur tel quel, sans son code", async () => {

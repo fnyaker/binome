@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use binome_core::Actor;
+use binome_core::apprentissage::Reglages;
 use binome_core::loro::LoroDoc;
 use binome_core::modeles::{Modele, Plan, identifiant};
 use binome_core::projets::{
@@ -15,13 +16,13 @@ use binome_core::projets::{
 use binome_core::protocol::{ApprovalKind, Version};
 use binome_core::schema::ROOT_CANVAS;
 use binome_flux::{Flux, doc as doc_flux, livres};
-use binome_store::coffre::Masque;
 use binome_store::heritage::{MAX_AGENT_GUIDANCE, Overrides, ProjectOptions};
 use binome_store::{ProjectAgent, ProjectInfo, Settings, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
+use crate::echange::masquer;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::modeles::{decrire_contenu, humain};
 use crate::room::Room;
@@ -205,10 +206,16 @@ pub(crate) async fn creer(
             ));
             let mut flux = flux_neufs(&LoroDoc::new(), &modele, &c);
             confier(&mut flux, &agents);
+            let voulus = c.reglages.clone();
             let flux: Vec<_> = flux.into_iter().map(|f| (f, false)).collect();
-            let info = s.store().create_project_avec(&d.name, agents, |doc| {
+            let mut info = s.store().create_project_avec(&d.name, agents, |doc| {
                 poser(doc, &modele, &options, c, &flux, None).map(|_| ())
             })?;
+            if !voulus.est_vide() {
+                info = s.store().update_project(&info.id, |p| {
+                    p.overrides.apprendre(&voulus);
+                })?;
+            }
             if !flux.is_empty() {
                 // Ouvert tout de suite : un de ses flux peut partir seul.
                 if let Err(e) = s.room_prete(&info.id).await {
@@ -265,6 +272,8 @@ pub(crate) struct Ajout {
     elements: Vec<String>,
     agents: Vec<String>,
     flux: Vec<String>,
+    /// Les réglages allumés, en mots.
+    reglages: Vec<String>,
     avant: Vec<Version>,
     apres: Vec<Version>,
 }
@@ -296,6 +305,17 @@ impl Room {
         Ok(())
     }
 
+    /// Allume dans le projet les réglages d'apprentissage qu'il n'a pas choisis.
+    fn allumer(&self, voulus: &Reglages) -> binome_store::Result<Reglages> {
+        let mut change = Reglages::default();
+        if !voulus.est_vide() {
+            self.chat().store().update_project(&self.id, |p| {
+                change = p.overrides.apprendre(voulus);
+            })?;
+        }
+        Ok(change)
+    }
+
     /// Ajoute des options d'un modèle : ce qui manque, en une seule écriture.
     /// `agent` : celui qui les ajoute, sinon l'humain.
     fn ajouter_options(
@@ -323,6 +343,7 @@ impl Room {
                 (f, attend)
             })
             .collect();
+        let voulus = c.reglages.clone();
         let acteur = agent.cloned().unwrap_or_else(humain);
         let (elements, avant, apres) = self
             .edit_entre(&acteur, "options de projet ajoutées", |doc| {
@@ -330,9 +351,11 @@ impl Room {
             })
             .map_err(|e| panne(&e))?;
         let agents = self.chat().ajouter_agents(neufs).map_err(|e| panne(&e))?;
+        let reglages = self.allumer(&voulus).map_err(|e| panne(&e))?;
         Ok(Ajout {
             elements,
             agents,
+            reglages: reglages.en_mots(),
             flux: flux.into_iter().map(|(f, _)| f.nom).collect(),
             avant,
             apres,
@@ -378,6 +401,7 @@ fn option_en_json(o: &OptionDeProjet, flux: &[(String, Flux)]) -> Value {
         "id": o.id, "nom": o.nom, "description": o.description, "coche": o.coche,
         "agents": o.agents.iter().map(|a| &a.nom).collect::<Vec<_>>(),
         "flux": noms_des_flux(&o.flux, flux),
+        "reglages": o.reglages.en_mots(),
         "options": o.options.iter().map(|s| option_en_json(s, flux)).collect::<Vec<_>>(),
     })
 }
@@ -493,19 +517,6 @@ pub(crate) async fn garder(
     Ok(Json(json!({ "id": garde.id, "version": garde.version })))
 }
 
-/// Les secrets du coffre masqués dans tous les textes, clés comprises.
-fn masquer(m: &Masque, v: Value) -> Value {
-    match v {
-        Value::String(t) => m.mask(&t).into(),
-        Value::Array(l) => l.into_iter().map(|v| masquer(m, v)).collect(),
-        Value::Object(o) => o
-            .into_iter()
-            .map(|(cle, v)| (m.mask(&cle), masquer(m, v)))
-            .collect(),
-        autre => autre,
-    }
-}
-
 // --- Les outils des agents ----------------------------------------------------
 
 pub(crate) fn tool_list() -> Vec<Value> {
@@ -567,6 +578,9 @@ fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
                     noms_des_flux(&o.flux, &flux_de(m)).join(", ")
                 );
             }
+            if !o.reglages.est_vide() {
+                out += &format!(" Réglages : {}.", o.reglages.en_mots().join(", "));
+            }
             out += if deja {
                 " Déjà dans le projet.\n"
             } else {
@@ -626,6 +640,9 @@ async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, 
             ajout.flux.join(", ")
         );
     }
+    if !ajout.reglages.is_empty() {
+        texte += &format!(" Réglages : {}.", ajout.reglages.join(", "));
+    }
     Ok(texte)
 }
 
@@ -637,6 +654,9 @@ fn decrire_composition(modele: &ModeleDeProjet, c: &Composition) -> String {
     }
     for f in noms_des_flux(&c.flux, &flux_de(modele)) {
         texte += &format!("- flux « {f} »\n");
+    }
+    for r in c.reglages.en_mots() {
+        texte += &format!("- réglage « {r} », si le projet n'en a pas choisi un autre\n");
     }
     texte
 }

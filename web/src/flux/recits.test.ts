@@ -130,7 +130,7 @@ it("dit chaque état, d'une exécution et d'une étape", () => {
 });
 
 it("ne dit reçu que ce qui n'est pas un réglage", () => {
-  const reglages = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "dossier", "carte", "portee", "declencheur"];
+  const reglages = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
   expect(recu(Object.fromEntries(reglages.map((c) => [c, 1])))).toBeUndefined();
 });
 

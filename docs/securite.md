@@ -63,6 +63,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Compacter à (`compactAt`, % du contexte max ; 0 : jamais) | celui du modèle, sinon 80 | oui | oui |
 | Secrets (`secrets`, noms seulement, § 7) | aucun | s'ajoutent (et remplacent ceux de même nom) | non (un secret du projet choisit ses agents) |
 | Raccourci d'arrêt d'urgence (`emergencyShortcut`) | `Ctrl+Shift+Backspace` | non | non |
+| Autres raccourcis (`shortcuts`, voir [reperes.md](reperes.md) § 1) | ceux d'origine | non | non |
 | Notifications (§ 9) | éteinte | non (choix du navigateur) | non |
 | Délai des observations (`observationDelay`, ms, voir [notifier.md](notifier.md)) | 1000 | oui | oui |
 | Versions des fichiers : place en Mo (`codeHistory`, de 0 à 100 000, `0` : ne rien garder, voir [code.md](code.md) § 2) | 300 | oui | non |
@@ -71,6 +72,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Voix : modèle (`voiceModel`) | `auto` | oui | non |
 | Voix : langue (`voiceLanguage`) | `auto` | oui | non |
 | Voix : envoi automatique (`voiceAutoSend`) | `false` | oui | non |
+| Lecture à voix haute (`speech`, `speechVoice`, `speechSpeed`) | `button`, `auto`, 100 | oui | oui |
+| Langue lue, réponses lues (`speechLanguage`, `voiceReply`) | `auto`, `false` | oui | non |
 | Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
 | Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
 | Consigne des agents (`agentGuidance`, 20 000 caractères au plus, voir [conversation.md](conversation.md)) | vide : le texte de Binome | oui | oui |
@@ -83,12 +86,19 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Images jointes (`imageMaxMb` en Mo, `imageMaxCount` par message, voir [captures.md](captures.md)) | 5, 8 | oui | non (l'humain joint, à plusieurs agents) |
 | Clip de l'écran partagé (`clipSeconds`, `clipFrames`) | 5 s, 4 images | oui | non |
 | Versions montrées (`previewFirst`, `previewTests`, `previewPending`, voir [apercu.md](apercu.md) § 6) | montrer d'abord, tests aussitôt, 1 en attente | oui | non |
+| Applications à fenêtre (`graphicApps`, voir [apercu.md](apercu.md) § 4) : le bureau du PC reste fermé aux conteneurs | `card` | oui | oui |
+| Podman dans les conteneurs (`nestedPodman`, voir [conteneurs.md](conteneurs.md)) | `false` | oui | non |
 | Te demander avant de retirer ou changer un test (`testsGuard`, voir [qualite.md](qualite.md) § 1) | oui | oui | non |
 | Minutes données à éprouver les tests d'une bonne version (`defectMinutes`, voir [qualite.md](qualite.md) § 4) : du code abîmé tourne, de lui-même en conteneur seulement | 5 | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
 | Raccourci de capture (`captureShortcut`) | `Ctrl+Alt+C` | non | non |
-| Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au premier commit si le Git du PC n'en a pas, voir [code.md](code.md) § 4) | `null` | non | non |
+| Chercher des mises à jour (`updateCheck`, `daily` ou `manual` ; versions choisies, `harnessVersions`, voir [entretien.md](entretien.md) § 2) : jamais d'installation seule | `daily`, celles d'origine | non | non |
+| Place du journal technique en Mo (`journalSize`, de 0 à 100, voir [entretien.md](entretien.md) § 3) | 5 | non | non |
+| Auteur des commits (`gitIdentity`, `{ name, email }`, demandé au moment de commiter s'il manque, voir [code.md](code.md) § 4) | `null` : celui du Git du PC | oui | non |
+| Diagnostics du code (`codeDiagnostics`, voir [code.md](code.md) § 6) : un serveur de langage lit le projet, en conteneur sans réseau dès qu'un agent l'est | `false` | oui | non |
+| Terminal sur le PC, hors conteneur (`terminalPc`, voir [terminal.md](terminal.md)) | `false` | oui | non |
 | Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
+| Apprendre : expliquer, essaie d'abord, badge de confiance (`explainLevel`, `tryFirst`, `confidenceBadge`) | `off`, `false`, `false` | oui | oui |
 | Citer ses sources, écrire la mémoire du projet (`knowledgeCitations`, `agentMemory`) | `true`, `true` | oui | oui |
 | Projet archivé (`archived`) | — | `false` | non |
 
@@ -118,6 +128,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `delete` : suppression | l'outil MCP `supprimer_element` |
 | `commit` : commit Git | l'outil MCP `commiter` ; la carte montre les fichiers et le message (voir [code.md](code.md) § 4) |
 | `push` : push Git | l'outil MCP `pousser` (la carte montre l'adresse, la branche et les commits) et la recette `deployer` |
+| `pull` : récupération Git | l'outil MCP `recuperer` ; demandée avant tout accès au réseau |
 | `network` : accès réseau nouveau | un domaine refusé par le proxy du réseau filtré (§ 6) |
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 10) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
@@ -157,7 +168,7 @@ champs de plus (`Permission` du protocole) :
 type Permission = {
   requestId: string; agentId: string; messageId: string; title: string;
   options: PermissionOption[];
-  kind: "permission" | "delete" | "commit" | "push" | "network" | "flow" | "card" | "merge"; // défaut "permission"
+  kind: "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge"; // défaut "permission"
   detail?: string; // ce que l'accord engage, sur plusieurs lignes (commit, push)
   remember: boolean; // mode « la première fois » : un accord sera retenu
 };
@@ -200,10 +211,10 @@ conteneurs » pour toute l'application).
 | --- | --- |
 | `canevas` | lire et changer le canevas, ses cadres, ses croquis, observer un élément |
 | `cartes` | créer, lire, essayer et modifier des cartes, leurs modèles, leur bus |
-| `fichiers` | montrer un fichier, propositions, annotations, réservations |
+| `fichiers` | montrer un fichier, propositions, annotations, réservations, diagnostics |
 | `recettes` | lancer et arrêter une recette, son journal, l'aperçu |
 | `flux` | lire, écrire et lancer des flux, et les flux ouverts aux agents |
-| `git` | `commiter`, `pousser` |
+| `git` | `commiter`, `pousser`, `recuperer` |
 | `connaissances` | chercher dans le projet, retenir et oublier une note |
 
 Une famille retirée n'est plus dans la liste d'outils de l'agent, un appel est
@@ -259,6 +270,26 @@ extérieur, des données privées, et un réseau libre pour les envoyer.
   dit la même chose des serveurs MCP ajoutés. Une approbation ne peut venir que
   de l'interface de l'humain.
 
+### Ce qu'un agent peut écrire
+
+Un agent écrit dans le dossier du projet, et ses programmes dans les dossiers
+que leur conteneur partage. Un nom peut donc y changer à tout moment, même
+entre une vérification et l'ouverture. Binome, qui a les droits de l'humain, n'y
+fait jamais confiance à un chemin :
+
+- **Lire un fichier** : ouvert sans suivre de lien, puis vérifié une fois ouvert.
+- **Joindre une application** (aperçu, écran, services) : seule une vraie socket
+  s'ouvre, et c'est celle qui a été vérifiée ([apercu.md](apercu.md)).
+- **Services de Compose** : le moteur de conteneurs ne reçoit aucun chemin du
+  projet. Il a le projet entier, puis une partie désignée dans ce volume ; une
+  image se fabrique d'une copie privée. Compose ne reçoit que quelques variables
+  du PC ([services.md](services.md)).
+
+Un appareil associé qui n'a pas le droit aux réglages ne lit ni le diagnostic ni
+la place prise ([acces-distant.md](acces-distant.md)). Un projet importé montre
+d'abord ses fichiers qui peuvent lancer quelque chose, à toute profondeur
+([partage.md](partage.md)).
+
 ## 3. Arrêt d'urgence
 
 Un bouton toujours visible, « Arrêt d'urgence », et un raccourci clavier
@@ -269,7 +300,7 @@ un gestionnaire de tâches) arrêtent :
 - dans un projet : tous ses agents et sous-agents (tâches interrompues,
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
-  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non ;
+  comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non, ses terminaux et ses serveurs de langage ;
 - sur la liste des projets, ou avec le bouton « Toute l'application »
   (« Tout » au pied de la barre latérale, là où la place manque) : la
   même chose pour tous les projets ouverts, et tous les conteneurs de Binome.
@@ -324,12 +355,13 @@ défaut) :
 - les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
   `modifier_element`, `supprimer_element`, `creer_sous_canevas`, `creer_cadre`,
   `modifier_cadre`, `ranger`, `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
-  `ne_plus_observer`, `commiter`, `pousser`, `retenir`, `oublier`…) répondent en erreur « Le projet est
+  `ne_plus_observer`, `commiter`, `pousser`, `recuperer`, `retenir`, `oublier`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;
 - aucune observation ne se déclenche, et le bouton « Notifier l'agent » ne
   remet rien (voir [notifier.md](notifier.md)) ; après un arrêt d'urgence non
   plus, tant que l'humain n'a pas écrit ;
+- ses terminaux se ferment et aucun ne s'ouvre ([terminal.md](terminal.md)) ;
 - tout reste consultable, et l'humain garde la main sur son projet (canevas,
   documents, réglages).
 
@@ -466,10 +498,10 @@ agent, une sorte, une action, un détail et un résultat, secrets masqués.
 | Sorte | Ce qui est écrit |
 | --- | --- |
 | `tool` | chaque appel d'outil MCP de Binome (arguments, « ok » ou l'erreur) |
-| `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué |
+| `command` | chaque outil ou commande du harness (ACP) : lancé, terminé, échoué ; l'ouverture et la fin de chaque terminal de l'humain |
 | `file` | chaque fichier cité par un outil du harness (`locations` ACP), quand il finit : lu, modifié, supprimé, déplacé, cité, ou échoué. Aussi ceux hors du projet et ceux d'une copie de travail |
 | `network` | chaque domaine autorisé ou refusé (une fois par session et par résultat) |
-| `approval` | chaque approbation : demandée, automatique, accordée, refusée, sans réponse |
+| `approval` | chaque approbation : demandée, automatique, accordée ou refusée (et par qui), sans réponse |
 
 `GET /api/projects/{id}/audit?agent=&kind=&q=&before=&limit=` lit les plus
 récentes d'abord (100 par défaut, 500 au plus ; `q` cherche dans l'action, le

@@ -186,7 +186,7 @@ test("une option s'ajoute, se montre et s'annule d'un geste", async ({ page }) =
     const neuf = { id: "a-relecteur", name: "Relecteur", harness: "opencode", model: null, effort: null };
     const ecrit = await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents: [...p.agents, neuf], archived: false } });
     expect(await ecrit.text()).toContain("Relecteur");
-    await r.fulfill({ json: { elements: [], agents: ["Relecteur"], flux: [] } });
+    await r.fulfill({ json: { elements: [], agents: ["Relecteur"], flux: [], reglages: [] } });
   };
   await f.getByRole("radio", { name: "Conception logicielle" }).check();
   await f.getByRole("checkbox", { name: "Agent relecteur" }).check();
@@ -211,7 +211,7 @@ test("le clic droit sur le fond mène aussi à l'ajout", async ({ page }) => {
 test("un projet se garde comme modèle, qui s'efface en deux clics", async ({ page }) => {
   const faux = await simuler(page);
   await dansProjet(page, "Station météo");
-  const r = await reglagesProjet(page, "Modèle de projet");
+  const r = await reglagesProjet(page, "Export et modèle");
   await expect(r.getByLabel("Nom du modèle")).toHaveValue("Station météo");
   await expect(page.getByText("Enregistré automatiquement.")).toHaveCount(0);
   await r.getByLabel("Description").fill("  Capteurs et relevés. ");

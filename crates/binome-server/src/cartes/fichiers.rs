@@ -19,7 +19,7 @@ use binome_core::cartes::{self, Carte};
 use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::modeles::{self, Modele, Niveau};
 use binome_core::protocol::{ApprovalKind, ChangementFichier, FichiersCarte, ServerMsg};
-use binome_core::{Actor, ActorKind, bus, ops};
+use binome_core::{bus, ops};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -499,11 +499,7 @@ pub(crate) async fn deposer(
             .next()
             .unwrap_or_default()
             .to_string();
-        let humain = Actor {
-            id: "humain".into(),
-            name: "Humain".into(),
-            kind: ActorKind::Human,
-        };
+        let humain = crate::acteur::humain();
         let erreur = |e: String| Refus(StatusCode::INTERNAL_SERVER_ERROR, e);
         let copie = modele_de(&chemin).map_err(erreur)?;
         let (largeur, hauteur) = copie.taille();
@@ -638,11 +634,7 @@ mod tests {
         let surveillee = || room.liens.surveillance.lock().unwrap().is_some();
         // Pas de carte à fichiers : aucun fil de surveillance.
         assert!(!surveillee());
-        let humain = Actor {
-            id: "humain".into(),
-            name: "Humain".into(),
-            kind: ActorKind::Human,
-        };
+        let humain = crate::acteur::humain();
         let lit = json!({ "fichiers": ["notes/a.txt"] });
         let manifeste = cartes::Manifest::lire(&lit).unwrap();
         room.edit(&humain, "carte", |doc| {

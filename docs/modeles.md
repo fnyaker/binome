@@ -2,7 +2,8 @@
 
 Un modèle est une carte prête à l'emploi, réglable sans code. Une carte posée
 d'après un modèle en est une **copie** : l'agent ou l'humain l'adapte sans
-toucher au modèle.
+toucher au modèle. Un modèle se donne en fichier ([partage.md](partage.md)) et
+s'écrit aussi sans agent ([sdk-cartes.md](sdk-cartes.md)).
 
 ## 1. Trois niveaux
 
@@ -18,12 +19,12 @@ un flux et une carte d'un même niveau ne portent pas le même nom.
 
 Pour un même id, le modèle du projet passe avant le commun, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
 `id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
-`largeur`, `hauteur`, `html`, `css`, `js`, `parametres` et `manifeste`.
+`largeur`, `hauteur`, `html`, `css`, `js`, `rust`, `parametres` et `manifeste`.
 
 Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 `champs` ou `motif` selon la sorte :
@@ -148,6 +149,9 @@ dos.
 **Idées.** Chaque idée est une clé `idee:<id>` : `{ texte, tri, le, brut?,
 confiee? }` ; `confiee` retient qu'elle a été confiée à l'agent.
 
+**Quiz et révisions**, **Prédictions**, **Débat.** Pour apprendre sur son projet, l'humain
+en juge (voir [apprentissage.md](apprentissage.md)).
+
 Vides, ces cartes disent quoi faire. Une carte qui apparaît avec ses tâches
 (copiée, collée, suppression annulée) ne réveille personne.
 
@@ -173,6 +177,10 @@ code non plus (voir [fichier.md](fichier.md)).
 
 **Connaissances.** La recherche dans tout le projet et sa mémoire ; pas de code non
 plus (voir [connaissances.md](connaissances.md)).
+
+**Thermique.** La chaleur dans une plaque et ses sources, calculée en direct par un
+module Rust ; **Rust (vierge)** est de quoi commencer le sien. Livrés compilés, ils
+marchent sans conteneur (voir [rust.md](rust.md)).
 
 ## 5. Interface
 

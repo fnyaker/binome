@@ -268,6 +268,28 @@ describe("cartes", () => {
     expect([e.html, e.css, e.js, e.manifeste]).toEqual(["<p>1</p>", "p {}", "go()", { lit: ["n1"] }]);
   });
 
+  it("le module Rust n'est là que si on en écrit un, et se copie avec la carte", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    const code = { html: "", css: "", js: "" };
+    S.appliquerCode(doc, id, code, {});
+    S.appliquerCode(doc, id, { ...code, rust: "" }, {});
+    expect(json(doc).elements[id]).not.toHaveProperty("rust");
+    S.appliquerCode(doc, id, { ...code, rust: "fn a() {}" }, {});
+    expect(json(doc).elements[id].rust).toBe("fn a() {}");
+    const texte = (e: string) => (doc.getMap("elements").get(e) as LoroMap).get("rust") as LoroText;
+    const avant = texte(id).id;
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [id]), 0, 0);
+    // Un vrai texte partagé, qui reste le même d'une version à l'autre.
+    expect(texte(copie)).toBeInstanceOf(LoroText);
+    S.appliquerCode(doc, id, { ...code, rust: "fn b() {}" }, {});
+    expect(texte(id).id).toBe(avant);
+    expect(json(doc).elements[id].rust).toBe("fn b() {}");
+    expect(json(doc).elements[copie].rust).toBe("fn a() {}");
+    S.appliquerCode(doc, id, code, {});
+    expect(json(doc).elements[id].rust).toBe("");
+  });
+
   it("l'humain choisit le fichier d'une carte Fichier", () => {
     const doc = project();
     const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
