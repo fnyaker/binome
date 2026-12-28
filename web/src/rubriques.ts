@@ -36,7 +36,8 @@ const APPLICATION: Rubrique[] = [
     nom: "Agents et modèles",
     icone: "agent",
     reglages: [
-      { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode" },
+      { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login" },
+      { nom: "Installer un harness", mots: "ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
       { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
       { nom: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", mots: "verrou réservation cadenas" },

@@ -4,6 +4,7 @@ import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { Diagnostic } from "./diagnostic";
+import type { Catalogue } from "./harness";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
 import type { Preparation } from "./tournoi";
@@ -1358,6 +1359,15 @@ export const api = {
   },
   scanHarnesses: () => call<void>("/api/harnesses/scan", { method: "POST" }),
   connectHarness: (id: string) => call<HarnessStatus>(`/api/harnesses/${id}/connect`, { method: "POST" }),
+  /** Installer un harness et s'y connecter (docs/harness-serveur.md). */
+  harness: {
+    catalogue: () => call<Catalogue>("/api/harnesses/catalogue"),
+    installer: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "POST" }),
+    annuler: (id: string) => call<void>(`/api/harnesses/${id}/installation`, { method: "DELETE" }),
+    connecter: (id: string, o: { voie: string } & TailleTerminal) =>
+      call<void>(`/api/harnesses/${id}/connexion`, { method: "POST", body: JSON.stringify(o) }),
+    fermer: (id: string) => call<void>(`/api/harnesses/${id}/connexion`, { method: "DELETE" }),
+  },
   settings: () => call<Settings>("/api/settings"),
   /** La consigne que Binome donne d'office aux agents. */
   consigneAgents: () => call<{ texte: string }>("/api/consigne-agents").then((r) => r.texte),
