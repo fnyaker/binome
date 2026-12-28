@@ -42,7 +42,7 @@ async fn etat(s: &AppState, de: &De) -> Result<Json<Value>, ApiError> {
         "adresse": s.acces().actif().map(|a| a.origine()),
         "erreur": erreur.or_else(|| appareils.as_ref().err().cloned()),
         "appareils": appareils.unwrap_or_default().iter().map(|a| vue(a, de)).collect::<Vec<_>>(),
-        "adresses": privees(cartes_reseau.iter().map(|c| c.ip())),
+        "adresses": privees(cartes_reseau.into_iter().map(|c| (c.name.clone(), c.ip()))),
         "tailscale": {
             "installe": outil.is_some(),
             "nom": nom,

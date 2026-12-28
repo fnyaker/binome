@@ -458,12 +458,16 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
     )
 }
 
-/// Parmi les adresses du PC, celles d'un réseau privé.
-fn privees(toutes: impl IntoIterator<Item = IpAddr>) -> Vec<String> {
+/// Parmi les adresses de la machine (carte réseau, adresse), celles d'un
+/// réseau privé où un téléphone peut être : pas les ponts des conteneurs ni des
+/// machines virtuelles.
+fn privees(toutes: impl IntoIterator<Item = (String, IpAddr)>) -> Vec<String> {
+    const PONTS: [&str; 5] = ["docker", "podman", "br-", "cni", "virbr"];
     toutes
         .into_iter()
-        .filter(|ip| binome_store::acces::est_privee(*ip))
-        .map(|ip| ip.to_string())
+        .filter(|(carte, _)| !PONTS.iter().any(|p| carte.starts_with(p)))
+        .filter(|(_, ip)| binome_store::acces::est_privee(*ip))
+        .map(|(_, ip)| ip.to_string())
         .collect()
 }
 
@@ -724,9 +728,18 @@ mod tests {
 
     #[test]
     fn seules_les_adresses_privees_sont_proposees() {
-        let toutes = ["127.0.0.1", "192.168.1.20", "8.8.8.8", "10.0.0.3"];
+        let toutes = [
+            ("lo", "127.0.0.1"),
+            ("wlan0", "192.168.1.20"),
+            ("eth0", "8.8.8.8"),
+            ("br0", "10.0.0.3"),
+            ("docker0", "172.17.0.1"),
+            ("podman1", "10.88.0.1"),
+            ("br-1a2b", "172.18.0.1"),
+            ("virbr0", "192.168.122.1"),
+        ];
         assert_eq!(
-            privees(toutes.map(|ip| ip.parse().unwrap())),
+            privees(toutes.map(|(c, ip)| (c.into(), ip.parse().unwrap()))),
             ["192.168.1.20", "10.0.0.3"]
         );
     }

@@ -2,8 +2,10 @@
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
 //! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
-//! et `binome carte` : écrire une carte sans agent (voir `carte`).
+//! et `binome carte` : écrire une carte sans agent (voir `carte`),
+//! et `binome associer` : donner l'accès au téléphone du propriétaire (voir `associer`).
 
+mod associer;
 mod capture;
 mod carte;
 mod serveur;
@@ -84,6 +86,11 @@ enum Command {
     /// Écrit et essaie une carte du canevas, sans agent (docs/sdk-cartes.md).
     #[command(subcommand)]
     Carte(carte::Action),
+    /// Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre
+    /// l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et
+    /// BINOME_PORT ; après installation/installer.sh, passe par
+    /// « installer.sh --associer ».
+    Associer(associer::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -116,6 +123,9 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     }
     if let Some(Command::Carte(action)) = args.command {
         return carte::lancer(action).await;
+    }
+    if let Some(Command::Associer(options)) = args.command {
+        return associer::lancer(options, args.port, args.token).await;
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {
