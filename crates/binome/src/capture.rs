@@ -118,8 +118,8 @@ fn prendre(outil: &Outil, ecran: bool, dirs: &[PathBuf]) -> anyhow::Result<Vec<u
 
 /// Lit l'annonce, prend l'image et la confie au moteur : le nom du projet.
 async fn capturer(options: &Options, data: &Path, dirs: &[PathBuf]) -> anyhow::Result<String> {
-    let annonce = std::fs::read(data.join(ANNONCE)).context(ARRETE)?;
-    let moteur: Moteur = serde_json::from_slice(&annonce).context(ARRETE)?;
+    let annonce = std::fs::read(data.join(ANNONCE)).context(dire(ARRETE))?;
+    let moteur: Moteur = serde_json::from_slice(&annonce).context(dire(ARRETE))?;
     let (octets, nom) = match &options.fichier {
         Some(f) => (
             std::fs::read(f).with_context(|| tr!("lecture de {}", f.display()))?,
@@ -179,7 +179,7 @@ async fn confier(
         .body(octets)
         .send()
         .await
-        .context(ARRETE)?;
+        .context(dire(ARRETE))?;
     if reponse.status() == reqwest::StatusCode::UNAUTHORIZED {
         bail!(dire(ARRETE));
     }
