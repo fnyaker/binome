@@ -8,6 +8,7 @@ use binome_core::{Actor, ActorKind};
 use binome_flux::Flux;
 use binome_flux::doc::{self, Fiche};
 use binome_flux::ecarts::{ecarts, resume};
+use binome_langue::{texte, tr};
 use binome_store::flux_versions::{Nouvelle, VersionFlux};
 use binome_store::heritage::FLOW_VERSIONS;
 use serde_json::{Value, json};
@@ -20,7 +21,7 @@ use crate::room::Room;
 
 /// Les gestes d'un même humain dans ce délai ne font qu'une version.
 const SUITE: time::Duration = time::Duration::minutes(5);
-const RETOUR: &str = "retour à la version";
+const RETOUR: &str = texte!("retour à la version");
 
 /// Les flux tels qu'ils sont rangés, et ce qui a changé depuis.
 #[derive(Default)]
@@ -128,7 +129,7 @@ impl Room {
                 actor_id: "",
                 actor_name: "",
                 agent: false,
-                summary: "état d'avant",
+                summary: tr!("état d'avant"),
                 a_valider: a.a_valider,
                 json: &a.flux.interne().to_string(),
             };
@@ -150,7 +151,7 @@ impl Room {
         let dit = match (geste, &change) {
             (Some(g), _) => g.to_string(),
             (None, Some(e)) => resume(e),
-            (None, None) => "création".into(),
+            (None, None) => tr!("création").into(),
         };
         neuve.summary = &dit;
         journal.flux_version_ajouter(&f.id, &neuve, garder)
@@ -161,8 +162,8 @@ impl Room {
         self.ranger_les_versions();
         let f = self.fiche_flux(flux)?;
         let lue = self.journal().flux_version(&f.id, n);
-        let version = lue.ok().flatten().ok_or(format!("Pas de version {n}."))?;
-        let mut voulu = lire(&version).ok_or("Cette version ne se lit plus.")?;
+        let version = lue.ok().flatten().ok_or(tr!("Pas de version {n}."))?;
+        let mut voulu = lire(&version).ok_or(tr!("Cette version ne se lit plus."))?;
         let pris = |x: &Fiche| x.id != f.id && x.flux.slug() == voulu.slug();
         if self.fiches_flux().iter().any(pris) {
             voulu.nom = f.flux.nom.clone();
@@ -171,7 +172,7 @@ impl Room {
         let auteur = (version.agent && version.a_valider)
             .then_some((version.actor_id.as_str(), version.actor_name.as_str()));
         let geste = format!("{RETOUR} {n}");
-        self.edit(humain, &format!("flux {} : {geste}", voulu.nom), |d| {
+        self.edit(humain, &tr!("flux {} : {geste}", voulu.nom), |d| {
             doc::remplacer(d, &f.id, &voulu)?;
             doc::signer(d, &f.id, auteur, version.a_valider)
         })
@@ -206,8 +207,8 @@ pub(crate) async fn une(
     let room = s.room_prete(&projet).await?;
     let f = room.fiche_flux(&flux).map_err(introuvable)?;
     let lue = room.journal().flux_version(&f.id, n).ok().flatten();
-    let v = lue.ok_or_else(|| introuvable(format!("Pas de version {n}.")))?;
-    let avant = lire(&v).ok_or_else(|| introuvable("Cette version ne se lit plus."))?;
+    let v = lue.ok_or_else(|| introuvable(tr!("Pas de version {n}.")))?;
+    let avant = lire(&v).ok_or_else(|| introuvable(tr!("Cette version ne se lit plus.")))?;
     Ok(Json(json!({
         "version": v,
         "flux": avant.interne(),

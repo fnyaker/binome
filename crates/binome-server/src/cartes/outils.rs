@@ -7,6 +7,7 @@ use binome_core::bus;
 use binome_core::cartes::{self, CardNetwork, Carte, Code, Manifest, Reseau};
 use binome_core::loro::LoroDoc;
 use binome_core::ops;
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use crate::chat::canvas::{avertir_recouvrement, check_size, place, resolve_canvas, whole};
@@ -16,10 +17,11 @@ use crate::rust::Phase;
 
 /// Les outils des cartes, avec le schéma de leurs arguments.
 pub(crate) fn tool_list() -> Vec<Value> {
-    let id = json!({ "type": "string", "description": "L'id de la carte (voir lire_canevas)." });
+    let id =
+        json!({ "type": "string", "description": tr!("L'id de la carte (voir lire_canevas).") });
     let manifeste = json!({
         "type": "object",
-        "description": "Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), crates (celles que prend son module Rust, parmi celles que l'humain a cochées), publie et ecoute (sujets du bus et leur type : { \"projet/curseur\": \"valeur\" }, voir guide_echanges), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{md,txt}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain).",
+        "description": tr!("Ce que la carte a le droit de faire hors d'elle-même : lit (ids d'éléments qu'elle lit), modifie (ids qu'elle modifie, avec l'accord de l'humain), reseau (origines https://hôte qu'elle joint, avec l'accord de l'humain), bibliotheques (chart.js, d3), crates (celles que prend son module Rust, parmi celles que l'humain a cochées), publie et ecoute (sujets du bus et leur type : {{ \"projet/curseur\": \"valeur\" }}, voir guide_echanges), fichiers (motifs des fichiers qu'elle lit, relatifs au dossier de travail ou /dossiers/<nom>/… : meca/**/*.step, notes/*.{{md,txt}}), fichiersEcrits (motifs de ceux qu'elle écrit, avec l'accord de l'humain)."),
         "properties": {
             "lit": { "type": "array", "items": { "type": "string" } },
             "modifie": { "type": "array", "items": { "type": "string" } },
@@ -30,23 +32,23 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "fichiersEcrits": { "type": "array", "items": { "type": "string" } }
         }
     });
-    let etat = json!({ "type": "object", "description": "Des clés de l'état partagé de la carte à écrire (null efface une clé) ; la carte les voit aussitôt par binome.etat." });
+    let etat = json!({ "type": "object", "description": tr!("Des clés de l'état partagé de la carte à écrire (null efface une clé) ; la carte les voit aussitôt par binome.etat.") });
     vec![
         json!({
             "name": "creer_carte",
-            "description": "Crée une carte interactive sur un canevas : une copie d'un modèle (modele, parametres ; voir lister_modeles), ou ton HTML/CSS/JS (titre et html, 360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle prend la première place libre.",
+            "description": tr!("Crée une carte interactive sur un canevas : une copie d'un modèle (modele, parametres ; voir lister_modeles), ou ton HTML/CSS/JS (titre et html, 360×240 par défaut). Elle tourne isolée : ni réseau, ni accès à Binome, sauf par l'objet binome (état partagé, thème, taille…). Prends les couleurs du thème : var(--text), var(--accent-surface)… de /binome.css, ou binome.theme.couleur(nom). Sans x ni y, elle prend la première place libre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "modele": { "type": "string", "description": "L'id d'un modèle à copier ; sans html, css, js, rust ni manifeste." },
-                    "parametres": { "type": "object", "description": "Les paramètres du modèle à régler (voir lire_modele) ; les autres gardent leur défaut." },
-                    "titre": { "type": "string", "description": "Le titre de la carte." },
-                    "html": { "type": "string", "description": "Le corps HTML (sans <html> ni <head>)." },
-                    "css": { "type": "string", "description": "La feuille de style de la carte." },
-                    "js": { "type": "string", "description": "Le script de la carte, lancé après le HTML." },
-                    "rust": { "type": "string", "description": "Facultatif, pour un calcul lourd : un module Rust (lib.rs) que Binome compile en WASM. use binome::Json; fn calculer(e: Json) -> Vec<f64> { … } binome::exporter!(calculer); puis, dans js : const m = await binome.rust(); m.calculer({ … }). Les erreurs de compilation arrivent par erreurs_carte (docs/rust.md)." },
+                    "modele": { "type": "string", "description": tr!("L'id d'un modèle à copier ; sans html, css, js, rust ni manifeste.") },
+                    "parametres": { "type": "object", "description": tr!("Les paramètres du modèle à régler (voir lire_modele) ; les autres gardent leur défaut.") },
+                    "titre": { "type": "string", "description": tr!("Le titre de la carte.") },
+                    "html": { "type": "string", "description": tr!("Le corps HTML (sans <html> ni <head>).") },
+                    "css": { "type": "string", "description": tr!("La feuille de style de la carte.") },
+                    "js": { "type": "string", "description": tr!("Le script de la carte, lancé après le HTML.") },
+                    "rust": { "type": "string", "description": tr!("Facultatif, pour un calcul lourd : un module Rust (lib.rs) que Binome compile en WASM. use binome::Json; fn calculer(e: Json) -> Vec<f64> {{ … }} binome::exporter!(calculer); puis, dans js : const m = await binome.rust(); m.calculer({{ … }}). Les erreurs de compilation arrivent par erreurs_carte (docs/rust.md).") },
                     "manifeste": manifeste,
-                    "canevas": { "type": "string", "description": "Le canevas : son id ou son nom (le principal par défaut)." },
+                    "canevas": { "type": "string", "description": tr!("Le canevas : son id ou son nom (le principal par défaut).") },
                     "x": { "type": "number" },
                     "y": { "type": "number" },
                     "largeur": { "type": "number", "minimum": 20 },
@@ -56,7 +58,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "modifier_carte",
-            "description": "Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css, js et rust) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste, des clés de l'état ou les paramètres de son modèle.",
+            "description": tr!("Modifie une carte par remplacements ciblés : chaque « avant » doit apparaître exactement une fois (dans le champ donné, ou dans html, css, js et rust) et devient « après ». Tout s'applique ou rien. Change aussi le titre, le manifeste, des clés de l'état ou les paramètres de son modèle."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -70,36 +72,36 @@ pub(crate) fn tool_list() -> Vec<Value> {
                                 "avant": { "type": "string" },
                                 "après": { "type": "string" }
                             },
-                            "required": ["avant", "après"]
+                            "required": ["avant", tr!("après")]
                         }
                     },
                     "titre": { "type": "string" },
                     "manifeste": manifeste,
                     "etat": etat,
-                    "parametres": { "type": "object", "description": "Des paramètres du modèle de la carte à changer (null remet le défaut)." },
-                    "mettre_a_jour": { "type": "boolean", "description": "Passe la carte à la dernière version de son modèle : son code est remplacé (l'historique garde l'ancien)." }
+                    "parametres": { "type": "object", "description": tr!("Des paramètres du modèle de la carte à changer (null remet le défaut).") },
+                    "mettre_a_jour": { "type": "boolean", "description": tr!("Passe la carte à la dernière version de son modèle : son code est remplacé (l'historique garde l'ancien).") }
                 },
                 "required": ["id"]
             }
         }),
         json!({
             "name": "lire_carte",
-            "description": "Lit une carte : titre, place, créateur, manifeste, réseau, erreurs, version, état partagé et code (html, css, js, rust).",
+            "description": tr!("Lit une carte : titre, place, créateur, manifeste, réseau, erreurs, version, état partagé et code (html, css, js, rust)."),
             "inputSchema": { "type": "object", "properties": { "id": id }, "required": ["id"] }
         }),
         json!({
             "name": "erreurs_carte",
-            "description": "Les erreurs de la carte depuis la dernière modification de son code : lieu (js ligne 12…), nombre, message et première ligne de la pile.",
+            "description": tr!("Les erreurs de la carte depuis la dernière modification de son code : lieu (js ligne 12…), nombre, message et première ligne de la pile."),
             "inputSchema": { "type": "object", "properties": { "id": id }, "required": ["id"] }
         }),
         json!({
             "name": "historique_carte",
-            "description": "Les versions du code d'une carte, la plus récente d'abord : numéro, date, auteur et résumé.",
+            "description": tr!("Les versions du code d'une carte, la plus récente d'abord : numéro, date, auteur et résumé."),
             "inputSchema": { "type": "object", "properties": { "id": id }, "required": ["id"] }
         }),
         json!({
             "name": "revenir_carte",
-            "description": "Remet le code et le manifeste d'une carte à une version de son historique (cela fait une nouvelle version).",
+            "description": tr!("Remet le code et le manifeste d'une carte à une version de son historique (cela fait une nouvelle version)."),
             "inputSchema": {
                 "type": "object",
                 "properties": { "id": id, "version": { "type": "integer", "minimum": 1 } },
@@ -133,9 +135,8 @@ fn caller(room: &Room, agent_id: &str) -> Result<Actor, String> {
 
 /// La carte `id`, ou le texte d'erreur à rendre à l'agent.
 pub(crate) fn carte_ou_erreur(room: &Room, id: &str) -> Result<Carte, String> {
-    room.read(|doc| cartes::lire(doc, id)).map_err(|_| {
-        format!("« {id} » n'est pas une carte. Utilise lire_canevas pour voir les ids.")
-    })
+    room.read(|doc| cartes::lire(doc, id))
+        .map_err(|_| tr!("« {id} » n'est pas une carte. Utilise lire_canevas pour voir les ids."))
 }
 
 fn manifeste_arg(args: &Value) -> Result<Option<Manifest>, String> {
@@ -165,7 +166,7 @@ fn avertir_couleurs(couleurs: &[String]) -> String {
     if couleurs.is_empty() {
         return String::new();
     }
-    format!(
+    tr!(
         " Attention : la carte écrit ses propres couleurs ({}) ; prends les jetons de /binome.css (var(--accent-surface), var(--text)…) ou binome.theme.couleur().",
         couleurs.join(", ")
     )
@@ -185,9 +186,9 @@ fn dire_rust(room: &Room, id: &str, carte: &Carte) -> String {
     match room.module_rust(id, carte).map(|vu| vu.etat) {
         None => String::new(),
         Some(e) if e.phase == Phase::Compile => {
-            " Son module Rust se compile : tu seras prévenu s'il a des erreurs (lire_carte dit où il en est).".into()
+            tr!(" Son module Rust se compile : tu seras prévenu s'il a des erreurs (lire_carte dit où il en est).").into()
         }
-        Some(e) => format!(" Son module Rust : {}.", e.decrire().trim_end_matches('.')),
+        Some(e) => tr!(" Son module Rust : {}.", e.decrire().trim_end_matches('.')),
     }
 }
 
@@ -196,15 +197,17 @@ fn dire_reseau(reseau: &Reseau) -> String {
     match reseau {
         Reseau::Aucun => String::new(),
         Reseau::Ferme => {
-            " Le réseau des cartes est fermé sur ce canevas : elle n'y aura pas accès.".into()
+            tr!(" Le réseau des cartes est fermé sur ce canevas : elle n'y aura pas accès.").into()
         }
-        Reseau::Libre(_) => " Elle a le réseau : ce canevas le donne à toutes ses cartes.".into(),
-        Reseau::Accorde(o) => format!(" L'humain lui a accordé le réseau ({}).", o.join(", ")),
-        Reseau::Demande(o) => format!(
+        Reseau::Libre(_) => {
+            tr!(" Elle a le réseau : ce canevas le donne à toutes ses cartes.").into()
+        }
+        Reseau::Accorde(o) => tr!(" L'humain lui a accordé le réseau ({}).", o.join(", ")),
+        Reseau::Demande(o) => tr!(
             " Elle demande le réseau ({}) : l'humain doit l'accorder.",
             o.join(", ")
         ),
-        Reseau::Refuse(o) => format!(" L'humain lui a refusé le réseau ({}).", o.join(", ")),
+        Reseau::Refuse(o) => tr!(" L'humain lui a refusé le réseau ({}).", o.join(", ")),
     }
 }
 
@@ -234,7 +237,7 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         Ok::<_, String>((canevas, nom, x, y))
     })?;
     let (id, couleurs) = room
-        .edit(&actor, "carte créée", |doc| {
+        .edit(&actor, tr!("carte créée"), |doc| {
             let id = cartes::creer(
                 doc,
                 &canevas,
@@ -247,9 +250,9 @@ fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
             let couleurs = marquer_couleurs(doc, &id, &code)?;
             Ok((id, couleurs))
         })
-        .map_err(|e| format!("Création impossible : {e}"))?;
+        .map_err(|e| tr!("Création impossible : {e}"))?;
     let carte = carte_ou_erreur(room, &id)?;
-    Ok(format!(
+    Ok(tr!(
         "Carte {id} créée sur « {nom} » en ({}, {}).{}{}{}{}{}",
         whole(x),
         whole(y),
@@ -268,15 +271,18 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         .iter()
         .any(|c| donne(c));
     if !autres && !donne("parametres") && args["mettre_a_jour"] != true {
-        return Err(
-            "Rien à modifier : donne remplacements, titre, manifeste, etat ou parametres.".into(),
-        );
+        return Err(tr!(
+            "Rien à modifier : donne remplacements, titre, manifeste, etat ou parametres."
+        )
+        .into());
     }
     let etat = match args.get("etat") {
         None | Some(Value::Null) => None,
         Some(Value::Object(m)) => Some(m),
         Some(_) => {
-            return Err("Argument « etat » invalide (objet { clé: valeur } attendu).".into());
+            return Err(
+                tr!("Argument « etat » invalide (objet {{ clé: valeur }} attendu).").into(),
+            );
         }
     };
     let remplacements = match args.get("remplacements") {
@@ -294,9 +300,10 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     // Le modèle d'abord : les remplacements portent sur le code d'avant, donc
     // une mise à jour, qui le remplace, ne se combine pas avec eux.
     if args["mettre_a_jour"] == true && remplacements.is_some() {
-        return Err(
-            "Mets d'abord la carte à jour (mettre_a_jour), puis fais tes remplacements.".into(),
-        );
+        return Err(tr!(
+            "Mets d'abord la carte à jour (mettre_a_jour), puis fais tes remplacements."
+        )
+        .into());
     }
     if let Some(r) = crate::modeles::modifier(room, &actor, id, args) {
         let texte = r?;
@@ -320,7 +327,7 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         room.cartes.annoncer(id, &resume.join(", "));
     }
     let couleurs = room
-        .edit(&actor, "carte modifiée", |doc| {
+        .edit(&actor, tr!("carte modifiée"), |doc| {
             cartes::editer(doc, id, &editions)?;
             if let Some(m) = &manifeste {
                 cartes::ecrire_valeur(doc, id, "manifeste", Some(&m.json()))?;
@@ -333,11 +340,11 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
             }
             marquer_couleurs(doc, id, &code)
         })
-        .map_err(|e| format!("Modification impossible : {e}"));
+        .map_err(|e| tr!("Modification impossible : {e}"));
     // Un résumé que le changement n'a pas consommé ne sert pas plus tard.
     room.cartes.resume(id);
     let couleurs = couleurs?;
-    let mut texte = format!("Carte {id} modifiée.");
+    let mut texte = tr!("Carte {id} modifiée.");
     if !editions.is_empty() {
         texte.push_str(&avertir_couleurs(&couleurs));
     }
@@ -378,9 +385,9 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let createur = c
         .createur
         .as_deref()
-        .map_or("l'humain".to_string(), |a| room.chat().agent_name(a));
+        .map_or(tr!("l'humain").to_string(), |a| room.chat().agent_name(a));
     let e = &c.element;
-    let mut texte = format!(
+    let mut texte = tr!(
         "Carte « {} » ({id}) sur « {canevas} » en ({}, {}), {}×{}, créée par {createur}.\nManifeste : {}\nRéseau : {}\n",
         e.text,
         whole(e.x),
@@ -395,12 +402,10 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     }
     match room.cartes.erreurs(id).len() {
         0 => texte.push_str("Erreurs : 0\n"),
-        n => texte.push_str(&format!("Erreurs : {n} (erreurs_carte pour le détail)\n")),
+        n => texte.push_str(&tr!("Erreurs : {n} (erreurs_carte pour le détail)\n")),
     }
     if let Some(n) = derniere_version(room, id) {
-        texte.push_str(&format!(
-            "Version : {n} (historique_carte pour les autres)\n"
-        ));
+        texte.push_str(&tr!("Version : {n} (historique_carte pour les autres)\n"));
     }
     if let Some(vu) = room.module_rust(id, &c) {
         texte.push_str(&format!("Module Rust : {}\n", vu.etat.decrire()));
@@ -414,7 +419,7 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .unwrap_or_else(|| Value::Object(c.etat.clone()).to_string());
     // Le code d'un modèle n'est pas répété : l'agent le lit s'il en a besoin.
     if let Some((_, true)) = modele {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "État : {etat}\nCode : celui du modèle, sans changement (lire_modele avec code pour le lire)."
         ));
         return Ok(texte);
@@ -436,10 +441,10 @@ fn erreurs(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let liste = room.cartes.erreurs(id);
     let module = room.module_rust(id, &carte).map(|vu| vu.etat);
     if let Some(m) = module.filter(|m| liste.is_empty() && m.phase != Phase::Prete) {
-        return Ok(format!("Module Rust : {}.", m.decrire()));
+        return Ok(tr!("Module Rust : {}.", m.decrire()));
     }
     if liste.is_empty() {
-        return Ok("Aucune erreur depuis la dernière modification.".into());
+        return Ok(tr!("Aucune erreur depuis la dernière modification.").into());
     }
     Ok(liste
         .iter()
@@ -461,14 +466,14 @@ fn historique(room: &Room, agent_id: &str, args: &Value) -> Result<String, Strin
     caller(room, agent_id)?;
     carte_ou_erreur(room, id)?;
     if !historique_actif(room) {
-        return Ok("Historique désactivé dans les réglages du projet.".into());
+        return Ok(tr!("Historique désactivé dans les réglages du projet.").into());
     }
     let versions = room
         .journal()
         .card_versions(id)
-        .map_err(|e| format!("Historique illisible : {e}"))?;
+        .map_err(|e| tr!("Historique illisible : {e}"))?;
     if versions.is_empty() {
-        return Ok("Aucune version.".into());
+        return Ok(tr!("Aucune version.").into());
     }
     Ok(versions
         .iter()
@@ -490,16 +495,16 @@ fn revenir(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let n = args["version"]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
-        .ok_or("Argument « version » invalide (entier attendu).")?;
+        .ok_or(tr!("Argument « version » invalide (entier attendu)."))?;
     let actor = caller(room, agent_id)?;
     carte_ou_erreur(room, id)?;
     retour(room, &actor, id, n)?;
-    Ok(format!("Carte {id} revenue à la version {n}."))
+    Ok(tr!("Carte {id} revenue à la version {n}."))
 }
 
 /// Remet une carte à sa version `n`, au nom de `actor`.
 pub(crate) fn retour(room: &Room, actor: &Actor, id: &str, n: u32) -> Result<(), String> {
-    let pas_de_version = || format!("La carte n'a pas de version {n} : vois historique_carte.");
+    let pas_de_version = || tr!("La carte n'a pas de version {n} : vois historique_carte.");
     let version = room
         .journal()
         .card_version(id, n)
@@ -516,15 +521,14 @@ pub(crate) fn retour(room: &Room, actor: &Actor, id: &str, n: u32) -> Result<(),
         js: version.js,
         rust: version.rust,
     };
-    room.cartes
-        .annoncer(id, &format!("retour à la version {n}"));
+    room.cartes.annoncer(id, &tr!("retour à la version {n}"));
     let fait = room
-        .edit(actor, &format!("carte revenue à la version {n}"), |doc| {
+        .edit(actor, &tr!("carte revenue à la version {n}"), |doc| {
             cartes::remettre(doc, id, &code)?;
             cartes::ecrire_valeur(doc, id, "manifeste", Some(&manifeste.json()))?;
             marquer_couleurs(doc, id, &code).map(|_| ())
         })
-        .map_err(|e| format!("Retour impossible : {e}"));
+        .map_err(|e| tr!("Retour impossible : {e}"));
     room.cartes.resume(id);
     fait
 }

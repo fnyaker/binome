@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use binome_langue::{texte, tr};
 use serde_json::Value;
 
 use super::{DEPLOYER, DONNEES, MONTRER, Outil, Recette, Recettes, Recharge, SERVICES};
@@ -72,12 +73,12 @@ const PROGRAMMES_PYTHON: [&str; 5] = ["main.py", "app.py", "jeu.py", "game.py", 
 const TRUNK: (&str, &str, &str) = (
     "0.22.3",
     "serve --address 127.0.0.1 --port $PORT",
-    "L'application Rust, compilée en WASM par Trunk.",
+    texte!("L'application Rust, compilée en WASM par Trunk."),
 );
 const MDBOOK: (&str, &str, &str) = (
     "0.5.4",
     "serve --hostname 127.0.0.1 --port $PORT",
-    "Le livre du projet, avec mdBook.",
+    texte!("Le livre du projet, avec mdBook."),
 );
 /// Le livre, quand le projet montre déjà une application.
 const LIVRE: &str = "livre";
@@ -118,7 +119,7 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
             serveur: true,
             // Refabriquer une image à chaque enregistrement serait trop long.
             recharge: Recharge::Main,
-            ..recette("", "Les conteneurs du projet, lancés par Binome.")
+            ..recette("", tr!("Les conteneurs du projet, lancés par Binome."))
         };
         p.ajouter(SERVICES, r);
     }
@@ -151,7 +152,7 @@ pub fn proposer(lire: impl Fn(&str) -> Option<String>) -> Recettes {
                 serveur: true,
                 ..recette(
                     "python3 -m http.server $PORT --bind 127.0.0.1",
-                    "Sert les pages du dossier.",
+                    tr!("Sert les pages du dossier."),
                 )
             },
         );
@@ -304,7 +305,11 @@ impl Proposition {
                 ""
             };
             let commande = format!("{avant}exec node {nom}");
-            return servir(commande, "Le serveur Node du projet.", port_fixe(&code));
+            return servir(
+                commande,
+                tr!("Le serveur Node du projet."),
+                port_fixe(&code),
+            );
         }
         let dependances = |seule: &'static str| {
             if lire("requirements.txt").is_some() {
@@ -316,7 +321,7 @@ impl Proposition {
         if lire("manage.py").is_some() {
             let suite = "python manage.py runserver --noreload 127.0.0.1:$PORT";
             let commande = python("django-admin", dependances("django"), suite);
-            return servir(commande, "L'application Django.", None);
+            return servir(commande, tr!("L'application Django."), None);
         }
         let Some((nom, code)) = cherche(&SERVEURS_PYTHON, &["Flask(", "FastAPI(", "PORT"]) else {
             return;
@@ -326,16 +331,19 @@ impl Proposition {
             let suite = format!("flask --app {module} run --host 127.0.0.1 --port $PORT");
             (
                 python("flask", dependances("flask"), &suite),
-                "L'application Flask.",
+                tr!("L'application Flask."),
             )
         } else if code.contains("FastAPI(") {
             let suite = format!("uvicorn {module}:app --host 127.0.0.1 --port $PORT");
             let paquets = dependances("fastapi uvicorn");
-            (python("uvicorn", paquets, &suite), "L'application FastAPI.")
+            (
+                python("uvicorn", paquets, &suite),
+                tr!("L'application FastAPI."),
+            )
         } else {
             (
                 format!("exec python3 {nom}"),
-                "Le serveur Python du projet.",
+                tr!("Le serveur Python du projet."),
             )
         };
         servir(commande, description, None);
@@ -357,7 +365,7 @@ impl Proposition {
         if let Some(t) = lire("Cargo.toml").filter(|_| lire("src/main.rs").is_some())
             && let Some((_, paquets)) = FENETRES_RUST.iter().find(|(n, _)| depend_de(&t, n))
         {
-            return ouvrir("cargo run".into(), paquets, "La fenêtre du programme.");
+            return ouvrir("cargo run".into(), paquets, tr!("La fenêtre du programme."));
         }
         for nom in PROGRAMMES_PYTHON {
             let Some(code) = lire(nom) else { continue };
@@ -370,7 +378,7 @@ impl Proposition {
             if let Some((_, paquets)) = FENETRES_PYTHON.iter().find(|(n, _)| importe(n)) {
                 // Le Python du système voit les paquets Debian.
                 let commande = format!("exec /usr/bin/python3 {nom}");
-                return ouvrir(commande, paquets, "La fenêtre du programme.");
+                return ouvrir(commande, paquets, tr!("La fenêtre du programme."));
             }
         }
     }
@@ -388,23 +396,26 @@ impl Proposition {
         let mut recettes: BTreeMap<&str, Recette> = BTreeMap::from([
             (
                 "construire",
-                recette("cargo build", "Compile le projet Rust."),
+                recette("cargo build", tr!("Compile le projet Rust.")),
             ),
             (
                 "verifier",
                 recette(
                     "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
-                    "Mise en forme et analyse du code Rust.",
+                    tr!("Mise en forme et analyse du code Rust."),
                 ),
             ),
-            ("tester", recette("cargo test", "Les tests Rust.")),
+            ("tester", recette("cargo test", tr!("Les tests Rust."))),
         ]);
         if programme {
-            recettes.insert("lancer", recette("cargo run", "Lance le programme."));
+            recettes.insert("lancer", recette("cargo run", tr!("Lance le programme.")));
             if SERVEURS_RUST.iter().any(|n| depend_de(texte, n)) {
                 let r = Recette {
                     serveur: true,
-                    ..recette("cargo run", "L'application doit écouter le port $PORT.")
+                    ..recette(
+                        "cargo run",
+                        tr!("L'application doit écouter le port $PORT."),
+                    )
                 };
                 recettes.insert(MONTRER, r);
             }

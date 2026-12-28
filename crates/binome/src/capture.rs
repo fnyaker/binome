@@ -13,10 +13,11 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, bail};
 use binome_agents::detect::find_command;
 use binome_agents::ecran::{Outil, choisir, outils, session_ici};
+use binome_langue::{dire, texte, tr};
 use serde::{Deserialize, Serialize};
 
 const ANNONCE: &str = ".moteur.json";
-const ARRETE: &str = "Binome ne tourne pas : lance-le et ouvre un projet, puis recommence.";
+const ARRETE: &str = texte!("Binome ne tourne pas : lance-le et ouvre un projet, puis recommence.");
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -87,7 +88,7 @@ fn prendre(outil: &Outil, ecran: bool, dirs: &[PathBuf]) -> anyhow::Result<Vec<u
     let fichier = dossier.path().join("capture.png");
     let chemin = fichier.to_string_lossy();
     let rate = || {
-        format!(
+        tr!(
             "Aucune image : sélection abandonnée, ou {} a échoué (essaie un autre --outil).",
             outil.name
         )
@@ -121,7 +122,7 @@ async fn capturer(options: &Options, data: &Path, dirs: &[PathBuf]) -> anyhow::R
     let moteur: Moteur = serde_json::from_slice(&annonce).context(ARRETE)?;
     let (octets, nom) = match &options.fichier {
         Some(f) => (
-            std::fs::read(f).with_context(|| format!("lecture de {}", f.display()))?,
+            std::fs::read(f).with_context(|| tr!("lecture de {}", f.display()))?,
             f.file_name().unwrap_or_default().to_string_lossy().into(),
         ),
         None => {
@@ -180,7 +181,7 @@ async fn confier(
         .await
         .context(ARRETE)?;
     if reponse.status() == reqwest::StatusCode::UNAUTHORIZED {
-        bail!(ARRETE);
+        bail!(dire(ARRETE));
     }
     if !reponse.status().is_success() {
         bail!(reponse.text().await?);
@@ -198,7 +199,7 @@ pub async fn lancer(options: Options, data: &Path) -> anyhow::Result<()> {
     let dirs = binome_agents::detect::search_dirs();
     let resultat = capturer(&options, data, &dirs).await;
     let texte = match &resultat {
-        Ok(projet) => format!("Capture jointe au message en cours de « {projet} »."),
+        Ok(projet) => tr!("Capture jointe au message en cours de « {projet} »."),
         Err(e) => e.to_string(),
     };
     if !std::io::stderr().is_terminal()

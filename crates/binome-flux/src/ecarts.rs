@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use binome_langue::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -46,10 +47,10 @@ fn valeur(out: &mut Vec<Ecart>, quoi: &str, avant: Option<&Value>, apres: Option
 
 fn etape(out: &mut Vec<Ecart>, a: &Noeud, b: &Noeud) {
     if a.nom != b.nom {
-        out.push(Ecart::dit(format!("« {} » s'appelle « {} »", a.nom, b.nom)));
+        out.push(Ecart::dit(tr!("« {} » s'appelle « {} »", a.nom, b.nom)));
     }
     if a.sorte != b.sorte {
-        out.push(Ecart::dit(format!("« {} » change de sorte", b.nom)));
+        out.push(Ecart::dit(tr!("« {} » change de sorte", b.nom)));
     }
     let cles: BTreeSet<&String> = a.params.keys().chain(b.params.keys()).collect();
     for cle in cles {
@@ -65,7 +66,7 @@ fn lien(flux: &Flux, l: &Lien) -> String {
         SORTIE => String::new(),
         s => format!(" ({s})"),
     };
-    format!("« {} »{sortie} vers « {} »", nom(&l.de), nom(&l.vers))
+    tr!("« {} »{sortie} vers « {} »", nom(&l.de), nom(&l.vers))
 }
 
 fn ajoutes<'a>(avant: &Flux, apres: &'a Flux) -> Vec<&'a Lien> {
@@ -87,19 +88,19 @@ pub fn ecarts(avant: &Flux, apres: &Flux) -> Vec<Ecart> {
     for b in &apres.noeuds {
         match avant.noeud(&b.id) {
             Some(a) => etape(&mut out, a, b),
-            None => out.push(Ecart::dit(format!("étape « {} » ajoutée", b.nom))),
+            None => out.push(Ecart::dit(tr!("étape « {} » ajoutée", b.nom))),
         }
     }
     for a in &avant.noeuds {
         if apres.noeud(&a.id).is_none() {
-            out.push(Ecart::dit(format!("étape « {} » retirée", a.nom)));
+            out.push(Ecart::dit(tr!("étape « {} » retirée", a.nom)));
         }
     }
     for l in ajoutes(avant, apres) {
-        out.push(Ecart::dit(format!("lien ajouté : {}", lien(apres, l))));
+        out.push(Ecart::dit(tr!("lien ajouté : {}", lien(apres, l))));
     }
     for l in ajoutes(apres, avant) {
-        out.push(Ecart::dit(format!("lien retiré : {}", lien(avant, l))));
+        out.push(Ecart::dit(tr!("lien retiré : {}", lien(avant, l))));
     }
     out
 }
@@ -109,8 +110,8 @@ pub fn resume(ecarts: &[Ecart]) -> String {
     match ecarts {
         [] => String::new(),
         [seul] => seul.quoi.clone(),
-        [premier, _] => format!("{}, et un autre changement", premier.quoi),
-        [premier, reste @ ..] => format!("{}, et {} autres changements", premier.quoi, reste.len()),
+        [premier, _] => tr!("{}, et un autre changement", premier.quoi),
+        [premier, reste @ ..] => tr!("{}, et {} autres changements", premier.quoi, reste.len()),
     }
 }
 

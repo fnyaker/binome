@@ -17,6 +17,7 @@ use binome_core::moments::{self, Passe, Relecture};
 use binome_core::protocol::Version;
 use binome_core::schema::ROOT_CANVAS;
 use binome_core::{CoreError, ops};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use binome_store::{Journal, JournalEntry};
 use serde::{Deserialize, Serialize};
@@ -127,9 +128,10 @@ impl From<anyhow::Error> for Refus {
     fn from(e: anyhow::Error) -> Self {
         match e.downcast::<CoreError>() {
             Ok(CoreError::Refus(t)) => Refus(StatusCode::CONFLICT, t),
-            Ok(CoreError::NotFound(_)) => {
-                Refus(StatusCode::NOT_FOUND, "Ce canevas n'existe plus.".into())
-            }
+            Ok(CoreError::NotFound(_)) => Refus(
+                StatusCode::NOT_FOUND,
+                tr!("Ce canevas n'existe plus.").into(),
+            ),
             Ok(e) => crate::ApiError::Internal(e.into()).into(),
             Err(e) => crate::ApiError::Internal(e).into(),
         }
@@ -218,7 +220,7 @@ fn exister(room: &Room, moment: i64) -> Rendu<()> {
     if la.first().is_none_or(|e| e.seq != moment) {
         return Err(Refus(
             StatusCode::NOT_FOUND,
-            "Ce moment n'existe pas.".into(),
+            tr!("Ce moment n'existe pas.").into(),
         ));
     }
     Ok(())
@@ -341,7 +343,7 @@ async fn reprendre(
         if room.lecture_seule() || room.chat().is_archived() {
             return Err(Refus(
                 StatusCode::FORBIDDEN,
-                "Ce projet est archivé ou en lecture seule : le passé s'y regarde, sans y revenir."
+                tr!("Ce projet est archivé ou en lecture seule : le passé s'y regarde, sans y revenir.")
                     .into(),
             ));
         }
@@ -352,7 +354,7 @@ async fn reprendre(
             .aller(&room.frise.version(moment))
             .map_err(anyhow::Error::from)?;
         let (elements, avant, apres) =
-            room.edit_entre(&humain(&d.nom), "retour à un moment passé", |doc| {
+            room.edit_entre(&humain(&d.nom), tr!("retour à un moment passé"), |doc| {
                 moments::reprendre(doc, relecture.doc(), &d.canevas)
             })?;
         Ok(Json(Repris {

@@ -5,6 +5,7 @@ use axum::extract::{Extension, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::{Json, http::HeaderMap};
+use binome_langue::tr;
 use binome_store::acces::{AccesDistant, Appareil, Mode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -69,9 +70,9 @@ pub(crate) async fn regler(
     let anciens = s.ports_acces(&avant).unwrap_or_default();
     let nouveaux = s.ports_acces(&voulu).map_err(ApiError::Conflict)?;
     if par_tailscale(&voulu) {
-        let outil = outil
-            .as_ref()
-            .ok_or_else(|| ApiError::Conflict("Tailscale n'est pas installé sur ce PC.".into()))?;
+        let outil = outil.as_ref().ok_or_else(|| {
+            ApiError::Conflict(tr!("Tailscale n'est pas installé sur ce PC.").into())
+        })?;
         tailscale::publier(outil, &nouveaux)
             .await
             .map_err(ApiError::Conflict)?;
@@ -103,7 +104,7 @@ pub(crate) async fn code(State(s): State<AppState>) -> Result<Json<Value>, ApiEr
     let actif = s
         .acces()
         .actif()
-        .ok_or_else(|| ApiError::Conflict("L'accès distant est fermé.".into()))?;
+        .ok_or_else(|| ApiError::Conflict(tr!("L'accès distant est fermé.").into()))?;
     let code = s.acces().demander_code();
     let url = format!("{}/#associer={code}", actif.origine());
     let qr = qrcode::QrCode::new(&url)
@@ -134,12 +135,12 @@ pub(crate) async fn associer(
 ) -> Result<Json<Value>, ApiError> {
     if provenance == Provenance::Local {
         return Err(ApiError::BadRequest(
-            "Ce PC n'a pas besoin d'être associé.".into(),
+            tr!("Ce PC n'a pas besoin d'être associé.").into(),
         ));
     }
     if !s.acces().accepter(&corps.code) {
         return Err(ApiError::BadRequest(
-            "Ce code n'est pas ou plus valable. Demandes-en un autre sur le PC.".into(),
+            tr!("Ce code n'est pas ou plus valable. Demandes-en un autre sur le PC.").into(),
         ));
     }
     let jeton = random_token();

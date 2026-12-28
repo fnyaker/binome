@@ -10,6 +10,7 @@ use binome_core::loro::LoroDoc;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 use binome_core::schema::kind;
 use binome_core::{ActorKind, croquis, memoire, ops};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -227,7 +228,7 @@ fn annotation(c: &Carte, id: &str, v: &Value) -> Option<Brut> {
         genre: CARTE,
         cle: annotations_de(&c.element.id) + id,
         portee: portee_racine(&chemin.racine),
-        titre: format!("Annotation sur {}", chemin.texte()),
+        titre: tr!("Annotation sur {}", chemin.texte()),
         texte,
         donnees: Donnees {
             cible: Some(c.element.id.clone()),
@@ -365,7 +366,7 @@ pub(super) fn du_message(m: &ChatMessage) -> Option<Brut> {
         genre: MESSAGE,
         cle: cle(MESSAGE, &m.id),
         portee: portee_canal(&m.channel),
-        titre: format!("Message de {}", m.author_name),
+        titre: tr!("Message de {}", m.author_name),
         texte: m.text.clone(),
         donnees: Donnees {
             cible: Some(m.id.clone()),

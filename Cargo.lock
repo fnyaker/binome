@@ -418,6 +418,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "binome-agents",
+ "binome-langue",
  "binome-server",
  "binome-store",
  "binome-voix",
@@ -441,6 +442,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-core",
+ "binome-langue",
  "dirs",
  "futures-util",
  "mutants",
@@ -465,6 +467,7 @@ dependencies = [
 name = "binome-connaissances"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "candle-core",
  "candle-nn",
  "rusqlite",
@@ -481,6 +484,7 @@ name = "binome-core"
 version = "0.1.0"
 dependencies = [
  "binome-carte",
+ "binome-langue",
  "jsonschema",
  "loro",
  "regex",
@@ -497,6 +501,7 @@ name = "binome-flux"
 version = "0.1.0"
 dependencies = [
  "binome-core",
+ "binome-langue",
  "serde",
  "serde_json",
 ]
@@ -579,6 +584,7 @@ name = "binome-store"
 version = "0.1.0"
 dependencies = [
  "binome-core",
+ "binome-langue",
  "flate2",
  "keyring-core",
  "memchr",
@@ -600,6 +606,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-agents",
+ "binome-langue",
  "binome-store",
  "futures-util",
  "hound",

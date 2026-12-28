@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -33,7 +34,7 @@ pub fn schema_du_type(nom: &str) -> Result<&'static Value, String> {
         Some(t) => Ok(&t.schema),
         None => {
             let noms: Vec<&str> = types().iter().map(|t| t.nom.as_str()).collect();
-            Err(format!(
+            Err(tr!(
                 "type d'échange inconnu : « {nom} » (types : {})",
                 noms.join(", ")
             ))
@@ -45,9 +46,9 @@ pub fn schema_du_type(nom: &str) -> Result<&'static Value, String> {
 pub fn guide() -> String {
     let types: Vec<String> = types()
         .iter()
-        .map(|t| format!("- {} : {}. Exemple : {}", t.nom, t.role, t.exemple))
+        .map(|t| tr!("- {} : {}. Exemple : {}", t.nom, t.role, t.exemple))
         .collect();
-    format!(
+    tr!(
         "{}\nTypes (des clés en plus sont permises ; si aucun ne va, donne ton schéma JSON) :\n{}",
         include_str!("guide.md"),
         types.join("\n")
@@ -85,12 +86,12 @@ pub fn conseils(cartes: &[Carte], id: &str) -> Vec<String> {
             Some((autre, c.element.text.trim().to_string()))
         });
         let conseil = match autre {
-            Some((a, titre)) => format!(
+            Some((a, titre)) => tr!(
                 "« {} » est de type {} dans la carte « {titre} » : déclare-le ainsi.",
                 s.nom,
                 a.type_echange().unwrap_or_default()
             ),
-            None if mien.is_none() => format!(
+            None if mien.is_none() => tr!(
                 "« {} » n'a pas de type d'échange : voir guide_echanges.",
                 s.nom
             ),

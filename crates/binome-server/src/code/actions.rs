@@ -4,6 +4,7 @@
 //! comme sien.
 
 use binome_core::fichiers::est_texte;
+use binome_langue::tr;
 use binome_store::versions::{
     Auteur, Connu, Genre, Historique, MAX_OBJET, Note, Nouvelle, Sorte, Trace, empreinte,
 };
@@ -54,7 +55,7 @@ pub(crate) struct Annulation {
 fn existe_deja(chemin: &str) -> Echec {
     Echec::Refus(
         axum::http::StatusCode::CONFLICT,
-        format!("« {chemin} » existe déjà."),
+        tr!("« {chemin} » existe déjà."),
     )
 }
 
@@ -293,7 +294,11 @@ impl Code {
         self.agir(nom, |g| {
             let lieu = situer_pour_ecrire(&g.r.racines, chemin)?;
             let fait = poser(g, &lieu, texte, base, "toi")?;
-            let verbe = if base.is_none() { "Crée" } else { "Modifie" };
+            let verbe = if base.is_none() {
+                tr!("Crée")
+            } else {
+                tr!("Modifie")
+            };
             Ok((fait, Some((format!("{verbe} {}", lieu.nom()), true))))
         })
     }
@@ -312,8 +317,8 @@ impl Code {
                 texte: b.to_string(),
                 empreinte: empreinte(b.as_bytes()),
             });
-            poser(g, &lieu, texte, base.as_ref(), "la proposition")?;
-            let titre = format!("Proposition appliquée : {}", lieu.nom());
+            poser(g, &lieu, texte, base.as_ref(), tr!("la proposition"))?;
+            let titre = tr!("Proposition appliquée : {}", lieu.nom());
             Ok(((), Some((titre, false))))
         })
     }
@@ -330,7 +335,7 @@ impl Code {
             }
             let arbre = arbre::parcourir(&lieu.racine, &lieu.relatif)?;
             if arbre.dossiers.is_empty() || !arbre::tout_vu(&lieu.racine, &arbre)? {
-                return Err(invalide(format!(
+                return Err(invalide(tr!(
                     "« {} » contient des fichiers que Binome ne montre pas (.gitignore, liens…) : supprime-le toi-même.",
                     lieu.chemin()
                 )));
@@ -356,13 +361,13 @@ impl Code {
             let source = sans_suivre(g.r, de)?;
             let cible = sans_suivre(g.r, vers)?;
             if source.racine != cible.racine {
-                return Err(invalide(
-                    "Un fichier se renomme dans son dossier partagé, pas de l'un à l'autre.",
-                ));
+                return Err(invalide(tr!(
+                    "Un fichier se renomme dans son dossier partagé, pas de l'un à l'autre."
+                )));
             }
             let fichiers: Vec<String> = if est_dossier(&source)? {
                 if format!("{}/", cible.relatif).starts_with(&format!("{}/", source.relatif)) {
-                    return Err(invalide("Un dossier ne va pas dans lui-même."));
+                    return Err(invalide(tr!("Un dossier ne va pas dans lui-même.")));
                 }
                 let arbre = arbre::parcourir(&source.racine, &source.relatif)?;
                 arbre.fichiers.into_keys().collect()
@@ -393,7 +398,7 @@ impl Code {
                 }
             }
             g.chemins.extend([source.chemin(), cible.chemin()]);
-            let titre = format!("Renomme {} en {}", source.nom(), cible.nom());
+            let titre = tr!("Renomme {} en {}", source.nom(), cible.nom());
             Ok(((), Some((titre, false))))
         })
     }
@@ -407,7 +412,7 @@ impl Code {
     ) -> Result<Annulation, Echec> {
         self.agir(nom, |g| {
             let v = g.h.version(version)?;
-            let v = v.ok_or_else(|| introuvable("Cette version n'est plus gardée."))?;
+            let v = v.ok_or_else(|| introuvable(tr!("Cette version n'est plus gardée.")))?;
             let traces = g.h.traces(version)?;
             let travail = g.r.racines.travail().to_string_lossy();
             let ici = g.h.origine(version)?.is_some_and(|(t, _)| t == travail);
@@ -419,9 +424,9 @@ impl Code {
                 let fait = if ici || t.chemin.starts_with('/') {
                     revenir(g, t)
                 } else {
-                    Err(invalide(
-                        "cette version vient d'un autre dossier de travail",
-                    ))
+                    Err(invalide(tr!(
+                        "cette version vient d'un autre dossier de travail"
+                    )))
                 };
                 match fait {
                     Ok(()) => out.faits.push(t.chemin.clone()),
@@ -435,11 +440,11 @@ impl Code {
                 if !traces.iter().any(|t| t.chemin == *c) {
                     out.refuses.push(Refuse {
                         chemin: c.clone(),
-                        raison: "cette version ne l'a pas changé".into(),
+                        raison: tr!("cette version ne l'a pas changé").into(),
                     });
                 }
             }
-            Ok((out, Some((format!("Annule « {} »", v.titre), false))))
+            Ok((out, Some((tr!("Annule « {} »", v.titre), false))))
         })
     }
 
@@ -471,7 +476,7 @@ pub(super) fn verifier_taille(texte: &str) -> Result<(), Echec> {
     }
     Err(Echec::Refus(
         axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-        "Ce texte dépasse 1 Mio : Binome ne l'ouvre pas.".into(),
+        tr!("Ce texte dépasse 1 Mio : Binome ne l'ouvre pas.").into(),
     ))
 }
 
@@ -495,7 +500,7 @@ fn sans_suivre(r: &Reglages, chemin: &str) -> Result<Lieu, Echec> {
 fn est_dossier(lieu: &Lieu) -> Result<bool, Echec> {
     match lieu.racine.join(&lieu.relatif).symlink_metadata() {
         Ok(m) => Ok(m.is_dir()),
-        Err(_) => Err(introuvable(format!(
+        Err(_) => Err(introuvable(tr!(
             "Fichier introuvable : « {} ».",
             lieu.chemin()
         ))),
@@ -519,10 +524,7 @@ fn poser(
     };
     let voulu = match (g.lire(lieu)?, base) {
         (Lu::Autre, _) => {
-            return Err(invalide(format!(
-                "« {} » n'est pas un fichier.",
-                lieu.chemin()
-            )));
+            return Err(invalide(tr!("« {} » n'est pas un fichier.", lieu.chemin())));
         }
         (Lu::Absent, None) => None,
         (Lu::Absent, Some(_)) => {
@@ -568,7 +570,7 @@ fn revenir(g: &mut Geste, t: &Trace) -> Result<(), Echec> {
     let lieu = situer_pour_ecrire(&g.r.racines, &t.chemin)?;
     let ici = match g.lire(&lieu)? {
         Lu::Absent => None,
-        Lu::Autre => return Err(invalide("ce n'est plus un fichier")),
+        Lu::Autre => return Err(invalide(tr!("ce n'est plus un fichier"))),
         Lu::Fichier(fiche, octets) => Some((
             lecture::empreinte_de(&fiche, octets.as_deref()),
             octets.unwrap_or_default(),
@@ -580,27 +582,29 @@ fn revenir(g: &mut Geste, t: &Trace) -> Result<(), Echec> {
     }
     let garde = |e: &str| {
         let octets = g.h.contenu(e)?;
-        octets.ok_or_else(|| invalide("son contenu n'est pas gardé"))
+        octets.ok_or_else(|| invalide(tr!("son contenu n'est pas gardé")))
     };
     match (&t.avant, &t.apres, ici) {
         // Créé, et pas touché depuis.
         (None, _, Some(_)) if e == t.apres => g.supprimer(&lieu),
-        (None, ..) => Err(invalide("il a changé depuis sa création")),
+        (None, ..) => Err(invalide(tr!("il a changé depuis sa création"))),
         (Some(avant), _, _) if e == t.apres => {
             let avant = garde(avant)?;
             g.ecrire(&lieu, &avant)
         }
-        (Some(_), Some(_), None) => Err(invalide("il a été supprimé depuis")),
-        (Some(_), None, Some(_)) => Err(invalide("il a été recréé depuis")),
+        (Some(_), Some(_), None) => Err(invalide(tr!("il a été supprimé depuis"))),
+        (Some(_), None, Some(_)) => Err(invalide(tr!("il a été recréé depuis"))),
         (Some(avant), Some(apres), Some((_, octets))) => {
             let textes = [garde(avant)?, garde(apres)?, octets]
                 .map(|o| est_texte(&o).then(|| String::from_utf8(o).ok()).flatten());
             let [Some(avant), Some(apres), Some(ici)] = textes else {
-                return Err(invalide("il a changé depuis, et ce n'est pas du texte"));
+                return Err(invalide(tr!(
+                    "il a changé depuis, et ce n'est pas du texte"
+                )));
             };
             let fusion = fusion::fusionner(&apres, &ici, &avant, "avant");
             if fusion.conflits > 0 {
-                return Err(invalide("il a changé depuis, au même endroit"));
+                return Err(invalide(tr!("il a changé depuis, au même endroit")));
             }
             g.ecrire(&lieu, fusion.texte.as_bytes())
         }

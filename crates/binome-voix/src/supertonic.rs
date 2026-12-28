@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use binome_langue::tr;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
@@ -169,7 +170,7 @@ pub fn style(dossier: &Path, voix: &str) -> Result<(Partie, Partie), String> {
     let plat = |c: Composant| {
         let valeurs: Vec<f32> = c.data.into_iter().flatten().flatten().collect();
         if valeurs.len() != c.dims.iter().product::<usize>() {
-            return Err(format!(
+            return Err(tr!(
                 "voix {nom} abîmée : supprime le modèle et réinstalle-le"
             ));
         }

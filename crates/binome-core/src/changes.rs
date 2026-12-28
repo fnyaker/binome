@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use binome_langue::tr;
 use loro::{
     ContainerID, Frontiers, IdSpan, Index, LoroDoc, PeerID, VersionVector,
     json::{JsonOpContent, MapOp},
@@ -195,7 +196,7 @@ pub fn human_changes(
 ) -> Result<Vec<Change>> {
     let from = doc
         .frontiers_to_vv(since)
-        .ok_or_else(|| CoreError::NotFound("version de l'historique".into()))?;
+        .ok_or_else(|| CoreError::NotFound(tr!("version de l'historique").into()))?;
     let to = doc.oplog_vv();
     let touches = touched(doc, &from, &to, engine);
     if touches.is_empty() {
@@ -305,7 +306,7 @@ pub fn describe(changes: &[Change]) -> String {
             if current.is_some() {
                 lines.push(String::new());
             }
-            lines.push(format!("Canevas « {} » (id {canvas}) :", c.canvas_name));
+            lines.push(tr!("Canevas « {} » (id {canvas}) :", c.canvas_name));
             current = Some(canvas);
         }
         lines.push(line(c));
@@ -368,9 +369,9 @@ fn line(c: &Change) -> String {
             if c.text {
                 parts.push(
                     if titled {
-                        "titre modifié"
+                        tr!("titre modifié")
                     } else {
-                        "texte modifié"
+                        tr!("texte modifié")
                     }
                     .into(),
                 );

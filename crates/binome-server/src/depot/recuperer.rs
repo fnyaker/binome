@@ -3,6 +3,8 @@
 //! commits passent de là au dépôt du projet en un paquet, puis la branche
 //! avance en ligne droite, ou pas du tout.
 
+use binome_langue::tr;
+
 use super::lancer::{Commande, DELAI, DELAI_ENVOI, Git, dernieres};
 use super::pousser::{Nu, SANS_ADRESSE, acces, acces_rate, admettre};
 use super::{Regle, Room, adresse, annoncer_git, expliquer, lire, reussie};
@@ -49,7 +51,7 @@ impl Ecart {
 
     /// Pourquoi rien n'a avancé.
     pub(super) fn dire(self, source: &Source) -> String {
-        format!(
+        tr!(
             "« {} » et le distant ont chacun avancé de leur côté : {} ici, {} là-bas. Rien n'a changé dans tes fichiers.",
             source.branche,
             super::outils::pluriel(self.ici, "commit"),
@@ -70,13 +72,12 @@ fn ecart(texte: &str) -> Option<Ecart> {
 /// Pourquoi rien n'est venu du distant, et quoi faire.
 fn expliquer_retrait(dit: &str, source: &Source) -> String {
     if dit.contains("couldn't find remote ref") {
-        return format!(
+        return tr!(
             "Le distant n'a pas de branche « {} » : pousse-la d'abord.",
             source.amont
         );
     }
-    acces_rate(dit, "lire")
-        .unwrap_or_else(|| format!("Git n'a pas pu récupérer : {}", dernieres(dit)))
+    acces_rate(dit, "lire").unwrap_or_else(|| tr!("Git n'a pas pu récupérer : {}", dernieres(dit)))
 }
 
 /// Les fichiers que Git a refusé d'écraser : ses lignes en retrait.
@@ -88,9 +89,9 @@ fn en_danger(dit: &str) -> Option<String> {
     let reste = noms.len().saturating_sub(5);
     let mut liste = noms[..noms.len() - reste].join(", ");
     if reste > 0 {
-        liste = format!("{liste} et {reste} de plus");
+        liste = tr!("{liste} et {reste} de plus");
     }
-    Some(format!(
+    Some(tr!(
         "Récupérer écraserait ce que tu n'as pas encore commité : {liste}. Rien n'a changé : fais d'abord un commit de ces fichiers, ou range-les ailleurs."
     ))
 }
@@ -100,17 +101,18 @@ impl Room {
     pub(super) async fn preparer_retrait(&self, regle: &Regle) -> Result<Source, String> {
         self.depot_modifiable()?;
         let lu = lire(&self.git_du_depot().await?).await?;
-        let branche = lu
-            .etat
-            .branche
-            .ok_or("Le dépôt n'est sur aucune branche : choisis-en une avant de récupérer.")?;
+        let branche = lu.etat.branche.ok_or(tr!(
+            "Le dépôt n'est sur aucune branche : choisis-en une avant de récupérer."
+        ))?;
         let id = lu
             .tete
             .filter(|id| adresse::empreinte_valide(id))
-            .ok_or("Ce dépôt n'a encore aucun commit : fais-en un avant de récupérer.")?;
+            .ok_or(tr!(
+                "Ce dépôt n'a encore aucun commit : fais-en un avant de récupérer."
+            ))?;
         let distant = lu.etat.distant.ok_or(SANS_ADRESSE)?;
         let adresse = lu.source.ok_or(SANS_ADRESSE)?;
-        admettre(regle, &adresse, "ne récupère pas depuis")?;
+        admettre(regle, &adresse, tr!("ne récupère pas depuis"))?;
         Ok(Source {
             amont: lu.amont.clone().unwrap_or_else(|| branche.clone()),
             a_suivre: lu.amont.is_none(),
@@ -208,7 +210,7 @@ async fn rendre(git: &Git, nu: &Nu<'_>, source: &Source, neuf: &str) -> Result<(
     if la.await?.bonne() {
         return Ok(());
     }
-    let rate = |e: std::io::Error| format!("Dépôt de Binome : {e}.");
+    let rate = |e: std::io::Error| tr!("Dépôt de Binome : {e}.");
     let dossier = nu.chemin.parent().unwrap_or(&nu.chemin);
     let paquet = tempfile::NamedTempFile::new_in(dossier).map_err(rate)?;
     let voulu = format!("{neuf}\n^{}\n", source.id);
@@ -250,14 +252,14 @@ async fn suivre(git: &Git, source: &Source, neuf: &str) -> Result<Ecart, String>
     ]);
     let sorties = reussie(git.suite(&suite).await?)?;
     let [.., tete, compte] = &sorties[..] else {
-        return Err("Réponse de Git incomplète.".into());
+        return Err(tr!("Réponse de Git incomplète.").into());
     };
     if tete.texte().trim() != format!("refs/heads/{b}") {
-        return Err(format!(
+        return Err(tr!(
             "Le dépôt n'est plus sur « {b} » : récupère de nouveau."
         ));
     }
-    ecart(&compte.texte()).ok_or_else(|| "Réponse de Git incomplète.".into())
+    ecart(&compte.texte()).ok_or_else(|| tr!("Réponse de Git incomplète.").into())
 }
 
 #[cfg(test)]

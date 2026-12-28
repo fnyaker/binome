@@ -12,6 +12,7 @@ use binome_core::cartes::{self, Code, Manifest};
 use binome_core::modeles::{self, Modele, Niveau, identifiant};
 use binome_core::schema::ROOT_CANVAS;
 use binome_core::{Actor, ops};
+use binome_langue::tr;
 use serde_json::{Map, Value, json};
 
 use crate::AppState;
@@ -34,7 +35,7 @@ const ECART: f64 = 40.0;
 /// Écrit une carte toute simple dans un dossier neuf ou vide.
 pub fn gabarit(dossier: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dossier)
-        .with_context(|| format!("dossier {} impossible à créer", dossier.display()))?;
+        .with_context(|| tr!("dossier {} impossible à créer", dossier.display()))?;
     if std::fs::read_dir(dossier)?.next().is_some() {
         bail!(
             "{} n'est pas vide : choisis un dossier neuf.",
@@ -43,7 +44,7 @@ pub fn gabarit(dossier: &Path) -> anyhow::Result<()> {
     }
     let nom = std::path::absolute(dossier)?
         .file_name()
-        .map_or("Carte".into(), |n| n.to_string_lossy().into_owned());
+        .map_or(tr!("Carte").into(), |n| n.to_string_lossy().into_owned());
     let mut modele: Value = serde_json::from_str(GABARIT[0].1)?;
     let id = identifiant(&nom);
     modele["id"] = json!(if id.is_empty() { "carte" } else { &id });
@@ -63,25 +64,25 @@ pub fn lire(dossier: &Path) -> Result<Modele, String> {
     let texte = |nom: &str| match std::fs::read_to_string(dossier.join(nom)) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{nom} illisible : {e}")),
+        Err(e) => Err(tr!("{nom} illisible : {e}")),
     };
     let modele = texte("modele.json")?.ok_or_else(|| {
-        format!(
+        tr!(
             "Pas de modele.json dans {} : `binome carte nouvelle` en prépare un.",
             dossier.display()
         )
     })?;
     let mut v: Value =
-        serde_json::from_str(&modele).map_err(|e| format!("modele.json illisible : {e}"))?;
+        serde_json::from_str(&modele).map_err(|e| tr!("modele.json illisible : {e}"))?;
     let objet = v
         .as_object_mut()
-        .ok_or("modele.json doit être un objet JSON.")?;
+        .ok_or(tr!("modele.json doit être un objet JSON."))?;
     if ["html", "css", "js", "rust", "canevas", "flux"]
         .iter()
         .any(|c| objet.contains_key(*c))
     {
         return Err(
-            "modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css, carte.js et carte.rs."
+            tr!("modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css, carte.js et carte.rs.")
                 .into(),
         );
     }
@@ -125,7 +126,7 @@ impl Atelier {
         let copie = modeles::composer(&choisi, &Map::new()).map_err(anyhow::Error::msg)?;
         let mut ids = None;
         let projet = state.store().create_project_avec(
-            &format!("Essai : {}", modele.nom),
+            &tr!("Essai : {}", modele.nom),
             Vec::new(),
             |doc| {
                 modeles::enregistrer(doc, &modele)?;
@@ -139,7 +140,7 @@ impl Atelier {
                     doc,
                     ROOT_CANVAS,
                     place,
-                    "Banc d'essai",
+                    tr!("Banc d'essai"),
                     &code,
                     &manifeste,
                     None,
@@ -148,7 +149,7 @@ impl Atelier {
                 Ok(())
             },
         )?;
-        let (carte, banc) = ids.context("projet d'essai vide")?;
+        let (carte, banc) = ids.context(tr!("projet d'essai vide"))?;
         // Les fichiers que la carte lit et écrit sont ceux de son dossier.
         let travail = dossier.to_string_lossy().into_owned();
         state
@@ -173,7 +174,7 @@ impl Atelier {
         }
         let bilan = lu.clone().and_then(|m| self.poser(m));
         let erreur = bilan.as_ref().err().map(|e| json!(e));
-        if let Err(e) = self.editer("Banc d'essai : état", |doc| {
+        if let Err(e) = self.editer(tr!("Banc d'essai : état"), |doc| {
             cartes::ecrire_etat(doc, &self.banc, "erreur", erreur.as_ref())
         }) {
             tracing::warn!("banc d'essai : {e}");
@@ -189,7 +190,7 @@ impl Atelier {
             &Map::new(),
         )?)?;
         let choisi = (Niveau::Projet, modele);
-        self.editer("Carte relue de son dossier", |doc| {
+        self.editer(tr!("Carte relue de son dossier"), |doc| {
             let m = &choisi.1;
             modeles::enregistrer(doc, m)?;
             modeles::appliquer(doc, &self.carte, &choisi, &Map::new(), true)
@@ -209,7 +210,7 @@ impl Atelier {
         let room = self
             .state
             .room(&self.projet)
-            .map_err(|_| "Le projet d'essai a été supprimé.".to_string())?;
+            .map_err(|_| tr!("Le projet d'essai a été supprimé.").to_string())?;
         room.edit(&Actor::system(), resume, f)
             .map_err(|e| e.to_string())
     }

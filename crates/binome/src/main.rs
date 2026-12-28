@@ -8,13 +8,14 @@ mod capture;
 mod carte;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use binome_langue::tr;
 use binome_server::{AppState, Construction, Journal, Sources};
-use binome_store::Store;
+use binome_store::{Settings, Store};
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::layer::SubscriberExt;
@@ -99,6 +100,8 @@ fn main() -> anyhow::Result<()> {
 #[tokio::main]
 async fn lancer() -> anyhow::Result<()> {
     let args = Args::parse();
+    let data = args.data.map_or_else(projets_par_defaut, Ok);
+    binome_server::langue_de_depart(&data.as_deref().map(reglages).unwrap_or_default());
     if let Some(Command::Mcp { url, token }) = args.command {
         // Pas de journal : la sortie standard est réservée au JSON-RPC.
         let input = tokio::io::BufReader::new(tokio::io::stdin());
@@ -110,16 +113,14 @@ async fn lancer() -> anyhow::Result<()> {
     if let Some(Command::Carte(action)) = args.command {
         return carte::lancer(action).await;
     }
-    let data = args.data.map_or_else(projets_par_defaut, Ok)?;
+    let data = data?;
     if let Some(Command::Capture(options)) = args.command {
         return capture::lancer(options, &data).await;
     }
-    let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
+    let store = Store::open(&data).with_context(|| tr!("ouverture de {}", data.display()))?;
     // Les traces vont dans le terminal et dans le journal technique, que
     // l'humain lit depuis Diagnostic (docs/entretien.md § 3).
-    let reglages = store.settings().unwrap_or_default();
-    binome_server::langue_de_depart(&reglages);
-    let place = reglages.journal_size;
+    let place = store.settings().unwrap_or_default().journal_size;
     let journal = Arc::new(Journal::new(store.root(), dirs::home_dir(), place));
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
@@ -159,7 +160,7 @@ async fn lancer() -> anyhow::Result<()> {
         ));
     }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
-    state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
+    state.set_mcp_command(std::env::current_exe().context(tr!("chemin de binome introuvable"))?);
     state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));
     if !args.no_agents {
         // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
@@ -170,7 +171,7 @@ async fn lancer() -> anyhow::Result<()> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, args.port));
     let listener = TcpListener::bind(addr)
         .await
-        .with_context(|| format!("le port {} est-il déjà utilisé ?", args.port))?;
+        .with_context(|| tr!("le port {} est-il déjà utilisé ?", args.port))?;
     let port = listener.local_addr()?.port();
     let url = format!("http://127.0.0.1:{port}/#token={token}");
 
@@ -181,7 +182,7 @@ async fn lancer() -> anyhow::Result<()> {
     });
     let cartes = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port_cartes)))
         .await
-        .with_context(|| format!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
+        .with_context(|| tr!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
 
     // `binome capture` trouve le moteur par là, tant qu'il tourne.
@@ -198,8 +199,18 @@ async fn lancer() -> anyhow::Result<()> {
     binome_server::serve(listener, state).await
 }
 
+/// Les réglages lus sans ouvrir ni créer le dossier : une commande y prend sa
+/// langue. Illisibles, ceux d'origine ; le moteur dira pourquoi.
+fn reglages(data: &Path) -> Settings {
+    std::fs::read(data.join("reglages.json"))
+        .ok()
+        .and_then(|lu| serde_json::from_slice(&lu).ok())
+        .unwrap_or_default()
+}
+
 fn projets_par_defaut() -> anyhow::Result<PathBuf> {
-    let maison = dirs::home_dir().context("dossier personnel introuvable ; précisez --data")?;
+    let maison =
+        dirs::home_dir().context(tr!("dossier personnel introuvable ; précisez --data"))?;
     Ok(maison.join("Binome").join("projets"))
 }
 

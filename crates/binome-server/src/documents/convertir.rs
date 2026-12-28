@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container;
+use binome_langue::tr;
 use sha2::{Digest, Sha256};
 use tokio::process::Command;
 
@@ -125,7 +126,7 @@ pub(super) async fn convertir(
     lieu: &Lieu,
     delai: Duration,
 ) -> Result<Vec<u8>, String> {
-    let rate = |e: io::Error| format!("Conversion impossible : {e}.");
+    let rate = |e: io::Error| tr!("Conversion impossible : {e}.");
     let base = copie.dossier.path();
     let (commande, rm) = match lieu {
         Lieu::Conteneur(c) => {
@@ -170,7 +171,7 @@ pub(super) async fn convertir(
         if let Some(rm) = rm {
             retirer(rm).await;
         }
-        return Err(format!(
+        return Err(tr!(
             "La conversion dure depuis plus de {} minutes : arrêtée.",
             delai.as_secs() / 60
         ));
@@ -181,7 +182,7 @@ pub(super) async fn convertir(
         (pdf, coupee) = lire_pdf(&base.join("sortie/document.pdf"), PDF_MAX).unwrap_or_default();
     }
     if coupee {
-        return Err("Le document converti dépasse 100 Mio : télécharge l'original.".into());
+        return Err(tr!("Le document converti dépasse 100 Mio : télécharge l'original.").into());
     }
     if fini.code != 0 || !pdf.starts_with(b"%PDF-") {
         return Err(raison(&fini.erreur));

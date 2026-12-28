@@ -10,6 +10,7 @@ use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReaso
 use binome_core::protocol::{
     Activity, AgentContext, AgentState, ChatMessage, HarnessCommand, ServerMsg, ToolStatus,
 };
+use binome_langue::{texte, tr};
 use binome_store::ProjectAgent;
 use binome_store::contexte::ContextSettings;
 use binome_store::passations::{HandoffReason, HandoffWay, NewHandoff};
@@ -185,11 +186,13 @@ pub(crate) fn parse(text: &str, names: &[String]) -> Option<Parsed> {
 }
 
 /// La consigne fixe du résumé de passation.
-pub(crate) const HANDOFF_PROMPT: &str = "Binome va compacter ton contexte. Écris ton résumé de passation, pour toi-même dans une session neuve, sous quatre titres : Décisions (ce qui a été décidé et pourquoi), État (où en est le travail), Fichiers (ceux que tu as touchés ou qu'il faudra relire), Suite (les prochaines étapes). Sois bref et précis, n'écris rien d'autre et ne mentionne personne.";
+pub(crate) const HANDOFF_PROMPT: &str = texte!(
+    "Binome va compacter ton contexte. Écris ton résumé de passation, pour toi-même dans une session neuve, sous quatre titres : Décisions (ce qui a été décidé et pourquoi), État (où en est le travail), Fichiers (ceux que tu as touchés ou qu'il faudra relire), Suite (les prochaines étapes). Sois bref et précis, n'écris rien d'autre et ne mentionne personne."
+);
 
 /// Ce que la consigne du premier tour d'une session neuve ajoute.
 pub(crate) fn handoff_instruction(summary: &str) -> String {
-    format!("\n\nRésumé de passation de ta session précédente :\n{summary}")
+    tr!("\n\nRésumé de passation de ta session précédente :\n{summary}")
 }
 
 /// Un nombre de jetons, les milliers séparés par une espace : `200 000`.
@@ -208,9 +211,9 @@ pub(crate) fn tokens(n: u64) -> String {
 /// Pourquoi l'on compacte, dans le message système.
 fn why(reason: HandoffReason, context: &AgentContext) -> String {
     match reason {
-        HandoffReason::Threshold => format!("(seuil de {} % atteint)", context.compact_at),
+        HandoffReason::Threshold => tr!("(seuil de {} % atteint)", context.compact_at),
         HandoffReason::Command | HandoffReason::Harness | HandoffReason::Snapshot => {
-            "à ta demande".to_string()
+            tr!("à ta demande").to_string()
         }
     }
 }
@@ -221,7 +224,7 @@ pub(crate) fn compacted_by_harness(
     reason: HandoffReason,
     context: &AgentContext,
 ) -> String {
-    format!(
+    tr!(
         "Contexte de « {agent} » compacté {} par son harness (/compact). Résumé de passation enregistré.",
         why(reason, context)
     )
@@ -233,7 +236,7 @@ pub(crate) fn compacted_by_binome(
     reason: HandoffReason,
     context: &AgentContext,
 ) -> String {
-    format!(
+    tr!(
         "Contexte de « {agent} » compacté {} par Binome : session neuve au prochain message, avec le résumé de passation.",
         why(reason, context)
     )
@@ -246,36 +249,36 @@ pub(crate) fn report(
     commands: &[HarnessCommand],
 ) -> String {
     let Some(c) = context else {
-        return format!("« {agent} » n'a pas de session ouverte : son contexte est vide.");
+        return tr!("« {agent} » n'a pas de session ouverte : son contexte est vide.");
     };
     let how = if c.estimated {
-        "estimation"
+        tr!("estimation")
     } else {
-        "annoncé par le harness"
+        tr!("annoncé par le harness")
     };
     let mut text = match c.max {
-        Some(max) if max > 0 => format!(
+        Some(max) if max > 0 => tr!(
             "Contexte de « {agent} » : {} / {} jetons ({} %, {how}).",
             tokens(c.used),
             tokens(max),
             u128::from(c.used) * 100 / u128::from(max)
         ),
-        _ => format!(
+        _ => tr!(
             "Contexte de « {agent} » : {} jetons ({how}) ; contexte max inconnu, règle-le dans les Réglages (Modèles).",
             tokens(c.used)
         ),
     };
     match (c.compact_at, c.max) {
-        (0, _) => text.push_str(" Compactage automatique désactivé."),
-        (pct, Some(max)) => text.push_str(&format!(
+        (0, _) => text.push_str(tr!(" Compactage automatique désactivé.")),
+        (pct, Some(max)) => text.push_str(&tr!(
             " Compactage automatique à {pct} % ({} jetons).",
             tokens(u64::try_from(u128::from(max) * u128::from(pct) / 100).unwrap_or(u64::MAX))
         )),
-        (pct, None) => text.push_str(&format!(" Compactage automatique à {pct} %.")),
+        (pct, None) => text.push_str(&tr!(" Compactage automatique à {pct} %.")),
     }
     if !commands.is_empty() {
         let names: Vec<String> = commands.iter().map(|c| format!("/{}", c.name)).collect();
-        text.push_str(&format!(" Commandes du harness : {}.", names.join(", ")));
+        text.push_str(&tr!(" Commandes du harness : {}.", names.join(", ")));
     }
     text
 }
@@ -289,7 +292,7 @@ pub(crate) enum Control {
 }
 
 /// Le titre de l'activité d'un compactage du harness.
-const HARNESS_COMPACTION: &str = "Compactage du contexte par le harness";
+const HARNESS_COMPACTION: &str = texte!("Compactage du contexte par le harness");
 
 impl Inner {
     /// Un message de l'humain qui est une commande de Binome : publié sans
@@ -490,7 +493,7 @@ impl Inner {
             active.instructed.store(false, Ordering::SeqCst);
             self.post_system(
                 &mut st,
-                &format!("Le harness de « {name} » a compacté son contexte."),
+                &tr!("Le harness de « {name} » a compacté son contexte."),
             );
         }
         Some(Activity::tool(
@@ -503,7 +506,7 @@ impl Inner {
     #[mutants::skip] // journalisation seulement : l'échec d'écriture est signalé, pas géré
     fn add_handoff(&self, handoff: &NewHandoff) {
         if let Err(e) = self.journal.lock().unwrap().add_handoff(handoff) {
-            Self::log_store_error("résumé de passation non enregistré", &e);
+            Self::log_store_error(tr!("résumé de passation non enregistré"), &e);
         }
     }
 
@@ -573,7 +576,7 @@ impl Inner {
                 );
                 self.post_system(&mut st, &text);
             } else {
-                let detail = Some("Résumé de passation…".to_string());
+                let detail = Some(tr!("Résumé de passation…").to_string());
                 self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
             }
             active
@@ -585,7 +588,7 @@ impl Inner {
         let demande = if instantane {
             HANDOFF_PROMPT.replacen(
                 "Binome va compacter ton contexte.",
-                "L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard.",
+                tr!("L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard."),
                 1,
             )
         } else {
@@ -629,7 +632,7 @@ impl Inner {
             let context = active.track.lock().unwrap().context(settings);
             self.publish_context(&mut st, agent_id, Some(context));
             self.set_state(&mut st, agent_id, AgentState::Idle, None);
-            let text = format!(
+            let text = tr!(
                 "Instantané de « {} » gardé. Pour repartir de là : son contexte, dans la liste des agents.",
                 agent.name
             );
@@ -696,11 +699,9 @@ impl Inner {
         rt.oubli = Some(OffsetDateTime::now_utc());
         let text = if rt.session.take().is_some() {
             self.publish_context(&mut st, agent_id, None);
-            format!(
-                "Session de « {name} » vidée : la prochaine repart de la consigne, sans résumé."
-            )
+            tr!("Session de « {name} » vidée : la prochaine repart de la consigne, sans résumé.")
         } else {
-            format!("« {name} » n'a pas de session ouverte : rien à vider.")
+            tr!("« {name} » n'a pas de session ouverte : rien à vider.")
         };
         self.post_system(&mut st, &text);
     }

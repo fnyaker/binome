@@ -14,6 +14,7 @@ pub(crate) use binome_core::places::place;
 use binome_core::places::{elements_in_reading_order, se_touchent};
 use binome_core::protocol::ApprovalKind;
 use binome_core::schema::{self, kind};
+use binome_langue::tr;
 use serde_json::Value;
 
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
@@ -67,11 +68,11 @@ fn add_note(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         Ok::<_, String>((canvas, name, x, y))
     })?;
     let id = room
-        .edit(&actor, "note ajoutée", |doc| {
+        .edit(&actor, tr!("note ajoutée"), |doc| {
             ops::create_element(doc, &canvas, kind::NOTE, x, y, w, h, text)
         })
-        .map_err(|e| format!("Ajout impossible : {e}"))?;
-    Ok(format!(
+        .map_err(|e| tr!("Ajout impossible : {e}"))?;
+    Ok(tr!(
         "Note {id} ajoutée sur « {canvas_name} » en ({}, {}).{}",
         whole(x),
         whole(y),
@@ -85,13 +86,13 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let (x, y) = (num_arg(args, "x")?, num_arg(args, "y")?);
     let (w, h) = (num_arg(args, "largeur")?, num_arg(args, "hauteur")?);
     if text.is_none() && x.is_none() && y.is_none() && w.is_none() && h.is_none() {
-        return Err("Rien à modifier : donne texte, x, y, largeur ou hauteur.".into());
+        return Err(tr!("Rien à modifier : donne texte, x, y, largeur ou hauteur.").into());
     }
     check_size(w)?;
     check_size(h)?;
     let actor = caller(room, agent_id)?;
     let info = element_or_error(room, id)?;
-    room.edit(&actor, "élément modifié", |doc| {
+    room.edit(&actor, tr!("élément modifié"), |doc| {
         if let Some(text) = text {
             ops::set_element_text(doc, id, text)?;
         }
@@ -103,12 +104,12 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         }
         Ok(())
     })
-    .map_err(|e| format!("Modification impossible : {e}"))?;
+    .map_err(|e| tr!("Modification impossible : {e}"))?;
     if x.or(y).or(w).or(h).is_none() {
-        return Ok(format!("Élément {id} modifié."));
+        return Ok(tr!("Élément {id} modifié."));
     }
     let e = element_or_error(room, id)?;
-    Ok(format!(
+    Ok(tr!(
         "Élément {id} modifié : il est en ({}, {}), {}×{}.{}",
         whole(e.x),
         whole(e.y),
@@ -127,11 +128,11 @@ pub(crate) async fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<
     room.chat()
         .approve(agent_id, ApprovalKind::Delete, &deletion_title(&element))
         .await?;
-    room.edit(&actor, "élément supprimé", |doc| {
+    room.edit(&actor, tr!("élément supprimé"), |doc| {
         ops::delete_element(doc, id)
     })
-    .map_err(|e| format!("Suppression impossible : {e}"))?;
-    Ok(format!("Élément {id} supprimé."))
+    .map_err(|e| tr!("Suppression impossible : {e}"))?;
+    Ok(tr!("Élément {id} supprimé."))
 }
 
 /// Le titre de la demande de suppression d'un élément.
@@ -142,10 +143,10 @@ fn deletion_title(e: &ElementInfo) -> String {
 /// Un élément tel qu'une demande le nomme : « la note « texte » (id) ».
 pub(crate) fn designation(e: &ElementInfo) -> String {
     let what = match e.kind.as_str() {
-        kind::PORTAL => "le portail",
-        kind::CARTE => "la carte",
-        kind::CADRE => "le cadre",
-        _ => "la note",
+        kind::PORTAL => tr!("le portail"),
+        kind::CARTE => tr!("la carte"),
+        kind::CADRE => tr!("le cadre"),
+        _ => tr!("la note"),
     };
     let line = e.text.replace("\r\n", "\n").replace('\n', " / ");
     let short: String = line.chars().take(TITLE_LENGTH).collect();
@@ -163,7 +164,7 @@ const TITLE_LENGTH: usize = 60;
 fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let name = text_arg(args, "nom")?.trim();
     if name.is_empty() {
-        return Err("Le nom du sous-canevas est vide.".into());
+        return Err(tr!("Le nom du sous-canevas est vide.").into());
     }
     let parent = opt_text_arg(args, "parent")?;
     let (x, y) = (num_arg(args, "x")?, num_arg(args, "y")?);
@@ -175,11 +176,11 @@ fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, St
         Ok::<_, String>((parent, name, x, y))
     })?;
     let (canvas, portal) = room
-        .edit(&actor, "sous-canevas créé", |doc| {
+        .edit(&actor, tr!("sous-canevas créé"), |doc| {
             ops::create_subcanvas(doc, &parent, name, x, y)
         })
-        .map_err(|e| format!("Création impossible : {e}"))?;
-    Ok(format!(
+        .map_err(|e| tr!("Création impossible : {e}"))?;
+    Ok(tr!(
         "Sous-canevas « {name} » créé (id {canvas}), portail {portal} sur « {parent_name} » en ({}, {}).{}",
         whole(x),
         whole(y),
@@ -189,9 +190,8 @@ fn add_subcanvas(room: &Room, agent_id: &str, args: &Value) -> Result<String, St
 
 /// L'élément `id`, ou l'erreur que l'agent lit.
 pub(crate) fn element_or_error(room: &Room, id: &str) -> Result<ElementInfo, String> {
-    room.read(|doc| ops::element_info(doc, id)).map_err(|_| {
-        format!("Élément introuvable : « {id} ». Utilise lire_canevas pour voir les ids.")
-    })
+    room.read(|doc| ops::element_info(doc, id))
+        .map_err(|_| tr!("Élément introuvable : « {id} ». Utilise lire_canevas pour voir les ids."))
 }
 
 /// Un nombre sans décimale : les positions et tailles sont arrondies.
@@ -202,7 +202,7 @@ pub(crate) fn whole(n: f64) -> String {
 /// Une largeur ou une hauteur donnée doit faire au moins [`MIN_SIZE`].
 pub(crate) fn check_size(size: Option<f64>) -> Result<(), String> {
     match size {
-        Some(s) if s < MIN_SIZE => Err(format!(
+        Some(s) if s < MIN_SIZE => Err(tr!(
             "La largeur et la hauteur doivent faire au moins {MIN_SIZE} pixels."
         )),
         _ => Ok(()),
@@ -230,9 +230,7 @@ pub(crate) fn resolve_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<S
         .find(|(_, name, _)| name.trim().to_lowercase() == lower)
         .map(|(id, _, _)| id)
         .ok_or_else(|| {
-            format!(
-                "Canevas introuvable : « {wanted} ». Utilise lister_canevas pour voir les canevas."
-            )
+            tr!("Canevas introuvable : « {wanted} ». Utilise lister_canevas pour voir les canevas.")
         })
 }
 
@@ -256,7 +254,7 @@ pub(crate) fn avertir_recouvrement(doc: &LoroDoc, id: &str) -> String {
         0 => String::new(),
         n => format!(" et {n} de plus"),
     };
-    format!(
+    tr!(
         " Attention : il recouvre {}{reste}. Déplace-le avec modifier_element.",
         dessous[..dessous.len().min(RECOUVERTS)].join(", ")
     )
@@ -267,8 +265,8 @@ const RECOUVERTS: usize = 3;
 
 fn count_label(n: usize) -> String {
     match n {
-        0 | 1 => format!("{n} élément"),
-        _ => format!("{n} éléments"),
+        0 | 1 => tr!("{n} élément"),
+        _ => tr!("{n} éléments"),
     }
 }
 
@@ -331,7 +329,7 @@ fn tree_lines(
 fn describe_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, String> {
     let id = resolve_canvas(doc, reference)?;
     let name = ops::canvas_name(doc, &id).map_err(|e| e.to_string())?;
-    let mut text = format!("Canevas « {name} » (id {id})");
+    let mut text = tr!("Canevas « {name} » (id {id})");
     if let Ok(Some(parent)) = ops::canvas_parent(doc, &id) {
         let parent_name = ops::canvas_name(doc, &parent).unwrap_or_default();
         text.push_str(&format!(", dans « {parent_name} »"));
@@ -370,8 +368,8 @@ fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
             .as_deref()
             .and_then(|t| Some((t, ops::canvas_name(doc, t).ok()?)));
         return match target {
-            Some((id, name)) => format!("- portail {place} → sous-canevas « {name} » (id {id})"),
-            None => format!("- portail {place} → sous-canevas introuvable"),
+            Some((id, name)) => tr!("- portail {place} → sous-canevas « {name} » (id {id})"),
+            None => tr!("- portail {place} → sous-canevas introuvable"),
         };
     }
     let text = e.text.replace("\r\n", "\n").replace('\n', " / ");

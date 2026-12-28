@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::body::Bytes;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use binome_langue::{texte, tr};
 use serde_json::{Value, json};
 use tokio::process::Child;
 use tokio::sync::{mpsc, watch};
@@ -34,8 +35,10 @@ const ONGLETS_MAX: usize = 10;
 const MESSAGES: usize = 40;
 /// Au plus tant de lignes de page à la fois.
 pub(super) const LIGNES: usize = 300;
-const FERME: &str = "Le navigateur est fermé : ouvrir_page en ouvre un.";
-pub(super) const PRISE: &str = "L'humain a pris la main sur le navigateur : attends, tu recevras un message quand il la rendra.";
+const FERME: &str = texte!("Le navigateur est fermé : ouvrir_page en ouvre un.");
+pub(super) const PRISE: &str = texte!(
+    "L'humain a pris la main sur le navigateur : attends, tu recevras un message quand il la rendra."
+);
 
 /// Dans la page : prépare un champ à recevoir `v`. Rend « fait » (la valeur
 /// est mise), « taper » (il a le curseur, son texte est choisi) ou « non: »
@@ -201,7 +204,7 @@ impl Session {
         politique: Arc<PolitiqueNavigateur>,
         room: Weak<Room>,
     ) -> Result<Arc<Self>, String> {
-        let rate = |e: std::io::Error| format!("Le navigateur ne démarre pas : {e}.");
+        let rate = |e: std::io::Error| tr!("Le navigateur ne démarre pas : {e}.");
         let profil = tempfile::Builder::new()
             .prefix("binome-navigateur-")
             .tempdir()
@@ -213,7 +216,7 @@ impl Session {
             .spawn()
             .map_err(rate)?;
         let (Some(ecriture), Some(lecture)) = (enfant.stdin.take(), enfant.stdout.take()) else {
-            return Err("Le navigateur ne démarre pas.".into());
+            return Err(tr!("Le navigateur ne démarre pas.").into());
         };
         let (cdp, evenements) = cdp::ouvrir(lecture, ecriture);
         let session = Arc::new(Self {
@@ -233,7 +236,7 @@ impl Session {
         let pret = session.preparer().await;
         if let Err(e) = pret {
             session.fermer();
-            return Err(format!("Le navigateur ne démarre pas : {e}"));
+            return Err(tr!("Le navigateur ne démarre pas : {e}"));
         }
         Ok(session)
     }
@@ -267,7 +270,7 @@ impl Session {
         };
         tokio::time::timeout(OUVERTURE, premier)
             .await
-            .map_err(|_| "aucun onglet.".to_string())
+            .map_err(|_| tr!("aucun onglet.").to_string())
     }
 
     /// Suit le navigateur jusqu'à sa fin.
@@ -446,7 +449,7 @@ impl Session {
                 } else {
                     let oui = matches!(sorte.as_str(), "alert" | "beforeunload")
                         || std::mem::take(&mut etat.accepter);
-                    let dit = if oui { "accepté" } else { "refusé" };
+                    let dit = if oui { tr!("accepté") } else { tr!("refusé") };
                     garder(
                         &mut etat.dialogues,
                         format!("{sorte} « {message} » : {dit}"),
@@ -721,9 +724,9 @@ impl Session {
         match r["errorText"].as_str() {
             // Une réponse sans page (204, téléchargement) laisse la précédente.
             Some("net::ERR_ABORTED") => Err(
-                "Cette adresse ne donne pas de page (un fichier à télécharger ?) : la page d'avant reste.".into(),
+                tr!("Cette adresse ne donne pas de page (un fichier à télécharger ?) : la page d'avant reste.").into(),
             ),
-            Some(e) => Err(format!("La page ne s'ouvre pas : {e}.")),
+            Some(e) => Err(tr!("La page ne s'ouvre pas : {e}.")),
             None => Ok(()),
         }
     }
@@ -735,7 +738,7 @@ impl Session {
         let entree = usize::try_from(voulu)
             .ok()
             .and_then(|i| h["entries"].get(i));
-        let entree = entree.ok_or("Pas de page de ce côté de l'historique.")?;
+        let entree = entree.ok_or(tr!("Pas de page de ce côté de l'historique."))?;
         self.page(
             "Page.navigateToHistoryEntry",
             json!({ "entryId": entree["id"] }),
@@ -760,7 +763,7 @@ impl Session {
             Ou::Point(x, y) => return Ok((x, y)),
             Ou::Element(n) => json!({ "backendNodeId": n }),
         };
-        let cache = |_| "Cet élément n'est pas visible dans la page : relis-la.".to_string();
+        let cache = |_| tr!("Cet élément n'est pas visible dans la page : relis-la.").to_string();
         self.page("DOM.scrollIntoViewIfNeeded", noeud.clone())
             .await
             .map_err(cache)?;
@@ -830,7 +833,7 @@ impl Session {
 
     /// Remplace le contenu d'un champ, ou choisit l'option d'une liste.
     pub(super) async fn ecrire(&self, noeud: i64, texte: &str) -> Result<(), String> {
-        let perdu = |_| "Cet élément n'est plus dans la page : relis-la.".to_string();
+        let perdu = |_| tr!("Cet élément n'est plus dans la page : relis-la.").to_string();
         let objet = self
             .page("DOM.resolveNode", json!({ "backendNodeId": noeud }))
             .await
@@ -859,7 +862,7 @@ impl Session {
             }
             autre => Err(autre
                 .strip_prefix("non:")
-                .unwrap_or("Ce champ ne s'écrit pas.")
+                .unwrap_or(tr!("Ce champ ne s'écrit pas."))
                 .to_string()),
         }
     }
@@ -895,7 +898,7 @@ impl Session {
             let lues = page::lignes(noeuds, document);
             if c["frame"]["parentId"].is_string() {
                 if !lues.is_empty() {
-                    lignes.push("Dans un cadre de la page :".to_string());
+                    lignes.push(tr!("Dans un cadre de la page :").to_string());
                 }
             } else {
                 titre = page::titre(noeuds);
@@ -930,7 +933,7 @@ impl Session {
             // L'annonce du titre arrive parfois après la page.
             let titre = if titre.is_empty() { &o.titre } else { &titre };
             let charge = if o.charge { " (se charge encore)" } else { "" };
-            dit.push(format!("Page « {titre} », {}{charge}", o.adresse));
+            dit.push(tr!("Page « {titre} », {}{charge}", o.adresse));
         }
         if etat.onglets.len() > 1 {
             let onglets = etat.onglets.iter().enumerate().map(|(i, autre)| {
@@ -941,28 +944,28 @@ impl Session {
                 };
                 format!(" {} « {} »{ici}", i + 1, autre.nom())
             });
-            dit.push(format!("Onglets :{}", onglets.collect::<String>()));
+            dit.push(tr!("Onglets :{}", onglets.collect::<String>()));
         }
         if !injoignable {
             let fin = lignes.len().min(depuis.saturating_add(LIGNES));
             dit.extend_from_slice(lignes.get(depuis..fin).unwrap_or_default());
             if fin < lignes.len() {
-                suite = Some(format!(
+                suite = Some(tr!(
                     "\nLignes {depuis} à {fin} sur {} : la suite avec lire_page, depuis {fin}.",
                     lignes.len()
                 ));
             }
         }
         if !o.console.is_empty() {
-            dit.push("Console :".into());
+            dit.push(tr!("Console :").into());
             dit.extend(o.console.iter().cloned());
         }
         if !dialogues.is_empty() {
-            dit.push(format!("Dialogues : {}", dialogues.join(" ; ")));
+            dit.push(tr!("Dialogues : {}", dialogues.join(" ; ")));
         }
         let mut parties = Vec::new();
         if injoignable {
-            parties.push(format!("{} ne s'est pas ouverte.", o.adresse));
+            parties.push(tr!("{} ne s'est pas ouverte.", o.adresse));
         }
         if !dit.is_empty() {
             parties.push(encadrer(&dit.join("\n")));
@@ -970,7 +973,7 @@ impl Session {
         let mut t = parties.join("\n");
         t.push_str(&suite.unwrap_or_default());
         if !bloques.is_empty() {
-            t.push_str(&format!(
+            t.push_str(&tr!(
                 "\nDomaines que la page n'a pas pu joindre : {}. L'humain peut les autoriser dans la carte Navigateur.",
                 bloques.join(", ")
             ));
@@ -1004,7 +1007,7 @@ impl Session {
         r["data"]
             .as_str()
             .map(String::from)
-            .ok_or_else(|| "Pas d'image de la page.".into())
+            .ok_or_else(|| tr!("Pas d'image de la page.").into())
     }
 }
 

@@ -6,6 +6,7 @@
 //! l'adaptateur officiel publié sur npm, qui réutilise leur connexion ; pi passe
 //! aussi par son adaptateur (`pi-acp`), qui lance `pi --mode rpc`.
 
+use binome_langue::texte;
 use serde::Serialize;
 
 /// Comment démarrer l'agent en mode ACP une fois sa commande trouvée.
@@ -274,7 +275,7 @@ pub struct LocalServerSpec {
 pub const LOCAL_SERVERS: &[LocalServerSpec] = &[
     LocalServerSpec {
         id: "omarchy",
-        name: "IA locale d'Omarchy",
+        name: texte!("IA locale d'Omarchy"),
         base_url: "http://127.0.0.1:11435/v1",
         key_file: Some(".config/omarchy/agent-local/key"),
     },

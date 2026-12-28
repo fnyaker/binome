@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use binome_langue::tr;
 use binome_server::AppState;
 use binome_server::atelier::{self, Atelier};
 use binome_store::Store;
@@ -56,7 +57,7 @@ pub async fn lancer(action: Action) -> anyhow::Result<()> {
             let (nom, fichier) = atelier::emballer(&dossier).map_err(anyhow::Error::msg)?;
             let sortie = sortie.unwrap_or_else(|| nom.into());
             std::fs::write(&sortie, serde_json::to_string_pretty(&fichier)? + "\n")
-                .with_context(|| format!("{} impossible à écrire", sortie.display()))?;
+                .with_context(|| tr!("{} impossible à écrire", sortie.display()))?;
             println!(
                 "Écrit : {}. Pour la garder : bibliothèque de modèles de Binome, « Ouvrir un fichier partagé… ».",
                 sortie.display()
@@ -82,9 +83,7 @@ async fn essayer(dossier: PathBuf, port: u16, sans_navigateur: bool) -> anyhow::
     let ecouter = async |port: u16| {
         TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
             .await
-            .with_context(|| {
-                format!("le port {port} est pris : choisis-en un autre avec --port-essai")
-            })
+            .with_context(|| tr!("le port {port} est pris : choisis-en un autre avec --port-essai"))
     };
     let listener = ecouter(port).await?;
     let cartes = ecouter(if port == 0 { 0 } else { port.saturating_add(1) }).await?;

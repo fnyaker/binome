@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -113,7 +114,7 @@ pub async fn demander(
     corps["choices"][0]["message"]["content"]
         .as_str()
         .map(String::from)
-        .ok_or_else(|| "réponse sans texte".into())
+        .ok_or_else(|| tr!("réponse sans texte").into())
 }
 
 fn read_key(home: &Path, rel: &str) -> Option<String> {

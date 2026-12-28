@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use binome_core::ActorKind;
 use binome_core::protocol::{Activity, ChatMessage, MessageStatus};
+use binome_langue::tr;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -41,7 +42,7 @@ impl Vu {
             return None;
         }
         self.agents = agents.to_vec();
-        Some(format!(
+        Some(tr!(
             "Les agents du projet sont maintenant : {}.",
             agents.join(", ")
         ))
@@ -54,7 +55,7 @@ impl Vu {
             return None;
         }
         self.consigne = consigne.to_string();
-        Some(format!(
+        Some(tr!(
             "Ta façon de travailler a changé, suis maintenant ceci :\n\n{consigne}"
         ))
     }
@@ -216,7 +217,7 @@ impl Inner {
                 .map(|m| m.id),
         );
         (!lignes.is_empty()).then(|| {
-            format!(
+            tr!(
                 "Dit ici sans toi, pour information (n'y réponds pas) :\n{}",
                 lignes.join("\n")
             )

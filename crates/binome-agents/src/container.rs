@@ -12,6 +12,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use tokio::process::Command;
 
@@ -112,7 +113,7 @@ pub fn find_runtimes(dirs: &[PathBuf]) -> Vec<Runtime> {
 pub fn pick(runtimes: &[Runtime], choice: RuntimeChoice) -> Result<Option<Runtime>, String> {
     let of_kind = |kind: RuntimeKind| runtimes.iter().find(|r| r.kind == kind).cloned();
     let missing = |kind: RuntimeKind| {
-        format!(
+        tr!(
             "{} n'est pas installé : installe-le, ou choisis un autre moteur ou « Sur le PC, sans conteneur » dans les Réglages.",
             kind.title()
         )
@@ -129,7 +130,7 @@ pub fn pick(runtimes: &[Runtime], choice: RuntimeChoice) -> Result<Option<Runtim
             .or_else(|| of_kind(RuntimeKind::Docker))
             .map(Some)
             .ok_or_else(|| {
-                "Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.".to_string()
+                tr!("Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.").to_string()
             }),
     }
 }
@@ -293,7 +294,7 @@ pub async fn ensure_image_within(
 /// interdit de lui-même les espaces dont il a besoin.
 pub fn check_nested(runtime: &Runtime, nested: bool) -> Result<(), String> {
     if nested && runtime.kind != RuntimeKind::Podman {
-        return Err("« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.".into());
+        return Err(tr!("« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.").into());
     }
     Ok(())
 }
@@ -441,13 +442,13 @@ async fn ensure_built(
     if has_image(runtime, &tag).await? {
         return Ok(tag);
     }
-    progress(&format!("Construction de l'image {tag}…"));
+    progress(&tr!("Construction de l'image {tag}…"));
     build_image(runtime, &tag, containerfile, timeout).await?;
     Ok(tag)
 }
 
 fn cannot_run(runtime: &Runtime, e: &std::io::Error) -> String {
-    format!("Impossible de lancer {} : {e}", runtime.path.display())
+    tr!("Impossible de lancer {} : {e}", runtime.path.display())
 }
 
 /// `<moteur> image inspect <image>` réussit-il ?
@@ -474,13 +475,13 @@ async fn build_image(
     containerfile: &str,
     timeout: Duration,
 ) -> Result<(), String> {
-    let context = tempfile::tempdir().map_err(|e| format!("Dossier de construction : {e}"))?;
+    let context = tempfile::tempdir().map_err(|e| tr!("Dossier de construction : {e}"))?;
     let file = context.path().join("Containerfile");
     std::fs::write(&file, containerfile)
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
         .and_then(|()| std::fs::write(context.path().join("binome-relais.js"), RELAY))
         .and_then(|()| std::fs::write(context.path().join("binome-ecran.sh"), ECRAN))
-        .map_err(|e| format!("Dossier de construction : {e}"))?;
+        .map_err(|e| tr!("Dossier de construction : {e}"))?;
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.
     command
@@ -496,7 +497,7 @@ async fn build_image(
         .map_err(|e| cannot_run(runtime, &e))?;
     let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
         Err(_) => {
-            return Err(format!(
+            return Err(tr!(
                 "La construction de l'image {tag} n'est pas terminée après {} secondes.",
                 timeout.as_secs()
             ));
@@ -519,7 +520,7 @@ async fn build_image(
         .filter(|l| !l.is_empty())
         .collect();
     let tail = lines[lines.len().saturating_sub(10)..].join(" / ");
-    Err(format!(
+    Err(tr!(
         "La construction de l'image {tag} a échoué ({}) : {tail}",
         output.status
     ))
@@ -954,7 +955,7 @@ pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String
         .await
         .map_err(dire)?;
     if !output.status.success() {
-        return Err(format!(
+        return Err(tr!(
             "{} {what} a échoué ({})",
             command.program.display(),
             output.status
@@ -1024,12 +1025,12 @@ pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
         .kill_on_drop(true)
         .output()
         .await
-        .map_err(|e| format!("{} logs : {e}", runtime.path.display()))?;
+        .map_err(|e| tr!("{} logs : {e}", runtime.path.display()))?;
     let texte = [&sortie.stdout, &sortie.stderr].map(|s| String::from_utf8_lossy(s));
     if sortie.status.success() {
         Ok(texte.concat())
     } else {
-        Err(format!("Journal illisible : {}", texte.concat().trim()))
+        Err(tr!("Journal illisible : {}", texte.concat().trim()))
     }
 }
 

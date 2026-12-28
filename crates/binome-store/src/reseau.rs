@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::OnceLock;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::heritage::{Effective, Overrides};
@@ -120,7 +121,7 @@ pub fn normalize_domain(entry: &str) -> Result<String, String> {
     Some(bare)
         .filter(|b| !b.starts_with('['))
         .and_then(normalize_host)
-        .ok_or_else(|| format!("« {trimmed} » n'est pas un nom de domaine"))
+        .ok_or_else(|| tr!("« {trimmed} » n'est pas un nom de domaine"))
 }
 
 /// `entry` (un domaine normalisé) couvre-t-il `host` : le domaine lui-même ou
@@ -197,7 +198,7 @@ fn check_lists(lists: &[String]) -> Result<(), String> {
         .iter()
         .find(|id| *id != PROVIDER_LIST && !catalog.lists.iter().any(|l| &l.id == *id))
     {
-        Some(id) => Err(format!("liste réseau inconnue : {id}")),
+        Some(id) => Err(tr!("liste réseau inconnue : {id}")),
         None => Ok(()),
     }
 }

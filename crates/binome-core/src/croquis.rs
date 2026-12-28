@@ -8,6 +8,7 @@
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
 use serde_json::{Map, Value, json};
 
 use crate::new_id;
@@ -146,11 +147,11 @@ impl Trait {
                 let (haut, bas) = (bord(f64::min), bord(f64::max));
                 let taille = (bas.0 - haut.0).max(bas.1 - haut.1);
                 if taille < 8.0 {
-                    format!("point en {}", dire(de))
+                    tr!("point en {}", dire(de))
                 } else if (a.0 - de.0).hypot(a.1 - de.1) < taille / 5.0 {
-                    format!("tracé fermé autour de {} à {}", dire(haut), dire(bas))
+                    tr!("tracé fermé autour de {} à {}", dire(haut), dire(bas))
                 } else {
-                    format!(
+                    tr!(
                         "tracé libre de {} à {}, dans la zone {} à {}",
                         dire(de),
                         dire(a),
@@ -159,20 +160,20 @@ impl Trait {
                     )
                 }
             }
-            Forme::Ligne(de, a) => format!("ligne de {} à {}", dire(*de), dire(*a)),
-            Forme::Fleche(de, a) => format!("flèche de {} vers {}", dire(*de), dire(*a)),
+            Forme::Ligne(de, a) => tr!("ligne de {} à {}", dire(*de), dire(*a)),
+            Forme::Fleche(de, a) => tr!("flèche de {} vers {}", dire(*de), dire(*a)),
             Forme::Rectangle(c, t) => {
-                format!(
+                tr!(
                     "rectangle de {} à {}",
                     dire(*c),
                     dire((c.0 + t.0, c.1 + t.1))
                 )
             }
             Forme::Ellipse(c, t) => {
-                format!("ellipse de {} à {}", dire(*c), dire((c.0 + t.0, c.1 + t.1)))
+                tr!("ellipse de {} à {}", dire(*c), dire((c.0 + t.0, c.1 + t.1)))
             }
             Forme::Texte(ou, t) => {
-                format!("texte « {} » en {}", t.replace('\n', " / "), dire(*ou))
+                tr!("texte « {} » en {}", t.replace('\n', " / "), dire(*ou))
             }
         };
         let couleur = match self.couleur {
@@ -187,7 +188,7 @@ impl Trait {
 /// La feuille en mots, pour un agent qui ne voit pas les images. `fond` :
 /// l'image montrée sous le dessin.
 pub fn decrire(traits: &[Trait], fond: &str) -> String {
-    let mut o = format!("Feuille de {LARGEUR} × {HAUTEUR}, x vers la droite, y vers le bas");
+    let mut o = tr!("Feuille de {LARGEUR} × {HAUTEUR}, x vers la droite, y vers le bas");
     if !fond.is_empty() {
         o += &format!(", sur l'image {fond}");
     }
@@ -201,7 +202,7 @@ pub fn decrire(traits: &[Trait], fond: &str) -> String {
     }
     if let Some(reste) = traits.len().checked_sub(MAX_DITES + 1) {
         let reste = &traits[traits.len() - reste - 1..];
-        o += &format!("\n({} de plus.)", reste.len());
+        o += &tr!("\n({} de plus.)", reste.len());
         // Ce qui est écrit compte plus que le reste.
         let t = textes(reste);
         if !t.is_empty() {
@@ -217,12 +218,12 @@ pub fn decrire(traits: &[Trait], fond: &str) -> String {
 fn demandee(v: &Value) -> Result<Map<String, Value>, String> {
     let forme = v["forme"].as_str().unwrap_or_default().replace('è', "e");
     if !FORMES.contains(&forme.as_str()) {
-        return Err(format!("« forme » attendue parmi {}.", FORMES.join(", ")));
+        return Err(tr!("« forme » attendue parmi {}.", FORMES.join(", ")));
     }
     let mut o = Map::from_iter([("forme".to_string(), json!(forme))]);
     let mut nombre = |cle: &str, min: f64, max: f64| {
         let n = v[cle].as_f64().filter(|n| (min..=max).contains(n));
-        let n = n.ok_or_else(|| format!("« {cle} » attendu, de {min} à {max}."))?;
+        let n = n.ok_or_else(|| tr!("« {cle} » attendu, de {min} à {max}."))?;
         // Au dixième : la feuille ne montre pas mieux.
         o.insert(cle.into(), json!((n * 10.0).round() / 10.0));
         Ok::<_, String>(n)
@@ -233,15 +234,13 @@ fn demandee(v: &Value) -> Result<Map<String, Value>, String> {
         "ligne" | "fleche" => {
             let a = (nombre("x2", 0.0, LARGEUR)?, nombre("y2", 0.0, HAUTEUR)?);
             if (a.0 - x).hypot(a.1 - y) < 1.0 {
-                return Err("ses deux bouts sont au même endroit.".into());
+                return Err(tr!("ses deux bouts sont au même endroit.").into());
             }
         }
         "texte" => {
             let t = v["texte"].as_str().map(str::trim).unwrap_or_default();
             if t.is_empty() || t.chars().count() > MAX_TEXTE {
-                return Err(format!(
-                    "« texte » attendu, {MAX_TEXTE} caractères au plus."
-                ));
+                return Err(tr!("« texte » attendu, {MAX_TEXTE} caractères au plus."));
             }
             o.insert("texte".into(), json!(t));
         }
@@ -249,7 +248,7 @@ fn demandee(v: &Value) -> Result<Map<String, Value>, String> {
             let l = nombre("largeur", 1.0, LARGEUR)?;
             let h = nombre("hauteur", 1.0, HAUTEUR)?;
             if x + l > LARGEUR || y + h > HAUTEUR {
-                return Err(format!("il dépasse de la feuille ({LARGEUR} × {HAUTEUR})."));
+                return Err(tr!("il dépasse de la feuille ({LARGEUR} × {HAUTEUR})."));
             }
         }
     }
@@ -259,7 +258,7 @@ fn demandee(v: &Value) -> Result<Map<String, Value>, String> {
             c => c.as_str().unwrap_or_default().replace('é', "e"),
         };
         if !connues.contains(&lue.as_str()) {
-            return Err(format!("« {cle} » attendue parmi {}.", connues.join(", ")));
+            return Err(tr!("« {cle} » attendue parmi {}.", connues.join(", ")));
         }
         o.insert(cle.into(), json!(lue));
     }
@@ -293,14 +292,14 @@ pub fn planifier(
     let formes = match traits {
         Value::Null => &vide,
         Value::Array(l) => l,
-        _ => return Err("Argument « traits » invalide (une liste de formes).".into()),
+        _ => return Err(tr!("Argument « traits » invalide (une liste de formes).").into()),
     };
     if formes.len() > MAX_PAR_APPEL {
-        return Err(format!(
+        return Err(tr!(
             "{MAX_PAR_APPEL} formes au plus par appel : fais-en plusieurs."
         ));
     }
-    let faux = "Argument « effacer » invalide (true, ou une liste d'ids).";
+    let faux = tr!("Argument « effacer » invalide (true, ou une liste d'ids).");
     let efface: Vec<String> = match effacer {
         Value::Null | Value::Bool(false) => vec![],
         Value::Bool(true) => {
@@ -314,7 +313,7 @@ pub fn planifier(
                 let id = id.as_str().ok_or(faux)?;
                 let id = id.strip_prefix(PREFIXE).unwrap_or(id);
                 if !actuels.iter().any(|t| t.id == id) {
-                    return Err(format!(
+                    return Err(tr!(
                         "Forme introuvable : « {id} ». lire_carte donne leurs ids."
                     ));
                 }
@@ -328,13 +327,13 @@ pub fn planifier(
     };
     if formes.is_empty() && efface.is_empty() {
         return match effacer {
-            Value::Bool(true) => Err("Tu n'as rien dessiné ici : rien à effacer.".into()),
-            _ => Err("Rien à faire : donne « traits », « effacer », ou les deux.".into()),
+            Value::Bool(true) => Err(tr!("Tu n'as rien dessiné ici : rien à effacer.").into()),
+            _ => Err(tr!("Rien à faire : donne « traits », « effacer », ou les deux.").into()),
         };
     }
     let total = actuels.len() - efface.len() + formes.len();
     if total > MAX_TRAITS {
-        return Err(format!(
+        return Err(tr!(
             "La feuille porterait {total} formes ; {MAX_TRAITS} au plus. Effaces-en, ou prends une autre carte Croquis."
         ));
     }

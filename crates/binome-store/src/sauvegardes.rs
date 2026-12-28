@@ -16,6 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use binome_core::loro::LoroDoc;
+use binome_langue::tr;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use time::format_description::BorrowedFormatItem;
@@ -524,7 +525,7 @@ impl Store {
         };
         copie.dossier(&source, &restauration.pret, Path::new(""))?;
         match copie.illisibles.first() {
-            Some(f) => Err(StoreError::Abimee(format!("{f} est illisible"))),
+            Some(f) => Err(StoreError::Abimee(tr!("{f} est illisible"))),
             None => Ok(restauration),
         }
     }

@@ -24,6 +24,7 @@ use binome_flux::gabarit::{ENTREE, PRECEDENT};
 use binome_flux::modele::{Lien, SORTIE, lire_champs};
 use binome_flux::verifier::{self, Projet};
 use binome_flux::{Flux, Noeud, Sorte, declencheurs, livres};
+use binome_langue::tr;
 use binome_store::flux::ESSAI;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -131,7 +132,7 @@ impl Room {
 
     pub(crate) fn fiche_flux(&self, reference: &str) -> Result<Fiche, String> {
         self.read(|d| doc::trouver(d, reference))
-            .ok_or_else(|| format!("Le projet n'a pas de flux « {reference} »."))
+            .ok_or_else(|| tr!("Le projet n'a pas de flux « {reference} »."))
     }
 
     /// Un flux livré avec Binome, par son id ou son nom, confié au premier agent
@@ -174,16 +175,16 @@ impl Room {
             Quoi::Fiche(f) => *f,
         };
         if fiche.a_valider {
-            return Err(format!(
+            return Err(tr!(
                 "Le flux « {} » a été écrit par un agent : l'humain doit le valider avant qu'il s'exécute (carte « Flux », bouton « Valider »).",
                 fiche.flux.nom
             ));
         }
         let entree = lire_champs(&fiche.flux.entree(), &donnees)
-            .map_err(|e| format!("Entrée du flux « {} » : {e}", fiche.flux.nom))?;
+            .map_err(|e| tr!("Entrée du flux « {} » : {e}", fiche.flux.nom))?;
         let bloquants = verifier::bloquants(&fiche.flux, &self.projet_flux());
         if !bloquants.is_empty() {
-            return Err(format!(
+            return Err(tr!(
                 "Le flux « {} » a des erreurs à corriger :\n- {}",
                 fiche.flux.nom,
                 bloquants.join("\n- ")
@@ -208,15 +209,15 @@ impl Room {
         valeurs: &Value,
     ) -> Result<Arc<Execution>, String> {
         if fiche.a_valider {
-            return Err("Valide d'abord ce flux : un agent l'a écrit.".into());
+            return Err(tr!("Valide d'abord ce flux : un agent l'a écrit.").into());
         }
         let n = fiche
             .flux
             .noeud(noeud)
-            .ok_or("Cette étape n'existe plus.")?
+            .ok_or(tr!("Cette étape n'existe plus."))?
             .clone();
         if matches!(n.sorte, Sorte::Depart | Sorte::Boucle) {
-            return Err("Cette étape ne s'essaie pas seule : lance le flux.".into());
+            return Err(tr!("Cette étape ne s'essaie pas seule : lance le flux.").into());
         }
         let problemes = verifier::verifier(&fiche.flux, &self.projet_flux());
         let siens: Vec<String> = problemes
@@ -282,28 +283,28 @@ impl Room {
         let chat = self.chat();
         let nom = &definition.nom;
         if self.is_closed() || self.lecture_seule() {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         if chat.is_archived() {
-            return Err("Le projet est archivé : aucun flux ne s'exécute.".into());
+            return Err(tr!("Le projet est archivé : aucun flux ne s'exécute.").into());
         }
         // Lancé par l'humain, un flux repart après un arrêt d'urgence.
         match l.origine.genre.as_str() {
             "main" | "essai" | "commande" | "carte" => chat.reprendre(),
             _ if chat.is_halted() => {
-                return Err("L'humain a tout arrêté : rien ne repart avant qu'il écrive ou lance lui-même un flux.".into());
+                return Err(tr!("L'humain a tout arrêté : rien ne repart avant qu'il écrive ou lance lui-même un flux.").into());
             }
             _ => {}
         }
-        let reglages = chat.effective_project().ok_or("Projet illisible.")?;
+        let reglages = chat.effective_project().ok_or(tr!("Projet illisible."))?;
         let profondeur = l.parent.as_ref().map_or(0, |p| p.profondeur + 1);
         if profondeur > reglages.flow_depth {
-            return Err(format!(
+            return Err(tr!(
                 "« {nom} » n'a pas été lancé : des flux s'appellent déjà sur {} niveaux (réglage « Flux dans un flux »).",
                 reglages.flow_depth
             ));
         }
-        let room = self.me.upgrade().ok_or("Le projet est fermé.")?;
+        let room = self.me.upgrade().ok_or(tr!("Le projet est fermé."))?;
         let depart = Depart {
             flux,
             definition,
@@ -325,7 +326,7 @@ impl Room {
                 .filter(|e| e.etat() == Etat::Attente)
                 .count();
             if en_file >= FILE_MAX && !e.hors_file {
-                return Err(format!("{FILE_MAX} flux attendent déjà leur tour."));
+                return Err(tr!("{FILE_MAX} flux attendent déjà leur tour."));
             }
             vivantes.push(Arc::clone(&e));
         }
@@ -350,7 +351,7 @@ impl Room {
             .map_err(|e| e.to_string())?;
         rangee
             .and_then(|r| serde_json::from_str(&r.json).ok())
-            .ok_or_else(|| "Cette exécution n'est plus dans l'historique.".to_string())
+            .ok_or_else(|| tr!("Cette exécution n'est plus dans l'historique.").to_string())
     }
 
     /// Les dernières exécutions d'un flux, ou de tous.
@@ -425,7 +426,7 @@ impl Room {
 
     /// La réponse de l'humain à une étape, vérifiée avant de la transmettre.
     pub(crate) fn repondre_flux(&self, id: &str, etape: &str, valeur: Value) -> Result<(), String> {
-        let close = || "Cette question n'attend plus de réponse.".to_string();
+        let close = || tr!("Cette question n'attend plus de réponse.").to_string();
         let e = self.execution_flux(id).ok_or_else(close)?;
         let d = e.demande(etape).ok_or_else(close)?;
         let valeur = if d.genre == "saisie" {
@@ -433,7 +434,7 @@ impl Room {
             Value::Object(lire_champs(&champs, &valeur)?)
         } else {
             json!({
-                "accepte": valeur.get("accepte").and_then(Value::as_bool).ok_or("Accepter ou refuser ?")?,
+                "accepte": valeur.get("accepte").and_then(Value::as_bool).ok_or(tr!("Accepter ou refuser ?"))?,
                 "commentaire": valeur.get("commentaire").and_then(Value::as_str).unwrap_or(""),
             })
         };
@@ -482,7 +483,7 @@ impl Room {
         if !f.a_valider {
             return Ok(());
         }
-        self.edit(actor, "flux validé", |d| {
+        self.edit(actor, tr!("flux validé"), |d| {
             doc::signer(d, &f.id, None, false)
         })
         .map_err(|e| e.to_string())?;
@@ -506,7 +507,7 @@ async fn vivre(room: Arc<Room>, e: Arc<Execution>) {
                 () = e.arretee() => Fin::sans(Etat::Arretee, None),
                 fin = execution::derouler(&room, &e) => fin,
                 () = trop_long(&e, budget) => {
-                    let texte = format!("Le flux a dépassé {minutes} minutes (réglage « Durée d'un flux »).");
+                    let texte = tr!("Le flux a dépassé {minutes} minutes (réglage « Durée d'un flux »).");
                     Fin::sans(Etat::Echouee, Some(texte))
                 }
             }

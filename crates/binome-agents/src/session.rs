@@ -17,6 +17,7 @@ use std::time::Duration;
 use binome_core::protocol::{
     Activity, HarnessCommand, PermissionKind, PermissionOption, PlanEntry, PlanStatus, ToolStatus,
 };
+use binome_langue::tr;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
@@ -564,7 +565,7 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
                     &shared,
                     &json!({
                         "jsonrpc": "2.0", "id": id,
-                        "error": { "code": -32601, "message": "méthode non prise en charge" }
+                        "error": { "code": -32601, "message": tr!("méthode non prise en charge") }
                     }),
                 )
                 .await;
@@ -887,7 +888,7 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value, see
     let title = call["title"]
         .as_str()
         .or(known.map(|t| t.title.as_str()))
-        .unwrap_or("Autorisation demandée")
+        .unwrap_or(tr!("Autorisation demandée"))
         .to_string();
     let tool = call["name"]
         .as_str()

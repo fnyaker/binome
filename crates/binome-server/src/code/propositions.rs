@@ -1,6 +1,7 @@
 //! Les propositions : l'humain montre à un agent ce qu'il voudrait changer
 //! dans un fichier ; l'agent accepte, et Binome fusionne, ou refuse.
 
+use binome_langue::tr;
 use binome_store::versions::{EtatProposition, Proposition};
 
 use super::actions::{Base, verifier_taille};
@@ -39,15 +40,15 @@ fn couper(texte: &str, max: usize) -> String {
 }
 
 fn inconnue(id: i64) -> Echec {
-    introuvable(format!("Aucune proposition n° {id}."))
+    introuvable(tr!("Aucune proposition n° {id}."))
 }
 
 /// Ce que l'agent reçoit.
 fn message(p: &Proposition, agent: &str, difference: &str) -> String {
     let quoi = if p.base.is_none() {
-        "Je te propose de créer"
+        tr!("Je te propose de créer")
     } else {
-        "Je te propose un changement dans"
+        tr!("Je te propose un changement dans")
     };
     let mut texte = format!("@{agent} {quoi} `{}` (proposition n° {}).", p.chemin, p.id);
     if !p.commentaire.is_empty() {
@@ -78,7 +79,7 @@ impl Code {
         let r = self.reglages_pour_ecrire()?;
         let lieu = situer_pour_ecrire(&r.racines, d.chemin)?;
         if d.base.is_some_and(|b| b.texte == d.texte) {
-            return Err(invalide("Cette proposition ne change rien."));
+            return Err(invalide(tr!("Cette proposition ne change rien.")));
         }
         let (plus, moins) = fusion::compter(avant, d.texte);
         let mut p = Proposition {
@@ -112,17 +113,19 @@ impl Code {
     ) -> Result<Proposition, Echec> {
         let p = self.avec(|h| h.proposition(id)?.ok_or_else(|| inconnue(id)))?;
         if p.agent != agent {
-            return Err(invalide("Cette proposition est faite à un autre agent."));
+            return Err(invalide(tr!(
+                "Cette proposition est faite à un autre agent."
+            )));
         }
         if p.etat != EtatProposition::Attente {
-            return Err(invalide("Cette proposition n'attend plus de réponse."));
+            return Err(invalide(tr!("Cette proposition n'attend plus de réponse.")));
         }
         let etat = match decision {
             Decision::Refuser => EtatProposition::Refusee,
             Decision::Appliquer => {
                 self.appliquer(&p.chemin, &p.texte, p.base.as_deref(), &p.nom)
                     .map_err(|e| match e {
-                        Echec::Conflit(_) => invalide(format!(
+                        Echec::Conflit(_) => invalide(tr!(
                             "« {} » a changé depuis, au même endroit : rien n'est écrit, la proposition attend toujours. Reprends toi-même ce qu'elle apporte dans le fichier, puis réponds « refuser » en disant ce que tu as repris.",
                             p.chemin
                         )),

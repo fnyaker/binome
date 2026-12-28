@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -202,19 +203,19 @@ fn cle(nom: &str) -> String {
 pub fn valider_nom(nom: &str) -> Result<(), String> {
     let permis = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if nom.is_empty() || nom.len() > LONGUEUR_NOM || !nom.chars().all(permis) {
-        return Err(format!(
+        return Err(tr!(
             "« {nom} » n'est pas un nom de serveur MCP (lettres sans accent, chiffres, - et _, {LONGUEUR_NOM} caractères au plus)"
         ));
     }
     if cle(nom) == NOM_DU_MOTEUR {
-        return Err("« binome » est le serveur MCP de Binome : choisis un autre nom".into());
+        return Err(tr!("« binome » est le serveur MCP de Binome : choisis un autre nom").into());
     }
     Ok(())
 }
 
 fn sans_controle(serveur: &str, texte: &str) -> Result<(), String> {
     if texte.chars().any(char::is_control) {
-        return Err(format!(
+        return Err(tr!(
             "le serveur MCP « {serveur} » contient un caractère de contrôle"
         ));
     }
@@ -230,8 +231,12 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
         let permis =
             |c: char| c.is_ascii_alphanumeric() || c == '_' || (entetes && "-.".contains(c));
         if v.name.is_empty() || (chiffre && !entetes) || !v.name.chars().all(permis) {
-            let quoi = if entetes { "d'en-tête" } else { "de variable" };
-            return Err(format!(
+            let quoi = if entetes {
+                tr!("d'en-tête")
+            } else {
+                tr!("de variable")
+            };
+            return Err(tr!(
                 "« {} » n'est pas un nom {quoi} (serveur MCP « {serveur} »)",
                 v.name
             ));
@@ -242,7 +247,7 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
             v.name.clone()
         };
         if !vus.insert(unique) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est donné deux fois au serveur MCP « {serveur} »",
                 v.name
             ));
@@ -255,20 +260,17 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
 fn valider_un(s: &ServeurMcp) -> Result<(), String> {
     valider_nom(&s.name)?;
     if s.ports.contains(&0) {
-        return Err(format!(
-            "le port 0 n'existe pas (serveur MCP « {} »)",
-            s.name
-        ));
+        return Err(tr!("le port 0 n'existe pas (serveur MCP « {} »)", s.name));
     }
     match &s.transport {
         Transport::Command { command, args, env } => {
             if command.is_empty() {
-                return Err(format!("le serveur MCP « {} » n'a pas de commande", s.name));
+                return Err(tr!("le serveur MCP « {} » n'a pas de commande", s.name));
             }
             sans_controle(&s.name, command)?;
             // Un argument peut tenir sur plusieurs lignes (un script).
             if args.iter().any(|a| a.contains('\0')) {
-                return Err(format!(
+                return Err(tr!(
                     "un argument du serveur MCP « {} » contient le caractère nul",
                     s.name
                 ));
@@ -278,7 +280,7 @@ fn valider_un(s: &ServeurMcp) -> Result<(), String> {
         Transport::Http { url, headers } | Transport::Sse { url, headers } => {
             sans_controle(&s.name, url)?;
             if url.contains(' ') || adresse(url).is_none() {
-                return Err(format!(
+                return Err(tr!(
                     "« {url} » n'est pas une adresse http:// ou https:// (serveur MCP « {} »)",
                     s.name
                 ));
@@ -307,7 +309,7 @@ pub fn valider(liste: &[ServeurMcp]) -> Result<Vec<ServeurMcp>, String> {
             s.ports.dedup();
             valider_un(&s)?;
             if !vus.insert(cle(&s.name)) {
-                return Err(format!("deux serveurs MCP s'appellent « {} »", s.name));
+                return Err(tr!("deux serveurs MCP s'appellent « {} »", s.name));
             }
             Ok(s)
         })

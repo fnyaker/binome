@@ -1,6 +1,7 @@
 //! Le Rust des cartes et des flux (voir `docs/rust.md`) : les crates permises,
 //! le projet Cargo écrit autour d'un module, et ce que dit le compilateur.
 
+use binome_langue::{texte, tr};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -9,31 +10,55 @@ use serde_json::Value;
 pub const CONNUES: [(&str, &str, &str); 11] = [
     (
         "glam@0.34",
-        "Vecteurs et matrices, pour la géométrie",
-        "MIT ou Apache-2.0",
+        texte!("Vecteurs et matrices, pour la géométrie"),
+        texte!("MIT ou Apache-2.0"),
     ),
-    ("nalgebra@0.35", "Algèbre linéaire", "Apache-2.0"),
+    ("nalgebra@0.35", texte!("Algèbre linéaire"), "Apache-2.0"),
     (
         "ndarray@0.17",
-        "Tableaux à plusieurs dimensions",
-        "MIT ou Apache-2.0",
+        texte!("Tableaux à plusieurs dimensions"),
+        texte!("MIT ou Apache-2.0"),
     ),
-    ("rustfft@6", "Transformée de Fourier", "MIT ou Apache-2.0"),
-    ("num-complex@0.4", "Nombres complexes", "MIT ou Apache-2.0"),
+    (
+        "rustfft@6",
+        texte!("Transformée de Fourier"),
+        texte!("MIT ou Apache-2.0"),
+    ),
+    (
+        "num-complex@0.4",
+        texte!("Nombres complexes"),
+        texte!("MIT ou Apache-2.0"),
+    ),
     (
         "petgraph@0.8",
-        "Graphes et plus courts chemins",
-        "MIT ou Apache-2.0",
+        texte!("Graphes et plus courts chemins"),
+        texte!("MIT ou Apache-2.0"),
     ),
-    ("fastrand@2", "Nombres au hasard", "MIT ou Apache-2.0"),
-    ("csv@1", "Lire et écrire du CSV", "MIT ou Unlicense"),
-    ("regex@1", "Expressions régulières", "MIT ou Apache-2.0"),
+    (
+        "fastrand@2",
+        texte!("Nombres au hasard"),
+        texte!("MIT ou Apache-2.0"),
+    ),
+    (
+        "csv@1",
+        texte!("Lire et écrire du CSV"),
+        texte!("MIT ou Unlicense"),
+    ),
+    (
+        "regex@1",
+        texte!("Expressions régulières"),
+        texte!("MIT ou Apache-2.0"),
+    ),
     (
         "serde@1+derive",
-        "Structures vers et depuis du texte",
-        "MIT ou Apache-2.0",
+        texte!("Structures vers et depuis du texte"),
+        texte!("MIT ou Apache-2.0"),
     ),
-    ("serde_json@1", "JSON avec serde", "MIT ou Apache-2.0"),
+    (
+        "serde_json@1",
+        texte!("JSON avec serde"),
+        texte!("MIT ou Apache-2.0"),
+    ),
 ];
 
 /// Au plus tant de crates permises.
@@ -62,7 +87,7 @@ pub struct Crate<'a> {
 impl<'a> Crate<'a> {
     pub fn lire(texte: &'a str) -> Result<Crate<'a>, String> {
         let rate = || {
-            format!(
+            tr!(
                 "Crate invalide : « {texte} ». Écris nom@version, par exemple glam@0.34, ou serde@1+derive pour une option."
             )
         };
@@ -94,13 +119,13 @@ impl<'a> Crate<'a> {
 /// La liste des crates permises, telle que l'humain l'a réglée.
 pub fn verifier_crates(liste: &[String]) -> Result<(), String> {
     if liste.len() > MAX_CRATES {
-        return Err(format!("Au plus {MAX_CRATES} crates permises."));
+        return Err(tr!("Au plus {MAX_CRATES} crates permises."));
     }
     let mut noms = Vec::new();
     for texte in liste {
         let c = Crate::lire(texte)?;
         if noms.contains(&c.nom) {
-            return Err(format!("La crate « {} » est là deux fois.", c.nom));
+            return Err(tr!("La crate « {} » est là deux fois.", c.nom));
         }
         noms.push(c.nom);
     }
@@ -126,7 +151,7 @@ pub fn cargo_toml(sorte: Sorte, voulues: &[String], permises: &[String]) -> Resu
     let mut dependances = String::new();
     for nom in voulues {
         let Some(c) = permises.iter().find(|c| c.nom == nom) else {
-            return Err(format!(
+            return Err(tr!(
                 "La crate « {nom} » n'est pas permise : l'humain peut la cocher dans les Réglages, rubrique Cartes, « Crates permises »."
             ));
         };

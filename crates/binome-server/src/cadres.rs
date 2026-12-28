@@ -8,6 +8,7 @@ use binome_core::cadres::{self, Quoi};
 use binome_core::protocol::Version;
 use binome_core::schema::kind;
 use binome_core::{Actor, CoreError, ops};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -23,17 +24,17 @@ const MAX_IDS: usize = 500;
 
 /// Les outils des cadres, tels que les agents les lisent.
 pub(crate) fn tool_list() -> Vec<Value> {
-    let canevas = json!({ "type": "string", "description": "Le canevas : son id ou son nom ; le canevas principal par défaut." });
+    let canevas = json!({ "type": "string", "description": tr!("Le canevas : son id ou son nom ; le canevas principal par défaut.") });
     let ids = |description: &str| json!({ "type": "array", "items": { "type": "string" }, "description": description });
     vec![
         json!({
             "name": "creer_cadre",
-            "description": "Crée un cadre titré autour d'éléments d'un même canevas, pour les grouper : il les entoure sans les déplacer. Sans élément, un cadre vide à la première place libre. Un cadre n'en contient pas d'autre.",
+            "description": tr!("Crée un cadre titré autour d'éléments d'un même canevas, pour les grouper : il les entoure sans les déplacer. Sans élément, un cadre vide à la première place libre. Un cadre n'en contient pas d'autre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "titre": { "type": "string", "description": "Le titre du cadre." },
-                    "elements": ids("Les ids des éléments à grouper (voir lire_canevas)."),
+                    "titre": { "type": "string", "description": tr!("Le titre du cadre.") },
+                    "elements": ids(tr!("Les ids des éléments à grouper (voir lire_canevas).")),
                     "canevas": canevas
                 },
                 "required": ["titre"]
@@ -41,27 +42,27 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "modifier_cadre",
-            "description": "Change un cadre : son titre, le plier (il ne montre plus que son titre ; ses cartes continuent de marcher) ou le déplier, y ajouter des éléments du même canevas (il s'agrandit pour les tenir), en retirer. modifier_element le déplace avec son contenu ; supprimer_element l'efface et garde ses éléments.",
+            "description": tr!("Change un cadre : son titre, le plier (il ne montre plus que son titre ; ses cartes continuent de marcher) ou le déplier, y ajouter des éléments du même canevas (il s'agrandit pour les tenir), en retirer. modifier_element le déplace avec son contenu ; supprimer_element l'efface et garde ses éléments."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "L'id du cadre." },
-                    "titre": { "type": "string", "description": "Son nouveau titre." },
-                    "plie": { "type": "boolean", "description": "Vrai : plié ; faux : déplié." },
-                    "ajouter": ids("Les ids des éléments à y mettre."),
-                    "retirer": ids("Les ids des éléments à en sortir ; ils ne bougent pas.")
+                    "id": { "type": "string", "description": tr!("L'id du cadre.") },
+                    "titre": { "type": "string", "description": tr!("Son nouveau titre.") },
+                    "plie": { "type": "boolean", "description": tr!("Vrai : plié ; faux : déplié.") },
+                    "ajouter": ids(tr!("Les ids des éléments à y mettre.")),
+                    "retirer": ids(tr!("Les ids des éléments à en sortir ; ils ne bougent pas."))
                 },
                 "required": ["id"]
             }
         }),
         json!({
             "name": "ranger",
-            "description": "Aligne des éléments en rangées, dans l'ordre de lecture, sans changer leur taille ni couvrir les autres. Donne un cadre, des éléments ou un canevas ; rien : le canevas principal. Ce qui est dans un cadre y reste. Ne range le travail de l'humain que s'il le demande.",
+            "description": tr!("Aligne des éléments en rangées, dans l'ordre de lecture, sans changer leur taille ni couvrir les autres. Donne un cadre, des éléments ou un canevas ; rien : le canevas principal. Ce qui est dans un cadre y reste. Ne range le travail de l'humain que s'il le demande."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "cadre": { "type": "string", "description": "L'id d'un cadre : son contenu se range et il se serre autour." },
-                    "elements": ids("Les ids des éléments à ranger."),
+                    "cadre": { "type": "string", "description": tr!("L'id d'un cadre : son contenu se range et il se serre autour.") },
+                    "elements": ids(tr!("Les ids des éléments à ranger.")),
                     "canevas": canevas
                 }
             }
@@ -91,10 +92,10 @@ pub(crate) fn call(
 
 /// Un argument facultatif fait d'une liste d'ids.
 fn ids_arg(args: &Value, cle: &str) -> Result<Vec<String>, String> {
-    let invalide = || format!("Argument « {cle} » invalide (liste d'ids attendue).");
+    let invalide = || tr!("Argument « {cle} » invalide (liste d'ids attendue).");
     match &args[cle] {
         Value::Null => Ok(Vec::new()),
-        Value::Array(l) if l.len() > MAX_IDS => Err(format!(
+        Value::Array(l) if l.len() > MAX_IDS => Err(tr!(
             "Argument « {cle} » : {MAX_IDS} éléments au plus par appel."
         )),
         Value::Array(l) => l
@@ -114,7 +115,7 @@ fn verifier_ids(room: &Room, ids: &[String]) -> Result<(), String> {
 fn verifier_cadre(room: &Room, id: &str) -> Result<(), String> {
     match element_or_error(room, id)?.kind.as_str() {
         kind::CADRE => Ok(()),
-        _ => Err(format!("L'élément {id} n'est pas un cadre.")),
+        _ => Err(tr!("L'élément {id} n'est pas un cadre.")),
     }
 }
 
@@ -122,8 +123,8 @@ fn verifier_cadre(room: &Room, id: &str) -> Result<(), String> {
 fn cause(e: anyhow::Error) -> String {
     match e.downcast::<CoreError>() {
         Ok(CoreError::Refus(texte)) => texte,
-        Ok(e) => format!("Modification impossible : {e}"),
-        Err(e) => format!("Modification impossible : {e}"),
+        Ok(e) => tr!("Modification impossible : {e}"),
+        Err(e) => tr!("Modification impossible : {e}"),
     }
 }
 
@@ -142,13 +143,13 @@ fn creer(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String> {
         _ => room.read(|doc| resolve_canvas(doc, voulu))?,
     };
     let id = room
-        .edit(acteur, "cadre ajouté", |doc| {
+        .edit(acteur, tr!("cadre ajouté"), |doc| {
             cadres::creer(doc, &canevas, titre, &elements)
         })
         .map_err(cause)?;
     room.read(|doc| {
         let e = ops::element_info(doc, &id).map_err(|e| e.to_string())?;
-        Ok(format!(
+        Ok(tr!(
             "Cadre {id} créé sur « {} » avec {} : en ({}, {}), {}×{}.{}",
             ops::canvas_name(doc, &canevas).unwrap_or_default(),
             compter(cadres::contenu(doc, &id).len()),
@@ -167,11 +168,11 @@ fn modifier(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String>
     let plie = match &args["plie"] {
         Value::Null => None,
         Value::Bool(b) => Some(*b),
-        _ => return Err("Argument « plie » invalide (vrai ou faux attendu).".into()),
+        _ => return Err(tr!("Argument « plie » invalide (vrai ou faux attendu).").into()),
     };
     let (ajoutes, retires) = (ids_arg(args, "ajouter")?, ids_arg(args, "retirer")?);
     if titre.is_none() && plie.is_none() && ajoutes.is_empty() && retires.is_empty() {
-        return Err("Rien à modifier : donne titre, plie, ajouter ou retirer.".into());
+        return Err(tr!("Rien à modifier : donne titre, plie, ajouter ou retirer.").into());
     }
     verifier_cadre(room, id)?;
     verifier_ids(room, &ajoutes)?;
@@ -181,9 +182,9 @@ fn modifier(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String>
         l.into_iter().map(|e| e.id).collect()
     });
     if let Some(e) = retires.iter().find(|e| !dedans.contains(e)) {
-        return Err(format!("L'élément {e} n'est pas dans ce cadre."));
+        return Err(tr!("L'élément {e} n'est pas dans ce cadre."));
     }
-    room.edit(acteur, "cadre modifié", |doc| {
+    room.edit(acteur, tr!("cadre modifié"), |doc| {
         // Ce qui peut être refusé d'abord : rien n'est alors écrit.
         cadres::ajouter(doc, id, &ajoutes)?;
         cadres::retirer(doc, &retires)?;
@@ -223,7 +224,7 @@ type Range = (Vec<String>, Vec<Version>, Vec<Version>);
 fn faire(room: &Room, acteur: &Actor, d: &Demande) -> Result<Range, String> {
     let donnes = [d.cadre.is_some(), d.elements.is_some(), d.canevas.is_some()];
     if donnes.iter().filter(|d| **d).count() > 1 {
-        return Err("Donne un cadre, des éléments ou un canevas, un seul des trois.".into());
+        return Err(tr!("Donne un cadre, des éléments ou un canevas, un seul des trois.").into());
     }
     let canevas;
     let quoi = if let Some(id) = &d.cadre {

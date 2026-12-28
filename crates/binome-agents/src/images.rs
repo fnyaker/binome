@@ -7,6 +7,8 @@
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
+
 use crate::acp::AcpCommand;
 use crate::catalog::CATALOG;
 use crate::container::{Runtime, engine_output};
@@ -88,13 +90,13 @@ pub async fn lister(moteur: &Runtime) -> Result<Vec<Image>, String> {
 /// Retire une image de Binome, sans jamais forcer.
 pub async fn retirer(moteur: &Runtime, nom: &str) -> Result<(), String> {
     if reconnaitre(nom).is_none() {
-        return Err("Cette image n'est pas à Binome.".into());
+        return Err(tr!("Cette image n'est pas à Binome.").into());
     }
     demander(moteur, &["image", "rm", nom])
         .await
         .map(|_| ())
         .map_err(|e| {
-            format!("Le moteur de conteneurs garde cette image, un conteneur s'en sert sans doute ({e}).")
+            tr!("Le moteur de conteneurs garde cette image, un conteneur s'en sert sans doute ({e}).")
         })
 }
 

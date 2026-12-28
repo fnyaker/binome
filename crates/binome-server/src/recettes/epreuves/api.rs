@@ -5,6 +5,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
+use binome_langue::tr;
 use binome_store::qualite::Qualite;
 use serde::Deserialize;
 
@@ -41,11 +42,11 @@ pub(crate) async fn tester(
     // La copie se prend sur le code d'aujourd'hui.
     if room.epreuves(|t| t.versions().first().map(|v| v.id.clone())) != Some(version.clone()) {
         return Err(refus(
-            "Seule la dernière version montrée se teste : le code des autres a changé.".into(),
+            tr!("Seule la dernière version montrée se teste : le code des autres a changé.").into(),
         ));
     }
     room.lancer_epreuve(&version, None, false)
-        .map_err(|e| refus(format!("Les tests ne partent pas : {e}")))?;
+        .map_err(|e| refus(tr!("Les tests ne partent pas : {e}")))?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -67,7 +68,7 @@ pub(crate) async fn accepter(
     if s.room(&projet)?.accepter_reculs(&version) {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let texte = "Il n'y a plus rien à accepter dans cette version.".into();
+    let texte = tr!("Il n'y a plus rien à accepter dans cette version.").into();
     Err(Refus(StatusCode::CONFLICT, texte))
 }
 
@@ -112,7 +113,7 @@ pub(crate) async fn journal(
     let e = e.ok_or_else(|| {
         Refus(
             StatusCode::NOT_FOUND,
-            "Le journal de ces tests n'est plus gardé.".into(),
+            tr!("Le journal de ces tests n'est plus gardé.").into(),
         )
     })?;
     Ok(outils::extrait(&e.journal(), q.filtre.as_deref(), 2000))

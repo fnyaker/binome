@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use binome_core::essais;
+use binome_langue::tr;
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, Timespec, Timestamps};
 use rustix::io::Errno;
 
@@ -106,7 +107,7 @@ fn copier(
             c.dossier(&de, &vers, 0)?;
             Ok(c.empreinte.finish())
         })
-        .map_err(|e| format!("La copie du dossier de travail a échoué : {e}."))
+        .map_err(|e| tr!("La copie du dossier de travail a échoué : {e}."))
 }
 
 fn etat(ici: &OwnedFd, nom: &CStr) -> io::Result<Option<Stat>> {
@@ -179,9 +180,9 @@ impl Copie<'_> {
     /// Une entrée de plus tient-elle dans les bornes ?
     fn compter(&mut self, octets: u64) -> io::Result<()> {
         if self.arret.load(Ordering::Relaxed) {
-            return Err(io::Error::other("elle a été arrêtée"));
+            return Err(io::Error::other(tr!("elle a été arrêtée")));
         }
-        let trop = || io::Error::other("il est trop gros (5 Go ou 500 000 fichiers au plus)");
+        let trop = || io::Error::other(tr!("il est trop gros (5 Go ou 500 000 fichiers au plus)"));
         self.reste.entrees = self.reste.entrees.checked_sub(1).ok_or_else(trop)?;
         self.reste.octets = self.reste.octets.checked_sub(octets).ok_or_else(trop)?;
         Ok(())
@@ -189,7 +190,7 @@ impl Copie<'_> {
 
     fn dossier(&mut self, de: &OwnedFd, vers: &OwnedFd, profondeur: usize) -> io::Result<()> {
         if profondeur > PROFONDEUR_MAX {
-            return Err(io::Error::other("ses dossiers sont trop imbriqués"));
+            return Err(io::Error::other(tr!("ses dossiers sont trop imbriqués")));
         }
         let voulues = entrees(de)?;
         let mut la = entrees(vers)?;

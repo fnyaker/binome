@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -139,7 +140,7 @@ pub async fn handshake(
         Ok(Err(e)) => Err(AcpError::Io(e)),
         Ok(Ok(Some(Err(message)))) => Err(AcpError::Rejected(message)),
         Ok(Ok(Some(Ok(result)))) => {
-            parse(&result).ok_or_else(|| AcpError::Rejected("réponse illisible".into()))
+            parse(&result).ok_or_else(|| AcpError::Rejected(tr!("réponse illisible").into()))
         }
         Ok(Ok(None)) => {
             let _ = child.kill().await;
@@ -223,7 +224,7 @@ pub(crate) fn parse_options(result: &Value) -> Vec<ConfigOption> {
     match models["availableModels"].as_array() {
         Some(list) => vec![ConfigOption {
             id: "model".into(),
-            name: "Modèle".into(),
+            name: tr!("Modèle").into(),
             category: Some("model".into()),
             current_value: models["currentModelId"]
                 .as_str()

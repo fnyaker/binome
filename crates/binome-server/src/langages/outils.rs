@@ -1,5 +1,6 @@
 //! L'outil MCP `diagnostics`.
 
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::{Etat, Rapport};
@@ -12,10 +13,10 @@ const NOM: &str = "diagnostics";
 pub(crate) fn tool_list() -> Vec<Value> {
     vec![json!({
         "name": NOM,
-        "description": "Les erreurs et avertissements qu'un serveur de langage (rust-analyzer, pyright, typescript…) trouve dans un fichier du projet, sans rien compiler : utile après l'avoir modifié. Rust, Python, TypeScript et JavaScript. Ne remplace ni la compilation ni les tests. L'humain doit l'avoir allumé.",
+        "description": tr!("Les erreurs et avertissements qu'un serveur de langage (rust-analyzer, pyright, typescript…) trouve dans un fichier du projet, sans rien compiler : utile après l'avoir modifié. Rust, Python, TypeScript et JavaScript. Ne remplace ni la compilation ni les tests. L'humain doit l'avoir allumé."),
         "inputSchema": {
             "type": "object",
-            "properties": { "chemin": { "type": "string", "description": "Relatif au projet : src/a.rs." } },
+            "properties": { "chemin": { "type": "string", "description": tr!("Relatif au projet : src/a.rs.") } },
             "required": ["chemin"]
         }
     })]
@@ -43,14 +44,14 @@ fn dire(r: &Rapport) -> Result<String, String> {
         })
         .collect();
     match r.etat {
-        Etat::Coupe => Err("Les diagnostics du code sont coupés. L'humain peut les allumer dans les réglages, « Code et terminal » : fais sans.".into()),
-        Etat::Sans => Err(format!("« {} » n'est ni du Rust, ni du Python, ni du TypeScript, ou il est hors du projet.", r.chemin)),
+        Etat::Coupe => Err(tr!("Les diagnostics du code sont coupés. L'humain peut les allumer dans les réglages, « Code et terminal » : fais sans.").into()),
+        Etat::Sans => Err(tr!("« {} » n'est ni du Rust, ni du Python, ni du TypeScript, ou il est hors du projet.", r.chemin)),
         Etat::Absent | Etat::Erreur => Err(raison()),
         Etat::Analyse => {
-            lignes.push("Le serveur lit encore le projet : redemande dans quelques secondes.".into());
+            lignes.push(tr!("Le serveur lit encore le projet : redemande dans quelques secondes.").into());
             Ok(lignes.join("\n"))
         }
-        Etat::Pret if lignes.is_empty() => Ok(format!("Rien à signaler dans « {} ».", r.chemin)),
+        Etat::Pret if lignes.is_empty() => Ok(tr!("Rien à signaler dans « {} ».", r.chemin)),
         Etat::Pret => Ok(lignes.join("\n")),
     }
 }
@@ -68,7 +69,7 @@ pub(crate) async fn call(room: &Room, nom: &str, args: &Value) -> Option<Result<
     Some(match r {
         Ok(r) => dire(&r),
         Err(Erreur::Code(e)) => Err(e.texte()),
-        Err(Erreur::Projet(_)) => Err("Projet introuvable.".into()),
+        Err(Erreur::Projet(_)) => Err(tr!("Projet introuvable.").into()),
     })
 }
 

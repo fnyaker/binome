@@ -20,6 +20,7 @@ use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::modeles::{self, Modele, Niveau};
 use binome_core::protocol::{ApprovalKind, ChangementFichier, FichiersCarte, ServerMsg};
 use binome_core::{bus, ops};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -182,7 +183,7 @@ impl Room {
             .map_err(|e| e.to_string())?;
         let chemin = Chemin::lire(&format!("/{chemin}"))?;
         if !carte.manifeste.peut_lire_fichier(&chemin) {
-            return Err("hors du manifeste".into());
+            return Err(tr!("hors du manifeste").into());
         }
         self.racines_carte(&carte)?.lire_chemin(&chemin)
     }
@@ -234,7 +235,7 @@ fn chemin_lu(carte: &Carte, texte: &str) -> Result<Chemin, Refus> {
     if !carte.manifeste.peut_lire_fichier(&chemin) {
         return Err(Refus(
             StatusCode::FORBIDDEN,
-            format!(
+            tr!(
                 "La carte n'a pas le droit de lire « {} » : ajoute un motif à manifeste.fichiers.",
                 chemin.texte()
             ),
@@ -391,7 +392,7 @@ pub(crate) async fn ecrire(
     if !c.manifeste.peut_ecrire_fichier(&chemin) {
         return Err(Refus(
             StatusCode::FORBIDDEN,
-            format!(
+            tr!(
                 "La carte n'a pas le droit d'écrire « {} » : ajoute un motif à manifeste.fichiersEcrits.",
                 chemin.texte()
             ),
@@ -401,22 +402,22 @@ pub(crate) async fn ecrire(
         (Some(t), _) => t.into_bytes(),
         (None, Some(b)) => base64::engine::general_purpose::STANDARD
             .decode(b.trim())
-            .map_err(|_| invalide("« base64 » n'est pas du base64 valide."))?,
+            .map_err(|_| invalide(tr!("« base64 » n'est pas du base64 valide.")))?,
         (None, None) => {
-            return Err(invalide(
-                "Donne « texte » (un texte) ou « base64 » (des octets).",
-            ));
+            return Err(invalide(tr!(
+                "Donne « texte » (un texte) ou « base64 » (des octets)."
+            )));
         }
     };
     if octets.len() > MAX_ECRITURE {
         return Err(Refus(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Un fichier écrit par une carte fait 16 Mio au plus.".into(),
+            tr!("Un fichier écrit par une carte fait 16 Mio au plus.").into(),
         ));
     }
     let racines = room.racines_carte(&c).map_err(statut)?;
     racines.verifier_ecriture(&chemin).map_err(statut)?;
-    let titre = format!(
+    let titre = tr!(
         "La carte « {} » veut écrire le fichier {}",
         c.element.text.trim(),
         chemin.texte()
@@ -430,7 +431,7 @@ pub(crate) async fn ecrire(
     tokio::fs::write(&cible, octets).await.map_err(|e| {
         Refus(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Écriture impossible : {e}."),
+            tr!("Écriture impossible : {e}."),
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
@@ -458,12 +459,12 @@ pub(crate) async fn deposer(
     let nom = q
         .nom
         .filter(|n| !n.trim().is_empty())
-        .ok_or_else(|| invalide("« nom » manquant."))?;
+        .ok_or_else(|| invalide(tr!("« nom » manquant.")))?;
     let room = s.room(&projet)?;
     if room.chat().is_archived() {
         return Err(Refus(
             StatusCode::FORBIDDEN,
-            "Le projet est archivé : rien n'y est déposé.".into(),
+            tr!("Le projet est archivé : rien n'y est déposé.").into(),
         ));
     }
     if let Some(canevas) = &q.canevas
@@ -471,7 +472,7 @@ pub(crate) async fn deposer(
     {
         return Err(Refus(
             StatusCode::NOT_FOUND,
-            format!("Canevas introuvable : « {canevas} »."),
+            tr!("Canevas introuvable : « {canevas} »."),
         ));
     }
     let dossier = room.chat().effective_project().map_or_else(
@@ -505,7 +506,7 @@ pub(crate) async fn deposer(
         let (largeur, hauteur) = copie.taille();
         let place = (q.x.unwrap_or(0.0), q.y.unwrap_or(0.0), largeur, hauteur);
         let cree = room
-            .edit(&humain, "fichier déposé", |doc| {
+            .edit(&humain, tr!("fichier déposé"), |doc| {
                 modeles::creer_carte(doc, &canevas, place, &nom, &copie, None)
             })
             .map_err(|e| erreur(e.to_string()))?;
@@ -552,7 +553,7 @@ pub(crate) fn copie_livree(id: &str, parametres: Value) -> Result<modeles::Copie
         m.map(|m| (Niveau::Livre, m)).collect()
     });
     let modele = livres.iter().find(|(_, m)| m.id == id);
-    let modele = modele.ok_or_else(|| format!("Modèle introuvable : « {id} »."))?;
+    let modele = modele.ok_or_else(|| tr!("Modèle introuvable : « {id} »."))?;
     modeles::composer(
         modele,
         parametres.as_object().unwrap_or(&Default::default()),

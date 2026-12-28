@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use binome_core::Actor;
 use binome_core::protocol::ApprovalKind;
+use binome_langue::tr;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -23,24 +24,24 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "commiter",
-            "description": "Fait un commit Git des fichiers donnés du dossier de travail, avec l'accord de l'humain, qui en est l'auteur (tu es noté co-auteur). Un commit, un sujet : regarde d'abord git status et git diff. Remplace git commit.",
+            "description": tr!("Fait un commit Git des fichiers donnés du dossier de travail, avec l'accord de l'humain, qui en est l'auteur (tu es noté co-auteur). Un commit, un sujet : regarde d'abord git status et git diff. Remplace git commit."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "message": { "type": "string", "description": "Le message du commit : un titre court, puis au besoin une ligne vide et le détail." },
-                    "fichiers": { "type": "array", "items": { "type": "string" }, "description": "Les fichiers ou dossiers à commiter, relatifs au dossier de travail ; absent : tout ce qui a changé." }
+                    "message": { "type": "string", "description": tr!("Le message du commit : un titre court, puis au besoin une ligne vide et le détail.") },
+                    "fichiers": { "type": "array", "items": { "type": "string" }, "description": tr!("Les fichiers ou dossiers à commiter, relatifs au dossier de travail ; absent : tout ce qui a changé.") }
                 },
                 "required": ["message"]
             }
         }),
         json!({
             "name": "pousser",
-            "description": "Pousse les commits de la branche en cours vers son dépôt distant, avec l'accord de l'humain et ses accès. Ne force jamais. Remplace git push.",
+            "description": tr!("Pousse les commits de la branche en cours vers son dépôt distant, avec l'accord de l'humain et ses accès. Ne force jamais. Remplace git push."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "recuperer",
-            "description": "Récupère les commits que le dépôt distant a en plus et fait avancer la branche en cours, avec l'accord de l'humain et ses accès. En ligne droite seulement : si les deux ont avancé, rien ne change dans les fichiers et tu apprends quoi fusionner. Remplace git pull et git fetch.",
+            "description": tr!("Récupère les commits que le dépôt distant a en plus et fait avancer la branche en cours, avec l'accord de l'humain et ses accès. En ligne droite seulement : si les deux ont avancé, rien ne change dans les fichiers et tu apprends quoi fusionner. Remplace git pull et git fetch."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
     ]
@@ -54,7 +55,7 @@ pub(super) fn pluriel(n: usize, mot: &str) -> String {
 fn borner(lignes: impl Iterator<Item = String>, total: usize) -> String {
     let mut lignes: Vec<String> = lignes.take(LIGNES_MAX).collect();
     if total > lignes.len() {
-        lignes.push(format!("… et {} de plus", total - lignes.len()));
+        lignes.push(tr!("… et {} de plus", total - lignes.len()));
     }
     lignes.join("\n")
 }
@@ -62,7 +63,7 @@ fn borner(lignes: impl Iterator<Item = String>, total: usize) -> String {
 /// Ce que la carte dit d'un commit : le message, puis les fichiers.
 fn detail_commit(message: &str, fichiers: &[&Fichier]) -> String {
     let lignes = fichiers.iter().map(|f| match &f.de {
-        Some(de) => format!("{} ({}, avant : {de})", f.chemin, f.genre.mot()),
+        Some(de) => tr!("{} ({}, avant : {de})", f.chemin, f.genre.mot()),
         None => format!("{} ({})", f.chemin, f.genre.mot()),
     });
     format!("{message}\n\n{}", borner(lignes, fichiers.len()))
@@ -84,7 +85,7 @@ fn detail_envoi(e: &Envoi) -> String {
 
 /// `fichiers` : une liste de chemins ; absent ou nul : `None`.
 fn fichiers_arg(args: &Value) -> Result<Option<Vec<String>>, String> {
-    let refus = "Argument « fichiers » invalide (liste de chemins attendue).";
+    let refus = tr!("Argument « fichiers » invalide (liste de chemins attendue).");
     match args.get("fichiers") {
         None | Some(Value::Null) => Ok(None),
         Some(v) => serde_json::from_value(v.clone())
@@ -97,17 +98,17 @@ fn fichiers_arg(args: &Value) -> Result<Option<Vec<String>>, String> {
 pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
     let message = text_arg(args, "message")?.trim();
     if message.is_empty() {
-        return Err("Le message du commit est vide.".into());
+        return Err(tr!("Le message du commit est vide.").into());
     }
     let voulus = fichiers_arg(args)?;
     room.chat().caller(agent)?;
     if !room.a_un_depot()? {
-        return Err(format!(
+        return Err(tr!(
             "{ABSENT} L'humain le crée dans la carte Code, onglet Git."
         ));
     }
     if room.identite().await.is_none() {
-        return Err("Git ne sait pas qui est l'humain : demande-lui de donner son nom et son adresse dans la carte Code, onglet Git, en faisant un premier commit.".into());
+        return Err(tr!("Git ne sait pas qui est l'humain : demande-lui de donner son nom et son adresse dans la carte Code, onglet Git, en faisant un premier commit.").into());
     }
     let etat = room.lire_etat().await?.etat;
     let choisis = match &voulus {
@@ -115,10 +116,10 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
         None => etat.fichiers.iter().collect(),
     };
     if choisis.is_empty() {
-        return Err("Rien à commiter : aucun fichier n'a changé.".into());
+        return Err(tr!("Rien à commiter : aucun fichier n'a changé.").into());
     }
     if choisis.iter().any(|f| f.genre == Genre::Conflit) {
-        return Err("Des fichiers sont en conflit : finis d'abord la fusion.".into());
+        return Err(tr!("Des fichiers sont en conflit : finis d'abord la fusion.").into());
     }
     let sur = etat.branche.as_deref().unwrap_or("HEAD");
     let combien = pluriel(choisis.len(), "fichier");
@@ -126,7 +127,7 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
         .approve_detail(
             agent,
             ApprovalKind::Commit,
-            &format!("Commiter {combien} sur « {sur} »"),
+            &tr!("Commiter {combien} sur « {sur} »"),
             &detail_commit(message, &choisis),
         )
         .await?;
@@ -134,7 +135,7 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
     let chemins: Vec<String> = choisis.iter().map(|f| f.chemin.clone()).collect();
     let id = room.commiter(message, &chemins, None, Some(agent)).await?;
     let court = id.get(..7).unwrap_or(&id);
-    Ok(format!("Commit {court} sur « {sur} » : {combien}."))
+    Ok(tr!("Commit {court} sur « {sur} » : {combien}."))
 }
 
 /// Ce qu'un agent attend au plus quand des flux relisent son envoi : le pont
@@ -151,7 +152,7 @@ pub(crate) async fn pousser(
     room.version_avant_envoi()?;
     let envoi = room.preparer_envoi(regle, None).await?;
     if envoi.a_jour {
-        return Ok(format!(
+        return Ok(tr!(
             "Rien à pousser : le distant a déjà « {} ».",
             envoi.branche
         ));
@@ -162,8 +163,8 @@ pub(crate) async fn pousser(
     // Des flux relisent, peut-être longtemps : l'envoi continue sans l'agent.
     let tour = Arc::clone(&room.depot.relecture)
         .try_lock_owned()
-        .map_err(|_| "Des flux relisent déjà ton envoi précédent : attends leur réponse.")?;
-    let salle = room.me.upgrade().ok_or("Le projet est fermé.")?;
+        .map_err(|_| tr!("Des flux relisent déjà ton envoi précédent : attends leur réponse."))?;
+    let salle = room.me.upgrade().ok_or(tr!("Le projet est fermé."))?;
     let (id, branche) = (agent.to_string(), envoi.branche.clone());
     let (dire, fin) = oneshot::channel();
     let travail = tokio::spawn(async move {
@@ -173,7 +174,7 @@ pub(crate) async fn pousser(
             // L'agent a repris la main : on lui écrit.
             let texte = match rendu {
                 Ok(t) => t,
-                Err(t) => format!("Ton envoi de « {} » : {t}", envoi.branche),
+                Err(t) => tr!("Ton envoi de « {} » : {t}", envoi.branche),
             };
             salle.chat().deliver_relais(&Actor::system(), &texte, &[id]);
         }
@@ -181,10 +182,10 @@ pub(crate) async fn pousser(
     // L'agent arrêté pendant qu'il attend arrête aussi son envoi.
     let garde = Arreter(travail.abort_handle());
     match tokio::time::timeout(patience, fin).await {
-        Ok(rendu) => rendu.map_err(|_| "L'envoi a été arrêté.")?,
+        Ok(rendu) => rendu.map_err(|_| tr!("L'envoi a été arrêté."))?,
         Err(_) => {
             std::mem::forget(garde);
-            Ok(format!(
+            Ok(tr!(
                 "Des flux de travail relisent « {branche} » avant l'envoi. Ne pousse pas de nouveau : tu recevras un message à la fin."
             ))
         }
@@ -199,8 +200,8 @@ pub(crate) async fn recuperer(room: &Room, agent: &str, regle: &Regle) -> Result
         .approve_detail(
             agent,
             ApprovalKind::Pull,
-            &format!("Récupérer « {} »", source.branche),
-            &format!(
+            &tr!("Récupérer « {} »", source.branche),
+            &tr!(
                 "Depuis {}\nEn ligne droite seulement : aucun commit et aucun fichier d'ici n'est perdu.",
                 source.depuis()
             ),
@@ -208,15 +209,15 @@ pub(crate) async fn recuperer(room: &Room, agent: &str, regle: &Regle) -> Result
         .await?;
     let ecart = room.recuperer(regle, &source, true).await?;
     if ecart.diverge() {
-        return Err(format!(
+        return Err(tr!(
             "{} Fusionne avec « git merge {} » (le distant est déjà là, sans réseau), règle les conflits, lance les tests, puis dis-le à l'humain.",
             ecart.dire(&source),
             source.suivie()
         ));
     }
     Ok(match ecart.la {
-        0 => format!("Rien à récupérer : « {} » est à jour.", source.branche),
-        n => format!(
+        0 => tr!("Rien à récupérer : « {} » est à jour.", source.branche),
+        n => tr!(
             "{} de plus : « {} » est au niveau du distant.",
             pluriel(n, "commit"),
             source.branche
@@ -244,12 +245,12 @@ async fn mener(room: &Room, agent: &str, regle: &Regle, envoi: &Envoi) -> Result
         .approve_detail(
             agent,
             ApprovalKind::Push,
-            &format!("Pousser « {} »", envoi.branche),
+            &tr!("Pousser « {} »", envoi.branche),
             &detail,
         )
         .await?;
     room.envoyer(regle, envoi).await?;
-    Ok(format!(
+    Ok(tr!(
         "« {} » est poussée vers {}.",
         envoi.branche,
         envoi.vers()

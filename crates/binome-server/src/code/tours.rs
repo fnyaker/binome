@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
+use binome_langue::texte;
 use binome_store::versions::{Auteur, Historique, Note, Nouvelle, Trace};
 use tokio::task::JoinHandle;
 
@@ -18,7 +19,7 @@ const ATTENTE: Duration = Duration::from_secs(3);
 const PAS: i64 = 10_000_000;
 /// Le titre d'une version, en caractères.
 const MAX_TITRE: usize = 80;
-pub(super) const DEHORS: &str = "Hors de Binome";
+pub(super) const DEHORS: &str = texte!("Hors de Binome");
 
 /// Un tour en cours.
 #[derive(Debug, Clone)]

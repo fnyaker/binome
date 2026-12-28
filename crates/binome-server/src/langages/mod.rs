@@ -17,6 +17,7 @@ use axum::extract::{Path as Chemins, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use binome_agents::{container, detect};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::process::Command;
@@ -84,10 +85,10 @@ impl Langage {
     fn absent(self) -> String {
         let (nom, conseil) = match self {
             Langage::Rust => ("Rust", "rust-analyzer"),
-            Langage::Python => ("Python", "pyright ou pylsp"),
+            Langage::Python => ("Python", tr!("pyright ou pylsp")),
             Langage::TypeScript => ("TypeScript", "typescript-language-server"),
         };
-        format!(
+        tr!(
             "Pas de serveur de langage pour {nom} : installe {conseil} là où tourne le projet, puis réessaie."
         )
     }
@@ -215,7 +216,7 @@ fn en_conteneur(l: Langage, travail: &Path, c: &Conteneur) -> Programme {
     };
     Programme {
         // Lequel, seul le conteneur le sait.
-        nom: "Le serveur de langage".into(),
+        nom: tr!("Le serveur de langage").into(),
         commande: en_commande(container::run_program(&c.moteur, run, &options)),
         retirer: Some(en_commande(container::remove_command(&c.moteur, &nom))),
     }

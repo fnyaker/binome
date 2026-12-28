@@ -13,6 +13,7 @@ use binome_core::{cartes, modeles, ops};
 use binome_flux::gabarit::{self, PRECEDENT};
 use binome_flux::modele::SORTIE;
 use binome_flux::{Champ, Noeud, Sorte, reponse};
+use binome_langue::tr;
 use binome_store::heritage::Workspace;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -76,9 +77,9 @@ pub(super) async fn executer(
             .await
             .unwrap_or_else(|_| {
                 Err(if humain {
-                    format!("Pas de réponse de l'humain en {}.", duree(s))
+                    tr!("Pas de réponse de l'humain en {}.", duree(s))
                 } else {
-                    format!("L'étape a dépassé {}.", duree(s))
+                    tr!("L'étape a dépassé {}.", duree(s))
                 })
             })
     };
@@ -156,24 +157,21 @@ async fn structurer<F: Future<Output = Result<String, String>>>(
             let texte = encore(reponse::reprise(champs, &faute)).await?;
             reponse::lire(champs, &texte)
                 .map(Value::Object)
-                .map_err(|e| format!("La réponse n'a pas la forme demandée : {e}"))
+                .map_err(|e| tr!("La réponse n'a pas la forme demandée : {e}"))
         }
     }
 }
 
 async fn agent(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Value, String> {
     let chat = room.chat();
-    let projet = chat.project().ok_or("Projet illisible.")?;
+    let projet = chat.project().ok_or(tr!("Projet illisible."))?;
     let voulu = n.texte("agent").to_lowercase();
     let base = projet
         .agents
         .iter()
         .find(|a| a.name.to_lowercase() == voulu);
     if base.is_none() && !voulu.is_empty() {
-        return Err(format!(
-            "Le projet n'a plus d'agent « {} ».",
-            n.texte("agent")
-        ));
+        return Err(tr!("Le projet n'a plus d'agent « {} ».", n.texte("agent")));
     }
     let harness = n.texte("harness");
     // L'agent qui attend ce flux ne peut pas y travailler : une copie le fait.
@@ -300,7 +298,7 @@ async fn script(
             |_| {},
         )
         .await?;
-    let sortie = derouler("Le script", &l, entree.to_string()).await?;
+    let sortie = derouler(tr!("Le script"), &l, entree.to_string()).await?;
     Ok(reponse::sortie_de_script(&sortie))
 }
 
@@ -315,8 +313,8 @@ async fn rust(room: &Arc<Room>, n: &Noeud, entree: &Value) -> Result<Value, Stri
     // programme est prêt.
     let octets = tokio::spawn(async move { chez.programme_rust(&crates, &source).await })
         .await
-        .map_err(|e| format!("La compilation s'est perdue : {e}."))??;
-    let rate = |e: std::io::Error| format!("Le programme Rust n'a pas pu être posé : {e}.");
+        .map_err(|e| tr!("La compilation s'est perdue : {e}."))??;
+    let rate = |e: std::io::Error| tr!("Le programme Rust n'a pas pu être posé : {e}.");
     // À côté de ce que garde Binome : /tmp interdit parfois d'exécuter.
     let ici = tempfile::tempdir_in(room.chat().dossier_rust()).map_err(rate)?;
     let (dossier, home) = (ici.path().join("programme"), ici.path().join("home"));
@@ -331,7 +329,7 @@ async fn rust(room: &Arc<Room>, n: &Noeud, entree: &Value) -> Result<Value, Stri
     programme.args(&l.commande.args);
     let retirer = Some(l.retirer.clone());
     let texte = entree.to_string();
-    let sortie = courir("Le script", programme, retirer, texte, str::to_string).await?;
+    let sortie = courir(tr!("Le script"), programme, retirer, texte, str::to_string).await?;
     Ok(reponse::sortie_de_script(&sortie))
 }
 
@@ -366,7 +364,7 @@ async fn courir(
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("{quoi} n'a pas pu démarrer : {e}."))?;
+        .map_err(|e| tr!("{quoi} n'a pas pu démarrer : {e}."))?;
     let _fin = Menage {
         pid: enfant.id(),
         retirer,
@@ -382,7 +380,7 @@ async fn courir(
     };
     let ((), sortie, erreurs, etat) =
         tokio::join!(donner, tout(stdout), tout(stderr), enfant.wait());
-    let etat = etat.map_err(|e| format!("{quoi} ne répond plus : {e}."))?;
+    let etat = etat.map_err(|e| tr!("{quoi} ne répond plus : {e}."))?;
     if etat.success() {
         return Ok(masquer(&sortie));
     }
@@ -393,9 +391,9 @@ async fn courir(
         .join("\n");
     let code = etat
         .code()
-        .map_or("un signal".into(), |c| format!("le code {c}"));
+        .map_or(tr!("un signal").into(), |c| tr!("le code {c}"));
     let debut = dit.ceil_char_boundary(dit.len().saturating_sub(ERREURS));
-    Err(format!(
+    Err(tr!(
         "{quoi} a fini avec {code}.\n{}",
         masquer(&dit[debut..])
     ))
@@ -449,7 +447,7 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
     } else {
         Some(element_or_error(room, cible)?.id)
     };
-    let echec = |e: anyhow::Error| format!("Le canevas n'a pas pu changer : {e}");
+    let echec = |e: anyhow::Error| tr!("Le canevas n'a pas pu changer : {e}");
     let titre = n.texte("titre").trim();
     let entier = match titre {
         "" => texte.clone(),
@@ -462,9 +460,9 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         if avant.kind == kind::CARTE {
             // Une carte reçoit des valeurs dans son état, pas un nouveau titre.
             let Value::Object(etat) = reponse::sortie_de_script(&texte) else {
-                return Err("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.".into());
+                return Err(tr!("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.").into());
             };
-            room.edit(&de, "état de la carte", |d| {
+            room.edit(&de, tr!("état de la carte"), |d| {
                 etat.iter()
                     .try_for_each(|(c, v)| cartes::ecrire_etat(d, &id, c, Some(v)))
             })
@@ -474,7 +472,7 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
                 (true, deja) if !deja.is_empty() => format!("{deja}\n\n{texte}"),
                 _ => entier,
             };
-            room.edit(&de, "élément modifié", |d| {
+            room.edit(&de, tr!("élément modifié"), |d| {
                 ops::set_element_text(d, &id, &nouveau)
             })
             .map_err(echec)?;
@@ -487,7 +485,7 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         NOTE
     };
     let id = room
-        .edit(&de, "note ajoutée", |d| {
+        .edit(&de, tr!("note ajoutée"), |d| {
             let (x, y) = place(d, ROOT_CANVAS, None, None, (l, h));
             let id = ops::create_element(d, ROOT_CANVAS, kind::NOTE, x, y, l, h, &entier)?;
             ops::marquer(d, &id, MARQUE, &marque)?;
@@ -517,14 +515,14 @@ fn lire(room: &Room, n: &Noeud) -> Result<Value, String> {
         return room
             .read(|d| ops::document(d, document))
             .map(|(titre, texte)| json!({ "titre": titre, "texte": texte }))
-            .ok_or_else(|| format!("Document introuvable : « {document} »."));
+            .ok_or_else(|| tr!("Document introuvable : « {document} »."));
     }
     let chemin = Chemin::lire(fichier)?;
     let reel = room.racines_recettes()?.lire_chemin(&chemin)?;
     match lire_contenu(&reel, FICHIER_MAX)? {
         Contenu::Texte(t) => Ok(t.into()),
-        Contenu::Binaire(_) => Err(format!("« {fichier} » n'est pas un fichier texte.")),
-        Contenu::Gros { .. } => Err(format!("« {fichier} » est trop gros : 1 Mio au plus.")),
+        Contenu::Binaire(_) => Err(tr!("« {fichier} » n'est pas un fichier texte.")),
+        Contenu::Gros { .. } => Err(tr!("« {fichier} » est trop gros : 1 Mio au plus.")),
     }
 }
 
@@ -591,7 +589,7 @@ pub(super) async fn questionner(
     room.flux.appeler_les_suivants();
     match reponse.await {
         Ok(Value::Object(v)) => Ok(v),
-        _ => Err("La question a été retirée.".into()),
+        _ => Err(tr!("La question a été retirée.").into()),
     }
 }
 
@@ -610,7 +608,7 @@ impl Question {
             ..Default::default()
         };
         let de = acteur(&self.e.flux, &self.e.nom);
-        let posee = self.room.edit(&de, "question d'un flux", |d| {
+        let posee = self.room.edit(&de, tr!("question d'un flux"), |d| {
             let (x, y) = place(d, ROOT_CANVAS, None, None, QUESTION);
             let boite = (x, y, QUESTION.0, QUESTION.1);
             cartes::creer(
@@ -666,10 +664,10 @@ async fn sous_flux(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Va
     let dit = gabarit::en_texte(&r.sortie);
     match r.etat {
         Etat::Reussie => Ok(enfant.sortie()),
-        Etat::Refusee => Err(format!("Le flux « {} » a refusé : {dit}", r.nom)),
+        Etat::Refusee => Err(tr!("Le flux « {} » a refusé : {dit}", r.nom)),
         _ => Err(match r.erreur {
-            Some(t) => format!("Le flux « {} » a échoué : {t}", r.nom),
-            None => format!("Le flux « {} » a été arrêté.", r.nom),
+            Some(t) => tr!("Le flux « {} » a échoué : {t}", r.nom),
+            None => tr!("Le flux « {} » a été arrêté.", r.nom),
         }),
     }
 }

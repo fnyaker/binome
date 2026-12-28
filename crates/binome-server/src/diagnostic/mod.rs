@@ -15,6 +15,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use binome_agents::container::{Runtime, RuntimeKind};
 use binome_agents::{detect, ecran};
+use binome_langue::tr;
 use binome_store::Speech;
 use binome_store::coffre::Masque;
 use binome_voix::catalogue::Usage;
@@ -63,7 +64,7 @@ async fn interroger(programme: &Path, args: &[&str], delai: Duration) -> Result<
     Err([erreur, dite]
         .into_iter()
         .find(|t| !t.is_empty())
-        .unwrap_or_else(|| "Il s'est arrêté sans rien dire.".into()))
+        .unwrap_or_else(|| tr!("Il s'est arrêté sans rien dire.").into()))
 }
 
 /// La version que donne un moteur de conteneurs, s'il marche vraiment.
@@ -134,9 +135,9 @@ fn voix(s: &Status) -> Vec<Point> {
             "Micro",
             Etat::Absent,
             [
-                "Désactivé",
-                "Le réglage « Transcription » dit « pas de micro ».",
-                "Change-le dans Réglages, Voix, pour dicter tes messages.",
+                tr!("Désactivé"),
+                tr!("Le réglage « Transcription » dit « pas de micro »."),
+                tr!("Change-le dans Réglages, Voix, pour dicter tes messages."),
             ],
         ),
         Action::Propose => Point::mal(
@@ -144,24 +145,24 @@ fn voix(s: &Status) -> Vec<Point> {
             "Micro",
             Etat::Absent,
             [
-                "Aucun modèle de transcription",
-                "Le modèle qui écrit ce que tu dis n'est pas encore sur ce PC.",
-                "Installe-en un dans Réglages, Voix : tout reste ensuite sur ton PC.",
+                tr!("Aucun modèle de transcription"),
+                tr!("Le modèle qui écrit ce que tu dis n'est pas encore sur ce PC."),
+                tr!("Installe-en un dans Réglages, Voix : tout reste ensuite sur ton PC."),
             ],
         ),
     }];
     let casses = s.models.iter().filter(|m| m.source.is_none());
     points.extend(casses.filter_map(|m| {
         let etat = match m.state {
-            EtatModele::Partial => "Téléchargement interrompu",
-            EtatModele::Error => "Téléchargement en échec",
+            EtatModele::Partial => tr!("Téléchargement interrompu"),
+            EtatModele::Error => tr!("Téléchargement en échec"),
             _ => return None,
         };
         let cause = m
             .message
             .as_deref()
-            .unwrap_or("Il manque une partie de ses fichiers.");
-        let faire = "Reprends-le dans Réglages, Voix : il repart d'où il s'est arrêté.";
+            .unwrap_or(tr!("Il manque une partie de ses fichiers."));
+        let faire = tr!("Reprends-le dans Réglages, Voix : il repart d'où il s'est arrêté.");
         Some(Point::mal(
             VOIX,
             &m.name,
@@ -174,11 +175,11 @@ fn voix(s: &Status) -> Vec<Point> {
 
 /// Ce qui lit les messages (voir `docs/lecture.md`).
 fn lecture(quand: Speech, voix: Option<String>) -> Point {
-    let nom = "Lecture à voix haute";
+    let nom = tr!("Lecture à voix haute");
     if quand == Speech::Off {
-        let faire = "Change-le dans Réglages, Voix, pour retrouver le bouton « Lire ».";
-        let cause = "Le réglage « Lire les messages » dit « jamais, sans bouton ».";
-        return Point::mal(VOIX, nom, Etat::Absent, ["Désactivée", cause, faire]);
+        let faire = tr!("Change-le dans Réglages, Voix, pour retrouver le bouton « Lire ».");
+        let cause = tr!("Le réglage « Lire les messages » dit « jamais, sans bouton ».");
+        return Point::mal(VOIX, nom, Etat::Absent, [tr!("Désactivée"), cause, faire]);
     }
     match voix {
         Some(v) => Point::bon(VOIX, nom, v),
@@ -187,9 +188,9 @@ fn lecture(quand: Speech, voix: Option<String>) -> Point {
             nom,
             Etat::Absent,
             [
-                "Aucune voix",
-                "La voix qui lit les messages n'est pas encore sur ce PC.",
-                "Installe-la dans Réglages, Voix, ou depuis le bouton « Lire » d'un message.",
+                tr!("Aucune voix"),
+                tr!("La voix qui lit les messages n'est pas encore sur ce PC."),
+                tr!("Installe-la dans Réglages, Voix, ou depuis le bouton « Lire » d'un message."),
             ],
         ),
     }
@@ -199,16 +200,16 @@ fn lecture(quand: Speech, voix: Option<String>) -> Point {
 fn sens(s: &Status) -> Option<Point> {
     let modele = s.models.iter().find(|m| m.usage == Usage::Sens)?;
     Some(if modele.ready() {
-        Point::bon(MODELES, "Recherche par le sens", modele.name.as_str())
+        Point::bon(MODELES, tr!("Recherche par le sens"), modele.name.as_str())
     } else {
         Point::mal(
             MODELES,
-            "Recherche par le sens",
+            tr!("Recherche par le sens"),
             Etat::Absent,
             [
-                "Modèle non installé",
-                "La recherche trouve les mots exacts, pas les idées proches.",
-                "Installe-le dans Réglages, Connaissances, si tu en as besoin.",
+                tr!("Modèle non installé"),
+                tr!("La recherche trouve les mots exacts, pas les idées proches."),
+                tr!("Installe-le dans Réglages, Connaissances, si tu en as besoin."),
             ],
         )
     })
@@ -231,38 +232,46 @@ impl AppState {
         let capture = ecran::choisir(&liste, None, session.as_deref(), dossiers);
         vec![
             regles::outil(
-                "Git",
+                tr!("Git"),
                 git.as_deref(),
                 [
-                    "Les branches, les dépôts et GitHub en ont besoin.",
-                    "Installe le paquet « git ». Les versions du code, elles, marchent sans lui.",
+                    tr!("Les branches, les dépôts et GitHub en ont besoin."),
+                    tr!(
+                        "Installe le paquet « git ». Les versions du code, elles, marchent sans lui."
+                    ),
                 ],
             ),
             regles::outil(
-                "Navigateur des agents",
+                tr!("Navigateur des agents"),
                 nom(navigateur).as_deref(),
                 [
-                    "Sans Chromium, Chrome, Brave ou Edge, un agent ne peut ni ouvrir ni vérifier une page.",
-                    "Installe Chromium avec le gestionnaire de paquets de ton système.",
+                    tr!(
+                        "Sans Chromium, Chrome, Brave ou Edge, un agent ne peut ni ouvrir ni vérifier une page."
+                    ),
+                    tr!("Installe Chromium avec le gestionnaire de paquets de ton système."),
                 ],
             ),
             regles::outil(
-                "LibreOffice",
+                tr!("LibreOffice"),
                 nom(trouve(&["soffice", "libreoffice"])).as_deref(),
                 [
-                    "Les documents Word, Excel et PowerPoint se montrent alors sans mise en page exacte.",
-                    "Installe LibreOffice, ou prépare le conteneur proposé en ouvrant un document.",
+                    tr!(
+                        "Les documents Word, Excel et PowerPoint se montrent alors sans mise en page exacte."
+                    ),
+                    tr!(
+                        "Installe LibreOffice, ou prépare le conteneur proposé en ouvrant un document."
+                    ),
                 ],
             ),
             match capture {
-                Ok(o) => Point::bon(OUTILS, "Capture d'écran", o.name.as_str()),
+                Ok(o) => Point::bon(OUTILS, tr!("Capture d'écran"), o.name.as_str()),
                 Err(e) => Point::mal(
                     OUTILS,
-                    "Capture d'écran",
+                    tr!("Capture d'écran"),
                     Etat::Absent,
                     [
-                        "Aucun outil trouvé",
-                        "La commande « binome capture » en a besoin.",
+                        tr!("Aucun outil trouvé"),
+                        tr!("La commande « binome capture » en a besoin."),
                         &e,
                     ],
                 ),
@@ -277,18 +286,20 @@ impl AppState {
             keys: vec!["binome-diagnostic".into()],
         }]);
         let cause = match tokio::time::timeout(DELAI, essai).await {
-            Ok(Ok(_)) => return Point::bon(SYSTEME, "Trousseau des secrets", "Répond"),
+            Ok(Ok(_)) => return Point::bon(SYSTEME, tr!("Trousseau des secrets"), tr!("Répond")),
             Ok(Err(e)) => regles::premiere_ligne(&e),
-            Err(_) => "Il attend sans doute d'être déverrouillé.".into(),
+            Err(_) => tr!("Il attend sans doute d'être déverrouillé.").into(),
         };
         Point::mal(
             SYSTEME,
-            "Trousseau des secrets",
+            tr!("Trousseau des secrets"),
             Etat::Probleme,
             [
-                "Ne répond pas",
+                tr!("Ne répond pas"),
                 &cause,
-                "Ouvre ta session de bureau et déverrouille le trousseau (GNOME Keyring ou KWallet) : les secrets y sont gardés.",
+                tr!(
+                    "Ouvre ta session de bureau et déverrouille le trousseau (GNOME Keyring ou KWallet) : les secrets y sont gardés."
+                ),
             ],
         )
     }
@@ -348,7 +359,8 @@ fn nettoyer(points: &mut [Point], maison: Option<&Path>, masque: Option<&Masque>
         }
         if masque.is_none() && p.groupe == regles::HARNESS && p.etat == Etat::Probleme {
             p.cause =
-                "Son message est caché : le trousseau ne dit pas quels secrets y masquer.".into();
+                tr!("Son message est caché : le trousseau ne dit pas quels secrets y masquer.")
+                    .into();
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Ce que le rôle d'un agent change (voir `docs/roles.md`) : sa consigne, et
 //! ses droits quand le rôle est en lecture seule.
 
+use binome_langue::{texte, tr};
 use binome_store::roles::{self, Role};
 use binome_store::{ProjectAgent, ProjectInfo};
 
@@ -22,7 +23,9 @@ const EN_LECTURE: [&str; 8] = [
 ];
 
 /// La réponse à un outil refusé.
-pub(crate) const LECTURE_SEULE: &str = "Ton rôle est en lecture seule : tu ne changes ni les fichiers, ni les cartes, ni Git. Écris ce qu'il faudrait faire à l'humain ou à un autre agent.";
+pub(crate) const LECTURE_SEULE: &str = texte!(
+    "Ton rôle est en lecture seule : tu ne changes ni les fichiers, ni les cartes, ni Git. Écris ce qu'il faudrait faire à l'humain ou à un autre agent."
+);
 
 /// Un rôle en lecture seule a-t-il droit à cet outil ?
 pub(crate) fn permis(outil: &str) -> bool {
@@ -31,14 +34,14 @@ pub(crate) fn permis(outil: &str) -> bool {
 
 /// Ce que la consigne ajoute pour un rôle.
 fn consigne(role: &Role) -> String {
-    let mut texte = format!("Ton rôle : {}.", role.name.trim());
+    let mut texte = tr!("Ton rôle : {}.", role.name.trim());
     let prompt = role.prompt.trim();
     if !prompt.is_empty() {
         texte.push(' ');
         texte.push_str(prompt);
     }
     if role.read_only {
-        texte.push_str(" Tu es en lecture seule : ne change ni les fichiers du projet, ni ses cartes, ni Git, même par une commande.");
+        texte.push_str(tr!(" Tu es en lecture seule : ne change ni les fichiers du projet, ni ses cartes, ni Git, même par une commande."));
     }
     texte
 }
@@ -93,7 +96,7 @@ impl Chat {
             ));
         };
         if !role.read_only && self.inner.role_de(base).is_some_and(|r| r.read_only) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est en lecture seule : sa copie ne peut pas être « {} », qui écrit.",
                 base.name.trim(),
                 role.name.trim()
@@ -106,7 +109,7 @@ impl Chat {
     pub(super) fn ligne_des_roles(&self) -> Option<String> {
         let settings = self.inner.store.settings().ok()?;
         let noms: Vec<&str> = settings.roles.iter().map(|r| r.name.trim()).collect();
-        (!noms.is_empty()).then(|| format!("Rôles à donner à un sous-agent : {}.", noms.join(", ")))
+        (!noms.is_empty()).then(|| tr!("Rôles à donner à un sous-agent : {}.", noms.join(", ")))
     }
 }
 

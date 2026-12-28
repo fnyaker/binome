@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use binome_langue::tr;
 use binome_store::heritage::GraphicApps;
 
 /// Où le conteneur trouve les sockets de la session.
@@ -91,7 +92,7 @@ pub(super) fn ouvrir(
             if x11 {
                 ""
             } else {
-                " Wayland (X11 demande un accord à part)"
+                tr!(" Wayland (X11 demande un accord à part)")
             }
         ));
     }

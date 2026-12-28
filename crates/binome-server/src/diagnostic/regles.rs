@@ -4,6 +4,7 @@
 use binome_agents::AgentStatus;
 use binome_agents::container::RuntimeKind;
 use binome_agents::local::LocalServer;
+use binome_langue::{texte, tr};
 use binome_store::settings::ContainerPref;
 use serde::Serialize;
 
@@ -62,10 +63,10 @@ impl Point {
 pub(crate) const CONTENEURS: &str = "Conteneurs";
 pub(crate) const PROCESSEUR: &str = "Processeur graphique";
 pub(crate) const HARNESS: &str = "Harness";
-pub(crate) const MODELES: &str = "Modèles";
+pub(crate) const MODELES: &str = texte!("Modèles");
 pub(crate) const VOIX: &str = "Voix";
 pub(crate) const OUTILS: &str = "Outils";
-pub(crate) const SYSTEME: &str = "Système";
+pub(crate) const SYSTEME: &str = texte!("Système");
 
 pub(crate) fn nom_moteur(kind: RuntimeKind) -> &'static str {
     match kind {
@@ -86,8 +87,10 @@ fn panne_moteur(kind: RuntimeKind, erreur: &str) -> (String, &'static str) {
     let dit = |mots: &[&str]| mots.iter().any(|m| e.contains(m));
     if kind == RuntimeKind::Docker && dit(&["permission denied"]) {
         return (
-            "Ton compte n'a pas le droit de parler à Docker.".into(),
-            "Ajoute-toi au groupe docker (sudo usermod -aG docker \"$USER\"), puis rouvre ta session. Podman n'a pas besoin de ce droit.",
+            tr!("Ton compte n'a pas le droit de parler à Docker.").into(),
+            tr!(
+                "Ajoute-toi au groupe docker (sudo usermod -aG docker \"$USER\"), puis rouvre ta session. Podman n'a pas besoin de ce droit."
+            ),
         );
     }
     if dit(&[
@@ -99,29 +102,35 @@ fn panne_moteur(kind: RuntimeKind, erreur: &str) -> (String, &'static str) {
     ]) {
         return match kind {
             RuntimeKind::Docker => (
-                "Docker est installé, mais son service ne tourne pas.".into(),
-                "Démarre-le : sudo systemctl enable --now docker (ou ouvre Docker Desktop).",
+                tr!("Docker est installé, mais son service ne tourne pas.").into(),
+                tr!("Démarre-le : sudo systemctl enable --now docker (ou ouvre Docker Desktop)."),
             ),
             RuntimeKind::Podman => (
-                "Podman est installé, mais sa machine ne tourne pas.".into(),
-                "Démarre-la : podman machine start.",
+                tr!("Podman est installé, mais sa machine ne tourne pas.").into(),
+                tr!("Démarre-la : podman machine start."),
             ),
         };
     }
     if dit(&["subuid", "subgid", "newuidmap", "newgidmap"]) {
         return (
-            "Podman n'a pas de plage d'identifiants pour ton compte.".into(),
-            "Donne-lui en une : sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 \"$USER\", puis podman system migrate.",
+            tr!("Podman n'a pas de plage d'identifiants pour ton compte.").into(),
+            tr!(
+                "Donne-lui en une : sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 \"$USER\", puis podman system migrate."
+            ),
         );
     }
     let cause = if e.is_empty() {
-        "Il n'a pas répondu à temps.".into()
+        tr!("Il n'a pas répondu à temps.").into()
     } else {
         premiere_ligne(erreur)
     };
     let faire = match kind {
-        RuntimeKind::Docker => "Lance « docker info » dans un terminal : le message complet y est.",
-        RuntimeKind::Podman => "Lance « podman info » dans un terminal : le message complet y est.",
+        RuntimeKind::Docker => {
+            tr!("Lance « docker info » dans un terminal : le message complet y est.")
+        }
+        RuntimeKind::Podman => {
+            tr!("Lance « podman info » dans un terminal : le message complet y est.")
+        }
     };
     (cause, faire)
 }
@@ -145,9 +154,12 @@ pub(crate) fn conteneurs(
             Err(e) => {
                 let (cause, faire) = panne_moteur(*kind, e);
                 let (etat, detail) = if voulu == Some(*kind) {
-                    (Etat::Probleme, "Installé, mais ne répond pas")
+                    (Etat::Probleme, tr!("Installé, mais ne répond pas"))
                 } else {
-                    (Etat::Absent, "Ne répond pas, mais Binome ne s'en sert pas")
+                    (
+                        Etat::Absent,
+                        tr!("Ne répond pas, mais Binome ne s'en sert pas"),
+                    )
                 };
                 Point::mal(CONTENEURS, nom_moteur(*kind), etat, [detail, &cause, faire])
             }
@@ -156,12 +168,12 @@ pub(crate) fn conteneurs(
     if choix == ContainerPref::Off {
         points.push(Point::mal(
             CONTENEURS,
-            "Isolement des agents",
+            tr!("Isolement des agents"),
             Etat::Probleme,
             [
-                "Les agents tournent sur le PC, sans conteneur",
-                "Le réglage « Conteneurs » le demande : un agent peut alors lire tout ce que ton compte peut lire.",
-                "Choisis « Automatique » dans Réglages, Sécurité et conteneurs, si tu ne l'as pas voulu.",
+                tr!("Les agents tournent sur le PC, sans conteneur"),
+                tr!("Le réglage « Conteneurs » le demande : un agent peut alors lire tout ce que ton compte peut lire."),
+                tr!("Choisis « Automatique » dans Réglages, Sécurité et conteneurs, si tu ne l'as pas voulu."),
             ],
         ));
     } else if let Some(kind) = voulu.filter(|k| trouves.iter().all(|(t, _)| t != k)) {
@@ -170,20 +182,20 @@ pub(crate) fn conteneurs(
             nom_moteur(kind),
             Etat::Probleme,
             [
-                "Choisi dans les réglages, mais pas installé",
-                "Binome lance chaque agent dans un conteneur : sans ce moteur, aucun agent ne part.",
-                "Installe-le, ou choisis « Automatique » dans Réglages, Sécurité et conteneurs.",
+                tr!("Choisi dans les réglages, mais pas installé"),
+                tr!("Binome lance chaque agent dans un conteneur : sans ce moteur, aucun agent ne part."),
+                tr!("Installe-le, ou choisis « Automatique » dans Réglages, Sécurité et conteneurs."),
             ],
         ));
     } else if trouves.is_empty() {
         points.push(Point::mal(
             CONTENEURS,
-            "Podman ou Docker",
+            tr!("Podman ou Docker"),
             Etat::Probleme,
             [
-                "Aucun des deux n'est installé",
-                "Binome lance chaque agent dans un conteneur : sans moteur, aucun agent ne part.",
-                "Installe Podman avec le gestionnaire de paquets de ton système (paquet « podman »).",
+                tr!("Aucun des deux n'est installé"),
+                tr!("Binome lance chaque agent dans un conteneur : sans moteur, aucun agent ne part."),
+                tr!("Installe Podman avec le gestionnaire de paquets de ton système (paquet « podman »)."),
             ],
         ));
     }
@@ -220,9 +232,9 @@ pub(crate) fn graphique(g: &Graphique) -> Vec<Point> {
                     "NVIDIA",
                     Etat::Probleme,
                     [
-                        "Le pilote ne répond pas",
+                        tr!("Le pilote ne répond pas"),
                         &premiere_ligne(e),
-                        "Redémarre le PC : c'est souvent un pilote mis à jour sans redémarrage. Sinon, réinstalle le pilote NVIDIA.",
+                        tr!("Redémarre le PC : c'est souvent un pilote mis à jour sans redémarrage. Sinon, réinstalle le pilote NVIDIA."),
                     ],
                 ),
                 None => Point::mal(
@@ -230,9 +242,9 @@ pub(crate) fn graphique(g: &Graphique) -> Vec<Point> {
                     "NVIDIA",
                     Etat::Absent,
                     [
-                        "Carte trouvée, sans le pilote de NVIDIA",
-                        "nvidia-smi est introuvable : les modèles locaux se passent alors de la carte.",
-                        "Installe le pilote NVIDIA de ton système pour les accélérer.",
+                        tr!("Carte trouvée, sans le pilote de NVIDIA"),
+                        tr!("nvidia-smi est introuvable : les modèles locaux se passent alors de la carte."),
+                        tr!("Installe le pilote NVIDIA de ton système pour les accélérer."),
                     ],
                 ),
             },
@@ -241,28 +253,28 @@ pub(crate) fn graphique(g: &Graphique) -> Vec<Point> {
                 "AMD",
                 Etat::Absent,
                 [
-                    "Carte trouvée, sans calcul ROCm",
-                    "/dev/kfd manque : le module amdgpu n'offre pas le calcul de cette carte.",
-                    "Les modèles locaux peuvent encore passer par Vulkan (LM Studio, llama.cpp).",
+                    tr!("Carte trouvée, sans calcul ROCm"),
+                    tr!("/dev/kfd manque : le module amdgpu n'offre pas le calcul de cette carte."),
+                    tr!("Les modèles locaux peuvent encore passer par Vulkan (LM Studio, llama.cpp)."),
                 ],
             ),
             f => {
                 let nom = match f {
-                    "0x1002" => "AMD",
-                    "0x8086" => "Intel",
-                    _ => "Carte graphique",
+                    "0x1002" => tr!("AMD"),
+                    "0x8086" => tr!("Intel"),
+                    _ => tr!("Carte graphique"),
                 };
                 if g.acces {
-                    Point::bon(PROCESSEUR, nom, "Trouvée et utilisable")
+                    Point::bon(PROCESSEUR, nom, tr!("Trouvée et utilisable"))
                 } else {
                     Point::mal(
                         PROCESSEUR,
                         nom,
                         Etat::Probleme,
                         [
-                            "Carte trouvée, mais ton compte ne peut pas s'en servir",
-                            "Les fichiers /dev/dri/renderD* te sont fermés.",
-                            "Ajoute-toi au groupe render (sudo usermod -aG render \"$USER\"), puis rouvre ta session.",
+                            tr!("Carte trouvée, mais ton compte ne peut pas s'en servir"),
+                            tr!("Les fichiers /dev/dri/renderD* te sont fermés."),
+                            tr!("Ajoute-toi au groupe render (sudo usermod -aG render \"$USER\"), puis rouvre ta session."),
                         ],
                     )
                 }
@@ -273,12 +285,12 @@ pub(crate) fn graphique(g: &Graphique) -> Vec<Point> {
     if points.is_empty() {
         points.push(Point::mal(
             PROCESSEUR,
-            "Carte graphique",
+            tr!("Carte graphique"),
             Etat::Absent,
             [
-                "Aucune trouvée",
-                "Les modèles locaux tournent alors sur le processeur, plus lentement.",
-                "Rien à faire si tu te sers de modèles en ligne.",
+                tr!("Aucune trouvée"),
+                tr!("Les modèles locaux tournent alors sur le processeur, plus lentement."),
+                tr!("Rien à faire si tu te sers de modèles en ligne."),
             ],
         ));
     }
@@ -291,16 +303,20 @@ pub(crate) type HarnessVu<'a> = (&'a str, Option<&'a str>, bool, &'a AgentStatus
 pub(crate) fn harness(vus: &[HarnessVu], cherche: bool) -> Vec<Point> {
     if vus.is_empty() {
         return vec![if cherche {
-            Point::bon(HARNESS, "Harness", "Recherche en cours…")
+            Point::bon(HARNESS, "Harness", tr!("Recherche en cours…"))
         } else {
             Point::mal(
                 HARNESS,
                 "Harness",
                 Etat::Probleme,
                 [
-                    "Aucun trouvé",
-                    "Un agent a besoin d'un programme comme Claude Code, Codex, opencode ou Qwen Code.",
-                    "Installe l'un d'eux, connecte-toi avec lui dans un terminal, puis relance le diagnostic.",
+                    tr!("Aucun trouvé"),
+                    tr!(
+                        "Un agent a besoin d'un programme comme Claude Code, Codex, opencode ou Qwen Code."
+                    ),
+                    tr!(
+                        "Installe l'un d'eux, connecte-toi avec lui dans un terminal, puis relance le diagnostic."
+                    ),
                 ],
             )
         }];
@@ -314,23 +330,23 @@ pub(crate) fn harness(vus: &[HarnessVu], cherche: bool) -> Vec<Point> {
                     nom,
                     Etat::Absent,
                     [
-                        "Installé, désactivé",
-                        "Tu l'as décoché dans les réglages.",
-                        "Coche-le dans Réglages, Agents et modèles, pour t'en servir.",
+                        tr!("Installé, désactivé"),
+                        tr!("Tu l'as décoché dans les réglages."),
+                        tr!("Coche-le dans Réglages, Agents et modèles, pour t'en servir."),
                     ],
                 ),
                 AgentStatus::Ready { .. } => Point::bon(HARNESS, nom, version),
                 AgentStatus::Detected | AgentStatus::Connecting => {
-                    Point::bon(HARNESS, nom, format!("{version}, connexion en cours…"))
+                    Point::bon(HARNESS, nom, tr!("{version}, connexion en cours…"))
                 }
                 AgentStatus::Failed { message } => Point::mal(
                     HARNESS,
                     nom,
                     Etat::Probleme,
                     [
-                        "Installé, mais ne répond pas",
+                        tr!("Installé, mais ne répond pas"),
                         message,
-                        "Lance-le une fois dans un terminal (il demande peut-être de te connecter), puis relance le diagnostic.",
+                        tr!("Lance-le une fois dans un terminal (il demande peut-être de te connecter), puis relance le diagnostic."),
                     ],
                 ),
             }
@@ -342,12 +358,14 @@ pub(crate) fn serveurs_locaux(serveurs: &[LocalServer]) -> Vec<Point> {
     if serveurs.is_empty() {
         return vec![Point::mal(
             MODELES,
-            "Modèles locaux",
+            tr!("Modèles locaux"),
             Etat::Absent,
             [
-                "Aucun serveur ne répond",
-                "Binome cherche Ollama, LM Studio, llama.cpp et l'IA locale d'Omarchy à leur adresse habituelle.",
-                "Lance l'un d'eux si tu veux des agents sans service en ligne.",
+                tr!("Aucun serveur ne répond"),
+                tr!(
+                    "Binome cherche Ollama, LM Studio, llama.cpp et l'IA locale d'Omarchy à leur adresse habituelle."
+                ),
+                tr!("Lance l'un d'eux si tu veux des agents sans service en ligne."),
             ],
         )];
     }
@@ -359,13 +377,13 @@ pub(crate) fn serveurs_locaux(serveurs: &[LocalServer]) -> Vec<Point> {
                 s.name,
                 Etat::Probleme,
                 [
-                    "Répond, mais sans modèle",
-                    "Le serveur n'a rien à proposer à un agent.",
-                    "Télécharge un modèle avec lui, puis relance le diagnostic.",
+                    tr!("Répond, mais sans modèle"),
+                    tr!("Le serveur n'a rien à proposer à un agent."),
+                    tr!("Télécharge un modèle avec lui, puis relance le diagnostic."),
                 ],
             ),
-            1 => Point::bon(MODELES, s.name, "1 modèle"),
-            n => Point::bon(MODELES, s.name, format!("{n} modèles")),
+            1 => Point::bon(MODELES, s.name, tr!("1 modèle")),
+            n => Point::bon(MODELES, s.name, tr!("{n} modèles")),
         })
         .collect()
 }
@@ -376,21 +394,25 @@ const PLACE_JUSTE: u64 = 5 * GIO;
 
 pub(crate) fn place(libre: u64) -> Point {
     let detail = if libre < GIO {
-        "Moins de 1 Gio libre".to_string()
+        tr!("Moins de 1 Gio libre").to_string()
     } else {
-        format!("{} Gio libres", libre / GIO)
+        tr!("{} Gio libres", libre / GIO)
     };
     if libre >= PLACE_JUSTE {
-        return Point::bon(SYSTEME, "Place sur le disque", detail);
+        return Point::bon(SYSTEME, tr!("Place sur le disque"), detail);
     }
     Point::mal(
         SYSTEME,
-        "Place sur le disque",
+        tr!("Place sur le disque"),
         Etat::Probleme,
         [
             &detail,
-            "Un disque plein empêche d'enregistrer les projets, et les images des agents prennent plusieurs Gio.",
-            "Fais de la place : supprime des modèles de voix, d'anciennes sauvegardes, ou les images inutiles (podman system prune).",
+            tr!(
+                "Un disque plein empêche d'enregistrer les projets, et les images des agents prennent plusieurs Gio."
+            ),
+            tr!(
+                "Fais de la place : supprime des modèles de voix, d'anciennes sauvegardes, ou les images inutiles (podman system prune)."
+            ),
         ],
     )
 }
@@ -399,7 +421,12 @@ pub(crate) fn place(libre: u64) -> Point {
 pub(crate) fn outil(nom: &str, trouve: Option<&str>, [cause, faire]: [&str; 2]) -> Point {
     match trouve {
         Some(detail) => Point::bon(OUTILS, nom, detail),
-        None => Point::mal(OUTILS, nom, Etat::Absent, ["Introuvable", cause, faire]),
+        None => Point::mal(
+            OUTILS,
+            nom,
+            Etat::Absent,
+            [tr!("Introuvable"), cause, faire],
+        ),
     }
 }
 

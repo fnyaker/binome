@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use binome_langue::{texte, tr};
+
 use super::lancer::{
     Commande, DELAI, DELAI_ENVOI, Git, Pc, SORTIE_MAX, Sortie, dernieres, executer,
 };
@@ -26,7 +28,9 @@ pub(crate) const REGLE: Regle = Regle {
     protocoles: "https:ssh",
 };
 
-pub(super) const SANS_ADRESSE: &str = "Ce dépôt ne sait pas encore où pousser : donne l'adresse (https://… ou git@hôte:chemin) d'un dépôt vide, créé chez GitHub, GitLab…";
+pub(super) const SANS_ADRESSE: &str = texte!(
+    "Ce dépôt ne sait pas encore où pousser : donne l'adresse (https://… ou git@hôte:chemin) d'un dépôt vide, créé chez GitHub, GitLab…"
+);
 
 /// Des commits à pousser : ce que l'humain approuve, et rien d'autre.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +148,7 @@ impl Nu<'_> {
 pub(super) fn acces_rate(dit: &str, geste: &str) -> Option<String> {
     let contient = |motifs: &[&str]| motifs.iter().any(|m| dit.contains(m));
     if contient(&["Host key verification failed"]) {
-        return Some("Ce PC ne connaît pas encore ce serveur SSH : connecte-toi une fois avec ssh dans un terminal pour l'accepter.".into());
+        return Some(tr!("Ce PC ne connaît pas encore ce serveur SSH : connecte-toi une fois avec ssh dans un terminal pour l'accepter.").into());
     }
     if contient(&[
         "Could not resolve host",
@@ -156,7 +160,7 @@ pub(super) fn acces_rate(dit: &str, geste: &str) -> Option<String> {
         "Temporary failure in name resolution",
     ]) {
         return Some(
-            "Le serveur ne répond pas : vérifie la connexion à Internet et l'adresse.".into(),
+            tr!("Le serveur ne répond pas : vérifie la connexion à Internet et l'adresse.").into(),
         );
     }
     if contient(&[
@@ -170,7 +174,7 @@ pub(super) fn acces_rate(dit: &str, geste: &str) -> Option<String> {
         "epository not found",
         "Could not read from remote repository",
     ]) {
-        return Some(format!(
+        return Some(tr!(
             "Accès refusé : ce PC n'a pas le droit de {geste} cette adresse, ou le dépôt n'existe pas. Vérifie l'adresse, puis connecte Git (gh auth login, ou une clé SSH) dans un terminal."
         ));
     }
@@ -181,15 +185,15 @@ pub(super) fn acces_rate(dit: &str, geste: &str) -> Option<String> {
 fn expliquer_envoi(dit: &str, branche: &str) -> String {
     let contient = |motifs: &[&str]| motifs.iter().any(|m| dit.contains(m));
     if contient(&["[rejected]", "non-fast-forward", "fetch first"]) {
-        return format!(
+        return tr!(
             "Le distant a des commits que « {branche} » n'a pas ici : récupère-les d'abord (« Récupérer », juste au-dessus, ou l'outil recuperer), puis pousse de nouveau. Binome ne force jamais."
         );
     }
     if contient(&["[remote rejected]", "pre-receive hook declined"]) {
-        return format!("Le distant a refusé ces commits : {}", dernieres(dit));
+        return tr!("Le distant a refusé ces commits : {}", dernieres(dit));
     }
-    acces_rate(dit, "pousser à")
-        .unwrap_or_else(|| format!("Git n'a pas pu pousser : {}", dernieres(dit)))
+    acces_rate(dit, tr!("pousser à"))
+        .unwrap_or_else(|| tr!("Git n'a pas pu pousser : {}", dernieres(dit)))
 }
 
 /// Une adresse vient du dépôt, où un agent écrit : elle est vérifiée avant de
@@ -198,7 +202,7 @@ pub(super) fn admettre(regle: &Regle, adresse: &str, geste: &str) -> Result<(), 
     if (regle.admise)(adresse) {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "Binome {geste} « {} » : seules les adresses https://, ssh:// et utilisateur@hôte:chemin sont admises.",
         adresse::sans_secret(adresse)
     ))
@@ -214,14 +218,13 @@ impl Room {
     ) -> Result<Envoi, String> {
         self.depot_modifiable()?;
         let lu = lire(&self.git_du_depot().await?).await?;
-        let branche = lu
-            .etat
-            .branche
-            .ok_or("Le dépôt n'est sur aucune branche : choisis-en une avant de pousser.")?;
+        let branche = lu.etat.branche.ok_or(tr!(
+            "Le dépôt n'est sur aucune branche : choisis-en une avant de pousser."
+        ))?;
         let id = lu
             .tete
             .filter(|id| adresse::empreinte_valide(id))
-            .ok_or("Aucun commit à pousser : fais d'abord un commit.")?;
+            .ok_or(tr!("Aucun commit à pousser : fais d'abord un commit."))?;
         let distant = lu.etat.distant;
         // L'interface montre une adresse sans son mot de passe : la rendre
         // telle quelle n'en change pas.
@@ -234,7 +237,7 @@ impl Room {
             .map(String::from)
             .or(lu.adresse)
             .ok_or(SANS_ADRESSE)?;
-        admettre(regle, &adresse, "ne pousse pas vers")?;
+        admettre(regle, &adresse, tr!("ne pousse pas vers"))?;
         let commits = lu.etat.commits.into_iter().filter(|c| !c.pousse);
         Ok(Envoi {
             branche,
@@ -275,7 +278,7 @@ impl Room {
         let note = noter(&git, envoi).await;
         annoncer_git(self);
         note.map_err(|e| {
-            format!("Les commits sont poussés, mais le dépôt du projet n'a pas pu le noter. {e}")
+            tr!("Les commits sont poussés, mais le dépôt du projet n'a pas pu le noter. {e}")
         })
     }
 
@@ -287,7 +290,7 @@ impl Room {
         branche: &str,
         id: &str,
     ) -> Result<Nu<'a>, String> {
-        let rate = |e: std::io::Error| format!("Dépôt de Binome : {e}.");
+        let rate = |e: std::io::Error| tr!("Dépôt de Binome : {e}.");
         let format = if id.len() == 64 { "sha256" } else { "sha1" };
         let dossier = dossier_nu(self.chat().store(), &self.id);
         std::fs::create_dir_all(dossier.join(format)).map_err(rate)?;
@@ -320,17 +323,16 @@ impl Room {
         let vers = paquet.reopen().map_err(rate)?;
         let creation = git.vers_fichier(&Commande::nouvelle(args), vers).await?;
         reussie(vec![creation])?;
-        let paquet = paquet
-            .path()
-            .to_str()
-            .ok_or("Le dossier des projets a un nom que Binome ne sait pas lire.")?;
+        let paquet = paquet.path().to_str().ok_or(tr!(
+            "Le dossier des projets a un nom que Binome ne sait pas lire."
+        ))?;
         // Il vient d'un conteneur où l'agent est root : il est vérifié, puis
         // chacun de ses objets l'est en entrant.
         let verifie = nu
             .git(&["bundle", "verify", "-q", paquet], &[], DELAI_ENVOI)
             .await?;
         if !verifie.bonne() {
-            return Err(format!(
+            return Err(tr!(
                 "Le paquet des commits est incomplet ou abîmé : {}",
                 dernieres(&verifie.erreur)
             ));
@@ -352,7 +354,7 @@ impl Room {
             .git(&["rev-parse", "--verify", &source], &[], DELAI)
             .await?;
         if ici.texte().trim() != id {
-            return Err(format!("« {branche} » a changé entre-temps : recommence."));
+            return Err(tr!("« {branche} » a changé entre-temps : recommence."));
         }
         Ok(nu)
     }

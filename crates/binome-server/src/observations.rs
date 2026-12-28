@@ -16,6 +16,7 @@ use binome_core::loro::{LoroDoc, VersionVector};
 use binome_core::observations::{self, NOTIFY, Observation, SUBAGENT};
 use binome_core::schema::kind;
 use binome_core::{Actor, ops};
+use binome_langue::tr;
 use serde_json::Value;
 
 use crate::chat::canvas::{element_or_error, resolve_canvas};
@@ -66,11 +67,11 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         .filter(|x| x.is_some())
         .count();
     if donnes != 1 {
-        return Err("Donne id (un élément), canevas ou sujet : un seul des trois.".into());
+        return Err(tr!("Donne id (un élément), canevas ou sujet : un seul des trois.").into());
     }
     let action = text_arg(args, "action")?.trim();
     if action != NOTIFY && action != SUBAGENT {
-        return Err(format!(
+        return Err(tr!(
             "Action inconnue : « {action} ». Choisis notifier ou sous_agent."
         ));
     }
@@ -78,7 +79,7 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         None => None,
         Some(s) if (MIN_DELAY_S..=MAX_DELAY_S).contains(&s) => Some((s * 1000.0).round() as u64),
         Some(_) => {
-            return Err("Argument « delai » invalide : entre 0,1 et 3600 secondes.".into());
+            return Err(tr!("Argument « delai » invalide : entre 0,1 et 3600 secondes.").into());
         }
     };
     let instruction = opt_filled(args, "consigne")?;
@@ -99,8 +100,9 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         ),
     };
     let base = if action == SUBAGENT {
-        let base =
-            base.ok_or("Donne base : le nom d'un agent dupliquable (voir lister_agents).")?;
+        let base = base.ok_or(tr!(
+            "Donne base : le nom d'un agent dupliquable (voir lister_agents)."
+        ))?;
         Some(room.chat().check_spawn(agent_id, base)?)
     } else {
         None
@@ -123,11 +125,11 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
         delay_ms,
     };
     let now = room
-        .edit(&actor, "observation ajoutée", |doc| {
+        .edit(&actor, tr!("observation ajoutée"), |doc| {
             observations::put(doc, &observation)?;
             Ok(doc.oplog_frontiers())
         })
-        .map_err(|e| format!("Observation impossible : {e}"))?;
+        .map_err(|e| tr!("Observation impossible : {e}"))?;
     if existing.is_none() {
         match observation.sujet {
             // Un sujet compte ses événements à partir de maintenant.
@@ -137,14 +139,14 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     }
     let target = room.read(|d| target_label(d, &observation));
     let what = match &base {
-        Some(base) => format!("un sous-agent copie de « {base} » sera créé"),
-        None => "tu recevras un message".into(),
+        Some(base) => tr!("un sous-agent copie de « {base} » sera créé"),
+        None => tr!("tu recevras un message").into(),
     };
     let quand = match observation.sujet {
-        Some(_) => "il sera publié",
-        None => "l'humain aura fini ses modifications",
+        Some(_) => tr!("il sera publié"),
+        None => tr!("l'humain aura fini ses modifications"),
     };
-    Ok(format!(
+    Ok(tr!(
         "Tu observes {target} (observation {}) : {what} quand {quand} (délai : {}).",
         observation.id,
         delay_label(room, &observation)
@@ -155,7 +157,7 @@ fn observe(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
 fn delay_label(room: &Room, o: &Observation) -> String {
     match o.delay_ms {
         Some(ms) => seconds(ms),
-        None => format!(
+        None => tr!(
             "réglage, {}",
             seconds(u64::from(room.chat().observation_delay(&o.agent)))
         ),
@@ -171,19 +173,19 @@ fn seconds(ms: u64) -> String {
 /// « le canevas « Nom » (id X) » ; « l'élément X » s'il n'existe plus.
 fn target_label(doc: &LoroDoc, o: &Observation) -> String {
     if let Some(sujet) = &o.sujet {
-        return format!("le sujet « {sujet} »");
+        return tr!("le sujet « {sujet} »");
     }
     if let Some(id) = &o.element {
         return match ops::element_info(doc, id) {
-            Ok(e) if e.kind == kind::PORTAL => format!("le portail {id}"),
-            Ok(e) if e.kind == kind::CADRE => format!("le cadre {id}"),
-            Ok(_) => format!("la note {id}"),
-            Err(_) => format!("l'élément {id}"),
+            Ok(e) if e.kind == kind::PORTAL => tr!("le portail {id}"),
+            Ok(e) if e.kind == kind::CADRE => tr!("le cadre {id}"),
+            Ok(_) => tr!("la note {id}"),
+            Err(_) => tr!("l'élément {id}"),
         };
     }
     let id = o.canvas.as_deref().unwrap_or_default();
     let name = ops::canvas_name(doc, id).unwrap_or_else(|_| id.to_string());
-    format!("le canevas « {name} » (id {id})")
+    tr!("le canevas « {name} » (id {id})")
 }
 
 fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, String> {
@@ -199,23 +201,23 @@ fn unobserve(room: &Room, agent_id: &str, reference: &str) -> Result<String, Str
         })
     });
     let Some(o) = found else {
-        return Err(format!(
+        return Err(tr!(
             "Observation introuvable : « {reference} ». Utilise lister_observations pour voir les tiennes."
         ));
     };
     if o.agent != agent_id {
-        return Err(format!(
+        return Err(tr!(
             "L'observation {} est celle de {} : tu ne peux retirer que les tiennes.",
             o.id,
             agent_name(room, o)
         ));
     }
-    room.edit(&actor, "observation retirée", |doc| {
+    room.edit(&actor, tr!("observation retirée"), |doc| {
         observations::remove(doc, &o.id)
     })
-    .map_err(|e| format!("Retrait impossible : {e}"))?;
+    .map_err(|e| tr!("Retrait impossible : {e}"))?;
     room.forget_observation(&o.id);
-    Ok(format!("Observation {} retirée.", o.id))
+    Ok(tr!("Observation {} retirée.", o.id))
 }
 
 /// Le nom actuel de l'agent qui observe, ou celui de la demande.
@@ -230,7 +232,7 @@ fn list(room: &Room, agent_id: &str) -> Result<String, String> {
     room.chat().caller(agent_id)?;
     let all = room.read(observations::list);
     if all.is_empty() {
-        return Ok("(aucune observation)".into());
+        return Ok(tr!("(aucune observation)").into());
     }
     let lines: Vec<String> = all
         .iter()
@@ -245,10 +247,10 @@ fn list(room: &Room, agent_id: &str) -> Result<String, String> {
             });
             let me = if o.agent == agent_id { " (toi)" } else { "" };
             let action = match (&o.base, o.action.as_str()) {
-                (Some(base), SUBAGENT) => format!("sous-agent copie de « {base} »"),
+                (Some(base), SUBAGENT) => tr!("sous-agent copie de « {base} »"),
                 _ => NOTIFY.to_string(),
             };
-            let mut line = format!(
+            let mut line = tr!(
                 "- {} : {target}{text}, par {}{me} → {action}, délai {}",
                 o.id,
                 agent_name(room, o),
@@ -381,28 +383,28 @@ impl Room {
             1 => "un événement".to_string(),
             n => format!("{n} événements"),
         };
-        let resume = format!(
+        let resume = tr!(
             "Le dernier, de {} ({}, horodatage {}) :\n{}",
             dernier.de.nom,
             self.read(|d| crate::bus::portee_en_mots(d, dernier)),
             dernier.horodatage,
             crate::bus::court(&dernier.donnees)
         );
-        let relire = format!("Lis-les avec lire_evenements (sujet « {sujet} », depuis {point}).");
+        let relire = tr!("Lis-les avec lire_evenements (sujet « {sujet} », depuis {point}).");
         let fin = dernier.horodatage;
         match (o.action.as_str(), &o.base) {
             (SUBAGENT, Some(base)) => {
-                let mission = format!(
+                let mission = tr!(
                     "{}\n\nLe sujet « {sujet} » a reçu {combien} (observation {id} de {observer}).\n\n{resume}\n\n{relire}\n\nRends compte à {observer} avec ecrire dans ce canal.",
                     o.instruction
                         .as_deref()
-                        .unwrap_or("Regarde ces événements.")
+                        .unwrap_or(tr!("Regarde ces événements."))
                 );
                 self.spawn_for(o, base, &mission);
                 self.set_bus_point(&key(id), fin);
             }
             _ => {
-                let mut text = format!(
+                let mut text = tr!(
                     "@{observer} Observation {id} : le sujet « {sujet} » a reçu {combien}.\n\n{resume}\n\n"
                 );
                 if let Some(instruction) = &o.instruction {
@@ -438,7 +440,7 @@ impl Room {
                     self.spawned.lock().unwrap().insert(o.id.clone(), sub.id);
                 }
             }
-            Err(e) => chat.say_system(&format!(
+            Err(e) => chat.say_system(&tr!(
                 "L'observation {} de {} n'a pas pu créer de sous-agent : {e}",
                 o.id,
                 agent_name(self, o)
@@ -517,17 +519,17 @@ impl Room {
         let described = changes::describe(&changes);
         match (o.action.as_str(), &o.base) {
             (SUBAGENT, Some(base)) => {
-                let mission = format!(
+                let mission = tr!(
                     "{}\n\nL'humain a fini de modifier {target} (observation {id} de {observer}) :\n\n{described}\n\nRends compte à {observer} avec ecrire dans ce canal.",
                     o.instruction
                         .as_deref()
-                        .unwrap_or("Regarde ces changements de l'humain.")
+                        .unwrap_or(tr!("Regarde ces changements de l'humain."))
                 );
                 self.spawn_for(&o, base, &mission);
                 self.set_point(&key(id), &now);
             }
             _ => {
-                let mut text = format!(
+                let mut text = tr!(
                     "@{observer} Observation {id} : l'humain a fini de modifier {target}.\n\n{described}\n\n"
                 );
                 if let Some(instruction) = &o.instruction {

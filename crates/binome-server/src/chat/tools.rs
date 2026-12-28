@@ -8,6 +8,7 @@
 
 use binome_core::protocol::{Channel, MessageStatus};
 use binome_core::{Actor, ActorKind};
+use binome_langue::tr;
 use binome_store::ProjectInfo;
 
 use super::subagents::role_suffix;
@@ -28,17 +29,17 @@ impl Chat {
         text: &str,
     ) -> Result<String, String> {
         if text.trim().is_empty() {
-            return Err("Le texte du message est vide.".into());
+            return Err(tr!("Le texte du message est vide.").into());
         }
         let (_, actor) = self.caller(agent_id)?;
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let (id, name) = self.reachable(agent_id, channel)?;
         let message = new_message(&actor, &id, text, MessageStatus::Done);
         self.inner.post(&mut st, message);
-        Ok(format!("Message publié dans {name}."))
+        Ok(tr!("Message publié dans {name}."))
     }
 
     /// L'agent ouvre un canal avec les agents `names` (et lui-même), ou
@@ -52,7 +53,7 @@ impl Chat {
         name: Option<&str>,
     ) -> Result<String, String> {
         if text.trim().is_empty() {
-            return Err("Le texte du message est vide.".into());
+            return Err(tr!("Le texte du message est vide.").into());
         }
         let (project, actor) = self.caller(agent_id)?;
         let mut members = vec![agent_id.to_string()];
@@ -62,7 +63,7 @@ impl Chat {
                 .iter()
                 .find(|a| a.name.trim().to_lowercase() == wanted.trim().to_lowercase());
             let Some(found) = found else {
-                return Err(format!(
+                return Err(tr!(
                     "Agent inconnu : « {wanted} ». Utilise lister_agents pour connaître les noms."
                 ));
             };
@@ -71,11 +72,11 @@ impl Chat {
             }
         }
         if members.len() < 2 {
-            return Err("Nomme au moins un autre agent que toi.".into());
+            return Err(tr!("Nomme au moins un autre agent que toi.").into());
         }
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let (channel, _) = self.inner.open_channel(agent_id, name, &members, true)?;
         let message = new_message(&actor, &channel.id, text, MessageStatus::Done);
@@ -99,7 +100,7 @@ impl Chat {
             .lock()
             .unwrap()
             .recent_messages_in(&id, count.clamp(1, READ_MAX))
-            .map_err(|e| format!("Lecture impossible : {e}"))?;
+            .map_err(|e| tr!("Lecture impossible : {e}"))?;
         // Un message encore en cours d'écriture n'est pas lisible.
         let lines: Vec<String> = messages
             .iter()
@@ -114,7 +115,7 @@ impl Chat {
             })
             .collect();
         if lines.is_empty() {
-            return Ok("(aucun message)".into());
+            return Ok(tr!("(aucun message)").into());
         }
         Ok(lines.join("\n"))
     }
@@ -122,7 +123,7 @@ impl Chat {
     /// Le fil, et les canaux privés dont l'agent est membre.
     pub(crate) fn tool_channels(&self, agent_id: &str) -> Result<String, String> {
         let (project, _) = self.caller(agent_id)?;
-        let mut lines = vec![format!(
+        let mut lines = vec![tr!(
             "- {MAIN_CHANNEL} : le fil commun, avec l'humain et tous les agents"
         )];
         for channel in self.inner.channels() {
@@ -147,7 +148,7 @@ impl Chat {
             .agents
             .iter()
             .map(|a| {
-                let model = a.model.as_deref().unwrap_or("modèle par défaut");
+                let model = a.model.as_deref().unwrap_or(tr!("modèle par défaut"));
                 let me = if a.id == agent_id { " (toi)" } else { "" };
                 let metier = self
                     .inner
@@ -190,12 +191,12 @@ impl Chat {
                     .inner
                     .store
                     .settings()
-                    .map_err(|e| format!("Réglages illisibles : {e}"))?;
+                    .map_err(|e| tr!("Réglages illisibles : {e}"))?;
                 let agent = project
                     .agents
                     .iter()
                     .find(|a| a.id == agent_id)
-                    .ok_or("Tu ne fais plus partie du projet.")?;
+                    .ok_or(tr!("Tu ne fais plus partie du projet."))?;
                 let place = self.inner.place_of(&project, agent, &settings)?;
                 let containers = settings
                     .effective(&project.overrides, Some(&agent.overrides))
@@ -217,9 +218,9 @@ impl Chat {
             .inner
             .store
             .project(&self.inner.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
+            .map_err(|e| tr!("Projet illisible : {e}"))?;
         let Some(agent) = project.agents.iter().find(|a| a.id == agent_id) else {
-            return Err("Tu ne fais plus partie du projet.".into());
+            return Err(tr!("Tu ne fais plus partie du projet.").into());
         };
         let actor = Actor {
             id: agent.id.clone(),
@@ -241,12 +242,12 @@ impl Chat {
             return Ok((MAIN_CHANNEL.into(), MAIN_CHANNEL.into()));
         }
         let Some(channel) = self.inner.find_channel(reference) else {
-            return Err(format!(
+            return Err(tr!(
                 "Canal introuvable : « {reference} ». Utilise lister_canaux pour voir les tiens."
             ));
         };
         if !channel.members.iter().any(|m| m == agent_id) {
-            return Err(format!("Tu n'es pas membre du canal « {} ».", channel.name));
+            return Err(tr!("Tu n'es pas membre du canal « {} ».", channel.name));
         }
         Ok((channel.id, channel.name))
     }

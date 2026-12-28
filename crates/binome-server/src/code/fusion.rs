@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use similar::{DiffTag, TextDiff, TextMerge};
 
@@ -39,7 +40,7 @@ pub(crate) struct Fusion {
 /// Réunit ce qui a changé de `base` à `disque` et de `base` à `voulu`. Un
 /// conflit garde les deux, entre des marques.
 pub(crate) fn fusionner(base: &str, disque: &str, voulu: &str, qui: &str) -> Fusion {
-    fusionner_entre(base, (disque, "sur le disque"), (voulu, qui))
+    fusionner_entre(base, (disque, tr!("sur le disque")), (voulu, qui))
 }
 
 /// Comme [`fusionner`], en nommant les deux côtés.

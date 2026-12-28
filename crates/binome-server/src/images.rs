@@ -16,6 +16,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use binome_core::images::{Sorte, nom_propre, reconnaitre};
 use binome_core::protocol::{ImageRef, ServerMsg};
+use binome_langue::tr;
 use binome_store::Effective;
 use binome_store::heritage::IMAGE_MAX_MB;
 use serde::Deserialize;
@@ -92,12 +93,12 @@ impl Room {
     fn reglages(&self) -> Result<Effective, Refus> {
         self.chat()
             .effective_project()
-            .ok_or_else(|| introuvable("Projet"))
+            .ok_or_else(|| introuvable(tr!("Projet")))
     }
 }
 
 fn introuvable(quoi: &str) -> Refus {
-    Refus(StatusCode::NOT_FOUND, format!("{quoi} introuvable."))
+    Refus(StatusCode::NOT_FOUND, tr!("{quoi} introuvable."))
 }
 
 /// Une image reçue : son corps tient dans la limite et son contenu est celui
@@ -107,7 +108,7 @@ fn verifier(corps: Result<Bytes, BytesRejection>, max_mo: u32) -> Result<(Sorte,
     let octets = octets.ok_or_else(|| {
         Refus(
             StatusCode::PAYLOAD_TOO_LARGE,
-            format!("Image trop lourde : {max_mo} Mo au plus (réglage « Taille d'une image »)."),
+            tr!("Image trop lourde : {max_mo} Mo au plus (réglage « Taille d'une image »)."),
         )
     })?;
     let sorte = reconnaitre(&octets).map_err(|e| Refus(StatusCode::UNSUPPORTED_MEDIA_TYPE, e))?;
@@ -201,9 +202,9 @@ pub(crate) async fn capturer(
         .max_by_key(|(r, _)| r.captures.signe.load(Ordering::Relaxed))
         .ok_or_else(|| {
             conflit(if voulu.is_empty() {
-                "Aucun projet ouvert dans Binome : ouvres-en un, puis recommence.".into()
+                tr!("Aucun projet ouvert dans Binome : ouvres-en un, puis recommence.").into()
             } else {
-                format!(
+                tr!(
                     "Le projet « {} » n'est pas ouvert dans Binome.",
                     q.projet.trim()
                 )
@@ -219,7 +220,7 @@ pub(crate) async fn capturer(
     };
     let max = reglages.image_max_count as usize;
     if !room.captures.ajouter(image, octets, max) {
-        return Err(conflit(format!(
+        return Err(conflit(tr!(
             "{max} captures attendent déjà dans « {nom} » : envoie-les ou retire-les d'abord."
         )));
     }

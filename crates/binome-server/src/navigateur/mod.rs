@@ -14,6 +14,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
+use binome_langue::{texte, tr};
 use tokio::process::Command;
 use tokio::sync::watch;
 
@@ -25,7 +26,7 @@ use session::Session;
 /// Un navigateur prend quelques centaines de Mo.
 const OUVERTS_MAX: usize = 4;
 const ABSENT: &str =
-    "Aucun Chromium, Chrome, Brave ou Edge sur ce PC : l'humain doit en installer un.";
+    texte!("Aucun Chromium, Chrome, Brave ou Edge sur ce PC : l'humain doit en installer un.");
 
 /// Les navigateurs ouverts d'un projet, un par agent.
 #[derive(Default)]
@@ -135,13 +136,13 @@ impl Room {
             return Err(COUPE.into());
         }
         if self.arrete() {
-            return Err("Le projet est arrêté.".into());
+            return Err(tr!("Le projet est arrêté.").into());
         }
         if let Some(session) = self.navigateurs.de(agent) {
             return Ok(session);
         }
         if self.navigateurs.toutes().len() >= OUVERTS_MAX {
-            return Err(format!(
+            return Err(tr!(
                 "Déjà {OUVERTS_MAX} navigateurs ouverts dans le projet : un agent qui a fini ferme le sien (fermer_navigateur)."
             ));
         }
@@ -160,7 +161,7 @@ impl Room {
         // Un arrêt pendant l'ouverture n'a rien trouvé à fermer.
         if self.arrete() {
             session.fermer();
-            return Err("Le projet est arrêté.".into());
+            return Err(tr!("Le projet est arrêté.").into());
         }
         Ok(session)
     }

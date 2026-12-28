@@ -90,6 +90,11 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
     let bin = tempfile::tempdir().unwrap();
     outil(bin.path(), "scrot", ECRIT);
 
+    // Sans réglage, la commande parle anglais, puis la langue des réglages.
+    let o = capture(data.path(), bin.path(), &[]).await;
+    assert!(erreur(&o).contains("Binome is not running"), "{o:?}");
+    std::fs::write(data.path().join("reglages.json"), r#"{"language":"fr"}"#).unwrap();
+
     // Sans moteur : dit clairement, et aucune image n'est prise pour rien.
     let o = capture(data.path(), bin.path(), &[]).await;
     assert!(erreur(&o).contains("Binome ne tourne pas"), "{o:?}");

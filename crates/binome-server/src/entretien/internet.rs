@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::State;
+use binome_langue::tr;
 use binome_voix::catalogue::Usage;
 use binome_voix::{Action, Status};
 use serde::Serialize;
@@ -73,13 +74,13 @@ fn enumerer(noms: &[&str]) -> String {
 fn sur_ce_pc(v: &Status) -> Vec<String> {
     let mut marche = Vec::new();
     if matches!(v.action, Action::Record { .. } | Action::Tool { .. }) {
-        marche.push("Dictée au micro".into());
+        marche.push(tr!("Dictée au micro").into());
     }
     if !v.voices.is_empty() {
-        marche.push("Lecture à voix haute".into());
+        marche.push(tr!("Lecture à voix haute").into());
     }
     if v.models.iter().any(|m| m.usage == Usage::Sens && m.ready()) {
-        marche.push("Recherche par le sens".into());
+        marche.push(tr!("Recherche par le sens").into());
     }
     marche
 }
@@ -87,8 +88,8 @@ fn sur_ce_pc(v: &Status) -> Vec<String> {
 impl AppState {
     async fn sans_internet(&self) -> (Vec<String>, Vec<String>) {
         let mut marche = vec![
-            "Canevas, cartes, documents et code".to_string(),
-            "Sauvegardes, historique et recherche par mots".into(),
+            tr!("Canevas, cartes, documents et code").to_string(),
+            tr!("Sauvegardes, historique et recherche par mots").into(),
         ];
         let mut attend = Vec::new();
         let vu = self.agents().snapshot().await;
@@ -100,20 +101,20 @@ impl AppState {
             .map(|a| a.name)
             .collect();
         if !serveurs.is_empty() {
-            marche.push(format!("Modèles locaux : {}", enumerer(&serveurs)));
+            marche.push(tr!("Modèles locaux : {}", enumerer(&serveurs)));
         }
         if !harness.is_empty() {
             let sauf = match serveurs.is_empty() {
                 true => "",
                 false => ", sauf réglés sur un modèle local",
             };
-            attend.push(format!("Réponses de {}{sauf}", enumerer(&harness)));
+            attend.push(tr!("Réponses de {}{sauf}", enumerer(&harness)));
         }
         if let Ok(v) = self.voix_de_l_application().await {
             marche.extend(sur_ce_pc(&v));
         }
-        attend.push("Navigateur des agents, envoi du code (push), appels de sites".into());
-        attend.push("Téléchargements : modèles, images de conteneurs, paquets".into());
+        attend.push(tr!("Navigateur des agents, envoi du code (push), appels de sites").into());
+        attend.push(tr!("Téléchargements : modèles, images de conteneurs, paquets").into());
         (marche, attend)
     }
 }

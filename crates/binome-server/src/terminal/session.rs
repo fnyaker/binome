@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_agents::acp::AcpCommand;
+use binome_langue::tr;
 use futures_util::future::maybe_done;
 use pty_process::{OwnedReadPty, OwnedWritePty, Size};
 use rustix::process::{Pid, Signal};
@@ -163,7 +164,7 @@ impl Session {
         };
         let ouvert = prepare.and_then(|shell| {
             let (enfant, lire, ecrire) =
-                ouvrir(&shell, taille).map_err(|e| format!("Terminal impossible : {e}."))?;
+                ouvrir(&shell, taille).map_err(|e| tr!("Terminal impossible : {e}."))?;
             Ok((shell, enfant, lire, ecrire))
         });
         let (shell, mut enfant, lire, ecrire) = match ouvert {

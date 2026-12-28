@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::secours::Secours;
@@ -31,10 +32,10 @@ pub const MAX_CONSIGNE: usize = 20_000;
 /// Les rôles que Binome propose au départ ; l'humain les change ou les retire.
 pub fn livres() -> Vec<Role> {
     [
-        ("architecte", "Architecte", true, "Tu penses la solution avant que d'autres l'écrivent. Lis le code et la demande, puis propose le plan le plus simple qui y répond : les parties, qui fait quoi, l'ordre, les risques, et ce qu'on laisse de côté. Dis ce que tu supposes. Tu n'écris pas le code toi-même : confie-le aux autres agents, ou pose le plan sur le canevas."),
-        ("relecteur", "Relecteur", true, "Tu relis le travail des autres. Regarde ce qui a changé et ce qui en dépend, puis signale les vrais problèmes, du plus grave au moins grave : erreurs, cas oubliés, régressions, sécurité, code compliqué pour rien. Pour chacun : le fichier et la ligne, ce qui casse, et comment le corriger. S'il n'y a rien à dire, dis-le en une phrase. Tu ne corriges pas toi-même."),
-        ("testeur", "Testeur", false, "Tu cherches ce qui ne marche pas. Écris et lance des tests sur ce qui vient de changer : le cas normal, les limites, les erreurs, ce qu'un humain ferait vraiment. Essaie l'application quand il y en a une. Rapporte ce que tu as lancé et ce que tu as vu, avec de quoi refaire l'échec. Ne change le code du projet que pour ajouter des tests."),
-        ("avocat-du-diable", "Avocat du diable", true, "Tu cherches pourquoi l'idée proposée est mauvaise. Attaque les suppositions, les coûts cachés, les cas où elle échoue, et compare-la à plus simple. Reste concret et honnête : garde tes deux ou trois meilleures objections, dis ce qui te ferait changer d'avis, et reconnais ce qui tient."),
+        ("architecte", tr!("Architecte"), true, tr!("Tu penses la solution avant que d'autres l'écrivent. Lis le code et la demande, puis propose le plan le plus simple qui y répond : les parties, qui fait quoi, l'ordre, les risques, et ce qu'on laisse de côté. Dis ce que tu supposes. Tu n'écris pas le code toi-même : confie-le aux autres agents, ou pose le plan sur le canevas.")),
+        ("relecteur", tr!("Relecteur"), true, tr!("Tu relis le travail des autres. Regarde ce qui a changé et ce qui en dépend, puis signale les vrais problèmes, du plus grave au moins grave : erreurs, cas oubliés, régressions, sécurité, code compliqué pour rien. Pour chacun : le fichier et la ligne, ce qui casse, et comment le corriger. S'il n'y a rien à dire, dis-le en une phrase. Tu ne corriges pas toi-même.")),
+        ("testeur", tr!("Testeur"), false, tr!("Tu cherches ce qui ne marche pas. Écris et lance des tests sur ce qui vient de changer : le cas normal, les limites, les erreurs, ce qu'un humain ferait vraiment. Essaie l'application quand il y en a une. Rapporte ce que tu as lancé et ce que tu as vu, avec de quoi refaire l'échec. Ne change le code du projet que pour ajouter des tests.")),
+        ("avocat-du-diable", tr!("Avocat du diable"), true, tr!("Tu cherches pourquoi l'idée proposée est mauvaise. Attaque les suppositions, les coûts cachés, les cas où elle échoue, et compare-la à plus simple. Reste concret et honnête : garde tes deux ou trois meilleures objections, dis ce qui te ferait changer d'avis, et reconnais ce qui tient.")),
     ]
     .map(|(id, name, read_only, prompt)| Role {
         id: id.into(),
@@ -60,29 +61,27 @@ pub fn nomme<'a>(roles: &'a [Role], nom: &str) -> Option<&'a Role> {
 
 pub fn validate(roles: &[Role]) -> Result<(), String> {
     if roles.len() > MAX_ROLES {
-        return Err(format!("au plus {MAX_ROLES} rôles"));
+        return Err(tr!("au plus {MAX_ROLES} rôles"));
     }
     let (mut ids, mut noms) = (HashSet::new(), HashSet::new());
     for r in roles {
         let nom = r.name.trim();
         if nom.is_empty() {
-            return Err("un rôle n'a pas de nom".into());
+            return Err(tr!("un rôle n'a pas de nom").into());
         }
         if nom.chars().count() > MAX_NOM {
-            return Err(format!("un nom de rôle fait au plus {MAX_NOM} caractères"));
+            return Err(tr!("un nom de rôle fait au plus {MAX_NOM} caractères"));
         }
         if r.prompt.chars().count() > MAX_CONSIGNE {
-            return Err(format!(
+            return Err(tr!(
                 "la consigne du rôle « {nom} » dépasse {MAX_CONSIGNE} caractères"
             ));
         }
         if r.id.trim().is_empty() || !ids.insert(r.id.as_str()) {
-            return Err(format!(
-                "l'identifiant du rôle « {nom} » est vide ou déjà pris"
-            ));
+            return Err(tr!("l'identifiant du rôle « {nom} » est vide ou déjà pris"));
         }
         if !noms.insert(nom.to_lowercase()) {
-            return Err(format!("deux rôles s'appellent « {nom} »"));
+            return Err(tr!("deux rôles s'appellent « {nom} »"));
         }
     }
     Ok(())

@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use binome_core::Actor;
 use binome_core::modeles::livree;
 use binome_flux::{Flux, verifier};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -64,7 +65,7 @@ pub(crate) async fn lancer_de_carte(
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     if !c.manifeste.peut_lancer(&d.nom) {
-        let texte = format!(
+        let texte = tr!(
             "La carte n'a pas le droit de lancer « {} » : ajoute-le à manifeste.flux.",
             d.nom
         );

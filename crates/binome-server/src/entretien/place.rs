@@ -14,6 +14,7 @@ use binome_agents::catalog::CATALOG;
 use binome_agents::container::{self, Runtime, RuntimeKind};
 use binome_agents::images::{self, Image};
 use binome_agents::versions::Choisies;
+use binome_langue::{texte, tr};
 use binome_store::Speech;
 use binome_store::poids::{Poids, peser};
 use binome_store::sauvegardes::Depot;
@@ -30,7 +31,7 @@ use crate::{ApiError, AppState, recettes, rust};
 /// Un nettoyage à la fois : deux gestes ne se marchent pas dessus.
 static UN: Mutex<()> = Mutex::const_new(());
 
-const TRAVAILLE: &str = "Un agent, une recette ou un flux travaille dans ce projet.";
+const TRAVAILLE: &str = texte!("Un agent, une recette ou un flux travaille dans ce projet.");
 
 /// Une chose que Binome garde.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -106,30 +107,36 @@ impl Sorte {
 
     fn nom(self) -> &'static str {
         match self {
-            Sorte::Images => "Images de conteneurs",
-            Sorte::Modeles => "Modèles",
-            Sorte::Compilations => "Compilations et téléchargements",
-            Sorte::Corbeille => "Corbeille",
-            Sorte::Sauvegardes => "Sauvegardes",
-            Sorte::Versions => "Versions des fichiers",
+            Sorte::Images => tr!("Images de conteneurs"),
+            Sorte::Modeles => tr!("Modèles"),
+            Sorte::Compilations => tr!("Compilations et téléchargements"),
+            Sorte::Corbeille => tr!("Corbeille"),
+            Sorte::Sauvegardes => tr!("Sauvegardes"),
+            Sorte::Versions => tr!("Versions des fichiers"),
         }
     }
 
     fn aide(self) -> &'static str {
         match self {
             Sorte::Images => {
-                "Celles que Binome a construites, et elles seules. Elles partagent des couches : en retirer une rend parfois moins que sa taille."
+                tr!(
+                    "Celles que Binome a construites, et elles seules. Elles partagent des couches : en retirer une rend parfois moins que sa taille."
+                )
             }
-            Sorte::Modeles => "Ceux que Binome a téléchargés pour la voix et la recherche.",
+            Sorte::Modeles => tr!("Ceux que Binome a téléchargés pour la voix et la recherche."),
             Sorte::Compilations => {
-                "Ce que gardent les cartes en Rust et les recettes, pour aller plus vite la fois suivante."
+                tr!(
+                    "Ce que gardent les cartes en Rust et les recettes, pour aller plus vite la fois suivante."
+                )
             }
-            Sorte::Corbeille => "Les projets supprimés. Ils s'effacent seuls après 30 jours.",
+            Sorte::Corbeille => tr!("Les projets supprimés. Ils s'effacent seuls après 30 jours."),
             Sorte::Sauvegardes => {
-                "Un fichier inchangé n'est compté qu'une fois. La dernière copie automatique de chaque projet reste toujours, celles faites à la main aussi."
+                tr!(
+                    "Un fichier inchangé n'est compté qu'une fois. La dernière copie automatique de chaque projet reste toujours, celles faites à la main aussi."
+                )
             }
             Sorte::Versions => {
-                "Ce qui permet à la carte Code de comparer et de revenir en arrière."
+                tr!("Ce qui permet à la carte Code de comparer et de revenir en arrière.")
             }
         }
     }
@@ -153,25 +160,27 @@ fn nom_moteur(k: RuntimeKind) -> &'static str {
 /// les documents prendront à leur prochain lancement.
 fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> Ligne {
     let nom = match i.sorte.as_str() {
-        "recettes" => "Recettes des projets",
-        "documents" => "Documents (LibreOffice)",
+        "recettes" => tr!("Recettes des projets"),
+        "documents" => tr!("Documents (LibreOffice)"),
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);
     let (etat, perte) = if i.sorte == "recettes" {
         (
             "",
-            "Un projet qui en a besoin la reconstruira à sa prochaine recette : quelques minutes, et Internet.",
+            tr!(
+                "Un projet qui en a besoin la reconstruira à sa prochaine recette : quelques minutes, et Internet."
+            ),
         )
     } else if actuelles.contains(court) {
         (
-            "la version en cours",
-            "Elle se reconstruira à la prochaine utilisation : quelques minutes, et Internet.",
+            tr!("la version en cours"),
+            tr!("Elle se reconstruira à la prochaine utilisation : quelques minutes, et Internet."),
         )
     } else {
         (
-            "une ancienne version",
-            "Rien : Binome ne se sert plus de cette version.",
+            tr!("une ancienne version"),
+            tr!("Rien : Binome ne se sert plus de cette version."),
         )
     };
     let detail = [etat, court].into_iter().filter(|t| !t.is_empty());
@@ -184,7 +193,7 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
         perte: perte.into(),
         sert: i
             .sert
-            .then(|| "Un conteneur en est fait en ce moment.".into()),
+            .then(|| tr!("Un conteneur en est fait en ce moment.").into()),
     }
 }
 
@@ -214,23 +223,23 @@ fn lignes_modeles(modeles: &[ModelEntry], e: &Emplois) -> Vec<Ligne> {
         .filter(|m| m.source.is_none() && m.state != EtatModele::Absent && m.received > 0);
     presents
         .map(|m| {
-            let voix = "Pour le retirer quand même : Réglages, Voix.";
+            let voix = tr!("Pour le retirer quand même : Réglages, Voix.");
             let sert = match m.usage {
                 _ if m.state == EtatModele::Downloading => {
-                    Some("Il se télécharge en ce moment.".to_string())
+                    Some(tr!("Il se télécharge en ce moment.").to_string())
                 }
                 _ if !m.ready() => None,
                 Usage::Transcription if e.transcrivent.contains(&m.id) => {
-                    Some(format!("Le micro s'en sert. {voix}"))
+                    Some(tr!("Le micro s'en sert. {voix}"))
                 }
                 Usage::Vad if !e.transcrivent.is_empty() => {
-                    Some(format!("Le micro s'en sert. {voix}"))
+                    Some(tr!("Le micro s'en sert. {voix}"))
                 }
                 Usage::Lecture if e.lecture => {
-                    Some(format!("Il lit les messages à voix haute. {voix}"))
+                    Some(tr!("Il lit les messages à voix haute. {voix}"))
                 }
                 Usage::Sens if e.sens => Some(
-                    "La recherche par le sens s'en sert. Pour le retirer quand même : Réglages, Connaissances."
+                    tr!("La recherche par le sens s'en sert. Pour le retirer quand même : Réglages, Connaissances.")
                         .into(),
                 ),
                 _ => None,
@@ -239,13 +248,13 @@ fn lignes_modeles(modeles: &[ModelEntry], e: &Emplois) -> Vec<Ligne> {
             Ligne {
                 cle: format!("modeles:{}", m.id),
                 nom: m.name.clone(),
-                detail: if entier { "" } else { "téléchargement inachevé" }.into(),
+                detail: if entier { "" } else { tr!("téléchargement inachevé") }.into(),
                 octets: m.received,
                 rendus: m.received,
                 perte: if entier {
-                    "Il faudra le télécharger de nouveau pour t'en resservir.".into()
+                    tr!("Il faudra le télécharger de nouveau pour t'en resservir.").into()
                 } else {
-                    "Le téléchargement repartira de zéro.".into()
+                    tr!("Le téléchargement repartira de zéro.").into()
                 },
                 sert,
             }
@@ -302,7 +311,7 @@ impl AppState {
         for m in self.moteurs() {
             match images::lister(&m).await {
                 Ok(l) => lignes.extend(l.iter().map(|i| ligne_image(m.kind, i, &actuelles))),
-                Err(e) => erreurs.push(format!("Images illisibles : {e}.")),
+                Err(e) => erreurs.push(tr!("Images illisibles : {e}.")),
             }
         }
         (lignes, erreurs)
@@ -341,9 +350,11 @@ impl AppState {
             let (quoi, perte) = match nom {
                 Some(_) => (
                     base.join("home"),
-                    "La prochaine compilation repart de zéro : plus lente, et les crates se reprennent sur Internet. Les cartes gardent leur module.",
+                    tr!(
+                        "La prochaine compilation repart de zéro : plus lente, et les crates se reprennent sur Internet. Les cartes gardent leur module."
+                    ),
                 ),
-                None => (base, "Rien : ce projet n'existe plus."),
+                None => (base, tr!("Rien : ce projet n'existe plus.")),
             };
             lignes.push(self.ligne_projet("compilations:rust", &id, nom, "Rust", &quoi, perte));
         }
@@ -352,9 +363,11 @@ impl AppState {
             let nom = projets.get(&id);
             let perte = match nom {
                 Some(_) => {
-                    "Ce que les recettes ont téléchargé ou installé dans leur dossier personnel (npm, Cargo, pip…) se reprendra sur Internet. Les fichiers du projet ne bougent pas."
+                    tr!(
+                        "Ce que les recettes ont téléchargé ou installé dans leur dossier personnel (npm, Cargo, pip…) se reprendra sur Internet. Les fichiers du projet ne bougent pas."
+                    )
                 }
-                None => "Rien : ce projet n'existe plus.",
+                None => tr!("Rien : ce projet n'existe plus."),
             };
             lignes.push(self.ligne_projet(
                 "compilations:recettes",
@@ -381,7 +394,7 @@ impl AppState {
         let Poids { octets, rendus } = peser(&[quoi.to_path_buf()]);
         Ligne {
             cle: format!("{debut}:{id}"),
-            nom: nom.map_or_else(|| "Projet supprimé".into(), String::clone),
+            nom: nom.map_or_else(|| tr!("Projet supprimé").into(), String::clone),
             detail: detail.into(),
             octets,
             rendus,
@@ -397,12 +410,12 @@ impl AppState {
                 let Poids { octets, rendus } = peser(&[j.chemin]);
                 Ligne {
                     cle: format!("corbeille:{}", j.dossier),
-                    nom: j.nom.unwrap_or_else(|| "Projet illisible".into()),
+                    nom: j.nom.unwrap_or_else(|| tr!("Projet illisible").into()),
                     // La date, telle quelle : l'interface la dit en français.
                     detail: j.quand,
                     octets,
                     rendus,
-                    perte: "Le projet et ses fichiers, pour de bon, avec les valeurs de ses secrets. Seule une sauvegarde pourrait encore le ramener.".into(),
+                    perte: tr!("Le projet et ses fichiers, pour de bon, avec les valeurs de ses secrets. Seule une sauvegarde pourrait encore le ramener.").into(),
                     sert: None,
                 }
             })
@@ -420,7 +433,7 @@ impl AppState {
                 nom: projets
                     .get(&id)
                     .cloned()
-                    .or_else(|| Some(format!("{} (supprimé)", toutes.first()?.projet)))
+                    .or_else(|| Some(tr!("{} (supprimé)", toutes.first()?.projet)))
                     .unwrap_or_default(),
                 detail: pluriel(toutes.len(), "sauvegarde", "sauvegardes"),
                 octets: peser(&depot.dossiers(&id, &toutes)).octets,
@@ -440,7 +453,7 @@ impl AppState {
                 ),
                 sert: vieilles
                     .is_empty()
-                    .then(|| "Rien à retirer : il ne reste que l'utile.".into()),
+                    .then(|| tr!("Rien à retirer : il ne reste que l'utile.").into()),
             }
         });
         Ok(lignes.collect())
@@ -464,9 +477,9 @@ impl AppState {
                     detail: pluriel(nombre, "version", "versions"),
                     octets: peser(&[dossier]).octets,
                     rendus,
-                    perte: "La carte Code ne montrera plus les changements passés et ne pourra plus y revenir. Les fichiers d'aujourd'hui ne bougent pas.".into(),
+                    perte: tr!("La carte Code ne montrera plus les changements passés et ne pourra plus y revenir. Les fichiers d'aujourd'hui ne bougent pas.").into(),
                     sert: if nombre == 0 {
-                        Some("Rien à retirer : il ne reste que la dernière mesure des fichiers.".into())
+                        Some(tr!("Rien à retirer : il ne reste que la dernière mesure des fichiers.").into())
                     } else {
                         self.en_travail(id).then(|| TRAVAILLE.into())
                     },
@@ -516,10 +529,10 @@ impl AppState {
     async fn effacer(&self, sorte: Sorte, reste: &str) -> Result<(), String> {
         match sorte {
             Sorte::Images => {
-                let (moteur, nom) = reste.split_once(':').ok_or("clé illisible")?;
+                let (moteur, nom) = reste.split_once(':').ok_or(tr!("clé illisible"))?;
                 let moteurs = self.moteurs();
                 let m = moteurs.iter().find(|m| nom_moteur(m.kind) == moteur);
-                images::retirer(m.ok_or("Ce moteur de conteneurs n'est plus là.")?, nom).await
+                images::retirer(m.ok_or(tr!("Ce moteur de conteneurs n'est plus là."))?, nom).await
             }
             Sorte::Modeles => {
                 let r = self.voice().manager().remove(reste);
@@ -528,9 +541,10 @@ impl AppState {
             }
             Sorte::Compilations => {
                 // Aucune compilation ne commence pendant qu'on efface.
-                let _une = rust::pause()
-                    .ok_or("Une compilation est en cours : réessaie quand elle aura fini.")?;
-                let (quoi, id) = reste.split_once(':').ok_or("clé illisible")?;
+                let _une = rust::pause().ok_or(tr!(
+                    "Une compilation est en cours : réessaie quand elle aura fini."
+                ))?;
+                let (quoi, id) = reste.split_once(':').ok_or(tr!("clé illisible"))?;
                 let dossier = match quoi {
                     "recettes" => recettes::dossier_caches(self.store(), id),
                     _ if self.store().project(id).is_ok() => {
@@ -569,10 +583,9 @@ async fn a_part(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Resu
 /// Efface un dossier ; ce que le PC refuse (un fichier d'un autre compte) se dit.
 fn vider(dossier: &PathBuf) -> Result<(), String> {
     match std::fs::remove_dir_all(dossier) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
-            "Le PC a refusé d'effacer {} : {e}.",
-            dossier.display()
-        )),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(tr!("Le PC a refusé d'effacer {} : {e}.", dossier.display()))
+        }
         _ => Ok(()),
     }
 }
@@ -608,7 +621,7 @@ pub(crate) async fn nettoyer(
         .find(|l| l.cle == d.cle);
     let Some(ligne) = ligne else {
         return Err(ApiError::Conflict(
-            "Cette ligne n'est plus là : la liste a changé entre-temps.".into(),
+            tr!("Cette ligne n'est plus là : la liste a changé entre-temps.").into(),
         ));
     };
     if let Some(sert) = ligne.sert {

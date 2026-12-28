@@ -11,6 +11,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use binome_agents::container::{self, Runtime};
 use binome_agents::detect;
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -176,7 +177,7 @@ pub(super) async fn executer(
 }
 
 fn trop_long(delai: Duration) -> String {
-    format!("Git n'a pas fini après {} s : arrêté.", delai.as_secs())
+    tr!("Git n'a pas fini après {} s : arrêté.", delai.as_secs())
 }
 
 /// Lance `c`, lui donne `entree`, et lit ses sorties. Passé `delai`, elle est
@@ -256,9 +257,9 @@ async fn mener(
 
 fn lancement_impossible(programme: &std::ffi::OsStr, e: &std::io::Error) -> String {
     if programme == "git" && e.kind() == std::io::ErrorKind::NotFound {
-        return "Git n'est pas installé sur ce PC.".into();
+        return tr!("Git n'est pas installé sur ce PC.").into();
     }
-    format!("Impossible de lancer {} : {e}.", programme.display())
+    tr!("Impossible de lancer {} : {e}.", programme.display())
 }
 
 /// Les `max` premiers octets, et s'il y en avait plus ; le reste est lu et
@@ -449,7 +450,7 @@ impl Git {
         lire_lot(&rendu.sortie)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
-                format!(
+                tr!(
                     "Le conteneur de Git n'a pas répondu : {}",
                     dernieres(&rendu.erreur)
                 )

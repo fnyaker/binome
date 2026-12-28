@@ -10,6 +10,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use binome_core::cartes::{self, CardNetwork, Reseau};
 use binome_core::ops;
+use binome_langue::tr;
 use binome_store::bilan::{Ecritures, Fini};
 use binome_store::conso::Portee;
 use binome_store::versions::{MAX_VERSIONS, Version};
@@ -123,7 +124,7 @@ async fn resume(
         .as_deref()
         .map(|d| OffsetDateTime::parse(d, &Rfc3339))
         .transpose()
-        .map_err(|_| ApiError::BadRequest("Cette date ne se lit pas.".into()))?;
+        .map_err(|_| ApiError::BadRequest(tr!("Cette date ne se lit pas.").into()))?;
     let room = s.room_prete(&id).await?;
     let mut f =
         faits(&room, depuis.unwrap_or(OffsetDateTime::UNIX_EPOCH)).map_err(ApiError::Internal)?;

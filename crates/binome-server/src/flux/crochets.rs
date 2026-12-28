@@ -17,6 +17,7 @@ use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::Fiche;
 use binome_flux::gabarit;
 use binome_flux::modele::Type;
+use binome_langue::tr;
 use binome_store::ProjectAgent;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use serde_json::{Map, Value, json};
@@ -447,9 +448,8 @@ impl Room {
         let nom_du_flux = f.flux.nom.clone();
         let l = Lancement::de(Origine::de(genre, nom));
         if let Err(e) = self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, l) {
-            self.chat().say_system(&format!(
-                "Le flux « {nom_du_flux} » n'a pas pu partir : {e}"
-            ));
+            self.chat()
+                .say_system(&tr!("Le flux « {nom_du_flux} » n'a pas pu partir : {e}"));
         }
     }
 
@@ -459,7 +459,7 @@ impl Room {
         let maintenant = Instant::now();
         let compte = self.flux.guet.lock().unwrap().compter(&f.id, maintenant);
         if compte == Err(true) {
-            self.chat().say_system(&format!(
+            self.chat().say_system(&tr!(
                 "Le flux « {} » est parti tout seul {DEPARTS_MAX} fois en une minute : il fait une pause. Il tourne peut-être en rond avec une carte ou un autre flux.",
                 f.flux.nom
             ));
@@ -521,11 +521,11 @@ impl Room {
         match e.origine.genre.as_str() {
             "commande" => {
                 let texte = match r.etat {
-                    Etat::Reussie if dit.trim().is_empty() => "Terminé.".to_string(),
+                    Etat::Reussie if dit.trim().is_empty() => tr!("Terminé.").to_string(),
                     Etat::Reussie => dit,
-                    Etat::Refusee => format!("Refusé : {dit}"),
-                    Etat::Echouee => format!("Échec. {erreur}"),
-                    _ => "Arrêté.".to_string(),
+                    Etat::Refusee => tr!("Refusé : {dit}"),
+                    Etat::Echouee => tr!("Échec. {erreur}"),
+                    _ => tr!("Arrêté.").to_string(),
                 };
                 self.chat()
                     .dire_du_flux((&e.flux, &e.nom), &e.origine.canal, &texte);
@@ -533,7 +533,7 @@ impl Room {
             VERSION if r.etat == Etat::Refusee => {
                 let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
                 let agent = agents.into_iter().find(|a| a.name == e.origine.nom);
-                let texte = format!(
+                let texte = tr!(
                     "Le flux « {} » refuse la version montrée : corrige, sans retirer ni affaiblir un test. Si l'aspect change, montre une nouvelle version avec demander_avis.\n\n{dit}",
                     e.nom
                 );
@@ -553,7 +553,7 @@ impl Room {
                 if r.etat == Etat::Echouee =>
             {
                 self.chat()
-                    .say_system(&format!("Le flux « {} » a échoué. {erreur}", e.nom));
+                    .say_system(&tr!("Le flux « {} » a échoué. {erreur}", e.nom));
             }
             _ => {}
         }
@@ -583,7 +583,7 @@ impl Room {
             let Some(renvois) = permis.filter(|_| self.valide(&f)) else {
                 continue;
             };
-            dire(format!("Relecture par le flux « {} »", f.flux.nom));
+            dire(tr!("Relecture par le flux « {} »", f.flux.nom));
             let donnees = json!({
                 "agent": agent.name, "demande": demande, "reponse": reponse.text });
             let (id, nom) = (f.id.clone(), f.flux.nom.clone());
@@ -595,7 +595,7 @@ impl Room {
             let e = match self.lancer_flux(Quoi::Fiche(Box::new(f)), donnees, l) {
                 Ok(e) => e,
                 Err(texte) => {
-                    self.chat().say_system(&format!(
+                    self.chat().say_system(&tr!(
                         "La réponse de {} n'a pas été relue : {texte}",
                         agent.name
                     ));
@@ -618,7 +618,7 @@ impl Room {
                     agent.name,
                     if fois > 1 { "s" } else { "" }
                 )),
-                Etat::Echouee => self.chat().say_system(&format!(
+                Etat::Echouee => self.chat().say_system(&tr!(
                     "La réponse de {} n'a pas été relue par le flux « {nom} ». {}",
                     agent.name,
                     e.recit().erreur.unwrap_or_default()
@@ -704,11 +704,11 @@ impl Room {
                 Etat::Reussie => {}
                 Etat::Refusee => {
                     let texte = gabarit::en_texte(&e.sortie());
-                    return Err(format!("Le flux « {nom} » refuse cet envoi. {texte}"));
+                    return Err(tr!("Le flux « {nom} » refuse cet envoi. {texte}"));
                 }
                 _ => {
-                    let raison = r.erreur.unwrap_or_else(|| "Il a été arrêté.".into());
-                    return Err(format!(
+                    let raison = r.erreur.unwrap_or_else(|| tr!("Il a été arrêté.").into());
+                    return Err(tr!(
                         "Le flux « {nom} » n'a pas pu relire cet envoi. {raison}"
                     ));
                 }

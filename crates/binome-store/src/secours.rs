@@ -1,6 +1,7 @@
 //! Quand un agent tombe en panne (voir `docs/pannes.md`) : combien de fois
 //! Binome relance son harness, et les modèles qui prennent le relais.
 
+use binome_langue::{texte, tr};
 use serde::{Deserialize, Serialize};
 
 use crate::heritage::{Borne, Overrides};
@@ -41,14 +42,14 @@ impl Secours {
 pub const MAX_SECOURS: usize = 8;
 
 pub const HARNESS_RESTARTS: Borne = Borne {
-    quoi: "le nombre de relances d'un harness qui plante",
+    quoi: texte!("le nombre de relances d'un harness qui plante"),
     defaut: 1,
     min: 0,
     max: 5,
 };
 /// `0` : seulement quand l'humain le demande.
 pub const FALLBACK_RETURN: Borne = Borne {
-    quoi: "le retour au premier modèle (en minutes)",
+    quoi: texte!("le retour au premier modèle (en minutes)"),
     defaut: 60,
     min: 0,
     max: 10_080,
@@ -56,10 +57,10 @@ pub const FALLBACK_RETURN: Borne = Borne {
 
 pub fn validate_fallback(liste: &[Secours]) -> Result<(), String> {
     if liste.len() > MAX_SECOURS {
-        return Err(format!("au plus {MAX_SECOURS} modèles de secours"));
+        return Err(tr!("au plus {MAX_SECOURS} modèles de secours"));
     }
     if liste.iter().any(|s| s.harness.trim().is_empty()) {
-        return Err("un modèle de secours n'a pas de harness".into());
+        return Err(tr!("un modèle de secours n'a pas de harness").into());
     }
     Ok(())
 }

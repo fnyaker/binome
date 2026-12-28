@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use binome_core::Actor;
 use binome_core::cartes::Carte;
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -94,38 +95,38 @@ const MILIEU: &str = r#"function () {
 }"#;
 
 pub(super) fn outil() -> Value {
-    let taille = json!({ "type": "string", "enum": ["carte", "telephone"], "description": "carte (par défaut) : à sa taille du canevas ; telephone : plein écran en 390 × 844." });
+    let taille = json!({ "type": "string", "enum": ["carte", "telephone"], "description": tr!("carte (par défaut) : à sa taille du canevas ; telephone : plein écran en 390 × 844.") });
     json!({
         "name": "essayer_carte",
-        "description": "Ouvre une carte pour de vrai, dans Binome et dans ce projet, y fait tes gestes et rend son image, ses erreurs, sa console, les événements échangés et son texte. C'est la façon d'essayer une carte : pas besoin de l'imiter ailleurs. Ce que les gestes changent (état, fichiers, événements) change vraiment. Pour essayer des échanges, donne les autres cartes dans « avec » : elles s'ouvrent à côté.",
+        "description": tr!("Ouvre une carte pour de vrai, dans Binome et dans ce projet, y fait tes gestes et rend son image, ses erreurs, sa console, les événements échangés et son texte. C'est la façon d'essayer une carte : pas besoin de l'imiter ailleurs. Ce que les gestes changent (état, fichiers, événements) change vraiment. Pour essayer des échanges, donne les autres cartes dans « avec » : elles s'ouvrent à côté."),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "id": { "type": "string", "description": "La carte." },
-                "avec": { "type": "array", "items": { "type": "string" }, "maxItems": CARTES_MAX - 1, "description": "D'autres cartes à ouvrir en même temps." },
+                "id": { "type": "string", "description": tr!("La carte.") },
+                "avec": { "type": "array", "items": { "type": "string" }, "maxItems": CARTES_MAX - 1, "description": tr!("D'autres cartes à ouvrir en même temps.") },
                 "gestes": {
                     "type": "array",
                     "maxItems": GESTES_MAX,
-                    "description": "Les gestes, dans l'ordre ; sans geste, la carte est seulement ouverte. cliquer, double_cliquer, survoler : une cible ou un point. ecrire : remplace le contenu d'un champ (cible, texte) ou choisit dans une liste. touche : texte vaut Enter, Escape, Control+a… glisser : depuis une cible ou un point, de dx, dy pixels. defiler : de dy pixels vers le bas. attendre : secondes.",
+                    "description": tr!("Les gestes, dans l'ordre ; sans geste, la carte est seulement ouverte. cliquer, double_cliquer, survoler : une cible ou un point. ecrire : remplace le contenu d'un champ (cible, texte) ou choisit dans une liste. touche : texte vaut Enter, Escape, Control+a… glisser : depuis une cible ou un point, de dx, dy pixels. defiler : de dy pixels vers le bas. attendre : secondes."),
                     "items": {
                         "type": "object",
                         "properties": {
                             "action": { "type": "string", "enum": ACTIONS },
-                            "cible": { "type": "string", "description": "Un sélecteur CSS de la carte, ou le texte ou l'étiquette d'un élément." },
-                            "x": { "type": "number", "description": "Sans cible : un point de la carte, en pixels depuis son coin (sous l'en-tête)." },
+                            "cible": { "type": "string", "description": tr!("Un sélecteur CSS de la carte, ou le texte ou l'étiquette d'un élément.") },
+                            "x": { "type": "number", "description": tr!("Sans cible : un point de la carte, en pixels depuis son coin (sous l'en-tête).") },
                             "y": { "type": "number" },
                             "dx": { "type": "number" },
                             "dy": { "type": "number" },
                             "texte": { "type": "string" },
                             "secondes": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX },
-                            "carte": { "type": "string", "description": "L'id d'une carte de « avec », si le geste est pour elle." }
+                            "carte": { "type": "string", "description": tr!("L'id d'une carte de « avec », si le geste est pour elle.") }
                         },
                         "required": ["action"]
                     }
                 },
                 "taille": taille,
-                "theme": { "type": "string", "enum": ["encre", "papier"], "description": "Sombre ou clair ; sinon celui de l'humain." },
-                "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": "Les secondes entre le dernier geste et l'image (0,8 par défaut)." }
+                "theme": { "type": "string", "enum": ["encre", "papier"], "description": tr!("Sombre ou clair ; sinon celui de l'humain.") },
+                "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": tr!("Les secondes entre le dernier geste et l'image (0,8 par défaut).") }
             },
             "required": ["id"]
         }
@@ -192,7 +193,7 @@ impl Geste {
     fn verifier(&self, cartes: &[String]) -> Result<(), String> {
         let a = self.action.as_str();
         if !ACTIONS.contains(&a) {
-            return Err(format!(
+            return Err(tr!(
                 "action inconnue « {a} » (possibles : {})",
                 ACTIONS.join(", ")
             ));
@@ -200,19 +201,19 @@ impl Geste {
         if let Some(c) = &self.carte
             && !cartes.contains(c)
         {
-            return Err(format!(
+            return Err(tr!(
                 "la carte « {c} » n'est pas ouverte : ajoute-la à « avec »"
             ));
         }
         let vise = self.cible.is_some() || (self.x.is_some() && self.y.is_some());
         match a {
             "cliquer" | "double_cliquer" | "survoler" | "glisser" if !vise => {
-                Err("il faut une cible, ou x et y".into())
+                Err(tr!("il faut une cible, ou x et y").into())
             }
-            "glisser" if self.dx == 0.0 && self.dy == 0.0 => Err("il faut dx ou dy".into()),
-            "defiler" if self.dy == 0.0 => Err("il faut dy".into()),
-            "ecrire" if self.cible.is_none() => Err("il faut la cible, un champ".into()),
-            "ecrire" | "touche" if self.texte.is_none() => Err("il faut texte".into()),
+            "glisser" if self.dx == 0.0 && self.dy == 0.0 => Err(tr!("il faut dx ou dy").into()),
+            "defiler" if self.dy == 0.0 => Err(tr!("il faut dy").into()),
+            "ecrire" if self.cible.is_none() => Err(tr!("il faut la cible, un champ").into()),
+            "ecrire" | "touche" if self.texte.is_none() => Err(tr!("il faut texte").into()),
             "touche" => page::touche(self.texte.as_deref().unwrap_or_default()).map(|_| ()),
             "attendre" => attente(self.secondes.unwrap_or(1.0)).map(|_| ()),
             _ => Ok(()),
@@ -224,7 +225,7 @@ fn attente(secondes: f64) -> Result<Duration, String> {
     if (0.0..=ATTENTE_MAX).contains(&secondes) {
         return Ok(Duration::from_secs_f64(secondes));
     }
-    Err(format!("on attend de 0 à {ATTENTE_MAX} secondes"))
+    Err(tr!("on attend de 0 à {ATTENTE_MAX} secondes"))
 }
 
 /// Ce qu'un agent demande, vérifié.
@@ -243,7 +244,7 @@ impl Demande {
             None | Some(Value::Null) => {}
             Some(v) => {
                 let autres: Vec<String> = serde_json::from_value(v.clone())
-                    .map_err(|_| "Argument « avec » invalide (une liste d'ids attendue).")?;
+                    .map_err(|_| tr!("Argument « avec » invalide (une liste d'ids attendue)."))?;
                 for a in autres {
                     if !ids.contains(&a) {
                         ids.push(a);
@@ -252,7 +253,7 @@ impl Demande {
             }
         }
         if ids.len() > CARTES_MAX {
-            return Err(format!("Au plus {CARTES_MAX} cartes à la fois."));
+            return Err(tr!("Au plus {CARTES_MAX} cartes à la fois."));
         }
         let cartes = ids
             .iter()
@@ -262,7 +263,7 @@ impl Demande {
                     .iter()
                     .all(|t| t.trim().is_empty())
                 {
-                    return Err(format!(
+                    return Err(tr!(
                         "La carte « {} » ({id}) n'a pas de code : rien à essayer.",
                         c.element.text.trim()
                     ));
@@ -273,10 +274,10 @@ impl Demande {
         let gestes: Vec<Geste> = match args.get("gestes") {
             None | Some(Value::Null) => Vec::new(),
             Some(v) => serde_json::from_value(v.clone())
-                .map_err(|e| format!("Argument « gestes » invalide : {e}."))?,
+                .map_err(|e| tr!("Argument « gestes » invalide : {e}."))?,
         };
         if gestes.len() > GESTES_MAX {
-            return Err(format!("Au plus {GESTES_MAX} gestes par essai."));
+            return Err(tr!("Au plus {GESTES_MAX} gestes par essai."));
         }
         for (i, g) in gestes.iter().enumerate() {
             g.verifier(&ids)
@@ -285,11 +286,11 @@ impl Demande {
         let telephone = match opt_text_arg(args, "taille")? {
             None | Some("carte") => false,
             Some("telephone") => true,
-            Some(_) => return Err("« taille » vaut carte ou telephone.".into()),
+            Some(_) => return Err(tr!("« taille » vaut carte ou telephone.").into()),
         };
         let theme = opt_text_arg(args, "theme")?;
         if theme.is_some_and(|t| !["encre", "papier"].contains(&t)) {
-            return Err("« theme » vaut encre ou papier.".into());
+            return Err(tr!("« theme » vaut encre ou papier.").into());
         }
         Ok(Self {
             cartes,
@@ -297,7 +298,7 @@ impl Demande {
             telephone,
             theme: theme.map(String::from),
             calme: attente(num_arg(args, "attendre")?.unwrap_or(CALME))
-                .map_err(|e| format!("Argument « attendre » invalide : {e}."))?,
+                .map_err(|e| tr!("Argument « attendre » invalide : {e}."))?,
         })
     }
 
@@ -377,7 +378,7 @@ impl Pilote {
             .into_iter()
             .flatten()
             .find(|t| t["type"] == "page")
-            .ok_or("Le navigateur n'a pas de page.")?;
+            .ok_or(tr!("Le navigateur n'a pas de page."))?;
         let r = cdp
             .appeler(
                 "",
@@ -463,7 +464,7 @@ impl Pilote {
             .dire("Page.navigate", json!({ "url": adresse }))
             .await?;
         if let Some(e) = r["errorText"].as_str() {
-            return Err(format!("L'interface de Binome ne s'ouvre pas : {e}."));
+            return Err(tr!("L'interface de Binome ne s'ouvre pas : {e}."));
         }
         let fin = Instant::now() + OUVERTURE;
         loop {
@@ -471,7 +472,7 @@ impl Pilote {
             let vues = page.iter().flat_map(|p| &p.cartes);
             for v in vues {
                 if let Some(dit) = &v.dit {
-                    return Err(format!("La carte {} ne s'ouvre pas : {dit}", v.id));
+                    return Err(tr!("La carte {} ne s'ouvre pas : {dit}", v.id));
                 }
             }
             match page {
@@ -480,9 +481,10 @@ impl Pilote {
                     return Ok(p);
                 }
                 _ if Instant::now() >= fin => {
-                    return Err(
-                        "La carte ne s'est pas chargée : son code bloque-t-il la page ?".into(),
-                    );
+                    return Err(tr!(
+                        "La carte ne s'est pas chargée : son code bloque-t-il la page ?"
+                    )
+                    .into());
                 }
                 _ => tokio::time::sleep(EFFET).await,
             }
@@ -493,12 +495,12 @@ impl Pilote {
     async fn cadre(&mut self, carte: &str) -> Result<(String, [f64; 4]), String> {
         let page = self.lire().await?;
         let vue = page.and_then(|p| p.cartes.into_iter().find(|c| c.id == carte));
-        let vue = vue.ok_or("la carte n'est plus là")?;
+        let vue = vue.ok_or(tr!("la carte n'est plus là"))?;
         if let Some(dit) = vue.dit {
             return Err(dit);
         }
         let (Some(cadre), Some(adresse)) = (vue.cadre, vue.adresse) else {
-            return Err("la carte n'a pas de cadre".into());
+            return Err(tr!("la carte n'a pas de cadre").into());
         };
         // Un cadre s'annonce avant de connaître son adresse : elle se demande.
         for session in self.cadres.clone() {
@@ -506,7 +508,7 @@ impl Pilote {
                 return Ok((session, cadre));
             }
         }
-        Err("le cadre de la carte n'est pas joignable".into())
+        Err(tr!("le cadre de la carte n'est pas joignable").into())
     }
 
     /// La valeur d'une expression, dans une carte.
@@ -530,9 +532,9 @@ impl Pilote {
         if r["type"] == "string" {
             let choix = r["value"].as_str().unwrap_or_default();
             return Err(if choix.is_empty() {
-                format!("rien ne répond à « {cible} », et la carte n'a rien à actionner")
+                tr!("rien ne répond à « {cible} », et la carte n'a rien à actionner")
             } else {
-                format!("rien ne répond à « {cible} ». Dans la carte : {choix}")
+                tr!("rien ne répond à « {cible} ». Dans la carte : {choix}")
             });
         }
         Ok(r["objectId"].clone())
@@ -658,7 +660,7 @@ impl Pilote {
                     autre => {
                         return Err(autre
                             .strip_prefix("non:")
-                            .unwrap_or("ce champ ne s'écrit pas")
+                            .unwrap_or(tr!("ce champ ne s'écrit pas"))
                             .to_string());
                     }
                 }
@@ -730,9 +732,9 @@ async fn mener(
             // La suite n'aurait plus de sens ; l'image montre où on en est.
             Err(e) => {
                 let e = e.trim_end_matches('.');
-                faits.push(format!("{}. {} : raté, {e}.", i + 1, g.action));
+                faits.push(tr!("{}. {} : raté, {e}.", i + 1, g.action));
                 if i + 1 < demande.gestes.len() {
-                    faits.push("Les gestes suivants n'ont pas été faits.".into());
+                    faits.push(tr!("Les gestes suivants n'ont pas été faits.").into());
                 }
                 break;
             }
@@ -753,7 +755,7 @@ async fn dans_un_navigateur(
     demande: &Demande,
     adresse: &str,
 ) -> Result<(Vec<String>, String, Vec<String>, Option<String>), String> {
-    let rate = |e: std::io::Error| format!("Le navigateur ne démarre pas : {e}.");
+    let rate = |e: std::io::Error| tr!("Le navigateur ne démarre pas : {e}.");
     let profil = tempfile::Builder::new()
         .prefix("binome-essai-")
         .tempdir()
@@ -762,7 +764,7 @@ async fn dans_un_navigateur(
         .spawn()
         .map_err(rate)?;
     let (Some(ecriture), Some(lecture)) = (enfant.stdin.take(), enfant.stdout.take()) else {
-        return Err("Le navigateur ne démarre pas.".into());
+        return Err(tr!("Le navigateur ne démarre pas.").into());
     };
     let (cdp, evenements) = cdp::ouvrir(lecture, ecriture);
     let r = async {
@@ -772,7 +774,7 @@ async fn dans_un_navigateur(
     };
     let r = tokio::time::timeout(DUREE_MAX, r)
         .await
-        .unwrap_or_else(|_| Err("L'essai a duré trop longtemps.".into()));
+        .unwrap_or_else(|_| Err(tr!("L'essai a duré trop longtemps.").into()));
     let _ = enfant.kill().await;
     r
 }
@@ -788,11 +790,11 @@ pub(super) async fn essayer(
     let programme = crate::recettes::capture::navigateur(&s.agents().search_dirs());
     let programme = programme.ok_or(super::ABSENT)?;
     if s.origine().port().is_none() {
-        return Err("L'origine des cartes n'est pas démarrée.".into());
+        return Err(tr!("L'origine des cartes n'est pas démarrée.").into());
     }
     let _tour = room.essais.tour.lock().await;
     if room.arrete() {
-        return Err("Le projet est arrêté.".into());
+        return Err(tr!("Le projet est arrêté.").into());
     }
     let depuis = room
         .bus
@@ -818,7 +820,7 @@ pub(super) async fn essayer(
         }
     )];
     if !faits.is_empty() {
-        lignes.push(partie("Gestes", &faits, ""));
+        lignes.push(partie(tr!("Gestes"), &faits, ""));
     }
     let mut erreurs = Vec::new();
     for c in &demande.cartes {
@@ -829,18 +831,18 @@ pub(super) async fn essayer(
         }
     }
     lignes.push(partie(
-        "Erreurs depuis la dernière modification",
+        tr!("Erreurs depuis la dernière modification"),
         &erreurs,
         "aucune",
     ));
     if !console.is_empty() {
         lignes.push(partie("Console", &console, ""));
     }
-    lignes.push(format!(
+    lignes.push(tr!(
         "Événements échangés pendant l'essai :\n{}",
         crate::bus::depuis(room, depuis, LIGNES_MAX)
     ));
-    lignes.push(format!("Texte affiché :\n{texte}"));
+    lignes.push(tr!("Texte affiché :\n{texte}"));
     Ok(Rendu {
         texte: lignes.join("\n\n"),
         png,

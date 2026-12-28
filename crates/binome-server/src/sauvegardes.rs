@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use binome_langue::tr;
 use binome_store::sauvegardes::{Depot, Options, Raison, Sauvegarde};
 use binome_store::{ProjectInfo, Settings, StoreError};
 use serde::Serialize;
@@ -154,7 +155,7 @@ impl AppState {
         // Personne ne rouvre le projet pendant qu'il change de place.
         let mut rooms = self.inner.rooms.lock().unwrap();
         if let Some(room) = rooms.remove(id) {
-            room.close("projet restauré depuis une sauvegarde");
+            room.close(tr!("projet restauré depuis une sauvegarde"));
         }
         prete.poser()
     }

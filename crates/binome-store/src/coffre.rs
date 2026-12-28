@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use std::io::Read;
 
+use binome_langue::tr;
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
 
@@ -43,13 +44,13 @@ pub fn validate_name(name: &str) -> Result<(), String> {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
     if !first_ok || name.len() > 128 || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Err(format!(
+        return Err(tr!(
             "« {name} » n'est pas un nom de variable (lettres, chiffres et _, sans chiffre au début)"
         ));
     }
     let upper = name.to_ascii_uppercase();
     if RESERVED.contains(&upper.as_str()) || upper.starts_with("BINOME_") {
-        return Err(format!("la variable {name} est réglée par Binome"));
+        return Err(tr!("la variable {name} est réglée par Binome"));
     }
     Ok(())
 }
@@ -57,12 +58,12 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 /// Vérifie la valeur d'un secret.
 pub fn validate_value(value: &str) -> Result<(), String> {
     if value.chars().count() < MIN_SECRET_LEN {
-        return Err(format!(
+        return Err(tr!(
             "un secret fait au moins {MIN_SECRET_LEN} caractères : plus court, il ne pourrait pas être masqué"
         ));
     }
     if value.contains('\0') {
-        return Err("un secret ne peut pas contenir le caractère nul".into());
+        return Err(tr!("un secret ne peut pas contenir le caractère nul").into());
     }
     Ok(())
 }
@@ -73,10 +74,10 @@ pub fn validate_secrets(list: &[SecretRef], app: bool) -> Result<(), String> {
     for (i, s) in list.iter().enumerate() {
         validate_name(&s.name)?;
         if list[..i].iter().any(|o| o.name == s.name) {
-            return Err(format!("deux secrets s'appellent {}", s.name));
+            return Err(tr!("deux secrets s'appellent {}", s.name));
         }
         if app && s.agents.is_some() {
-            return Err("un secret de l'application va à tous les agents".into());
+            return Err(tr!("un secret de l'application va à tous les agents").into());
         }
     }
     Ok(())
@@ -199,7 +200,7 @@ pub struct TrousseauSysteme {
 
 #[mutants::skip] // demande un vrai Secret Service : remplacé par `TrousseauMemoire` dans les tests
 fn unreachable(e: impl std::fmt::Display) -> String {
-    format!(
+    tr!(
         "Le trousseau du système (Secret Service) est injoignable : {e}. Installe et déverrouille GNOME Keyring, KWallet ou KeePassXC pour ranger des secrets."
     )
 }

@@ -8,6 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use binome_core::fichiers::{self, Chemin, Motif, Racine};
+use binome_langue::tr;
 use futures_util::{Stream, StreamExt};
 use tokio::io::AsyncWriteExt;
 
@@ -57,7 +58,7 @@ pub(crate) enum Depot {
 impl Depot {
     pub(crate) fn texte(&self) -> String {
         match self {
-            Depot::TropGros(max) => format!(
+            Depot::TropGros(max) => tr!(
                 "Fichier trop gros : {} au plus.",
                 fichiers::taille_lisible(*max)
             ),
@@ -67,7 +68,7 @@ impl Depot {
 }
 
 fn hors(chemin: &Chemin) -> String {
-    format!(
+    tr!(
         "« {} » mène hors du dossier de travail et des dossiers supplémentaires : refusé.",
         chemin.texte()
     )
@@ -81,7 +82,7 @@ impl Racines {
         travail: &Path,
         dossiers: &[(String, PathBuf, bool)],
     ) -> Result<Racines, String> {
-        let erreur = |e: std::io::Error| format!("Dossier de travail inutilisable : {e}.");
+        let erreur = |e: std::io::Error| tr!("Dossier de travail inutilisable : {e}.");
         std::fs::create_dir_all(travail).map_err(erreur)?;
         let travail = travail.canonicalize().map_err(erreur)?;
         let dossiers = dossiers
@@ -123,7 +124,7 @@ impl Racines {
                 .find(|d| &d.nom == nom)
                 .map(|d| (d.chemin.as_path(), d.ecriture))
                 .ok_or_else(|| {
-                    format!(
+                    tr!(
                         "Dossier supplémentaire inconnu, ou que cette carte ne voit pas : « {nom} »."
                     )
                 }),
@@ -136,14 +137,14 @@ impl Racines {
         let (racine, _) = self.racine(&chemin.racine)?;
         let brut = racine.join(&chemin.relatif);
         if brut.symlink_metadata().is_err() {
-            return Err(format!("Fichier introuvable : « {} ».", chemin.texte()));
+            return Err(tr!("Fichier introuvable : « {} ».", chemin.texte()));
         }
         let reel = brut.canonicalize().map_err(|_| hors(chemin))?;
         if !reel.starts_with(racine) {
             return Err(hors(chemin));
         }
         if !reel.is_file() {
-            return Err(format!("« {} » n'est pas un fichier.", chemin.texte()));
+            return Err(tr!("« {} » n'est pas un fichier.", chemin.texte()));
         }
         Ok(reel)
     }
@@ -151,7 +152,7 @@ impl Racines {
     /// La racine du chemin est-elle connue et en écriture ? (Rien n'est créé.)
     pub(crate) fn verifier_ecriture(&self, chemin: &Chemin) -> Result<(), String> {
         match (self.racine(&chemin.racine)?, &chemin.racine) {
-            ((_, false), Racine::Dossier(nom)) => Err(format!(
+            ((_, false), Racine::Dossier(nom)) => Err(tr!(
                 "Le dossier « {nom} » est en lecture seule : on n'y écrit pas."
             )),
             _ => Ok(()),
@@ -179,14 +180,14 @@ impl Racines {
             return Err(hors(chemin));
         }
         if !reel.is_dir() {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » : un des dossiers du chemin est un fichier.",
                 chemin.texte()
             ));
         }
         let dossier = reste.iter().fold(reel, |d, m| d.join(m));
         std::fs::create_dir_all(&dossier).map_err(|e| {
-            format!(
+            tr!(
                 "Dossier impossible à créer pour « {} » : {e}.",
                 chemin.texte()
             )
@@ -209,7 +210,7 @@ impl Racines {
                 return Err(hors(chemin));
             }
             if reel.is_dir() {
-                return Err(format!("« {} » est un dossier.", chemin.texte()));
+                return Err(tr!("« {} » est un dossier.", chemin.texte()));
             }
         }
         Ok(cible)
@@ -314,7 +315,7 @@ impl Racines {
 /// Lit un fichier : son texte, ses octets, ou, au-delà de `seuil` octets,
 /// sa taille et s'il est du texte (d'après son début).
 pub(crate) fn lire_contenu(chemin: &Path, seuil: u64) -> Result<Contenu, String> {
-    let erreur = |e: std::io::Error| format!("Lecture impossible : {e}.");
+    let erreur = |e: std::io::Error| tr!("Lecture impossible : {e}.");
     let taille = chemin.metadata().map_err(erreur)?.len();
     if taille > seuil {
         use std::io::Read;
@@ -357,7 +358,7 @@ where
     let dossier_chemin = Chemin::lire(sous_dossier).map_err(erreur)?;
     if dossier_chemin.racine != Racine::Travail {
         return Err(erreur(
-            "Le dossier des fichiers déposés est dans le dossier de travail.".into(),
+            tr!("Le dossier des fichiers déposés est dans le dossier de travail.").into(),
         ));
     }
     let morceaux_dossier: Vec<&str> = dossier_chemin.relatif.split('/').collect();
@@ -391,10 +392,10 @@ async fn ouvrir_libre(dossier: &Path, nom: &str) -> Result<(String, tokio::fs::F
         {
             Ok(f) => return Ok((candidat, f)),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("Copie impossible : {e}.")),
+            Err(e) => return Err(tr!("Copie impossible : {e}.")),
         }
     }
-    Err(format!("Trop de fichiers s'appellent « {nom} »."))
+    Err(tr!("Trop de fichiers s'appellent « {nom} »."))
 }
 
 async fn copier<S, E>(fichier: &mut tokio::fs::File, mut morceaux: S, max: u64) -> Result<(), Depot>
@@ -404,7 +405,7 @@ where
 {
     let mut ecrits: u64 = 0;
     while let Some(morceau) = morceaux.next().await {
-        let morceau = morceau.map_err(|e| Depot::Erreur(format!("Copie interrompue : {e}.")))?;
+        let morceau = morceau.map_err(|e| Depot::Erreur(tr!("Copie interrompue : {e}.")))?;
         ecrits += morceau.len() as u64;
         if ecrits > max {
             return Err(Depot::TropGros(max));
@@ -412,12 +413,12 @@ where
         fichier
             .write_all(&morceau)
             .await
-            .map_err(|e| Depot::Erreur(format!("Copie impossible : {e}.")))?;
+            .map_err(|e| Depot::Erreur(tr!("Copie impossible : {e}.")))?;
     }
     fichier
         .flush()
         .await
-        .map_err(|e| Depot::Erreur(format!("Copie impossible : {e}.")))
+        .map_err(|e| Depot::Erreur(tr!("Copie impossible : {e}.")))
 }
 
 #[cfg(test)]

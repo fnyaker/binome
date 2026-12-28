@@ -1,6 +1,7 @@
 //! Les paramètres d'un modèle : leur schéma, la vérification des valeurs
 //! données et leur report dans le manifeste (voir `docs/modeles.md`, § 2).
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -71,7 +72,7 @@ impl Parametre {
     }
 
     fn verifier(&self, valeur: &Value, chemin: &str) -> Result<Value, String> {
-        let faux = |attendu: &str| format!("Paramètre « {chemin} » invalide ({attendu} attendu).");
+        let faux = |attendu: &str| tr!("Paramètre « {chemin} » invalide ({attendu} attendu).");
         match self.sorte {
             Sorte::Nombre => valeur
                 .is_number()
@@ -80,7 +81,7 @@ impl Parametre {
             Sorte::Case => valeur
                 .is_boolean()
                 .then(|| valeur.clone())
-                .ok_or_else(|| faux("vrai ou faux")),
+                .ok_or_else(|| faux(tr!("vrai ou faux"))),
             Sorte::Choix => {
                 let connu = |v: &str| self.choix.iter().any(|c| c.valeur == v);
                 if valeur.as_str().is_some_and(connu) {
@@ -93,7 +94,7 @@ impl Parametre {
             Sorte::Texte | Sorte::Fichier | Sorte::Sujet | Sorte::Agent | Sorte::Role => {
                 let t = valeur.as_str().ok_or_else(|| faux("texte"))?.trim();
                 if t.chars().count() > MAX_TEXTE {
-                    return Err(faux(&format!("texte de {MAX_TEXTE} caractères au plus")));
+                    return Err(faux(&tr!("texte de {MAX_TEXTE} caractères au plus")));
                 }
                 Ok(json!(t))
             }
@@ -104,7 +105,7 @@ impl Parametre {
     /// tiré de son premier texte.
     fn lignes(&self, lignes: &[Value], chemin: &str) -> Result<Value, String> {
         if lignes.len() > MAX_LIGNES {
-            return Err(format!(
+            return Err(tr!(
                 "Paramètre « {chemin} » trop long ({MAX_LIGNES} lignes au plus)."
             ));
         }
@@ -114,7 +115,7 @@ impl Parametre {
             let chemin = format!("{chemin}, ligne {}", i + 1);
             let objet = ligne
                 .as_object()
-                .ok_or_else(|| format!("Paramètre « {chemin} » invalide (objet attendu)."))?;
+                .ok_or_else(|| tr!("Paramètre « {chemin} » invalide (objet attendu)."))?;
             let mut champs = objet.clone();
             let id = champs.remove("id");
             let mut propre = verifier_dans(&self.champs, &champs, &chemin)?;

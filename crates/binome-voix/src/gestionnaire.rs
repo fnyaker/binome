@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -397,7 +398,7 @@ async fn fetch(
         // Tout est déjà là : il ne reste qu'à vérifier.
         None
     } else {
-        return Err(format!("{name} : le serveur répond {status}"));
+        return Err(tr!("{name} : le serveur répond {status}"));
     };
     if let Some(out) = out.as_mut() {
         while let Some(chunk) = response
@@ -409,7 +410,7 @@ async fn fetch(
             if have > file.size {
                 drop(response);
                 let _ = tokio::fs::remove_file(&partial).await;
-                return Err(format!(
+                return Err(tr!(
                     "{name} est plus gros que prévu ({} octets) : fichier effacé",
                     file.size
                 ));
@@ -424,14 +425,14 @@ async fn fetch(
         }
     }
     if have < file.size {
-        return Err(format!(
+        return Err(tr!(
             "téléchargement incomplet ({have} octets sur {}) : il reprendra de là",
             file.size
         ));
     }
     if hex(&hasher.finalize()) != file.sha256 {
         let _ = tokio::fs::remove_file(&partial).await;
-        return Err(format!(
+        return Err(tr!(
             "empreinte SHA-256 inattendue pour {name} : fichier effacé"
         ));
     }

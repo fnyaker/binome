@@ -9,6 +9,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -120,9 +121,11 @@ pub(super) async fn photographier(socket: &Path) -> Result<(Vec<u8>, (u32, u32))
     };
     let (l, h, points) = tokio::time::timeout(DELAI, prise)
         .await
-        .map_err(|_| "Capture impossible : l'écran de l'application ne répond pas.".to_string())?
-        .map_err(|e| format!("Capture impossible : {e}."))?;
-    let image = png(l, h, &points).map_err(|e| format!("Capture impossible : {e}."))?;
+        .map_err(|_| {
+            tr!("Capture impossible : l'écran de l'application ne répond pas.").to_string()
+        })?
+        .map_err(|e| tr!("Capture impossible : {e}."))?;
+    let image = png(l, h, &points).map_err(|e| tr!("Capture impossible : {e}."))?;
     Ok((image, (l, h)))
 }
 
@@ -149,18 +152,18 @@ async fn lire_ecran(
     let mut version = [0; 12];
     s.read_exact(&mut version).await?;
     if !version.starts_with(b"RFB 003.") {
-        return Err(faux("ce n'est pas un écran"));
+        return Err(faux(tr!("ce n'est pas un écran")));
     }
     s.write_all(b"RFB 003.008\n").await?;
     let n = s.read_u8().await?;
     let mut sortes = vec![0; n.into()];
     s.read_exact(&mut sortes).await?;
     if !sortes.contains(&1) {
-        return Err(faux("l'écran demande un mot de passe"));
+        return Err(faux(tr!("l'écran demande un mot de passe")));
     }
     s.write_all(&[1]).await?;
     if s.read_u32().await? != 0 {
-        return Err(faux("l'écran refuse la connexion"));
+        return Err(faux(tr!("l'écran refuse la connexion")));
     }
     // Partagé : la carte garde le sien.
     s.write_all(&[1]).await?;
@@ -171,7 +174,7 @@ async fn lire_ecran(
     let (largeur, hauteur) = (usize::from(l), usize::from(h));
     let total = largeur * hauteur;
     if !(1..=POINTS_MAX).contains(&total) {
-        return Err(faux("la taille de l'écran est impossible"));
+        return Err(faux(tr!("la taille de l'écran est impossible")));
     }
     // 32 bits par point, dans l'ordre rouge, vert, bleu, rien ; sans encodage.
     s.write_all(&[
@@ -206,7 +209,7 @@ async fn lire_ecran(
                 let n = s.read_u32().await?;
                 passer(s, n.into()).await?;
             }
-            _ => return Err(faux("l'écran a répondu autre chose")),
+            _ => return Err(faux(tr!("l'écran a répondu autre chose"))),
         }
     }
     Ok((l.into(), h.into(), image))
@@ -224,7 +227,7 @@ async fn rectangle(
     }
     let [x, y, l, h] = lire;
     if s.read_i32().await? != 0 || x + l > largeur || y + h > hauteur {
-        return Err(faux("l'écran a répondu autre chose"));
+        return Err(faux(tr!("l'écran a répondu autre chose")));
     }
     let mut ligne = vec![0; l * 4];
     for rang in y..y + h {
@@ -243,7 +246,7 @@ async fn passer(s: &mut (impl AsyncRead + Unpin), n: u64) -> std::io::Result<()>
     if lus == n {
         Ok(())
     } else {
-        Err(faux("l'écran s'est fermé"))
+        Err(faux(tr!("l'écran s'est fermé")))
     }
 }
 

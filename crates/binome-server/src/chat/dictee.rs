@@ -4,6 +4,7 @@
 
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, MessageStatus};
+use binome_langue::tr;
 
 use super::{Chat, MAIN_CHANNEL, new_message, recipients};
 
@@ -95,12 +96,12 @@ impl Chat {
             .lock()
             .unwrap()
             .dictee(id)
-            .map_err(|e| format!("Lecture impossible : {e}"))?;
+            .map_err(|e| tr!("Lecture impossible : {e}"))?;
         let Some((id, canal, brut)) = trouvee else {
-            return Err("Aucun message dicté ne correspond.".into());
+            return Err(tr!("Aucun message dicté ne correspond.").into());
         };
         // Un canal privé ne se lit que par ses membres.
         self.reachable(agent_id, &canal)?;
-        Ok(format!("Transcription exacte du message {id} :\n{brut}"))
+        Ok(tr!("Transcription exacte du message {id} :\n{brut}"))
     }
 }

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use binome_core::modeles::{Modele, identifiant};
+use binome_langue::tr;
 
 use crate::{Result, Store, StoreError, write_atomic};
 
@@ -40,7 +41,7 @@ fn reprendre_un(racine: &Path, fichier: &Path) -> std::result::Result<(), String
         id += "-flux";
     }
     if pris(&id) {
-        return Err(format!("« {id} » est déjà un modèle"));
+        return Err(tr!("« {id} » est déjà un modèle"));
     }
     let m = Modele::de_flux((&id, &nom, &description), 1, flux);
     let v = serde_json::to_value(&m).map_err(|e| e.to_string())?;

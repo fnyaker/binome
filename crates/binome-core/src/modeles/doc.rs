@@ -1,6 +1,7 @@
 //! Les modèles dans le document : la carte garde le sien (`modele`,
 //! `parametres`), et le projet a les siens (`modeles`).
 
+use binome_langue::tr;
 use loro::LoroDoc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -88,7 +89,7 @@ pub fn composer<'a>(
     donnes: &Map<String, Value>,
 ) -> std::result::Result<Copie<'a>, String> {
     if modele.canevas.is_some() {
-        return Err(format!(
+        return Err(tr!(
             "« {} » est un modèle de canevas, pas de carte.",
             modele.id
         ));
@@ -232,7 +233,7 @@ pub fn creer_canevas(
 ) -> std::result::Result<Vec<String>, String> {
     let plan = plan(contenu, modeles)?;
     poser(doc, canevas, (x, y), contenu, &plan, modeles, createur)
-        .map_err(|e| format!("Création impossible : {e}"))
+        .map_err(|e| tr!("Création impossible : {e}"))
 }
 
 fn copie_de<'a>(
@@ -240,7 +241,7 @@ fn copie_de<'a>(
     modeles: &'a [(Niveau, Modele)],
 ) -> std::result::Result<Copie<'a>, String> {
     let m = super::trouver(modeles, &c.modele)
-        .ok_or_else(|| format!("Modèle introuvable : « {} ».", c.modele))?;
+        .ok_or_else(|| tr!("Modèle introuvable : « {} ».", c.modele))?;
     composer(m, &c.parametres)
 }
 
@@ -297,7 +298,7 @@ pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Res
     let mut dedans = Vec::new();
     for c in &contenu.cadres {
         if !c.contenu.cadres.is_empty() {
-            return Err("Un cadre n'entre pas dans un autre cadre.".into());
+            return Err(tr!("Un cadre n'entre pas dans un autre cadre.").into());
         }
         dedans.push(plan(&c.contenu, modeles)?);
     }
@@ -442,7 +443,7 @@ pub fn appliquer(
         cartes::ecrire_valeur(doc, id, "manifeste", Some(&manifeste.json()))?;
         ecrire(doc, id, &l, &valeurs)
     };
-    ecrire_tout().map_err(|e| format!("Modification impossible : {e}"))
+    ecrire_tout().map_err(|e| tr!("Modification impossible : {e}"))
 }
 
 /// Le manifeste `neuf`, plus ce que `actuel` a de plus que `ancien`.
@@ -529,7 +530,7 @@ pub fn enregistrer(doc: &LoroDoc, modele: &Modele) -> Result<()> {
 pub fn effacer(doc: &LoroDoc, id: &str) -> Result<()> {
     let m = doc.get_map(schema::MODELES);
     if m.get(id).is_none() {
-        return Err(CoreError::NotFound(format!("modèle {id}")));
+        return Err(CoreError::NotFound(tr!("modèle {id}")));
     }
     m.delete(id)?;
     Ok(())

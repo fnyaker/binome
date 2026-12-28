@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use binome_agents::SessionError;
 use binome_core::protocol::{Activity, AgentState, ChatMessage, Pause, ServerMsg};
+use binome_langue::tr;
 use binome_store::secours::Secours;
 use binome_store::{ProjectAgent, ProjectInfo};
 use time::OffsetDateTime;
@@ -66,12 +67,12 @@ impl Panne {
             }
             e if commence.is_some() => (
                 AgentState::Error,
-                format!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
+                tr!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
                 e.to_string(),
             ),
             e => (
                 AgentState::Error,
-                format!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name),
+                tr!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name),
                 e.to_string(),
             ),
         };
@@ -99,7 +100,7 @@ impl Panne {
         if m.text.trim().is_empty() && faits.is_empty() {
             return None;
         }
-        let mut dit = format!(
+        let mut dit = tr!(
             "Un premier essai de ce tour s'est interrompu ({}). Vérifie l'état des fichiers et du canevas, et continue sans refaire ce qui est fait.",
             self.detail
         );
@@ -225,7 +226,7 @@ impl Inner {
             return None;
         }
         if panne.plantage && relances < reglages.harness_restarts {
-            let texte = format!("{} Binome le relance.", phrase(&panne.texte));
+            let texte = tr!("{} Binome le relance.", phrase(&panne.texte));
             self.post_system(st, &texte);
             return Some(true);
         }
@@ -241,7 +242,7 @@ impl Inner {
             0 => String::new(),
             n => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
         };
-        let texte = format!(
+        let texte = tr!(
             "{} Il continue avec {}{retour}.",
             phrase(&panne.texte),
             nom(&modele)
@@ -286,7 +287,7 @@ impl Inner {
         if let Some(avis) = avis
             && let Err(e) = self.code.prevenir_copie(agent_id, avis)
         {
-            Self::log_store_error("avis sur une copie non gardé", &e.texte());
+            Self::log_store_error(tr!("avis sur une copie non gardé"), &e.texte());
         }
     }
 
@@ -390,7 +391,7 @@ impl Chat {
         let agent = self
             .project()
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
-            .ok_or("Cet agent n'est plus dans le projet.")?;
+            .ok_or(tr!("Cet agent n'est plus dans le projet."))?;
         if !pause {
             self.inner.lever_les_freins(agent_id)?;
         }
@@ -401,9 +402,9 @@ impl Chat {
             return Ok(());
         }
         let quoi = if pause {
-            "est en pause : ce que tu lui écris l'attend."
+            tr!("est en pause : ce que tu lui écris l'attend.")
         } else {
-            "reprend."
+            tr!("reprend.")
         };
         self.say_system(&format!("« {} » {quoi}", agent.name));
         Ok(())

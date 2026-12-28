@@ -15,6 +15,7 @@ use binome_connaissances::index::{Compte, Erreur, Index, Source};
 use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::memoire::{self, Souvenir};
 use binome_core::protocol::ServerMsg;
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use binome_store::settings::{Knowledge, KnowledgeModel};
 use tokio::runtime::Handle;
@@ -68,7 +69,7 @@ pub(super) fn lancer(partage: Arc<Partage>, salle: Weak<Room>, souvenirs: Vec<So
         while let Some(room) = o.attendre(&partage, &salle) {
             let tour = catch_unwind(AssertUnwindSafe(|| o.tour(&partage, &room)));
             if tour.is_err() {
-                o.rate(&partage, "l'index s'est arrêté sur une erreur".into());
+                o.rate(&partage, tr!("l'index s'est arrêté sur une erreur").into());
             }
             o.annoncer(&partage, &room);
         }
@@ -281,8 +282,9 @@ impl Ouvrier {
             rt.block_on(chat.ensure_masque());
         }
         if self.rt.is_some() && !chat.masque_pret() {
-            let pourquoi =
-                "les secrets du projet ne se lisent pas : l'index attend de pouvoir les masquer";
+            let pourquoi = tr!(
+                "les secrets du projet ne se lisent pas : l'index attend de pouvoir les masquer"
+            );
             self.attendre_avant_de_reprendre(p, pourquoi.into());
             return Ok(());
         }
@@ -619,7 +621,7 @@ impl Ouvrier {
             }
             Err(e) => {
                 tracing::warn!("recherche par le sens : {e}");
-                self.modele_casse = Some((chemin, format!("Recherche par le sens : {e}")));
+                self.modele_casse = Some((chemin, tr!("Recherche par le sens : {e}")));
             }
         }
         Ok(())

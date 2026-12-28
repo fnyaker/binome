@@ -6,6 +6,7 @@ use base64::Engine as _;
 use binome_agents::{AgentStatus as HarnessStatus, Block};
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus, ServerMsg};
+use binome_langue::tr;
 
 use super::{Inner, Runtime, new_message};
 
@@ -58,9 +59,9 @@ pub(super) fn composer(
         let mut texte = texte.clone();
         if nommer && !images.is_empty() {
             let quoi = if accepte {
-                "Images jointes"
+                tr!("Images jointes")
             } else {
-                "Images jointes que tu ne peux pas voir (ton harness n'accepte pas les images)"
+                tr!("Images jointes que tu ne peux pas voir (ton harness n'accepte pas les images)")
             };
             texte.push_str(&format!("\n\n{quoi} : {}", noms(images)));
         }
@@ -85,15 +86,12 @@ pub(super) fn composer(
 /// Ce que dit le fil quand un agent ne lit pas les images ; `autres` : les
 /// agents du projet qui les lisent.
 fn avis_refus(agent: &str, images: &[String], autres: &[String]) -> String {
-    let mut texte = format!(
+    let mut texte = tr!(
         "Images non transmises à « {agent} » : {}. Cet agent ne lit pas les images, il a reçu le texte seul.",
         images.join(", ")
     );
     if !autres.is_empty() {
-        texte.push_str(&format!(
-            " Dans ce projet, les lisent : {}.",
-            autres.join(", ")
-        ));
+        texte.push_str(&tr!(" Dans ce projet, les lisent : {}.", autres.join(", ")));
     }
     texte
 }
@@ -117,7 +115,7 @@ impl Inner {
             .iter()
             .map(|i| {
                 self.store.verifier_image(&self.project_id, i).map_err(|_| {
-                    format!(
+                    tr!(
                         "Message non envoyé : l'image « {} » est introuvable. Joins-la de nouveau.",
                         i.name
                     )
@@ -147,7 +145,7 @@ impl Inner {
             avis.push(avis_refus(agent, &envoi.refusees, &autres));
         }
         if !envoi.illisibles.is_empty() {
-            avis.push(format!(
+            avis.push(tr!(
                 "Images introuvables dans le projet, non transmises à « {agent} » : {}.",
                 envoi.illisibles.join(", ")
             ));

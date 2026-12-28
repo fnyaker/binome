@@ -19,6 +19,7 @@ use binome_core::Actor;
 use binome_core::essais::Releves;
 use binome_core::protocol::{ApprovalKind, ChoixAvis, ServerMsg};
 use binome_core::recettes::{MONTRER, Recette, Recettes, TESTER, TESTER_VITE};
+use binome_langue::{texte, tr};
 use binome_store::Store;
 use binome_store::apercus::{
     AvisRendu, EtatDetection, EtatTests, MAX_VERSIONS, Tests, Variante, VersionMontree,
@@ -75,10 +76,10 @@ struct Course {
 }
 
 /// Pourquoi des tests s'arrêtent.
-const REJETEE: &str = "Tu as rejeté cette version.";
-const REMPLACEE: &str = "Une version plus récente est montrée.";
-const FERMEE: &str = "Binome s'est fermé avant la fin.";
-pub(super) const ARRETES: &str = "Arrêtés à la demande.";
+const REJETEE: &str = texte!("Tu as rejeté cette version.");
+const REMPLACEE: &str = texte!("Une version plus récente est montrée.");
+const FERMEE: &str = texte!("Binome s'est fermé avant la fin.");
+pub(super) const ARRETES: &str = texte!("Arrêtés à la demande.");
 
 impl Table {
     fn versions(&mut self) -> &mut Vec<VersionMontree> {
@@ -148,14 +149,14 @@ fn a_la_fin(v: &VersionMontree, prevenir: bool, raison: &str) -> Option<String> 
         EtatTests::Echoues => echec(v),
         EtatTests::Reussis if v.reculs_a_voir() => qualite::reculs(v),
         EtatTests::Reussis if est_bonne(v) => {
-            "Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.".into()
+            tr!("Les tests complets ont réussi et l'humain a trouvé cette version bonne : elle est prête à commiter.").into()
         }
         EtatTests::Reussis if prevenir => {
-            "Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.".into()
+            tr!("Les tests complets de la version montrée ont réussi. L'avis de l'humain manque encore.").into()
         }
         EtatTests::Reussis if v.tests.instables => qualite::INSTABLES.into(),
         EtatTests::Absents if prevenir => {
-            format!("Les tests complets n'ont pas pu partir : {raison}")
+            tr!("Les tests complets n'ont pas pu partir : {raison}")
         }
         _ => return None,
     })
@@ -164,9 +165,9 @@ fn a_la_fin(v: &VersionMontree, prevenir: bool, raison: &str) -> Option<String> 
 /// Ce que l'agent lit quand les tests de sa version ont échoué.
 fn echec(v: &VersionMontree) -> String {
     let suite = if est_bonne(v) {
-        "L'humain a déjà trouvé cette version bonne"
+        tr!("L'humain a déjà trouvé cette version bonne")
     } else {
-        "L'humain regarde peut-être encore cette version"
+        tr!("L'humain regarde peut-être encore cette version")
     };
     let instables = if v.tests.instables {
         format!("{}\n\n", qualite::INSTABLES)
@@ -299,28 +300,32 @@ impl Room {
             // Le code va changer : seule la variante gardée se testera.
             _ if a_choisir => {
                 self.sans_tests(&id, "");
-                "L'humain choisit une variante ; les tests complets partiront quand tu montreras le résultat.".into()
+                tr!("L'humain choisit une variante ; les tests complets partiront quand tu montreras le résultat.").into()
             }
             PreviewTests::Off => {
                 self.sans_tests(&id, "");
                 String::new()
             }
             PreviewTests::After => {
-                "Les tests complets partiront quand l'humain l'aura trouvée bonne.".into()
+                tr!("Les tests complets partiront quand l'humain l'aura trouvée bonne.").into()
             }
             PreviewTests::Now => match self.tester_seul(&id, agent.0).await {
-                EtatTests::EnCours => "Les tests complets tournent en arrière-plan, sur une copie figée du code : tu seras prévenu s'ils échouent.".into(),
-                EtatTests::Accord => "Les tests complets partiront quand l'humain aura accepté leur commande dans la carte.".into(),
-                _ => format!("Rien ne la teste : {}", self.raison(&id)),
+                EtatTests::EnCours => tr!("Les tests complets tournent en arrière-plan, sur une copie figée du code : tu seras prévenu s'ils échouent.").into(),
+                EtatTests::Accord => tr!("Les tests complets partiront quand l'humain aura accepté leur commande dans la carte.").into(),
+                _ => tr!("Rien ne la teste : {}", self.raison(&id)),
             },
         };
         if !a_choisir {
             self.flux_de_version(agent.1, &id, recette, question);
         }
         let suite = if en_attente < limite {
-            "Tu peux commencer la suite sans attendre : l'humain verra cette version à son retour."
+            tr!(
+                "Tu peux commencer la suite sans attendre : l'humain verra cette version à son retour."
+            )
         } else {
-            "Finis ton tour sans commencer autre chose : la réponse de l'humain t'arrivera dans le fil."
+            tr!(
+                "Finis ton tour sans commencer autre chose : la réponse de l'humain t'arrivera dans le fil."
+            )
         };
         let morceaux: Vec<&str> = [tests.as_str(), suite]
             .into_iter()
@@ -387,11 +392,11 @@ impl Room {
 
     /// Les tests complets, précédés des plus rapides s'il y en a.
     fn recette_tester(&self) -> Result<(Recettes, Recette), String> {
-        let sans = || format!("le projet n'a pas de recette « {TESTER} ».");
+        let sans = || tr!("le projet n'a pas de recette « {TESTER} ».");
         let recettes = self.recettes()?.ok_or_else(sans)?;
         let r = recettes.recettes.get(TESTER).cloned().ok_or_else(sans)?;
         if r.serveur {
-            return Err(format!(
+            return Err(tr!(
                 "la recette « {TESTER} » est un serveur, elle ne finit pas."
             ));
         }
@@ -406,7 +411,7 @@ impl Room {
     /// l'humain. Les tests qui tournaient s'arrêtent.
     fn lancer_epreuve(&self, id: &str, agent: Option<&str>, prevenir: bool) -> Result<(), String> {
         if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
+            return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
             return Err(super::ARCHIVE.into());
@@ -414,9 +419,11 @@ impl Room {
         let (recettes, recette) = self.recette_tester()?;
         let arret = Arc::new(AtomicBool::new(false));
         self.changer_epreuves(|t| {
-            const PERDUE: &str = "Cette version n'est plus gardée.";
+            const PERDUE: &str = texte!("Cette version n'est plus gardée.");
             if !t.trouver(id).ok_or(PERDUE)?.variantes.is_empty() {
-                return Err("Garde une seule variante, puis montre-la avec demander_avis.".into());
+                return Err(
+                    tr!("Garde une seule variante, puis montre-la avec demander_avis.").into(),
+                );
             }
             t.couper(REMPLACEE);
             t.avant = None;
@@ -543,7 +550,9 @@ impl Room {
         if rejet {
             let mut suite = String::new();
             if coupes || flux {
-                suite.push_str(" Les tests qui tournaient sur cette version sont arrêtés.");
+                suite.push_str(tr!(
+                    " Les tests qui tournaient sur cette version sont arrêtés."
+                ));
             }
             if bug {
                 suite.push_str(self.noter_echappe(texte));
@@ -553,7 +562,7 @@ impl Room {
         self.connaitre_tests();
         if let Some(x) = v.variantes.iter().find(|x| x.choisie) {
             self.reprendre_image(&v.id, &x.id);
-            return format!(
+            return tr!(
                 " Je garde la variante « {} » : retire les autres du code, puis montre-moi le résultat.",
                 x.nom
             );
@@ -602,23 +611,23 @@ impl Room {
     /// code d'aujourd'hui.
     pub(super) async fn tester_version(&self, agent: &str) -> Result<String, String> {
         let derniere = self.epreuves(|t| t.versions().first().cloned());
-        let v = derniere.ok_or("Aucune version montrée : commence par demander_avis.")?;
+        let v = derniere.ok_or(tr!("Aucune version montrée : commence par demander_avis."))?;
         if v.avis.is_some() && !est_bonne(&v) {
-            return Err("L'humain a rejeté la dernière version : montre la nouvelle avec demander_avis, ses tests partiront avec elle.".into());
+            return Err(tr!("L'humain a rejeté la dernière version : montre la nouvelle avec demander_avis, ses tests partiront avec elle.").into());
         }
         let (_, recette) = self.recette_tester()?;
         let chat = self.chat();
         if chat.moteur_des_recettes(Some(agent)).await?.is_none() {
-            let titre = format!("Lancer « {TESTER} » : {}", recette.commande);
+            let titre = tr!("Lancer « {TESTER} » : {}", recette.commande);
             chat.approve(agent, ApprovalKind::Permission, &titre)
                 .await?;
             if self.recette_tester()?.1 != recette {
-                return Err("La recette a changé entre-temps : relance.".into());
+                return Err(tr!("La recette a changé entre-temps : relance.").into());
             }
         }
         self.relever_tests(&v.id).await;
         self.lancer_epreuve(&v.id, Some(agent), true)?;
-        Ok("Les tests complets repartent sur une copie figée du code actuel. Finis ton tour : tu seras prévenu du résultat.".into())
+        Ok(tr!("Les tests complets repartent sur une copie figée du code actuel. Finis ton tour : tu seras prévenu du résultat.").into())
     }
 
     /// Un agent veut pousser : la dernière version montrée doit avoir passé ses
@@ -628,7 +637,7 @@ impl Room {
             return Ok(None);
         };
         if let Some(flux) = self.flux_de_version_en_cours() {
-            return Err(format!(
+            return Err(tr!(
                 "Le flux « {flux} » travaille encore sur la dernière version montrée : attends qu'il ait fini."
             ));
         }
@@ -641,14 +650,20 @@ impl Room {
 fn suite_du_bon(etat: EtatTests, reculs: bool) -> &'static str {
     match etat {
         EtatTests::Reussis if reculs => {
-            " Les tests complets ont réussi, mais il en manque ou ils ont changé : attends que je l'aie accepté dans la carte."
+            tr!(
+                " Les tests complets ont réussi, mais il en manque ou ils ont changé : attends que je l'aie accepté dans la carte."
+            )
         }
-        EtatTests::Reussis => " Les tests complets ont réussi : elle est prête à commiter.",
+        EtatTests::Reussis => tr!(" Les tests complets ont réussi : elle est prête à commiter."),
         EtatTests::EnCours => {
-            " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
+            tr!(
+                " Les tests complets tournent encore : attends leur résultat avant de commiter, il t'arrivera ici."
+            )
         }
         EtatTests::Echoues => {
-            " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
+            tr!(
+                " Mais les tests complets ont échoué : corrige sans changer ce que je vois, puis relance-les avec tester_version."
+            )
         }
         _ => "",
     }
@@ -657,13 +672,13 @@ fn suite_du_bon(etat: EtatTests, reculs: bool) -> &'static str {
 /// La dernière version montrée laisse-t-elle partir le code ?
 fn avant_envoi(v: &VersionMontree) -> Result<Option<&'static str>, String> {
     match v.tests.etat {
-            EtatTests::EnCours => Err("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.".into()),
-            EtatTests::Echoues => Err("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.".into()),
-            _ if v.reculs_a_voir() => Err("Des tests ont été retirés ou changés depuis la dernière bonne version : l'humain doit l'accepter dans la carte Aperçu, ou remets-les.".into()),
+            EtatTests::EnCours => Err(tr!("Les tests complets de la dernière version montrée tournent encore : attends leur résultat, il t'arrivera dans le fil.").into()),
+            EtatTests::Echoues => Err(tr!("Les tests complets de la dernière version montrée ont échoué : corrige, puis relance-les avec tester_version.").into()),
+            _ if v.reculs_a_voir() => Err(tr!("Des tests ont été retirés ou changés depuis la dernière bonne version : l'humain doit l'accepter dans la carte Aperçu, ou remets-les.").into()),
             EtatTests::Reussis if est_bonne(v) => Ok(None),
-            _ if v.avis.is_none() => Ok(Some("Tu n'as pas encore donné ton avis sur la dernière version montrée.")),
-            _ if !est_bonne(v) => Ok(Some("Tu as rejeté la dernière version montrée.")),
-            _ => Ok(Some("La dernière version montrée n'a pas été testée jusqu'au bout.")),
+            _ if v.avis.is_none() => Ok(Some(tr!("Tu n'as pas encore donné ton avis sur la dernière version montrée."))),
+            _ if !est_bonne(v) => Ok(Some(tr!("Tu as rejeté la dernière version montrée."))),
+            _ => Ok(Some(tr!("La dernière version montrée n'a pas été testée jusqu'au bout."))),
         }
 }
 
@@ -677,9 +692,9 @@ fn message(versions: &[VersionMontree]) -> ServerMsg {
 /// Le nom d'un aperçu dans une phrase.
 pub(super) fn nom_apercu(recette: &str) -> String {
     if recette == MONTRER {
-        "l'aperçu".to_string()
+        tr!("l'aperçu").to_string()
     } else {
-        format!("l'aperçu « {recette} »")
+        tr!("l'aperçu « {recette} »")
     }
 }
 
@@ -695,7 +710,7 @@ struct Depart {
 impl Depart {
     /// Fige le code, lance les tests et attend leur fin.
     async fn courir(&self, me: &Weak<Room>) -> Result<(), String> {
-        const FERME: &str = "Le projet est fermé.";
+        const FERME: &str = texte!("Le projet est fermé.");
         let (source, cible) = {
             let room = me.upgrade().ok_or(FERME)?;
             let racines = room.racines_recettes()?;

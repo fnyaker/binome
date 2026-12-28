@@ -1,6 +1,7 @@
 //! Les tests d'une condition ou de l'arrêt d'une boucle : une valeur, une
 //! comparaison, ce qui est attendu. Pas de langage à apprendre.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -50,7 +51,7 @@ pub fn lire(liste: &[Value]) -> Result<Vec<Test>, String> {
         .enumerate()
         .map(|(i, v)| {
             serde_json::from_value(v.clone()).map_err(|_| {
-                format!(
+                tr!(
                     "Le test {} est mal écrit : il faut valeur, test (est, n_est_pas, contient, ne_contient_pas, plus_grand, plus_petit, est_vrai, est_faux, est_vide, n_est_pas_vide) et attendu.",
                     i + 1
                 )

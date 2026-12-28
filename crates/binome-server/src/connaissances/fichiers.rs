@@ -5,6 +5,7 @@ use std::path::Path;
 
 use binome_connaissances::decoupe::{self, Passage};
 use binome_core::fichiers::{DEBUT_TEXTE, est_texte};
+use binome_langue::texte;
 use binome_store::coffre::Masque;
 
 use super::pdf;
@@ -14,18 +15,18 @@ use crate::code::disque::{self, Lu, Ouvert};
 use crate::documents;
 use crate::room::Room;
 
-pub(super) const SECRETS: &str = "fichiers de secrets";
-pub(super) const REGLAGE: &str = "écartés par les réglages";
+pub(super) const SECRETS: &str = texte!("fichiers de secrets");
+pub(super) const REGLAGE: &str = texte!("écartés par les réglages");
 pub(super) const PLEIN: &str = "index plein";
-const MEDIAS: &str = "images, sons et vidéos";
-const BINAIRES: &str = "fichiers sans texte";
-const GROS: &str = "textes de plus de 1 Mio";
-const GROS_PDF: &str = "PDF de plus de 50 Mio";
-const PDF_ILLISIBLE: &str = "PDF illisibles";
-const PDF_VIDE: &str = "PDF sans texte (numérisés)";
+const MEDIAS: &str = texte!("images, sons et vidéos");
+const BINAIRES: &str = texte!("fichiers sans texte");
+const GROS: &str = texte!("textes de plus de 1 Mio");
+const GROS_PDF: &str = texte!("PDF de plus de 50 Mio");
+const PDF_ILLISIBLE: &str = texte!("PDF illisibles");
+const PDF_VIDE: &str = texte!("PDF sans texte (numérisés)");
 const CLASSEUR: &str = "classeurs illisibles";
-const A_CONVERTIR: &str = "documents jamais ouverts dans une carte Fichier";
-pub(super) const ILLISIBLE: &str = "fichiers illisibles";
+const A_CONVERTIR: &str = texte!("documents jamais ouverts dans une carte Fichier");
+pub(super) const ILLISIBLE: &str = texte!("fichiers illisibles");
 
 /// Ce qu'un fichier donne à l'index.
 #[derive(Debug, PartialEq, Eq)]

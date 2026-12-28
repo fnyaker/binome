@@ -2,6 +2,7 @@
 //! familles d'outils de Binome qu'on lui retire, et les commandes interdites
 //! ou toujours soumises à l'accord de l'humain.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::heritage::{Effective, Overrides};
@@ -36,13 +37,13 @@ impl Famille {
     /// Son nom, comme dans l'interface (`web/src/permissions.ts`).
     pub fn nom(self) -> &'static str {
         match self {
-            Famille::Canevas => "Canevas",
-            Famille::Cartes => "Cartes",
-            Famille::Fichiers => "Fichiers montrés et réservés",
-            Famille::Recettes => "Recettes et aperçu",
-            Famille::Flux => "Flux",
-            Famille::Git => "Git",
-            Famille::Connaissances => "Recherche et mémoire",
+            Famille::Canevas => tr!("Canevas"),
+            Famille::Cartes => tr!("Cartes"),
+            Famille::Fichiers => tr!("Fichiers montrés et réservés"),
+            Famille::Recettes => tr!("Recettes et aperçu"),
+            Famille::Flux => tr!("Flux"),
+            Famille::Git => tr!("Git"),
+            Famille::Connaissances => tr!("Recherche et mémoire"),
         }
     }
 }
@@ -147,17 +148,17 @@ fn ranger(motifs: &mut Vec<String>) -> Result<(), String> {
             continue;
         }
         if motif.chars().count() > MAX_MOTIF {
-            return Err(format!(
+            return Err(tr!(
                 "un motif de commande fait {MAX_MOTIF} caractères au plus"
             ));
         }
         if mots(&motif).is_empty() {
-            return Err(format!("« {motif} » n'est pas un motif de commande"));
+            return Err(tr!("« {motif} » n'est pas un motif de commande"));
         }
         out.push(motif);
     }
     if out.len() > MAX_MOTIFS {
-        return Err(format!("{MAX_MOTIFS} motifs de commande au plus par liste"));
+        return Err(tr!("{MAX_MOTIFS} motifs de commande au plus par liste"));
     }
     *motifs = out;
     Ok(())
