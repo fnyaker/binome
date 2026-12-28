@@ -1,0 +1,214 @@
+{
+ "vers_page": [
+  {
+   "nom": "image clé H.264",
+   "message": {
+    "sorte": "image",
+    "codec": "h264",
+    "cle": true,
+    "numero": 7,
+    "largeur": 1920,
+    "hauteur": 1080,
+    "haut": 0,
+    "bande": 1080,
+    "octets": "0000000167"
+   },
+   "hex": "0101010000000707800438000004380000000167"
+  },
+  {
+   "nom": "bande JPEG",
+   "message": {
+    "sorte": "image",
+    "codec": "jpeg",
+    "cle": false,
+    "numero": 4294967295,
+    "largeur": 1280,
+    "hauteur": 800,
+    "haut": 256,
+    "bande": 64,
+    "octets": "ffd8"
+   },
+   "hex": "010200ffffffff0500032001000040ffd8"
+  },
+  {
+   "nom": "pointeur",
+   "message": {
+    "sorte": "pointeur",
+    "x": 4,
+    "y": 300,
+    "png": "89504e47"
+   },
+   "hex": "020004012c89504e47"
+  },
+  {
+   "nom": "pointeur caché",
+   "message": {
+    "sorte": "pointeur",
+    "x": 0,
+    "y": 0,
+    "png": ""
+   },
+   "hex": "0200000000"
+  },
+  {
+   "nom": "état",
+   "message": {
+    "sorte": "etat",
+    "largeur": 1280,
+    "hauteur": 800,
+    "codec": "h264",
+    "images": 30,
+    "debit": 6000
+   },
+   "hex": "037b226c617267657572223a313238302c2268617574657572223a3830302c22636f646563223a2268323634222c22696d61676573223a33302c226465626974223a363030307d"
+  },
+  {
+   "nom": "capture",
+   "message": {
+    "sorte": "capture",
+    "id": 12,
+    "png": "89504e47"
+   },
+   "hex": "040000000c89504e47"
+  },
+  {
+   "nom": "réponse",
+   "message": {
+    "sorte": "reponse",
+    "id": 3
+   },
+   "hex": "057b226964223a337d"
+  },
+  {
+   "nom": "réponse avec une erreur",
+   "message": {
+    "sorte": "reponse",
+    "id": 3,
+    "erreur": "Touche inconnue : « foo »."
+   },
+   "hex": "057b226964223a332c22657272657572223a22546f7563686520696e636f6e6e7565203a20c2ab20666f6f20c2bb2e227d"
+  }
+ ],
+ "refuses": [
+  {
+   "nom": "vide",
+   "hex": ""
+  },
+  {
+   "nom": "sorte inconnue",
+   "hex": "09"
+  },
+  {
+   "nom": "image coupée",
+   "hex": "010101000000"
+  },
+  {
+   "nom": "codec inconnu",
+   "hex": "010901000000070001000100000001"
+  },
+  {
+   "nom": "capture coupée",
+   "hex": "0400"
+  },
+  {
+   "nom": "état illisible",
+   "hex": "037b"
+  }
+ ],
+ "vers_bureau": [
+  {
+   "t": "regarder",
+   "codecs": [
+    "h264",
+    "jpeg"
+   ],
+   "qualite": {
+    "mode": "auto"
+   }
+  },
+  {
+   "t": "regarder",
+   "codecs": [
+    "jpeg"
+   ],
+   "qualite": {
+    "mode": "manuelle",
+    "images": 30,
+    "debit": 4000,
+    "nettete": 25
+   }
+  },
+  {
+   "t": "arreter"
+  },
+  {
+   "t": "cle"
+  },
+  {
+   "t": "recu",
+   "numero": 7,
+   "octets": 51234,
+   "ms": 250
+  },
+  {
+   "t": "taille",
+   "largeur": 1281,
+   "hauteur": 800
+  },
+  {
+   "t": "souris",
+   "x": 10,
+   "y": 20
+  },
+  {
+   "t": "bouton",
+   "bouton": "gauche",
+   "bas": true
+  },
+  {
+   "t": "molette",
+   "dx": 0,
+   "dy": 1.5
+  },
+  {
+   "t": "touche",
+   "code": "KeyA",
+   "bas": false
+  },
+  {
+   "t": "texte",
+   "texte": "é€"
+  },
+  {
+   "t": "gestes",
+   "id": 3,
+   "gestes": [
+    {
+     "action": "left_click",
+     "coordinate": [
+      10,
+      20
+     ]
+    },
+    {
+     "action": "type",
+     "text": "salut"
+    }
+   ]
+  },
+  {
+   "t": "capture",
+   "id": 12,
+   "zone": {
+    "x": 0,
+    "y": 0,
+    "largeur": 100,
+    "hauteur": 50
+   }
+  },
+  {
+   "t": "capture",
+   "id": 13
+  }
+ ]
+}
