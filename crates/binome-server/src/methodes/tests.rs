@@ -281,12 +281,14 @@ fn a_source_does_not_read_more_than_its_share() {
     let l = lieu();
     for i in 0..6 {
         let nom = format!("m{i}");
-        l.ailleurs(&nom, "SKILL.md", &fiche(&nom, "x").brut());
-        l.ailleurs(&nom, "donnees", &"x".repeat(4 << 20));
+        let brut = fiche(&nom, "x").brut();
+        l.ailleurs(&nom, "SKILL.md", &brut);
+        l.ailleurs(&nom, "donnees", &"x".repeat((4 << 20) - brut.len()));
     }
-    let lisibles = l.s.toutes().iter().filter(|m| m.fiche.is_ok()).count();
-    assert_eq!(lisibles, 4);
-    assert!(l.s.toutes()[4].fiche.clone().unwrap_err().contains("20 Mo"));
+    // Cinq de 4 Mo tiennent tout juste.
+    let toutes = l.s.toutes();
+    assert_eq!(toutes.iter().filter(|m| m.fiche.is_ok()).count(), 5);
+    assert!(toutes[5].fiche.clone().unwrap_err().contains("20 Mo"));
 }
 
 #[test]
@@ -330,4 +332,11 @@ fn links_never_lead_out_of_the_project() {
     symlink(&dehors, l.travail.join(".agents")).unwrap();
     refus(l.s.ecrire(&fiche("z", "x"), None, "Ada"));
     assert!(Path::new(&dehors).join("secret").exists());
+}
+
+#[test]
+fn an_error_says_its_text() {
+    for e in [Erreur::Absente, Erreur::Conflit, Erreur::Refus] {
+        assert_eq!(e("ça".into()).texte(), "ça");
+    }
 }

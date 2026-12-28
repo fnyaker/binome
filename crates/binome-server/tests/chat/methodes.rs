@@ -546,3 +546,120 @@ async fn open_cards_hear_that_methods_are_turned_off() {
     assert!(r.send().await.unwrap().status().is_success());
     c.expect("modèle retiré", annonce).await;
 }
+
+#[tokio::test]
+async fn a_long_index_stays_short_and_says_what_it_leaves_out() {
+    let e = env_mcp(two_agents()).await;
+    // Trois cents caractères se montrent ; un de plus, et la suite se coupe.
+    e.methode("a00", json!({ "description": "é".repeat(300) }))
+        .await;
+    for i in 1..30 {
+        let nom = format!("a{i:02}");
+        e.methode(&nom, json!({ "description": "é".repeat(301) }))
+            .await;
+    }
+    let mut c = e.join("Maître").await;
+    let recu = tour(&e, &mut c, "Bonjour").await;
+    assert!(recu.contains(&format!("- a00 : {}\n", "é".repeat(300))));
+    assert!(recu.contains(&format!("- a01 : {}…\n", "é".repeat(300))));
+    // 6 000 caractères : 1 + 18 lignes de 309 ou 310 caractères, et cinq
+    // livrées dont les plus courtes tiennent encore.
+    let montrees = recu.matches("\n- a").count();
+    let reste = recu.split("(Et ").nth(1).unwrap();
+    let tues: usize = reste.split(' ').next().unwrap().parse().unwrap();
+    assert!(reste.contains(" de plus : chercher_methode.)"), "{recu}");
+    let debut = recu.find("\n- a00").unwrap();
+    let liste = &recu[debut..recu.find("\n(Et ").unwrap()];
+    let long = liste.chars().count();
+    assert!((5700..=6000).contains(&long), "{long}");
+    assert_eq!(liste.matches("\n- ").count() + tues, 35, "{montrees}");
+}
+
+#[tokio::test]
+async fn a_method_never_carries_a_secret_to_an_agent() {
+    const SECRET: &str = "sk-methodes-0123456789";
+    let e = env_mcp(two_agents()).await;
+    e.memory_vault();
+    e.methode(
+        "souder",
+        json!({ "description": format!("Avec {SECRET}."), "texte": format!("Tape {SECRET}."),
+                "outils": ["ajouter_note"] }),
+    )
+    .await;
+    let secret = json!({ "name": "JETON", "value": SECRET });
+    assert_eq!(e.secrets(reqwest::Method::PUT, secret).await.0, 200);
+    let mut c = e.join("Maître").await;
+    let recu = tour(&e, &mut c, "souder").await;
+    assert!(recu.contains("- souder : Avec [secret JETON]."), "{recu}");
+    for dit in [
+        e.ok("a1", "chercher_methode", json!({})).await,
+        e.reponse("a2", json!({ "texte": "a" })).await,
+        e.ok("a1", "lire_methode", json!({ "nom": "souder" })).await,
+    ] {
+        assert!(
+            dit.contains("[secret JETON]") && !dit.contains(SECRET),
+            "{dit}"
+        );
+    }
+    // Et ce qu'un agent en écrit n'en garde pas la valeur.
+    let ecrite = json!({ "nom": "coller", "description": "d", "texte": format!("x {SECRET}") });
+    e.ok("a1", "ecrire_methode", ecrite).await;
+    let v = e.meth_ok("GET", "/projet/coller", None).await;
+    assert_eq!(v["texte"], "x [secret JETON]");
+}
+
+#[tokio::test]
+async fn a_method_of_all_projects_gives_its_files_by_the_tool() {
+    let e = env(two_agents()).await;
+    e.ecrire_fichier(
+        ".agents/skills/souder/SKILL.md",
+        "---\nname: souder\ndescription: d\n---\nChauffe.\n",
+    );
+    e.ecrire_fichier(".agents/skills/souder/plan.md", "Le plan.");
+    let v = e.meth_ok("GET", "/projet/souder", None).await;
+    let vue = json!({ "empreinte": v["empreinte"] });
+    e.meth_ok("POST", "/projet/souder/accepter", Some(vue))
+        .await;
+    let ici = e.ok("a1", "lire_methode", json!({ "nom": "souder" })).await;
+    assert!(ici.contains("Ils sont dans .agents/skills/"), "{ici}");
+    let vers = json!({ "vers": "commun" });
+    e.meth_ok("POST", "/projet/souder/copier", Some(vers)).await;
+    // Celle du projet cache celle de tous, puis lui laisse la place.
+    assert_eq!(e.vue("commun", "souder").await["remplacee"], true);
+    e.meth_ok("DELETE", "/projet/souder", None).await;
+    assert_eq!(e.vue("commun", "souder").await["remplacee"], false);
+    let la = e.ok("a1", "lire_methode", json!({ "nom": "souder" })).await;
+    assert!(
+        la.ends_with("Ses fichiers : plan.md. Lis-en un avec lire_methode, fichier."),
+        "{la}"
+    );
+    let f = json!({ "nom": "souder", "fichier": "plan.md" });
+    assert_eq!(e.ok("a1", "lire_methode", f).await, "Le plan.");
+    // Compté une fois par lecture du texte, pas du fichier.
+    let servie = &e.vue("commun", "souder").await["servie"];
+    assert_eq!(
+        (&servie["fois"], &servie["agent"]),
+        (&json!(2), &json!("Assistant"))
+    );
+}
+
+#[tokio::test]
+async fn a_flow_step_only_gets_its_instruction() {
+    let e = env_mcp(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    tour(&e, &mut c, "Bonjour").await;
+    let noeud = |nom: &str, sorte: &str, params: Value| json!({ "nom": nom, "sorte": sorte, "params": params });
+    let f = json!({ "nom": "F", "noeuds": [
+        noeud("Départ", "depart", json!({})),
+        noeud("Dit", "agent", json!({ "agent": "Assistant", "consigne": "corrige ce bug" })),
+    ], "liens": [{ "de": "Départ", "vers": "Dit" }] });
+    e.mener(f, json!({})).await;
+    let recus = e.prompts_of("Assistant").concat().concat();
+    assert!(recus.contains("corrige ce bug"), "{recus}");
+    assert!(!recus.contains("les plus proches"), "{recus}");
+    // La même demande, de l'humain, les cite.
+    c.say("corrige ce bug").await;
+    e.quiet().await;
+    let dit = e.prompts_of("Assistant").last().unwrap().concat();
+    assert!(dit.contains("corriger-un-bug"), "{dit}");
+}
