@@ -84,6 +84,7 @@ mod moments;
 mod navigateur;
 mod notifier;
 mod observations;
+mod plugins;
 mod projets;
 mod recettes;
 mod reseau;
@@ -167,6 +168,8 @@ struct Inner {
     acces: acces::Acces,
     harness: harness::Harness,
     machines: Arc<machines::Machines>,
+    /// Les plugins proposés (`docs/plugins.md` § 7).
+    plugins_proposes: Mutex<Arc<[plugins::catalogue::Propose]>>,
 }
 
 impl AppState {
@@ -223,6 +226,7 @@ impl AppState {
                 acces,
                 harness,
                 machines: Default::default(),
+                plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
             }),
         }
     }
@@ -265,6 +269,17 @@ impl AppState {
     /// y lancer des conteneurs (voir `docs/conteneurs-distants.md`).
     pub fn projet_distant(&self, machine: &str, projet: &str) -> Option<Distant> {
         self.inner.machines.distant(self.store(), machine, projet)
+    }
+
+    pub(crate) fn plugins_proposes(&self) -> Arc<[plugins::catalogue::Propose]> {
+        self.inner.plugins_proposes.lock().unwrap().clone()
+    }
+
+    /// Un autre catalogue de plugins (essais, `BINOME_PLUGINS_PROPOSES`).
+    pub fn set_plugins_proposes(&self, json: &str) -> Result<(), String> {
+        let lus: Vec<_> = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        *self.inner.plugins_proposes.lock().unwrap() = lus.into();
+        Ok(())
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
@@ -923,6 +938,7 @@ pub fn router(state: AppState) -> Router {
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .merge(echange::routes())
+        .merge(plugins::routes())
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())

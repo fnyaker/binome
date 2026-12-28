@@ -1,6 +1,9 @@
 //! Un serveur et un PC reliés pour de vrai, dans un même programme. Seul le
 //! moteur de conteneurs est faux : le « conteneur » est un processus d'ici.
 
+#[path = "../../binome-connecteur/tests/commun/surveiller.rs"]
+mod surveiller;
+
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -142,6 +145,7 @@ impl Monde {
     }
 
     async fn avec(gestion: &str, limites: Limites) -> Self {
+        surveiller::surveiller(Duration::from_secs(60));
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir(d.path().join("dedans")).unwrap();
         for (ou, script) in [("podman", DEHORS), ("dedans/podman", DEDANS)] {

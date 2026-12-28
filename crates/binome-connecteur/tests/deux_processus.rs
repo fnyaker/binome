@@ -37,6 +37,7 @@ async fn role_du_pc() {
     let Some(dossier) = std::env::var_os(DOSSIER).map(PathBuf::from) else {
         return;
     };
+    surveiller();
     let c = Connecteur::lancer(
         dossier.join("pc.json"),
         Tcp,

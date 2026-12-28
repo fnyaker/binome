@@ -19,6 +19,8 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 #[path = "chat/maitre.rs"]
 mod maitre;
+#[path = "chat/plugins.rs"]
+mod plugins;
 #[path = "chat/resume.rs"]
 mod resume;
 #[path = "chat/roles.rs"]

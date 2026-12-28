@@ -41,6 +41,7 @@ beforeEach(() => {
     deposerDocument: vi.fn(async () => ({ document: "e1" })),
     urlDocument: vi.fn(async () => ({ url: "/d/x" })),
     echap: vi.fn(),
+    travail: vi.fn(),
     annuler: vi.fn(),
     erreur: vi.fn(),
     battement: vi.fn(),
@@ -404,6 +405,12 @@ describe("les signaux de la carte", () => {
     signal({ signal: "retablir" });
     expect(vi.mocked(hote.annuler).mock.calls).toEqual([[false], [true]]);
     expect(hote.pret).not.toHaveBeenCalled();
+  });
+
+  it("dit si elle garde un travail pas enregistré", () => {
+    signal({ signal: "travail", enCours: true });
+    signal({ signal: "travail", enCours: "oui" });
+    expect(vi.mocked(hote.travail).mock.calls).toEqual([[true], [false]]);
   });
 
   it("prête, elle bat", () => {

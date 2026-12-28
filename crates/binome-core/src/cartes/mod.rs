@@ -196,6 +196,8 @@ pub struct Manifest {
     pub backend: Option<Backend>,
     /// La carte pose la question d'une étape : l'exécution et l'étape.
     pub demande_flux: Option<(String, String)>,
+    /// Le plugin dont la carte joint les fichiers (`docs/plugins.md` § 3).
+    pub plugin: Option<String>,
 }
 
 impl Manifest {
@@ -288,6 +290,10 @@ impl Manifest {
                     m.demande_flux =
                         Some(deux.ok_or("manifeste.demandeFlux nomme execution et etape.")?);
                 }
+                "plugin" => {
+                    let nom = valeur.as_str().filter(|n| crate::plugins::est_nom(n));
+                    m.plugin = Some(nom.ok_or("manifeste.plugin nomme un plugin.")?.into());
+                }
                 autre => {
                     return Err(format!(
                         "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
@@ -377,6 +383,9 @@ impl Manifest {
                 "demandeFlux".into(),
                 json!({ "execution": execution, "etape": etape }),
             );
+        }
+        if let Some(nom) = &self.plugin {
+            o.insert("plugin".into(), json!(nom));
         }
         Value::Object(o)
     }
@@ -846,6 +855,20 @@ mod tests {
         );
         let non = Manifest::lire(&json!({ "terminal": false })).unwrap();
         assert_eq!(non.json(), json!({}));
+    }
+
+    #[test]
+    fn a_card_may_name_its_plugin() {
+        let v = json!({ "plugin": "meteo" });
+        let m = Manifest::lire(&v).unwrap();
+        assert_eq!(m.plugin.as_deref(), Some("meteo"));
+        assert_eq!(m.json(), v);
+        for faux in [json!(true), json!("../x"), json!("")] {
+            assert_eq!(
+                Manifest::lire(&json!({ "plugin": faux })).unwrap_err(),
+                "manifeste.plugin nomme un plugin."
+            );
+        }
     }
 
     #[test]

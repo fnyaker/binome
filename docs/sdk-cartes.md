@@ -81,9 +81,11 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |
 | `binome.backend.appeler(nom, donnees, { delai })` | une fonction du back-end de la carte : son programme Python ou JavaScript, dans un conteneur ([back-end.md](back-end.md)) |
 | `binome.rust()` | les fonctions du module Rust de la carte ([rust.md](rust.md)) |
+| `binome.plugin` | `null`, ou `{ nom, adresse(chemin) }` : l'adresse d'un fichier de `fichiers/` du plugin de la carte ([plugins.md](plugins.md)) |
 | `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |
 | `binome.theme` | `nom`, `sombre`, `couleur(jeton)`, `surChangement` |
 | `binome.taille(largeur, hauteur)` | la taille de la carte |
+| `binome.travail(enCours)` | dit qu'un travail n'est pas enregistré : rien ne le perd sans demander |
 
 Une carte type : lire l'état, le montrer, le remontrer à chaque changement.
 

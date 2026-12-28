@@ -65,6 +65,9 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins installés | extension module retirer version licence partout rôles
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
@@ -219,6 +222,9 @@ Secrets [secrets, cle]
   Secrets de l'application | jeton clé api token mot de passe
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins installés | extension module retirer version licence partout rôles
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Cartes [cartes, carte]
   Réseau des cartes | internet
   Historique du code des cartes | versions
@@ -406,6 +412,9 @@ Dossiers [dossiers, dossier]
   Dossiers partagés | écriture lecture
 Serveurs MCP [mcp, prise]
   Serveurs MCP | outils commande adresse
+Plugins [plugins, plugin]
+  Plugins du projet | extension module allumer éteindre version manquant
+  Installer un plugin | extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger
 Secrets [secrets, cle]
   Secrets du projet | jeton clé api token mot de passe
 Export et modèle [modele, modele]

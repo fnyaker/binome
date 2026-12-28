@@ -15,6 +15,7 @@ est un zip :
 | `conversation.json`, `images/` | les 20 000 derniers messages, si la case est cochée (elle ne l'est pas) |
 | `fichiers/` | les fichiers du projet, si la case est cochée |
 | `pieces/` | les documents que les cartes se passent et que le projet cite encore ([back-end.md](back-end.md) § 5) |
+| `plugins/<nom>/` | les plugins dont il se sert, sauf ceux qu'on décoche ou que leur licence retient ([plugins.md](plugins.md) § 4) ; `version` vaut alors 2 |
 
 N'y sont jamais : les valeurs des secrets (remplacées par `[secret NOM]`
 partout, et un fichier qui en contient une n'est pas emporté), les accords, le

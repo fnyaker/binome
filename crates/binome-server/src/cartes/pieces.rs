@@ -17,7 +17,8 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use binome_core::fichiers::{nettoyer_nom, taille_lisible};
-use binome_store::pieces::{DOSSIER, est_empreinte, relever_empreintes};
+use binome_core::plugins::est_empreinte;
+use binome_store::pieces::{DOSSIER, relever_empreintes};
 use binome_store::{Journal, Store};
 use futures_util::{Stream, StreamExt};
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags};

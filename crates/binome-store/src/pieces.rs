@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use rusqlite::types::ValueRef;
 
 use crate::{Journal, Result, Store};
+use binome_core::plugins::est_empreinte;
 
 /// Leur dossier, dans celui du projet : un fichier par document, nommé par son
 /// empreinte.
@@ -24,15 +25,6 @@ const TABLES: [&str; 6] = [
     "card_versions_rust",
     "card_versions_backend",
 ];
-
-/// Une empreinte sha-256 telle que Binome l'écrit : 64 chiffres hexadécimaux
-/// en minuscules. Rien d'autre ne devient un nom de fichier.
-pub fn est_empreinte(texte: &str) -> bool {
-    texte.len() == 64
-        && texte
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
 
 /// Ajoute à `vers` les empreintes qu'un texte cite, où qu'elles soient.
 pub fn relever_empreintes(texte: &str, vers: &mut HashSet<String>) {
