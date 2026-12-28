@@ -125,7 +125,8 @@ et l'attend.
 
 Ces fonctions se posent aussitôt le tunnel créé : un message arrivé avant est
 perdu. En Python, elles se donnent à la création :
-`binome.tunnel("ecran", sur_message=f, sur_ouverture=g, sur_fermeture=h)`. Dans un
+`binome.tunnel("ecran", sur_message=f, sur_ouverture=g, sur_fermeture=h)`, et la
+première attend la fin du code de la carte, une seconde au plus. Dans un
 back-end, « ouvert » veut dire relié au moteur : rien ne lui dit si une page
 regarde.
 

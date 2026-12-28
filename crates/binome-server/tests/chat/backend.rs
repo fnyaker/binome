@@ -626,14 +626,17 @@ async fn essayer_le_tunnel(langage: &str, code: &str) {
 #[tokio::test]
 async fn a_tunnel_wakes_the_python_of_its_card() {
     let code = r#"
-import binome
+import binome, time
 
 def recu(m):
     if m == b"erreur":
         raise ValueError("exprès")
     t.envoyer(m[::-1])
 
-t = binome.tunnel("a/b", sur_message=recu)
+# Un message qui arrive avant la fin du code attend que `t` existe.
+ouvert = binome.tunnel("a/b", sur_message=recu)
+time.sleep(0.3)
+t = ouvert
 "#;
     essayer_le_tunnel("python", code).await;
 }

@@ -294,6 +294,7 @@ def demander(question, agent=None):
 
 
 _pret = threading.Event()
+_tunnel.pret = _pret
 
 
 def _attendre():
