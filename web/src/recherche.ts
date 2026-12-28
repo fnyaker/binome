@@ -149,13 +149,13 @@ export interface EtapeSuivie {
 
 /** Les agents de la recherche, dans l'ordre du flux. */
 export function etapesSuivies(r: Recit, definition: Recit["definition"], rapide: boolean, plan: Plan, demandes: Permission[]): EtapeSuivie[] {
-  const agents = (definition?.noeuds ?? []).filter((n) => n.sorte === "agent" && (n.nom === RAPIDE) === rapide);
-  return agents.map(({ id, nom }) => {
+  const agents = definition?.noeuds.filter((n) => n.sorte === "agent" && (n.nom === RAPIDE) === rapide);
+  return (agents ?? []).map(({ id, nom }) => {
     const e = r.etapes[id];
     const detail = plan.pistes[nom] ?? "";
     if (!e) return { nom, detail, etat: "a-venir", dit: "À venir", demandes: [] };
     const passage = e.passages.at(-1);
-    const siennes = e.etat === "en-cours" ? demandes.filter((d) => d.messageId === passage?.message) : [];
+    const siennes = demandes.filter((d) => d.messageId === passage?.message);
     const finie = e.etat === "finie" && passage?.duree !== undefined;
     return {
       nom,

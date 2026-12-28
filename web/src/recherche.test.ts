@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { lireDuDepot } from "../essais/depot";
 import type { Permission } from "./chat";
 import type { Recit } from "./flux/recits";
-import { champFlux, echecDe, enMarkdown, estRecherche, etapesSuivies, lireDemande, lirePlan, lireRapport, morceaux, siteDe, verifiees } from "./recherche";
+import { FLUX_RECHERCHE, champFlux, echecDe, enMarkdown, estRecherche, etapesSuivies, lireDemande, lirePlan, lireRapport, morceaux, siteDe, verifiees } from "./recherche";
 
 const SOURCES = [
   { titre: "Un", url: "https://www.un.fr/a?b=1", date: "2026-03-01", verifiee: true },
@@ -41,13 +42,17 @@ describe("ce que la carte garde", () => {
     ).toEqual({ reponse: "Oui [1].", rapport: "Détail", sources: SOURCES, limites: "Peu de sources", confiance: "moyenne" });
   });
 
+  it("lit chaque confiance", () => {
+    for (const confiance of ["forte", "moyenne", "faible"]) expect(lireRapport({ reponse: "Oui", confiance })?.confiance).toBe(confiance);
+  });
+
   it("garde ce qu'il peut d'un rapport abîmé, et le rang de chaque source", () => {
-    const r = lireRapport({ reponse: "Oui", sources: ["https://a.fr/x", null, 5, { url: "javascript:alert(1)" }, { url: "http://b.fr", verifiee: "oui" }], confiance: "totale" })!;
+    const r = lireRapport({ reponse: "Oui", sources: ["https://a.fr/x", null, 5, { url: "javascript:alert('https://a.fr')" }, { url: "http://b.fr", verifiee: "oui" }], confiance: "totale" })!;
     expect(r.sources).toEqual([
       { titre: "a.fr", url: "https://a.fr/x", date: "", verifiee: false },
       { titre: "Source illisible", url: null, date: "", verifiee: false },
       { titre: "Source illisible", url: null, date: "", verifiee: false },
-      { titre: "javascript:alert(1)", url: null, date: "", verifiee: false },
+      { titre: "javascript:alert('https://a.fr')", url: null, date: "", verifiee: false },
       { titre: "b.fr", url: "http://b.fr/", date: "", verifiee: false },
     ]);
     expect([r.rapport, r.limites, r.confiance]).toEqual(["", "", null]);
@@ -72,6 +77,12 @@ describe("les sources", () => {
     ]);
   });
 
+  it("lit les grands numéros et les espaces autour des virgules", () => {
+    const douze = Array.from({ length: 12 }, (_, i) => ({ titre: `S${i + 1}`, url: null, date: "", verifiee: false }));
+    const numeros = (t: string) => morceaux(t, douze).map((m) => (typeof m === "string" ? m : m.n));
+    expect(numeros("a[12] b[1  ,  11;2]")).toEqual(["a", 12, " b", 1, 11, 2]);
+  });
+
   it("colle le numéro au mot, pour qu'il ne parte pas seul à la ligne", () => {
     expect(morceaux(" [1] puis  ", SOURCES)).toEqual([{ n: 1, source: SOURCES[0] }, " puis  "]);
   });
@@ -83,6 +94,7 @@ describe("les sources", () => {
   it("nomme le site sans son www", () => {
     expect(siteDe("https://www.un.fr/a")).toBe("un.fr");
     expect(siteDe("https://docs.un.fr:8443/a")).toBe("docs.un.fr:8443");
+    expect(siteDe("https://mon.www.fr/a")).toBe("mon.www.fr");
   });
 
   it("compte celles qui sont recoupées", () => {
@@ -152,6 +164,13 @@ describe("suivre la recherche", () => {
     ]);
   });
 
+  it("une étape qui commence n'a encore aucun passage", () => {
+    const etapes = { p: { etat: "en-cours" as const, fois: 0, passages: [] } };
+    expect(etapesSuivies(recit({ etapes }), DEFINITION, false, plan, [demande("m")])[0]).toEqual({ nom: "Plan", detail: "", etat: "en-cours", dit: "En cours", demandes: [] });
+    const finie = { p: { etat: "finie" as const, fois: 1, passages: [] } };
+    expect(etapesSuivies(recit({ etapes: finie }), DEFINITION, false, plan, [])[0].dit).toBe("Finie");
+  });
+
   it("ne montre que l'agent d'une recherche rapide", () => {
     expect(etapesSuivies(recit({}), DEFINITION, true, plan, []).map((e) => e.nom)).toEqual(["Réponse rapide"]);
     expect(etapesSuivies(recit({}), undefined, true, plan, [])).toEqual([]);
@@ -164,6 +183,10 @@ describe("suivre la recherche", () => {
     expect(echecDe(recit({ etat: "echouee", erreur: "Panne" }))).toBe("Panne");
     expect(echecDe(recit({ etat: "arretee" }))).toBe("La recherche est arrêtée.");
     expect(echecDe(recit({ etat: "interrompue" }))).toBe("Binome s'est arrêté pendant la recherche.");
+  });
+
+  it("lance le flux livré", () => {
+    expect(FLUX_RECHERCHE).toBe(JSON.parse(lireDuDepot("crates/binome-flux/livres/recherche-approfondie.json").toString()).nom);
   });
 
   it("donne au flux la question et la carte à remplir", () => {
