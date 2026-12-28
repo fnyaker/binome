@@ -81,6 +81,7 @@ mod projets;
 mod recettes;
 mod reseau;
 mod resume;
+mod retard;
 mod room;
 mod rust;
 pub(crate) mod sauvegardes;
@@ -321,6 +322,13 @@ impl AppState {
     /// déposer une capture.
     pub fn jeton_capture(&self) -> &str {
         &self.inner.jeton_capture
+    }
+
+    /// Le moteur a-t-il reçu les `n` premières écritures de ce navigateur ? Oui
+    /// aussi d'un projet fermé : personne n'y écrit.
+    pub(crate) fn a_recu(&self, projet: &str, pair: binome_core::loro::PeerID, n: i32) -> bool {
+        let salle = self.inner.rooms.lock().unwrap().get(projet).cloned();
+        salle.is_none_or(|r| r.read(|d| d.oplog_vv().get(&pair).copied().unwrap_or(0) >= n))
     }
 
     /// La salle d'un projet, chargée depuis le disque à la première demande.
@@ -840,6 +848,10 @@ pub fn router(state: AppState) -> Router {
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            retard::attendre,
+        ))
         .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

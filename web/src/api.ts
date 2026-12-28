@@ -61,9 +61,22 @@ export function setLocalName(name: string) {
   for (const f of abonnesNom) f(localActor().name);
 }
 
-/** Le jeton, et qui demande (docs/acces-distant.md, « À plusieurs »). Un
- * en-tête ne porte que de l'ASCII. */
-export const entetes = () => ({
+const ecrits = new Set<() => string>();
+/** Dit au moteur ce que chaque projet ouvert a écrit (« projet pair compteur »,
+ * vide : rien à attendre) ; rend de quoi arrêter. */
+export function joindreEcrits(f: () => string): () => void {
+  ecrits.add(f);
+  return () => ecrits.delete(f);
+}
+
+/** Le jeton, qui demande (docs/acces-distant.md, « À plusieurs »), et ce que la
+ * page a écrit, que le moteur attend avant d'agir. Un en-tête ne porte que de
+ * l'ASCII. */
+export const entetes = (): Record<string, string> => {
+  const dits = [...ecrits].map((f) => f()).filter(Boolean);
+  return { ...signature(), ...(dits.length ? { "x-binome-ecrits": dits.join(",") } : {}) };
+};
+const signature = () => ({
   "x-binome-token": sessionToken(),
   "x-binome-acteur": JSON.stringify(localActor()).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
 });
