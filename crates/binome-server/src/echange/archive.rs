@@ -374,6 +374,7 @@ mod tests {
         let noms = [("a", &b""[..]), ("b", b""), ("c", b""), ("d", b"")];
         assert!(ouvrir(zip(&noms[..3]), PETITES).is_ok());
         assert_eq!(refus(zip(&noms), PETITES), trop_gros());
+        assert!(trop_gros().ends_with("accepte de décompresser : import refusé."));
         // Un compte zip64 n'est même pas lu.
         let mut z = zip(&noms[..1]);
         let fin = z.len() - 22;

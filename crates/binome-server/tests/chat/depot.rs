@@ -212,4 +212,9 @@ async fn agents_commit_and_push_through_the_human() {
             .await
             .starts_with("Ce dépôt ne sait pas encore où pousser")
     );
+    assert!(
+        e.fails("a1", "recuperer", json!({}))
+            .await
+            .starts_with("Ce dépôt ne sait pas encore où")
+    );
 }

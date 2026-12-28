@@ -152,10 +152,12 @@ test.describe("au téléphone", () => {
     await page.locator(".xterm").tap();
     await taper(page, "PS1='$ '; clear; echo ici-$((40+2))");
     await expect(lignes(page)).toContainText("ici-42");
-    await page.keyboard.type("sleep 60");
-    await page.keyboard.press("Enter");
-    // Un Ctrl+C reçu avant que le shell ait lancé la commande se perd, comme dans
-    // tout terminal : on recommence, et l'invite rendue dit que c'est arrêté.
+    // Comme dans tout terminal, Ctrl+C jette ce qui est tapé et pas encore lu :
+    // on attend que la commande ait commencé (« parti », sans ses guillemets).
+    await taper(page, "echo par''ti; sleep 60");
+    await expect(lignes(page)).toContainText(/parti(?!;)/);
+    // Reçu juste avant que « sleep » parte, il se perd : on recommence, et
+    // l'invite rendue dit que c'est arrêté.
     await expect(async () => {
       await page.getByRole("button", { name: "Interrompre" }).tap();
       await expect(lignes(page)).toContainText(/\^C[\s\S]*\$ /, { timeout: 1000 });

@@ -710,6 +710,27 @@ mod tests {
     }
 
     #[test]
+    fn a_compilation_is_remembered_for_its_own_code() {
+        // Oubliée, elle se relancerait sans fin.
+        let c = Compilations::default();
+        assert_eq!(c.lu("carte", "e1"), None);
+        let etat = Etat::nouveau(Phase::Compile, "");
+        c.poser("carte", "e1", etat.clone());
+        assert_eq!(c.lu("carte", "e1"), Some(etat));
+        assert_eq!(c.lu("carte", "e2"), None);
+        assert_eq!(c.lu("autre", "e1"), None);
+    }
+
+    #[test]
+    fn a_cleaning_holds_back_the_compilations() {
+        let menage = pause();
+        assert!(menage.is_some());
+        assert!(pause().is_none());
+        drop(menage);
+        assert!(pause().is_some());
+    }
+
+    #[test]
     fn a_missing_crate_is_fetched_only_when_it_is_the_reason() {
         let dit = "error: no matching package named `glam` found\nAs a reminder, you're using offline mode (--offline)";
         assert!(manque_une_crate(&sortie(101, "", dit)));

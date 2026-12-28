@@ -81,6 +81,22 @@ test("ranger met en rangées, et s'annule d'un geste", async ({ page }) => {
   await expect.poll(places).toEqual(["en (0, 0)", "en (300, 37)", "en (120, 420)"]);
 });
 
+test("ranger amène la vue sur ce qui vient de l'être", async ({ page }) => {
+  const agent = await projet(page, "Ranger loin");
+  const l = [await note(page, agent, "A", 0, 0), await note(page, agent, "B", 0, 300), await note(page, agent, "Cible", 0, 1500), await note(page, agent, "D", 1500, 1500)];
+  await expect(page.locator(".element")).toHaveCount(4);
+  // La vue est ailleurs, tout près de Cible.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Cible");
+  await page.getByRole("option", { name: /^Cible/ }).click();
+  await expect(la(page, l[2])).toBeInViewport({ ratio: 1 });
+  await expect(la(page, l[0])).not.toBeInViewport();
+  await options(page);
+  await page.getByRole("button", { name: "Tout ranger" }).click();
+  await expect(page.getByText("Rangé.", { exact: true })).toBeVisible();
+  for (const id of l) await expect(la(page, id)).toBeInViewport({ ratio: 1 });
+});
+
 test("les liens d'une carte, vers son canevas et vers un autre, vivent à chaque échange", async ({ page }) => {
   const agent = await projet(page, "Liens");
   await outil(page, agent, "creer_sous_canevas", { nom: "Électronique", x: 0, y: 420 });

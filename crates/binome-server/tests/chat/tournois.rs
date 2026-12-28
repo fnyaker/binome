@@ -305,6 +305,24 @@ async fn a_failing_model_does_not_stop_the_others_and_bad_requests_say_why() {
 }
 
 #[tokio::test]
+async fn the_supplied_judge_needs_an_agent_of_the_project() {
+    let e = env(two_agents()).await;
+    let k = e.tournoi().await;
+    let mut d = deux("x");
+    d["juge"] = json!("livre:departager");
+    e.courir(&k, d.clone()).await;
+    e.tournoi_fini(&k).await;
+
+    // Une carte garde son tournoi quand le dernier agent part.
+    e.set_agents(vec![]).await;
+    let (statut, dit) = e.tournoi_api("POST", &k, d).await;
+    assert_eq!(
+        (statut, dit.as_str()),
+        (409, "Le juge a besoin d'un agent dans le projet.")
+    );
+}
+
+#[tokio::test]
 async fn a_tournament_cut_by_a_restart_is_said_stopped() {
     let e = env(two_agents()).await;
     let k = e.tournoi().await;

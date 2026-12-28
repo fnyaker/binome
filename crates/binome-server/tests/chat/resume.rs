@@ -94,3 +94,18 @@ async fn a_crash_is_told_and_an_unreadable_date_refused() {
     let (statut, texte) = e.appel_api(Method::GET, &route, Value::Null).await;
     assert_eq!((statut, texte), (400, json!("Cette date ne se lit pas.")));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_agent_waits_for_the_human() {
+    let mut agents = two_agents();
+    agents[0]["budget"] = json!({ "cents": 50, "period": "day" });
+    let e = env(agents).await;
+    let mut c = e.join("Maître").await;
+    c.say("usage:10/100/0.6/10").await;
+    c.expect("pause", |v| v["type"] == "agentPause").await;
+    let r = e.resume("").await;
+    assert_eq!(
+        textes(&r["attentes"]),
+        ["Assistant est en pause : son budget est atteint."]
+    );
+}
