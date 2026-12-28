@@ -47,6 +47,7 @@ import LimitField from "./LimitField";
 import Modal from "./Modal";
 import { DomainesField, ListesReseau } from "./Reseau";
 import Rubriques from "./Rubriques";
+import PluginsSection from "./PluginsSection";
 import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
@@ -645,6 +646,9 @@ export default function SettingsDialog(props: {
                       serveurs={s().mcpServers ?? []}
                       onChange={(mcpServers) => saveVerifie({ ...s(), mcpServers })}
                     />
+                  </Match>
+                  <Match when={id === "plugins"}>
+                    <PluginsSection onRoles={reprendre} />
                   </Match>
                   <Match when={id === "cartes"}>{cartes(s)}</Match>
                   <Match when={id === "code"}>{code(s)}</Match>

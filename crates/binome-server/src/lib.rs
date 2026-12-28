@@ -75,6 +75,7 @@ mod moments;
 mod navigateur;
 mod notifier;
 mod observations;
+mod plugins;
 mod projets;
 mod recettes;
 mod reseau;
@@ -828,6 +829,7 @@ pub fn router(state: AppState) -> Router {
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .merge(echange::routes())
+        .merge(plugins::routes())
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())

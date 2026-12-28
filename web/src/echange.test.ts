@@ -13,6 +13,7 @@ const importe = (plus: Partial<Importe> = {}): Importe => ({
   fichiers: 0,
   attention: [],
   ecarts: [],
+  plugins: [],
   ...plus,
 });
 
@@ -69,6 +70,14 @@ describe("les appels", () => {
     const r = await echangeApi.exporter("p 1", { fichiers: true, conversation: false });
     expect(f).toHaveBeenCalledWith("/api/projects/p%201/export?fichiers=true&conversation=false", expect.anything());
     expect([r.nom, r.ecarts, await r.contenu.text()]).toEqual(["Météo.binome", [".env : secret"], "zip"]);
+  });
+
+  test("les plugins choisis partent avec l'export, même aucun", async () => {
+    const f = vi.fn(async (_url: string) => reponse("zip"));
+    vi.stubGlobal("fetch", f);
+    await echangeApi.exporter("p", { fichiers: true, conversation: true, plugins: ["meteo", "a.b"] });
+    await echangeApi.exporter("p", { fichiers: true, conversation: true, plugins: [] });
+    expect(f.mock.calls.map((c) => c[0].split("conversation=true")[1])).toEqual(["&plugins=meteo,a.b", "&plugins="]);
   });
 
   test("sans en-têtes, un nom et une liste vides de surprise", async () => {

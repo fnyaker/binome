@@ -357,7 +357,12 @@ impl From<&Appareil> for Droits {
 /// le motif de la route, pas l'adresse demandée.
 pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<&'static str> {
     // L'essai d'un serveur MCP lance un programme sur le PC.
-    let au_pc = ["/api/captures", "/api/serveurs-mcp/essai"].contains(&route);
+    let au_pc = [
+        "/api/captures",
+        "/api/serveurs-mcp/essai",
+        "/api/plugins/dossier",
+    ]
+    .contains(&route);
     if route.starts_with("/api/acces") || route.ends_with("/mcp") || au_pc {
         return Some("Cela se fait seulement sur le PC.");
     }
@@ -389,6 +394,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Un projet, des rôles venus d'ailleurs.
                     "/api/importer",
                     "/api/partage/importer",
+                    "/api/plugins",
+                    "/api/projects/{id}/plugins",
                 ]
                 .iter()
                 .any(|p| r.starts_with(p))
@@ -840,6 +847,10 @@ mod tests {
             (&post, "/api/voix/outils/{id}/basculer"),
             (&post, "/api/importer"),
             (&post, "/api/partage/importer"),
+            (&post, "/api/plugins/examiner"),
+            (&post, "/api/plugins/installer"),
+            (&del, "/api/plugins/{nom}/{empreinte}"),
+            (&put, "/api/projects/{id}/plugins/{nom}"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
             (&post, "/api/projects/{id}/flux/{flux}/adresse"),
@@ -860,6 +871,8 @@ mod tests {
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),
             (&get, "/api/projects/{id}/export"),
+            (&get, "/api/plugins"),
+            (&get, "/api/projects/{id}/plugins"),
             (&post, "/api/partage"),
             (&post, "/api/projects"),
             (&post, "/api/emergency-stop"),

@@ -1,0 +1,153 @@
+# Les plugins
+
+Un plugin est un dossier qui ajoute des choses à Binome : des modèles de cartes,
+de canevas et de flux, des rôles, et de gros fichiers (JavaScript, WASM, polices)
+servis à ses cartes. Il n'ajoute aucun moteur d'exécution et ne change ni
+l'interface, ni les réglages, ni un autre plugin.
+
+## 1. Le paquet
+
+Un dossier au format ouvert [Agent Plugins](https://agent-plugins.org) (1.0 et
+1.1), avec une part propre à Binome. Le fichier `.binome-plugin` est ce dossier
+en zip ; un dossier unique à la racine du zip (l'archive d'un dépôt) est accepté.
+
+```text
+plugin.json                       le manifeste
+io.github.fnyaker.binome/
+  modeles/<id>/modele.json        un modèle (docs/modeles.md), sans son code
+  modeles/<id>/carte.{html,css,js,rs}
+  flux/<id>.json                  un flux (docs/flux.md)
+  roles/<id>.json                 un rôle : name, prompt, readOnly
+  fichiers/…                      servis tels quels aux cartes du plugin
+skills/<nom>/SKILL.md, mcp.json   lus et montrés, pas encore donnés aux agents
+```
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "meteo", "version": "1.2.0", "description": "Le temps qu'il fait.",
+  "author": { "name": "Léa" }, "license": "MIT",
+  "extensions": { "io.github.fnyaker.binome": { "format": 1, "binome": ">=0.1" } }
+}
+```
+
+- `name` : 64 caractères au plus, `a-z 0-9 - .`, sans `--` ni `..`, une lettre ou
+  un chiffre aux deux bouts. `version` est demandée par Binome.
+- `format` : 1. Un format plus grand, ou un Binome trop ancien : refusé, avec la
+  raison. Une clé inconnue est ignorée et dite.
+- `hooks.json` est ignoré, et dit : Binome n'exécute rien au nom d'un plugin.
+- Un modèle s'appelle `plugin:id` (`meteo:carte`). Un canevas du plugin nomme ses
+  cartes par leur seul `id`.
+- Un modèle illisible fait refuser le paquet : rien ne s'installe à moitié.
+
+L'**empreinte** (SHA-256) porte sur le contenu : chaque chemin, son droit
+d'exécution et ses octets. Le même dossier a la même empreinte, zippé ou non.
+
+## 2. Installer, allumer
+
+1. **Examiner** un fichier, une adresse `https` ou un dossier du PC. Le paquet est
+   vérifié comme un projet importé (chemins, liens, doublons, tailles) et mis de
+   côté. Rien n'est encore installé.
+2. **Installer** après avoir lu sa fiche : auteur, licence, poids, contenu, et ce
+   que ses cartes pourront demander. Seul l'humain installe.
+3. Installé, il est **éteint partout**. On l'allume dans un projet, ou dans tous.
+   Un projet peut l'éteindre pour lui seul.
+
+Un plugin n'ouvre aucun droit : ses cartes ont le bac à sable de toutes les
+cartes, et demandent le réseau une par une.
+
+Sur le disque : `<projets>/.plugins/<nom>/<empreinte>/` (`fiche.json`,
+`contenu/`), jamais modifié. Ce qui attend un accord est dans
+`.plugins/.attente/<empreinte>/`, sept jours au plus. Allumés partout :
+`.plugins/.partout.json`.
+
+**Versions** : un projet retient le nom, la version et l'empreinte. Plusieurs
+versions vivent côte à côte ; installer la nouvelle ne change aucun projet.
+**Retirer** un plugin n'efface rien dans les projets : ses cartes gardent leur
+état et montrent « Plugin manquant » jusqu'à ce qu'il revienne.
+
+## 3. Les fichiers d'un plugin
+
+La carte d'un plugin qui a des `fichiers/` reçoit la clé de manifeste
+`"plugin": "<nom>"`, mise par Binome. Son code les joint ainsi :
+
+```js
+const app = await import(binome.plugin.adresse("app.js"));
+await app.default(binome.plugin.adresse("app_bg.wasm"));
+```
+
+`adresse(chemin)` rend une adresse de l'origine des cartes,
+`/p/<jeton>/<empreinte>/<chemin>`, valable pour cette carte, tant que le plugin
+est allumé dans son projet. La CSP laisse alors la carte joindre sa propre origine,
+et rien de plus. `binome.plugin` vaut `null` sans plugin.
+
+## 4. Avec un projet
+
+**Exporter** : une ligne par plugin dont le projet se sert (une carte ou un modèle
+du projet en vient, ou il est allumé dans ce projet), cochée d'office, avec son
+poids. Il est dans `plugins/<nom>/` du fichier, à l'octet près. Décoché, ou sans
+licence qui permette de le donner, seuls partent son nom, sa version, son
+empreinte et son adresse. Le fichier passe en `version` 2 seulement s'il parle de
+plugins ; sans plugin, un ancien Binome l'ouvre encore.
+
+**Importer** :
+
+| Ici | Ce qui se passe |
+| --- | --- |
+| La même empreinte est installée | elle sert, allumée dans ce projet |
+| Absent, ou une autre version | mis de côté ; une fiche propose de l'installer |
+| Même version, autre contenu | dit ; les deux peuvent vivre côte à côte |
+| Pas dans le fichier | nommé, avec son adresse s'il en a une |
+| Refusé | le projet s'ouvre quand même, avec « Plugin manquant » |
+
+Un plugin reçu ainsi n'est allumé que dans ce projet. Une empreinte qui ne
+correspond pas au contenu : le plugin est laissé de côté, et c'est dit.
+
+## 5. Les routes
+
+Toutes sous l'origine de l'interface, jeton exigé. Depuis un appareil associé,
+celles qui changent quelque chose demandent « Peut changer les réglages », sauf
+`dossier`, qui ne marche que sur le PC.
+
+| Route | Effet |
+| --- | --- |
+| `GET /api/plugins` | `{ plugins: Vu[] }`, installés, toutes versions |
+| `POST /api/plugins/examiner` (le fichier) | `Examen` |
+| `POST /api/plugins/adresse { adresse }` | `Examen` |
+| `POST /api/plugins/dossier { chemin }` | `Examen` |
+| `POST /api/plugins/installer { empreinte, projet? }` | `Vu` ; allumé dans le projet donné |
+| `DELETE /api/plugins/attente/{empreinte}` | oublie un paquet examiné |
+| `DELETE /api/plugins/{nom}/{empreinte}` | retire cette version |
+| `PUT /api/plugins/{nom}/partout { empreinte \| null }` | l'allume dans tous les projets, ou plus |
+| `POST /api/plugins/{nom}/{empreinte}/roles` | ajoute ses rôles aux réglages : `{ ajoutes: string[] }` |
+| `GET /api/plugins/{nom}/{empreinte}/icone` | son image, ou 404 |
+| `GET /api/projects/{id}/plugins` | `{ plugins: DuProjet[] }` |
+| `PUT /api/projects/{id}/plugins/{nom} { empreinte?, allume }` | l'allume, l'éteint ou change sa version dans ce projet |
+| `DELETE /api/projects/{id}/plugins/{nom}` | le projet n'en dit plus rien : il suit « partout » |
+
+```ts
+interface Fiche { nom: string; version: string; empreinte: string; description: string;
+  auteur: string; licence: string; site: string; adresse?: string;
+  poids: number; fichiers: number; redistribuable: boolean; icone: boolean;
+  modeles: { id: string; nom: string; description: string; genre: "carte" | "canevas" | "flux" }[];
+  roles: string[]; methodes: string[]; serveurs: string[];
+  /** Ce que ses cartes demanderont, en clair ; vide : rien. */
+  droits: string[];
+  /** Ce que Binome a ignoré, et pourquoi. */
+  remarques: string[]; }
+interface Vu extends Fiche { le: string; partout: boolean; projets: { id: string; nom: string }[] }
+interface Examen { plugin: Fiche; deja: null | "identique" | "autre-version" | "autre-contenu" }
+interface DuProjet { nom: string; version: string; empreinte: string; adresse?: string;
+  allume: boolean; /** suit « partout » */ herite: boolean; utilise: boolean;
+  etat: "pret" | "en-attente" | "absent"; fiche?: Fiche; }
+```
+
+`etat` : `en-attente`, le paquet est là, à installer ; `absent`, il faut le
+fichier ou l'adresse. Une erreur est un texte clair, à montrer tel quel.
+
+L'adresse d'une carte (`GET …/cartes/{carte}/adresse`) a en plus
+`plugin: null | { nom, etat: "pret" | "eteint" | "en-attente" | "absent" }` ; si ce
+n'est pas `pret`, l'interface montre « Plugin manquant » à la place de la page.
+
+L'import d'un projet rend en plus `plugins: DuProjet[]`, et l'export prend
+`plugins=nom,nom` (absent : tous ceux que leur licence permet de donner).

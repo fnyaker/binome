@@ -99,6 +99,14 @@ export interface Binome {
    * un tableau de nombres (Float64Array, Float32Array, Uint8Array). */
   rust(): Promise<Record<string, (argument?: unknown) => any>>;
 
+  /** Le plugin dont vient la carte (docs/plugins.md § 3) ; `null` sans plugin. */
+  plugin: {
+    nom: string;
+    /** L'adresse d'un fichier de son dossier `fichiers/`, pour `import()`,
+     * `fetch`, `<img>` ou une police : `adresse("app.js")`. */
+    adresse(chemin: string): string;
+  } | null;
+
   /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
    * celle de cet `id` ; rend `{ id }`. */
   memoire: { retenir(note: { titre: string; texte: string; id?: string }): Promise<unknown> };

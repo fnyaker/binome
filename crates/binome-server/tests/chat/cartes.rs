@@ -71,7 +71,7 @@ impl Env {
             .to_string()
     }
 
-    async fn cartes_origine(&self) -> String {
+    pub(super) async fn cartes_origine(&self) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
         tokio::spawn(binome_server::serve_cards(listener, self.state.clone()));

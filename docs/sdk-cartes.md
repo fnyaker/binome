@@ -77,6 +77,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.demander(question, agent)` | un message à un agent |
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |
 | `binome.rust()` | les fonctions du module Rust de la carte ([rust.md](rust.md)) |
+| `binome.plugin` | `null`, ou `{ nom, adresse(chemin) }` : l'adresse d'un fichier de `fichiers/` du plugin de la carte ([plugins.md](plugins.md)) |
 | `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |
 | `binome.theme` | `nom`, `sombre`, `couleur(jeton)`, `surChangement` |
 | `binome.taille(largeur, hauteur)` | la taille de la carte |

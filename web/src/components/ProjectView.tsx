@@ -15,6 +15,7 @@ import { actionDe, regles } from "../raccourcis";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
 import { addAgent, agentRole, choiceName } from "../settings";
+import { OUVRIR_PLUGINS } from "../plugins";
 import { carteCode, PROJET_CHANGE, PROJET_REGLE, nomDe } from "../code";
 import { carteEquipe } from "../equipe";
 import { carteConnaissances } from "../connaissances";
@@ -120,6 +121,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const relireProjet = () => void relireInfo();
   window.addEventListener(PROJET_CHANGE, relireProjet);
   onCleanup(() => window.removeEventListener(PROJET_CHANGE, relireProjet));
+  // Une carte dont le plugin manque mène à ceux du projet.
+  const versPlugins = () => {
+    setAMontrer("Plugins");
+    ouvrirFenetre("project");
+  };
+  window.addEventListener(OUVRIR_PLUGINS, versPlugins);
+  onCleanup(() => window.removeEventListener(OUVRIR_PLUGINS, versPlugins));
   // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
   // Chacune une seule fois : une ancienne n'efface pas ce qui a changé depuis.
   const poussee = createMemo(() => sync.chat().roster);
