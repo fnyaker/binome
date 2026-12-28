@@ -214,6 +214,18 @@ mod tests {
     }
 
     #[test]
+    fn the_zone_is_told_inside_its_square() {
+        let z = |l, h, z| {
+            let z = Cadre::autour(&RgbaImage::new(l, h), z).zone();
+            [z.x, z.y, z.largeur, z.hauteur]
+        };
+        let neuviemes = [1.5, 3.5, 6.0, 2.0].map(|n: f64| n / 9.0);
+        assert_eq!(z(3000, 2000, zone(0.4, 0.4, 0.2, 0.1)), neuviemes);
+        // Une image large flotte au milieu de son carré.
+        assert_eq!(z(300, 200, Zone::TOUT), [0.0, 1.0 / 6.0, 1.0, 2.0 / 3.0]);
+    }
+
+    #[test]
     fn the_margins_repeat_the_edge() {
         let i = RgbaImage::from_fn(200, 100, |_, y| {
             Rgba([if y < 50 { 0 } else { 200 }, 0, 0, 255])
