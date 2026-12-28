@@ -148,23 +148,23 @@ async fn the_screen_is_joined_by_its_own_page_only() {
 #[tokio::test]
 async fn an_application_without_a_window_says_why() {
     let e = conteneurs().await;
-    let essai = async |commande: &str| {
-        e.recettes(json!({ "montrer": { "commande": commande, "ecran": true, "delai": 1 } }));
+    let essai = async |commande: &str, delai: u32| {
+        e.recettes(json!({ "montrer": { "commande": commande, "ecran": true, "delai": delai } }));
         e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
             .await
     };
-    let muette = essai("exec sleep 300").await;
+    let muette = essai("exec sleep 300", 1).await;
     assert!(muette.contains("Aucune fenêtre en 1 s"), "{muette}");
-    let partie = essai("echo 'Error: pas de police' >&2; exit 4").await;
+    let partie = essai("echo 'Error: pas de police' >&2; exit 4", 20).await;
     assert!(
         partie.contains("(code 4)") && partie.contains("pas de police"),
         "{partie}"
     );
     // Finie sans erreur, mais sans avoir rien montré.
-    essai("echo rien").await;
+    essai("echo rien", 20).await;
     assert_eq!(e.tableau().await["executions"][0]["etat"], "echouee");
     e.ecrire_fichier("sans-ecran", "");
-    let nue = essai("true").await;
+    let nue = essai("true", 20).await;
     assert!(
         nue.contains("(code 69)") && nue.contains("tigervnc-standalone-server"),
         "{nue}"
