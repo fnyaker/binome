@@ -163,6 +163,29 @@ test.describe("à la souris", () => {
     await expect(carte.locator(".flux-fiche")).toContainText("Arrêté");
   });
 
+  test("lancé juste après une retouche, un flux part tel qu'on le voit", async ({ page }) => {
+    // Le moteur reçoit les gestes avec du retard, comme sur une machine chargée.
+    let retard = 0;
+    await page.routeWebSocket(/\/ws\/projects/, (ws) => {
+      const moteur = ws.connectToServer();
+      ws.onMessage((m) => void (retard ? setTimeout(() => moteur.send(m), retard) : moteur.send(m)));
+    });
+    await nouveauProjet(page, "Retouche");
+    await page.getByRole("button", { name: "+ Flux", exact: true }).click();
+    const carte = page.locator(".element.carte");
+    await carte.getByRole("button", { name: /Partir de zéro/ }).click();
+    await etape(carte, "Travail").click();
+    retard = 1500;
+    await carte.getByLabel("Consigne").fill("dis:tout juste écrit");
+    await carte.getByRole("button", { name: "Lancer", exact: true }).click();
+    const lancer = carte.getByRole("form", { name: /^Lancer/ });
+    await lancer.getByLabel("demande").fill("Va");
+    await lancer.getByRole("button", { name: "Lancer" }).click();
+    await expect(etape(carte, "Travail")).toHaveAttribute("data-etat", "finie", { timeout: 15_000 });
+    await etape(carte, "Travail").click();
+    await expect(carte.getByRole("complementary", { name: "Détail" })).toContainText("tout juste écrit");
+  });
+
   test("sans la souris : relier, essayer une étape, garder et copier", async ({ page }) => {
     await nouveauProjet(page, "Clavier");
     await page.getByRole("button", { name: "+ Flux", exact: true }).click();
