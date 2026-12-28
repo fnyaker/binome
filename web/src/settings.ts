@@ -108,6 +108,23 @@ export function optionOf(h: Harness, category: string): ConfigOption | undefined
   return h.status.handshake.options.find((o) => o.category === category);
 }
 
+/** Les options d'un harness prêt autres que son modèle et son effort : mode de
+ * travail, vitesse… Le mode plan se demande avec un message, pas ici. */
+export function autresOptions(h: Harness | undefined): ConfigOption[] {
+  if (h?.status.state !== "ready") return [];
+  const modes = ["mode", "collaboration_mode"];
+  return h.status.handshake.options
+    .filter((o) => !["model", "thought_level"].includes(o.category!))
+    .map((o) => (modes.includes(o.category!) ? { ...o, values: o.values.filter((v) => v.value !== "plan") } : o))
+    .filter((o) => o.values.length > 1);
+}
+
+/** Ces options avec celle-ci changée ; `null` : celle du harness. */
+export function withOption(options: Record<string, string> | undefined, id: string, valeur: string | null): Record<string, string> {
+  const { [id]: _, ...autres } = options ?? {};
+  return valeur === null ? autres : { ...autres, [id]: valeur };
+}
+
 /** Nom de l'agent par défaut. Miroir de `binome_store::settings::DEFAULT_AGENT_NAME`. */
 export const DEFAULT_AGENT_NAME = "Assistant";
 

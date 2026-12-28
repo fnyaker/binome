@@ -13,6 +13,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::acces::Associe;
+use crate::chat::Facon;
 use crate::recettes::avis::Reponse;
 use crate::room::{ConnId, Room};
 use crate::security::refus_jeton;
@@ -144,9 +145,15 @@ async fn session(
                                 room.renommer(conn, &actor.name);
                             }
                             ClientMsg::Hello { .. } => {}
-                            ClientMsg::Say { channel, text, context, images } => {
+                            ClientMsg::Say { channel, text, context, images, now, plan } => {
                                 if !room.commande_flux(&actor, &channel, &text) {
-                                    room.chat().say(&actor, &channel, &text, context, images);
+                                    let facon = Facon { presse: now, plan };
+                                    room.chat().say_avec(&actor, &channel, &text, context, images, facon);
+                                }
+                            }
+                            ClientMsg::Fork { message } => {
+                                if let Err(e) = room.chat().repartir_du_message(&actor, &message) {
+                                    tracing::debug!("reprise impossible : {e}");
                                 }
                             }
                             ClientMsg::OpenChannel { name, members, settings } => {

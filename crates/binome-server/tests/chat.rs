@@ -33,6 +33,8 @@ mod reseau;
 mod code;
 #[path = "chat/coffre.rs"]
 mod coffre;
+#[path = "chat/conduire.rs"]
+mod conduire;
 #[path = "chat/connaissances.rs"]
 mod connaissances;
 #[path = "chat/connexion.rs"]

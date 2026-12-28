@@ -61,6 +61,26 @@ pub struct ConfigOption {
     pub values: Vec<Choice>,
 }
 
+impl ConfigOption {
+    pub(crate) fn propose(&self, value: &str) -> bool {
+        self.values.iter().any(|v| v.value == value)
+    }
+
+    /// Cette option met-elle l'agent en mode plan ? Codex sépare ce mode de
+    /// celui des autorisations.
+    pub(crate) fn planifie(&self) -> bool {
+        matches!(
+            self.category.as_deref(),
+            Some("mode" | "collaboration_mode")
+        ) && self.propose(PLAN)
+    }
+}
+
+/// L'id que l'on donne aux modes d'un harness d'avant les options de session.
+pub(crate) const MODE: &str = "mode";
+/// La valeur du mode plan, la même chez Claude Code, Codex, opencode et Qwen.
+pub(crate) const PLAN: &str = "plan";
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Choice {
     pub value: String,
@@ -232,31 +252,41 @@ pub(crate) fn parse_options(result: &Value) -> Vec<ConfigOption> {
             })
             .collect();
     }
-    // Ancienne forme : `models` (avant les options de session).
-    let models = &result["models"];
-    match models["availableModels"].as_array() {
-        Some(list) => vec![ConfigOption {
-            id: "model".into(),
-            name: "Modèle".into(),
-            category: Some("model".into()),
-            current_value: models["currentModelId"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            values: list
-                .iter()
-                .filter_map(|m| {
-                    let value = m["modelId"].as_str()?.to_string();
-                    let name = m["name"]
-                        .as_str()
-                        .map(String::from)
-                        .unwrap_or_else(|| value.clone());
-                    Some(Choice { value, name })
-                })
-                .collect(),
-        }],
-        None => Vec::new(),
-    }
+    // Ancienne forme : `models` et `modes` (avant les options de session).
+    let ancienne = |id: &str, name: &str, liste: &Value, actuel: &Value, cle: &str| {
+        let values = liste.as_array()?.iter().filter_map(|m| {
+            let value = m[cle].as_str()?.to_string();
+            let name = m["name"].as_str().unwrap_or(&value).to_string();
+            Some(Choice { value, name })
+        });
+        Some(ConfigOption {
+            id: id.into(),
+            name: name.into(),
+            category: Some(id.into()),
+            current_value: actuel.as_str().unwrap_or_default().to_string(),
+            values: values.collect(),
+        })
+    };
+    let (models, modes) = (&result["models"], &result["modes"]);
+    [
+        ancienne(
+            "model",
+            "Modèle",
+            &models["availableModels"],
+            &models["currentModelId"],
+            "modelId",
+        ),
+        ancienne(
+            MODE,
+            "Mode",
+            &modes["availableModes"],
+            &modes["currentModeId"],
+            "id",
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn choices(options: &Value) -> Vec<Choice> {

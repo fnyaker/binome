@@ -25,7 +25,9 @@ import {
   lireInstances,
   sameIds,
   makeDefaultAgent,
+  autresOptions,
   optionOf,
+  withOption,
   removeAgent,
   replaceAgent,
   updateAgent,
@@ -38,7 +40,7 @@ import ChampContexte from "./ChampContexte";
 import { Choix, Confirmer } from "./Champs";
 import FolderPicker from "./FolderPicker";
 import FoldersSection from "./FoldersSection";
-import { OptionSelect, suivi, suivreHarness } from "./HarnessSection";
+import { ChoixOption, OptionSelect, suivi, suivreHarness } from "./HarnessSection";
 import ExporterProjet from "./ExporterProjet";
 import GarderProjet from "./GarderProjet";
 import Icone from "./Icone";
@@ -325,6 +327,21 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
+          <For each={autresOptions(h())}>
+            {(o) => (
+              <Champ nom={o.name}>
+                {(l) => (
+                  <ChoixOption
+                    {...l}
+                    label={`${o.name} de ${pa().name}`}
+                    option={o}
+                    value={pa().options?.[o.id] ?? null}
+                    onChange={(v) => change({ options: withOption(pa().options, o.id, v) })}
+                  />
+                )}
+              </Champ>
+            )}
+          </For>
           <Show when={settings() && montrerMachine(discovery()?.machines, pa().machine)}>
             <Champ nom="Machine">
               {(l) => (

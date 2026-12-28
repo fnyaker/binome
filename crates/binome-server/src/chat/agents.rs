@@ -103,6 +103,7 @@ mod tests {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,

@@ -20,7 +20,7 @@ import {
 import type { AvisAttendu } from "../apercu";
 import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
-import { PRINCIPAL, agentsDuFil, auTravail } from "../fils";
+import { PRINCIPAL, agentsDuFil, auTravail, occupesParmi, planPret } from "../fils";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { extraire } from "../confiance";
 import { lireCitation } from "../code";
@@ -144,7 +144,12 @@ function TexteSysteme(props: { texte: string }) {
   );
 }
 
-function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string; lecture: Lecture }) {
+const REPARTIR = {
+  humain: "Repartir d'ici : un nouveau fil reprend la conversation, ton message est à réécrire",
+  agent: "Repartir d'ici : un nouveau fil reprend la conversation après cette réponse",
+};
+
+function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSync; permissions: Permission[]; canevas: string; lecture: Lecture; onRepartir: (m: ChatMessage) => void }) {
   const m = () => props.m;
   return (
     <article
@@ -165,6 +170,11 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
             <BoutonLire l={props.lecture} m={m()} />
             <Show when={m().status !== "streaming" && m().text}>
               <BoutonCopier texte={() => m().text} libelle="Copier le message" />
+            </Show>
+            <Show when={m().status !== "streaming"}>
+              <button class="icon copier pret" aria-label="Repartir d'ici" title={REPARTIR[m().authorKind === "human" ? "humain" : "agent"]} onClick={() => props.onRepartir(m())}>
+                <Icone nom="bifurcation" taille={14} />
+              </button>
             </Show>
           </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
@@ -491,16 +501,37 @@ export default function ChatPanel(props: {
   // Un texte ou des images ; une commande de Binome n'emporte pas d'image.
   const pretAPartir = () =>
     !captures.envoi() && !captures.bloque() && (!!text().trim() || captures.jointes().length > 0);
-  /** Envoie le champ, ou `autre` à sa place (même message, autre agent). */
-  const send = async (autre?: string) => {
+  // Conduire les agents (docs/conduire.md).
+  /** Les destinataires au travail ici : on peut les corriger en route. */
+  const occupes = createMemo(() => occupesParmi(to(), chat(), current()));
+  /** Les fils où l'on prépare un plan : y en a-t-il un de demandé ? */
+  const [plans, setPlans] = createSignal<Record<string, "voulu" | "demande" | undefined>>({});
+  const enPlan = () => !!plans()[current()];
+  const planifier = (oui: boolean) => setPlans((p) => ({ ...p, [current()]: oui ? "voulu" : undefined }));
+  const realiser = () => {
+    const parti = sync.say("Le plan me va : réalise-le.", current());
+    if (parti) planifier(false);
+    setUnsent(!parti);
+  };
+  const repartir = (m: ChatMessage) => {
+    const parti = props.fils.repartir(m.id);
+    setUnsent(!parti);
+    // Son message est à réécrire : il revient dans le champ.
+    if (parti && m.authorKind === "human") reprendre(m.text);
+    if (parti) input?.focus();
+  };
+  /** Envoie le champ, ou `autre` à sa place (même message, autre agent) ;
+   * `corriger` : ceux qui travaillent s'interrompent pour le lire. */
+  const send = async (autre?: string, corriger = false) => {
     if (captures.envoi() || (autre === undefined && !pretAPartir())) return;
     const saisi = text();
     const t = (autre ?? saisi).trim();
-    const [canal, contexte] = [current(), context()];
+    const [canal, contexte, plan] = [current(), context(), enPlan()];
     const avecImages = captures.jointes().length > 0 && !captures.commande();
     const images = avecImages ? await captures.televerser() : [];
     if (!images) return;
-    if (sync.say(t, canal, contexte, images)) {
+    if (sync.say(t, canal, contexte, images, { corriger, plan })) {
+      if (plan) setPlans((p) => ({ ...p, [canal]: "demande" }));
       if (avecImages) captures.vider();
       setContext([]);
       // Ce qui a été tapé pendant l'envoi des images reste.
@@ -551,7 +582,7 @@ export default function ChatPanel(props: {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      void send();
+      void send(undefined, e.ctrlKey || e.metaKey);
     }
   };
 
@@ -659,7 +690,7 @@ export default function ChatPanel(props: {
                     <Show when={jourChange(remontee.trouAvant() === id ? undefined : tous()[i() - 1]?.at, m().at, Date.now())}>
                       {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
                     </Show>
-                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} lecture={lecture} />
+                    <Message m={m()} agents={mentionable()} sync={sync} permissions={permissionsFor(id)} canevas={props.canevas} lecture={lecture} onRepartir={repartir} />
                   </>
                 )}
               </Show>
@@ -786,13 +817,20 @@ export default function ChatPanel(props: {
             <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
             <span class="chat-recipients muted small" aria-label="Destinataires">
               → {to().map((a) => a.name).join(", ")}
+              <Show when={occupes().length > 0}> · au travail, lu à la fin du tour</Show>
             </span>
+            <Show when={plans()[current()] === "demande" && occupes().length === 0 && planPret(shown())}>
+              <button class="small plan-realiser" onClick={realiser}>
+                <Icone nom="lecture" taille={14} />
+                Réaliser ce plan
+              </button>
+            </Show>
             <div class="composeur">
               <textarea
                 ref={input}
                 class="chat-text"
                 aria-label="Message"
-                placeholder={currentChannel() ? "Message à ce fil" : "Message, @agent ou /commande"}
+                placeholder={enPlan() ? "Que faut-il préparer ?" : currentChannel() ? "Message à ce fil" : "Message, @agent ou /commande"}
                 rows={2}
                 value={text()}
                 onInput={(e) => {
@@ -816,6 +854,23 @@ export default function ChatPanel(props: {
                   onFocus={() => input?.focus()}
                 />
                 <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} lecture={lecture} />
+                <button
+                  class="ghost small plan-mode"
+                  aria-pressed={enPlan()}
+                  title="Mode plan : l'agent propose ce qu'il ferait et ne change rien"
+                  onClick={() => planifier(!enPlan())}
+                >
+                  Plan
+                </button>
+                <Show when={occupes().length > 0 && pretAPartir()}>
+                  <button
+                    class="small corriger"
+                    title={`Corriger : ${occupes().map((a) => a.name).join(", ")} s'interrompt et reprend avec ce message (Ctrl+Entrée)`}
+                    onClick={() => void send(undefined, true)}
+                  >
+                    Corriger
+                  </button>
+                </Show>
                 <button
                   class="send primary"
                   aria-label="Envoyer"

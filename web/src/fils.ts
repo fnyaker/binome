@@ -1,7 +1,7 @@
 // Les fils du projet (docs/fils.md) : leur ordre, leur état et leurs mots.
 
 import { enCeMoment } from "./activite";
-import { type Channel, type ChatState, FIL, type Mentionable, agentDe, filDe } from "./chat";
+import { type Channel, type ChatMessage, type ChatState, FIL, type Mentionable, agentDe, filDe } from "./chat";
 
 /** Le nom montré du fil principal. */
 // Stryker disable next-line StringLiteral: un libellé, montré par les composants seulement.
@@ -84,6 +84,18 @@ export const auTravail = (chat: Pick<ChatState, "agents">, fil?: string): string
       .map(agentDe),
   ),
 ];
+
+/** Ceux de ces agents qui travaillent dans ce fil : on peut les corriger. */
+export const occupesParmi = <A extends { id: string }>(agents: A[], chat: Pick<ChatState, "agents">, fil: string): A[] => {
+  const ici = auTravail(chat, fil);
+  return agents.filter((a) => ici.includes(a.id));
+};
+
+/** Le dernier message du fil est-il un plan à réaliser ? */
+export const planPret = (messages: Pick<ChatMessage, "authorKind" | "status">[]): boolean => {
+  const m = messages.at(-1);
+  return m?.authorKind === "agent" && m.status === "done";
+};
 
 /** Les non-lus qui comptent sur la conversation repliée : ce qu'un agent dit
  * dans un fil qu'il a ouvert revient à celui d'où il l'a ouvert. */

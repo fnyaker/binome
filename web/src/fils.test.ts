@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type AgentState, type Channel, type ChatState, type Permission, emptyChat } from "./chat";
-import { agentsDuFil, auTravail, etatDes, etatDuFil, nomInstance, nonLusEnTout, nouveauDe, quoiDansLeFil, ranger } from "./fils";
+import { agentsDuFil, auTravail, etatDes, etatDuFil, nomInstance, nonLusEnTout, nouveauDe, occupesParmi, planPret, quoiDansLeFil, ranger } from "./fils";
 
 const fil = (id: string, x: Partial<Channel> = {}): Channel => ({ id, name: id, members: ["a1"], createdBy: "h", at: "", ...x });
 const chat = (etats: Record<string, AgentState>, permissions: string[] = []): ChatState => ({
@@ -68,6 +68,20 @@ describe("l'état d'un fil", () => {
     expect(auTravail(c, "fil")).toEqual(["a1"]);
     expect(auTravail(c, "t")).toEqual(["a1", "a2"]);
   });
+});
+
+it("dit qui l'on peut corriger dans ce fil", () => {
+  const c = chat({ a1: "thinking", "a2@t": "waiting" });
+  expect(occupesParmi(agents, c, "fil").map((a) => a.id)).toEqual(["a1"]);
+  expect(occupesParmi(agents, c, "t").map((a) => a.id)).toEqual(["a2"]);
+  expect(occupesParmi([], c, "t")).toEqual([]);
+});
+
+it("un plan est prêt quand l'agent a fini d'y répondre", () => {
+  const m = (authorKind: "human" | "agent" | "system", status: "done" | "streaming" | "cancelled" = "done") => ({ authorKind, status });
+  expect(planPret([m("human"), m("agent")])).toBe(true);
+  for (const dernier of [m("human"), m("system"), m("agent", "streaming"), m("agent", "cancelled")]) expect(planPret([m("agent"), dernier])).toBe(false);
+  expect(planPret([])).toBe(false);
 });
 
 it("nomme un agent avec son fil, sauf dans le principal", () => {

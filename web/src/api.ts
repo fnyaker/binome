@@ -332,6 +332,9 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** Les autres options de son harness qu'il change (mode, vitesse…) : l'id
+   * de l'option et sa valeur. */
+  options?: Record<string, string>;
   /** La machine où il travaille ; absent ou `null` : celle de son harness. */
   machine?: string | null;
   /** L'id de son rôle ; `null` ou absent : aucun. */

@@ -50,6 +50,34 @@ pub(super) struct Renvoi {
     conflit: bool,
 }
 
+impl Renvoi {
+    /// L'humain a corrigé l'agent en route : `correction` continue la demande
+    /// de `batch`, et celle d'un renvoi `avant` elle.
+    pub(super) fn corrige(
+        correction: String,
+        batch: &[ChatMessage],
+        mut demandeurs: Vec<Instance>,
+        avant: Option<Renvoi>,
+    ) -> Self {
+        let avant = avant.filter(|r| batch.iter().any(|m| m.id == r.message));
+        let textes: Vec<&str> = batch.iter().map(|m| m.text.as_str()).collect();
+        let (fois, demande, conflit) = match avant {
+            Some(r) => {
+                demandeurs.extend(r.demandeurs);
+                (r.fois, r.demande, r.conflit)
+            }
+            None => (0, textes.join("\n\n"), false),
+        };
+        Self {
+            message: correction,
+            fois,
+            demandeurs,
+            demande,
+            conflit,
+        }
+    }
+}
+
 /// Qui parle quand un flux écrit.
 pub(crate) fn acteur(flux: &str, nom: &str) -> Actor {
     Actor {
@@ -313,6 +341,7 @@ impl Chat {
             role: base.and_then(|b| b.role.clone()),
             max_instances: None,
             efforts: None,
+            options: copie.map(|b| b.options.clone()).unwrap_or_default(),
             spawned_by: Some(format!("{PREFIXE}{execution}")),
             based_on: base.map(|b| b.id.clone()),
             folders: base.and_then(|b| b.folders.clone()),
@@ -392,6 +421,7 @@ impl Chat {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: Some(Vec::new()),
@@ -443,6 +473,7 @@ impl Chat {
             cleanup,
             model: agent.model,
             effort: agent.effort,
+            options: agent.options,
             mcp_servers: Vec::new(),
             timeout: HANDSHAKE_TIMEOUT,
         })

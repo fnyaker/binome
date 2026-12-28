@@ -32,6 +32,7 @@ fn config(command: AcpCommand) -> SessionConfig {
         cleanup: None,
         model: None,
         effort: None,
+        options: Default::default(),
         mcp_servers: vec![],
         timeout: Duration::from_secs(5),
     }
@@ -1646,4 +1647,53 @@ async fn the_faux_harness_can_compact_on_its_own() {
         Some("Résumé du harness.")
     );
     assert!(text_of(&events).starts_with("Reçu : compacte-seul"));
+}
+
+/// Le mode que voit le harness.
+async fn mode(session: &Session) -> String {
+    text_of(&turn(session, "quel mode").await.1)
+}
+
+#[tokio::test]
+async fn the_plan_mode_is_entered_and_left_for_the_usual_one() {
+    for flag in ["--modes", "--anciens-modes"] {
+        let mut c = config(faux(&[flag]));
+        let choix = [("mode", "libre"), ("inconnue", "x"), ("model", "inconnu")];
+        c.options = choix.map(|(k, v)| (k.into(), v.into())).into();
+        let session = Session::start(c).await.unwrap();
+        assert_eq!(mode(&session).await, "Mode : libre", "{flag}");
+        assert!(within(session.planifier(true)).await);
+        assert_eq!(mode(&session).await, "Mode : plan");
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : libre");
+        // Le harness change de mode seul : on n'y touche pas, sauf pour
+        // quitter le plan.
+        turn(&session, "change-mode:demande").await.0.unwrap();
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : demande", "{flag}");
+        turn(&session, "change-mode:plan").await.0.unwrap();
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : libre", "{flag}");
+    }
+}
+
+#[tokio::test]
+async fn a_harness_without_plan_mode_says_so() {
+    let session = start(&[]).await;
+    assert!(!within(session.planifier(true)).await);
+    assert!(!within(session.planifier(false)).await);
+    assert_eq!(session.model().as_deref(), Some("rapide"));
+}
+
+#[tokio::test]
+async fn a_request_carries_its_category_and_its_plan() {
+    let session = Arc::new(start(&["--modes"]).await);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let s = Arc::clone(&session);
+    let tour = tokio::spawn(async move { s.prompt(&["genre:switch_mode".into()], tx).await });
+    let p = permission(&mut rx).await;
+    assert_eq!(p.category.as_deref(), Some("switch_mode"));
+    assert_eq!(p.detail.as_deref(), Some("1. Lire\n2. Écrire"));
+    p.reply.send(Some("refuser".into())).unwrap();
+    assert_eq!(within(tour).await.unwrap().unwrap(), StopReason::Cancelled);
 }

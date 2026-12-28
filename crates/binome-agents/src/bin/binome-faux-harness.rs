@@ -84,6 +84,10 @@ const PERMISSION_REQUEST_ID: u64 = 9000;
 
 struct Shared {
     out: Mutex<std::io::Stdout>,
+    /// `--modes` : l'option de session `mode` ; `--anciens-modes` : la liste `modes`.
+    modes: bool,
+    anciens_modes: bool,
+    mode: Mutex<String>,
     model: Mutex<String>,
     thought_level: Mutex<String>,
     cancelled: AtomicBool,
@@ -223,7 +227,40 @@ impl Shared {
         }));
     }
 
+    /// Ses modes : une option de session, ou l'ancienne liste `modes`.
+    fn liste_modes(&self, cle: &str) -> Value {
+        json!([
+            { cle: "demande", "name": "Demande avant d'écrire" },
+            { cle: "libre", "name": "Écrit sans demander" },
+            { cle: "plan", "name": "Plan" }
+        ])
+    }
+
+    fn session(&self) -> Value {
+        if self.anciens_modes {
+            return json!({
+                "sessionId": SESSION_ID,
+                "modes": { "currentModeId": *self.mode.lock().unwrap(), "availableModes": self.liste_modes("id") }
+            });
+        }
+        json!({ "sessionId": SESSION_ID, "configOptions": self.config_options() })
+    }
+
     fn config_options(&self) -> Value {
+        let mut options = self.options_de_base();
+        if self.modes
+            && let Some(liste) = options.as_array_mut()
+        {
+            liste.push(json!({
+                "id": "mode", "name": "Mode", "category": "mode", "type": "select",
+                "currentValue": *self.mode.lock().unwrap(),
+                "options": self.liste_modes("value")
+            }));
+        }
+        options
+    }
+
+    fn options_de_base(&self) -> Value {
         json!([
             {
                 "id": "model", "name": "Modèle", "category": "model", "type": "select",
@@ -258,6 +295,9 @@ fn main() {
     let shared = Arc::new(Shared {
         out: Mutex::new(std::io::stdout()),
         model: Mutex::new("rapide".into()),
+        modes: args.iter().any(|a| a == "--modes"),
+        anciens_modes: args.iter().any(|a| a == "--anciens-modes"),
+        mode: Mutex::new("demande".into()),
         thought_level: Mutex::new("bas".into()),
         cancelled: AtomicBool::new(false),
         replies: Mutex::new(rx),
@@ -309,10 +349,7 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                     log_session(&msg["params"]);
                     let server = msg["params"]["mcpServers"].get(0);
                     *shared.mcp.lock().unwrap() = server.and_then(McpClient::start);
-                    shared.reply(
-                        &id,
-                        json!({ "sessionId": SESSION_ID, "configOptions": shared.config_options() }),
-                    );
+                    shared.reply(&id, shared.session());
                     if !shared.no_compact {
                         shared.update(json!({
                             "sessionUpdate": "available_commands_update",
@@ -333,12 +370,20 @@ fn read_loop(shared: &Arc<Shared>, replies: Sender<Value>) {
                     Some("thought_level") if known(&["bas", "haut"]) => {
                         *shared.thought_level.lock().unwrap() = value.into()
                     }
+                    Some("mode") if shared.modes && known(&["demande", "libre", "plan"]) => {
+                        *shared.mode.lock().unwrap() = value.into()
+                    }
                     _ => {
                         shared.fail(&id, -32602, "valeur inconnue");
                         continue;
                     }
                 }
                 shared.reply(&id, json!({ "configOptions": shared.config_options() }));
+            }
+            ("session/set_mode", Some(id)) if shared.anciens_modes => {
+                let mode = msg["params"]["modeId"].as_str().unwrap_or_default();
+                *shared.mode.lock().unwrap() = mode.into();
+                shared.reply(&id, json!({}));
             }
             ("session/prompt", Some(id)) => {
                 if shared.crash {
@@ -579,6 +624,21 @@ fn prompt(shared: &Shared, id: &Value, params: &Value) {
             Err(_) => "Variable absente".to_string(),
         };
         shared.text("agent_message_chunk", &answer);
+        "end_turn"
+    } else if text.contains("quel mode") {
+        let mode = shared.mode.lock().unwrap().clone();
+        shared.text("agent_message_chunk", &format!("Mode : {mode}"));
+        "end_turn"
+    } else if let Some(genre) = text.strip_prefix("genre:") {
+        ask_kind(shared, first_word(genre))
+    } else if let Some(mode) = text.strip_prefix("change-mode:") {
+        *shared.mode.lock().unwrap() = first_word(mode).into();
+        shared.update(if shared.anciens_modes {
+            json!({ "sessionUpdate": "current_mode_update", "currentModeId": first_word(mode) })
+        } else {
+            json!({ "sessionUpdate": "config_option_update", "configOptions": shared.config_options() })
+        });
+        shared.text("agent_message_chunk", "Mode changé");
         "end_turn"
     } else if text.contains("oubli") {
         forget_permission(shared)
@@ -837,6 +897,44 @@ fn ask_command(shared: &Shared, ligne: &str) -> &'static str {
         }
     }));
     wait_answer(shared)
+}
+
+/// Demande l'accord pour un outil de cette catégorie ; `switch_mode` propose
+/// son plan, comme Claude Code et Codex, et s'arrête s'il est refusé.
+fn ask_kind(shared: &Shared, kind: &str) -> &'static str {
+    let plan = kind == "switch_mode";
+    let call = if plan {
+        json!({
+            "toolCallId": "t-plan", "title": "Approve Plan", "kind": kind,
+            "content": [{ "type": "content", "content": { "type": "text", "text": "1. Lire\n2. Écrire" } }]
+        })
+    } else {
+        json!({ "toolCallId": "t-genre", "title": format!("Outil {kind}"), "kind": kind })
+    };
+    shared.send(json!({
+        "jsonrpc": "2.0",
+        "id": PERMISSION_REQUEST_ID,
+        "method": "session/request_permission",
+        "params": {
+            "sessionId": SESSION_ID,
+            "toolCall": call,
+            "options": [
+                { "optionId": "autoriser", "name": "Yes", "kind": "allow_once" },
+                { "optionId": "refuser", "name": "No", "kind": "reject_once" }
+            ]
+        }
+    }));
+    if !plan {
+        return wait_answer(shared);
+    }
+    let answer = shared.replies.lock().unwrap().recv().ok();
+    match answer {
+        Some(a) if a["result"]["outcome"]["optionId"] == "autoriser" => {
+            shared.text("agent_message_chunk", "Plan réalisé");
+            "end_turn"
+        }
+        _ => "cancelled",
+    }
 }
 
 fn ask_permission(shared: &Shared, tool: Option<&str>) -> &'static str {
