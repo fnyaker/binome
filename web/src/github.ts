@@ -207,8 +207,9 @@ export function avecRemarque(r: Relecture | null, d: { tete: string; base: strin
 }
 
 export function sansRemarque(r: Relecture | null, x: Remarque): Relecture | null {
-  const remarques = (r?.remarques ?? []).filter((y) => y.chemin !== x.chemin || y.de !== x.de || y.a !== x.a);
-  return r && remarques.length > 0 ? { ...r, remarques } : null;
+  if (!r) return null;
+  const remarques = r.remarques.filter((y) => y.chemin !== x.chemin || y.de !== x.de || y.a !== x.a);
+  return remarques.length > 0 ? { ...r, remarques } : null;
 }
 
 // ---- Faire corriger -------------------------------------------------------------

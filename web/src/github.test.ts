@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Detail,
   type Fil,
+  METHODES,
   type Test,
   aCorriger,
   adresseJeton,
@@ -79,6 +80,14 @@ it("la page du jeton arrive remplie, avec les seuls droits utiles", () => {
   expect(new URL(adresseJeton("ada")).searchParams.get("target_name")).toBe("ada");
 });
 
+it("chaque façon de fusionner dit ce qu'elle laisse dans l'histoire", () => {
+  expect(METHODES).toEqual({
+    merge: { libelle: "Garder tous les commits", aide: "Un commit de fusion les réunit (merge)." },
+    squash: { libelle: "Un seul commit", aide: "Tout le travail tient en un commit (squash)." },
+    rebase: { libelle: "À la suite", aide: "Les commits sont rejoués un par un, sans commit de fusion (rebase)." },
+  });
+});
+
 describe("les tests", () => {
   it("montrent d'abord ce qui a échoué, puis ce qui tourne", () => {
     const l = [test("ignore"), test("reussi"), test("attente"), test("echoue", "b"), test("echoue", "a")];
@@ -136,6 +145,7 @@ describe("la fusion", () => {
 it("se relit plus vite quand quelque chose est en cours", () => {
   expect(delai(null)).toBe(60_000);
   expect(delai(demande())).toBe(60_000);
+  expect(delai(demande({ tests: [test("reussi")] }))).toBe(60_000);
   expect(delai(demande({ tests: [test("reussi"), test("attente")] }))).toBe(20_000);
   expect(delai(demande({ fusion: "unknown" }))).toBe(8000);
   expect(delai(demande({ etat: "fermee", fusion: "unknown", tests: [test("attente")] }))).toBe(60_000);
