@@ -197,6 +197,8 @@ async fn unfinished_work_of_another_member_stays_out_of_the_project() {
     let un = fil(&mut c, "Un", &["a1", "a2"]).await;
     let deux = fil(&mut c, "Deux", &["a2"]).await;
     c.say_in(&un, "un mot").await;
+    c.expect("Critique", is_done_in("Critique", un.clone()))
+        .await;
     e.quiet().await;
     // Critique est pris ailleurs : Assistant commence seul.
     c.say_in(&deux, "code:ecrit pris p\\n\nattend libre").await;

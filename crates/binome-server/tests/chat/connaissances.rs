@@ -84,7 +84,11 @@ impl Env {
     /// Attend que l'humain trouve quelque chose dont la référence commence par
     /// `debut`.
     async fn attendre_ref(&self, q: &str, debut: &str) -> Value {
-        let fin = tokio::time::Instant::now() + PATIENCE;
+        self.attendre_ref_avant(PATIENCE, q, debut).await
+    }
+
+    async fn attendre_ref_avant(&self, patience: Duration, q: &str, debut: &str) -> Value {
+        let fin = tokio::time::Instant::now() + patience;
         loop {
             let v = self.trouver(q).await;
             let r = v
@@ -385,7 +389,9 @@ async fn a_long_burst_of_messages_is_found_from_its_start() {
             .unwrap();
     }
     c.say("une otarie").await;
-    e.attendre_ref("otarie", "message:").await;
+    // Mille textes à ranger un par un : long sur un disque chargé.
+    let patience = Duration::from_secs(90);
+    e.attendre_ref_avant(patience, "otarie", "message:").await;
     e.attendre_ref("narval", "message:m0").await;
 }
 

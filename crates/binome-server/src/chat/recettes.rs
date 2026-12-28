@@ -389,7 +389,9 @@ mod tests {
         let premiers: std::collections::HashSet<_> = donnes[..1000].iter().collect();
         assert_eq!(premiers.len(), 1000, "jamais deux fois le même");
         // Un port déjà ouvert est sauté.
-        let occupe = std::net::TcpListener::bind(("127.0.0.1", port_libre().unwrap())).unwrap();
+        // Un autre essai peut prendre le port donné : on en redemande un.
+        let prendre = |_| std::net::TcpListener::bind(("127.0.0.1", port_libre().ok()?)).ok();
+        let occupe = (0..100).find_map(prendre).unwrap();
         let occupe = occupe.local_addr().unwrap().port();
         let pris = std::net::TcpListener::bind(("127.0.0.1", occupe + 1));
         assert_ne!(port_libre().unwrap(), occupe + 1);
