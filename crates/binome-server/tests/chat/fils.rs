@@ -362,6 +362,24 @@ async fn an_agent_works_in_no_more_threads_than_allowed() {
 }
 
 #[tokio::test]
+async fn an_agent_sees_which_threads_are_at_work() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let x = fil(&mut c, "Un", &["a2"]).await;
+    fil(&mut c, "Deux", &["a2"]).await;
+    c.say_in(&x, "sois lent").await;
+    c.expect("il travaille", |v| v["type"] == "chunk").await;
+    let dit = e.ok("a2", "lister_fils", json!({})).await;
+    let etats: Vec<&str> = dit
+        .lines()
+        .skip(1)
+        .map(|l| l.rsplit(", ").next().unwrap())
+        .collect();
+    assert_eq!(etats, ["au travail", "au repos"], "{dit}");
+    c.send(json!({ "type": "stop" })).await;
+}
+
+#[tokio::test]
 async fn a_finished_thread_is_put_away_with_those_it_opened() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;

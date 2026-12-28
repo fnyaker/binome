@@ -766,6 +766,24 @@ async fn the_observation_of_an_agent_who_left_the_project_does_nothing() {
 }
 
 #[tokio::test]
+async fn an_observation_made_in_a_thread_comes_back_there() {
+    let e = env(two_agents()).await;
+    let id = note(&e, "Texte").await;
+    let mut h = e.humain("Maître").await;
+    let fil = h.c.open_channel(Some("Veille"), &["a2"]).await["id"].clone();
+    e.observe(
+        &format!("a2&fil={}", fil.as_str().unwrap()),
+        json!({ "id": id, "action": "notifier", "delai": 0.2 }),
+    )
+    .await;
+    h.retype(&e, &id, "Texte modifié").await;
+    let avis = h.c.expect("avis", is_text("@Critique Observation")).await;
+    assert_eq!(avis["message"]["channel"], fil);
+    let r = h.c.expect("réponse", is_message("Critique", "done")).await;
+    assert_eq!(r["message"]["channel"], fil);
+}
+
+#[tokio::test]
 async fn an_observation_can_open_a_thread() {
     let e = env(vec![agent("a1", "Assistant"), agent("a2", "Relecteur")]).await;
     let id = note(&e, "Texte").await;
