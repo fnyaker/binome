@@ -127,6 +127,12 @@ async fn an_agent_finds_and_reads_the_models() {
     ] {
         assert!(lu.contains(t), "{t}\n{lu}");
     }
+    // Le Rust d'un modèle se lit avec le reste, seulement s'il en a.
+    assert!(!lu.contains("--- rust ---"), "{lu}");
+    let args = json!({ "modele": "thermique", "code": true });
+    let lu = e.ok("a1", "lire_modele", args).await;
+    let source = include_str!("../../../binome-core/livres/thermique/carte.rs");
+    assert!(lu.ends_with(&format!("--- rust ---\n{source}")), "{lu}");
     let lu = e
         .ok(
             "a1",
