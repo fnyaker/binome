@@ -153,10 +153,12 @@ Chaque carte affichée lui ouvre `GET /ws/hublot/{projet}/{carte}`. Il partage u
 seule vidéo entre toutes, garde la main, et y fait passer les agents.
 
 **Les trames binaires** sont les messages du § 2, tels quels, dans les deux sens.
-Ceux qui agissent (`souris`, `bouton`, `molette`, `touche`, `texte`, `taille`,
-`gestes`) ne passent que de la page qui a la main ; les autres sont ignorés, ou
-refusés par `5` s'ils portent un `id`. Une page qui arrive reçoit d'abord le
-dernier `état` et une image clé.
+Ceux qui agissent (`souris`, `bouton`, `molette`, `touche`, `texte`, `gestes`,
+`lancer`) ne passent que de la page qui a la main ; les autres sont ignorés, ou
+refusés par `5` s'ils portent un `id`. Regarder et capturer se font sans la main.
+La taille et la qualité viennent de l'état de la carte, jamais d'une page. Une page
+qui arrive reçoit d'abord la trame de texte `etat`, puis le dernier message `3` ;
+la vidéo part d'une image clé.
 
 **Les trames de texte** sont du JSON. Du moteur :
 
@@ -186,7 +188,10 @@ toute carte.
 | --- | --- |
 | `voir_bureau` | une image de l'écran, entière ou d'une zone |
 | `agir_bureau` | une suite de gestes (§ 4), puis l'image d'après |
-| `lancer_bureau` | ouvrir un programme |
+| `lancer_bureau` | ouvrir un programme, sans attendre sa fin |
+
+`carte` ne se donne que s'il y a plusieurs bureaux dans le projet. Un bureau éteint
+s'allume ; au bout de 100 secondes, l'outil dit où il en est, et l'agent réessaie.
 
 Les points sont ceux de l'image entière : un écran de plus de 1 366 points est
 réduit pour les modèles, et le moteur ramène leurs gestes à sa vraie taille.
@@ -200,15 +205,15 @@ attend son tour jusque-là, mais peut regarder.
 ## 8. L'image et les essais
 
 `conteneurs/hublot/Containerfile` fait l'image : Debian 13, labwc, Xwayland, le
-terminal foot et des polices. Les arguments du conteneur sont le programme à
-ouvrir. Elle marche sans aucun droit, sans réseau et en lecture seule, avec un
+terminal foot et des polices. Son programme,
+`hublot-demarrer`, prend en arguments celui à ouvrir. Elle marche sans aucun droit, sans réseau et en lecture seule, avec un
 `/tmp` et un dossier personnel en mémoire :
 
 ```sh
 docker run --rm --init --cap-drop=ALL --security-opt=no-new-privileges \
   --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/home/hublot:uid=1000 \
   -v "$DOSSIER:/hublot:ro" -e HUBLOT_SOCKET=/hublot/prise \
-  -e HUBLOT_TAILLE=1280x800 binome-hublot foot
+  -e HUBLOT_TAILLE=1280x800 binome-hublot hublot-demarrer foot
 ```
 
 `hublot-ecran` a son propre `Cargo.toml`, hors de l'ensemble : le reste de Binome

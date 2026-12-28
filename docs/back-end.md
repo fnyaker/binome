@@ -21,15 +21,17 @@ les mêmes mots, et rien ne dit à une autre carte lequel lui répond.
 
 | Clé de `backend` | Valeurs | Absente |
 | --- | --- | --- |
-| `langage` | `python`, `javascript` : le code est le champ `backend` de la carte | exigée, sauf avec `image` |
+| `langage` | `python`, `javascript` : le code est le champ `backend` de la carte | exigée, sauf avec `image` ou `hublot` |
 | `image`, `commande` | une image de conteneur et son programme, sans code dans la carte ; avec `reseau`, l'image contient `binome-relais` et `commande` est exigée | aucune |
+| `hublot` | le bureau de Binome, à la place du code ([hublot.md](hublot.md), § 5) | aucun |
 | `vie` | `vue`, `ouverte`, `toujours` | `vue` |
+| `veille` | minutes sans que rien ne s'en serve avant l'arrêt d'un back-end `vue`, 1 à 1440 | 2, 30 pour un bureau |
 | `reseau` | `true` : le réseau filtré du projet, avec l'accord de l'humain ; chaque nouvel hôte suit ensuite l'approbation `network` | `false` : aucun réseau |
 | `projet` | `lire`, `ecrire` : le dossier du projet sur `/projet`, avec l'accord de l'humain | `aucun` |
 | `machine` | comme dans une [demande de conteneur](machines.md) | `auto` |
 
 `vie` dit quand le conteneur tourne : `vue`, quand une page ou un appel s'en sert
-et jusqu'à deux minutes après ; `ouverte`, tant que le projet est ouvert ;
+et jusqu'à `veille` minutes après ; `ouverte`, tant que le projet est ouvert ;
 `toujours`, même projet fermé, avec l'accord de l'humain.
 
 ### Les droits

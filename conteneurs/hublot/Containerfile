@@ -36,6 +36,8 @@ RUN cargo fmt --check \
 FROM bureau
 COPY --from=programme /src/conteneurs/hublot/target/release/hublot-ecran /usr/local/bin/
 COPY conteneurs/hublot/demarrer.sh /usr/local/bin/hublot-demarrer
+# Binome récrit les sources sans leurs droits.
+RUN chmod 755 /usr/local/bin/hublot-demarrer
 RUN useradd --create-home --uid 1000 hublot
 USER hublot
 WORKDIR /home/hublot

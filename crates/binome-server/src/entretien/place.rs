@@ -163,10 +163,16 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
     let nom = match i.sorte.as_str() {
         "recettes" => "Recettes des projets",
         "documents" => "Documents (LibreOffice)",
+        "hublot" => "Bureaux Hublot",
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);
-    let (etat, perte) = if i.sorte == "recettes" {
+    let (etat, perte) = if i.sorte == "hublot" {
+        (
+            "",
+            "Un bureau qui en a besoin la reconstruira en s'ouvrant : quelques minutes, et Internet.",
+        )
+    } else if i.sorte == "recettes" {
         (
             "",
             "Un projet qui en a besoin la reconstruira à sa prochaine recette : quelques minutes, et Internet.",
@@ -729,6 +735,12 @@ mod tests {
             (l.nom.as_str(), l.detail.as_str()),
             ("Recettes des projets", "binome-recettes:0123456789ab")
         );
+        let l = dire(&image("binome-hublot:0123456789ab", "hublot", false));
+        assert_eq!(
+            (l.nom.as_str(), l.detail.as_str()),
+            ("Bureaux Hublot", "binome-hublot:0123456789ab")
+        );
+        assert!(l.perte.starts_with("Un bureau qui en a besoin"));
         let l = dire(&image(&container::documents_tag(), "documents", false));
         assert!(l.nom.starts_with("Documents") && l.detail.starts_with("la version en cours"));
         assert_eq!((l.octets, l.rendus), (5, 5));

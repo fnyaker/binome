@@ -133,6 +133,12 @@ mod tests {
         }
     }
 
+    /// Binome récrit les sources sans leurs droits.
+    #[test]
+    fn the_desktop_can_start() {
+        assert!(CONTAINERFILE.contains("RUN chmod 755 /usr/local/bin/hublot-demarrer"));
+    }
+
     #[test]
     fn the_shared_settings_forget_the_other_crates() {
         let t = cargo_toml();

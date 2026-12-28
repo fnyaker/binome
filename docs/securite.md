@@ -160,6 +160,9 @@ suppression se demande toujours). Exceptions, où la demande du harness reste :
 `lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes ;
 `agir_page`, qui peut envoyer un formulaire, sauf quand la page est sur le PC
 ([navigateur.md](navigateur.md)).
+`agir_bureau` et `lancer_bureau` n'en sont pas : un bureau est dans son conteneur,
+et l'humain a déjà accordé, ou non, son réseau et le dossier du projet
+([hublot.md](hublot.md)).
 Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
 `_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 
