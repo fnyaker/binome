@@ -283,6 +283,23 @@ async fn a_thread_without_a_name_takes_those_of_its_agents() {
 }
 
 #[tokio::test]
+async fn a_thread_with_its_effort_keeps_its_session_when_a_setting_is_saved() {
+    let e = env(two_agents()).await;
+    let voulu =
+        json!({ "agents": ["Critique"], "mission": "dis:un", "nom": "Fond", "effort": "haut" });
+    e.ok("a1", "ouvrir_fil", voulu).await;
+    let id = du_nom(&e.quiet().await, "Fond")["id"].clone();
+    e.set_agents(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.say_in(id.as_str().unwrap(), "dis:deux").await;
+    e.quiet().await;
+    // La même session : la seconde demande ne redonne pas la consigne.
+    let demandes = e.prompts_of("Critique");
+    assert_eq!(demandes.len(), 2, "{demandes:?}");
+    assert!(!demandes[1][0].starts_with("Tu es l'agent"), "{demandes:?}");
+}
+
+#[tokio::test]
 async fn an_effort_out_of_range_is_refused_or_told() {
     let mut critique = agent("a2", "Critique");
     critique["efforts"] = json!({ "min": "bas", "max": "bas", "strict": true });
