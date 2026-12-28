@@ -959,7 +959,9 @@ mod tests {
             .create_project_avec("Q", vec![], |doc| {
                 let place = (0.0, 0.0, 300.0, 200.0);
                 cartes::creer(doc, "root", place, "C", &Code::default(), &m, None)?;
-                let copie = modeles::composer(&modeles[0], &Default::default()).unwrap();
+                let mut copie = modeles::composer(&modeles[0], &Default::default()).unwrap();
+                // Sans fichiers à lui, seul son modèle dit d'où elle vient.
+                copie.manifeste.plugin = None;
                 modeles::creer_carte(doc, "root", place, "D", &copie, None)?;
                 Ok(())
             })

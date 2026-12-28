@@ -252,16 +252,16 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
     }
     match part["format"].as_u64() {
         Some(FORMAT) => {}
-        Some(n) if n > FORMAT => {
+        None | Some(0) => {
+            return Err(format!(
+                "Le plugin ne dit pas son format (extensions, « {PART} », « format »)."
+            ));
+        }
+        Some(_) => {
             return Err(
                 "Ce plugin est fait pour une version plus récente de Binome : mets Binome à jour."
                     .into(),
             );
-        }
-        _ => {
-            return Err(format!(
-                "Le plugin ne dit pas son format (extensions, « {PART} », « format »)."
-            ));
         }
     }
     if let Some(voulue) = part["binome"].as_str() {
