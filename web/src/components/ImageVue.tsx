@@ -22,6 +22,7 @@ import Retouche from "./image/Retouche";
 import "../code.css";
 import "../fichier.css";
 import "../image.css";
+import { tr } from "../langues/langue";
 
 /** En deçà, le panneau passe sous l'image. */
 const ETROITE_PX = 600;
@@ -83,7 +84,7 @@ export default function ImageVue(props: {
       S.choisirFichier(d, id, vers, titre);
       S.ecrireEtatCarte(d, id, "operations", null);
       S.ecrireEtatCarte(d, id, "avant", null);
-    }, "image choisie");
+    }, tr("image choisie"));
   };
 
   // ---- Les travaux : ils continuent page fermée ------------------------------------------
@@ -108,8 +109,8 @@ export default function ImageVue(props: {
     sync.surTravail((t) => {
       recevoir(t);
       if (t.carte !== id || t.etat !== "fini" || !t.chemin || oublies.has(t.id)) return;
-      if (t.quoi === "creer") return avis.dire(`Image créée : ${t.chemin}.`);
-      avis.dire(`C'est fait : ${nomDe(t.chemin)}. L'image d'avant n'a pas changé.`, { libelle: "Comparer", agir: () => setCompare(true) });
+      if (t.quoi === "creer") return avis.dire(tr("Image créée : {chemin}.", { chemin: t.chemin }));
+      avis.dire(tr("C'est fait : {nomDe}. L'image d'avant n'a pas changé.", { nomDe: nomDe(t.chemin) }), { libelle: tr("Comparer"), agir: () => setCompare(true) });
     }),
   );
   const travail = createMemo(() => travailDe(travaux(), id));
@@ -119,7 +120,7 @@ export default function ImageVue(props: {
     setTravaux((l) => l.filter((x) => x.id !== t.id));
     try {
       await api.arreter(t.id);
-      if (t.etat === "encours") avis.dire("Arrêté. Rien n'a été écrit.");
+      if (t.etat === "encours") avis.dire(tr("Arrêté. Rien n'a été écrit."));
     } catch (e) {
       oublies.delete(t.id);
       avis.echouer(e);
@@ -173,8 +174,8 @@ export default function ImageVue(props: {
         <AvisCarte a={avis} />
         <Switch>
           <Match when={seule() && !chemin()}>
-            <Rien icone="image" titre="Cette carte n'a pas d'image.">
-              <p>Ce projet se regarde sans se changer : personne ne peut en créer ni en choisir une d'ici.</p>
+            <Rien icone="image" titre={tr("Cette carte n'a pas d'image.")}>
+              <p>{tr("Ce projet se regarde sans se changer : personne ne peut en créer ni en choisir une d'ici.")}</p>
             </Rien>
           </Match>
           <Match when={!seule() && ailleurs() === "choisir"}>
@@ -183,22 +184,20 @@ export default function ImageVue(props: {
           <Match when={!chemin() || (!seule() && ailleurs() === "creer")}>
             <div class="image-accueil">
               <section aria-labelledby={`creer-${id}`}>
-                <h3 id={`creer-${id}`}>Créer une image</h3>
+                <h3 id={`creer-${id}`}>{tr("Créer une image")}</h3>
                 <Creer m={modeles} description={description()} setDescription={setDescription} occupe={occupe()} onCreer={(c) => void creer(c)} />
               </section>
               <section aria-labelledby={`choisir-${id}`}>
-                <h3 id={`choisir-${id}`}>Retoucher une image du projet</h3>
-                <p class="image-aide">Recadrer, régler la lumière, effacer un fond… avec des outils exacts, sans modèle.</p>
+                <h3 id={`choisir-${id}`}>{tr("Retoucher une image du projet")}</h3>
+                <p class="image-aide">{tr("Recadrer, régler la lumière, effacer un fond… avec des outils exacts, sans modèle.")}</p>
                 <span class="image-ligne debut">
                   <button class="court" onClick={() => setAilleurs("choisir")}>
                     <Icone nom="recherche" taille={14} />
-                    Choisir une image
+                    {tr("Choisir une image")}
                   </button>
                   <Show when={annuler()}>
                     {(a) => (
-                      <button class="court" onClick={() => a()()}>
-                        Annuler
-                      </button>
+                      <button class="court" onClick={() => a()()}>{tr("Annuler")}</button>
                     )}
                   </Show>
                 </span>
@@ -246,7 +245,7 @@ function EtatTravail(props: { t: Travail; seule: boolean; onOublier: () => void 
             <strong>{echecDe(props.t)}.</strong> {props.t.raison}
           </span>
           <Show when={!props.seule}>
-            <button class="icon" aria-label="Fermer l'avis" onClick={props.onOublier}>
+            <button class="icon" aria-label={tr("Fermer l'avis")} onClick={props.onOublier}>
               <Icone nom="fermer" taille={14} />
             </button>
           </Show>
@@ -259,9 +258,7 @@ function EtatTravail(props: { t: Travail; seule: boolean; onOublier: () => void 
           {dureeDe(props.t.depuis, maintenant())}
         </span>
         <Show when={!props.seule}>
-          <button class="court" onClick={props.onOublier}>
-            Arrêter
-          </button>
+          <button class="court" onClick={props.onOublier}>{tr("Arrêter")}</button>
         </Show>
       </div>
     </Show>

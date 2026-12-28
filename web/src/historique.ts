@@ -2,21 +2,21 @@
 // les routes du moteur, et ce qui se dit sans la page.
 
 import { routesCode } from "./codeApi";
-import { compter } from "./mots";
+import { region, tr, trn } from "./langues/langue";
 
 export type Service = "chatgpt" | "claude";
 
 export const SERVICES: { service: Service; nom: string; chemin: string; aide: string }[] = [
   {
     service: "chatgpt",
-    nom: "ChatGPT",
-    chemin: "Paramètres, Gestion des données, Exporter les données.",
+    nom: tr("ChatGPT"),
+    chemin: tr("Paramètres, Gestion des données, Exporter les données."),
     aide: "https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data",
   },
   {
     service: "claude",
-    nom: "Claude",
-    chemin: "Paramètres, Confidentialité, Exporter les données. Seulement sur un ordinateur.",
+    nom: tr("Claude"),
+    chemin: tr("Paramètres, Confidentialité, Exporter les données. Seulement sur un ordinateur."),
     aide: "https://support.claude.com/en/articles/9450526-export-your-claude-data",
   },
 ];
@@ -67,7 +67,7 @@ const MAX_RECU = 2 * 1024 ** 3;
 export function historiqueApi(projet: string) {
   const { appeler } = routesCode(projet, "historique");
   const importer = (f: File): Promise<Bilan> => {
-    if (f.size > MAX_RECU) throw new Error("Plus de 2 Go : décompresse l'archive et choisis ses fichiers « conversations.json ».");
+    if (f.size > MAX_RECU) throw new Error(tr("Plus de 2 Go : décompresse l'archive et choisis ses fichiers « conversations.json »."));
     return appeler<Bilan>("POST", "", {}, f);
   };
   return {
@@ -107,21 +107,21 @@ export const debutAvant = (de: number): number => Math.max(1, de - MESSAGES_PAR_
 
 export function direBilan(b: Bilan): string {
   const dits = [
-    b.neuves > 0 && `${compter(b.neuves, "conversation")} en plus`,
-    b.misesAJour > 0 && `${b.misesAJour} à jour`,
-    b.connues > 0 && `${b.connues} déjà là`,
-    b.illisibles > 0 && `${compter(b.illisibles, "illisible")}`,
+    b.neuves > 0 && trn(b.neuves, "{n} conversation en plus", "{n} conversations en plus"),
+    b.misesAJour > 0 && tr("{misesAJour} à jour", { misesAJour: b.misesAJour }),
+    b.connues > 0 && tr("{connues} déjà là", { connues: b.connues }),
+    b.illisibles > 0 && trn(b.illisibles, "{n} illisible", "{n} illisibles"),
   ].filter(Boolean);
   return dits.length > 0 ? `${dits.join(", ")}.` : "";
 }
 
-const mois = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+const mois = (iso: string) => new Date(iso).toLocaleDateString(region(), { month: "long", year: "numeric" });
 
 /** « 1 204 conversations, de mars 2023 à juin 2026 ». */
 export function direService(i: Importe): string {
-  const combien = `${i.conversations.toLocaleString("fr-FR")} conversation${i.conversations > 1 ? "s" : ""}`;
+  const combien = trn(i.conversations, "{n} conversation", "{n} conversations");
   // Une archive sans dates n'en invente pas.
   if (!i.du || !i.au) return combien;
   const [du, au] = [mois(i.du), mois(i.au)];
-  return du === au ? `${combien}, ${du}` : `${combien}, de ${du} à ${au}`;
+  return du === au ? `${combien}, ${du}` : tr("{combien}, de {du} à {au}", { combien, du, au });
 }

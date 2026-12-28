@@ -11,6 +11,7 @@ use std::fmt;
 use std::io::{self, BufRead, Read};
 use std::rc::Rc;
 
+use binome_langue::tr;
 use serde::de::{SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
@@ -141,12 +142,12 @@ fn lire_borne(
             let brut = Box::<RawValue>::deserialize(&mut json).map_err(|e| illisible(&e))?;
             recevoir(comprendre(brut.get()))
         }
-        _ => Err(illisible(&"il ne contient pas de conversations")),
+        _ => Err(illisible(&tr!("il ne contient pas de conversations"))),
     }
 }
 
 fn illisible(e: &dyn fmt::Display) -> String {
-    format!("Ce fichier est abîmé, ou ne vient pas de ChatGPT ni de Claude ({e}).")
+    tr!("Ce fichier est abîmé, ou ne vient pas de ChatGPT ni de Claude ({e}).")
 }
 
 /// Passe la marque UTF-8 et les blancs, et regarde ce qui suit.
@@ -180,7 +181,7 @@ impl<R: Read> Read for Borne<R> {
         let lus = self.source.read(vers)?;
         let reste = self.reste.get().checked_sub(lus as u64);
         self.reste
-            .set(reste.ok_or_else(|| io::Error::other("une conversation démesurée"))?);
+            .set(reste.ok_or_else(|| io::Error::other(tr!("une conversation démesurée")))?);
         Ok(lus)
     }
 }
@@ -198,6 +199,7 @@ impl<'de> Visitor<'de> for Suite<'_> {
 
     #[mutants::skip] // jamais dit : seul un `[` mène ici
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // pas-un-texte : jamais dit
         f.write_str("une liste de conversations")
     }
 
@@ -206,7 +208,7 @@ impl<'de> Visitor<'de> for Suite<'_> {
         while let Some(brut) = suite.next_element::<Box<RawValue>>()? {
             if let Err(raison) = (self.recevoir)(comprendre(brut.get())) {
                 *self.arret = Some(raison);
-                return Err(serde::de::Error::custom("arrêté"));
+                return Err(serde::de::Error::custom(tr!("arrêté")));
             }
             self.reste.set(self.max);
         }

@@ -4,6 +4,7 @@
 
 use std::io::BufReader;
 
+use binome_langue::tr;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -56,7 +57,9 @@ pub(crate) async fn prendre(s: &AppState, p: Propose) -> Result<Fiche, String> {
         let fiche = depot.examiner_zip(BufReader::new(f), Some(p.adresse))?;
         if fiche.empreinte != p.empreinte {
             depot.oublier(&fiche.empreinte);
-            return Err("Ce qui est arrivé n'est pas le plugin annoncé : il est refusé.".into());
+            return Err(
+                tr!("Ce qui est arrivé n'est pas le plugin annoncé : il est refusé.").into(),
+            );
         }
         Ok(fiche)
     });
@@ -70,7 +73,7 @@ impl AppState {
         let url = reqwest::Url::parse(&format!("{base}/catalogue.json"))
             .ok()
             .filter(permise)
-            .ok_or("l'adresse du catalogue n'est pas sûre")?;
+            .ok_or(tr!("l'adresse du catalogue n'est pas sûre"))?;
         let r = joindre(url).await?;
         if r.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(());
@@ -79,7 +82,7 @@ impl AppState {
         let mut f = recevoir(r, vers, MAX_CATALOGUE).await?;
         std::io::Seek::rewind(&mut f).map_err(|e| e.to_string())?;
         let mut lus: Vec<Propose> = serde_json::from_reader(BufReader::new(f))
-            .map_err(|_| "le catalogue publié est illisible".to_string())?;
+            .map_err(|_| tr!("le catalogue publié est illisible").to_string())?;
         lus.retain(|p| p.fiable(base));
         Depot::de(self.store()).garder_catalogue(&lus)?;
         self.poser_plugins_proposes(lus);
@@ -94,7 +97,7 @@ impl AppState {
         for p in self.plugins_proposes().iter() {
             if let Err(e) = self.mettre_a_jour(p).await {
                 tracing::warn!(plugin = %p.nom, "mise à jour manquée : {e}");
-                erreurs.push(format!("Mise à jour de {} : {e}", p.titre));
+                erreurs.push(tr!("Mise à jour de {} : {e}", p.titre));
             }
         }
         erreurs

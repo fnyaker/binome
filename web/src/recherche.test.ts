@@ -189,6 +189,14 @@ describe("suivre la recherche", () => {
     expect(FLUX_RECHERCHE).toBe(JSON.parse(lireDuDepot("crates/binome-flux/livres/recherche-approfondie.json").toString()).nom);
   });
 
+  // La carte retrouve les agents du flux par le nom de leur étape.
+  it("nomme les étapes comme le flux, dans chaque langue", () => {
+    const lire = (chemin: string) => JSON.parse(lireDuDepot(chemin).toString()) as Record<string, string>;
+    const [page, flux] = [lire("web/src/langues/en.json"), lire("crates/binome-flux/livres/en/recherche-approfondie.json")];
+    expect(page["Réponse rapide"]).toBe(flux["Réponse rapide"]);
+    for (const n of [1, 2, 3]) expect(page["Piste {n}"]!.replace("{n}", String(n))).toBe(flux[`Piste ${n}`]);
+  });
+
   it("donne au flux la question et la carte à remplir", () => {
     expect(champFlux("c1", " Pourquoi ? ", false)).toEqual({ question: "Pourquoi ?", rapide: false, carte: "c1" });
   });

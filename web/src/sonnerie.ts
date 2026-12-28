@@ -4,11 +4,13 @@
 
 import { type EtatSonnerie, api } from "./api";
 import { activerNotifications, desactiverNotifications, sonnerieAllumee } from "./notifications";
+import { tr } from "./langues/langue";
 
 const CLE = "binome.sonnerie";
 
 /** Ce navigateur sait-il recevoir une notification, Binome fermé ? */
 export const sonneriePossible = (): boolean =>
+  // pas-un-texte : le nom d'une API du navigateur
   isSecureContext && "serviceWorker" in navigator && "PushManager" in globalThis && "Notification" in globalThis;
 
 const octets = (base64url: string): Uint8Array<ArrayBuffer> =>
@@ -19,7 +21,7 @@ const memeCle = (a: ArrayBuffer | null | undefined, b: Uint8Array): boolean =>
 
 async function gestionnaire(): Promise<PushManager> {
   const sw = await navigator.serviceWorker.getRegistration();
-  if (!sw) throw new Error("Le navigateur n'a pas installé Binome en arrière-plan : recharge la page, puis réessaie.");
+  if (!sw) throw new Error(tr("Le navigateur n'a pas installé Binome en arrière-plan : recharge la page, puis réessaie."));
   // Installé à l'instant : l'abonnement veut un service worker actif.
   return (await navigator.serviceWorker.ready).pushManager;
 }

@@ -23,9 +23,9 @@ import "../connaissances.css";
 import { tr } from "../langues/langue";
 
 const ONGLETS = [
-  { id: "chercher", nom: "Chercher" },
-  { id: "memoire", nom: "Mémoire" },
-  { id: "historique", nom: "ChatGPT et Claude" },
+  { id: "chercher", nom: tr("Chercher") },
+  { id: "memoire", nom: tr("Mémoire") },
+  { id: "historique", nom: tr("ChatGPT et Claude") },
 ] as const;
 
 /** L'attente avant de redemander où en est l'index. */

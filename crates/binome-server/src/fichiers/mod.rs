@@ -104,7 +104,7 @@ impl Racines {
     pub(crate) fn en_copie(mut self, copie: &Path) -> Result<Racines, String> {
         self.travail = copie
             .canonicalize()
-            .map_err(|_| "Ta copie de travail n'est pas prête.".to_string())?;
+            .map_err(|_| tr!("Ta copie de travail n'est pas prête.").to_string())?;
         for d in &mut self.dossiers {
             d.ecriture = false;
         }

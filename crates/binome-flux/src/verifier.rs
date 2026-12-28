@@ -225,7 +225,7 @@ impl Avis<'_> {
                     self.erreur(
                         n,
                         "role",
-                        "Un rôle se donne à un agent du projet : choisis-en un.",
+                        tr!("Un rôle se donne à un agent du projet : choisis-en un."),
                     );
                 }
             }

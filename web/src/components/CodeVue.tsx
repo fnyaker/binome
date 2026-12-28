@@ -56,11 +56,11 @@ const TRAINE_MS = 5000;
 
 type Onglet = "fichiers" | "changements" | "copies" | "git" | "github";
 const ONGLETS: { id: Onglet; libelle: string; icone: NomIcone }[] = [
-  { id: "fichiers", libelle: "Fichiers", icone: "dossier" },
-  { id: "changements", libelle: "Changements", icone: "historique" },
-  { id: "copies", libelle: "Copies", icone: "reunion" },
-  { id: "git", libelle: "Git", icone: "branche" },
-  { id: "github", libelle: "GitHub", icone: "bifurcation" },
+  { id: "fichiers", libelle: tr("Fichiers"), icone: "dossier" },
+  { id: "changements", libelle: tr("Changements"), icone: "historique" },
+  { id: "copies", libelle: tr("Copies"), icone: "reunion" },
+  { id: "git", libelle: tr("Git"), icone: "branche" },
+  { id: "github", libelle: tr("GitHub"), icone: "bifurcation" },
 ];
 
 type Contenu =
@@ -540,12 +540,12 @@ export default function CodeVue(props: {
             <button
               class="code-suivre"
               aria-pressed={suivre()}
-              aria-label="Suivre"
-              title={suivre() ? "La carte ouvre le fichier qu'un agent vient de changer" : "La carte reste sur le fichier ouvert"}
+              aria-label={tr("Suivre")}
+              title={suivre() ? tr("La carte ouvre le fichier qu'un agent vient de changer") : tr("La carte reste sur le fichier ouvert")}
               onClick={() => setSuivre((s) => !s)}
             >
               <Icone nom="oeil" taille={15} />
-              <span class="code-suivre-mot">Suivre</span>
+              <span class="code-suivre-mot">{tr("Suivre")}</span>
             </button>
           </div>
         </Show>
@@ -600,11 +600,11 @@ export default function CodeVue(props: {
                     <p>
                       {
                         {
-                          fichiers: "Choisis un fichier pour le lire ou le modifier.",
-                          changements: "Choisis un changement pour voir ce qui a été écrit, bloc par bloc.",
-                          copies: "Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre.",
-                          git: "Choisis un fichier pour voir ce qui a changé depuis le dernier commit.",
-                          github: "Choisis une demande, puis un fichier pour le relire ligne à ligne.",
+                          fichiers: tr("Choisis un fichier pour le lire ou le modifier."),
+                          changements: tr("Choisis un changement pour voir ce qui a été écrit, bloc par bloc."),
+                          copies: tr("Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre."),
+                          git: tr("Choisis un fichier pour voir ce qui a changé depuis le dernier commit."),
+                          github: tr("Choisis une demande, puis un fichier pour le relire ligne à ligne."),
                         }[onglet()]
                       }
                     </p>

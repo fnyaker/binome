@@ -491,7 +491,7 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
         if avant.kind == kind::CARTE {
             // Une carte reçoit des valeurs dans son état, pas un nouveau titre.
             let etat = etat_a_ecrire(e, n, &texte)?;
-            room.edit(&de, "état de la carte", |d| {
+            room.edit(&de, tr!("état de la carte"), |d| {
                 etat.iter()
                     .try_for_each(|(c, v)| cartes::ecrire_etat(d, &id, c, Some(v)))
             })
@@ -528,7 +528,7 @@ fn afficher(room: &Room, e: &Execution, n: &Noeud) -> Result<Value, String> {
 /// modèle apprend aussi quelle exécution s'en occupe.
 fn etat_a_ecrire(e: &Execution, n: &Noeud, texte: &str) -> Result<Map<String, Value>, String> {
     let Value::Object(mut etat) = reponse::sortie_de_script(texte) else {
-        return Err("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.".into());
+        return Err(tr!("Pour une carte, le texte doit être un objet JSON : ses clés vont dans l'état de la carte.").into());
     };
     if !n.texte("modele").is_empty() {
         etat.insert(EXECUTION.into(), e.id.clone().into());

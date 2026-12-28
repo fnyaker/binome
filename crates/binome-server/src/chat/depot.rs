@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use binome_agents::container;
-use binome_langue::tr;
 use binome_agents::places::Places;
+use binome_langue::tr;
 use binome_store::settings::{ContainerPref, GitIdentity};
 
 use super::{Chat, resources, runtime_choice};

@@ -1,6 +1,7 @@
 //! Lire et mener une demande de fusion.
 
 use axum::http::StatusCode;
+use binome_langue::tr;
 use futures_util::future::join_all;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -196,7 +197,7 @@ impl Depot {
     pub(super) async fn ouvrir(&self, d: &Neuve) -> Result<Demande, Refus> {
         let titre = d.titre.trim();
         if titre.is_empty() {
-            return Err(vide("Donne un titre à la demande."));
+            return Err(vide(tr!("Donne un titre à la demande.")));
         }
         let corps = json!({
             "title": titre, "body": d.corps.trim(), "head": d.de, "base": d.vers, "draft": d.brouillon,
@@ -331,7 +332,7 @@ impl Depot {
         if avant.is_none() && apres.is_none() {
             return Err(Refus(
                 StatusCode::NOT_FOUND,
-                format!("GitHub ne trouve pas « {chemin} »."),
+                tr!("GitHub ne trouve pas « {chemin} »."),
             ));
         }
         Ok(paire_d_octets(avant, apres))
@@ -354,14 +355,14 @@ impl Depot {
         let texte = r.texte.trim();
         if r.remarques.is_empty() && r.verdict == Verdict::Commenter {
             if texte.is_empty() {
-                return Err(vide("Écris un mot, ou commente des lignes."));
+                return Err(vide(tr!("Écris un mot, ou commente des lignes.")));
             }
             let corps = json!({ "body": texte });
             let suite = ["issues", &n, "comments"];
             return self.faire(Method::POST, &suite, corps).await.map(|_| ());
         }
         if texte.is_empty() && r.verdict == Verdict::Changements {
-            return Err(vide("Dis en un mot ce qui doit changer."));
+            return Err(vide(tr!("Dis en un mot ce qui doit changer.")));
         }
         let remarque = |c: &Remarque| {
             let mut v =
@@ -391,7 +392,7 @@ impl Depot {
     pub(super) async fn repondre(&self, fil: &str, texte: &str) -> Result<(), Refus> {
         let texte = texte.trim();
         if texte.is_empty() {
-            return Err(vide("Écris une réponse."));
+            return Err(vide(tr!("Écris une réponse.")));
         }
         let v = json!({ "id": fil, "texte": texte });
         self.client.graphql(REPONDRE, v).await.map(|_| ())
@@ -438,7 +439,7 @@ impl Depot {
             return Ok(None);
         }
         // La fusion est faite : la suite ne la fait plus échouer.
-        let restee = |e: Refus| format!("La branche reste sur GitHub. {}", e.1);
+        let restee = |e: Refus| tr!("La branche reste sur GitHub. {}", e.1);
         let d = match self.lire(&["pulls", &n], &[]).await {
             Ok(v) => lecture::demande(&v),
             Err(e) => return Ok(Some(restee(e))),

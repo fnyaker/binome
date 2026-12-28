@@ -4,7 +4,6 @@
 import { For, Show, createEffect, createSignal, on, onMount } from "solid-js";
 
 import { type Fiche, type HistoriqueApi, type Importe, PAR_PAGE, SERVICES, direBilan, direService, nomService } from "../../historique";
-import { compter } from "../../mots";
 import { ilYA } from "../../quand";
 import { Confirmer } from "../Champs";
 import { ChoixFichier } from "../ChoixFichier";
@@ -12,6 +11,7 @@ import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import type { creerAvis } from "../avisCarte";
 import "../../echange.css";
+import { tr, trn } from "../../langues/langue";
 
 export default function Historique(props: {
   api: HistoriqueApi;
@@ -77,26 +77,24 @@ export default function Historique(props: {
 
   const Import = () => (
     <div class="histo-import">
-      <p>Demande ton archive au service. Il t'envoie un lien par e-mail ; choisis ici le fichier reçu, sans le décompresser.</p>
+      <p>{tr("Demande ton archive au service. Il t'envoie un lien par e-mail ; choisis ici le fichier reçu, sans le décompresser.")}</p>
       <ul role="list">
         <For each={SERVICES}>
           {(s) => (
             <li>
               <strong>{s.nom}</strong> <span>{s.chemin}</span>{" "}
-              <a href={s.aide} target="_blank" rel="noopener noreferrer">
-                Aide de {s.nom}
-              </a>
+              <a href={s.aide} target="_blank" rel="noopener noreferrer">{tr("Aide de {nom}", { nom: s.nom })}</a>
             </li>
           )}
         </For>
       </ul>
-      <ChoixFichier accepte=".zip,.json" occupe={occupe()} enCours="Import en cours…" onFichiers={(f) => void importer(f)} />
+      <ChoixFichier accepte=".zip,.json" occupe={occupe()} enCours={tr("Import en cours…")} onFichiers={(f) => void importer(f)} />
       <Show when={echecs().length > 0}>
         <div class="error small" role="alert">
           <For each={echecs()}>{(e) => <p>{e}</p>}</For>
         </div>
       </Show>
-      <p class="muted small">Tout reste dans ce projet. Les agents ne les lisent que si tu le permets ensuite.</p>
+      <p class="muted small">{tr("Tout reste dans ce projet. Les agents ne les lisent que si tu le permets ensuite.")}</p>
     </div>
   );
 
@@ -104,16 +102,16 @@ export default function Historique(props: {
     <div class="conn-corps histo">
       <Show when={panne()}>{(p) => <Echec texte={p()} onReessayer={() => void relire()} />}</Show>
       <Show when={!panne() && !services()}>
-        <p class="code-attente">Chargement…</p>
+        <p class="code-attente">{tr("Chargement…")}</p>
       </Show>
       <Show when={!panne() && services()}>
         {(s) => (
           <Show
             when={s().length > 0}
             fallback={
-              <Show when={!props.seule} fallback={<p class="code-attente">Aucune conversation importée.</p>}>
+              <Show when={!props.seule} fallback={<p class="code-attente">{tr("Aucune conversation importée.")}</p>}>
                 <div class="histo-vide">
-                  <h4>Retrouve tes anciennes conversations</h4>
+                  <h4>{tr("Retrouve tes anciennes conversations")}</h4>
                   <Import />
                 </div>
               </Show>
@@ -126,7 +124,7 @@ export default function Historique(props: {
                     <li>
                       <span class="histo-nom">
                         <strong>{nomService(i.service)}</strong>
-                        <span class="muted small" title={`Importé ${ilYA(i.importe, Date.now())}`}>
+                        <span class="muted small" title={tr("Importé {ilYA}", { ilYA: ilYA(i.importe, Date.now()) })}>
                           {direService(i)}
                         </span>
                       </span>
@@ -137,18 +135,18 @@ export default function Historique(props: {
                           disabled={props.seule}
                           onChange={(e) => {
                             const oui = e.currentTarget.checked;
-                            const dit = oui ? "Les agents de ce projet peuvent les lire." : "Les agents ne les lisent plus.";
+                            const dit = oui ? tr("Les agents de ce projet peuvent les lire.") : tr("Les agents ne les lisent plus.");
                             void faire(props.api.ouvrirAuxAgents(i.service, oui), dit);
                           }}
                         />
-                        Lisibles par les agents
+                        {tr("Lisibles par les agents")}
                       </label>
                       <Show when={!props.seule}>
                         <Confirmer
-                          nom="Effacer"
-                          confirme="Effacer pour de bon"
-                          titre={`Effacer les conversations de ${nomService(i.service)}`}
-                          onOui={() => void faire(props.api.effacer(i.service), "C'est effacé. Les sauvegardes déjà faites les gardent encore.")}
+                          nom={tr("Effacer")}
+                          confirme={tr("Effacer pour de bon")}
+                          titre={tr("Effacer les conversations de {nomService}", { nomService: nomService(i.service) })}
+                          onOui={() => void faire(props.api.effacer(i.service), tr("C'est effacé. Les sauvegardes déjà faites les gardent encore."))}
                         />
                       </Show>
                     </li>
@@ -158,22 +156,22 @@ export default function Historique(props: {
               <Show when={!props.seule}>
                 <button class="court" aria-expanded={ouvert()} onClick={() => setOuvert((o) => !o)}>
                   <Icone nom="plus" taille={14} />
-                  Importer une archive
+                  {tr("Importer une archive")}
                 </button>
               </Show>
             </div>
             <Show when={ouvert() && !props.seule}>
               <Import />
             </Show>
-            <ul class="conn-liste" role="list" aria-label="Conversations importées">
+            <ul class="conn-liste" role="list" aria-label={tr("Conversations importées")}>
               <For each={liste()}>
                 {(f) => (
                   <li class="conn-resultat">
                     <button class="conn-ouvrir" onClick={() => props.onLire(f)}>
                       <Icone nom="fil" taille={16} />
-                      <span class="conn-titre">{f.titre || "Sans titre"}</span>
+                      <span class="conn-titre">{f.titre || tr("Sans titre")}</span>
                       <span class="conn-place">
-                        {[nomService(f.service), f.modifie && ilYA(f.modifie, Date.now()), compter(f.messages, "message")].filter(Boolean).join(" · ")}
+                        {[nomService(f.service), f.modifie && ilYA(f.modifie, Date.now()), trn(f.messages, "{n} message", "{n} messages")].filter(Boolean).join(" · ")}
                       </span>
                     </button>
                   </li>
@@ -181,9 +179,7 @@ export default function Historique(props: {
               </For>
               <Show when={encore()}>
                 <li class="histo-suite">
-                  <button class="court" onClick={() => void suite()}>
-                    Afficher plus
-                  </button>
+                  <button class="court" onClick={() => void suite()}>{tr("Afficher plus")}</button>
                 </li>
               </Show>
             </ul>

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, Instant};
 
 use binome_core::protocol::AgentState;
+use binome_langue::tr;
 use binome_store::bilan::Fini;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -100,8 +101,8 @@ pub(super) struct Suivi {
 fn liste(noms: &[&str]) -> String {
     match noms {
         [] => String::new(),
-        [seul] => format!("{seul} a fini."),
-        [debut @ .., dernier] => format!("{} et {dernier} ont fini.", debut.join(", ")),
+        [seul] => tr!("{seul} a fini."),
+        [debut @ .., dernier] => tr!("{} et {dernier} ont fini.", debut.join(", ")),
     }
 }
 

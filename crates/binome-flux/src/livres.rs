@@ -69,7 +69,7 @@ const LIVRES: [(&str, &str); 17] = [
 ];
 
 /// `(flux, langue, catalogue)` (voir `docs/langues.md` § 5).
-const TRADUCTIONS: [(&str, &str, &str); 16] = [
+const TRADUCTIONS: [(&str, &str, &str); 17] = [
     (
         "ecrire-puis-critiquer",
         "en",
@@ -145,6 +145,11 @@ const TRADUCTIONS: [(&str, &str, &str); 16] = [
         "quiz-apres-un-commit",
         "en",
         include_str!("../livres/en/quiz-apres-un-commit.json"),
+    ),
+    (
+        "recherche-approfondie",
+        "en",
+        include_str!("../livres/en/recherche-approfondie.json"),
     ),
 ];
 

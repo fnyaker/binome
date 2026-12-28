@@ -212,7 +212,7 @@ async fn telecharger(
 }
 
 fn rate(e: reqwest::Error) -> String {
-    format!("Téléchargement impossible : {}.", e.without_url())
+    tr!("Téléchargement impossible : {}.", e.without_url())
 }
 
 /// Demande une adresse, sous le même nom chez tout le monde.

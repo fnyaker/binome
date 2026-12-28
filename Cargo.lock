@@ -685,6 +685,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-images"
+version = "0.1.0"
+dependencies = [
+ "binome-langue",
+ "image",
+ "rayon",
+ "serde_json",
+]
+
+[[package]]
 name = "binome-langue"
 version = "0.1.0"
 dependencies = [
@@ -703,15 +713,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "binome-images"
-version = "0.1.0"
-dependencies = [
- "image",
- "rayon",
- "serde_json",
 ]
 
 [[package]]
@@ -790,8 +791,8 @@ dependencies = [
  "binome-core",
  "binome-distant",
  "binome-flux",
- "binome-langue",
  "binome-images",
+ "binome-langue",
  "binome-machines",
  "binome-maitre",
  "binome-miroir",

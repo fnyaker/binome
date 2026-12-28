@@ -15,6 +15,7 @@ use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use binome_langue::tr;
 use binome_store::ProjectAgent;
 use reqwest::Url;
 use reqwest::header::{AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE};
@@ -151,7 +152,7 @@ enum Envoi {
 }
 
 fn juger(statut: StatusCode) -> Envoi {
-    let dit = format!("Le service de notifications a répondu {}.", statut.as_u16());
+    let dit = tr!("Le service de notifications a répondu {}.", statut.as_u16());
     match statut.as_u16() {
         200..=299 => Envoi::Parti,
         404 | 410 => Envoi::Perdu,
@@ -187,7 +188,7 @@ impl Sonnerie {
         let mut garde = self.fichier.lock().unwrap();
         let avant = garde.as_ref().map_err(|e| {
             let ou = self.chemin.display();
-            ApiError::Unavailable(format!("{ou} est illisible : {e}"))
+            ApiError::Unavailable(tr!("{ou} est illisible : {e}"))
         })?;
         let mut apres = Fichier {
             cle: avant.cle.clone(),
@@ -268,7 +269,7 @@ impl Sonnerie {
             return Envoi::Perdu;
         };
         let Ok(identite) = self.identite() else {
-            return Envoi::Refuse("La clé de Binome est illisible.".into());
+            return Envoi::Refuse(tr!("La clé de Binome est illisible.").into());
         };
         let origine = url.origin().ascii_serialization();
         let maintenant = OffsetDateTime::now_utc().unix_timestamp();
@@ -292,7 +293,7 @@ impl Sonnerie {
             Err(e) => {
                 // Sans l'adresse : elle est secrète.
                 tracing::warn!("notification pas partie : {}", e.without_url());
-                Envoi::Plus("Le service de notifications est injoignable.".into())
+                Envoi::Plus(tr!("Le service de notifications est injoignable.").into())
             }
         }
     }
@@ -482,12 +483,12 @@ async fn abonner(
     let essai = s.sonnerie().essai.lock().unwrap().clone();
     if adresse_permise(&d.adresse, essai.as_deref()).is_none() {
         return Err(ApiError::BadRequest(
-            "Binome ne connaît pas le service de notifications de ce navigateur. Essaie avec Chrome, Edge, Firefox ou Safari.".into(),
+            tr!("Binome ne connaît pas le service de notifications de ce navigateur. Essaie avec Chrome, Edge, Firefox ou Safari.").into(),
         ));
     }
     if Destinataire::lire(&d.p256dh, &d.auth).is_none() {
         return Err(ApiError::BadRequest(
-            "Les clés de ce navigateur ne se lisent pas.".into(),
+            tr!("Les clés de ce navigateur ne se lisent pas.").into(),
         ));
     }
     let neuf = Abonne {
@@ -540,13 +541,13 @@ async fn essayer(
 ) -> Result<StatusCode, ApiError> {
     let perdu = || {
         ApiError::Conflict(
-            "Cet appareil n'est plus abonné : éteins puis rallume le réglage.".into(),
+            tr!("Cet appareil n'est plus abonné : éteins puis rallume le réglage.").into(),
         )
     };
     let a = sien(&s, &de, &l.adresse).ok_or_else(perdu)?;
     let avis = Avis {
         etiquette: "essai".into(),
-        texte: "Ce téléphone sonnera quand un agent a fini ou t'attend.".into(),
+        texte: tr!("Ce téléphone sonnera quand un agent a fini ou t'attend.").into(),
         ou: None,
         presse: true,
     };

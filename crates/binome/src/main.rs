@@ -249,7 +249,7 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     }
     // Un autre catalogue de plugins (docs/plugins.md § 7).
     if let Some(f) = proposes {
-        let json = std::fs::read_to_string(&f).with_context(|| format!("lecture de {f}"))?;
+        let json = std::fs::read_to_string(&f).with_context(|| tr!("lecture de {f}"))?;
         state
             .set_plugins_proposes(&json)
             .map_err(anyhow::Error::msg)?;

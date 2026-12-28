@@ -12,6 +12,7 @@ import Icone from "./Icone";
 import Modal from "./Modal";
 
 import "../partageRecu.css";
+import { tr } from "../langues/langue";
 
 /** La valeur du choix « Nouveau projet ». */
 const NEUF = "";
@@ -57,14 +58,12 @@ export default function FenetrePartage(props: {
   };
   return (
     <Modal
-      title="Partager vers Binome"
+      title={tr("Partager vers Binome")}
       onClose={jeter}
       pied={
         <>
-          <button onClick={jeter}>Ne pas garder</button>
-          <button class="primary" disabled={occupe() || !projets.latest || (cible() === NEUF && !nom().trim())} onClick={() => void ajouter()}>
-            Mettre dans le message
-          </button>
+          <button onClick={jeter}>{tr("Ne pas garder")}</button>
+          <button class="primary" disabled={occupe() || !projets.latest || (cible() === NEUF && !nom().trim())} onClick={() => void ajouter()}>{tr("Mettre dans le message")}</button>
         </>
       }
     >
@@ -73,17 +72,17 @@ export default function FenetrePartage(props: {
           <blockquote>{props.partage.texte}</blockquote>
         </Show>
         <Show when={images.length > 0}>
-          <ul class="partage-images" aria-label="Images reçues">
+          <ul class="partage-images" aria-label={tr("Images reçues")}>
             <For each={images}>{(i) => <li><img src={i.url} alt={i.nom} /></li>}</For>
           </ul>
         </Show>
         <Show when={autres.length > 0}>
-          <ul class="partage-fichiers" aria-label="Fichiers reçus">
+          <ul class="partage-fichiers" aria-label={tr("Fichiers reçus")}>
             <For each={autres}>
               {(f) => (
                 <li>
                   <Icone nom="document" />
-                  {f.name || "Fichier sans nom"}
+                  {f.name || tr("Fichier sans nom")}
                 </li>
               )}
             </For>
@@ -92,23 +91,21 @@ export default function FenetrePartage(props: {
         <Show
           when={!projets.error}
           fallback={
-            <p class="error" role="alert">
-              Les projets ne se lisent pas : {errorText(projets.error)}
-            </p>
+            <p class="error" role="alert">{tr("Les projets ne se lisent pas : {errorText}", { errorText: errorText(projets.error) })}</p>
           }
         >
-          <Show when={projets.latest} fallback={<p class="muted">Chargement…</p>}>
+          <Show when={projets.latest} fallback={<p class="muted">{tr("Chargement…")}</p>}>
             {(l) => (
               <>
                 <Show when={l().length > 0}>
                   <label class="partage-champ">
-                    Projet
-                    <Choix label="Projet" valeur={cible()} options={[...l().map((p) => ({ valeur: p.id, libelle: p.name })), { valeur: NEUF, libelle: "Nouveau projet…" }]} onChange={setChoisi} />
+                    {tr("Projet")}
+                    <Choix label={tr("Projet")} valeur={cible()} options={[...l().map((p) => ({ valeur: p.id, libelle: p.name })), { valeur: NEUF, libelle: tr("Nouveau projet…") }]} onChange={setChoisi} />
                   </label>
                 </Show>
                 <Show when={cible() === NEUF}>
                   <label class="partage-champ">
-                    Nom du nouveau projet
+                    {tr("Nom du nouveau projet")}
                     <input value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
                   </label>
                 </Show>
@@ -116,7 +113,7 @@ export default function FenetrePartage(props: {
             )}
           </Show>
         </Show>
-        <p class="muted small">Rien ne part tout seul : tu relis le message avant de l'envoyer.</p>
+        <p class="muted small">{tr("Rien ne part tout seul : tu relis le message avant de l'envoyer.")}</p>
         <Show when={echec()}>
           <p class="error" role="alert">{echec()}</p>
         </Show>

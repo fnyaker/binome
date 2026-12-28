@@ -4,7 +4,6 @@ import { apercuDe } from "../apercu";
 import { type Elements, cachee, cadreDe, estCadre, lecture, membres } from "../cadres";
 import { estCode } from "../code";
 import { estConnaissances } from "../connaissances";
-import { tr } from "../langues/langue";
 import { estMethodes } from "../methodes";
 import { estRecherche } from "../recherche";
 import { estEquipe } from "../equipe";

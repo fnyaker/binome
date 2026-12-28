@@ -5,6 +5,7 @@ import { Show, createSignal, onMount } from "solid-js";
 import BoutonCopier from "./BoutonCopier";
 import { Echec, TeteContenu } from "./CodeDifference";
 import type { ContexteEdition } from "./CodeVue";
+import { tr } from "../langues/langue";
 
 export default function CodeJournal(props: { ctx: ContexteEdition; nom: string; lire: () => Promise<string> }) {
   const [texte, setTexte] = createSignal<string | null>(null);
@@ -23,19 +24,19 @@ export default function CodeJournal(props: { ctx: ContexteEdition; nom: string; 
   onMount(lire);
   return (
     <>
-      <TeteContenu ctx={props.ctx} chemin={props.nom} detail="Fin du journal">
-        <Show when={texte()}>{(t) => <BoutonCopier texte={t} libelle="Copier le journal" />}</Show>
+      <TeteContenu ctx={props.ctx} chemin={props.nom} detail={tr("Fin du journal")}>
+        <Show when={texte()}>{(t) => <BoutonCopier texte={t} libelle={tr("Copier le journal")} />}</Show>
       </TeteContenu>
       <Show
         when={texte() !== null}
         fallback={
-          <Show when={erreur()} fallback={<p class="code-attente">Chargement…</p>}>
+          <Show when={erreur()} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
             {(e) => <Echec texte={e()} onReessayer={lire} />}
           </Show>
         }
       >
-        <pre class="code-journal" ref={cadre} tabindex="0" role="region" aria-label={`Journal de ${props.nom}`}>
-          {texte() || "Ce journal est vide."}
+        <pre class="code-journal" ref={cadre} tabindex="0" role="region" aria-label={tr("Journal de {nom}", { nom: props.nom })}>
+          {texte() || tr("Ce journal est vide.")}
         </pre>
       </Show>
     </>

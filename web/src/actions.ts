@@ -7,7 +7,6 @@ import { createSignal, onCleanup } from "solid-js";
 
 import type { Settings } from "./api";
 import type { NomIcone } from "./components/Icone";
-import { tr } from "./langues/langue";
 import type { ProjectSync } from "./sync";
 
 export type Groupe = "Partout" | "Canevas" | "Fil";

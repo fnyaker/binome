@@ -512,7 +512,7 @@ impl AppState {
         if !sources.plugins.is_empty()
             && let Err(e) = self.lire_catalogue(&sources.plugins).await
         {
-            erreurs.push(format!("Catalogue des plugins : {e}"));
+            erreurs.push(tr!("Catalogue des plugins : {e}"));
         }
         *suivi.muet.lock().unwrap() = muet.then(Instant::now);
         for e in &erreurs {
@@ -596,7 +596,7 @@ impl AppState {
                     ou: Some(Lieu::Reglage("Plugins".into())),
                     ..ligne(
                         format!("{}:{}", p.nom, p.empreinte),
-                        format!("La nouvelle version de {} demande plus de droits.", p.titre),
+                        tr!("La nouvelle version de {} demande plus de droits.", p.titre),
                     )
                 });
             }

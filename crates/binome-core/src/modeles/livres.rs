@@ -4,7 +4,7 @@ use super::Modele;
 pub use super::langues::{livres, livres_en};
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 28] = [
+const SOURCES: [(&str, &str, &str, &str); 29] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),

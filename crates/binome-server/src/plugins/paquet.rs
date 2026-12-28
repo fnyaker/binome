@@ -93,8 +93,8 @@ impl Fiche {
         };
         [
             neufs(&self.droits, &avant.droits, ""),
-            neufs(&self.serveurs, &avant.serveurs, "Serveur MCP : "),
-            neufs(&self.methodes, &avant.methodes, "Méthode : "),
+            neufs(&self.serveurs, &avant.serveurs, tr!("Serveur MCP : ")),
+            neufs(&self.methodes, &avant.methodes, tr!("Méthode : ")),
         ]
         .concat()
     }

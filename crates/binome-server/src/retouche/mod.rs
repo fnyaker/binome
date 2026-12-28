@@ -17,6 +17,7 @@ use axum::http::StatusCode;
 use binome_core::protocol::ServerMsg;
 use binome_core::{Actor, cartes, modeles, ops};
 use binome_images::{Cadre, Format, Lue, Operation, Zone};
+use binome_langue::tr;
 use binome_store::modeles_image::ModeleImage;
 use serde::Serialize;
 use serde_json::json;
@@ -212,7 +213,7 @@ impl Retouches {
             if actifs >= EN_COURS {
                 return Err(refus(
                     StatusCode::CONFLICT,
-                    format!(
+                    tr!(
                         "{EN_COURS} images sont déjà en cours : attends qu'une finisse, ou arrêtes-en une."
                     ),
                 ));
@@ -304,12 +305,10 @@ impl Retouches {
 fn carte_image(room: &Room, id: &str) -> Result<(), Echec> {
     match room.read(|doc| cartes::lire(doc, id)) {
         Ok(c) if c.manifeste.image => Ok(()),
-        Ok(_) => Err(invalide(format!(
-            "La carte {id} n'est pas une carte Image."
-        ))),
+        Ok(_) => Err(invalide(tr!("La carte {id} n'est pas une carte Image."))),
         Err(_) => Err(refus(
             StatusCode::NOT_FOUND,
-            format!("Carte introuvable : « {id} »."),
+            tr!("Carte introuvable : « {id} »."),
         )),
     }
 }
@@ -325,7 +324,7 @@ fn titre_suivant(titre: &str, avant: &str, apres: &str) -> Option<String> {
 /// La carte passe sur cette image ; la précédente reste à comparer, et la pile
 /// en cours, qui était faite pour elle, s'en va.
 fn passer(room: &Room, qui: &Actor, carte: &str, chemin: &str) {
-    let fait = room.edit(qui, "image changée", |doc| {
+    let fait = room.edit(qui, tr!("image changée"), |doc| {
         let mut valeurs = modeles::valeurs(doc, carte);
         let avant = valeurs.insert("chemin".into(), json!(chemin));
         let avant = avant.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
@@ -390,15 +389,15 @@ async fn calcul<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let fait = tokio::task::spawn_blocking(f).await;
-    fait.unwrap_or_else(|e| Err(format!("Le moteur a rencontré une erreur : {e}.")))
+    fait.unwrap_or_else(|e| Err(tr!("Le moteur a rencontré une erreur : {e}.")))
 }
 
 /// Une consigne, remise au propre.
 fn consigne(texte: &str) -> Result<String, Echec> {
     let net = texte.trim();
     match net.chars().count() {
-        0 => Err(invalide("Décris l'image, ou ce qu'il faut changer.")),
-        n if n > MAX_DESCRIPTION => Err(invalide(format!(
+        0 => Err(invalide(tr!("Décris l'image, ou ce qu'il faut changer."))),
+        n if n > MAX_DESCRIPTION => Err(invalide(tr!(
             "Description trop longue : {MAX_DESCRIPTION} caractères au plus."
         ))),
         _ => Ok(net.into()),
@@ -419,7 +418,7 @@ async fn choisir(s: &AppState, voulu: Option<&str>) -> Result<(ModeleImage, Serv
     let modeles = s
         .store()
         .settings()
-        .map_err(|e| invalide(format!("Réglages illisibles : {e}.")))?
+        .map_err(|e| invalide(tr!("Réglages illisibles : {e}.")))?
         .image_models;
     let voulu = voulu.map(str::trim).filter(|v| !v.is_empty());
     let m = match voulu {
@@ -432,12 +431,13 @@ async fn choisir(s: &AppState, voulu: Option<&str>) -> Result<(ModeleImage, Serv
             match voulu {
                 Some(v) if !modeles.is_empty() => {
                     let noms: Vec<&str> = modeles.iter().map(|m| m.nom.as_str()).collect();
-                    format!(
+                    tr!(
                         "Pas de modèle d'images « {v} ». Il y a : {}.",
                         noms.join(", ")
                     )
                 }
-                _ => "Aucun modèle d'images n'est réglé : Réglages, « Images et captures ».".into(),
+                _ => tr!("Aucun modèle d'images n'est réglé : Réglages, « Images et captures ».")
+                    .into(),
             },
         ));
     };
@@ -475,7 +475,7 @@ fn creer(room: &Arc<Room>, qui: Actor, service: Service, c: Creation) -> Result<
         carte: c.carte,
         quoi: Quoi::Creer,
         texte: description.clone(),
-        etape: "Le modèle dessine…",
+        etape: tr!("Le modèle dessine…"),
     };
     room.retouches.lancer(room, nouveau, |_| async move {
         let demande = Demande {
@@ -542,7 +542,7 @@ async fn preparer(
     lu.await.unwrap_or_else(|e| {
         Err(refus(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Le moteur a rencontré une erreur : {e}."),
+            tr!("Le moteur a rencontré une erreur : {e}."),
         ))
     })
 }
@@ -561,7 +561,7 @@ async fn modifier(
         carte: m.carte,
         quoi: Quoi::Modifier,
         texte: description.clone(),
-        etape: "Le modèle dessine…",
+        etape: tr!("Le modèle dessine…"),
     };
     room.retouches.lancer(room, nouveau, |_| async move {
         let cadre = m.zone.map(|z| Cadre::autour(&lue.image, z));
@@ -626,7 +626,7 @@ async fn scripter(room: &Arc<Room>, qui: Actor, d: Scripte) -> Result<Travail, E
         carte: d.carte,
         quoi: Quoi::Script,
         texte: d.script.clone(),
-        etape: "Le script se prépare…",
+        etape: tr!("Le script se prépare…"),
     };
     let salle = Arc::clone(room);
     let places = room.chat().places();

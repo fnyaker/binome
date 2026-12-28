@@ -12,6 +12,7 @@ use std::time::Duration;
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, RunOptions};
 use binome_agents::places::Places;
+use binome_langue::tr;
 use binome_machines::{Genre, Vie};
 use serde::Deserialize;
 use tokio::process::Command;
@@ -42,8 +43,10 @@ impl Langage {
 /// Le script est-il de la bonne taille ?
 pub(crate) fn verifier(script: &str) -> Result<(), String> {
     match script.chars().count() {
-        _ if script.trim().is_empty() => Err("Le script est vide.".into()),
-        n if n > MAX_SCRIPT => Err("Le script est trop long : 20 000 caractères au plus.".into()),
+        _ if script.trim().is_empty() => Err(tr!("Le script est vide.").into()),
+        n if n > MAX_SCRIPT => {
+            Err(tr!("Le script est trop long : 20 000 caractères au plus.").into())
+        }
         _ => Ok(()),
     }
 }
@@ -51,7 +54,7 @@ pub(crate) fn verifier(script: &str) -> Result<(), String> {
 /// Où le script tournera, sans son image ; une erreur : nulle part.
 pub(crate) fn lieu(room: &Room) -> Result<Conteneur, String> {
     room.chat().conteneur_git()?.ok_or_else(|| {
-        "Un script ne tourne que dans un conteneur : choisis un moteur de conteneurs dans les Réglages. Les outils, eux, marchent sans.".into()
+        tr!("Un script ne tourne que dans un conteneur : choisis un moteur de conteneurs dans les Réglages. Les outils, eux, marchent sans.").into()
     })
 }
 
@@ -103,7 +106,9 @@ pub(crate) async fn lancer(
     etape: impl Fn(&str),
 ) -> Result<Vec<u8>, String> {
     let preparer = |_: &str| {
-        etape("Préparation des outils, la première fois seulement (quelques minutes)…");
+        etape(tr!(
+            "Préparation des outils, la première fois seulement (quelques minutes)…"
+        ));
     };
     c.image = container::ensure_images_image(&c.moteur, preparer).await?;
     let options = RunOptions {
@@ -113,10 +118,10 @@ pub(crate) async fn lancer(
         ..Default::default()
     };
     let demande = options.demande(Genre::Recette, None, &c.image, Vie::Tour);
-    let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+    let attendre = |raison: &str| etape(&tr!("En attente d'une place : {raison}"));
     let _place = places.prendre(demande, attendre).await?;
-    etape("Le script tourne…");
-    let rate = |e: io::Error| format!("Script impossible à lancer : {e}.");
+    etape(tr!("Le script tourne…"));
+    let rate = |e: io::Error| tr!("Script impossible à lancer : {e}.");
     let depose = tokio::task::spawn_blocking(move || deposer(&png, &script));
     let (_base, dossier) = depose
         .await
@@ -132,12 +137,12 @@ pub(crate) async fn lancer(
     let max = binome_images::MAX_OCTETS;
     let fini = executer_au_plus(en_commande(run), &[], None, max, DELAI).await?;
     let Some(fini) = fini else {
-        return Err("Le script dure depuis plus de 5 minutes : arrêté.".into());
+        return Err(tr!("Le script dure depuis plus de 5 minutes : arrêté.").into());
     };
     // Il a fini tout seul : `--rm` l'a retiré.
     lance.0 = None;
     if fini.coupee {
-        return Err("L'image rendue par le script dépasse 50 Mio.".into());
+        return Err(tr!("L'image rendue par le script dépasse 50 Mio.").into());
     }
     // Le script a réussi, mais il n'y a rien à lire.
     let absente = fini
@@ -146,7 +151,7 @@ pub(crate) async fn lancer(
     if fini.code != 0 && !absente {
         let dit: String = dernieres(&fini.erreur).chars().take(600).collect();
         return Err(if dit.is_empty() {
-            format!(
+            tr!(
                 "Le script s'est arrêté sur une erreur (code {}).",
                 fini.code
             )
@@ -155,7 +160,7 @@ pub(crate) async fn lancer(
         });
     }
     if absente || fini.sortie.is_empty() {
-        return Err("Le script n'a rien écrit dans $SORTIE.".into());
+        return Err(tr!("Le script n'a rien écrit dans $SORTIE.").into());
     }
     Ok(fini.sortie)
 }

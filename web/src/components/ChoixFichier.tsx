@@ -34,9 +34,9 @@ export function ChoixFichier(props: { accepte: string; occupe: boolean; enCours:
       <input ref={champ} type="file" hidden aria-hidden="true" tabindex="-1" accept={props.accepte} multiple={plusieurs()} onChange={(e) => prendre(e.currentTarget.files)} />
       <button type="button" autofocus aria-busy={props.occupe} disabled={props.occupe} onClick={() => champ.click()}>
         <Icone nom="dossier" taille={16} />
-        {props.occupe ? props.enCours : plusieurs() ? "Choisir des fichiers…" : "Choisir un fichier…"}
+        {props.occupe ? props.enCours : plusieurs() ? tr("Choisir des fichiers…") : tr("Choisir un fichier…")}
       </button>
-      <span class="muted small">{plusieurs() ? "ou dépose-les ici" : "ou dépose-le ici"}</span>
+      <span class="muted small">{plusieurs() ? tr("ou dépose-les ici") : tr("ou dépose-le ici")}</span>
     </div>
   );
 }

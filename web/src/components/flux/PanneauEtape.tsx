@@ -274,12 +274,12 @@ export default function PanneauEtape(props: {
                 )}
               </Reglage>
               <Show when={texte("agent")}>
-                <Reglage nom="Rôle" aide="Le sien, ou un autre le temps de cette étape. Un rôle en lecture seule ne change rien au projet." problemes={siens()} champ="role">
+                <Reglage nom={tr("Rôle")} aide={tr("Le sien, ou un autre le temps de cette étape. Un rôle en lecture seule ne change rien au projet.")} problemes={siens()} champ="role">
                   {(l) => (
                     <Choix
                       {...l}
                       valeur={texte("role")}
-                      options={[{ valeur: "", libelle: "Le sien" }, ...(roles() ?? []).map((r) => ({ valeur: r.name, libelle: r.name }))]}
+                      options={[{ valeur: "", libelle: tr("Le sien") }, ...(roles() ?? []).map((r) => ({ valeur: r.name, libelle: r.name }))]}
                       onChange={(role) => regler({ role: role || null })}
                     />
                   )}
@@ -530,11 +530,11 @@ export default function PanneauEtape(props: {
           </Match>
 
           <Match when={est("afficher")}>
-            <Reglage nom="Où écrire" problemes={siens()} champ="element">
-              {(l) => <ChoixElement {...l} projet={sync.state} valeur={texte("element")} vide={texte("modele") ? `Une carte neuve (modèle « ${texte("modele")} »)` : "Une note que le flux pose"} onChange={(element) => regler({ element, titre: null })} />}
+            <Reglage nom={tr("Où écrire")} problemes={siens()} champ="element">
+              {(l) => <ChoixElement {...l} projet={sync.state} valeur={texte("element")} vide={texte("modele") ? tr("Une carte neuve (modèle « {texte} »)", { texte: texte("modele") }) : tr("Une note que le flux pose")} onChange={(element) => regler({ element, titre: null })} />}
             </Reglage>
             <Show when={!texte("element")}>
-              <Texte cle="titre" nom="Titre" lignes={1} />
+              <Texte cle="titre" nom={tr("Titre")} lignes={1} />
             </Show>
             <Texte cle="texte" nom={tr("Texte")} lignes={5} placeholder="{{ precedent }}" />
             <Show when={texte("element")}>

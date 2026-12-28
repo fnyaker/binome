@@ -12,6 +12,7 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 use tokio::sync::OnceCell;
@@ -46,7 +47,7 @@ impl Programme {
     /// De quoi le télécharger pendant `duree` : un secret neuf, et l'empreinte.
     pub(super) async fn offrir(&self, duree: Duration) -> Result<(String, String), ApiError> {
         let chemin = self.chemin.clone().ok_or_else(|| {
-            ApiError::Conflict("Un worker est un Linux : il lui faut un Binome construit pour Linux, et celui-ci ne l'est pas.".into())
+            ApiError::Conflict(tr!("Un worker est un Linux : il lui faut un Binome construit pour Linux, et celui-ci ne l'est pas.").into())
         })?;
         let lire = || async {
             tokio::task::spawn_blocking(move || {
@@ -84,7 +85,7 @@ pub(crate) async fn donner(
 ) -> Result<Response, ApiError> {
     let f = s.machines().programme.ouvrir(&jeton).await;
     let f = f.ok_or_else(|| {
-        ApiError::NotFound("Cette commande n'est plus valable : demandes-en une autre.".into())
+        ApiError::NotFound(tr!("Cette commande n'est plus valable : demandes-en une autre.").into())
     })?;
     let taille = f
         .metadata()

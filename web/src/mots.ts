@@ -3,4 +3,4 @@ import { tr } from "./langues/langue";
 export const compter = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 /** « d'Ada », « de Bob » : devant un nom. */
-export const de = (nom: string) => (/^[aeiouyàâäéèêëîïôöùûü]/i.test(nom) ? `d'${nom}` : tr("de {nom}", { nom }));
+export const de = (nom: string) => (/^[aeiouyàâäéèêëîïôöùûü]/i.test(nom) ? tr("d'{nom}", { nom }) : tr("de {nom}", { nom }));

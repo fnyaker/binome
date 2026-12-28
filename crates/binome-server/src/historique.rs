@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use binome_core::historique::{self, Lue, Message, Service};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use binome_store::historique::{Fiche, Historique, Importe, Rangee};
 use serde::{Deserialize, Serialize};
@@ -81,7 +82,7 @@ fn stocke(e: impl std::fmt::Display) -> Refus {
 
 /// Range ce que contient `f` ; un refus ne laisse rien.
 fn ranger(base: &mut Historique, mut f: File, bornes: Bornes) -> Result<Bilan, String> {
-    let dit = |e: &dyn std::fmt::Display| format!("Import impossible : {e}.");
+    let dit = |e: &dyn std::fmt::Display| tr!("Import impossible : {e}.");
     let mut import = base.importer().map_err(|e| dit(&e))?;
     let mut bilan = Bilan::default();
     let mut recevoir = |lue: Lue| {
@@ -102,7 +103,7 @@ fn ranger(base: &mut Historique, mut f: File, bornes: Bornes) -> Result<Bilan, S
     f.rewind().map_err(|e| dit(&e))?;
     if debut == b"PK" {
         let mut a = Archive::parcourir(BufReader::new(f), bornes).map_err(|_| {
-            "Cette archive est abîmée, ou trop grosse pour s'ouvrir ici : décompresse-la et choisis ses fichiers « conversations.json »."
+            tr!("Cette archive est abîmée, ou trop grosse pour s'ouvrir ici : décompresse-la et choisis ses fichiers « conversations.json ».")
         })?;
         for i in a.choisir(est_conversations) {
             a.suivre(i, |r| historique::lire(r, &mut recevoir))?;
@@ -111,7 +112,7 @@ fn ranger(base: &mut Historique, mut f: File, bornes: Bornes) -> Result<Bilan, S
         historique::lire(f, &mut recevoir)?;
     }
     if bilan.neuves + bilan.mises_a_jour + bilan.connues == 0 {
-        return Err("Aucune conversation dans ce fichier : choisis l'archive reçue de ChatGPT ou de Claude, ou son « conversations.json ».".into());
+        return Err(tr!("Aucune conversation dans ce fichier : choisis l'archive reçue de ChatGPT ou de Claude, ou son « conversations.json ».").into());
     }
     import.finir(&now_rfc3339()).map_err(|e| dit(&e))?;
     Ok(bilan)
@@ -144,7 +145,7 @@ fn base(room: &Room) -> Rendu<Option<Historique>> {
 }
 
 fn rien() -> Refus {
-    let texte = "Cette conversation n'est plus dans le projet.";
+    let texte = tr!("Cette conversation n'est plus dans le projet.");
     Refus(StatusCode::NOT_FOUND, texte.into())
 }
 
@@ -172,7 +173,7 @@ async fn changer(
     sur(s, id, move |room| {
         ouvert(room)?;
         let absent = || {
-            let texte = "Rien n'a été importé de ce service.";
+            let texte = tr!("Rien n'a été importé de ce service.");
             Refus(StatusCode::NOT_FOUND, texte.into())
         };
         let service = Service::lire(&service).ok_or_else(absent)?;

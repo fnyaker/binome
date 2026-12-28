@@ -65,6 +65,7 @@ describe("la carte", () => {
       ["document", "Documents", "journal"],
       ["message", "Messages", "fil"],
       ["memoire", "Mémoire", "idee"],
+      ["conversation", "ChatGPT et Claude", "fil"],
     ]);
   });
 

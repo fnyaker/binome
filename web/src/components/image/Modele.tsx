@@ -9,8 +9,9 @@ import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import { Segments } from "../fichier/Outils";
 import { ChampsZone } from "./CadreZone";
+import { fragments, tr } from "../../langues/langue";
 
-const REGLAGE = "Modèles d'images";
+const REGLAGE = tr("Modèles d'images");
 
 export interface Modeles {
   /** `null` : pas encore lus. */
@@ -32,15 +33,13 @@ export function AvecModele(props: { m: Modeles; children: (modele: () => ModeleP
       <Match when={modele()}>{(x) => props.children(x)}</Match>
       <Match when={m.erreur()}>{(e) => <Echec texte={e()} onReessayer={m.relire} />}</Match>
       <Match when={!m.liste()}>
-        <p class="code-attente">Chargement…</p>
+        <p class="code-attente">{tr("Chargement…")}</p>
       </Match>
       <Match when={m.liste()}>
         <div class="image-sans-modele">
-          <strong>Aucun modèle d'images n'est réglé.</strong>
-          <p>Il en faut un pour dessiner d'après un texte : un service en ligne (OpenAI, Google Gemini), ou un serveur sur ce PC. D'ici là, rien ne part nulle part.</p>
-          <button class="court primary" onClick={() => m.regler(REGLAGE)}>
-            Régler un modèle
-          </button>
+          <strong>{tr("Aucun modèle d'images n'est réglé.")}</strong>
+          <p>{tr("Il en faut un pour dessiner d'après un texte : un service en ligne (OpenAI, Google Gemini), ou un serveur sur ce PC. D'ici là, rien ne part nulle part.")}</p>
+          <button class="court primary" onClick={() => m.regler(REGLAGE)}>{tr("Régler un modèle")}</button>
         </div>
       </Match>
     </Switch>
@@ -54,7 +53,7 @@ function Destination(props: { m: Modeles; modele: ModelePret; quoi: "description
     <>
       <Show when={m.liste()!.length > 1}>
         <label class="image-ligne">
-          Modèle
+          {tr("Modèle")}
           <Choix brut valeur={props.modele.id} options={m.liste()!.map((x) => ({ valeur: x.id, libelle: x.nom }))} onChange={m.choisir} />
         </label>
       </Show>
@@ -63,11 +62,16 @@ function Destination(props: { m: Modeles; modele: ModelePret; quoi: "description
         <span>
           {ceQuiPart(props.modele, props.quoi)}
           <Show when={!props.modele.local && !props.modele.cle}>
-            {" Aucune clé n'est gardée pour lui : "}
-            <button type="button" class="lien-fichier" onClick={() => m.regler(REGLAGE)}>
-              donner la clé
-            </button>
-            .
+            {" "}
+            {fragments(tr("Aucune clé n'est gardée pour lui : <a>donner la clé</a>.")).map((f) =>
+              f.balise ? (
+                <button type="button" class="lien-fichier" onClick={() => m.regler(REGLAGE)}>
+                  {f.texte}
+                </button>
+              ) : (
+                f.texte
+              ),
+            )}
           </Show>
         </span>
       </p>
@@ -96,7 +100,7 @@ export function Creer(props: {
       {(modele) => (
         <form
           class="image-formulaire"
-          aria-label="Créer une image"
+          aria-label={tr("Créer une image")}
           onSubmit={(e) => {
             e.preventDefault();
             const description = props.description.trim();
@@ -104,26 +108,24 @@ export function Creer(props: {
           }}
         >
           <label class="image-champ">
-            Ce que l'image montre
+            {tr("Ce que l'image montre")}
             <textarea
               rows={3}
-              placeholder="Un phare breton sous l'orage, à l'aquarelle"
+              placeholder={tr("Un phare breton sous l'orage, à l'aquarelle")}
               value={props.description}
               onInput={(e) => props.setDescription(e.currentTarget.value)}
               onKeyDown={envoiClavier}
             />
           </label>
           <div class="image-ligne">
-            <Segments libelle="Format" valeur={format()} options={FORMATS} onChange={setFormat} />
+            <Segments libelle={tr("Format")} valeur={format()} options={FORMATS} onChange={setFormat} />
           </div>
           <label class="image-case">
             <input type="checkbox" checked={transparent()} onChange={(e) => setTransparent(e.currentTarget.checked)} />
-            Fond transparent, si le modèle sait le faire
+            {tr("Fond transparent, si le modèle sait le faire")}
           </label>
           <Destination m={props.m} modele={modele()} quoi="description" />
-          <button type="submit" class="court primary" disabled={!props.description.trim() || props.occupe}>
-            Créer l'image
-          </button>
+          <button type="submit" class="court primary" disabled={!props.description.trim() || props.occupe}>{tr("Créer l'image")}</button>
         </form>
       )}
     </AvecModele>
@@ -146,7 +148,7 @@ export default function PanneauModele(props: {
       {(modele) => (
         <form
           class="image-formulaire"
-          aria-label="Modifier avec un modèle"
+          aria-label={tr("Modifier avec un modèle")}
           onSubmit={(e) => {
             e.preventDefault();
             const description = props.consigne.trim();
@@ -154,10 +156,10 @@ export default function PanneauModele(props: {
           }}
         >
           <label class="image-champ">
-            Ce qu'il faut changer
+            {tr("Ce qu'il faut changer")}
             <textarea
               rows={3}
-              placeholder="Remplace le ciel par un coucher de soleil"
+              placeholder={tr("Remplace le ciel par un coucher de soleil")}
               value={props.consigne}
               onInput={(e) => props.setConsigne(e.currentTarget.value)}
               onKeyDown={envoiClavier}
@@ -165,24 +167,22 @@ export default function PanneauModele(props: {
           </label>
           <label class="image-case">
             <input type="checkbox" checked={!!props.zone} onChange={(e) => props.setZone(e.currentTarget.checked ? [0.25, 0.25, 0.5, 0.5] : null)} />
-            Seulement dans une zone
+            {tr("Seulement dans une zone")}
           </label>
-          <Show when={props.zone} fallback={<p class="image-aide">Sans zone, le modèle redessine toute l'image : il peut changer d'autres détails, et la taille.</p>}>
+          <Show when={props.zone} fallback={<p class="image-aide">{tr("Sans zone, le modèle redessine toute l'image : il peut changer d'autres détails, et la taille.")}</p>}>
             {(z) => (
               <>
-                <p class="image-aide">Trace la zone sur l'image. En dehors, rien ne change.</p>
+                <p class="image-aide">{tr("Trace la zone sur l'image. En dehors, rien ne change.")}</p>
                 <ChampsZone zone={z()} onPose={props.setZone} />
               </>
             )}
           </Show>
           <Destination m={props.m} modele={modele()} quoi={props.zone ? "zone" : "image"} />
           <Show when={props.enCours}>
-            <p class="image-aide">Tes retouches en cours seront d'abord enregistrées dans une copie.</p>
+            <p class="image-aide">{tr("Tes retouches en cours seront d'abord enregistrées dans une copie.")}</p>
           </Show>
-          <button type="submit" class="court primary" disabled={!props.consigne.trim() || props.occupe}>
-            Modifier l'image
-          </button>
-          <p class="image-aide">Le résultat est un nouveau fichier. Le modèle invente : pour un résultat exact, prends les Outils.</p>
+          <button type="submit" class="court primary" disabled={!props.consigne.trim() || props.occupe}>{tr("Modifier l'image")}</button>
+          <p class="image-aide">{tr("Le résultat est un nouveau fichier. Le modèle invente : pour un résultat exact, prends les Outils.")}</p>
         </form>
       )}
     </AvecModele>

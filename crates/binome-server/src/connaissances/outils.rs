@@ -43,7 +43,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "chercher",
-            "description": "Cherche dans tout le projet, par les mots et par le sens : fichiers, cartes, documents, messages, mémoire du projet, et les anciennes conversations avec ChatGPT ou Claude que l'humain a importées et ouvertes aux agents. Rend des passages avec leur référence, à lire avec lire_source et à citer. À faire avant de créer quelque chose ou d'affirmer que cela n'existe pas.",
+            "description": tr!("Cherche dans tout le projet, par les mots et par le sens : fichiers, cartes, documents, messages, mémoire du projet, et les anciennes conversations avec ChatGPT ou Claude que l'humain a importées et ouvertes aux agents. Rend des passages avec leur référence, à lire avec lire_source et à citer. À faire avant de créer quelque chose ou d'affirmer que cela n'existe pas."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -61,8 +61,8 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "ref": { "type": "string", "description": "La référence : src/a.rs:10-24, rapport.pdf p.3, carte:<id>, document:<id>, message:<id>, memoire:<id>, conversation:<id> p.12 (le 12e message). Sans ligne ni page : depuis le début." },
-                    "autour": { "type": "integer", "minimum": 0, "maximum": MAX_AUTOUR, "default": AUTOUR, "description": "Passages ajoutés avant et après." }
+                    "ref": { "type": "string", "description": tr!("La référence : src/a.rs:10-24, rapport.pdf p.3, carte:<id>, document:<id>, message:<id>, memoire:<id>, conversation:<id> p.12 (le 12e message). Sans ligne ni page : depuis le début.") },
+                    "autour": { "type": "integer", "minimum": 0, "maximum": MAX_AUTOUR, "default": AUTOUR, "description": tr!("Passages ajoutés avant et après.") }
                 },
                 "required": ["ref"]
             }
@@ -313,9 +313,9 @@ fn passage(s: &Source, i: usize, premier: bool) -> String {
     let p = &s.passages[i];
     let mut place: Vec<String> = Vec::new();
     match (p.lignes, p.page) {
-        (Some((a, b)), _) => place.push(format!("lignes {a} à {b}")),
+        (Some((a, b)), _) => place.push(tr!("lignes {a} à {b}")),
         (None, Some(n)) if s.genre == CONVERSATION => place.push(format!("message {n}")),
-        (None, Some(n)) => place.push(format!("page {n}")),
+        (None, Some(n)) => place.push(tr!("page {n}")),
         _ => {}
     }
     if !p.titre.is_empty() && (premier || s.passages[i - 1].titre != p.titre) {
@@ -387,7 +387,7 @@ fn montrer(s: &Source, endroit: Endroit, autour: usize) -> Result<String, String
             .filter(|p| p.lignes.is_some() || p.page.is_some());
         let citable = fichier.or((s.genre == CONVERSATION).then_some(s.cle.as_str()));
         if let (Some(f), Some(p)) = (citable, suite) {
-            out += &format!(" La suite : {}.", reference_fichier(f, p.lignes, p.page));
+            out += &tr!(" La suite : {}.", reference_fichier(f, p.lignes, p.page));
         }
         out.push(')');
     }

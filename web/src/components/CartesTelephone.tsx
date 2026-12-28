@@ -252,6 +252,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
               </Show>
               </Show>
               </Show>
+              </Show>
             </Show>
           }
         >

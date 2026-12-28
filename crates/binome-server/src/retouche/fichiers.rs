@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use binome_core::fichiers::Chemin;
 use binome_core::{Actor, ActorKind};
 use binome_images::MAX_OCTETS;
+use binome_langue::tr;
 use binome_store::versions::empreinte;
 
 use crate::code::contenu::{Corps, Voulu};
@@ -57,14 +58,14 @@ pub(crate) fn invalide(texte: impl Into<String>) -> Echec {
 fn existe(chemin: &str) -> Echec {
     refus(
         StatusCode::CONFLICT,
-        format!("« {chemin} » existe déjà : choisis un autre nom."),
+        tr!("« {chemin} » existe déjà : choisis un autre nom."),
     )
 }
 
 fn trop_lourde() -> Echec {
     refus(
         StatusCode::PAYLOAD_TOO_LARGE,
-        "Image trop lourde : 50 Mio au plus.",
+        tr!("Image trop lourde : 50 Mio au plus."),
     )
 }
 
@@ -132,9 +133,9 @@ pub(crate) fn lire(room: &Room, qui: &Actor, brut: &str) -> Result<Source, Echec
         return match disque::lire(&racine, &chemin.relatif, MAX_OCTETS as u64)? {
             Lu::Absent => Err(refus(
                 StatusCode::NOT_FOUND,
-                format!("Fichier introuvable : « {texte} »."),
+                tr!("Fichier introuvable : « {texte} »."),
             )),
-            Lu::Autre => Err(invalide(format!("« {texte} » n'est pas un fichier."))),
+            Lu::Autre => Err(invalide(tr!("« {texte} » n'est pas un fichier."))),
             Lu::Fichier(_, None) => Err(trop_lourde()),
             Lu::Fichier(_, Some(octets)) => Ok(Source {
                 empreinte: empreinte(&octets),
@@ -177,7 +178,7 @@ fn peut_ecrire(room: &Room, qui: &Actor, brut: &str) -> Result<(String, bool), E
     if !ecriture {
         return Err(refus(
             StatusCode::FORBIDDEN,
-            format!("« {texte} » est dans un dossier en lecture seule."),
+            tr!("« {texte} » est dans un dossier en lecture seule."),
         ));
     }
     let la = disque::lire(&racine, &chemin.relatif, 0)?;
@@ -248,7 +249,7 @@ fn poser(
     if ici != base {
         return Err(refus(
             StatusCode::CONFLICT,
-            format!("« {chemin} » a changé entre-temps : relis-le avant de le remplacer."),
+            tr!("« {chemin} » a changé entre-temps : relis-le avant de le remplacer."),
         ));
     }
     let (racine, _, c) = chez_agent(room, qui, brut)?;

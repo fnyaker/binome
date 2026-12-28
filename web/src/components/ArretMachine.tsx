@@ -26,13 +26,13 @@ export default function ArretMachine(props: {
         {vue().texte}
       </p>
       <Show when={vue().restes.length > 0}>
-        <p class="muted small">Reste sur ce {props.sorte} :</p>
+        <p class="muted small">{tr("Reste sur ce {sorte} :", { sorte: props.sorte })}</p>
         <ul class="muted small">
           <For each={vue().restes}>{(r) => <li>{r}</li>}</For>
         </ul>
       </Show>
       <Show when={vue().forcer}>
-        <p class="muted small">Arrêter quand même ne perd rien : ce qui n'est pas parti reviendra quand ce {props.sorte} sera rallumé.</p>
+        <p class="muted small">{tr("Arrêter quand même ne perd rien : ce qui n'est pas parti reviendra quand ce {sorte} sera rallumé.", { sorte: props.sorte })}</p>
       </Show>
       <div class="machines-arret-actions">
         <Show when={vue().bloque}>

@@ -4,11 +4,14 @@
 
 import type { Permission } from "./chat";
 import { type EtatEtape, type Recit, direDuree, direEtape, enCours, enTexte } from "./flux/recits";
+import { tr, trn } from "./langues/langue";
 
-/** Le flux que lance la carte ; celui du projet passe devant le livré. */
+/** Le flux que lance la carte ; celui du projet passe devant le livré. Son nom
+ *  français le désigne dans toutes les langues. */
+// pas-un-texte : la référence du flux livré
 export const FLUX_RECHERCHE = "Recherche approfondie";
 /** L'étape qui répond seule à une recherche rapide. */
-const RAPIDE = "Réponse rapide";
+const RAPIDE = tr("Réponse rapide");
 
 export function estRecherche(el: { manifeste?: unknown }): boolean {
   return (el.manifeste as { recherche?: unknown } | null | undefined)?.recherche === true;
@@ -38,7 +41,7 @@ export interface Plan {
 
 export function lirePlan(v: unknown): Plan {
   const o = objet(v);
-  const pistes = [1, 2, 3].map((n) => [`Piste ${n}`, texte(o[`piste_${n}`])]).filter(([, t]) => t);
+  const pistes = [1, 2, 3].map((n) => [tr("Piste {n}", { n }), texte(o[`piste_${n}`])]).filter(([, t]) => t);
   return { comprise: texte(o.comprise), pistes: Object.fromEntries(pistes) };
 }
 
@@ -79,7 +82,7 @@ function lireSource(v: unknown): Source {
   const brute = texte(o.url);
   const url = adresse(brute);
   // Une source illisible garde sa place : les numéros du rapport en dépendent.
-  const titre = texte(o.titre) || (url ? siteDe(url) : brute) || "Source illisible";
+  const titre = texte(o.titre) || (url ? siteDe(url) : brute) || tr("Source illisible");
   return { titre, url, date: texte(o.date), verifiee: o.verifiee === true };
 }
 
@@ -119,7 +122,7 @@ export function morceaux(t: string, sources: Source[]): (string | Citation)[] {
 export function verifiees(sources: Source[]): string {
   if (sources.length === 0) return "";
   const n = sources.filter((s) => s.verifiee).length;
-  return n === 0 ? "aucune recoupée" : `${n} sur ${sources.length} recoupée${n > 1 ? "s" : ""}`;
+  return n === 0 ? tr("aucune recoupée") : trn(n, "{n} sur {total} recoupée", "{n} sur {total} recoupées", { total: sources.length });
 }
 
 export function enMarkdown(question: string, r: Rapport): string {
@@ -128,8 +131,8 @@ export function enMarkdown(question: string, r: Rapport): string {
     `# ${question}`,
     r.reponse,
     r.rapport,
-    r.limites && `## Ce qui reste incertain\n\n${r.limites}`,
-    lignes.length > 0 && `## Sources\n\n${lignes.join("\n")}`,
+    r.limites && tr("## Ce qui reste incertain\n\n{limites}", { limites: r.limites }),
+    lignes.length > 0 && tr("## Sources\n\n{lignes}", { lignes: lignes.join("\n") }),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -153,7 +156,7 @@ export function etapesSuivies(r: Recit, definition: Recit["definition"], rapide:
   return (agents ?? []).map(({ id, nom }) => {
     const e = r.etapes[id];
     const detail = plan.pistes[nom] ?? "";
-    if (!e) return { nom, detail, etat: "a-venir", dit: "À venir", demandes: [] };
+    if (!e) return { nom, detail, etat: "a-venir", dit: tr("À venir"), demandes: [] };
     const passage = e.passages.at(-1);
     const siennes = demandes.filter((d) => d.messageId === passage?.message);
     const finie = e.etat === "finie" && passage?.duree !== undefined;
@@ -161,7 +164,7 @@ export function etapesSuivies(r: Recit, definition: Recit["definition"], rapide:
       nom,
       detail: passage?.erreur ?? detail,
       etat: e.etat,
-      dit: siennes.length > 0 ? "Attend ton accord" : finie ? direDuree(passage.duree!) : direEtape(e),
+      dit: siennes.length > 0 ? tr("Attend ton accord") : finie ? direDuree(passage.duree!) : direEtape(e),
       demandes: siennes,
     };
   });
@@ -170,7 +173,7 @@ export function etapesSuivies(r: Recit, definition: Recit["definition"], rapide:
 /** Pourquoi la recherche n'a rien rendu ; `null` : elle court, ou a réussi. */
 export function echecDe(r: Recit): string | null {
   if (enCours(r) || r.etat === "reussie") return null;
-  if (r.etat === "arretee") return "La recherche est arrêtée.";
-  if (r.etat === "interrompue") return "Binome s'est arrêté pendant la recherche.";
+  if (r.etat === "arretee") return tr("La recherche est arrêtée.");
+  if (r.etat === "interrompue") return tr("Binome s'est arrêté pendant la recherche.");
   return r.erreur ?? enTexte(r.sortie);
 }

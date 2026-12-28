@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use anyhow::Context;
+use binome_langue::tr;
 
 const SCRIPTS: [(&str, &str); 5] = [
     (
@@ -70,7 +71,7 @@ impl Options {
 }
 
 pub fn lancer(options: Options) -> anyhow::Result<ExitStatus> {
-    let ici = std::env::current_exe().context("chemin de binome introuvable")?;
+    let ici = std::env::current_exe().context(tr!("chemin de binome introuvable"))?;
     let dossier = tempfile::tempdir().context("dossier temporaire")?;
     for (nom, texte) in SCRIPTS {
         std::fs::write(dossier.path().join(nom), texte)?;

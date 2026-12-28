@@ -160,9 +160,9 @@ fn nom_moteur(k: RuntimeKind) -> &'static str {
 /// les documents prendront à leur prochain lancement.
 fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> Ligne {
     let nom = match i.sorte.as_str() {
-        "recettes" => "Recettes des projets",
-        "documents" => "Documents (LibreOffice)",
-        "images" => "Retouche d'images",
+        "recettes" => tr!("Recettes des projets"),
+        "documents" => tr!("Documents (LibreOffice)"),
+        "images" => tr!("Retouche d'images"),
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);

@@ -301,7 +301,7 @@ export default function PluginsSection(props: {
             {v().licence || tr("Sans licence")} · {direTaille(v().poids)} · {direProjets(v().projets)}
           </span>
           <Show when={seMetAJour(v(), vus())}>
-            <span class="small muted">Se met à jour seul, quand Binome cherche des mises à jour</span>
+            <span class="small muted">{tr("Se met à jour seul, quand Binome cherche des mises à jour")}</span>
           </Show>
         </div>
         <Case

@@ -27,6 +27,7 @@ import CadreZone from "./CadreZone";
 import PanneauModele, { type Modeles } from "./Modele";
 import Outils, { type Pile } from "./Outils";
 import PanneauScript, { type Langage, type Scripts } from "./Script";
+import { tr } from "../../langues/langue";
 
 const Comparer = lazy(() => import("../fichier/Comparer"));
 
@@ -36,9 +37,9 @@ const DE_PRES = 4096;
 
 type Panneau = "outils" | "modele" | "script";
 const PANNEAUX: { id: Panneau; libelle: string; titre: string }[] = [
-  { id: "outils", libelle: "Outils", titre: "Des calculs exacts : rien n'est inventé" },
-  { id: "modele", libelle: "Modèle", titre: "Un modèle d'images redessine d'après ta consigne" },
-  { id: "script", libelle: "Script", titre: "ImageMagick ou Python, dans un conteneur" },
+  { id: "outils", libelle: tr("Outils"), titre: tr("Des calculs exacts : rien n'est inventé") },
+  { id: "modele", libelle: tr("Modèle"), titre: tr("Un modèle d'images redessine d'après ta consigne") },
+  { id: "script", libelle: tr("Script"), titre: tr("ImageMagick ou Python, dans un conteneur") },
 ];
 
 export default function Retouche(props: {
@@ -205,7 +206,7 @@ export default function Retouche(props: {
           }}
           onPose={(n) => {
             if (panneau() === "modele") (setZoneModele(n), setZoneEnMain(null));
-            else ecrirePile(regler(ecrite(), etape()!, { zone: n }), "zone réglée");
+            else ecrirePile(regler(ecrite(), etape()!, { zone: n }), tr("zone réglée"));
           }}
         />
       )}
@@ -244,20 +245,20 @@ export default function Retouche(props: {
   const copier = async (vers = "", qualite?: number) => {
     const de = props.chemin;
     const r = await api.enregistrer({ chemin: de, operations: aEnvoyer(ecrite()), vers, ...(qualite && { qualite }) });
-    passer(r.chemin, de, "copie enregistrée");
+    passer(r.chemin, de, tr("copie enregistrée"));
     return r.chemin;
   };
   const enregistrerCopie = (vers?: string, qualite?: number) =>
     pendant(async () => {
       const chemin = await copier(vers, qualite);
       setQuestion(null);
-      dire(`Copie enregistrée : ${chemin}. L'image d'avant n'a pas changé.`);
+      dire(tr("Copie enregistrée : {chemin}. L'image d'avant n'a pas changé.", { chemin }));
     });
   /** Pourquoi l'ancienne image ne se retrouverait pas ensuite. */
   const sansRetour = (): string | null => {
-    if (liaisonDe(sync).sansHistorique()) return "Binome ne garde pas de versions dans ce projet : l'ancienne image sera perdue.";
+    if (liaisonDe(sync).sansHistorique()) return tr("Binome ne garde pas de versions dans ce projet : l'ancienne image sera perdue.");
     const poids = infos()?.taille ?? 0;
-    return poids > VERSION_GARDEE ? `Ce fichier pèse ${poidsLu(poids)} : au-delà de 5 Mio, l'ancienne version n'est pas gardée. Elle sera perdue.` : null;
+    return poids > VERSION_GARDEE ? tr("Ce fichier pèse {poidsLu} : au-delà de 5 Mio, l'ancienne version n'est pas gardée. Elle sera perdue.", { poidsLu: poidsLu(poids) }) : null;
   };
   const remplacer = () =>
     pendant(async () => {
@@ -265,7 +266,7 @@ export default function Retouche(props: {
       const [chemin, retouches, base] = [props.chemin, ecrite(), infos()!.empreinte];
       const ancien = await fichiers.octets(chemin);
       let { empreinte } = await api.enregistrer({ chemin, operations: aEnvoyer(retouches), vers: chemin, base });
-      sync.edit((d) => S.ecrireEtatCarte(d, id, "operations", null), "image remplacée");
+      sync.edit((d) => S.ecrireEtatCarte(d, id, "operations", null), tr("image remplacée"));
       // Annuler rend aussi l'ancien fichier : les retouches ne s'appliquent pas deux fois.
       let neuf: Blob | undefined;
       sync.undo.joindre(
@@ -277,11 +278,11 @@ export default function Retouche(props: {
           })().catch(echouer),
       );
       await lire();
-      dire("Image remplacée.", { libelle: "Annuler", agir: () => void sync.undo.undo() });
+      dire(tr("Image remplacée."), { libelle: tr("Annuler"), agir: () => void sync.undo.undo() });
     });
   const revenir = () => {
-    passer(avant()!, null, "retour à l'image d'avant");
-    dire("C'est l'image d'avant. L'autre est toujours dans le projet.", { libelle: "Annuler", agir: () => void sync.undo.undo() });
+    passer(avant()!, null, tr("retour à l'image d'avant"));
+    dire(tr("C'est l'image d'avant. L'autre est toujours dans le projet."), { libelle: tr("Annuler"), agir: () => void sync.undo.undo() });
   };
 
   // ---- Un modèle, un script ----------------------------------------------------------------
@@ -343,38 +344,36 @@ export default function Retouche(props: {
             <span class="muted small">{dossierDe(props.chemin)}</span>
           </span>
         </Show>
-        <div class="fichier-outils" role="toolbar" aria-label="Affichage de l'image">
+        <div class="fichier-outils" role="toolbar" aria-label={tr("Affichage de l'image")}>
           <span class="fichier-commandes" ref={setBarre} />
         </div>
         <span class="code-tete-gestes">
           <Show when={existe() && (reference() || props.compare())}>
-            <button class="court" aria-pressed={props.compare()} onClick={() => props.setCompare(!props.compare())}>
-              Comparer
-            </button>
+            <button class="court" aria-pressed={props.compare()} onClick={() => props.setCompare(!props.compare())}>{tr("Comparer")}</button>
           </Show>
           <avec.Bouton />
-          <MenuBouton icone="points" libelle="Autres gestes sur cette image" taille={16}>
+          <MenuBouton icone="points" libelle={tr("Autres gestes sur cette image")} taille={16}>
             {(fermer) => (
               <>
                 <Show when={!props.seule()}>
                   <Show when={existe()}>
-                    <GesteMenu fermer={fermer} nom="Enregistrer sous un autre nom…" agir={() => setQuestion("nom")} />
+                    <GesteMenu fermer={fermer} nom={tr("Enregistrer sous un autre nom…")} agir={() => setQuestion("nom")} />
                   </Show>
                   <Show when={avant()}>
-                    <GesteMenu fermer={fermer} nom="Revenir à l'image d'avant" agir={revenir} />
+                    <GesteMenu fermer={fermer} nom={tr("Revenir à l'image d'avant")} agir={revenir} />
                   </Show>
-                  <GesteMenu fermer={fermer} nom="Ouvrir dans la carte Fichier" agir={() => liaisonDe(sync).enCarte(props.chemin)} />
+                  <GesteMenu fermer={fermer} nom={tr("Ouvrir dans la carte Fichier")} agir={() => liaisonDe(sync).enCarte(props.chemin)} />
                 </Show>
                 <Show when={existe()}>
                   <GesteMenu
                     fermer={fermer}
-                    nom={utiles().length > 0 ? "Télécharger, sans les retouches" : "Télécharger"}
+                    nom={utiles().length > 0 ? tr("Télécharger, sans les retouches") : tr("Télécharger")}
                     agir={() => Object.assign(document.createElement("a"), { href: fichiers.telechargement(props.chemin, null), download: nomDe(props.chemin) }).click()}
                   />
                 </Show>
                 <Show when={!props.seule()}>
-                  <GesteMenu fermer={fermer} nom="Choisir une autre image" agir={props.onAutre} />
-                  <GesteMenu fermer={fermer} nom="Créer une autre image" agir={props.onNouvelle} />
+                  <GesteMenu fermer={fermer} nom={tr("Choisir une autre image")} agir={props.onAutre} />
+                  <GesteMenu fermer={fermer} nom={tr("Créer une autre image")} agir={props.onNouvelle} />
                 </Show>
               </>
             )}
@@ -386,40 +385,34 @@ export default function Retouche(props: {
         <SousUnNom depart={nomVoisin(props.chemin)} occupe={occupe()} onFermer={() => setQuestion(null)} onEnregistrer={(vers, q) => void enregistrerCopie(vers, q)} />
       </Show>
       <Show when={question() === "remplacer"}>
-        <div class="code-avis attention" role="alertdialog" aria-label="Remplacer l'image">
+        <div class="code-avis attention" role="alertdialog" aria-label={tr("Remplacer l'image")}>
           <span>{sansRetour()}</span>
           <span class="code-avis-gestes">
-            <button class="court" ref={(b) => onMount(() => b.focus({ preventScroll: true }))} onClick={() => setQuestion(null)}>
-              Ne rien changer
-            </button>
-            <button class="court danger" onClick={() => void remplacer()}>
-              Remplacer quand même
-            </button>
+            <button class="court" ref={(b) => onMount(() => b.focus({ preventScroll: true }))} onClick={() => setQuestion(null)}>{tr("Ne rien changer")}</button>
+            <button class="court danger" onClick={() => void remplacer()}>{tr("Remplacer quand même")}</button>
           </span>
         </div>
       </Show>
       <Show when={refus() && montree()}>
         <p class="code-avis erreur" role="alert">
-          <span>L'aperçu n'a pas suivi : {refus()}</span>
+          <span>{tr("L'aperçu n'a pas suivi : {refus}", { refus: refus() })}</span>
         </p>
       </Show>
       <div class="image-corps">
         <div class="image-scene" aria-busy={calcule()}>
-          <Switch fallback={<p class="code-attente">Chargement…</p>}>
+          <Switch fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
             <Match when={infos() && !existe()}>
-              <Rien icone="image" titre={`« ${nomDe(props.chemin)} » n'est pas là.`}>
-                <p>La carte l'attend : elle s'affichera dès qu'elle existera.</p>
+              <Rien icone="image" titre={tr("« {nomDe} » n'est pas là.", { nomDe: nomDe(props.chemin) })}>
+                <p>{tr("La carte l'attend : elle s'affichera dès qu'elle existera.")}</p>
                 <Show when={!props.seule()}>
-                  <button class="court" onClick={props.onAutre}>
-                    Choisir une autre image
-                  </button>
+                  <button class="court" onClick={props.onAutre}>{tr("Choisir une autre image")}</button>
                 </Show>
               </Rien>
             </Match>
             <Match when={existe() && comparaison()} keyed>
               {(cle) => (
-                <Suspense fallback={<p class="code-attente">Chargement…</p>}>
-                  <Comparer f={f} empreinteDisque={cle} ancienne={utiles().length > 0 ? "Sans les retouches" : "Image d'avant"} />
+                <Suspense fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
+                  <Comparer f={f} empreinteDisque={cle} ancienne={utiles().length > 0 ? tr("Sans les retouches") : tr("Image d'avant")} />
                 </Suspense>
               )}
             </Match>
@@ -437,14 +430,12 @@ export default function Retouche(props: {
               )}
             </Match>
           </Switch>
-          <span class="image-calcul" classList={{ visible: calcule() }}>
-            Calcul…
-          </span>
+          <span class="image-calcul" classList={{ visible: calcule() }}>{tr("Calcul…")}</span>
         </div>
         <Show when={!props.seule() && existe() && !props.compare()}>
-          <section class="image-panneau" aria-label="Retoucher">
+          <section class="image-panneau" aria-label={tr("Retoucher")}>
             <div class="image-onglets">
-              <Segments libelle="Façon de retoucher" valeur={panneau()} options={PANNEAUX} onChange={setPanneau} />
+              <Segments libelle={tr("Façon de retoucher")} valeur={panneau()} options={PANNEAUX} onChange={setPanneau} />
             </div>
             {/* Un autre panneau se lit depuis son début. */}
             <div class="image-panneau-corps" ref={(e) => createEffect(on(panneau, () => (e.scrollTop = 0), { defer: true }))}>
@@ -479,25 +470,23 @@ export default function Retouche(props: {
             </div>
             <Show when={panneau() === "outils"}>
               <footer class="image-pied">
-                <Bouton nom="annuler" libelle="Annuler" touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
-                <Bouton nom="retablir" libelle="Rétablir" touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
+                <Bouton nom="annuler" libelle={tr("Annuler")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
+                <Bouton nom="retablir" libelle={tr("Rétablir")} touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
                 <span class="image-pied-fin">
                   <button
                     class="court"
                     disabled={utiles().length === 0 || occupe() || !seRemplace(props.chemin) || !infos()!.ecriture}
                     title={
                       !seRemplace(props.chemin)
-                        ? "Binome lit ce format mais ne l'écrit pas : enregistre une copie."
+                        ? tr("Binome lit ce format mais ne l'écrit pas : enregistre une copie.")
                         : infos()!.ecriture
-                          ? "Écrire dans le fichier lui-même"
-                          : "Ce fichier est en lecture seule : enregistre une copie."
+                          ? tr("Écrire dans le fichier lui-même")
+                          : tr("Ce fichier est en lecture seule : enregistre une copie.")
                     }
                     onClick={() => (sansRetour() ? setQuestion("remplacer") : void remplacer())}
-                  >
-                    Remplacer
-                  </button>
-                  <button class="court primary" disabled={utiles().length === 0 || occupe()} title="Écrire à côté, sans toucher à cette image" onClick={() => void enregistrerCopie()}>
-                    {enregistre() ? "Un instant…" : "Enregistrer une copie"}
+                  >{tr("Remplacer")}</button>
+                  <button class="court primary" disabled={utiles().length === 0 || occupe()} title={tr("Écrire à côté, sans toucher à cette image")} onClick={() => void enregistrerCopie()}>
+                    {enregistre() ? tr("Un instant…") : tr("Enregistrer une copie")}
                   </button>
                 </span>
               </footer>
@@ -518,7 +507,7 @@ function SousUnNom(props: { depart: string; occupe: boolean; onFermer: () => voi
   return (
     <form
       class="code-saisie"
-      aria-label="Enregistrer sous un autre nom"
+      aria-label={tr("Enregistrer sous un autre nom")}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
@@ -532,21 +521,17 @@ function SousUnNom(props: { depart: string; occupe: boolean; onFermer: () => voi
       }}
     >
       <label>
-        Nom du fichier (.png, .jpg ou .webp)
+        {tr("Nom du fichier (.png, .jpg ou .webp)")}
         <input ref={champ} class="mono" spellcheck={false} value={vers()} onInput={(e) => setVers(e.currentTarget.value)} />
       </label>
       <Show when={estJpeg(vers().trim())}>
         <label class="image-qualite">
-          Qualité (1 à 100)
+          {tr("Qualité (1 à 100)")}
           <Nombre min={1} max={100} valeur={qualite()} onChange={setQualite} />
         </label>
       </Show>
-      <button type="button" class="court" onClick={props.onFermer}>
-        Annuler
-      </button>
-      <button type="submit" class="court primary" disabled={props.occupe}>
-        Enregistrer
-      </button>
+      <button type="button" class="court" onClick={props.onFermer}>{tr("Annuler")}</button>
+      <button type="submit" class="court primary" disabled={props.occupe}>{tr("Enregistrer")}</button>
       <Show when={faute()}>
         <p class="error small" role="alert">
           {faute()}

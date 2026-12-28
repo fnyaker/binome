@@ -33,10 +33,11 @@ import { Case } from "./flux/reglages";
 import "../code.css";
 import "../flux.css";
 import "../recherche.css";
+import { tr } from "../langues/langue";
 
 const FACONS = [
-  { rapide: false, nom: "Approfondie", dit: "Trois agents cherchent en même temps, un autre recoupe leurs sources. Compte plusieurs minutes, et six passages d'agent." },
-  { rapide: true, nom: "Rapide", dit: "Un seul agent cherche et répond, sans recoupement." },
+  { rapide: false, nom: tr("Approfondie"), dit: tr("Trois agents cherchent en même temps, un autre recoupe leurs sources. Compte plusieurs minutes, et six passages d'agent.") },
+  { rapide: true, nom: tr("Rapide"), dit: tr("Un seul agent cherche et répond, sans recoupement.") },
 ];
 
 function Texte(props: { texte: string; sources: Source[] }) {
@@ -63,7 +64,7 @@ function Citation(props: { n: number; source: Source }) {
   return (
     <Show when={props.source.url} fallback={<span class="rech-cite" title={props.source.titre}><Numero /></span>}>
       {(url) => (
-        <a class="rech-cite" href={url()} target="_blank" rel="noopener noreferrer" title={props.source.titre} aria-label={`Source ${props.n} : ${props.source.titre}`}>
+        <a class="rech-cite" href={url()} target="_blank" rel="noopener noreferrer" title={props.source.titre} aria-label={tr("Source {n} : {titre}", { n: props.n, titre: props.source.titre })}>
           <Numero />
         </a>
       )}
@@ -86,7 +87,7 @@ function UneSource(props: { source: Source }) {
         <Show when={props.source.verifiee}>
           <span class="rech-recoupee">
             <Icone nom="coche" taille={12} />
-            Recoupée
+            {tr("Recoupée")}
           </span>
         </Show>
       </span>
@@ -97,7 +98,7 @@ function UneSource(props: { source: Source }) {
 function VueRapport(props: { question: string; rapport: Rapport; seule: boolean; onNouvelle: () => void }) {
   const r = () => props.rapport;
   return (
-    <article class="rech-page" aria-label="Rapport">
+    <article class="rech-page" aria-label={tr("Rapport")}>
       <h3 class="rech-question">{props.question}</h3>
       <Show when={r().reponse}>
         <div class="rech-reponse">
@@ -107,16 +108,14 @@ function VueRapport(props: { question: string; rapport: Rapport; seule: boolean;
       <div class="rech-barre">
         <Show when={r().confiance}>
           {(c) => (
-            <span class="rech-confiance" data-ton={c()}>
-              Confiance {c()}
-            </span>
+            <span class="rech-confiance" data-ton={c()}>{tr("Confiance {c}", { c: c() })}</span>
           )}
         </Show>
-        <BoutonCopier texte={() => enMarkdown(props.question, r())} libelle="Copier le rapport" />
+        <BoutonCopier texte={() => enMarkdown(props.question, r())} libelle={tr("Copier le rapport")} />
         <Show when={!props.seule}>
           <button class="court" onClick={props.onNouvelle}>
             <Icone nom="recherche" taille={14} />
-            Nouvelle recherche
+            {tr("Nouvelle recherche")}
           </button>
         </Show>
       </div>
@@ -127,15 +126,15 @@ function VueRapport(props: { question: string; rapport: Rapport; seule: boolean;
       </Show>
       <Show when={r().limites}>
         <section class="rech-limites">
-          <h4 class="etiquette">Ce qui reste incertain</h4>
+          <h4 class="etiquette">{tr("Ce qui reste incertain")}</h4>
           <Texte texte={r().limites} sources={r().sources} />
         </section>
       </Show>
       <section class="rech-sources">
         <h4 class="etiquette">
-          Sources <span class="muted">{verifiees(r().sources)}</span>
+          {tr("Sources")} <span class="muted">{verifiees(r().sources)}</span>
         </h4>
-        <Show when={r().sources.length > 0} fallback={<p class="muted">Aucune source : ne t'y fie pas sans vérifier.</p>}>
+        <Show when={r().sources.length > 0} fallback={<p class="muted">{tr("Aucune source : ne t'y fie pas sans vérifier.")}</p>}>
           <ol>
             <For each={r().sources}>{(s) => <UneSource source={s} />}</For>
           </ol>
@@ -224,22 +223,22 @@ export default function RechercheVue(props: {
   });
 
   const Formulaire = () => (
-    <form class="rech-page" aria-label="Lancer une recherche" onSubmit={(e) => void lancer(e)}>
+    <form class="rech-page" aria-label={tr("Lancer une recherche")} onSubmit={(e) => void lancer(e)}>
       <Show when={echec()}>
         {(t) => (
           <p class="rech-echec" role="alert">
-            <strong>Pas de réponse.</strong> {t()}
+            <strong>{tr("Pas de réponse.")}</strong> {t()}
           </p>
         )}
       </Show>
       <label class="rech-champ">
-        Ce que tu veux savoir
+        {tr("Ce que tu veux savoir")}
         <textarea
           ref={champ}
           rows={4}
           value={question()}
           disabled={sync.readOnly()}
-          placeholder="Une question précise, avec ce qui compte pour toi : pays, budget, date…"
+          placeholder={tr("Une question précise, avec ce qui compte pour toi : pays, budget, date…")}
           onInput={(e) => setQuestion(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void lancer(e);
@@ -247,7 +246,7 @@ export default function RechercheVue(props: {
         />
       </label>
       <fieldset class="rech-facons" disabled={sync.readOnly()}>
-        <legend>Façon de chercher</legend>
+        <legend>{tr("Façon de chercher")}</legend>
         <For each={FACONS}>
           {(f) => (
             <label>
@@ -262,19 +261,15 @@ export default function RechercheVue(props: {
       </fieldset>
       <Show when={!sync.readOnly()}>
         <Case
-          nom="Lire le web sans me demander"
-          aide="Pour cette recherche seulement. Sinon, chaque nouveau site peut t'être demandé. Le risque : une page piégée peut pousser un agent à envoyer ailleurs ce qu'il lit du projet."
+          nom={tr("Lire le web sans me demander")}
+          aide={tr("Pour cette recherche seulement. Sinon, chaque nouveau site peut t'être demandé. Le risque : une page piégée peut pousser un agent à envoyer ailleurs ce qu'il lit du projet.")}
           valeur={web()}
           onChange={setWeb}
         />
         <div class="rech-gestes">
-          <button type="submit" class="primary" disabled={envoi() || !question().trim()}>
-            Lancer la recherche
-          </button>
+          <button type="submit" class="primary" disabled={envoi() || !question().trim()}>{tr("Lancer la recherche")}</button>
           <Show when={nouvelle()}>
-            <button type="button" class="ghost" onClick={() => setNouvelle(false)}>
-              Revenir au rapport
-            </button>
+            <button type="button" class="ghost" onClick={() => setNouvelle(false)}>{tr("Revenir au rapport")}</button>
           </Show>
         </div>
       </Show>
@@ -282,16 +277,16 @@ export default function RechercheVue(props: {
   );
 
   const EnRoute = () => (
-    <section class="rech-page" aria-label="Recherche en cours">
+    <section class="rech-page" aria-label={tr("Recherche en cours")}>
       <h3 class="rech-question">{demande()?.question ?? question()}</h3>
       <div class="rech-barre">
         <span class="muted" role="status">
-          {recit() ? `${direEtat(recit()!)}, ${dureeDe(recit()!, heure())}` : "La recherche part…"}
+          {recit() ? `${direEtat(recit()!)}, ${dureeDe(recit()!, heure())}` : tr("La recherche part…")}
         </span>
         <Show when={!sync.readOnly() && execution()}>
           <button class="court" onClick={() => void arreter()}>
             <Icone nom="stop" taille={14} />
-            Arrêter
+            {tr("Arrêter")}
           </button>
         </Show>
       </div>

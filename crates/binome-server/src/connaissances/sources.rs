@@ -400,11 +400,18 @@ pub(super) fn de_la_conversation(
                     }
                 }));
             };
-        ajouter(if m.humain { "Question" } else { "Réponse" }, &m.texte);
+        ajouter(
+            if m.humain {
+                tr!("Question")
+            } else {
+                tr!("Réponse")
+            },
+            &m.texte,
+        );
         for p in &m.pieces {
             match &p.texte {
                 Some(t) => ajouter(&masque.mask(&p.nom), t),
-                None => ajouter("Fichier joint", &p.nom),
+                None => ajouter(tr!("Fichier joint"), &p.nom),
             }
         }
     }

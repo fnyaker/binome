@@ -3,14 +3,14 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { errorText } from "../dossiers";
 import { DEPARTS, type ModeleImage, type ModelePret, fauteModele, idModele, rangerModeles } from "../image";
 import { MODELES_CHANGES, modelesImage } from "../imageApi";
-import { compter } from "../mots";
 import { Choix, Confirmer } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
+import { tr, trn } from "../langues/langue";
 
 const SORTES: { valeur: ModeleImage["sorte"]; libelle: string }[] = [
-  { valeur: "openai", libelle: "API d'OpenAI (et serveurs compatibles)" },
-  { valeur: "gemini", libelle: "API de Google Gemini" },
+  { valeur: "openai", libelle: tr("API d'OpenAI (et serveurs compatibles)") },
+  { valeur: "gemini", libelle: tr("API de Google Gemini") },
 ];
 
 /** « Modèles d'images » dans les réglages (docs/images.md § 4) : les services et
@@ -134,12 +134,8 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
       {(e) => (
         <div class="essai-mcp">
           <Show when={enEssai(p.id)}>
-            <p class="small" role="status">
-              Essai en cours… Rien n'est créé ni payé.
-            </p>
-            <button type="button" class="petit discret" onClick={arreterEssai}>
-              Arrêter
-            </button>
+            <p class="small" role="status">{tr("Essai en cours… Rien n'est créé ni payé.")}</p>
+            <button type="button" class="petit discret" onClick={arreterEssai}>{tr("Arrêter")}</button>
           </Show>
           <Show when={e().faute}>
             <p class="error small" role="alert">
@@ -149,9 +145,10 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
           <Show when={e().modeles}>
             {(l) => (
               <p class="small" role="status">
-                {l().length > 0 ? `Ça marche : ${compter(l().length, "modèle")}.` : "Le serveur répond, mais ne dit pas ses modèles : écris le nom toi-même."}
+                {l().length > 0 ? trn(l().length, "Ça marche : {n} modèle.", "Ça marche : {n} modèles.") : tr("Le serveur répond, mais ne dit pas ses modèles : écris le nom toi-même.")}
                 <Show when={p.id && l().length > 0 && !l().includes(props.modeles.find((m) => m.id === p.id)!.modele)}>
-                  {" Celui que tu as choisi n'y est pas : modifie-le."}
+                  {" "}
+                  {tr("Celui que tu as choisi n'y est pas : modifie-le.")}
                 </Show>
               </p>
             )}
@@ -172,9 +169,9 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
   return (
     <section class="modeles-image">
       <Groupe
-        titre="Modèles d'images"
+        titre={tr("Modèles d'images")}
         nu
-        aide="Pour créer une image ou la redessiner, dans la carte Image. Un modèle en ligne reçoit ta description, et l'image à changer ; un agent te demande avant de s'en servir."
+        aide={tr("Pour créer une image ou la redessiner, dans la carte Image. Un modèle en ligne reçoit ta description, et l'image à changer ; un agent te demande avant de s'en servir.")}
       >
         <Show when={!saisie()}>
           <Erreur />
@@ -188,28 +185,24 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
                   <span class="mono small muted chemin">
                     {m.modele} · {m.adresse}
                   </span>
-                  <span class="ligne-aide">{gardee(m.id) ? "Clé gardée dans le trousseau" : "Sans clé"}</span>
+                  <span class="ligne-aide">{gardee(m.id) ? tr("Clé gardée dans le trousseau") : tr("Sans clé")}</span>
                 </div>
                 <div class="element-actions">
-                  <button class="petit discret" aria-label={`Essayer ${m.nom}`} disabled={enEssai(m.id)} onClick={() => void essayer(m.id, m, "")}>
-                    Essayer
-                  </button>
-                  <button class="petit discret" aria-label={`Modifier ${m.nom}`} onClick={() => ouvrir({ ...m })}>
-                    Modifier
-                  </button>
-                  <Confirmer nom="Retirer" titre={`Retirer ${m.nom}`} confirme="Retirer pour de bon" onOui={() => void retirer(m)} />
+                  <button class="petit discret" aria-label={tr("Essayer {nom}", { nom: m.nom })} disabled={enEssai(m.id)} onClick={() => void essayer(m.id, m, "")}>{tr("Essayer")}</button>
+                  <button class="petit discret" aria-label={tr("Modifier {nom}", { nom: m.nom })} onClick={() => ouvrir({ ...m })}>{tr("Modifier")}</button>
+                  <Confirmer nom={tr("Retirer")} titre={tr("Retirer {nom}", { nom: m.nom })} confirme={tr("Retirer pour de bon")} onOui={() => void retirer(m)} />
                 </div>
                 <Essai id={m.id} />
               </li>
             )}
           </For>
           <Show when={props.modeles.length === 0}>
-            <li class="liste-vide">Aucun modèle : rien ne part nulle part. Les outils et les scripts de la carte Image marchent sans.</li>
+            <li class="liste-vide">{tr("Aucun modèle : rien ne part nulle part. Les outils et les scripts de la carte Image marchent sans.")}</li>
           </Show>
         </ul>
         <Show when={!saisie()}>
-          <div class="groupe-pied" role="group" aria-label="Ajouter un modèle d'images">
-            <span class="ligne-aide">Ajouter :</span>
+          <div class="groupe-pied" role="group" aria-label={tr("Ajouter un modèle d'images")}>
+            <span class="ligne-aide">{tr("Ajouter :")}</span>
             <For each={DEPARTS}>
               {(d) => (
                 <button
@@ -227,45 +220,45 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
       </Groupe>
       <Show when={saisie()}>
         {(s) => (
-          <Groupe titre={neuf() ? "Nouveau modèle d'images" : `Modifier « ${props.modeles.find((m) => m.id === s().id)?.nom} »`} aide={aide()}>
-            <form aria-label="Modèle d'images" onSubmit={enregistrer}>
-              <Ligne nom="Nom" cle="Nom du modèle d'images">
+          <Groupe titre={neuf() ? tr("Nouveau modèle d'images") : tr("Modifier « {nom} »", { nom: props.modeles.find((m) => m.id === s().id)?.nom ?? "" })} aide={aide()}>
+            <form aria-label={tr("Modèle d'images")} onSubmit={enregistrer}>
+              <Ligne nom={tr("Nom")} cle={tr("Nom du modèle d'images")}>
                 {(l) => <input {...l} value={s().nom} onInput={(e) => changer({ nom: e.currentTarget.value })} />}
               </Ligne>
-              <Ligne nom="Langage du serveur">
+              <Ligne nom={tr("Langage du serveur")}>
                 {(l) => <Choix {...l} valeur={s().sorte} options={SORTES} onChange={(v) => changer({ sorte: v as ModeleImage["sorte"] })} />}
               </Ligne>
-              <Ligne nom="Adresse" large>
+              <Ligne nom={tr("Adresse")} large>
                 {(l) => <input {...l} class="mono" inputmode="url" spellcheck={false} value={s().adresse} onInput={(e) => changer({ adresse: e.currentTarget.value })} />}
               </Ligne>
-              <Ligne nom="Clé" aide="Elle va au trousseau du système et ne s'affiche plus. Un serveur sur ce PC s'en passe souvent." large>
+              <Ligne nom={tr("Clé")} aide={tr("Elle va au trousseau du système et ne s'affiche plus. Un serveur sur ce PC s'en passe souvent.")} large>
                 {(l) => (
                   <>
                     <input
                       {...l}
                       type="password"
                       autocomplete="new-password"
-                      placeholder={gardee(s().id) ? "Gardée : laisse vide pour ne pas la changer" : ""}
+                      placeholder={gardee(s().id) ? tr("Gardée : laisse vide pour ne pas la changer") : ""}
                       value={cle()}
                       onInput={(e) => setCle(e.currentTarget.value)}
                     />
                     <Show when={gardee(s().id)}>
-                      <Confirmer nom="Oublier la clé" confirme="Oublier pour de bon" onOui={() => void sansCle(s().id)} />
+                      <Confirmer nom={tr("Oublier la clé")} confirme={tr("Oublier pour de bon")} onOui={() => void sansCle(s().id)} />
                     </Show>
                   </>
                 )}
               </Ligne>
-              <Ligne nom="Modèle" aide="Son nom exact pour le serveur. « Essayer » demande ceux qu'il a." large>
+              <Ligne nom={tr("Modèle")} aide={tr("Son nom exact pour le serveur. « Essayer » demande ceux qu'il a.")} large>
                 {(l) => <input {...l} class="mono" spellcheck={false} value={s().modele} onInput={(e) => changer({ modele: e.currentTarget.value })} />}
               </Ligne>
               <Show when={proposes().length > 0}>
-                <Ligne nom="Modèles du serveur" large>
+                <Ligne nom={tr("Modèles du serveur")} large>
                   {(l) => (
                     <Choix
                       {...l}
                       brut
                       valeur={proposes().includes(s().modele) ? s().modele : ""}
-                      options={[{ valeur: "", libelle: "Choisir…" }, ...proposes().map((n) => ({ valeur: n, libelle: n }))]}
+                      options={[{ valeur: "", libelle: tr("Choisir…") }, ...proposes().map((n) => ({ valeur: n, libelle: n }))]}
                       onChange={(modele) => modele && changer({ modele })}
                     />
                   )}
@@ -274,15 +267,9 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
               <Essai id="" />
               <div class="groupe-pied">
                 <Erreur />
-                <button type="button" disabled={enEssai("")} onClick={essayerSaisie}>
-                  Essayer
-                </button>
-                <button type="button" onClick={fermer}>
-                  Annuler
-                </button>
-                <button type="submit" class="primaire" disabled={envoi()}>
-                  Enregistrer le modèle
-                </button>
+                <button type="button" disabled={enEssai("")} onClick={essayerSaisie}>{tr("Essayer")}</button>
+                <button type="button" onClick={fermer}>{tr("Annuler")}</button>
+                <button type="submit" class="primaire" disabled={envoi()}>{tr("Enregistrer le modèle")}</button>
               </div>
             </form>
           </Groupe>

@@ -323,8 +323,9 @@ fn explication(arret: Arret) -> String {
 fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result<PathBuf> {
     let Some(texte) = &options.invitation else {
         if !gardee.exists() {
-            bail!(Definitif(format!(
-                "Ce PC n'est relié à aucun serveur. {REDEMANDER}"
+            bail!(Definitif(tr!(
+                "Ce PC n'est relié à aucun serveur. {}",
+                dire(REDEMANDER)
             )));
         }
         return Ok(gardee.into());
@@ -356,7 +357,7 @@ async fn inscrire(
     let ancienne = Inscription::lire(gardee).ok();
     let retrouvee = ancienne.and_then(|a| invitee.retrouvee(&a));
     let serveur = invitee.adresse.clone();
-    println!("Appel de {serveur}…");
+    println!("{}", tr!("Appel de {serveur}…"));
     for i in retrouvee.into_iter().chain([invitee]) {
         i.garder(neuve)?;
         let c = Connecteur::lancer(
@@ -374,18 +375,18 @@ async fn inscrire(
         match vu {
             Etat::Relie(_) => {
                 std::fs::rename(neuve, gardee)
-                    .with_context(|| format!("{} impossible à écrire", gardee.display()))?;
-                println!("Inscrit auprès de {serveur}.");
+                    .with_context(|| tr!("{} impossible à écrire", gardee.display()))?;
+                println!("{}", tr!("Inscrit auprès de {serveur}."));
                 return Ok(());
             }
             // Retiré du serveur : l'invitation le fait revenir, avec une clé neuve.
             Etat::Arrete(Arret::Refus(Refus::Revoquee | Refus::Inconnue)) => {}
             Etat::Arrete(arret) => bail!(Definitif(explication(arret))),
-            Etat::Attente(e) => bail!("Le serveur {serveur} n'a pas répondu ({e})."),
+            Etat::Attente(e) => bail!("{}", tr!("Le serveur {serveur} n'a pas répondu ({e}).")),
             Etat::Appel => break,
         }
     }
-    bail!("Le serveur {serveur} n'a pas répondu.")
+    bail!("{}", tr!("Le serveur {serveur} n'a pas répondu."))
 }
 
 pub async fn lancer(options: Options) -> anyhow::Result<()> {

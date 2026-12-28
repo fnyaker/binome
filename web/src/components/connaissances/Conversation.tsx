@@ -10,6 +10,7 @@ import Icone from "../Icone";
 import Markdown from "../Markdown";
 import { Bouton } from "../fichier/Outils";
 import { defilerVers } from "../fichier/defiler";
+import { tr } from "../../langues/langue";
 
 export default function Conversation(props: {
   api: HistoriqueApi;
@@ -81,11 +82,11 @@ export default function Conversation(props: {
   return (
     <div class="conn-corps histo-lecture">
       <div class="histo-tete">
-        <Bouton nom="retour" libelle="Retour à la liste" onClick={props.onRetour} />
+        <Bouton nom="retour" libelle={tr("Retour à la liste")} onClick={props.onRetour} />
         <Show when={fiche()}>
           {(f) => (
             <span class="histo-nom">
-              <strong>{f().titre || "Sans titre"}</strong>
+              <strong>{f().titre || tr("Sans titre")}</strong>
               <span class="muted small">{[nomService(f().service), f().modifie && ilYA(f().modifie, Date.now())].filter(Boolean).join(" · ")}</span>
             </span>
           )}
@@ -93,16 +94,14 @@ export default function Conversation(props: {
       </div>
       <Show when={panne()}>{(p) => <Echec texte={p()} onReessayer={ouvrir} />}</Show>
       <Show when={de() > 1 && messages().length > 0}>
-        <button class="court histo-page" disabled={occupe()} onClick={avant}>
-          {Math.min(MESSAGES_PAR_PAGE, de() - 1)} messages d'avant
-        </button>
+        <button class="court histo-page" disabled={occupe()} onClick={avant}>{tr("{min} messages d'avant", { min: Math.min(MESSAGES_PAR_PAGE, de() - 1) })}</button>
       </Show>
       <ol class="histo-messages" ref={liste} aria-busy={occupe()}>
         <For each={messages()}>
           {(m) => (
             <li classList={{ humain: m.humain }} tabindex="-1">
               <span class="histo-qui">
-                <strong>{m.humain ? "Toi" : nomService(fiche()!.service)}</strong>
+                <strong>{m.humain ? tr("Toi") : nomService(fiche()!.service)}</strong>
                 <Show when={m.quand}>{(q) => <span class="muted small">{ilYA(q(), Date.now())}</span>}</Show>
               </span>
               <Markdown text={m.texte} />
@@ -111,15 +110,15 @@ export default function Conversation(props: {
                   <Show
                     when={p.texte}
                     fallback={
-                      <span class="histo-piece" title="L'archive n'en garde que le nom">
+                      <span class="histo-piece" title={tr("L'archive n'en garde que le nom")}>
                         <Icone nom="document" taille={14} />
-                        {p.nom || "Image"}
+                        {p.nom || tr("Image")}
                       </span>
                     }
                   >
                     {(t) => (
                       <details class="histo-piece">
-                        <summary>{p.nom || "Texte collé"}</summary>
+                        <summary>{p.nom || tr("Texte collé")}</summary>
                         <pre>{t()}</pre>
                       </details>
                     )}
@@ -131,9 +130,7 @@ export default function Conversation(props: {
         </For>
       </ol>
       <Show when={reste() > 0 && messages().length > 0}>
-        <button class="court histo-page" disabled={occupe()} onClick={apres}>
-          {Math.min(MESSAGES_PAR_PAGE, reste())} messages suivants
-        </button>
+        <button class="court histo-page" disabled={occupe()} onClick={apres}>{tr("{min} messages suivants", { min: Math.min(MESSAGES_PAR_PAGE, reste()) })}</button>
       </Show>
     </div>
   );

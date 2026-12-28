@@ -91,7 +91,7 @@ export default function Comparer(props: {
   ancienne?: string;
 }) {
   const { f } = props;
-  const CETTE = props.ancienne ?? "Cette version";
+  const CETTE = props.ancienne ?? tr("Cette version");
   const ouvrir = (source: Source | null, empreinte: string) =>
     f.infos().vue === "pdf" ? ouvrirPages(f, source, empreinte) : ouvrirImage(f, source);
   const fermer = (c: Promise<Cote>) => void c.then((x) => x.fermer(), () => {});

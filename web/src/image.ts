@@ -4,6 +4,7 @@
 import { type Zone, zoneDe } from "./annotations";
 import { nomDe } from "./code";
 import { instantLu, titreFichier } from "./fichier";
+import { tr } from "./langues/langue";
 import { deplacer } from "./modeles";
 import { plier } from "./rubriques";
 import type { NomIcone } from "./components/Icone";
@@ -32,7 +33,8 @@ export function cheminAvant(el: { etat?: unknown; parametres?: unknown }): strin
 
 /** Comme la carte Fichier : le nom du fichier, sauf si l'humain en a donné un. */
 export const titreImage = (titre: string, avant: string | null, apres: string): string | null =>
-  titre.trim() === "Image" ? nomDe(apres) : titreFichier(titre, avant, apres);
+  // pas-un-texte : le titre d'une carte posée en français
+  ["Image", tr("Image")].includes(titre.trim()) ? nomDe(apres) : titreFichier(titre, avant, apres);
 
 export const estImage = (chemin: string) => /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(chemin);
 /** Binome sait écrire ce format : l'image peut se remplacer. */
@@ -67,19 +69,19 @@ export const NOIR = `#${"0".repeat(6)}`;
 export const BLANC = `#${"f".repeat(6)}`;
 
 export const OPERATIONS: { op: NomOp; nom: string; icone: NomIcone; aide: string }[] = [
-  { op: "recadrer", nom: "Recadrer", icone: "cadre", aide: "Ne garder qu'une partie de l'image." },
-  { op: "tourner", nom: "Tourner", icone: "recharger", aide: "Un quart de tour, ou quelques degrés pour redresser." },
-  { op: "retourner", nom: "Retourner", icone: "colonnes", aide: "Comme dans un miroir." },
-  { op: "redimensionner", nom: "Redimensionner", icone: "agrandir", aide: "Changer la taille en pixels." },
-  { op: "lumiere", nom: "Lumière", icone: "idee", aide: "Exposition, contraste, ombres et hautes lumières." },
-  { op: "couleurs", nom: "Couleurs", icone: "palette", aide: "Saturation, température, noir et blanc." },
-  { op: "nettete", nom: "Netteté", icone: "plan", aide: "Rendre les détails plus nets." },
-  { op: "flou", nom: "Flou", icone: "oeil", aide: "Adoucir l'image, ou une zone. Pour un secret, préfère « Cacher »." },
-  { op: "cacher", nom: "Cacher", icone: "rectangle", aide: "Un rectangle plein : rien ne se retrouve dessous." },
-  { op: "fondTransparent", nom: "Fond transparent", icone: "gomme", aide: "Efface un fond uni qui touche les bords." },
-  { op: "fondUni", nom: "Fond uni", icone: "image", aide: "Remplit ce qui est transparent." },
+  { op: "recadrer", nom: tr("Recadrer"), icone: "cadre", aide: tr("Ne garder qu'une partie de l'image.") },
+  { op: "tourner", nom: tr("Tourner"), icone: "recharger", aide: tr("Un quart de tour, ou quelques degrés pour redresser.") },
+  { op: "retourner", nom: tr("Retourner"), icone: "colonnes", aide: tr("Comme dans un miroir.") },
+  { op: "redimensionner", nom: tr("Redimensionner"), icone: "agrandir", aide: tr("Changer la taille en pixels.") },
+  { op: "lumiere", nom: tr("Lumière"), icone: "idee", aide: tr("Exposition, contraste, ombres et hautes lumières.") },
+  { op: "couleurs", nom: tr("Couleurs"), icone: "palette", aide: tr("Saturation, température, noir et blanc.") },
+  { op: "nettete", nom: tr("Netteté"), icone: "plan", aide: tr("Rendre les détails plus nets.") },
+  { op: "flou", nom: tr("Flou"), icone: "oeil", aide: tr("Adoucir l'image, ou une zone. Pour un secret, préfère « Cacher ».") },
+  { op: "cacher", nom: tr("Cacher"), icone: "rectangle", aide: tr("Un rectangle plein : rien ne se retrouve dessous.") },
+  { op: "fondTransparent", nom: tr("Fond transparent"), icone: "gomme", aide: tr("Efface un fond uni qui touche les bords.") },
+  { op: "fondUni", nom: tr("Fond uni"), icone: "image", aide: tr("Remplit ce qui est transparent.") },
 ];
-export const nomDeOp = (op: NomOp): string => OPERATIONS.find((o) => o.op === op)?.nom ?? "Retouche";
+export const nomDeOp = (op: NomOp): string => OPERATIONS.find((o) => o.op === op)?.nom ?? tr("Retouche");
 
 export interface Curseur {
   champ: string;
@@ -88,11 +90,11 @@ export interface Curseur {
   max: number;
 }
 const reglage = (champ: string, nom: string): Curseur => ({ champ, nom, min: -100, max: 100 });
-const FORCE: Curseur[] = [{ champ: "force", nom: "Force", min: 0, max: 100 }];
+const FORCE: Curseur[] = [{ champ: "force", nom: tr("Force"), min: 0, max: 100 }];
 /** Les curseurs d'une opération, dans l'ordre où ils se montrent. */
 export const CURSEURS: Partial<Record<NomOp, Curseur[]>> = {
-  lumiere: [reglage("exposition", "Exposition"), reglage("contraste", "Contraste"), reglage("ombres", "Ombres"), reglage("hautesLumieres", "Hautes lumières")],
-  couleurs: [reglage("saturation", "Saturation"), reglage("temperature", "Température")],
+  lumiere: [reglage("exposition", tr("Exposition")), reglage("contraste", tr("Contraste")), reglage("ombres", tr("Ombres")), reglage("hautesLumieres", tr("Hautes lumières"))],
+  couleurs: [reglage("saturation", tr("Saturation")), reglage("temperature", tr("Température"))],
   nettete: FORCE,
   flou: FORCE,
 };
@@ -211,8 +213,8 @@ export const nomVoisin = (chemin: string): string =>
 
 /** Pourquoi ce nom de fichier ne va pas ; `null` : il va. */
 export function fauteNom(nom: string): string | null {
-  if (!nom.trim()) return "Donne un nom au fichier.";
-  return seRemplace(nom.trim()) ? null : "Termine le nom par .png, .jpg ou .webp : ce sont les formats que Binome écrit.";
+  if (!nom.trim()) return tr("Donne un nom au fichier.");
+  return seRemplace(nom.trim()) ? null : tr("Termine le nom par .png, .jpg ou .webp : ce sont les formats que Binome écrit.");
 }
 
 // Stryker disable next-line EqualityOperator: un réglage à 0 ne se dit pas.
@@ -228,23 +230,23 @@ export function resumer(o: Operation): string {
     case "tourner":
       return `${String(o.degres).replace("-", "−").replace(".", ",")}°`;
     case "retourner":
-      return o.sens === "horizontal" ? "gauche et droite" : "haut et bas";
+      return o.sens === "horizontal" ? tr("gauche et droite") : tr("haut et bas");
     case "redimensionner":
       if (o.largeur && o.hauteur) return `${o.largeur} × ${o.hauteur} px`;
-      return o.largeur ? `${o.largeur} px de large` : `${o.hauteur} px de haut`;
+      return o.largeur ? tr("{largeur} px de large", { largeur: o.largeur }) : tr("{hauteur} px de haut", { hauteur: o.hauteur });
     case "fondTransparent":
-      return o.couleur ?? "couleur des bords";
+      return o.couleur ?? tr("couleur des bords");
     case "fondUni":
       return o.couleur;
   }
-  if (sansEffet(o)) return "sans effet";
+  if (sansEffet(o)) return tr("sans effet");
   const mots = CURSEURS[o.op]!.flatMap(({ champ, nom, min }) => {
     const n = (o as unknown as Objet)[champ] as number | undefined;
     if (!n) return [];
-    if (champ === "saturation" && n === -100) return ["noir et blanc"];
+    if (champ === "saturation" && n === -100) return [tr("noir et blanc")];
     return [`${nom.toLowerCase()} ${min < 0 ? signe(n) : n}`];
   });
-  return [...mots, ...(o.zone ? ["dans une zone"] : [])].join(", ");
+  return [...mots, ...(o.zone ? [tr("dans une zone")] : [])].join(", ");
 }
 
 // ---- Une zone -----------------------------------------------------------------
@@ -284,15 +286,15 @@ export function auxProportions([x, y, w, h]: Zone, rapport: number): Zone {
 }
 
 export const PROPORTIONS: { id: string; libelle: string }[] = [
-  { id: "libre", libelle: "Libres" },
-  { id: "origine", libelle: "Celles de l'image" },
-  { id: "1:1", libelle: "Carré (1:1)" },
-  { id: "4:3", libelle: "Paysage 4:3" },
-  { id: "3:2", libelle: "Paysage 3:2" },
-  { id: "16:9", libelle: "Paysage 16:9" },
-  { id: "3:4", libelle: "Portrait 3:4" },
-  { id: "2:3", libelle: "Portrait 2:3" },
-  { id: "9:16", libelle: "Portrait 9:16" },
+  { id: "libre", libelle: tr("Libres") },
+  { id: "origine", libelle: tr("Celles de l'image") },
+  { id: "1:1", libelle: tr("Carré (1:1)") },
+  { id: "4:3", libelle: tr("Paysage 4:3") },
+  { id: "3:2", libelle: tr("Paysage 3:2") },
+  { id: "16:9", libelle: tr("Paysage 16:9") },
+  { id: "3:4", libelle: tr("Portrait 3:4") },
+  { id: "2:3", libelle: tr("Portrait 2:3") },
+  { id: "9:16", libelle: tr("Portrait 9:16") },
 ];
 /** Le rapport d'une zone à ces proportions ; `null` : libre. */
 export function rapportDe(id: string, t: Taille): number | null {
@@ -301,7 +303,7 @@ export function rapportDe(id: string, t: Taille): number | null {
   return h ? enParts(l / h, t) : null;
 }
 
-export const CHAMPS_ZONE = [{ nom: "Gauche" }, { nom: "Haut" }, { nom: "Largeur" }, { nom: "Hauteur" }] as const;
+export const CHAMPS_ZONE = [{ nom: tr("Gauche") }, { nom: tr("Haut") }, { nom: tr("Largeur") }, { nom: tr("Hauteur") }] as const;
 export const enPourCent = (n: number) => Math.round(n * 1000) / 10;
 
 /** Pose un bord ou un côté de la zone, en pour cent ; elle reste dans l'image. */
@@ -336,14 +338,14 @@ export interface ModelePret {
 }
 
 export const DEPARTS: { nom: string; sorte: ModeleImage["sorte"]; adresse: string; cle: boolean; aide: string }[] = [
-  { nom: "OpenAI", sorte: "openai", adresse: "https://api.openai.com/v1", cle: true, aide: "Un service payant : il faut une clé d'API." },
-  { nom: "Google Gemini", sorte: "gemini", adresse: "https://generativelanguage.googleapis.com/v1beta", cle: true, aide: "Un service en ligne : il faut une clé d'API." },
+  { nom: tr("OpenAI"), sorte: "openai", adresse: "https://api.openai.com/v1", cle: true, aide: tr("Un service payant : il faut une clé d'API.") },
+  { nom: tr("Google Gemini"), sorte: "gemini", adresse: "https://generativelanguage.googleapis.com/v1beta", cle: true, aide: tr("Un service en ligne : il faut une clé d'API.") },
   {
-    nom: "Sur ce PC",
+    nom: tr("Sur ce PC"),
     sorte: "openai",
     adresse: "http://127.0.0.1:1234/v1",
     cle: false,
-    aide: "Un serveur que tu lances toi-même (stable-diffusion.cpp, LocalAI…) : rien ne sort du PC.",
+    aide: tr("Un serveur que tu lances toi-même (stable-diffusion.cpp, LocalAI…) : rien ne sort du PC."),
   },
 ];
 
@@ -363,26 +365,26 @@ export function rangerModeles(noms: string[]): string[] {
 
 /** Ce qui manque à la saisie ; `essai` : le modèle peut attendre. */
 export function fauteModele(m: ModeleImage, essai = false): string | null {
-  if (!m.nom.trim()) return "Donne un nom à ce modèle.";
-  if (!/^https?:\/\/[^/\s]/.test(m.adresse)) return "L'adresse commence par https:// (ou http:// sur ce PC et le réseau local).";
-  return essai || m.modele.trim() ? null : "Choisis un modèle : « Essayer » demande au serveur ceux qu'il a.";
+  if (!m.nom.trim()) return tr("Donne un nom à ce modèle.");
+  if (!/^https?:\/\/[^/\s]/.test(m.adresse)) return tr("L'adresse commence par https:// (ou http:// sur ce PC et le réseau local).");
+  return essai || m.modele.trim() ? null : tr("Choisis un modèle : « Essayer » demande au serveur ceux qu'il a.");
 }
 
 export const modeleChoisi = (liste: ModelePret[], id: string | null): ModelePret | null => liste.find((m) => m.id === id) ?? liste[0] ?? null;
 
 /** Ce que reçoit le modèle, et où : à lire avant d'appuyer. */
 export function ceQuiPart(m: ModelePret, quoi: "description" | "image" | "zone"): string {
-  if (m.local) return "Tout reste sur ce PC.";
-  if (quoi === "description") return `Ta description part vers «\u00a0${m.nom}\u00a0», qui peut la facturer.`;
-  const image = quoi === "zone" ? "un carré autour de la zone (toute l'image si la zone est trop grande)" : "toute l'image";
-  return `Ta consigne et ${image} partent vers «\u00a0${m.nom}\u00a0», qui peut les facturer.`;
+  if (m.local) return tr("Tout reste sur ce PC.");
+  if (quoi === "description") return tr("Ta description part vers «\u00a0{nom}\u00a0», qui peut la facturer.", { nom: m.nom });
+  const image = quoi === "zone" ? tr("un carré autour de la zone (toute l'image si la zone est trop grande)") : tr("toute l'image");
+  return tr("Ta consigne et {image} partent vers «\u00a0{nom}\u00a0», qui peut les facturer.", { image, nom: m.nom });
 }
 
 export type Format = "carre" | "paysage" | "portrait";
 export const FORMATS: { id: Format; libelle: string }[] = [
-  { id: "carre", libelle: "Carré" },
-  { id: "paysage", libelle: "Paysage" },
-  { id: "portrait", libelle: "Portrait" },
+  { id: "carre", libelle: tr("Carré") },
+  { id: "paysage", libelle: tr("Paysage") },
+  { id: "portrait", libelle: tr("Portrait") },
 ];
 
 // ---- Les travaux ------------------------------------------------------------------
@@ -423,7 +425,7 @@ export function travailDe(liste: Travail[], carte: string): Travail | null {
   return dernier && dernier.etat !== "fini" ? dernier : null;
 }
 
-const ECHECS = { creer: "L'image n'a pas été créée", modifier: "L'image n'a pas été modifiée", script: "Le script n'a pas abouti" } as const;
+const ECHECS = { creer: tr("L'image n'a pas été créée"), modifier: tr("L'image n'a pas été modifiée"), script: tr("Le script n'a pas abouti") } as const;
 export const echecDe = (t: Travail): string => ECHECS[t.quoi];
 
 /** Le temps passé, « 1:24 » ; vide si la date ne se lit pas. */

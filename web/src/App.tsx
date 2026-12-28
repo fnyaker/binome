@@ -17,6 +17,7 @@ import { suivreMoi } from "./moi";
 import { RYTHME, cible, relireCentre, relireVues, setCible } from "./nouvelles";
 import { type PartageRecu, lirePartage } from "./partageRecu";
 import { entretenirSonnerie, suivreRegard } from "./sonnerie";
+import { tr } from "./langues/langue";
 
 /** Navigation minimale : `?projet=<id>` ouvre un projet. */
 const [route, setRoute] = createSignal(new URLSearchParams(location.search).get("projet"));
@@ -102,8 +103,8 @@ export default function App(props: { essai: Essai | null }) {
         {(p) => <FenetrePartage partage={p} projet={route()} onOuvrir={openProject} onClose={() => setPartage(null)} />}
       </Show>
       <Show when={partageRate()}>
-        <Modal title="Partage perdu" onClose={() => setPartageRate(false)}>
-          <p>Ce que tu as partagé n'a pas pu être gardé : il n'y a peut-être plus assez de place sur l'appareil. Partage-le de nouveau, un fichier à la fois.</p>
+        <Modal title={tr("Partage perdu")} onClose={() => setPartageRate(false)}>
+          <p>{tr("Ce que tu as partagé n'a pas pu être gardé : il n'y a peut-être plus assez de place sur l'appareil. Partage-le de nouveau, un fichier à la fois.")}</p>
         </Modal>
       </Show>
     </>

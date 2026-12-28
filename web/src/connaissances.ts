@@ -53,12 +53,12 @@ export interface MessageConnaissances {
 }
 
 export const SOURCES: { type: TypeSource; nom: string; icone: NomIcone }[] = [
-  { type: "fichier", nom: "Fichiers", icone: "document" },
-  { type: "carte", nom: "Cartes", icone: "carte" },
-  { type: "document", nom: "Documents", icone: "journal" },
-  { type: "message", nom: "Messages", icone: "fil" },
-  { type: "memoire", nom: "Mémoire", icone: "idee" },
-  { type: "conversation", nom: "ChatGPT et Claude", icone: "fil" },
+  { type: "fichier", nom: tr("Fichiers"), icone: "document" },
+  { type: "carte", nom: tr("Cartes"), icone: "carte" },
+  { type: "document", nom: tr("Documents"), icone: "journal" },
+  { type: "message", nom: tr("Messages"), icone: "fil" },
+  { type: "memoire", nom: tr("Mémoire"), icone: "idee" },
+  { type: "conversation", nom: tr("ChatGPT et Claude"), icone: "fil" },
 ];
 
 export function estConnaissances(el: { manifeste?: unknown }): boolean {
@@ -111,8 +111,8 @@ export function placeDe(r: Resultat, p: Projet, fil: Fil, maintenant = Date.now(
     return r.page ? `${r.chemin} p.${r.page}` : r.chemin;
   }
   const cible = r.cible ?? "";
-  if (r.type === "carte") return nomme(p.canvases[r.canevas ?? ""], "Carte");
-  if (r.type === "document") return nomme(p.sections[p.documents[cible]?.section], "Document");
+  if (r.type === "carte") return nomme(p.canvases[r.canevas ?? ""], tr("Carte"));
+  if (r.type === "document") return nomme(p.sections[p.documents[cible]?.section], tr("Document"));
   if (r.type === "conversation") return [r.auteur, r.quand && ilYA(r.quand, maintenant)].filter(Boolean).join(" · ");
   const canal = fil.messages.find((m) => m.id === cible)?.channel;
   const lieu = r.type === "memoire" ? tr("Mémoire") : canal === FIL ? tr("Fil") : nomme(fil.channels.find((c) => c.id === canal), tr("Conversation"));

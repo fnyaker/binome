@@ -182,17 +182,17 @@ export function listerContenu(f: Fiche): { titre: string; noms: string[] }[] {
 export const RIEN_DE_PLUS = tr("Ses cartes ne demandent rien de plus que les autres.");
 
 export function direDeja(d: Examen["deja"]): string {
-  if (d === "identique") return "Déjà installé, à l'identique.";
-  if (d === "autre-version") return "Une autre version est installée : elle reste, et les projets qui s'en servent ne changent pas.";
-  if (d === "autre-contenu") return "Installé dans la même version, avec un autre contenu. Les deux peuvent rester, mais demande-toi d'où vient celui-ci.";
+  if (d === "identique") return tr("Déjà installé, à l'identique.");
+  if (d === "autre-version") return tr("Une autre version est installée : elle reste, et les projets qui s'en servent ne changent pas.");
+  if (d === "autre-contenu") return tr("Installé dans la même version, avec un autre contenu. Les deux peuvent rester, mais demande-toi d'où vient celui-ci.");
   if (d === "remplace")
-    return "Remplace la version installée, partout où elle sert. L'ancienne reste : les réglages d'un projet permettent d'y revenir.";
+    return tr("Remplace la version installée, partout où elle sert. L'ancienne reste : les réglages d'un projet permettent d'y revenir.");
   return "";
 }
 
 /** Pourquoi une mise à jour n'est pas venue seule. */
 export const direEnPlus = (p: Propose): string | null =>
-  p.enPlus.length > 0 ? `Nouvelle version, en attente de ton accord : elle demande plus que celle que tu as. ${p.enPlus.join(" · ")}` : null;
+  p.enPlus.length > 0 ? tr("Nouvelle version, en attente de ton accord : elle demande plus que celle que tu as. {enPlus}", { enPlus: p.enPlus.join(" · ") }) : null;
 
 /** La version que Binome met à jour : la dernière installée d'un plugin de son catalogue. */
 export const seMetAJour = (v: Vu, installes: Vu[]): boolean => v.suivi && versionsDe(installes, v.nom)[0]?.empreinte === v.empreinte;

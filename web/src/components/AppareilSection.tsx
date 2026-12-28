@@ -34,7 +34,7 @@ export default function AppareilSection() {
   onMount(() => {
     if (!sonne()) return;
     entretenirSonnerie().then(
-      (erreur) => erreur && setMot({ texte: `Le dernier envoi a échoué. ${erreur}`, rate: true }),
+      (erreur) => erreur && setMot({ texte: tr("Le dernier envoi a échoué. {erreur}", { erreur }), rate: true }),
       (e) => setMot({ texte: errorText(e), rate: true }),
     );
   });
@@ -49,12 +49,12 @@ export default function AppareilSection() {
   };
   const essayer = async () => {
     await essayerSonnerie();
-    return "Envoyée : elle arrive dans quelques secondes.";
+    return tr("Envoyée : elle arrive dans quelques secondes.");
   };
-  const SANS_NOTIF = "Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.";
+  const SANS_NOTIF = tr("Ce navigateur ne sait pas notifier ici. Sur iPhone, installe d'abord Binome sur l'écran d'accueil.");
   const aideNotif = () => {
     if (!notificationsPossibles()) return SANS_NOTIF;
-    return refus() ? "Refusées par le navigateur : autorise-les pour cette page dans ses réglages." : "Si tu regardes ailleurs, tant que Binome est ouvert dans un onglet.";
+    return refus() ? tr("Refusées par le navigateur : autorise-les pour cette page dans ses réglages.") : tr("Si tu regardes ailleurs, tant que Binome est ouvert dans un onglet.");
   };
   return (
     <section class="appareil">
@@ -121,11 +121,11 @@ export default function AppareilSection() {
           )}
         </Ligne>
         <Ligne
-          nom="Même quand Binome est fermé"
+          nom={tr("Même quand Binome est fermé")}
           aide={
             <>
               {sonneriePossible()
-                ? "Toucher la notification ouvre ce qui t'attend. Elle est chiffrée, et passe par Google, Apple, Mozilla ou Microsoft, selon ton navigateur."
+                ? tr("Toucher la notification ouvre ce qui t'attend. Elle est chiffrée, et passe par Google, Apple, Mozilla ou Microsoft, selon ton navigateur.")
                 : SANS_NOTIF}
               <Show when={mot()}>
                 {(m) => (
@@ -140,9 +140,7 @@ export default function AppareilSection() {
           {(l) => (
             <span class="sonnerie">
               <Show when={sonne()}>
-                <button class="petit" disabled={occupe()} onClick={() => void agir(essayer)}>
-                  Essayer
-                </button>
+                <button class="petit" disabled={occupe()} onClick={() => void agir(essayer)}>{tr("Essayer")}</button>
               </Show>
               <input
                 {...l}
@@ -158,7 +156,7 @@ export default function AppareilSection() {
             </span>
           )}
         </Ligne>
-        <Ligne nom="Résumé à mon retour" aide="Ce qui a changé, ce qui t'attend et ce qui a échoué pendant ton absence.">
+        <Ligne nom={tr("Résumé à mon retour")} aide={tr("Ce qui a changé, ce qui t'attend et ce qui a échoué pendant ton absence.")}>
           {(l) => (
             <Choix {...l} valeur={appareil().absence} options={ABSENCES} onChange={(v) => setAppareil(ecrireAppareil({ absence: v as Absence }))} />
           )}

@@ -32,7 +32,7 @@ export async function appelerRoute(method: string, adresse: string, corps?: unkn
     body: corps === undefined || octets ? corps : JSON.stringify(corps),
     signal,
   }).catch(() => {
-    throw new Error("Binome ne répond pas. Réessaie dans un instant.");
+    throw new Error(tr("Binome ne répond pas. Réessaie dans un instant."));
   });
   if (!res.ok) throw new Refus(await res.text(), res.status);
   return res;
