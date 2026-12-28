@@ -43,10 +43,33 @@ Restart=on-failure
 RestartSec=5
 # SIGTERM : le moteur arrête ses recettes et écrit tout avant de sortir.
 TimeoutStopSec=30
+# Podman range ses conteneurs hors du service : sans cette ligne, ceux des agents
+# continueraient sans personne après une panne. Les volumes restent.
+ExecStopPost=-/bin/sh -c 'podman ps -aq --filter label=fr.binome.projet | xargs -r podman rm -f'
 # Un harness à court de mémoire ne doit pas emporter le moteur.
 OOMPolicy=continue
 
 UMask=0077
+
+# Le durcissement : seulement ce qui a été essayé avec de vrais conteneurs
+# (Debian 13, Ubuntu 24.04, Fedora 45). Pour partager un dossier de /home ou de
+# /root avec un projet, « systemctl edit binome » : [Service], puis InaccessiblePaths=
+ProtectSystem=full
+InaccessiblePaths=-/home -/root
+ProtectProc=invisible
+ProtectKernelModules=yes
+# Ce qui manque, et pourquoi. Podman sans root se lance avec newuidmap, qui
+# prend un instant les droits de root, puis monte /proc et /sys tout neufs dans
+# ses conteneurs. Essayés, et cassés :
+# - NoNewPrivileges, RestrictSUIDSGID, CapabilityBoundingSet : newuidmap échoue ;
+# - ProtectKernelTunables, ProtectKernelLogs, ProtectControlGroups,
+#   ProtectHostname, PrivateDevices : le noyau refuse ces montages ;
+# - ProtectHome : cache aussi /run/user, où Podman et le moteur ont leurs sockets ;
+# - PrivateTmp : marche une fois, puis casse au redémarrage du service, car
+#   Podman garde l'ancien /tmp.
+# ProtectSystem=strict fermerait à l'écriture les dossiers confiés aux
+# agents hors de /var/lib/binome. Les filtres d'appels système passeraient aux
+# conteneurs, où ils gêneraient les programmes des agents.
 
 [Install]
 WantedBy=multi-user.target

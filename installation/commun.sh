@@ -33,8 +33,10 @@ faire() {
 }
 
 exiger_root() {
-  [ -n "$ESSAI" ] || [ "$(id -u)" = 0 ] ||
+  [ "$(id -u)" != 0 ] || return 0
+  [ -n "$ESSAI" ] ||
     echouer "il faut les droits d'administration : relance avec sudo (ou ajoute --essai pour seulement regarder)."
+  dire "Sans sudo, ce qui est déjà dans /etc/binome ne se voit pas : l'essai peut en annoncer trop."
 }
 
 aide() { # le commentaire en tête du script

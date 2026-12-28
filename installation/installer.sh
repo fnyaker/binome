@@ -180,6 +180,7 @@ repond() {
   local pid
   for _ in {1..60}; do
     sleep 1
+    ! systemctl is-failed --quiet "$SERVICE" || return 1
     systemctl is-active --quiet "$SERVICE" || continue
     pid=$(systemctl show -p MainPID --value "$SERVICE")
     curl -fsS --noproxy 127.0.0.1 --max-time 5 -o /dev/null "http://127.0.0.1:$(port)/" 2> /dev/null || continue

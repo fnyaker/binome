@@ -53,6 +53,7 @@ machine() { # une machine Debian saine, avec Podman, sans Binome
       "restart binome.service") echo $(( $(cat "$R/pid") + 1 )) > "$R/pid"; touch "$R/lance" ;;
       "disable --now binome.service"|"stop binome.service") rm -f "$R/lance" ;;
       "is-active "*) [ -e "$R/lance" ] && ! grep -q PLANTE "$R/usr/local/bin/binome" ;;
+      "is-failed "*) grep -q PLANTE "$R/usr/local/bin/binome" ;;
       "show -p MainPID --value binome.service") cat "$R/pid" ;; esac'
   fausse curl '[ -e "$R/lance" ] && ! grep -q CASSE "$R/usr/local/bin/binome"'
   fausse runuser 'shift 3; exec "$@"'
@@ -330,7 +331,9 @@ t_installer_essai_ne_fait_rien() {
 }
 t_installer_sans_root() {
   FAUX_UID=1000 faux installer
-  dit 'sudo'
+  dit 'relance avec sudo'
+  FAUX_UID=1000 vrai installer --essai
+  dit 'Sans sudo'
 }
 t_installer_sans_binaire() {
   faux lance installer.sh
@@ -378,7 +381,12 @@ t_installer_mise_a_jour_ratee_revient() {
     vrai test -e "$R/lance"
     dit 'ancien binaire'
     dit 'journalctl -u binome'
+    # systemd a renoncé : inutile d'attendre une réponse de la nouvelle version.
+    [ $marque = CASSE ] || vrai [ "$(grep -c '^curl' "$R/appels")" = 1 ]
+    : > "$R/appels"
     binaire neuf v1
+    vrai installer
+    : > "$R/appels"
   done
 }
 t_installer_unite_changee_revient_aussi() {
@@ -466,6 +474,7 @@ t_service_contrat() {
   local u=$ICI/binome.service l
   for l in User=binome 'LoadCredential=coffre-cle:/etc/binome/coffre.cle' Environment=BINOME_TROUSSEAU=fichier \
     Environment=BINOME_COFFRE=/var/lib/binome/coffre/secrets.json Environment=BINOME_DATA=/var/lib/binome/projets \
+    "ExecStopPost=-/bin/sh -c 'podman ps -aq --filter label=fr.binome.projet | xargs -r podman rm -f'" \
     Restart=on-failure StandardOutput=null WantedBy=multi-user.target; do
     grep -qxF -- "$l" "$u" || rate "l'unité devrait avoir « $l »"
   done
