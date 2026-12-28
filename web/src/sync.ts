@@ -16,7 +16,7 @@ import type { EvenementCode } from "./code";
 import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
 import type { MessageTravail, Travail } from "./image";
-import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, ReglagesDuFil, applyChat, emptyChat } from "./chat";
+import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, Facon, ImageRef, ReglagesDuFil, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
 import type { EtatRust } from "./rust";
@@ -353,14 +353,21 @@ export class ProjectSync {
   }
 
   /** Écrit dans un canal (`"fil"` ou id), avec du contexte et des images (déjà envoyées) facultatifs. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
-  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[]): boolean {
+  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[], facon?: Facon): boolean {
     return this.sendChat({
       type: "say",
       channel,
       text,
       ...(context?.length ? { context } : {}),
       ...(images?.length ? { images } : {}),
+      ...(facon?.corriger ? { now: true } : {}),
+      ...(facon?.plan ? { plan: true } : {}),
     });
+  }
+
+  /** Repart de ce message dans un nouveau fil, avec ce qui s'est dit avant. */
+  fork(message: string): boolean {
+    return this.sendChat({ type: "fork", message });
   }
 
   /** Ouvre un fil où travaillent ces agents (ids). Le nom est facultatif. */

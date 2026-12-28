@@ -70,7 +70,17 @@ pub enum ClientMsg {
         /// `docs/captures.md`), telles qu'il les a rendues.
         #[serde(default)]
         images: Vec<ImageRef>,
+        /// Corriger en route : les agents déjà au travail s'interrompent et
+        /// reprennent avec ce message, au lieu de finir leur tour d'abord.
+        #[serde(default)]
+        now: bool,
+        /// Mode plan : l'agent propose ce qu'il ferait et ne change rien.
+        #[serde(default)]
+        plan: bool,
     },
+    /// L'humain repart d'un ancien message dans un nouveau fil : ce qui s'est
+    /// dit jusque-là y est recopié.
+    Fork { message: String },
     /// L'humain ouvre un fil où travaillent des agents (ids ; au moins un).
     OpenChannel {
         #[serde(default)]
@@ -999,8 +1009,22 @@ mod tests {
         let say: ClientMsg =
             serde_json::from_str(r#"{"type":"say","channel":"fil","text":"salut"}"#).unwrap();
         assert!(
-            matches!(say, ClientMsg::Say { ref channel, ref text, ref context, ref images } if channel == "fil" && text == "salut" && context.is_empty() && images.is_empty())
+            matches!(say, ClientMsg::Say { ref channel, ref text, ref context, ref images, now: false, plan: false } if channel == "fil" && text == "salut" && context.is_empty() && images.is_empty())
         );
+        let presse: ClientMsg = serde_json::from_str(
+            r#"{"type":"say","channel":"fil","text":"non","now":true,"plan":true}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            presse,
+            ClientMsg::Say {
+                now: true,
+                plan: true,
+                ..
+            }
+        ));
+        let fork: ClientMsg = serde_json::from_str(r#"{"type":"fork","message":"m1"}"#).unwrap();
+        assert!(matches!(fork, ClientMsg::Fork { ref message } if message == "m1"));
         let all: ClientMsg = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert!(matches!(
             all,

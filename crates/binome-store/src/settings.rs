@@ -852,6 +852,10 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// Les autres options de son harness qu'il change (mode, vitesse…) : l'id
+    /// de l'option et sa valeur.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
     /// La machine où il travaille ; absent : celle de son harness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<Choix>,
@@ -920,6 +924,7 @@ impl ProjectAgent {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,
@@ -1316,6 +1321,7 @@ mod tests {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,

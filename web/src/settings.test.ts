@@ -175,6 +175,29 @@ describe("réglages des harness", () => {
   });
 });
 
+describe("les autres options d'un harness", () => {
+  const o = (id: string, category: string | null, ...values: string[]) => ({ id, name: id, category, currentValue: values[0], values: values.map((v) => ({ value: v, name: v })) });
+  const h = (...options: ReturnType<typeof o>[]) => ({ status: { state: "ready", handshake: { options } } }) as unknown as Harness;
+
+  it("laisse le modèle, l'effort, le mode plan et ce qui n'a pas de choix", () => {
+    const vues = T.autresOptions(
+      h(o("model", "model", "a", "b"), o("effort", "thought_level", "a", "b"), o("mode", "mode", "libre", "demande", "plan"), o("collaboration", "collaboration_mode", "default", "plan"), o("vitesse", null, "off", "plan")),
+    );
+    expect(vues.map((x) => [x.id, x.values.map((v) => v.value)])).toEqual([
+      ["mode", ["libre", "demande"]],
+      ["vitesse", ["off", "plan"]],
+    ]);
+    expect(T.autresOptions(undefined)).toEqual([]);
+    expect(T.autresOptions({ status: { state: "detected" } } as unknown as Harness)).toEqual([]);
+  });
+
+  it("change une option sans toucher aux autres", () => {
+    expect(T.withOption(undefined, "mode", "libre")).toEqual({ mode: "libre" });
+    expect(T.withOption({ mode: "libre", vitesse: "off" }, "mode", "demande")).toEqual({ mode: "demande", vitesse: "off" });
+    expect(T.withOption({ mode: "libre", vitesse: "off" }, "mode", null)).toEqual({ vitesse: "off" });
+  });
+});
+
 describe("agents d'un projet", () => {
   const pa = (id: string, name: string, h = "opencode"): ProjectAgent => ({ id, name, harness: h, model: null, effort: null });
   const list: ProjectAgent[] = [pa("a", "Assistant"), { ...pa("b", "Critique"), model: "m" }];

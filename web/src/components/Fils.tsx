@@ -57,8 +57,13 @@ export function creerFils(sync: ProjectSync, visible: () => boolean) {
     setConnus(new Set(channels().map((c) => c.id)));
     return sync.openChannel(membres, nom, reglages);
   };
+  /** Repart de ce message dans un nouveau fil ; `false` : hors ligne. */
+  const repartir = (message: string): boolean => {
+    setConnus(new Set(channels().map((c) => c.id)));
+    return sync.fork(message);
+  };
   const rangs = createMemo(() => ranger(channels()));
-  return { courant, fil, choisir, nonLus, enTout, ouvrir, rangs };
+  return { courant, fil, choisir, nonLus, enTout, ouvrir, repartir, rangs };
 }
 export type Fils = ReturnType<typeof creerFils>;
 

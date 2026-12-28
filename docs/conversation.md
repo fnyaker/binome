@@ -20,7 +20,8 @@ modèle, effort). Le premier agent du projet est l'agent par défaut.
   direct ; à la fin il passe à `done` (ou `cancelled` / `error`) puis suit les
   mêmes règles de remise (une réponse qui mentionne `@Critique` réveille Critique).
 - **File d'attente** : un agent occupé garde les messages reçus ; ils partent
-  groupés en un seul `session/prompt` au tour suivant.
+  groupés en un seul `session/prompt` au tour suivant. L'humain peut aussi
+  interrompre ce tour pour le corriger ([conduire.md](conduire.md)).
 - **Garde-fou** : un compteur par fil compte les messages d'agents remis à
   d'autres agents depuis le dernier message humain. À `relayLimit` (réglage
   global, défaut 8), on ne remet plus dans ce fil et on publie un message
@@ -96,7 +97,9 @@ type PermissionOption = { optionId: string; name: string; kind: "allow_once" | "
 
 Client → moteur :
 
-- `{ type: "say", channel, text }` (`"fil"` ou l'id d'un fil)
+- `{ type: "say", channel, text, now?, plan? }` (`"fil"` ou l'id d'un fil ;
+  `now` corrige en route, `plan` demande un plan : [conduire.md](conduire.md))
+- `{ type: "fork", message }` : repartir d'un ancien message dans un nouveau fil
 - `{ type: "stop", agentId?: string, thread?: string }` (absents : tous les
   agents, tous les fils)
 - `{ type: "openChannel", members, name?, settings? }` et

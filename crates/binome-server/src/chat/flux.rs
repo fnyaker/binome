@@ -50,6 +50,34 @@ pub(super) struct Renvoi {
     conflit: bool,
 }
 
+impl Renvoi {
+    /// L'humain a corrigé l'agent en route : `correction` continue la demande
+    /// de `batch`, et celle d'un renvoi `avant` elle.
+    pub(super) fn corrige(
+        correction: String,
+        batch: &[ChatMessage],
+        mut demandeurs: Vec<Instance>,
+        avant: Option<Renvoi>,
+    ) -> Self {
+        let avant = avant.filter(|r| batch.iter().any(|m| m.id == r.message));
+        let textes: Vec<&str> = batch.iter().map(|m| m.text.as_str()).collect();
+        let (fois, demande, conflit) = match avant {
+            Some(r) => {
+                demandeurs.extend(r.demandeurs);
+                (r.fois, r.demande, r.conflit)
+            }
+            None => (0, textes.join("\n\n"), false),
+        };
+        Self {
+            message: correction,
+            fois,
+            demandeurs,
+            demande,
+            conflit,
+        }
+    }
+}
+
 /// Qui parle quand un flux écrit.
 pub(crate) fn acteur(flux: &str, nom: &str) -> Actor {
     Actor {
@@ -313,6 +341,7 @@ impl Chat {
             role: base.and_then(|b| b.role.clone()),
             max_instances: None,
             efforts: None,
+            options: copie.map(|b| b.options.clone()).unwrap_or_default(),
             spawned_by: Some(format!("{PREFIXE}{execution}")),
             based_on: base.map(|b| b.id.clone()),
             folders: base.and_then(|b| b.folders.clone()),
@@ -392,6 +421,7 @@ impl Chat {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: Some(Vec::new()),
@@ -443,6 +473,7 @@ impl Chat {
             cleanup,
             model: agent.model,
             effort: agent.effort,
+            options: agent.options,
             mcp_servers: Vec::new(),
             timeout: HANDSHAKE_TIMEOUT,
         })
@@ -672,6 +703,20 @@ mod tests {
             .map(|m| m.id.as_str())
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    #[test]
+    fn a_second_correction_continues_the_first_request() {
+        let qui = |r: &Renvoi| r.demandeurs.clone();
+        let un = Renvoi::corrige("c1".into(), &[m("d", "fil")], vec![inst("b")], None);
+        assert_eq!((un.message.as_str(), un.demande.as_str()), ("c1", "d"));
+        let deux = Renvoi::corrige("c2".into(), &[m("c1", "fil")], vec![inst("c")], Some(un));
+        assert_eq!((deux.message.as_str(), deux.demande.as_str()), ("c2", "d"));
+        assert_eq!(qui(&deux), [inst("c"), inst("b")]);
+        // Un renvoi qui n'est pas de ce tour n'y ajoute rien.
+        let autre = Renvoi::corrige("c3".into(), &[m("x", "fil")], vec![], Some(deux));
+        assert_eq!(autre.demande, "x");
+        assert_eq!(qui(&autre), []);
     }
 
     #[test]

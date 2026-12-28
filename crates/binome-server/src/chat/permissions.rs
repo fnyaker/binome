@@ -186,7 +186,7 @@ fn sans_toujours(options: Vec<PermissionOption>) -> Vec<PermissionOption> {
 }
 
 /// L'option qui refuse une commande interdite.
-fn refuser(options: &[PermissionOption]) -> Option<String> {
+pub(super) fn refuser(options: &[PermissionOption]) -> Option<String> {
     [PermissionKind::RejectOnce, PermissionKind::RejectAlways]
         .iter()
         .find_map(|kind| options.iter().find(|o| o.kind == *kind))

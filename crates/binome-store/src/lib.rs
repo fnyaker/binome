@@ -1957,6 +1957,7 @@ mod tests {
             role: None,
             max_instances: Some(2),
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),

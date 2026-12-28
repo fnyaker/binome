@@ -125,8 +125,8 @@ shift
 [ "$1" = binome-relais ] && shift
 programme="$1"
 shift
-# `qwen` lit les images, comme sur le PC (e2e/harnais/qwen).
-[ "$programme" = qwen ] && set -- --images "$@"
+# `qwen` lit les images et a des modes, comme sur le PC (e2e/harnais/qwen).
+[ "$programme" = qwen ] && set -- --images --modes "$@"
 cd "$host" || exit 65
 # Il cite les fichiers comme on les voit du conteneur.
 export BINOME_FAUX_RACINE=/projet

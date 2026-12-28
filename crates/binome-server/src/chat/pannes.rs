@@ -215,13 +215,16 @@ impl Inner {
             let rt = st.agents.get_mut(qui).map(|rt| &mut rt.retours);
             ensemble::demandeurs(&batch, rt)
         };
-        let mut repris: Option<String> = None;
+        let mut repris = self.dire_l_interruption(qui);
         let mut relances = 0;
         for _ in 0..MAX_ESSAIS {
             let essai = self.essai(qui, &batch, attente, demandeurs.clone(), repris.clone());
             let panne = match essai.await {
                 Ok(done) => return Ok(done),
-                Err(Fin::Arret(raison)) => return Err(raison),
+                Err(Fin::Arret(raison)) => {
+                    self.apres_un_arret(qui, &batch, demandeurs);
+                    return Err(raison);
+                }
                 Err(Fin::Panne(panne)) => panne,
             };
             // Un essai qui n'a rien fait n'efface pas ce que sait le précédent.

@@ -738,6 +738,22 @@ describe("conversation", () => {
     expect("images" in sent[1]).toBe(false);
   });
 
+  it("say dit s'il corrige en route ou demande un plan", () => {
+    const { sync, ws } = connected();
+    sync.say("non", "fil", undefined, undefined, { corriger: true, plan: false });
+    sync.say("prépare", "fil", undefined, undefined, { plan: true });
+    expect(ws.json().slice(-2)).toEqual([
+      { type: "say", channel: "fil", text: "non", now: true },
+      { type: "say", channel: "fil", text: "prépare", plan: true },
+    ]);
+  });
+
+  it("fork repart d'un message", () => {
+    const { sync, ws } = connected();
+    expect(sync.fork("m1")).toBe(true);
+    expect(ws.json().pop()).toEqual({ type: "fork", message: "m1" });
+  });
+
   it("openChannel envoie les membres, avec le nom s'il est donné", () => {
     const { sync, ws } = connected();
     expect(sync.openChannel(["a1", "a2"], "Duo")).toBe(true);

@@ -7,7 +7,7 @@
 //! l'interrompre ([`Session::cancel`]) et répondre à ses demandes
 //! d'autorisation. Le processus s'arrête quand la session est abandonnée.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,7 +23,7 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use crate::acp::{self, AcpCommand, PROTOCOL_VERSION};
+use crate::acp::{self, AcpCommand, ConfigOption, PROTOCOL_VERSION};
 use crate::depense::{self, Compte, Depense, Limite};
 
 /// Comment lancer une session.
@@ -42,6 +42,9 @@ pub struct SessionConfig {
     pub model: Option<String>,
     /// Effort choisi (option de catégorie `thought_level`).
     pub effort: Option<String>,
+    /// Les autres options choisies : l'id de l'option et sa valeur. Ce que le
+    /// harness n'annonce pas est laissé.
+    pub options: BTreeMap<String, String>,
     /// Serveurs MCP à donner au harness (`mcpServers` de `session/new`), tels
     /// que l'ACP les décrit : `{ name, command, args, env }`, ou
     /// `{ type, name, url, headers }` pour ceux qui se joignent par HTTP.
@@ -146,6 +149,11 @@ pub struct PermissionRequest {
     pub tool: Option<String>,
     /// La ligne de commande qu'il veut lancer, si c'en est une.
     pub command: Option<String>,
+    /// La catégorie ACP de l'outil (`edit`, `execute`, `switch_mode`…).
+    pub category: Option<String>,
+    /// Ce que l'outil montre : la différence d'un fichier, ou le plan que
+    /// l'agent propose en voulant quitter le mode plan.
+    pub detail: Option<String>,
     pub options: Vec<PermissionOption>,
     /// `Some(optionId)` : option choisie ; `None` : demande annulée.
     /// Abandonner l'expéditeur annule aussi la demande.
@@ -190,13 +198,18 @@ struct Shared {
     /// Les limites de l'abonnement, à leur dernière annonce, pendant un tour
     /// ou non.
     limites: Mutex<Option<Vec<Limite>>>,
+    /// Les options de la session, à leur dernière annonce.
+    options: Mutex<Vec<ConfigOption>>,
 }
 
 pub struct Session {
     shared: Arc<Shared>,
     session_id: String,
-    /// Le modèle de la session, une fois ouverte.
-    model: Option<String>,
+    /// Ses modes se règlent par `session/set_mode` : un harness d'avant les
+    /// options de session.
+    anciens_modes: bool,
+    /// Le mode où il travaille hors du mode plan.
+    ordinaire: Option<String>,
     /// `promptCapabilities.image` de la réponse à `initialize`.
     images: bool,
     /// Les serveurs MCP que le harness ne sait pas joindre : nom et transport.
@@ -241,6 +254,7 @@ impl Session {
             commands: Mutex::new(Vec::new()),
             compte: Mutex::default(),
             limites: Mutex::default(),
+            options: Mutex::default(),
         });
         let tail = Arc::clone(&shared);
         *shared.stderr_task.lock().unwrap() = Some(tokio::spawn(async move {
@@ -258,7 +272,8 @@ impl Session {
         let mut session = Session {
             shared,
             session_id: String::new(),
-            model: None,
+            anciens_modes: false,
+            ordinaire: None,
             images: false,
             mcp_refused: Vec::new(),
             pid,
@@ -314,37 +329,75 @@ impl Session {
                 e => e.into(),
             })?;
         self.session_id = new["sessionId"].as_str().unwrap_or_default().to_string();
-        let mut options = acp::parse_options(&new);
+        self.anciens_modes = !new["configOptions"].is_array();
+        *self.shared.options.lock().unwrap() = acp::parse_options(&new);
+        // Un choix refusé laisse le harness à sa valeur par défaut.
         for (category, wanted) in [("model", &config.model), ("thought_level", &config.effort)] {
-            let Some(wanted) = wanted else { continue };
-            let Some(option) = options
-                .iter()
-                .find(|o| o.category.as_deref() == Some(category))
-            else {
-                continue;
-            };
-            if &option.current_value != wanted {
-                // Un choix refusé laisse le harness à sa valeur par défaut.
-                let answer = self
-                    .call(
-                        "session/set_config_option",
-                        json!({
-                            "sessionId": self.session_id,
-                            "configId": option.id,
-                            "value": wanted
-                        }),
-                    )
-                    .await;
-                if let Ok(answer) = answer {
-                    options = acp::parse_options(&answer);
-                }
+            let id = self.option(
+                |o| o.category.as_deref() == Some(category),
+                |o| o.id.clone(),
+            );
+            if let (Some(id), Some(wanted)) = (id, wanted) {
+                self.regler(&id, wanted).await;
             }
         }
-        self.model = options
-            .iter()
-            .find(|o| o.category.as_deref() == Some("model"))
-            .map(|o| o.current_value.clone());
+        for (id, wanted) in &config.options {
+            let known = |o: &ConfigOption| &o.id == id && o.propose(wanted);
+            if self.option(known, |_| ()).is_some() {
+                self.regler(id, wanted).await;
+            }
+        }
+        self.ordinaire = self.option(ConfigOption::planifie, |o| o.current_value.clone());
         Ok(())
+    }
+
+    /// Ce que `lire` dit de la première option qui convient.
+    fn option<T>(
+        &self,
+        convient: impl Fn(&ConfigOption) -> bool,
+        lire: impl Fn(&ConfigOption) -> T,
+    ) -> Option<T> {
+        let options = self.shared.options.lock().unwrap();
+        options.iter().find(|o| convient(o)).map(lire)
+    }
+
+    /// Donne sa valeur à une option, sauf si elle l'a déjà ; `false` : le
+    /// harness l'a refusée.
+    async fn regler(&self, id: &str, value: &str) -> bool {
+        if self.option(|o| o.id == id && o.current_value == value, |_| ()) == Some(()) {
+            return true;
+        }
+        let session = &self.session_id;
+        let answer = if self.anciens_modes && id == acp::MODE {
+            let params = json!({ "sessionId": session, "modeId": value });
+            self.call("session/set_mode", params).await
+        } else {
+            let params = json!({ "sessionId": session, "configId": id, "value": value });
+            self.call("session/set_config_option", params).await
+        };
+        let Ok(answer) = answer else { return false };
+        let mut options = self.shared.options.lock().unwrap();
+        if answer["configOptions"].is_array() {
+            *options = acp::parse_options(&answer);
+        } else {
+            choisir(&mut options, id, value);
+        }
+        true
+    }
+
+    /// Met la session en mode plan, ou la ramène au mode où elle travaille
+    /// d'ordinaire. `false` : ce harness n'a pas de mode plan.
+    pub async fn planifier(&self, plan: bool) -> bool {
+        let Some((id, actuel)) = self.option(ConfigOption::planifie, |o| {
+            (o.id.clone(), o.current_value.clone())
+        }) else {
+            return false;
+        };
+        match &self.ordinaire {
+            _ if plan => self.regler(&id, acp::PLAN).await,
+            Some(mode) if actuel == acp::PLAN => self.regler(&id, mode).await,
+            _ => true,
+        }
     }
 
     /// Identifiant du processus du harness.
@@ -355,7 +408,10 @@ impl Session {
     /// Le modèle de la session : la valeur de l'option `model` une fois les
     /// choix appliqués ; aucun si le harness n'en propose pas.
     pub fn model(&self) -> Option<String> {
-        self.model.clone()
+        self.option(
+            |o| o.category.as_deref() == Some("model"),
+            |o| o.current_value.clone(),
+        )
     }
 
     /// Les serveurs MCP qui n'ont pas été donnés, le harness ne connaissant
@@ -577,6 +633,17 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
                 if update["sessionUpdate"] == "usage_update" {
                     shared.compte.lock().unwrap().annonce(update);
                 }
+                match update["sessionUpdate"].as_str() {
+                    Some("config_option_update") if update["configOptions"].is_array() => {
+                        *shared.options.lock().unwrap() = acp::parse_options(update);
+                    }
+                    Some("current_mode_update") => {
+                        if let Some(mode) = update["currentModeId"].as_str() {
+                            choisir(&mut shared.options.lock().unwrap(), acp::MODE, mode);
+                        }
+                    }
+                    _ => {}
+                }
                 if update["sessionUpdate"] == "available_commands_update" {
                     *shared.commands.lock().unwrap() = commands(update);
                 } else if let Some(event) = translate(update, &mut seen) {
@@ -611,6 +678,13 @@ async fn read_loop(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
     // Le processus a fermé sa sortie : plus aucune réponse ne viendra.
     shared.alive.store(false, Ordering::SeqCst);
     shared.pending.lock().unwrap().clear();
+}
+
+/// Retient la nouvelle valeur d'une option.
+fn choisir(options: &mut [ConfigOption], id: &str, value: &str) {
+    if let Some(option) = options.iter_mut().find(|o| o.id == id) {
+        option.current_value = value.to_string();
+    }
 }
 
 fn send(shared: &Shared, event: Event) {
@@ -887,6 +961,13 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value, see
     let call = &params["toolCall"];
     let known = call["toolCallId"].as_str().and_then(|t| seen.tools.get(t));
     let command = asked_command(call, known);
+    let category = call["kind"]
+        .as_str()
+        .map(String::from)
+        .or_else(|| known?.category.clone());
+    let detail = tool_detail(&call["content"])
+        .or_else(|| known?.detail.clone())
+        .or_else(|| call["rawInput"]["plan"].as_str().map(String::from));
     let title = call["title"]
         .as_str()
         .or(known.map(|t| t.title.as_str()))
@@ -906,6 +987,8 @@ async fn request_permission(shared: &Arc<Shared>, id: Value, params: &Value, see
                 title,
                 tool,
                 command,
+                category,
+                detail,
                 options,
                 reply,
             }),

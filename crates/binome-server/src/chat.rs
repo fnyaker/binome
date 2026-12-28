@@ -8,7 +8,7 @@
 //!
 //! Les règles sont décrites dans `docs/conversation.md`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -55,6 +55,8 @@ mod ailleurs;
 mod bureau;
 pub(crate) mod canvas;
 mod code;
+pub(crate) mod conduire;
+pub use conduire::Facon;
 mod contexte;
 pub(crate) mod copies;
 pub(crate) mod couts;
@@ -169,6 +171,8 @@ struct State {
     raw: HashMap<(String, bool), String>,
     /// Les messages dont un flux attend la réponse, par id.
     attentes: HashMap<String, flux::Attente>,
+    /// Les messages qui demandent un plan, par id.
+    plans: HashSet<String>,
 }
 
 struct Runtime {
@@ -204,6 +208,8 @@ struct Runtime {
     secours: Option<pannes::EnSecours>,
     /// On l'a arrêté pendant ce tour : une panne ne le relance pas.
     arrete: bool,
+    /// Ce que l'humain lui demande en route.
+    conduite: conduire::Conduite,
     /// L'agent travaille déjà dans assez de fils : son rang dans l'attente.
     en_file: Option<u64>,
     /// La fin de son dernier tour (voir `chat::file`).
@@ -230,6 +236,7 @@ impl Runtime {
             renvoi: None,
             secours: None,
             arrete: false,
+            conduite: Default::default(),
             en_file: None,
             repos: None,
         }
@@ -244,6 +251,8 @@ struct Active {
     instructed: AtomicBool,
     /// Ce qu'il sait déjà du projet et de ses canaux.
     vu: Mutex<ensemble::Vu>,
+    /// Son dernier tour était un plan.
+    en_plan: Mutex<bool>,
     /// Les noms des secrets reçus, pour la consigne.
     secret_names: Vec<String>,
     /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
@@ -273,6 +282,7 @@ struct SessionKey {
     harness: String,
     model: Option<String>,
     effort: Option<String>,
+    options: BTreeMap<String, String>,
     /// Le moteur de conteneurs, ou `None` : sur le PC. Un changement de réglage
     /// relance la session.
     container: Option<Engine>,
@@ -343,6 +353,7 @@ impl SessionKey {
             harness: agent.harness.clone(),
             model: agent.model.clone(),
             effort: agent.effort.clone(),
+            options: agent.options.clone(),
             container,
             place,
             resources,
@@ -358,7 +369,10 @@ impl SessionKey {
     /// La session correspond-elle encore à la définition de l'agent ? (Le mode
     /// dépend des réglages, vus au prochain message.)
     fn is_for(&self, agent: &ProjectAgent) -> bool {
-        self.harness == agent.harness && self.model == agent.model && self.effort == agent.effort
+        self.harness == agent.harness
+            && self.model == agent.model
+            && self.effort == agent.effort
+            && self.options == agent.options
     }
 }
 
@@ -477,6 +491,19 @@ impl Chat {
         context: Vec<ContextItem>,
         images: Vec<ImageRef>,
     ) {
+        self.say_avec(actor, channel, text, context, images, Facon::default());
+    }
+
+    /// Comme [`Chat::say`] ; `facon` : pour corriger, ou demander un plan.
+    pub fn say_avec(
+        &self,
+        actor: &Actor,
+        channel: &str,
+        text: &str,
+        context: Vec<ContextItem>,
+        images: Vec<ImageRef>,
+        facon: Facon,
+    ) {
         if text.trim().is_empty() && images.is_empty() {
             return;
         }
@@ -500,7 +527,14 @@ impl Chat {
             }
             return;
         }
+        let id = message.id.clone();
+        if facon.plan {
+            st.plans.insert(id.clone());
+        }
         self.inner.post(&mut st, message);
+        if facon.presse {
+            self.inner.corriger(&mut st, &id);
+        }
     }
 
     /// Arrête le tour en cours d'un agent (ou de tous) et vide sa file, dans un
@@ -1012,6 +1046,7 @@ impl Inner {
                         rt.arrete = false;
                         rt.sert = attente.as_ref().map(|a| a.execution.clone());
                     }
+                    self.conduire(&mut st, &qui, &batch);
                     Ok((batch, attente))
                 }
             };
@@ -1253,6 +1288,10 @@ impl Inner {
             }
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
+        let mode = self.passer_en_plan(qui, &active).await;
+        if !raw && let Some(mode) = mode {
+            blocks.insert(blocks.len() - batch.len(), mode);
+        }
         let accepte = active.session.accepts_images();
         let envoi = self
             .envoi(qui, &agent.name, &blocks, batch, accepte, !raw)
@@ -1303,6 +1342,9 @@ impl Inner {
             if self.est_arrete(qui) {
                 active.session.cancel().await;
             }
+            // Corrigé en route : le tour s'interrompt aussi.
+            self.attendre_une_correction(qui).await;
+            active.session.cancel().await;
             std::future::pending::<()>().await
         };
         tokio::pin!(arret);
@@ -1341,7 +1383,7 @@ impl Inner {
         tour.finir().await;
 
         let (status, failure) = match result {
-            Ok(StopReason::Cancelled) => (MessageStatus::Cancelled, None),
+            Ok(StopReason::Cancelled) if !self.plan_rendu(qui) => (MessageStatus::Cancelled, None),
             Ok(_) => (MessageStatus::Done, None),
             Err(e) => (MessageStatus::Error, Some(e)),
         };
@@ -1392,7 +1434,8 @@ impl Inner {
             done
         };
         let mut demandeurs = demandeurs;
-        if status == MessageStatus::Done && attente.is_none() {
+        let plan = self.en_plan(qui);
+        if status == MessageStatus::Done && attente.is_none() && !plan {
             // Un flux de fin de tour peut le remettre au travail.
             match self
                 .fin_de_tour(qui, &agent, batch, &done, demandeurs, &conflits)
@@ -1419,7 +1462,12 @@ impl Inner {
             return Err(Panne::session(&agent, e, Some(done)));
         }
         self.set_state(&mut st, qui, AgentState::Idle, None);
-        if status == MessageStatus::Done && attente.is_none() && !done.text.trim().is_empty() {
+        // Un plan ne met personne d'autre au travail.
+        if status == MessageStatus::Done
+            && attente.is_none()
+            && !plan
+            && !done.text.trim().is_empty()
+        {
             let mut dit = done.clone();
             if !conflits.is_empty() {
                 dit.text.push_str("\n\n(Binome : ce travail n'est pas encore entré dans le projet, à cause d'un conflit que son auteur doit régler.)");
@@ -1699,6 +1747,7 @@ impl Inner {
             cleanup,
             model: agent.model.clone(),
             effort: agent.effort.clone(),
+            options: agent.options.clone(),
             mcp_servers: self
                 .mcp
                 .server(&self.project_id, qui, key.container.is_some())
@@ -1734,6 +1783,7 @@ impl Inner {
             key,
             instructed: AtomicBool::new(false),
             vu: Mutex::default(),
+            en_plan: Mutex::default(),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
             place,
@@ -2111,6 +2161,15 @@ impl Inner {
                     let _ = request.reply.send(Some(option));
                     return;
                 }
+                let plan = st.agents.get(qui).is_some_and(|rt| rt.conduite.en_plan());
+                let request = if plan {
+                    match self.juger_le_plan(&mut st, qui, message_id, request) {
+                        Some(request) => request,
+                        None => return,
+                    }
+                } else {
+                    request
+                };
                 let Some(Demande {
                     request,
                     toujours,
@@ -2119,6 +2178,7 @@ impl Inner {
                 else {
                     return;
                 };
+                let toujours = toujours || plan;
                 let title = match crate::mcp::libelle(&request.title) {
                     Some(libelle) => libelle.to_string(),
                     None => self.masque().mask(&request.title),
@@ -2677,12 +2737,54 @@ mod tests {
             role: None,
             max_instances: None,
             efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,
             mcp: None,
 
             overrides: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_session_is_for_the_agent_that_opened_it() {
+        let mut a = agent("a1", "Assistant");
+        (a.model, a.effort) = (Some("fort".into()), Some("bas".into()));
+        a.options = [("mode".into(), "libre".into())].into();
+        let cle = SessionKey {
+            harness: a.harness.clone(),
+            model: a.model.clone(),
+            effort: a.effort.clone(),
+            options: a.options.clone(),
+            container: None,
+            place: Place {
+                workdir: "/".into(),
+                folders: vec![],
+                lecture: false,
+                copie: None,
+                partage: None,
+                retires: vec![],
+            },
+            resources: Resources::default(),
+            filtered: false,
+            nested: false,
+            maitre: false,
+            machine: Choix::Auto,
+            secrets: fingerprint(&[]),
+            mcp: Externes::default().empreinte(),
+        };
+        assert!(cle.is_for(&a));
+        let change: [fn(&mut ProjectAgent); 4] = [
+            |a| a.harness = "pi".into(),
+            |a| a.model = None,
+            |a| a.effort = None,
+            |a| a.options.clear(),
+        ];
+        for (i, change) in change.iter().enumerate() {
+            let mut autre = a.clone();
+            change(&mut autre);
+            assert!(!cle.is_for(&autre), "{i}");
         }
     }
 

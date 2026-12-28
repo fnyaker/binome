@@ -194,9 +194,18 @@ export type ChatServerMsg =
   | { type: "agentImages"; agentId: string; thread?: string; images: boolean | null }
   | { type: "captures"; captures: ImageRef[] };
 
+/** Comment part un message : `corriger` interrompt ceux qui travaillent pour
+ * qu'ils le lisent, `plan` demande un plan sans rien changer
+ * (docs/conduire.md). */
+export interface Facon {
+  corriger?: boolean;
+  plan?: boolean;
+}
+
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
-  | { type: "say"; channel: string; text: string; context?: ContextItem[]; images?: ImageRef[] }
+  | { type: "say"; channel: string; text: string; context?: ContextItem[]; images?: ImageRef[]; now?: true; plan?: true }
+  | { type: "fork"; message: string }
   | { type: "openChannel"; members: string[]; name?: string; settings?: ReglagesDuFil }
   | { type: "closeChannel"; channel: string; closed: boolean }
   | { type: "stop"; agentId?: string; thread?: string }

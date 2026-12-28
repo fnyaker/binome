@@ -119,7 +119,8 @@ dans n'importe quel fil, remet tous les compteurs à zéro.
 **Repos.** La session d'un fil autre que le principal se ferme après une
 demi-heure sans travail, pour rendre sa mémoire. Elle reste ouverte tant qu'un
 terminal s'en sert. Au message suivant, une session neuve reçoit ce qui s'est
-dit dans le fil.
+dit dans le fil. L'humain peut aussi repartir d'un ancien message dans un nouveau
+fil : voir [conduire.md](conduire.md).
 
 ## 5. Ce qui est à l'instance, ce qui est à l'agent
 
