@@ -10,7 +10,7 @@
   },
   {
     "id": "grim",
-    "name": "grim et slurp",
+    "name": "grim + slurp",
     "commands": ["grim", "slurp"],
     "session": "wayland",
     "selection": ["slurp"],

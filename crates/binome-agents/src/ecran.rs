@@ -151,7 +151,7 @@ mod tests {
 
         let aucun = message(choix(None, None));
         assert!(aucun.contains("Aucun outil de capture"), "{aucun}");
-        assert!(aucun.contains("grim et slurp, Spectacle"), "{aucun}");
+        assert!(aucun.contains("grim + slurp, Spectacle"), "{aucun}");
         assert!(aucun.contains("--fichier"), "{aucun}");
         assert!(
             !aucun.contains("macOS"),

@@ -255,7 +255,7 @@ mod tests {
         for script in ["for f; do :; done\necho x > \"$f\"; exit 1", "exit 0"] {
             faux(bin.path(), "grim", script);
             let e = message(prendre(grim, true, &dirs));
-            assert!(e.contains("grim et slurp a échoué"), "{e}");
+            assert!(e.contains("grim + slurp a échoué"), "{e}");
         }
     }
 }
