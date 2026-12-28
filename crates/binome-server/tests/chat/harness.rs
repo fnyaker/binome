@@ -280,6 +280,16 @@ async fn a_failure_says_what_to_do_until_the_next_try() {
 #[tokio::test]
 async fn looking_at_the_screen_does_not_ask_the_harness_again() {
     let e = serveur().await;
+    // Un harness jamais regardé, lui, se demande.
+    let kilo = e.home.path().join(".npm-global/bin/kilo");
+    std::fs::create_dir_all(kilo.parent().unwrap()).unwrap();
+    let faux = include_str!("../../../../web/e2e/harnais/faux-compte");
+    std::fs::write(&kilo, format!("#!/bin/sh\nnom=kilo version=7.0.0\n{faux}")).unwrap();
+    std::fs::set_permissions(&kilo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    e.harness_quand("kilo", "regardé", |v| v["compte"] == "nonConnecte")
+        .await;
+    std::fs::remove_file(kilo).unwrap();
+    std::fs::remove_file(e.home.path().join(".faux-npm/etats")).unwrap();
     e.installe("codex").await;
     assert_eq!(e.lignes_de("etats"), ["codex"]);
     for _ in 0..5 {

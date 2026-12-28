@@ -528,6 +528,9 @@ sleep 30
         assert_eq!(vus().await, attendus.map(|(i, v, p)| (i, v.to_string(), p)));
         let lances = std::fs::read_to_string(dir.path().join("lances")).unwrap();
         assert_eq!(lances, "grok\nkilo\n");
+        let coches = agents.snapshot().await.agents;
+        let coches: Vec<_> = coches.iter().map(|a| a.enabled).collect();
+        assert_eq!(coches, [false, true, true]);
         // Mis à jour, puis retiré ; pendant une détection, il attend sa fin.
         poser("kilo", "7.1.0");
         agents.refresh("kilo").await;

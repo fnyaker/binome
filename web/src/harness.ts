@@ -104,6 +104,7 @@ interface LigneEcran {
  * (`isWrapped`), ou par un programme qui compte lui-même ses colonnes. */
 export function texteEcran(ecran: { length: number; getLine(i: number): LigneEcran | undefined }, cols: number): string {
   let texte = "";
+  // Stryker disable next-line BooleanLiteral: sans texte avant la première ligne, il n'y a rien à recoller.
   let pleine = false;
   for (let i = 0; i < ecran.length; i++) {
     const ligne = ecran.getLine(i)!;
@@ -125,6 +126,7 @@ export function adresses(texte: string): string[] {
 
 /** Le dernier code à recopier sur la page (« WXYZ-1234 »). */
 export function codeMontre(texte: string): string | null {
+  // Stryker disable next-line StringLiteral: par quoi remplacer une adresse, pourvu que ce ne soit pas un code.
   return texte.replace(ADRESSE, "").match(/\b[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g)?.at(-1) ?? null;
 }
 

@@ -39,7 +39,7 @@ const LIGNES: usize = 200;
 /// Un trousseau qui attend un mot de passe ne bloque pas une installation.
 const DELAI_TROUSSEAU: Duration = Duration::from_secs(8);
 /// Un terminal de connexion fini reste lisible, puis s'oublie.
-const RELIRE: Duration = Duration::from_secs(10 * 60);
+const RELIRE: Duration = Duration::from_secs(600);
 /// Pendant une connexion, les fichiers de comptes se regardent à ce rythme.
 const GUET: Duration = Duration::from_secs(2);
 /// Laissé aux installations pour s'arrêter avec Binome.

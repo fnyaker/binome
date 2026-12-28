@@ -73,7 +73,7 @@ describe("les harness à installer", () => {
   it("disent où ils en sont", () => {
     expect(direInstallation({ commencee: false, lignes: ["x"] })).toContain("En attente");
     expect(direInstallation(installation)).toBe("Démarrage…");
-    expect(direInstallation({ commencee: true, lignes: ["a", "b"] })).toBe("b");
+    expect(direInstallation({ commencee: true, lignes: ["a", "b", "c"] })).toBe("c");
   });
 });
 
@@ -96,7 +96,8 @@ describe("ce que montre la connexion", () => {
     length: lignes.length,
     getLine: (i: number) => {
       const l = lignes[i];
-      return { isWrapped: Array.isArray(l), translateToString: () => (Array.isArray(l) ? l[0] : l) };
+      const texte = Array.isArray(l) ? l[0] : l;
+      return { isWrapped: Array.isArray(l), translateToString: (rogner?: boolean) => (rogner ? texte : texte.padEnd(20)) };
     },
   });
 
@@ -109,6 +110,7 @@ describe("ce que montre la connexion", () => {
     expect(texteEcran(ecran("https://a.b", " cde"), 11)).toBe("https://a.b\n cde");
     expect(texteEcran(ecran("x https://a", "", "b"), 11)).toBe("x https://a\n\nb");
     expect(texteEcran(ecran("deux mots x", "suite"), 11)).toBe("deux mots x\nsuite");
+    expect(texteEcran(ecran("https://a b", "suite"), 11)).toBe("https://a b\nsuite");
     expect(texteEcran(ecran("https:// ab", "suite"), 11)).toBe("https:// ab\nsuite");
   });
 
@@ -122,7 +124,7 @@ describe("ce que montre la connexion", () => {
   });
 
   it("le code à recopier est le dernier, jamais celui d'une adresse", () => {
-    expect(codeMontre("code: ABCD-1234 puis WXYZ-98765")).toBe("WXYZ-98765");
+    expect(codeMontre("code: ABCD-1234, EFGH-5678, puis WXYZ-98765")).toBe("WXYZ-98765");
     expect(codeMontre("https://a.b/?user_code=ABCD-1234")).toBeNull();
     expect(codeMontre("GPT-5 UTF-8 SHA-256 abcd-1234 ABCDEF-1234 ABCD-123456")).toBeNull();
   });
