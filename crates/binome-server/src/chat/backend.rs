@@ -249,7 +249,16 @@ impl Chat {
                 write: false,
             },
         ];
-        let depart = chez.lancer_sans_droits(run, &options, &montages)?;
+        let mut depart = chez.lancer_sans_droits(run, &options, &montages)?;
+        // Une image d'ailleurs garde son utilisateur.
+        let sien = matches!(b.programme, Programme::Image { .. });
+        if let (Chez::Machine(moteur), false) = (&chez, sien) {
+            let moi = (rustix::process::getuid(), rustix::process::getgid());
+            let moi = (moi.0.as_raw(), moi.1.as_raw());
+            if let Some(u) = container::utilisateur(moteur, moi).await {
+                depart.commande.args.splice(1..1, ["--user".to_string(), u]);
+            }
+        }
         let lancement = Lancement {
             commande: depart.commande,
             retirer: depart.retirer,
