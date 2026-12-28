@@ -1746,7 +1746,7 @@ mod tests {
         $DORT & echo $! > \"$HOME/a\"\n\
         setsid $DORT & echo $! > \"$HOME/b\"\n\
         env -i $DORT & echo $! > \"$HOME/c\"\n\
-        timeout 0.3 $DORT; echo pret";
+        sleep 0.3; echo pret";
 
     fn fuyards(c: &Compte) -> Vec<bool> {
         ["a", "b", "c"].iter().map(|f| vivant(&c.lu(f))).collect()
