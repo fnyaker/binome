@@ -287,6 +287,36 @@ async fn a_copy_with_work_outlives_its_agent() {
 }
 
 #[tokio::test]
+async fn a_closed_thread_lets_go_of_a_copy_without_work() {
+    let e = env(un_en_copie()).await;
+    e.ecrire_fichier("a", "un\n");
+    let mut c = e.join("Maître").await;
+    let lu = c.open_channel(Some("Lecture"), &["a1"]).await;
+    let ecrit = c.open_channel(Some("Écriture"), &["a1"]).await;
+    for (fil, texte) in [(&lu, "code:lit a"), (&ecrit, "code:ecrit a deux\\n")] {
+        c.say_in(fil["id"].as_str().unwrap(), texte).await;
+        e.tour_fini(&mut c, "Assistant", "done").await;
+    }
+    e.au_repos().await;
+    assert_eq!(e.copies().await.len(), 2);
+    for fil in [&lu, &ecrit] {
+        c.send(json!({ "type": "closeChannel", "channel": fil["id"], "closed": true }))
+            .await;
+    }
+    for _ in 0..200 {
+        if e.copies().await.len() < 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Celle où il a écrit attend d'être relue.
+    let reste = e.copies().await;
+    assert_eq!(reste.len(), 1, "{reste:?}");
+    let cle = format!("a1@{}", ecrit["id"].as_str().unwrap());
+    assert_eq!(reste[0]["id"], cle);
+}
+
+#[tokio::test]
 async fn an_agent_in_its_copy_has_other_tools() {
     let e = env(un_en_copie()).await;
     let outils = async |agent: &str| {

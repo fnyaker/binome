@@ -472,6 +472,8 @@ impl Chat {
         }
         let mut st = self.inner.state.lock().unwrap();
         self.inner.fermer_avec_ses_fils(&mut st, &id);
+        drop(st);
+        self.inner.trier_copies();
         Ok(format!("Fil « {nom} » rangé."))
     }
 
@@ -480,6 +482,8 @@ impl Chat {
         let mut st = self.inner.state.lock().unwrap();
         if ferme {
             self.inner.fermer_avec_ses_fils(&mut st, id);
+            drop(st);
+            self.inner.trier_copies();
         } else {
             self.inner.ranger_fil(id, false);
         }
