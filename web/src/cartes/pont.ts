@@ -51,6 +51,8 @@ export interface Hote {
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
   /** Écrit un fichier par le moteur, qui demande l'accord de l'humain. */
   ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
+  /** La carte a, ou n'a plus, un travail pas encore enregistré. */
+  travail(enCours: boolean): void;
   /** Échap dans la carte : elle reprend sa taille. */
   echap(): void;
   /** Un défilement ou un pincement que la carte n'a pas fait sien. */
@@ -298,6 +300,7 @@ export function creerPontHote(
       if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
       else if (m.signal === "echap") hote.echap();
+      else if (m.signal === "travail") hote.travail(m.enCours === true);
       else if (m.signal === "molette") {
         const molette = lireMolette(m.molette);
         if (molette) hote.molette(molette);

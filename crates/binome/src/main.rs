@@ -163,6 +163,13 @@ async fn lancer() -> anyhow::Result<()> {
             binome_store::coffre::TrousseauMemoire::default(),
         ));
     }
+    // Un autre catalogue de plugins (docs/plugins.md § 7).
+    if let Ok(f) = std::env::var("BINOME_PLUGINS_PROPOSES") {
+        let json = std::fs::read_to_string(&f).with_context(|| tr!("lecture de {f}"))?;
+        state
+            .set_plugins_proposes(&json)
+            .map_err(anyhow::Error::msg)?;
+    }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context(tr!("chemin de binome introuvable"))?);
     state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));

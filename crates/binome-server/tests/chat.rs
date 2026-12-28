@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/plugins.rs"]
+mod plugins;
 #[path = "chat/resume.rs"]
 mod resume;
 #[path = "chat/roles.rs"]
@@ -84,6 +86,8 @@ mod images;
 mod instantanes;
 #[path = "chat/langages.rs"]
 mod langages;
+#[path = "chat/methodes.rs"]
+mod methodes;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -2513,6 +2517,10 @@ async fn the_mcp_server_speaks_json_rpc() {
             "lire_source",
             "retenir",
             "oublier",
+            "chercher_methode",
+            "lire_methode",
+            "ecrire_methode",
+            "retirer_methode",
             "commiter",
             "pousser",
             "recuperer",
@@ -3742,6 +3750,10 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "lire_source",
             "retenir",
             "oublier",
+            "chercher_methode",
+            "lire_methode",
+            "ecrire_methode",
+            "retirer_methode",
             "commiter",
             "pousser",
             "recuperer",
@@ -4845,6 +4857,10 @@ async fn the_tool_list_depends_on_the_role() {
         "lire_source",
         "retenir",
         "oublier",
+        "chercher_methode",
+        "lire_methode",
+        "ecrire_methode",
+        "retirer_methode",
         "commiter",
         "pousser",
         "recuperer",
@@ -5510,7 +5526,7 @@ async fn the_guidance_follows_the_three_levels_and_counts_during_a_session() {
     let de_l_agent = &e.prompts_of("Critique")[0][0];
     assert!(
         de_l_agent.contains("\n\nRelis tout, Maître compte dessus.\n\n")
-            && !de_l_agent.contains("banc d'essai"),
+            && de_l_agent.contains("banc d'essai"),
         "{de_l_agent}"
     );
     // Changée en cours de route, elle est redite une fois.

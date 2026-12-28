@@ -57,6 +57,7 @@ import DocumentMd from "./DocumentMd";
 import VueImage, { Attente } from "./Image";
 import VueMedia from "./Media";
 import VueMermaid from "./Mermaid";
+import { creerOuvrirAvec } from "./OuvrirAvec";
 import { Rien, Segments, Telecharger, telecharger } from "./Outils";
 import VuePage from "./Page";
 import VueTable from "./Table";
@@ -289,6 +290,8 @@ export default function Ouvert(props: PropsOuvert) {
     ouvrir: (c, lignes) => liaison.enCarte(c, lignes && { lignes }),
   };
 
+  const avec = creerOuvrirAvec(f, () => !seule() && !version() && !diff() && !!disque()?.existe, avis.effacer);
+
   /** Les gestes qui valent pour tout fichier. */
   const gestes = (_chemin: string, fermer: () => void) => (
     <>
@@ -332,6 +335,7 @@ export default function Ouvert(props: PropsOuvert) {
           </div>
         </Show>
         <span class="code-tete-gestes">
+          <avec.Bouton />
           <Show when={annoter.liste().length > 0 || (annotable() && S_ANNOTE.has(infos().vue))}>
             <BoutonAnnotations f={f} />
           </Show>
@@ -448,6 +452,7 @@ export default function Ouvert(props: PropsOuvert) {
   return (
     <div class="fichier-cadre">
       <div class="fichier-principal">
+        <avec.Avis />
         <Montre />
       </div>
       <Show when={annoter.ouvert()}>

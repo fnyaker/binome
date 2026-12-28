@@ -929,6 +929,25 @@ fn a_shared_model_follows_the_kept_project() {
 }
 
 #[test]
+fn a_plugin_model_becomes_an_ordinary_one_in_a_kept_project() {
+    let doc = projet();
+    let mut m =
+        Modele::lire(&json!({ "id": "carte", "nom": "Météo", "version": 5, "html": "<p>m" }))
+            .unwrap();
+    m.id = "meteo:carte".into();
+    m.manifeste = json!({ "plugin": "meteo" });
+    let copie = (Niveau::Plugin, m);
+    let c = modeles::composer(&copie, &Map::new()).unwrap();
+    modeles::creer_carte(&doc, ROOT_CANVAS, (0.0, 0.0, 9.0, 9.0), "H", &c, None).unwrap();
+    let mut tous = vus(&doc);
+    tous.push(copie.clone());
+    let garde = capturer(&doc, &tous, vec![], &TITRE, false).unwrap();
+    assert_eq!(garde.modeles[0].id, "carte");
+    assert_eq!(garde.modeles[0].manifeste["plugin"], "meteo");
+    assert!(Modele::lire(&json!(garde.modeles[0])).is_ok());
+}
+
+#[test]
 fn two_canvases_with_the_same_name_stay_two() {
     let doc = projet();
     let sous = |nom: &str, x: f64| {

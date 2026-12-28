@@ -83,8 +83,8 @@ L'ajout s'annule comme un seul geste : canevas, flux et options retenues. Les
 agents ajoutés et les réglages allumés, eux, restent (ils sont dans les réglages du projet). Ils
 prennent le harness par défaut, sinon celui du premier agent du projet ; sans
 l'un ni l'autre, ils ne sont pas ajoutés. Un nom déjà pris n'est pas dupliqué, un
-flux non plus. Le rôle d'un agent s'écrit devant la consigne du projet telle
-qu'elle est ce jour-là ; il hérite de tout le reste. Un flux garde
+flux non plus. Le rôle d'un agent devient sa consigne, qui s'ajoute à celle du
+projet ([conversation.md](conversation.md)) ; il hérite de tout le reste. Un flux garde
 ses agents s'ils sont dans le projet ; sinon il est confié au premier.
 
 **Garder un projet comme modèle.** Les notes, les cartes (modèle, titre,

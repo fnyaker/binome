@@ -17,7 +17,7 @@ use binome_core::protocol::{ApprovalKind, Version};
 use binome_core::schema::ROOT_CANVAS;
 use binome_flux::{Flux, doc as doc_flux, livres};
 use binome_langue::tr;
-use binome_store::heritage::{MAX_AGENT_GUIDANCE, Overrides, ProjectOptions};
+use binome_store::heritage::{MAX_AGENT_GUIDANCE, ProjectOptions};
 use binome_store::{ProjectAgent, ProjectInfo, Settings, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -95,7 +95,6 @@ fn flux_neufs(doc: &LoroDoc, modele: &ModeleDeProjet, c: &Composition) -> Vec<Fl
 /// projet : un modèle ne donne qu'un nom et un rôle.
 fn agents_neufs(
     s: &Settings,
-    projet: &Overrides,
     presents: &[ProjectAgent],
     voulus: &[AgentDeModele],
 ) -> Vec<ProjectAgent> {
@@ -108,7 +107,6 @@ fn agents_neufs(
     else {
         return Vec::new();
     };
-    let consigne = s.effective(projet, None).agent_guidance;
     let mut noms: Vec<String> = presents.iter().map(|a| nom_nu(&a.name)).collect();
     let mut neufs = Vec::new();
     for v in voulus {
@@ -118,10 +116,10 @@ fn agents_neufs(
         noms.push(nom_nu(&v.nom));
         let mut a = ProjectAgent::new(harness, s.harness(harness));
         a.name = v.nom.trim().into();
-        // Son rôle s'ajoute à la consigne des autres, sans la remplacer.
-        if !v.consigne.trim().is_empty() {
-            let texte = format!("{}\n\n{consigne}", v.consigne.trim());
-            a.overrides.agent_guidance = Some(texte.chars().take(MAX_AGENT_GUIDANCE).collect());
+        // Son rôle s'ajoute de lui-même à la consigne du projet.
+        let role = v.consigne.trim();
+        if !role.is_empty() {
+            a.overrides.agent_guidance = Some(role.chars().take(MAX_AGENT_GUIDANCE).collect());
         }
         neufs.push(a);
     }
@@ -199,12 +197,7 @@ pub(crate) async fn creer(
                 .choisir(&voulues, &[])
                 .map_err(ApiError::BadRequest)?;
             let c = modele.composer(&options, true);
-            agents.extend(agents_neufs(
-                &reglages,
-                &Overrides::default(),
-                &agents,
-                &c.agents,
-            ));
+            agents.extend(agents_neufs(&reglages, &agents, &c.agents));
             let mut flux = flux_neufs(&LoroDoc::new(), &modele, &c);
             confier(&mut flux, &agents);
             let voulus = c.reglages.clone();
@@ -334,7 +327,7 @@ impl Room {
         let store = self.chat().store();
         let projet = store.project(&self.id).map_err(|e| panne(&e))?;
         let reglages = store.settings().map_err(|e| panne(&e))?;
-        let neufs = agents_neufs(&reglages, &projet.overrides, &projet.agents, &c.agents);
+        let neufs = agents_neufs(&reglages, &projet.agents, &c.agents);
         let mut flux = self.read(|d| flux_neufs(d, modele, &c));
         confier(&mut flux, &[projet.agents, neufs.clone()].concat());
         let flux: Vec<(Flux, bool)> = flux
@@ -685,10 +678,6 @@ mod tests {
         let mut sous = agent("Copie", "sous");
         sous.spawned_by = Some("a1".into());
         let presents = [sous.clone(), agent("Assistant", "pi")];
-        let projet = Overrides {
-            agent_guidance: Some("Projet.".into()),
-            ..Default::default()
-        };
         let mut s = Settings::default();
         let voulus = [
             voulu(" Relecteur ", " Relis. "),
@@ -696,24 +685,26 @@ mod tests {
             voulu("ASSISTANT", "Pris."),
             voulu("Muet", " "),
         ];
-        let neufs = agents_neufs(&s, &projet, &presents, &voulus);
+        let neufs = agents_neufs(&s, &presents, &voulus);
         let noms: Vec<_> = neufs.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(noms, ["Relecteur", "Muet"]);
         assert_eq!(neufs[0].harness, "pi", "celui du premier vrai agent");
-        let role = Overrides {
-            agent_guidance: Some("Relis.\n\nProjet.".into()),
+        let role = binome_store::Overrides {
+            agent_guidance: Some("Relis.".into()),
             ..Default::default()
         };
         assert_eq!(neufs[0].overrides, role);
-        assert_eq!(neufs[1].overrides, Overrides::default());
-        assert!(agents_neufs(&s, &projet, &[sous], &voulus).is_empty());
+        assert_eq!(neufs[1].overrides, Default::default());
+        assert!(agents_neufs(&s, &[sous], &voulus).is_empty());
 
         s.default_harness = Some("codex".into());
-        s.agent_guidance = "é".repeat(MAX_AGENT_GUIDANCE);
-        let neufs = agents_neufs(&s, &Overrides::default(), &presents, &voulus[..1]);
+        let neufs = agents_neufs(
+            &s,
+            &presents,
+            &[voulu("Long", &"é".repeat(MAX_AGENT_GUIDANCE + 1))],
+        );
         assert_eq!(neufs[0].harness, "codex");
         let consigne = neufs[0].overrides.agent_guidance.as_deref().unwrap();
-        assert!(consigne.starts_with("Relis."));
         assert_eq!(consigne.chars().count(), MAX_AGENT_GUIDANCE);
     }
 

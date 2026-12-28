@@ -6,5 +6,6 @@
   "Le module Rust s'est arrêté : {raison}.": "The Rust module stopped: {raison}.",
   "Lecture impossible : « {chemin} » ({statut}).": "Cannot read “{chemin}” ({statut}).",
   "Trop d'événements": "Too many events",
+  "« {chemin} » n'est pas un chemin de « fichiers/ » du plugin : écris par exemple « app.js » ou « polices/a.woff2 ».": "“{chemin}” isn’t a path in the plugin’s “fichiers/”: write for example “app.js” or “polices/a.woff2”.",
   "« {nom} » : l'argument ne se lit pas en JSON.": "“{nom}”: the argument cannot be read as JSON."
 }

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::permissions::Famille;
@@ -87,16 +88,17 @@ pub enum BrowserAccess {
 }
 
 /// Ce que devient l'option d'un modèle de projet qu'un agent veut ajouter
-/// (voir `docs/modeles-de-projet.md`).
+/// (voir `docs/modeles-de-projet.md`), ou la méthode qu'il veut écrire (voir
+/// `docs/methodes.md`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProjectOptions {
     /// L'humain valide.
     #[default]
     Demander,
-    /// Elle s'ajoute sans demander.
+    /// Sans demander.
     Autoriser,
-    /// Aucun agent n'en ajoute.
+    /// Jamais par un agent.
     Refuser,
 }
 
@@ -377,6 +379,14 @@ pub struct Overrides {
     pub knowledge_citations: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_memory: Option<bool>,
+    /// Les méthodes signalées aux agents, et ce qu'ils en écrivent, dans le
+    /// projet et pour tous (voir `docs/methodes.md` § 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub methods: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_methods: Option<ProjectOptions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_methods: Option<ProjectOptions>,
     /// Apprendre en travaillant (voir `docs/apprentissage.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explain_level: Option<ExplainLevel>,
@@ -477,6 +487,9 @@ pub struct Effective {
     pub knowledge_exclude: Vec<String>,
     pub knowledge_citations: bool,
     pub agent_memory: bool,
+    pub methods: bool,
+    pub project_methods: ProjectOptions,
+    pub shared_methods: ProjectOptions,
     /// Chaque réglage y est.
     pub apprentissage: Reglages,
     pub preview_first: bool,
@@ -530,6 +543,16 @@ impl Settings {
             &project.project_options,
             agent.map(|a| &a.project_options),
         );
+        let project_methods = value(
+            &self.project_methods,
+            &project.project_methods,
+            agent.map(|a| &a.project_methods),
+        );
+        let shared_methods = value(
+            &self.shared_methods,
+            &project.shared_methods,
+            agent.map(|a| &a.shared_methods),
+        );
         let approvals = ApprovalKind::ALL
             .into_iter()
             .map(|kind| {
@@ -541,7 +564,11 @@ impl Settings {
                 .0;
                 (kind, mode)
             })
-            .chain([(ApprovalKind::ProjectOptions, project_options.approval())])
+            .chain([
+                (ApprovalKind::ProjectOptions, project_options.approval()),
+                (ApprovalKind::ProjectMethod, project_methods.approval()),
+                (ApprovalKind::SharedMethod, shared_methods.approval()),
+            ])
             .collect();
         Effective {
             write_mode: value(
@@ -644,18 +671,19 @@ impl Settings {
                 &project.bus_rate,
                 agent.map(|a| &a.bus_rate),
             ),
-            agent_guidance: {
-                let texte = value(
-                    &self.agent_guidance,
-                    &project.agent_guidance,
-                    agent.map(|a| &a.agent_guidance),
-                );
-                if texte.trim().is_empty() {
-                    default_agent_guidance().to_string()
-                } else {
-                    texte
-                }
-            },
+            agent_guidance: consigne_de_travail(
+                &self.agent_guidance,
+                [
+                    (
+                        tr!("ce projet||consigne"),
+                        project.agent_guidance.as_deref(),
+                    ),
+                    (
+                        tr!("toi||consigne"),
+                        agent.and_then(|a| a.agent_guidance.as_deref()),
+                    ),
+                ],
+            ),
             // La voix est celle du projet : le champ du fil s'adresse à
             // plusieurs agents à la fois.
             voice_engine: value(&self.voice_engine, &project.voice_engine, None),
@@ -719,6 +747,9 @@ impl Settings {
                 &project.agent_memory,
                 agent.map(|a| &a.agent_memory),
             ),
+            methods: value(&self.methods, &project.methods, agent.map(|a| &a.methods)),
+            project_methods,
+            shared_methods,
             apprentissage: Reglages {
                 explain_level: Some(value(
                     &self.explain_level,
@@ -751,6 +782,28 @@ impl Settings {
             code_diagnostics: value(&self.code_diagnostics, &project.code_diagnostics, None),
         }
     }
+}
+
+/// La façon de travailler donnée à un agent : celle de l'application, ou de
+/// Binome si elle est vide, puis ce que le projet et l'agent y ajoutent. Un
+/// texte qui reprend déjà ce qui le précède le remplace : avant que les niveaux
+/// s'ajoutent, on partait d'une copie.
+fn consigne_de_travail(application: &str, ajouts: [(&str, Option<&str>); 2]) -> String {
+    let mut out = if application.trim().is_empty() {
+        default_agent_guidance().to_string()
+    } else {
+        application.to_string()
+    };
+    for (qui, ajout) in ajouts {
+        let ajout = ajout.unwrap_or_default().trim();
+        if ajout.contains(out.trim()) {
+            out = ajout.to_string();
+        } else if !ajout.is_empty() {
+            let avant = tr!("Pour {qui} (cela passe avant ce qui précède) :");
+            out = format!("{}\n\n{avant}\n\n{ajout}", out.trim_end());
+        }
+    }
+    out
 }
 
 /// Vérifie des réglages remplacés : limites dans leurs bornes ; pour un
@@ -1250,6 +1303,56 @@ mod tests {
     }
 
     #[test]
+    fn agents_write_the_projects_methods_and_ask_for_everyones() {
+        use ProjectOptions::*;
+        let app = Settings::default();
+        let modes = |p: &Overrides, a: Option<&Overrides>| {
+            let e = app.effective(p, a);
+            (
+                (e.project_methods, e.approval(ApprovalKind::ProjectMethod)),
+                (e.shared_methods, e.approval(ApprovalKind::SharedMethod)),
+            )
+        };
+        let none = Overrides::default();
+        assert_eq!(
+            modes(&none, None),
+            (
+                (Autoriser, ApprovalMode::Auto),
+                (Demander, ApprovalMode::Ask)
+            )
+        );
+        let projet = Overrides {
+            project_methods: Some(Demander),
+            shared_methods: Some(Autoriser),
+            methods: Some(false),
+            ..Overrides::default()
+        };
+        let inverse = (
+            (Demander, ApprovalMode::Ask),
+            (Autoriser, ApprovalMode::Auto),
+        );
+        assert_eq!(modes(&projet, None), inverse);
+        assert_eq!(modes(&projet, Some(&none)), inverse);
+        assert!(!app.effective(&projet, None).methods);
+        let agent = Overrides {
+            project_methods: Some(Refuser),
+            shared_methods: Some(Refuser),
+            methods: Some(true),
+            ..Overrides::default()
+        };
+        assert_eq!(validate_overrides(&agent, true), Ok(()));
+        let e = app.effective(&projet, Some(&agent));
+        assert_eq!((e.project_methods, e.shared_methods), (Refuser, Refuser));
+        assert!(e.methods);
+        assert_eq!(
+            serde_json::to_value(&agent).unwrap(),
+            serde_json::json!({
+                "methods": true, "projectMethods": "refuser", "sharedMethods": "refuser"
+            })
+        );
+    }
+
+    #[test]
     fn the_guidance_is_binomes_unless_a_level_writes_its_own() {
         let app = Settings::default();
         assert_eq!(serde_json::to_value(&app).unwrap()["agentGuidance"], "");
@@ -1284,11 +1387,21 @@ mod tests {
         };
         assert_eq!(de(&app, &none, None), "Sois bref.");
         let projet = niveau("Projet.");
-        assert_eq!(de(&app, &projet, None), "Projet.");
-        assert_eq!(de(&app, &projet, Some(&none)), "Projet.");
-        assert_eq!(de(&app, &projet, Some(&niveau("Agent."))), "Agent.");
-        // Vide à un niveau : le texte de Binome, quoi que disent les autres.
-        assert_eq!(de(&app, &niveau(" "), None), DEFAULT_AGENT_GUIDANCE);
+        let avec_projet =
+            "Sois bref.\n\nPour ce projet (cela passe avant ce qui précède) :\n\nProjet.";
+        assert_eq!(de(&app, &projet, None), avec_projet);
+        assert_eq!(de(&app, &projet, Some(&none)), avec_projet);
+        assert_eq!(
+            de(&app, &projet, Some(&niveau(" Agent.\n"))),
+            format!("{avec_projet}\n\nPour toi (cela passe avant ce qui précède) :\n\nAgent.")
+        );
+        // Vide à un niveau : il n'ajoute rien.
+        assert_eq!(de(&app, &niveau(" "), None), "Sois bref.");
+        // Une copie complétée, d'avant que les niveaux s'ajoutent, reste seule.
+        assert_eq!(
+            de(&app, &niveau("Sois bref. En vers."), None),
+            "Sois bref. En vers."
+        );
         assert_eq!(
             serde_json::to_value(niveau("x")).unwrap(),
             serde_json::json!({ "agentGuidance": "x" })
@@ -1312,6 +1425,7 @@ mod tests {
         );
         assert!(e.knowledge_exclude.is_empty());
         assert!(e.knowledge_citations && e.agent_memory);
+        assert!(e.methods);
         let projet: Overrides = serde_json::from_value(serde_json::json!({
             "knowledge": "off", "knowledgeModel": "off", "knowledgeExclude": ["brouillons"],
             "knowledgeCitations": false, "agentMemory": false,

@@ -106,15 +106,13 @@ pub(crate) async fn journal(
     Query(q): Query<JournalQuery>,
 ) -> Result<String, Refus> {
     let room = s.room(&projet)?;
-    let e = room.epreuves(|t| {
-        let siens = t.derniers.as_ref().filter(|(v, _)| *v == version);
-        siens.map(|(_, e)| std::sync::Arc::clone(e))
-    });
+    let e = room.epreuves(|t| t.derniers_de(&version));
     let e = e.ok_or_else(|| {
         Refus(
             StatusCode::NOT_FOUND,
             tr!("Le journal de ces tests n'est plus gardé.").into(),
         )
     })?;
-    Ok(outils::extrait(&e.journal(), q.filtre.as_deref(), 2000))
+    let journal = e.map(|e| e.journal()).unwrap_or_default();
+    Ok(outils::extrait(&journal, q.filtre.as_deref(), 2000))
 }

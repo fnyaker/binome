@@ -4,6 +4,8 @@ import { apercuDe } from "../apercu";
 import { type Elements, cachee, cadreDe, estCadre, lecture, membres } from "../cadres";
 import { estCode } from "../code";
 import { estConnaissances } from "../connaissances";
+import { tr } from "../langues/langue";
+import { estMethodes } from "../methodes";
 import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estCroquis } from "../croquis";
@@ -29,6 +31,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estTerminal(e)) return "terminal";
   if (estFichier(e)) return "document";
   if (estConnaissances(e)) return "livre";
+  if (estMethodes(e)) return "journal";
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCroquis(e)) return "crayon";
@@ -44,6 +47,7 @@ function typeDe(e: ElementJSON): string {
   if (estTerminal(e)) return "Terminal";
   if (estFichier(e)) return "Fichier";
   if (estConnaissances(e)) return "Connaissances";
+  if (estMethodes(e)) return tr("Méthodes");
   if (estEquipe(e)) return "Équipe";
   if (estTournoi(e)) return "Tournoi";
   if (estCroquis(e)) return "Croquis";

@@ -83,7 +83,7 @@ export function estFichier(el: { manifeste?: unknown }): boolean {
 }
 
 /** `./a` et `a` sont le même fichier. */
-const propre = (chemin: string) => chemin.trim().replace(/^(\.\/|\/projet\/)+/, "");
+export const propre = (chemin: string) => chemin.trim().replace(/^(\.\/|\/projet\/)+/, "");
 
 /** Le fichier que montre cette carte ; `null` : pas encore choisi. */
 export function cheminFichier(el: { parametres?: unknown }): string | null {

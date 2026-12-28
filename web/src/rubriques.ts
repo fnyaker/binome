@@ -73,6 +73,8 @@ const APPLICATION: Rubrique[] = [
     reglages: [
       ...APPROVAL_KINDS.map((k) => ({ nom: `Approbation : ${k.label}`, mots: "permission autoriser demander" })),
       { nom: "Approbation : Option ajoutée au projet", mots: "permission autoriser demander refuser modèle" },
+      { nom: "Approbation : Méthode du projet", mots: "permission autoriser demander refuser écrire" },
+      { nom: "Approbation : Méthode de tous les projets", mots: "permission autoriser demander refuser écrire commune" },
       { nom: "Outils de Binome", mots: "permission droits retirer famille mcp" },
       { nom: "Commandes interdites", mots: "permission droits bloquer motif rm sudo" },
       { nom: "Commandes toujours demandées", mots: "permission droits accord motif rm sudo" },
@@ -98,6 +100,12 @@ const APPLICATION: Rubrique[] = [
   },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins installés", mots: "extension module retirer version licence partout rôles" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
   {
     id: "cartes",
     nom: "Cartes",
@@ -132,6 +140,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Modèle de sens", mots: "installer télécharger supprimer granite sémantique" },
       { nom: "Citer les sources", mots: "agents références" },
       { nom: "Mémoire écrite par les agents", mots: "retenir oublier notes" },
+      { nom: "Méthodes données aux agents", mots: "manière façon savoir-faire skill" },
     ],
   },
   {
@@ -289,6 +298,12 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     reglages: [{ nom: "Dossier de travail", mots: "espace-agents" }, { nom: "Dossiers partagés", mots: "écriture lecture" }],
   },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins du projet", mots: "extension module allumer éteindre version manquant" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {
     id: "modele",

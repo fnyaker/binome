@@ -19,6 +19,7 @@ use crate::cartes::outils::carte_ou_erreur;
 use crate::chat::canvas::{avertir_recouvrement, place, resolve_canvas, whole};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
+use crate::plugins::depot::Depot;
 use crate::room::Room;
 
 /// Le nom d'un modèle fait 60 caractères au plus, sa description 500.
@@ -106,6 +107,12 @@ impl Room {
             .iter()
             .cloned()
             .map(niveau(Niveau::Livre))
+            .chain(
+                self.chat()
+                    .project()
+                    .map(|p| Depot::de(self.chat().store()).modeles(&p))
+                    .unwrap_or_default(),
+            )
             .chain(
                 self.chat()
                     .store()
@@ -671,6 +678,7 @@ pub(crate) fn ranger(
     let modele = Modele::lire(&json!(modele))?;
     match niveau {
         Niveau::Livre => return Err("Les modèles livrés ne changent pas.".into()),
+        Niveau::Plugin => return Err(tr!("Les modèles d'un plugin ne changent pas.").into()),
         Niveau::Commun => room
             .chat()
             .store()
@@ -760,6 +768,11 @@ pub(crate) async fn effacer(
     exact(room.tous_les_modeles(), niveau, &id)?;
     match niveau {
         Niveau::Livre => return Err(refus("Les modèles livrés ne s'effacent pas.")),
+        Niveau::Plugin => {
+            return Err(refus(tr!(
+                "Les modèles d'un plugin partent avec lui : éteins-le."
+            )));
+        }
         Niveau::Commun => s
             .store()
             .effacer_modele(&id)

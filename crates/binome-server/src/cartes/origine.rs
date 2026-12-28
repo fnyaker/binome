@@ -4,6 +4,7 @@
 //! `allow-same-origin`) avec une CSP stricte. Voir `docs/cartes.md` (§ 3).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 
@@ -14,13 +15,17 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use binome_core::cartes::{self, CardNetwork, Page};
+use binome_core::plugins::PART;
 use binome_langue::langue;
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
 use crate::AppState;
 use crate::acces::{Acces, Associe, Coupure, Provenance, de_l_exterieur, jusqu_a};
+use crate::echange::archive::chemin_sur;
+use crate::plugins::depot::Depot;
 use crate::recettes::apercu::{self, Vue};
+use crate::room::Room;
 use crate::security::is_local_authority;
 
 /// Ce qu'un billet montre : (projet, carte) ou (projet, recette).
@@ -81,6 +86,11 @@ pub(super) fn sujet_de(
         return None;
     }
     Some((sujet, acces.coupure(lecteur)?))
+}
+
+/// À qui appartient un billet déjà vérifié.
+fn lecteur_de(b: &Mutex<Billets>, billet: &str) -> Option<Associe> {
+    b.lock().unwrap().0.get(billet)?.1.clone()
 }
 
 impl Origine {
@@ -154,6 +164,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/assets/{fichier}", get(police))
         .route("/bibliotheques/{fichier}", get(bibliotheque))
         .route("/f/{jeton}/{*chemin}", get(fichier_de_carte))
+        .route("/p/{jeton}/{empreinte}/{*chemin}", get(fichier_de_plugin))
         .route("/h/{billet}/{*chemin}", get(super::pages::servir))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn_with_state(state.clone(), nom_local))
@@ -249,10 +260,17 @@ async fn page(
         .map_or(CardNetwork::Ask, |e| e.card_network);
     let reseau = room.reseau(&carte, defaut);
     let module = room.module_rust(&id, &carte);
+    let plugin = plugin_de(&room, &carte).map(|(nom, empreinte, _)| {
+        let jeton = s
+            .origine()
+            .jeton_fichiers(&projet, &id, lecteur_de(billets, &billet));
+        serde_json::json!({ "nom": nom, "base": format!("/p/{jeton}/{empreinte}/") })
+    });
     let csp = cartes::csp(
         &origine_demandee(&headers),
         reseau.ouvert(),
-        carte.manifeste.a_des_fichiers(),
+        // Les fichiers de son plugin viennent aussi de sa propre origine.
+        carte.manifeste.a_des_fichiers() || plugin.is_some(),
         carte.manifeste.a_un_ouvrier(),
         module.is_some(),
     );
@@ -282,6 +300,7 @@ async fn page(
         bibliotheques: &bibliotheques,
         rust: module.as_ref(),
         textes: carte.manifeste.textes.get(langue().code),
+        plugin: plugin.as_ref(),
     });
     let mut r = corps.into_response();
     let h = r.headers_mut();
@@ -350,6 +369,53 @@ async fn bibliotheque(Path(nom): Path<String>) -> Response {
     }
 }
 
+/// Le plugin allumé dont cette carte joint les fichiers : son nom, son empreinte
+/// et son dossier.
+fn plugin_de(room: &Room, carte: &cartes::Carte) -> Option<(String, String, PathBuf)> {
+    let nom = carte.manifeste.plugin.clone()?;
+    let depot = Depot::de(room.chat().store());
+    let empreinte = depot.pour_la_carte(&room.chat().project()?, &nom).1?;
+    let dossier = depot.contenu(&nom, &empreinte)?;
+    Some((nom, empreinte, dossier))
+}
+
+/// `GET /p/{jeton}/{empreinte}/{chemin}` : un fichier du plugin d'une carte
+/// (`docs/plugins.md` § 3), tant qu'il est allumé dans ce projet, dans cette
+/// version. Tout refus répond 404.
+async fn fichier_de_plugin(
+    State(s): State<AppState>,
+    Path((jeton, empreinte, chemin)): Path<(String, String, String)>,
+    Extension(provenance): Extension<Provenance>,
+) -> Response {
+    let jetons = &s.origine().jetons;
+    let non = || StatusCode::NOT_FOUND.into_response();
+    let Some(((projet, id), coupure)) = sujet_de(jetons, &jeton, provenance, s.acces()) else {
+        return non();
+    };
+    let Some(reel) = s.room(&projet).ok().and_then(|room| {
+        let carte = room.read(|doc| cartes::lire(doc, &id)).ok()?;
+        let (_, _, dossier) = plugin_de(&room, &carte).filter(|(_, e, _)| *e == empreinte)?;
+        Some(
+            dossier
+                .join(PART)
+                .join("fichiers")
+                .join(chemin_sur(&chemin)?),
+        )
+    }) else {
+        return non();
+    };
+    if !reel.is_file() {
+        return non();
+    }
+    let mut r = super::fichiers::servir(&reel).await;
+    // L'adresse porte l'empreinte du contenu : il ne changera pas.
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=31536000, immutable"),
+    );
+    jusqu_a(coupure, r)
+}
+
 /// `GET /f/{jeton}/{chemin}` : un fichier d'une carte, s'il suit son
 /// manifeste (`projet/…` pour le dossier de travail, `dossiers/<nom>/…`). Tout
 /// refus répond 404. Le fichier part par morceaux, sans être chargé d'un coup.
@@ -368,5 +434,20 @@ async fn fichier_de_carte(
     match room.fichier_a_servir(&id, &chemin) {
         Ok(reel) => jusqu_a(coupure, super::fichiers::servir(&reel).await),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ticket_remembers_its_reader() {
+        let b = Mutex::default();
+        let elle = Some(Associe("a1".into()));
+        let billets = [None, elle.clone()].map(|l| billet_de(&b, "p", "c", l));
+        assert_eq!(lecteur_de(&b, &billets[1]), elle);
+        assert_eq!(lecteur_de(&b, &billets[0]), None);
+        assert_eq!(lecteur_de(&b, "inconnu"), None);
     }
 }

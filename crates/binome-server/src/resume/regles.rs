@@ -1,5 +1,6 @@
 //! Les phrases du résumé, à partir des faits.
 
+use binome_langue::tr;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -163,6 +164,8 @@ fn sujet(genre: ApprovalKind) -> &'static str {
         ApprovalKind::Card => "demande ton accord pour une carte",
         ApprovalKind::Merge => "demande à remettre son travail au projet",
         ApprovalKind::ProjectOptions => "demande à ajouter une option au projet",
+        ApprovalKind::ProjectMethod => tr!("demande à changer une méthode du projet"),
+        ApprovalKind::SharedMethod => tr!("demande à changer une méthode de tous les projets"),
     }
 }
 

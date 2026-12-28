@@ -22,6 +22,9 @@ pub struct Page<'a> {
     pub rust: Option<&'a Value>,
     /// Ses textes dans la langue de Binome, si elle en a.
     pub textes: Option<&'a Map<String, Value>>,
+    /// Son plugin : `{ "nom", "base" }`, où `base` mène à ses fichiers
+    /// (docs/plugins.md § 3).
+    pub plugin: Option<&'a Value>,
 }
 
 pub fn page(p: &Page) -> String {
@@ -60,6 +63,9 @@ pub fn page(p: &Page) -> String {
     }
     if let Some(textes) = p.textes {
         init["textes"] = json!(textes);
+    }
+    if let Some(plugin) = p.plugin {
+        init["plugin"] = plugin.clone();
     }
     // `<` ne peut plus fermer le script.
     let init = init.to_string().replace('<', "\\u003c");
@@ -121,7 +127,18 @@ mod tests {
             bibliotheques,
             rust: None,
             textes: None,
+            plugin: None,
         }
+    }
+
+    #[test]
+    fn the_page_tells_the_card_where_its_plugin_is() {
+        let etat = json!({});
+        let plugin = json!({ "nom": "meteo", "base": "/p/j/e/" });
+        let mut e = exemple(&etat, &[]);
+        assert!(!page(&e).contains("meteo"));
+        e.plugin = Some(&plugin);
+        assert!(page(&e).contains(r#""plugin":{"base":"/p/j/e/","nom":"meteo"}"#));
     }
 
     #[test]
@@ -175,6 +192,7 @@ mod tests {
             bibliotheques: &[],
             rust: Some(&json!({ "module": "AGFzbQ==" })),
             textes: None,
+            plugin: None,
         };
         let p = page(&e);
         assert!(p.contains("<title>a &amp; &quot;b&quot;</title>"), "{p}");

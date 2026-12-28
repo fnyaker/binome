@@ -31,6 +31,7 @@
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/methodes/…` — manières de faire (voir `docs/methodes.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
@@ -71,11 +72,13 @@ mod images;
 mod langages;
 mod langue;
 mod mcp;
+mod methodes;
 mod modeles;
 mod moments;
 mod navigateur;
 mod notifier;
 mod observations;
+mod plugins;
 mod projets;
 mod recettes;
 mod reseau;
@@ -151,6 +154,8 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    /// Les plugins proposés (`docs/plugins.md` § 7).
+    plugins_proposes: Mutex<Arc<[plugins::catalogue::Propose]>>,
 }
 
 impl AppState {
@@ -202,6 +207,7 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
             }),
         }
     }
@@ -230,6 +236,17 @@ impl AppState {
 
     pub(crate) fn acces(&self) -> &acces::Acces {
         &self.inner.acces
+    }
+
+    pub(crate) fn plugins_proposes(&self) -> Arc<[plugins::catalogue::Propose]> {
+        self.inner.plugins_proposes.lock().unwrap().clone()
+    }
+
+    /// Un autre catalogue de plugins (essais, `BINOME_PLUGINS_PROPOSES`).
+    pub fn set_plugins_proposes(&self, json: &str) -> Result<(), String> {
+        let lus: Vec<_> = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        *self.inner.plugins_proposes.lock().unwrap() = lus.into();
+        Ok(())
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
@@ -293,7 +310,7 @@ impl AppState {
     /// Le modèle de sens arrive ou part : les index ouverts le voient.
     pub(crate) fn modele_de_sens_change(&self) {
         for room in self.rooms() {
-            room.connaissances.reglages();
+            room.savoir_change();
         }
     }
 
@@ -427,7 +444,7 @@ impl AppState {
             room.revoir_les_terminaux();
             room.revoir_les_langages();
             room.chat().refresh_agents();
-            room.connaissances.reglages();
+            room.savoir_change();
             room.chat().revoir_les_freins();
             room.revoir_les_files();
         }
@@ -832,12 +849,14 @@ pub fn router(state: AppState) -> Router {
         )
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(methodes::api::routes())
         .merge(croquis::routes())
         .merge(moments::routes())
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .merge(echange::routes())
+        .merge(plugins::routes())
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())
@@ -1271,7 +1290,7 @@ async fn put_settings(
         j.regler(settings.journal_size);
     }
     for room in s.rooms() {
-        room.connaissances.reglages();
+        room.savoir_change();
     }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
     for r in &ouverts {

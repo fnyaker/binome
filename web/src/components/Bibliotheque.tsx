@@ -6,10 +6,11 @@ import { type ModeleInfo, api } from "../api";
 import { errorText } from "../dossiers";
 import { partager } from "../echange";
 import { doigt } from "../ecran";
-import { chercherModeles, iconeModele, parNiveau } from "../modeles";
+import { aToi, chercherModeles, iconeModele, parNiveau } from "../modeles";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import OuvrirPartage from "./OuvrirPartage";
+import { tr } from "../langues/langue";
 
 export default function Bibliotheque(props: {
   projet: string;
@@ -44,21 +45,21 @@ export default function Bibliotheque(props: {
   };
   return (
     <Modal
-      title="Modèles"
+      title={tr("Modèles")}
       wide
       onClose={props.onClose}
       pied={
         <button onClick={() => setOuvrir(true)}>
           <Icone nom="dossier" taille={16} />
-          Ouvrir un fichier partagé…
+          {tr("Ouvrir un fichier partagé…")}
         </button>
       }
     >
       <input
         type="search"
         class="bibliotheque-cherche"
-        aria-label="Chercher un modèle"
-        placeholder="Chercher un modèle"
+        aria-label={tr("Chercher un modèle")}
+        placeholder={tr("Chercher un modèle")}
         // Au doigt, le clavier couvrirait les modèles.
         autofocus={!doigt()}
         value={cherche()}
@@ -75,7 +76,7 @@ export default function Bibliotheque(props: {
           {erreur()}
         </p>
       </Show>
-      <For each={trouves()} fallback={<p class="muted" role="status">Aucun modèle ne correspond.</p>}>
+      <For each={trouves()} fallback={<p class="muted" role="status">{tr("Aucun modèle ne correspond.")}</p>}>
         {(g) => (
           <section class="bibliotheque">
             <h3 class="etiquette">{g.titre}</h3>
@@ -92,13 +93,13 @@ export default function Bibliotheque(props: {
                     </div>
                     <div class="modele-pied">
                       <span class="muted small mono">
-                        {m.canevas ? "canevas" : "carte"} · version {m.version}
+                        {m.canevas ? tr("canevas · version {version}", { version: m.version }) : tr("carte · version {version}", { version: m.version })}
                       </span>
-                      <Show when={m.niveau !== "livre"}>
+                      <Show when={aToi(m)}>
                         <button
                           class="icon"
-                          aria-label={`Partager ${m.nom}`}
-                          title="Partager dans un fichier"
+                          aria-label={tr("Partager {nom}", { nom: m.nom })}
+                          title={tr("Partager dans un fichier")}
                           disabled={occupe()}
                           onClick={() => agir(() => partager(m.nom, { projet: props.projet, modeles: [{ niveau: m.niveau, id: m.id }] }))}
                         >
@@ -106,17 +107,15 @@ export default function Bibliotheque(props: {
                         </button>
                         <button
                           class={aEffacer() === m ? "danger" : "discret"}
-                          aria-label={`${aEffacer() === m ? "Effacer pour de bon" : "Effacer"} ${m.nom}`}
+                          aria-label={`${aEffacer() === m ? tr("Effacer pour de bon") : tr("Effacer")} ${m.nom}`}
                           disabled={occupe()}
                           onClick={() => effacer(m)}
                           onBlur={() => setAEffacer(null)}
                         >
-                          {aEffacer() === m ? "Effacer pour de bon" : "Effacer"}
+                          {aEffacer() === m ? tr("Effacer pour de bon") : tr("Effacer")}
                         </button>
                       </Show>
-                      <button disabled={occupe()} aria-label={`Poser ${m.nom}`} onClick={() => agir(() => props.onPoser(m))}>
-                        Poser
-                      </button>
+                      <button disabled={occupe()} aria-label={tr("Poser {nom}", { nom: m.nom })} onClick={() => agir(() => props.onPoser(m))}>{tr("Poser")}</button>
                     </div>
                   </li>
                 )}

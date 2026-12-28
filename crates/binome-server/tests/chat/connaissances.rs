@@ -1035,7 +1035,7 @@ async fn a_big_project_stays_brief_in_the_first_turn() {
 // --- Le sens ---------------------------------------------------------------------------
 
 /// Deux sujets connus : les félins et la mer ; tout le reste est ailleurs.
-struct FauxSens;
+pub(super) struct FauxSens;
 
 impl Sens for FauxSens {
     fn vecteur(&self, texte: &str) -> Result<Vecteur, String> {
@@ -1074,7 +1074,7 @@ impl Sens for SensRetenu {
 const MODELE: &[u8] = b"modele";
 
 /// Un projet dont le modèle de sens s'installe en écrivant `modele(..)`.
-async fn env_sens(modeles: &Path) -> Env {
+pub(super) async fn env_sens(modeles: &Path) -> Env {
     env_sens_quand(modeles, Arc::new(tokio::sync::Semaphore::new(9))).await
 }
 
@@ -1118,7 +1118,7 @@ async fn env_sens_quand(modeles: &Path, permis: Arc<tokio::sync::Semaphore>) -> 
     .await
 }
 
-fn installer(modeles: &Path) {
+pub(super) fn installer(modeles: &Path) {
     std::fs::create_dir_all(modeles.join("sens-essai")).unwrap();
     std::fs::write(modeles.join("sens-essai/m.bin"), MODELE).unwrap();
 }

@@ -79,6 +79,9 @@ export type Cle =
   | "tryFirst"
   | "confidenceBadge"
   | "projectOptions"
+  | "methods"
+  | "projectMethods"
+  | "sharedMethods"
   | "backupEvery"
   | "backupFiles"
   | "imageMaxMb"
@@ -249,6 +252,8 @@ export const REGLAGES: Reglage[] = [
     (a): Reglage => ({ cle: `approvals.${a.kind}`, libelle: a.libelle, agent: true, sorte: "choix", choix: MODES_APPROBATION }),
   ),
   { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: MODES_OPTIONS },
+  { cle: "projectMethods", libelle: "Approbation : méthodes du projet", agent: true, sorte: "choix", choix: MODES_OPTIONS },
+  { cle: "sharedMethods", libelle: "Approbation : méthodes de tous les projets", agent: true, sorte: "choix", choix: MODES_OPTIONS },
   { cle: "toolsOff", libelle: "Outils de Binome", agent: true, sorte: "familles" },
   { cle: "commandBlock", libelle: "Commandes interdites", agent: true, sorte: "commandes" },
   { cle: "commandAsk", libelle: "Commandes toujours demandées", agent: true, sorte: "commandes" },
@@ -299,6 +304,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "knowledgeExclude", libelle: "Dossiers et motifs écartés de la recherche", agent: false, sorte: "motifs" },
   { cle: "knowledgeCitations", libelle: "Citer les sources", agent: true, sorte: "case" },
   { cle: "agentMemory", libelle: "Mémoire écrite par les agents", agent: true, sorte: "case" },
+  { cle: "methods", libelle: "Méthodes données aux agents", agent: true, sorte: "case" },
   // Apprendre en travaillant (docs/apprentissage.md).
   { cle: "explainLevel", libelle: "Explications des agents", agent: true, sorte: "choix", choix: EXPLICATIONS },
   { cle: "tryFirst", libelle: "Essaie d'abord", agent: true, sorte: "case" },
@@ -346,11 +352,11 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
   { titre: "Conteneurs", cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman"] },
   { titre: "Droits des agents", cles: ["toolsOff", "commandBlock", "commandAsk"] },
-  { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions"] },
+  { titre: "Approbations", prefixe: "Approbation : ", cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions", "projectMethods", "sharedMethods"] },
   { titre: "Réseau", prefixe: "Réseau : ", cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
   { titre: "Cartes et fichiers", cles: ["cardNetwork", "cardHistory", "codeHistory", "busRate", "rustCrates", "rustCacheMb", "dropFolder"] },
   { titre: "Code et terminal", cles: ["gitIdentity", "codeDiagnostics", "terminalPc"] },
-  { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory"] },
+  { titre: "Connaissances", cles: ["knowledge", "knowledgeModel", "knowledgeExclude", "knowledgeCitations", "agentMemory", "methods"] },
   { titre: "Apprentissage", cles: ["explainLevel", "tryFirst", "confidenceBadge"] },
   { titre: "Dicter", prefixe: "Voix : ", cles: ["voiceEngine", "voiceModel", "voiceLanguage", "voiceAutoSend"] },
   {
@@ -446,6 +452,16 @@ export function etat(
       libelle: propre ? "propre à ce niveau" : "sans budget",
     };
   }
+  // Chaque niveau ajoute la sienne à celle de l'application (docs/methodes.md § 5).
+  if (cle === "agentGuidance") {
+    const propre = lire(agent ?? projet, cle) || "";
+    return {
+      valeur: propre,
+      source: agent ? "agent" : "projet",
+      remplace: propre !== "",
+      libelle: propre ? "ajoutée à ce niveau" : "rien d'ajouté",
+    };
+  }
   const { valeur, source } = herite(valeurApp(s, cle), lire(projet, cle), agent ? lire(agent, cle) : undefined);
   const remplace = source === (agent ? "agent" : "projet");
   // La valeur est déjà dans le champ, à côté.
@@ -518,6 +534,9 @@ const CHAMPS = [
   "tryFirst",
   "confidenceBadge",
   "projectOptions",
+  "methods",
+  "projectMethods",
+  "sharedMethods",
   "backupEvery",
   "backupFiles",
   "imageMaxMb",

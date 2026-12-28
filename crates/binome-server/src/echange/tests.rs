@@ -5,6 +5,7 @@ use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
 
 use binome_core::cartes::{self, Code, Manifest};
+use binome_core::plugins::Retenu;
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus};
 use binome_core::{ActorKind, ops};
 use binome_store::{ProjectAgent, ProjectInfo, Store};
@@ -14,6 +15,7 @@ use zip::write::SimpleFileOptions;
 use super::archive::{Archive, BORNES, Ecriture};
 use super::projet::{Choix, Ecarts, Ici, Importe, Source, exporter, importer};
 use super::*;
+use crate::plugins::depot::Etat;
 
 const SECRET: &str = "sk-valeur-tres-secrete";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsuite";
@@ -65,6 +67,15 @@ impl Banc {
     }
 
     fn sortir(&self, info: &ProjectInfo, choix: Choix) -> (Vec<u8>, Vec<String>) {
+        self.sortir_avec(info, choix, &[])
+    }
+
+    fn sortir_avec(
+        &self,
+        info: &ProjectInfo,
+        choix: Choix,
+        plugins: &[(Retenu, Option<std::path::PathBuf>)],
+    ) -> (Vec<u8>, Vec<String>) {
         let masque = Masque::new(vec![("CLE".into(), SECRET.into())]);
         let mut z = Ecriture::new(Cursor::new(Vec::new()), BORNES);
         let source = Source {
@@ -73,9 +84,10 @@ impl Banc {
             roles: &[role()],
             masque: &masque,
             exclus: &["node_modules".to_string()],
+            plugins,
             le: "2026-12-26T10:00:00Z".into(),
         };
-        let ecarts = exporter(&source, choix, &mut z).unwrap();
+        let ecarts = exporter(&source, &choix, &mut z).unwrap();
         (z.finir().unwrap().into_inner(), ecarts)
     }
 
@@ -137,10 +149,12 @@ fn role() -> Role {
 const TOUT: Choix = Choix {
     fichiers: true,
     conversation: true,
+    plugins: None,
 };
 const RIEN: Choix = Choix {
     fichiers: false,
     conversation: false,
+    plugins: None,
 };
 
 fn contient(octets: &[u8], quoi: &[u8]) -> bool {
@@ -372,7 +386,7 @@ fn a_wrong_file_creates_nothing() {
         assert!(e.contains(attendu), "{attendu} : {e}");
     }
     for (plus, attendu) in [
-        (json!({ "version": 2 }), "plus récente"),
+        (json!({ "version": 3 }), "plus récente"),
         (json!({ "version": 0 }), "ne dit pas sa version"),
         (json!({ "binome": "partage" }), "depuis Modèles"),
         (
@@ -676,4 +690,181 @@ fn versions_and_names_of_files() {
         "Mon projet a b.binome"
     );
     assert_eq!(nom_de_fichier("///", "binome"), "projet.binome");
+}
+
+/// Un PC, son projet, et un plugin installé et allumé dedans.
+fn avec_plugin() -> (Banc, ProjectInfo, Retenu, std::path::PathBuf) {
+    let b = Banc::new();
+    let info = b.projet();
+    let d = tempfile::tempdir().unwrap();
+    crate::plugins::paquet::tests::poser(
+        d.path(),
+        &crate::plugins::paquet::tests::plugin("meteo", "1.0"),
+    );
+    let outil = d.path().join("assets/outil.sh");
+    fs::create_dir(d.path().join("assets")).unwrap();
+    fs::write(&outil, "#!/bin/sh").unwrap();
+    fs::set_permissions(&outil, fs::Permissions::from_mode(0o755)).unwrap();
+    let depot = Depot::de(&b.store);
+    let e = depot.examiner_dossier(d.path()).unwrap().empreinte;
+    depot.installer(&e, "2026".into()).unwrap();
+    depot.regler(&info.id, "meteo", None, true).unwrap();
+    let info = b.store.project(&info.id).unwrap();
+    let r = Retenu {
+        adresse: Some("https://a.fr/meteo".into()),
+        ..info.plugins[0].clone()
+    };
+    let contenu = depot.contenu("meteo", &e).unwrap();
+    (b, info, r, contenu)
+}
+
+#[test]
+fn a_plugin_travels_with_its_project_and_waits_for_a_yes() {
+    let (b, info, r, contenu) = avec_plugin();
+    let (octets, ecarts) = b.sortir_avec(&info, RIEN, &[(r.clone(), Some(contenu))]);
+    assert_eq!(ecarts.len(), 1, "{ecarts:?}");
+
+    // Ailleurs, il attend ; ses droits et ses modèles aussi.
+    let la_bas = Banc::new();
+    let recu = la_bas.entrer(octets.clone()).unwrap();
+    assert_eq!(recu.ecarts, Vec::<String>::new());
+    let p = &recu.plugins[0];
+    assert_eq!((&p.retenu, p.etat), (&r, Etat::EnAttente));
+    assert!(p.utilise && !p.herite);
+    assert_eq!(p.fiche.as_ref().unwrap().adresse, r.adresse);
+    let depot = Depot::de(&la_bas.store);
+    assert!(depot.modeles(&recu.projet).is_empty());
+    assert_eq!(
+        la_bas.store.project(&recu.projet.id).unwrap().plugins,
+        std::slice::from_ref(&r)
+    );
+    // Le oui suffit : à l'octet près, le même.
+    depot.installer(&r.empreinte, "2026".into()).unwrap();
+    assert_eq!(depot.modeles(&recu.projet).len(), 3);
+    // Encore : il est déjà là, il sert aussitôt.
+    let encore = la_bas.entrer(octets).unwrap();
+    assert_eq!(encore.plugins[0].etat, Etat::Pret);
+    assert_eq!(encore.attention, recu.attention);
+}
+
+#[test]
+fn a_plugin_left_out_is_only_named() {
+    let (b, info, r, _) = avec_plugin();
+    let (octets, ecarts) = b.sortir_avec(&info, RIEN, &[(r.clone(), None)]);
+    assert!(
+        ecarts[1].starts_with("Plugin « meteo » : seuls"),
+        "{ecarts:?}"
+    );
+    let recu = Banc::new().entrer(octets.clone()).unwrap();
+    assert_eq!(
+        (&recu.plugins[0].retenu, recu.plugins[0].etat),
+        (&r, Etat::Absent)
+    );
+    // Sa version dit au vieux Binome de ne pas l'ouvrir ; sans plugin, il peut.
+    let version = |octets: Vec<u8>| {
+        let mut a = Archive::ouvrir(Cursor::new(octets), BORNES).unwrap();
+        a.json("binome.json", 1 << 20).unwrap().unwrap()["version"].clone()
+    };
+    assert_eq!(version(octets), 2);
+    assert_eq!(version(b.sortir(&info, RIEN).0), 1);
+}
+
+#[test]
+fn a_plugin_that_lies_is_left_aside() {
+    let (b, info, r, contenu) = avec_plugin();
+    let faux = Retenu {
+        empreinte: "a".repeat(64),
+        ..r.clone()
+    };
+    let (octets, _) = b.sortir_avec(&info, RIEN, &[(faux.clone(), Some(contenu.clone()))]);
+    let la_bas = Banc::new();
+    let recu = la_bas.entrer(octets).unwrap();
+    assert_eq!(
+        recu.ecarts,
+        ["Plugin « meteo » : son contenu n'est pas celui annoncé"]
+    );
+    assert_eq!(recu.plugins[0].etat, Etat::Absent);
+    assert!(
+        Depot::de(&la_bas.store)
+            .installer(&r.empreinte, String::new())
+            .is_err()
+    );
+
+    // La même version, déjà ici avec un autre contenu : c'est dit.
+    let d = tempfile::tempdir().unwrap();
+    crate::plugins::paquet::tests::poser(
+        d.path(),
+        &crate::plugins::paquet::tests::plugin("meteo", "1.0"),
+    );
+    let depot = Depot::de(&la_bas.store);
+    let e = depot.examiner_dossier(d.path()).unwrap().empreinte;
+    depot.installer(&e, String::new()).unwrap();
+    let (octets, _) = b.sortir_avec(&info, RIEN, &[(r, Some(contenu))]);
+    let recu = la_bas.entrer(octets).unwrap();
+    assert!(
+        recu.attention
+            .iter()
+            .any(|a| a.contains("avec un autre contenu"))
+    );
+}
+
+#[test]
+fn a_badly_named_plugin_does_not_stop_the_project() {
+    let bon = |nom: &str| {
+        json!({ "nom": nom, "version": "1", "empreinte": "a".repeat(64),
+        "adresse": "http://a.fr", "allume": false })
+    };
+    let mut court = bon("court");
+    court["empreinte"] = json!("abc");
+    let mut long = bon("long");
+    long["version"] = json!("1".repeat(101));
+    let mut saut = bon("saut");
+    saut["version"] = json!("1\n2");
+    let mut juste = bon("juste");
+    juste["version"] = json!("1".repeat(100));
+    let f = fiche(json!({ "version": 2, "plugins":
+        [bon("a"), bon("../x"), court, long, saut, bon("a"), juste] }));
+    let b = Banc::new();
+    let recu = b
+        .entrer(zip(&[
+            ("binome.json", &f),
+            ("projet.json", b"{}"),
+            ("plugins/a/plugin.json", b"{"),
+        ]))
+        .unwrap();
+    let noms: Vec<_> = recu.plugins.iter().map(|p| p.retenu.nom.as_str()).collect();
+    assert_eq!(noms, ["a", "juste"]);
+    assert!(recu.plugins[0].retenu.allume);
+    assert_eq!(recu.plugins[0].retenu.adresse, None, "http ne suffit pas");
+    assert_eq!(
+        recu.ecarts
+            .iter()
+            .filter(|e| *e == "Un plugin mal nommé")
+            .count(),
+        5
+    );
+    assert!(
+        recu.ecarts
+            .iter()
+            .any(|e| e.starts_with("Plugin « a » : « plugin.json » est illisible"))
+    );
+    assert!(
+        !recu.ecarts.iter().any(|e| e.contains("juste")),
+        "un plugin qui n'est pas dans le fichier n'est pas une erreur : {:?}",
+        recu.ecarts
+    );
+}
+
+#[test]
+fn the_licence_has_the_last_word() {
+    let c = |p: Option<&str>| Choix {
+        plugins: p.map(String::from),
+        ..RIEN
+    };
+    assert!(c(None).emporte("a", true));
+    assert!(!c(None).emporte("a", false));
+    assert!(c(Some("b,a")).emporte("a", true));
+    assert!(!c(Some("b,a")).emporte("a", false));
+    assert!(!c(Some("ab")).emporte("a", true));
+    assert!(!c(Some("")).emporte("a", true));
 }

@@ -24,7 +24,7 @@ pub fn plier(c: char) -> char {
 }
 
 /// Les mots d'un texte, pliés.
-fn mots(texte: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn mots(texte: &str) -> impl Iterator<Item = String> + '_ {
     texte
         .nfc()
         .collect::<String>()

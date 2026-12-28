@@ -10,6 +10,7 @@ mod livres;
 mod parametres;
 mod taches;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -36,6 +37,9 @@ const MAX_CODE: usize = 1 << 20;
 #[serde(rename_all = "lowercase")]
 pub enum Niveau {
     Livre,
+    /// D'un plugin allumé dans le projet (`docs/plugins.md`) ; l'id du modèle
+    /// est `plugin:id`.
+    Plugin,
     Commun,
     Projet,
 }
@@ -44,6 +48,7 @@ impl Niveau {
     pub fn libelle(self) -> &'static str {
         match self {
             Niveau::Livre => "livré",
+            Niveau::Plugin => tr!("d'un plugin"),
             Niveau::Commun => "commun à tous les projets",
             Niveau::Projet => "du projet",
         }
@@ -240,11 +245,17 @@ pub fn empreinte(code: &Code) -> String {
     format!("{h:016x}")
 }
 
-/// Le modèle `id` : celui du projet passe avant le commun, puis le livré.
+/// Le modèle `id` : celui du projet passe avant le commun, celui
+/// d'un plugin, puis le livré.
 pub fn trouver<'a>(modeles: &'a [(Niveau, Modele)], id: &str) -> Option<&'a (Niveau, Modele)> {
-    [Niveau::Projet, Niveau::Commun, Niveau::Livre]
-        .into_iter()
-        .find_map(|n| modeles.iter().find(|(m, x)| *m == n && x.id == id))
+    [
+        Niveau::Projet,
+        Niveau::Commun,
+        Niveau::Plugin,
+        Niveau::Livre,
+    ]
+    .into_iter()
+    .find_map(|n| modeles.iter().find(|(m, x)| *m == n && x.id == id))
 }
 
 #[cfg(test)]
@@ -388,13 +399,16 @@ mod tests {
             (Niveau::Commun, m("a")),
             (Niveau::Commun, m("c")),
             (Niveau::Projet, m("a")),
+            (Niveau::Plugin, m("b")),
+            (Niveau::Plugin, m("c")),
         ];
         let n = |id: &str| trouver(&liste, id).map(|(n, _)| *n);
         assert_eq!(n("a"), Some(Niveau::Projet));
-        assert_eq!(n("b"), Some(Niveau::Livre));
+        assert_eq!(n("b"), Some(Niveau::Plugin));
         assert_eq!(n("c"), Some(Niveau::Commun));
         assert_eq!(n("d"), None);
         assert_eq!(Niveau::Livre.libelle(), "livré");
+        assert_eq!(Niveau::Plugin.libelle(), "d'un plugin");
         assert_eq!(Niveau::Commun.libelle(), "commun à tous les projets");
         assert_eq!(Niveau::Projet.libelle(), "du projet");
     }
