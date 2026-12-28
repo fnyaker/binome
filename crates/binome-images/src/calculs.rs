@@ -318,6 +318,18 @@ mod tests {
     }
 
     #[test]
+    fn a_colour_weighs_its_opacity() {
+        let copie = |p: [u8; 4]| pesee(&RgbaImage::from_pixel(1, 1, Rgba(p)), RgbaImage::clone);
+        assert_eq!(copie([3, 3, 3, 100]).get_pixel(0, 0).0, [3, 3, 3, 100]);
+        // Aucun pixel n'est opaque : le presque invisible ne teinte pas l'autre.
+        let deux = RgbaImage::from_fn(2, 1, |x, _| {
+            Rgba([[200, 0, 0, 250], [0, 0, 200, 5]][x as usize])
+        });
+        let [r, _, b, _] = redimensionner(&deux, 1, 1).get_pixel(0, 0).0;
+        assert!(r > 180 && b < 20, "{r} {b}");
+    }
+
+    #[test]
     fn a_neutral_setting_changes_nothing() {
         for v in 0..=255 {
             assert_eq!(eclairer(v, Lumiere::default()), v);
