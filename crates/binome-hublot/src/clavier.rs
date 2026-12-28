@@ -63,7 +63,7 @@ pub struct Clavier {
     verrouilles: u32,
     /// Le keysym de chaque place.
     places: [Option<u32>; PLACES],
-    /// La place à prendre ensuite : la plus ancienne.
+    /// La place à prendre ensuite, la plus ancienne, au tour près.
     suivante: usize,
     /// Les derniers modificateurs envoyés.
     envoyes: Option<(u32, u32)>,
@@ -235,7 +235,7 @@ impl Clavier {
                 break;
             };
             self.places[rang] = Some(keysym);
-            self.suivante = (rang + 1) % PLACES;
+            self.suivante = rang + 1;
             change = true;
         }
         if change {
