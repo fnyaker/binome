@@ -6,13 +6,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use binome_connecteur::{Entrant, Machine};
+use binome_connecteur::Machine;
 use binome_distant::{Gel, Trame};
 use binome_miroir::Echange;
 use binome_partage::{Motif, Reunion};
 use futures_util::future::BoxFuture;
 use serde::Serialize;
 use time::OffsetDateTime;
+use tokio::io::AsyncWrite;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -155,6 +156,7 @@ impl Arret {
 
     /// Vide la machine. Ses conteneurs restent figés tant que ce qui est rendu
     /// n'est pas lâché : rien ne s'y écrit après le dernier échange.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn vider(
         &self,
         s: &AppState,
@@ -212,8 +214,10 @@ impl Arret {
     }
 
     /// Raconte l'arrêt au PC qui l'a demandé, jusqu'à ce qu'il puisse s'éteindre.
-    pub(super) async fn raconter(&self, mut entrant: Entrant) -> std::io::Result<()> {
-        let flux = &mut entrant.flux;
+    pub(super) async fn raconter(
+        &self,
+        flux: &mut (impl AsyncWrite + Unpin),
+    ) -> std::io::Result<()> {
         let mut etat = self.etat.subscribe();
         let mut dit = String::new();
         loop {
@@ -256,6 +260,7 @@ impl Arret {
     }
 }
 
+#[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
 fn arreter(travaux: &[Arc<Distance>]) {
     for t in travaux {
         t.chez.arreter();
@@ -301,6 +306,9 @@ mod tests {
     use super::*;
     use binome_partage::{Conflits, Ecart};
     use std::sync::Mutex;
+
+    /// Rien de tout cela n'attend vraiment.
+    const DELAI: Duration = Duration::from_secs(5);
 
     fn textes(l: &[&str]) -> Vec<String> {
         l.iter().map(|t| t.to_string()).collect()
@@ -361,9 +369,88 @@ mod tests {
         );
     }
 
+    /// Ce que lit le PC qui a demandé son arrêt, mot à mot.
+    #[tokio::test]
+    async fn le_pc_lit_chaque_etape_une_seule_fois() {
+        let raconter = async |arret: Arc<Arret>, ordres: fn(&Arret, usize) -> bool| {
+            let (mut ici, mut la_bas) = tokio::io::duplex(4096);
+            let conte = arret.clone();
+            let conte = tokio::spawn(async move { conte.raconter(&mut ici).await });
+            let mut lu = Vec::new();
+            // Chaque état est vu avant le suivant.
+            for n in 0.. {
+                tokio::task::yield_now().await;
+                if !ordres(&arret, n) {
+                    break;
+                }
+            }
+            while let Some(t) = Trame::lire(&mut la_bas).await.unwrap() {
+                lu.push(t);
+            }
+            conte.await.unwrap().unwrap();
+            lu
+        };
+        fn projet(a: &Arret, nom: &str, faits: usize, total: usize) {
+            a.etat.send_modify(|e| {
+                (e.projet, e.faits, e.total) = (Some(nom.into()), faits, total);
+            });
+        }
+        let etape = |t: &str| Trame::Etape(t.into());
+
+        let lu = raconter(Arret::nouveau().0, |a, n| {
+            match n {
+                0 => projet(a, "Site", 0, 2),
+                // Le même, relu parce qu'autre chose a changé.
+                1 => a.passer(Etape::EnCours),
+                2 => projet(a, "Appli", 1, 2),
+                // Entre le dernier envoi et la fin.
+                3 => projet(a, "Appli", 2, 2),
+                4 => a.etat.send_modify(|e| {
+                    e.restes = vec![Reste::nouveau("Site", "gros", &[])];
+                    e.etape = Etape::Pret;
+                }),
+                _ => return false,
+            }
+            true
+        });
+        let lu = tokio::time::timeout(DELAI, lu).await.unwrap();
+        assert_eq!(
+            lu,
+            [
+                etape("Dernier envoi du projet « Site » (1 sur 2)…"),
+                etape("Dernier envoi du projet « Appli » (2 sur 2)…"),
+                etape("Reste sur ce PC : Site : gros"),
+                Trame::Fin(0),
+            ]
+        );
+
+        let bloque = raconter(Arret::nouveau().0, |a, _| {
+            a.passer(Etape::Bloque("non".into()));
+            false
+        });
+        assert_eq!(bloque.await, [Trame::Refus("non".into())]);
+        let annule = raconter(Arret::nouveau().0, |a, n| {
+            projet(a, "Site", 0, 1);
+            if n == 1 {
+                a.fin.cancel();
+            }
+            n < 1
+        });
+        let lu = annule.await;
+        assert!(
+            matches!(&lu[1..], [Trame::Refus(t)] if t.contains("annulé")),
+            "{lu:?}"
+        );
+    }
+
     /// Ce qui échoue attend l'humain : il réessaie, ou s'en passe.
     #[tokio::test]
     async fn ce_qui_bloque_attend_un_ordre() {
+        let essai = tokio::time::timeout(DELAI, un_ordre_debloque());
+        essai.await.expect("un ordre débloque");
+    }
+
+    async fn un_ordre_debloque() {
         let (arret, mut ordres) = Arret::nouveau();
         // Rien ne bloque encore : réessayer n'a pas de sens, et ne compte pas.
         arret.insister(false);

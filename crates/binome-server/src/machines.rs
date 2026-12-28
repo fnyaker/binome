@@ -4,6 +4,8 @@
 //! (`binome-agents/src/places.rs`) : des agents peuvent y travailler.
 
 mod arret;
+#[cfg(test)]
+mod essai;
 pub(crate) mod miroirs;
 
 use std::collections::{BTreeMap, HashMap};
@@ -185,7 +187,8 @@ impl Machines {
             if entrant.entete.genre == ETEINDRE {
                 let forcer = entrant.entete.details["forcer"] == true;
                 let arret = eteindre(s, machine, lien, forcer);
-                tokio::spawn(async move { arret.raconter(entrant).await });
+                let mut flux = entrant.flux;
+                tokio::spawn(async move { arret.raconter(&mut flux).await });
                 continue;
             }
             let (comptoir, machine) = (self.comptoir.clone(), machine.id.clone());

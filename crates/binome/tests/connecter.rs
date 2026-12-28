@@ -586,9 +586,14 @@ async fn attendre(quoi: &str, vrai: impl AsyncFn() -> bool) {
 async fn un_agent_travaille_sur_le_pc_et_son_travail_revient() {
     let (m, mut pc) = Monde::nouveau("seulement:tour").await;
     let (s, ici, outils) = (&m.s, &m.ici, &m.outils);
+    // Un secret du coffre, recopié dans un fichier au nom banal : il reste ici.
+    let secret = json!({ "name": "CLE", "value": "motus-et-bouche" });
+    s.api("PUT", "secrets", secret).await;
+    std::fs::write(ici.join("notes.txt"), "clé : motus-et-bouche").unwrap();
     let mut fil = Fil::ouvrir(s, &m.projet).await;
     fil.dire("bonjour").await;
     let dit = fil.reponse().await;
+    assert!(!m.miroir().join("notes.txt").exists());
     // Le jeton court, et rien d'autre de ce fichier.
     assert!(dit.starts_with("un sois bref {claudeAiOauth:{"), "{dit}");
     assert!(

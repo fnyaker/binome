@@ -82,6 +82,25 @@ async fn without_restarts_a_crash_is_only_reported() {
     e.quiet_errors().await;
 }
 
+/// Un harness qui plante à chaque fois ne se relance pas sans fin.
+#[tokio::test]
+async fn restarts_are_counted() {
+    let e = env(vec![avec(
+        "a1",
+        "Assistant",
+        json!({ "harnessRestarts": 2 }),
+    )])
+    .await;
+    e.flags("--crash");
+    let mut c = e.join("Maître").await;
+    c.say("bonjour").await;
+    for relance in [true, true, false] {
+        let text = system_text(&mut c).await;
+        assert_eq!(text.ends_with("Binome le relance."), relance, "{text}");
+    }
+    e.quiet_errors().await;
+}
+
 #[tokio::test]
 async fn a_model_at_its_limit_hands_over_until_the_human_calls_it_back() {
     let e = env(vec![avec("a1", "Assistant", secours())]).await;

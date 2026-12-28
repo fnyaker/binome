@@ -247,6 +247,32 @@ mod tests {
     }
 
     #[test]
+    fn chaque_pc_retrouve_son_miroir() {
+        // Le nom reste sur le disque.
+        assert_eq!(miroir("m1"), "pc-m1");
+        let racine = tempfile::tempdir().unwrap();
+        let store = Store::open(racine.path()).unwrap();
+        let projet = tempfile::tempdir().unwrap();
+        let miroirs = Miroirs::default();
+        let depot = miroirs.depot(&store, "p").unwrap();
+        depot.ouvrir_ailleurs(&miroir("m1"), projet.path()).unwrap();
+        assert_eq!(miroirs.projets_de(&store, "m1"), ["p"]);
+        assert!(miroirs.projets_de(&store, "m2").is_empty());
+        miroirs.oublier(&store, "p");
+        assert!(miroirs.projets_de(&store, "m1").is_empty());
+    }
+
+    #[test]
+    fn un_seul_echange_a_la_fois_par_projet_et_par_pc() {
+        let miroirs = Miroirs::default();
+        let tenu = miroirs.verrou("p", "m1");
+        let _garde = tenu.try_lock().unwrap();
+        assert!(miroirs.verrou("p", "m1").try_lock().is_err());
+        assert!(miroirs.verrou("p", "m2").try_lock().is_ok());
+        assert!(miroirs.verrou("q", "m1").try_lock().is_ok());
+    }
+
+    #[test]
     fn l_agent_n_apprend_que_ce_qui_lui_demande_quelque_chose() {
         let mut dits = BTreeSet::new();
         let mut dit = |r, e: &[_]| avis(&fait(r, e), &mut dits).join("\n");
@@ -270,6 +296,58 @@ mod tests {
         let gros = [("film.mp4", Motif::TropGros)];
         assert!(dit(Reunion::Rien, &gros).contains(": film.mp4."));
         assert_eq!(dit(Reunion::Rien, &gros), "");
+    }
+
+    #[tokio::test]
+    async fn le_travail_revient_et_l_agent_apprend_ce_qui_manque() {
+        let d = tempfile::tempdir().unwrap();
+        let projet = d.path().join("projet");
+        std::fs::create_dir(&projet).unwrap();
+        std::fs::write(projet.join("a.txt"), "un\n").unwrap();
+        let (pc, chez) = super::super::essai::pc(d.path(), "p1").await;
+        let store = Store::open(d.path().join("donnees")).unwrap();
+        let distance = Distance::nouvelle(chez, "m1", "p1", &projet, &store, Arc::default());
+        assert!(distance.consigne().contains("« m1 »"));
+        let echanger = || distance.echanger("Claude", vec![]);
+        echanger().await.unwrap();
+        assert!(distance.avis().is_empty());
+        let la_bas = d.path().join("pc/p1/dossier");
+        assert_eq!(
+            std::fs::read_to_string(la_bas.join("a.txt")).unwrap(),
+            "un\n"
+        );
+
+        std::fs::write(la_bas.join("b.txt"), "fait\n").unwrap();
+        std::fs::write(la_bas.join(".env"), "CLE=1\n").unwrap();
+        echanger().await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(projet.join("b.txt")).unwrap(),
+            "fait\n"
+        );
+        // Dit une seule fois.
+        let avis = distance.avis();
+        assert!(avis.len() == 1 && avis[0].contains(".env"), "{avis:?}");
+        assert!(distance.avis().is_empty());
+
+        // Tout est rendu : plus rien ne part ni ne revient, sauf si le PC reste.
+        std::fs::write(la_bas.join("c.txt"), "tard\n").unwrap();
+        distance.rendre(true);
+        echanger().await.unwrap();
+        assert!(!projet.join("c.txt").exists());
+        distance.rendre(false);
+        echanger().await.unwrap();
+        assert!(projet.join("c.txt").exists());
+
+        // Une erreur de l'agent reste la sienne, tant que le PC est là.
+        let sienne = || SessionError::Timeout(1);
+        assert!(matches!(
+            distance.expliquer(sienne()),
+            SessionError::Timeout(1)
+        ));
+        pc.arreter().await;
+        assert!(echanger().await.is_err());
+        let dite = distance.expliquer(sienne());
+        assert!(matches!(dite, SessionError::Machine(m) if m == "m1"));
     }
 
     #[test]

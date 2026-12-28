@@ -119,16 +119,19 @@ fn consignes(pc: &Path, login: &Login) -> Vec<BTreeMap<String, String>> {
 }
 
 impl Inner {
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) fn donner_machines(&self, machines: Arc<Machines>) {
         let _ = self.machines.set(machines);
     }
 
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) fn secrets_du_projet(&self) -> Vec<String> {
         self.masque().valeurs()
     }
 
     /// Prépare le conteneur d'un agent sur la machine de `sur_la_machine` : son
     /// dossier d'abord, puis l'image, que ce PC fabrique, et sa connexion.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn lancer_ailleurs(
         self: &Arc<Self>,
         agent: &ProjectAgent,
@@ -217,6 +220,7 @@ impl Inner {
 
     /// Range sur le PC les consignes de l'humain et le jeton court du harness,
     /// remplacé là-bas dès qu'il change ici.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     async fn installer(
         &self,
         plan: &ContainerPlan,
@@ -262,6 +266,7 @@ impl Inner {
     }
 
     /// Un échange pendant qu'un agent travaille là-bas ; `None` : tout va bien.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn echanger(&self, agent: &ProjectAgent, d: &Distance) -> Option<String> {
         let fait = d.echanger(&agent.name, self.secrets_du_projet()).await;
         let e = fait.err()?;
@@ -271,6 +276,7 @@ impl Inner {
 
     /// La machine `nom` est revenue : ce qu'un tour coupé y a laissé entre dans
     /// le projet.
+    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(super) async fn rattraper(self: &Arc<Self>, nom: &str) {
         let Ok((dossier, _)) =
             super::code::lieux(&self.store, &self.agents, &self.project_id, None)
@@ -343,8 +349,10 @@ mod tests {
         }
         ecrire("skills/a/image.png", &[0xff, 0xfe]);
         ecrire("skills/a/trop.md", &vec![b'x'; LOT_FOYER as usize + 1]);
-        ecrire("skills/a/gros.md", &vec![b'x'; LOT_FOYER as usize]);
-        ecrire("skills/b/petit.md", b"y");
+        // Avec CLAUDE.md, juste un envoi plein ; puis un autre à lui seul.
+        ecrire("skills/a/gros.md", &vec![b'x'; LOT_FOYER as usize - 9]);
+        ecrire("skills/b/plein.md", &vec![b'y'; LOT_FOYER as usize]);
+        ecrire("skills/c/petit.md", b"y");
         std::os::unix::fs::symlink("/etc/passwd", d.path().join(".claude/skills/lien")).unwrap();
         let lots = consignes(d.path(), &login);
         let noms: Vec<Vec<&str>> = lots
@@ -354,9 +362,9 @@ mod tests {
         assert_eq!(
             noms,
             [
-                vec![".claude/CLAUDE.md"],
-                vec![".claude/skills/a/gros.md"],
-                vec![".claude/skills/b/petit.md"],
+                vec![".claude/CLAUDE.md", ".claude/skills/a/gros.md"],
+                vec![".claude/skills/b/plein.md"],
+                vec![".claude/skills/c/petit.md"],
             ]
         );
         assert_eq!(lots[0][".claude/CLAUDE.md"], "sois bref");
