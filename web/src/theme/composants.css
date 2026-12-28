@@ -18,6 +18,8 @@ html {
   color: var(--text);
   background: var(--ground);
   -webkit-font-smoothing: antialiased;
+  /* Au toucher : l'accent, pas le bleu du navigateur. */
+  -webkit-tap-highlight-color: var(--accent-wash);
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
