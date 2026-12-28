@@ -51,6 +51,10 @@ Binome regarde s'il existe plus récent, prévient, et s'arrête là.
   d'origine » revient à celle livrée avec Binome. L'ancienne image se retire
   dans la place sur le disque.
 
+Antigravity vient d'une archive, pas de npm : sa version et ses sommes changent avec
+Binome (`Archive`, `catalog.rs`, d'après le registre ACP), l'écran le dit « Non
+vérifié ».
+
 Réglage « Chercher des mises à jour » : une fois par jour (par défaut, la
 première deux minutes après le lancement) ou à la demande. Les demandes sont les
 mêmes chez tout le monde : le dépôt de Binome et **tous** les paquets du

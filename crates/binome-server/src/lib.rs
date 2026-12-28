@@ -24,6 +24,7 @@
 //! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `/api/services…`, `POST /api/projects/{id}/services/{service}/mcp?agent=` — services reliés (voir `docs/services-relies.md`)
 //! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
@@ -59,6 +60,7 @@ mod chat;
 mod code;
 mod coffre;
 mod connaissances;
+mod connexions;
 mod conversation;
 mod croquis;
 mod depot;
@@ -130,6 +132,7 @@ pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use connaissances::{Charger as ChargerSens, texte_pdf};
+pub use connexions::catalogue::Adresses;
 pub use reseau::sortie_des_images;
 pub use room::Room;
 
@@ -165,6 +168,7 @@ struct Inner {
     acces: acces::Acces,
     harness: harness::Harness,
     machines: Arc<machines::Machines>,
+    liaisons: connexions::Liaisons,
     /// Les plugins proposés (`docs/plugins.md` § 7).
     plugins_proposes: Mutex<Arc<[plugins::catalogue::Propose]>>,
 }
@@ -223,6 +227,7 @@ impl AppState {
                 acces,
                 harness,
                 machines: Default::default(),
+                liaisons: Default::default(),
                 plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
             }),
         }
@@ -256,6 +261,15 @@ impl AppState {
 
     pub(crate) fn harness(&self) -> &harness::Harness {
         &self.inner.harness
+    }
+
+    pub(crate) fn liaisons(&self) -> &connexions::Liaisons {
+        &self.inner.liaisons
+    }
+
+    /// Remplace les adresses des services livrés (tests).
+    pub fn set_services(&self, adresses: Adresses) {
+        self.inner.liaisons.remplacer(adresses);
     }
 
     pub(crate) fn machines(&self) -> &Arc<machines::Machines> {
@@ -918,6 +932,7 @@ pub fn router(state: AppState) -> Router {
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
         .merge(harness::routes())
+        .merge(connexions::api::routes())
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -932,6 +947,10 @@ pub fn router(state: AppState) -> Router {
         ));
     let mcp = Router::new()
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .route(
+            "/api/projects/{id}/services/{service}/mcp",
+            post(connexions::relais::recevoir),
+        )
         .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -950,6 +969,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(connexions::api::RETOUR, get(connexions::api::retour))
         .route(binome_connecteur::CHEMIN, get(machines::lien))
         .route(
             "/api/appels/{projet}/{flux}/{secret}",
@@ -1319,9 +1339,10 @@ async fn put_settings(
     binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
-    settings.mcp_servers =
-        serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
+    settings.mcp_servers =
+        serveurs_mcp::valider_reglages(&settings.mcp_servers, &saved.mcp_servers)
+            .map_err(ApiError::BadRequest)?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
