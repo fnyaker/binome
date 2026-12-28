@@ -164,6 +164,8 @@ fn sujet(genre: ApprovalKind) -> &'static str {
         ApprovalKind::Merge => "demande à remettre son travail au projet",
         ApprovalKind::Backend => "demande des droits pour une carte",
         ApprovalKind::ProjectOptions => "demande à ajouter une option au projet",
+        ApprovalKind::ProjectMethod => "demande à changer une méthode du projet",
+        ApprovalKind::SharedMethod => "demande à changer une méthode de tous les projets",
     }
 }
 

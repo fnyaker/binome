@@ -393,7 +393,6 @@ impl Chat {
     }
 
     /// Les valeurs que rien ne doit emporter.
-    #[mutants::skip] // un PC relié est un autre programme : vu par crates/binome/tests/connecter.rs
     pub(crate) fn secrets(&self) -> Vec<String> {
         self.inner.secrets_du_projet()
     }
@@ -1173,14 +1172,14 @@ impl Inner {
         let mut handoff = None;
         let human = self.state.lock().unwrap().human_name.clone();
         let consigne = ensemble::consigne(&self.consigne_de(&agent), &human);
+        let container = active.key.container.is_some();
+        let tools = self
+            .mcp
+            .server(&self.project_id, &agent.id, container)
+            .is_some();
         if let Some(line) = command {
             blocks.push(line);
         } else if !active.instructed.swap(true, Ordering::SeqCst) {
-            let container = active.key.container.is_some();
-            let tools = self
-                .mcp
-                .server(&self.project_id, &agent.id, container)
-                .is_some();
             let mut text = instruction(
                 &agent.name,
                 &project_name,
@@ -1210,6 +1209,7 @@ impl Inner {
                 text.push_str(&crate::connaissances::outils::consigne(
                     &salle, agent_id, tools,
                 ));
+                text.push_str(&crate::methodes::index(&salle, agent_id, tools));
             }
             handoff = {
                 let mut st = self.state.lock().unwrap();
@@ -1239,6 +1239,13 @@ impl Inner {
                 blocks.extend(self.rattrapage(&agent.id, &active, batch, &channel_name));
             }
             blocks.extend(repris);
+            if tools
+                && attente.is_none()
+                && let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade)
+            {
+                let textes = batch.iter().map(|m| m.text.as_str());
+                blocks.extend(crate::methodes::signaler(&salle, agent_id, textes).await);
+            }
             blocks.extend(batch.iter().map(|m| present(m, &channel_name)));
         }
         let accepte = active.session.accepts_images();

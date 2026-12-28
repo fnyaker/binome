@@ -208,6 +208,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::cartes::pieces::outils::tool_list());
     tools.extend(crate::croquis::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
+    tools.extend(crate::methodes::outils::tool_list());
     tools.extend(depot::tool_list());
     tools.extend(crate::flux::outils::tool_list());
     tools.extend(crate::projets::tool_list());
@@ -222,7 +223,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 87] = [
+pub(crate) const LIBELLES: [(&str, &str); 91] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -302,6 +303,10 @@ const LIBELLES: [(&str, &str); 87] = [
     ("lire_source", "Lit une source trouvée"),
     ("retenir", "Retient une note pour le projet"),
     ("oublier", "Oublie une note du projet"),
+    ("chercher_methode", "Cherche une méthode"),
+    ("lire_methode", "Lit une méthode"),
+    ("ecrire_methode", "Écrit une méthode"),
+    ("retirer_methode", "Retire une méthode"),
     ("lister_flux", "Regarde les flux de travail"),
     ("lire_flux", "Lit un flux de travail"),
     ("lancer_flux", LANCE_UN_FLUX),
@@ -343,7 +348,7 @@ pub(crate) fn libelle(titre: &str) -> Option<&'static str> {
     libelle_de(nom)
 }
 
-fn libelle_de(nom: &str) -> Option<&'static str> {
+pub(crate) fn libelle_de(nom: &str) -> Option<&'static str> {
     // Un flux ouvert aux agents a son outil, `flux_<nom>`.
     if nom.starts_with("flux_") {
         return Some(LANCE_UN_FLUX);
@@ -647,6 +652,10 @@ async fn call_tool(
                     rendu = documents.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
+                    let methode = crate::methodes::outils::call(room, agent_id, other, args);
+                    rendu = methode.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
                     rendu = recettes::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
@@ -704,6 +713,9 @@ async fn call_tool(
         },
     );
     let mut content = vec![json!({ "type": "text", "text": text })];
+    if !is_error && let Some(suite) = crate::methodes::apres_outil(room, agent_id, name).await {
+        content.push(json!({ "type": "text", "text": suite }));
+    }
     if let Some(donnees) = image {
         content.push(json!({ "type": "image", "data": donnees, "mimeType": "image/png" }));
     }
@@ -946,10 +958,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 82);
-        assert_eq!(names(true).len(), 84);
-        assert_eq!(names(true)[..82], names(false)[..]);
-        assert_eq!(names(true)[82..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 86);
+        assert_eq!(names(true).len(), 88);
+        assert_eq!(names(true)[..86], names(false)[..]);
+        assert_eq!(names(true)[86..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..23],
             [
@@ -1013,6 +1025,10 @@ mod tests {
                 "lire_source",
                 "retenir",
                 "oublier",
+                "chercher_methode",
+                "lire_methode",
+                "ecrire_methode",
+                "retirer_methode",
                 "commiter",
                 "pousser",
                 "recuperer",

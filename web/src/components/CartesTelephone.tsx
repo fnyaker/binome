@@ -10,6 +10,7 @@ import { estTerminal } from "../terminal";
 import { estTournoi } from "../tournoi";
 import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
+import { estMethodes } from "../methodes";
 import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
 import { estHublot } from "../hublot/carte";
@@ -24,6 +25,7 @@ import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
+import MethodesVue from "./MethodesVue";
 import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
 import CarteHublot from "./CarteHublot";
@@ -218,6 +220,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                 when={!estFichier(el())}
                 fallback={<FichierVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
               >
+              <Show when={!estMethodes(el())} fallback={<MethodesVue sync={sync} id={props.id} entete={entete} onReglages={reglages} />}>
               <Show
                 when={!estConnaissances(el())}
                 fallback={<ConnaissancesVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
@@ -238,6 +241,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
               </Show>
               </Show>

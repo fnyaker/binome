@@ -16,7 +16,7 @@ export default function ConnaissancesSection(props: { settings: Settings; save: 
     const texte = await props.save({ ...s(), ...change });
     setRefus(texte === null ? null : { nom, texte });
   };
-  const coche = (nom: string, cle: "knowledgeCitations" | "agentMemory", aide: string) => (
+  const coche = (nom: string, cle: "knowledgeCitations" | "agentMemory" | "methods", aide: string) => (
     <Ligne nom={nom} aide={aide} refus={refusDe(cle)}>
       {(l) => <input {...l} type="checkbox" checked={s()[cle]} onChange={(e) => regler(cle, { [cle]: e.currentTarget.checked })} />}
     </Ligne>
@@ -57,6 +57,7 @@ export default function ConnaissancesSection(props: { settings: Settings; save: 
       <Groupe titre="Agents">
         {coche("Citer les sources", "knowledgeCitations", "Un agent dit d'où vient ce qu'il a trouvé dans le projet.")}
         {coche("Mémoire écrite par les agents", "agentMemory", "Sinon, toi seul écris dans la mémoire du projet ; ils la lisent.")}
+        {coche("Méthodes données aux agents", "methods", "L'agent reçoit la façon de s'y prendre quand la tâche s'y prête. Elles se lisent et s'écrivent dans la carte Méthodes.")}
       </Groupe>
     </section>
   );

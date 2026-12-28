@@ -3,6 +3,7 @@
 //! une question, par les mots et par le sens. Rien ici ne sait d'où vient un
 //! texte ni qui le demande : le serveur donne les sources et les portées.
 
+pub mod classement;
 pub mod decoupe;
 pub mod extrait;
 #[cfg(feature = "granite")]

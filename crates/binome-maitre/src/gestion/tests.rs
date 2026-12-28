@@ -15,6 +15,7 @@ image) a_l_image dehors "$3" ;;
 build) [ ! -e "$d/build-casse" ] || { echo "pas de place" >&2; exit 1; }
   echo "$3" >> "$d/images.dehors" ;;
 save) [ ! -e "$d/save-casse" ] || { echo "disque plein" >&2; exit 1; }
+  [ ! -e "$d/load-meurt" ] || exec cat /dev/zero
   echo "$2" ;;
 run)
   sleep 0.05
@@ -32,6 +33,7 @@ exec)
   case "$1 $2" in
   "podman image") a_l_image reserve "$4" ;;
   "podman load")
+    [ ! -e "$d/load-meurt" ] || { echo "illisible" >&2; exit 1; }
     # Tout est lu, même perdu : sinon « save » meurt parfois en écrivant.
     lu=$(cat); [ -e "$d/load-perd" ] || echo "$lu" >> "$d/images.reserve" ;;
   "podman volume") [ ! -e "$d/dedans-casse" ] || { echo "rien ne va" >&2; exit 1; } ;;
@@ -271,6 +273,18 @@ async fn an_image_comes_through_the_shared_store() {
     e.poser("load-perd");
     let dit = bail.apporter("img:2", |_| {}).await.unwrap_err();
     assert!(dit.contains("n'est pas arrivée"), "{dit}");
+}
+
+/// Celle qui lit s'arrête : celle qui écrit ne reste pas bloquée.
+#[tokio::test]
+async fn a_copy_ends_with_its_reader() {
+    let e = Essai::nouveau(LONG);
+    let bail = e.ouvrir(&[]).await.unwrap();
+    e.poser("load-meurt");
+    let copie = bail.apporter("img:1", |_| {});
+    let dit = tokio::time::timeout(Duration::from_secs(20), copie).await;
+    let dit = dit.expect("la copie ne finit pas").unwrap_err();
+    assert_eq!(dit, "Copie de l'image img:1 : illisible");
 }
 
 #[tokio::test]

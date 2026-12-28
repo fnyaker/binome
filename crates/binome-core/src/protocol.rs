@@ -173,11 +173,16 @@ pub enum ApprovalKind {
     /// Ce que le back-end d'une carte demande : réseau, dossier du projet, image
     /// (voir `docs/back-end.md` § 1).
     Backend,
+    /// Un agent écrit ou retire une méthode du projet (voir
+    /// `docs/methodes.md`).
+    ProjectMethod,
+    /// La même chose, pour tous les projets.
+    SharedMethod,
 }
 
 impl ApprovalKind {
-    /// Celles que règle `approvals` ; `ProjectOptions` a son propre réglage,
-    /// qui sait aussi refuser.
+    /// Celles que règle `approvals` ; les options et les méthodes ont leurs
+    /// propres réglages, qui savent aussi refuser.
     pub const ALL: [ApprovalKind; 10] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
@@ -371,6 +376,9 @@ pub enum ServerMsg {
         etat: serde_json::Value,
         memoire: bool,
     },
+    /// Les méthodes, ou ce qui s'y rapporte, ont changé : à relire (voir
+    /// `docs/methodes.md` § 7).
+    Methodes,
     /// Les exécutions de flux qui ont changé (voir `docs/flux.md`) ; `complet` :
     /// toutes celles à connaître, à la connexion. Leur forme appartient au
     /// serveur.
@@ -833,6 +841,14 @@ mod tests {
         );
         let lu: ServerMsg = serde_json::from_value(copies.clone()).unwrap();
         assert_eq!(json(&lu), copies);
+    }
+
+    #[test]
+    fn the_methods_message_only_says_to_read_again() {
+        assert_eq!(
+            json(&ServerMsg::Methodes),
+            serde_json::json!({ "type": "methodes" })
+        );
     }
 
     #[test]

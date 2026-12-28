@@ -16,6 +16,8 @@ async function projet(page: Page, nom: string) {
   await page.locator(".new-project input").fill(nom);
   await page.locator(".new-project button").click();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
+  // Avant la connexion, un message ne part pas.
+  await expect(page.locator(".status.online")).toBeAttached();
   return new URL(page.url()).searchParams.get("projet")!;
 }
 

@@ -82,11 +82,16 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
   { kind: "backend", label: "Droits du back-end d'une carte" },
 ];
 
+/** Celles-ci ont leurs propres modes (heritage.ts), et ne sont pas dans la liste. */
+const AUTRES_DEMANDES: Record<string, string> = {
+  projectOptions: "Option ajoutée au projet",
+  projectMethod: "Méthode du projet",
+  sharedMethod: "Méthode de tous les projets",
+};
+
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */
 export function permissionLabel(kind = "permission"): string {
-  // Celle-ci a ses propres modes (heritage.ts), et n'est pas dans la liste.
-  if (kind === "projectOptions") return "Option ajoutée au projet";
-  return APPROVAL_KINDS.find((k) => k.kind === kind)?.label ?? "Demande d'un agent";
+  return AUTRES_DEMANDES[kind] ?? APPROVAL_KINDS.find((k) => k.kind === kind)?.label ?? "Demande d'un agent";
 }
 
 /** Le choix d'un champ de limite. */

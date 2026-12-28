@@ -35,6 +35,7 @@
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/methodes/…` — manières de faire (voir `docs/methodes.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
@@ -79,6 +80,7 @@ mod langages;
 mod machines;
 mod maitre;
 mod mcp;
+mod methodes;
 mod modeles;
 mod moments;
 mod navigateur;
@@ -88,6 +90,7 @@ mod projets;
 mod recettes;
 mod reseau;
 mod resume;
+mod retard;
 mod room;
 mod rust;
 pub(crate) mod sauvegardes;
@@ -327,7 +330,7 @@ impl AppState {
     /// Le modèle de sens arrive ou part : les index ouverts le voient.
     pub(crate) fn modele_de_sens_change(&self) {
         for room in self.rooms() {
-            room.connaissances.reglages();
+            room.savoir_change();
         }
     }
 
@@ -356,6 +359,13 @@ impl AppState {
     /// déposer une capture.
     pub fn jeton_capture(&self) -> &str {
         &self.inner.jeton_capture
+    }
+
+    /// Le moteur a-t-il reçu les `n` premières écritures de ce navigateur ? Oui
+    /// aussi d'un projet fermé : personne n'y écrit.
+    pub(crate) fn a_recu(&self, projet: &str, pair: binome_core::loro::PeerID, n: i32) -> bool {
+        let salle = self.inner.rooms.lock().unwrap().get(projet).cloned();
+        salle.is_none_or(|r| r.read(|d| d.oplog_vv().get(&pair).copied().unwrap_or(0) >= n))
     }
 
     /// La salle d'un projet, chargée depuis le disque à la première demande.
@@ -475,7 +485,7 @@ impl AppState {
             room.revoir_les_terminaux();
             room.revoir_les_langages();
             room.chat().refresh_agents();
-            room.connaissances.reglages();
+            room.savoir_change();
             room.chat().revoir_les_freins();
             room.revoir_les_files();
         }
@@ -908,6 +918,7 @@ pub fn router(state: AppState) -> Router {
         .merge(machines::routes())
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(methodes::api::routes())
         .merge(croquis::routes())
         .merge(moments::routes())
         .merge(documents::api::routes())
@@ -925,6 +936,10 @@ pub fn router(state: AppState) -> Router {
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
         .route("/ws/hublot/{id}/{carte}", get(hublot::vue::ouvrir))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            retard::attendre,
+        ))
         .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -1358,7 +1373,7 @@ async fn put_settings(
         j.regler(settings.journal_size);
     }
     for room in s.rooms() {
-        room.connaissances.reglages();
+        room.savoir_change();
     }
     let ouverts: Vec<_> = s.inner.rooms.lock().unwrap().values().cloned().collect();
     for r in &ouverts {

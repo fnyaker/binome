@@ -193,6 +193,12 @@ fn dire(room: &Weak<Room>, v: &Vivant, phase: Phase, raison: &str) {
     }
 }
 
+/// Au bout de combien de temps sans usage ce back-end s'éteint.
+fn veille(b: &Backend) -> Option<Duration> {
+    let minutes = u64::from(b.veille());
+    (b.vie == Vie::Vue).then(|| Duration::from_secs(60 * minutes))
+}
+
 /// Rend la main quand il faut arrêter ce lancement-ci. `tourne` : le back-end,
 /// une fois lancé ; il peut se reposer.
 async fn interrompu(
@@ -202,8 +208,7 @@ async fn interrompu(
     mien: &str,
     tourne: Option<&Backend>,
 ) -> Fin {
-    let veille = tourne.filter(|b| b.vie == Vie::Vue);
-    let veille = veille.map(|b| Duration::from_secs(60 * u64::from(b.veille())));
+    let veille = tourne.and_then(veille);
     let mut seconde = tokio::time::interval(Duration::from_secs(1));
     loop {
         tokio::select! {
@@ -424,6 +429,15 @@ pub(super) fn depart(room: &Room, carte: &str) -> Option<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_backend_that_follows_its_page_goes_to_sleep() {
+        let v = |b: serde_json::Value| veille(&Backend::lire(&b).unwrap());
+        let dort = json!({ "hublot": {}, "veille": 5 });
+        assert_eq!(v(dort), Some(Duration::from_secs(300)));
+        let reste = json!({ "langage": "python", "vie": "toujours" });
+        assert_eq!(v(reste), None);
+    }
 
     #[test]
     fn each_try_waits_longer() {

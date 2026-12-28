@@ -275,6 +275,8 @@ fn a_mirror_is_not_removed_during_an_exchange() {
         };
         trame::dire(&mut &ici, &montrer).unwrap();
         ecouter(&mut &ici).unwrap();
+        // Lu en entier : couper pendant qu'il écrit serait une autre erreur.
+        assert!(trame::recevoir(&mut &ici, &mut std::io::sink(), u64::MAX).unwrap());
         let (fini, fin) = std::sync::mpsc::channel();
         let poste = &b.poste;
         s.spawn(move || fini.send(poste.oublier("p")).unwrap());

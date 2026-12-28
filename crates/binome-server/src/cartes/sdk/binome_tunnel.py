@@ -27,6 +27,10 @@ _REPRISE = (0.05, 2.0)
 # Reçoit aussi les erreurs des fonctions ; `binome` y met la sienne, qui les
 # donne à l'agent qui a écrit la carte.
 signaler = None
+# Le code de la carte est fini : `t = tunnel(...)` a rangé son tunnel. `binome` y
+# met le sien ; sinon, la première fonction attend `_PATIENCE` secondes.
+pret = threading.Event()
+_PATIENCE = 1.0
 
 
 class Tunnel:
@@ -39,6 +43,7 @@ class Tunnel:
         self._prise = None
         self._ferme = threading.Event()
         self._ecriture = threading.Lock()
+        self._attendu = False
         threading.Thread(target=self._vivre, name="tunnel " + nom).start()
 
     def envoyer(self, octets):
@@ -103,12 +108,15 @@ class Tunnel:
             recus += morceau
         return bytes(recus)
 
-    @staticmethod
-    def _appeler(f, *args):
+    def _appeler(self, f, *args):
         """Une erreur de la fonction se lit dans le journal et dans la carte, sans
         couper le tunnel."""
         if f is None:
             return
+        if not self._attendu:
+            # Un code qui tourne en boucle ne finit jamais : une fois suffit.
+            pret.wait(_PATIENCE)
+            self._attendu = True
         try:
             f(*args)
         except Exception as e:

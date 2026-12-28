@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import { Annulation, type Dehors } from "./annulation";
-import { Actor, surNom, wsUrl } from "./api";
+import { Actor, joindreEcrits, surNom, wsUrl } from "./api";
 import type { ChoixAvis, Execution } from "./apercu";
 import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
@@ -63,6 +63,8 @@ type ServerMsg =
   | MontrerFichier
   | MessageDocument
   | MessageConnaissances
+  /** Une méthode a changé : l'état est à relire (docs/methodes.md § 7). */
+  | { type: "methodes" }
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -136,6 +138,7 @@ export class ProjectSync {
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
   private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
+  private abonnesMethodes = new Set<() => void>();
   private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
@@ -145,6 +148,7 @@ export class ProjectSync {
   private pendingPresence: PresenceState | null = null;
   readonly actor: Actor;
   private readonly arreterNom: () => void;
+  private readonly arreterEcrits: () => void;
 
   constructor(
     readonly projectId: string,
@@ -159,6 +163,11 @@ export class ProjectSync {
       if (this.essai) return;
       setQui({ name });
       if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: "hello", actor: this.actor }));
+    });
+    // Coupée, la page n'enverra rien : le moteur n'a rien à attendre.
+    this.arreterEcrits = joindreEcrits(() => {
+      const n = this.doc.oplogVersion().get(this.doc.peerIdStr);
+      return n && this.ws?.readyState === WebSocket.OPEN ? `${this.projectId} ${this.doc.peerIdStr} ${n}` : "";
     });
     const [state, setState] = createStore<ProjectJSON>(emptyProject());
     this.state = state;
@@ -284,6 +293,12 @@ export class ProjectSync {
     return () => this.abonnesConnaissances.delete(f);
   }
 
+  /** Prévient quand les méthodes sont à relire (docs/methodes.md § 7) ; rend de quoi se désabonner. */
+  surMethodes(f: () => void): () => void {
+    this.abonnesMethodes.add(f);
+    return () => this.abonnesMethodes.delete(f);
+  }
+
   /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
   surMontrer(f: (m: MontrerFichier) => void): () => void {
     this.abonnesMontrer.add(f);
@@ -391,6 +406,7 @@ export class ProjectSync {
   close() {
     this.closed = true;
     this.arreterNom();
+    this.arreterEcrits();
     this.ws?.close();
   }
 
@@ -500,6 +516,9 @@ export class ProjectSync {
         break;
       case "connaissances":
         for (const f of this.abonnesConnaissances) f(msg);
+        break;
+      case "methodes":
+        for (const f of this.abonnesMethodes) f();
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);

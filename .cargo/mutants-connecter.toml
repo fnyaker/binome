@@ -1,0 +1,20 @@
+# Les fonctions du serveur que mutants.toml laisse au test entre deux programmes,
+# crates/binome/tests/connecter.rs : la même liste. À lancer ainsi :
+#   cargo mutants --in-place --config .cargo/mutants-connecter.toml \
+#     --baseline skip --timeout 240 --test-package binome
+# Sans « --baseline skip », l'essai de départ cherche ce test dans la crate mutée.
+#
+# examine_re ne retient pas les mutants « delete field » : les fichiers, si.
+examine_globs = [
+    "crates/binome-server/src/chat.rs",
+    "crates/binome-server/src/chat/ailleurs.rs",
+    "crates/binome-server/src/machines.rs",
+    "crates/binome-server/src/machines/arret.rs",
+]
+examine_re = [
+    'src/chat/ailleurs\.rs:.* Inner::',
+    'src/chat\.rs:.* Chat::(donner_machines|rattraper|secrets)( |$)',
+    'src/machines\.rs:.* Machines::repondre( |$)',
+    'src/machines/arret\.rs:.* (Arret::vider|arreter)( |$)',
+]
+additional_cargo_test_args = ["--test", "connecter"]

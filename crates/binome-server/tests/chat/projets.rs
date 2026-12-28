@@ -233,8 +233,17 @@ async fn a_project_is_created_from_a_model_as_previewed() {
     let relecteur = &info["agents"][1];
     assert_eq!(relecteur["harness"], "opencode");
     let consigne = relecteur["agentGuidance"].as_str().unwrap();
-    assert!(consigne.ends_with("\n\nSois bref."), "{consigne}");
-    assert!(consigne.len() > 30);
+    assert!(consigne.starts_with("Tu es le relecteur."), "{consigne}");
+    // Celle de l'application n'y est pas recopiée : elle s'y ajoute.
+    assert!(!consigne.contains("Sois bref."), "{consigne}");
+    let reglages = e.state.store().settings().unwrap();
+    let projet = e.state.store().project(&e.project).unwrap();
+    let suivie = reglages.effective(&projet.overrides, Some(&projet.agents[1].overrides));
+    let suivie = suivie.agent_guidance;
+    assert!(
+        suivie.contains("Sois bref.") && suivie.ends_with(consigne),
+        "{suivie}"
+    );
     // Il n'a rien d'autre : ses réglages sont ceux du projet.
     let mut cles: Vec<_> = relecteur.as_object().unwrap().keys().collect();
     cles.sort();
