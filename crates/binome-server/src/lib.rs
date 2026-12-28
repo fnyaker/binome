@@ -69,6 +69,7 @@ mod fichiers;
 mod flux;
 mod images;
 mod langages;
+mod langue;
 mod mcp;
 mod modeles;
 mod moments;
@@ -118,6 +119,7 @@ pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use connaissances::{Charger as ChargerSens, texte_pdf};
+pub use langue::de_depart as langue_de_depart;
 pub use room::Room;
 
 /// État partagé par toutes les requêtes.
@@ -1188,6 +1190,7 @@ async fn put_settings(
     State(s): State<AppState>,
     Json(mut settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
+    langue::verifier(settings.language.as_deref()).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
@@ -1228,6 +1231,8 @@ async fn put_settings(
     settings.mcp_servers =
         serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
+    // Une page d'avant ce réglage ne l'efface pas.
+    settings.language = settings.language.or(saved.language.clone());
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
@@ -1248,6 +1253,7 @@ async fn put_settings(
         })
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
+    langue::poser(&settings);
     s.apply_models_dir(&settings);
     if let Some(j) = s.coffre().journal() {
         j.regler(settings.journal_size);

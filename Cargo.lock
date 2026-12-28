@@ -502,6 +502,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-langue"
+version = "0.1.0"
+dependencies = [
+ "binome-langue-macro",
+ "proc-macro2",
+ "serde_json",
+ "syn 2.0.119",
+ "walkdir",
+]
+
+[[package]]
+name = "binome-langue-macro"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "binome-server"
 version = "0.1.0"
 dependencies = [
@@ -512,6 +532,7 @@ dependencies = [
  "binome-connaissances",
  "binome-core",
  "binome-flux",
+ "binome-langue",
  "binome-store",
  "binome-voix",
  "calamine",

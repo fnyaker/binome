@@ -3,6 +3,7 @@
 exports[`rubriques des deux fenêtres > application, sur le PC : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
+  Langue de Binome (language) | language english français anglais traduction
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
@@ -147,6 +148,7 @@ Appareils [appareils, ecran]
 exports[`rubriques des deux fenêtres > application, à distance : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
+  Langue de Binome (language) | language english français anglais traduction
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]

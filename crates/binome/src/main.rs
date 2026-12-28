@@ -117,7 +117,9 @@ async fn lancer() -> anyhow::Result<()> {
     let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
     // Les traces vont dans le terminal et dans le journal technique, que
     // l'humain lit depuis Diagnostic (docs/entretien.md § 3).
-    let place = store.settings().unwrap_or_default().journal_size;
+    let reglages = store.settings().unwrap_or_default();
+    binome_server::langue_de_depart(&reglages);
+    let place = reglages.journal_size;
     let journal = Arc::new(Journal::new(store.root(), dirs::home_dir(), place));
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))

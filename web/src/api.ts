@@ -414,6 +414,8 @@ export interface ContainerRuntime {
 }
 
 export interface Settings {
+  /** Le code de la langue ; absent : celle du premier navigateur. */
+  language?: string;
   theme: Theme;
   /** Accent de l'application (`#rrggbb`) ; `null` : le citron vert du thème. */
   accent: string | null;

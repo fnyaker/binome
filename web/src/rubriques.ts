@@ -4,6 +4,7 @@
 
 import type { NomIcone } from "./components/Icone";
 import { REGLAGES } from "./heritage";
+import { LANGUE_DE_BINOME } from "./langues/langue";
 import { APPROVAL_KINDS } from "./securite";
 
 export interface ReglageCite {
@@ -29,7 +30,7 @@ const APPLICATION: Rubrique[] = [
     id: "general",
     nom: "Général",
     icone: "reglages",
-    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
+    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: LANGUE_DE_BINOME, mots: "language english français anglais traduction" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
   },
   {
     id: "agents",

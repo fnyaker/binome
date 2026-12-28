@@ -368,6 +368,10 @@ pub const DEFAULT_EMERGENCY_SHORTCUT: &str = "Ctrl+Shift+Backspace";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// La langue de Binome, un code de `binome_langue::LANGUES` ; absente : celle
+    /// du premier navigateur qui l'ouvre (voir `docs/langues.md`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub theme: Theme,
     /// Accent de l'application (`#rrggbb`) ; aucun : le citron vert du thème.
     /// Un projet peut le remplacer.
@@ -681,6 +685,7 @@ pub fn validate_backups(s: &Settings, projects: &std::path::Path) -> Result<(), 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: None,
             theme: Theme::default(),
             update_check: UpdateCheck::default(),
             harness_versions: BTreeMap::new(),

@@ -129,6 +129,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "off",
+    // Les tests lisent les textes français : le premier onglet pose la langue.
+    locale: "fr-FR",
     screenshot: "only-on-failure",
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,

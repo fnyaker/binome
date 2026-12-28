@@ -35,6 +35,7 @@ import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
 import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
+import ChampLangue from "./ChampLangue";
 import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import JournalTechnique from "./JournalTechnique";
 import EntretienSection from "./EntretienSection";
@@ -140,6 +141,7 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
+      <ChampLangue onChange={(language) => tenter({ ...s(), language })} />
       <Ligne nom="Thème">
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>

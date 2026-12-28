@@ -1,0 +1,6 @@
+{
+  "Binome ne parle pas la langue « {c} ».": "Binome doesn’t speak the language “{c}”.",
+  "Essai : simple": "Trial: simple",
+  "Essai : {0} avant {nom}": "Trial: {nom} after {0}",
+  "Essai : {n} mot de {nom}": { "one": "Trial: {n} word from {nom}", "other": "Trial: {n} words from {nom}" }
+}
