@@ -1,10 +1,10 @@
 // Les bibliothèques des cartes suivent la langue de la page (docs/langues.md § 5).
 
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Mesh } from "three";
 
+import { lireDuDepot } from "../../essais/depot";
 import { texte as pont } from "../cartes/textes-pont";
 import { dansCombien, verdict } from "./apprendre";
 import * as D from "./donnees";
@@ -51,7 +51,7 @@ describe("les bibliothèques en anglais", () => {
 });
 
 it("le pont reconnaît le débit dépassé dans la langue du moteur", () => {
-  const moteur = JSON.parse(readFileSync("../crates/binome-langue/langues/en.json", "utf8")) as Record<string, string>;
+  const moteur = JSON.parse(lireDuDepot("crates/binome-langue/langues/en.json").toString()) as Record<string, string>;
   expect(moteur["Trop d'événements : {max} par seconde au plus."].startsWith(pont("Trop d'événements"))).toBe(true);
   expect(pont("Trop d'événements")).not.toContain("Trop");
 });

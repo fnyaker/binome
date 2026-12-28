@@ -55,3 +55,13 @@ fn les_textes_suivent_la_langue() {
         ]
     );
 }
+
+#[test]
+fn les_valeurs_s_ecrivent_comme_avec_format() {
+    let n = 3;
+    // Une comparaison n'est pas une valeur nommée ; une virgule peut finir.
+    assert_eq!(tr!("Trois : {}", n == 3), "Trois : true");
+    assert_eq!(tr!("{} puis {x}", n, x = 1,), "3 puis 1");
+    let appel = |v: usize| v;
+    assert_eq!(tr!("{}", appel(n)), "3");
+}

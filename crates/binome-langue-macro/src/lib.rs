@@ -113,6 +113,11 @@ fn ecrire(texte: &LitStr, lu: &Texte, valeurs: &Valeurs) -> (Jetons, Jetons) {
 /// valeurs, un `String`, écrit comme avec `format!` :
 /// `tr!("Le fichier {nom} est introuvable.")`, `tr!("Au plus {} Mo.", max)`.
 /// Dans le catalogue, les valeurs sans nom s'appellent `{0}`, `{1}`…
+///
+/// Une valeur que le texte ne montre pas se refuse, comme avec `format!` :
+/// ```compile_fail
+/// binome_langue::tr!("Rien à lire.", 1);
+/// ```
 #[proc_macro]
 pub fn tr(entree: TokenStream) -> TokenStream {
     let Simple { texte, valeurs } = parse_macro_input!(entree);

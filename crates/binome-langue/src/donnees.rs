@@ -140,16 +140,15 @@ fn sans_gabarits(texte: &str) -> String {
 /// `{{ gabarit }}`, `binome.fonction` et les noms d'outils (`lire_carte`).
 fn intouchables(texte: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let mut reste = texte;
-    while let Some(i) = reste.find('{') {
-        let double = reste[i..].starts_with("{{");
-        let suite = &reste[i + 1 + usize::from(double)..];
+    for (i, _) in texte.match_indices('{') {
+        let ouvert = &texte[i..];
+        let gabarit = ouvert.strip_prefix("{{");
+        let suite = gabarit.unwrap_or(&ouvert[1..]);
         let dedans = &suite[..suite.find('}').unwrap_or(0)];
         let nom = !dedans.is_empty() && dedans.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if double || nom {
+        if gabarit.is_some() || nom {
             out.insert(format!("{{{}}}", dedans.trim()));
         }
-        reste = suite;
     }
     for mot in texte.split(|c: char| !(c.is_alphanumeric() || "_.".contains(c))) {
         let mot = mot.trim_matches('.');
@@ -254,6 +253,7 @@ mod tests {
         assert_eq!(document("Bonjour", &[("en", "Hello")]), "Bonjour");
         assert_eq!(document("Bonjour", &[("fr", "Salut")]), "Salut");
         assert!(catalogue("pas du JSON").is_empty());
+        assert_eq!(catalogue(r#"{"Un":"One"}"#)["Un"], "One");
     }
 
     fn textes(v: Value) -> Textes {
@@ -306,6 +306,28 @@ mod tests {
         assert_eq!(est_lu("texte", "", "12, 3"), None);
         assert_eq!(est_lu("name", "", "npm"), Some(false));
         assert_eq!(est_lu("sorte", "", "npm"), None);
+    }
+
+    #[test]
+    fn les_noms_a_garder_se_reconnaissent() {
+        let vus = |t: &str| intouchables(t).into_iter().collect::<Vec<_>>();
+        assert_eq!(
+            vus("{n} de {nom_2}, {{ a.b }}"),
+            ["nom_2", "{a.b}", "{nom_2}", "{n}"]
+        );
+        // Ni du JSON, ni une accolade seule.
+        assert_eq!(vus("{ \"a\": 1 }, {} et {fin"), Vec::<String>::new());
+        assert_eq!(
+            vus("binome.etat.lire(), lire_carte. Un_Nom, fin."),
+            ["binome.etat.lire", "lire_carte"]
+        );
+    }
+
+    #[test]
+    fn un_texte_seul_garde_tous_ses_noms() {
+        let v = json!({ "nom": "Ouvre {a} et {b}" });
+        let t = textes(json!({ "Ouvre {a} et {b}": "Open {a}" }));
+        assert_eq!(fautes(&v, "", &[], &t, "f").len(), 1);
     }
 
     #[test]

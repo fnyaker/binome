@@ -78,7 +78,7 @@ describe("la langue de l'interface", () => {
   it("découpe un texte autour de ses balises", () => {
     choisirLangue("en", EN);
     expect(fragments(tr("Voir <a>le guide</a>."))).toEqual([{ texte: "See " }, { balise: "a", texte: "the guide" }, { texte: "." }]);
-    expect(fragments("a < b <c>d</c>")).toEqual([{ texte: "a < b " }, { balise: "c", texte: "d" }]);
+    expect(fragments("a < b <lien>d</lien>")).toEqual([{ texte: "a < b " }, { balise: "lien", texte: "d" }]);
     expect(fragments("")).toEqual([]);
   });
 
@@ -98,7 +98,7 @@ describe("ouvrir une langue", () => {
   it("charge le catalogue de la langue de la page", async () => {
     await ouvrirLangue("en");
     expect(langue()).toBe("en");
-    expect(Object.keys(LANGUES)).toEqual(["en", "fr"]);
+    expect(Object.entries(LANGUES).map(([code, l]) => [code, l.nom])).toEqual([["en", "English"], ["fr", "Français"]]);
     await ouvrirLangue("fr");
     expect(langue()).toBe("fr");
   });

@@ -306,7 +306,7 @@ pub fn verifier() -> Result<Vec<String>, String> {
             ));
         }
         for (cle, traduit) in lire_catalogue(&f)? {
-            // Les clés de `tests/macros.rs`.
+            // Les clés de `crates/binome-langue-macro/tests/macros.rs`.
             if !utilisees.contains_key(&cle) && !cle.starts_with("Essai : ") {
                 fautes.push(format!(
                     "{langue} : « {cle} » n'est plus dans le code, retire-le de {nom}."

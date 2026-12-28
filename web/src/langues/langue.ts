@@ -32,11 +32,11 @@ export const langue = () => active;
 export const region = () => regionActive;
 
 /** Pose une langue ; `voulues` : celles du navigateur, pour la région. */
-export function choisirLangue(code: string, catalogue: Catalogue, voulues: readonly string[] = []) {
+export function choisirLangue(code: string, catalogue: Catalogue, voulues?: readonly string[]) {
   active = code;
   textes = new Map(Object.entries(catalogue));
   accords = new Intl.PluralRules(code);
-  regionActive = voulues.find((v) => v.startsWith(`${code}-`)) ?? LANGUES[code].region;
+  regionActive = voulues?.find((v) => v.startsWith(`${code}-`)) ?? LANGUES[code].region;
 }
 
 /** Charge et pose la langue de la page ; l'anglais si elle est inconnue. */
@@ -81,10 +81,7 @@ export function trn<U extends string, P extends string>(
 /** Un texte découpé autour de ses balises, pour y mettre un lien ou du gras :
  * « Voir <a>le guide</a>. » */
 export function fragments(texte: string): { balise?: string; texte: string }[] {
-  return texte.split(/(<(\w+)>.*?<\/\2>)/).flatMap((morceau, i) => {
-    // Un découpage sur trois : le texte autour, la balise entière, puis son nom.
-    if (i % 3 === 2 || morceau === "") return [];
-    const balise = /^<(\w+)>(.*)<\/\1>$/.exec(morceau);
-    return [balise ? { balise: balise[1], texte: balise[2] } : { texte: morceau }];
-  });
+  // Un découpage par trois : le texte autour, le nom de la balise, ce qu'elle entoure.
+  const morceaux = texte.split(/<(\w+)>(.*?)<\/\1>/);
+  return morceaux.flatMap((m, i) => (i % 3 === 1 ? [{ balise: m, texte: morceaux[i + 1] }] : i % 3 === 0 && m !== "" ? [{ texte: m }] : []));
 }
