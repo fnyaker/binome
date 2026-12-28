@@ -263,11 +263,11 @@ async fn a_real_engine_runs_the_whole_project_in_one_container() {
     let dockerfile = std::fs::read_to_string(e.travail().join("Dockerfile")).unwrap();
     e.ecrire_fichier(
         "Dockerfile",
-        &dockerfile.replace("binome-recettes-base", &base),
+        dockerfile.replace("binome-recettes-base", &base),
     );
     e.ecrire_fichier(
         "compose.yaml",
-        &format!(
+        format!(
             "services:\n  site:\n    build: .\n    ports: ['8000']\n    volumes: ['./site:/site:ro', 'garde:/garde']\n  ami:\n    image: {base}\n    depends_on: [site]\n    command: [\"node\", \"-e\", \"const f = () => fetch('http://site:8000').then((r) => r.text()).then((t) => console.log('ami : ' + t), () => setTimeout(f, 300)); f(); setInterval(() => {{}}, 1000)\"]\nvolumes: {{ garde: {{}} }}\n"
         ),
     );
