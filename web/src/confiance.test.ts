@@ -16,11 +16,22 @@ describe("le badge de confiance", () => {
 
   it("se passe de ce qui manque, et des mots « rien » et « aucune »", () => {
     expect(lu("Confiance : haute")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(lu("Confiance:haute")).toEqual({ niveau: "haute", incertain: "", sources: [] });
     expect(lu("**Confiance\u00a0: Basse.** Incertain : tout")).toEqual({ niveau: "basse", incertain: "tout", sources: [] });
     expect(lu("Confiance : haute. Incertain : Rien. Sources : aucune.")).toEqual({ niveau: "haute", incertain: "", sources: [] });
     expect(lu("Confiance : haute. Source : `a.rs:3`, vu ce matin")).toEqual({ niveau: "haute", incertain: "", sources: ["a.rs:3, vu ce matin"] });
     expect(lu("Confiance : haute. Sources : a ; ; b.c")).toMatchObject({ sources: ["a", "b.c"] });
+    expect(lu("Confiance : haute. Incertain : rien . Sources : aucune .")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(lu("Confiance : haute. Incertain : la\u00a0valeur")).toMatchObject({ incertain: "la valeur" });
     expect(lu("*Confiance : haute. Sources : a_b.c*")).toMatchObject({ sources: ["a_b.c"] });
+  });
+
+  it("tolère les blancs en plus ou en moins, et les majuscules", () => {
+    const attendu = { niveau: "haute", incertain: "x", sources: ["a"] };
+    expect(lu("Confiance: haute.Incertain:x.Sources:a")).toEqual(attendu);
+    expect(lu("  Confiance  : haute.  Incertain :  x .  Sources :  a  ")).toEqual(attendu);
+    expect(lu("Confiance : haute. Incertain : AUCUN. Sources : Rien")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(extraire("Oui.\n  Confiance : haute.  ")).toMatchObject({ texte: "Oui.", badge: { niveau: "haute" } });
   });
 
   it("laisse le texte tel quel sans cette ligne exacte", () => {
@@ -39,6 +50,7 @@ describe("le badge de confiance", () => {
   it("reconnaît une source qui est un fichier, avec ses lignes", () => {
     expect(fichierDe("src/main.rs")).toEqual({ chemin: "src/main.rs" });
     expect(fichierDe("docs/alim.md:12")).toEqual({ chemin: "docs/alim.md", lignes: { de: 12, a: 12 } });
+    expect(fichierDe("a.c:13-19")).toEqual({ chemin: "a.c", lignes: { de: 13, a: 19 } });
     expect(fichierDe("a.c:3-9")).toEqual({ chemin: "a.c", lignes: { de: 3, a: 9 } });
     for (const s of ["mesure de ce matin", "voir a.c", "https://exemple.fr/a.html", "Makefile", "a.c:", "/etc/a.conf", "../a.md", "3.14"])
       expect(fichierDe(s)).toBeNull();

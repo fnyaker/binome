@@ -90,3 +90,44 @@ describe("ce qui ne peut pas être un raccourci", () => {
     expect(refusDe("Ctrl+Alt+T")).toBeNull();
   });
 });
+
+describe("chaque touche qui a un nom", () => {
+  const NOMMEES = [
+    ["Delete", "Suppr"],
+    ["Backspace", "Retour arrière"],
+    ["Enter", "Entrée"],
+    ["Escape", "Échap"],
+    ["Insert", "Inser"],
+    ["Home", "Début"],
+    ["End", "Fin"],
+    ["PageUp", "Page haut"],
+    ["PageDown", "Page bas"],
+    ["ArrowUp", "Flèche haut"],
+    ["ArrowDown", "Flèche bas"],
+    ["ArrowLeft", "Flèche gauche"],
+    ["ArrowRight", "Flèche droite"],
+  ];
+
+  it("est dite en français, et redite en anglais au lecteur d'écran", () => {
+    for (const [touche, nom] of NOMMEES) {
+      expect(combinaisons(t(touche)), touche).toEqual([nom]);
+      expect(ariaDe(`Ctrl+${nom}`), nom).toBe(`Control+${touche}`);
+    }
+    expect(normale("Ctrl+Space")).toBe("Ctrl+Espace");
+  });
+
+  it("« + » reste lui-même, et des blancs seuls ne sont aucune touche", () => {
+    expect(ariaDe("Ctrl++")).toBe("Control++");
+    expect(normale("   ")).toBe("");
+  });
+
+  it("se règle seule si elle n'écrit rien", () => {
+    for (const c of ["Début", "Fin", "Page haut", "Page bas"]) expect(refusDe(c), c).toBeNull();
+  });
+
+  it("n'est reconnue qu'entière", () => {
+    // Un chiffre est un code « Digit » et un seul chiffre, rien autour.
+    for (const code of ["Digit12", "xDigit1"]) expect(combinaisons(t("a", { code })), code).toEqual(["A"]);
+    for (const c of ["a?", "?a", "xSuppr", "Finale", "F1x", "Tabulation"]) expect(refusDe(c), c).toContain("seule sert à écrire");
+  });
+});

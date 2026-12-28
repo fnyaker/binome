@@ -28,6 +28,7 @@ import {
   exemple,
   entreeDe,
   estCarteFlux,
+  estDuCode,
   fluxDe,
   fluxNeuf,
   identifiant,
@@ -156,6 +157,12 @@ describe("les étapes", () => {
     expect(paramsDuMorceau(avis, apres("services")).apercu).toBe("{{ mes-services.sortie.recette }}");
     expect(paramsDuMorceau(avis, apres("recette")).apercu).toBe("montrer");
     expect(paramsDuMorceau(MORCEAUX[0], apres("services"))).toEqual({ langage: "recette", code: "construire", delai: 3600 });
+  });
+
+  it("distinguent le code écrit des recettes nommées", () => {
+    const du = (langage: string) => estDuCode({ params: { langage } });
+    expect(["shell", "python", "javascript", "rust"].map(du)).toEqual([true, true, true, true]);
+    expect(["recette", "image", "services"].map(du)).toEqual([false, false, false]);
   });
 
   it("disent ce qu'elles font des services", () => {
