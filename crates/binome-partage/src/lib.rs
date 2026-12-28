@@ -17,6 +17,7 @@ mod photo;
 mod pose;
 mod transport;
 
+use binome_langue::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -29,25 +30,25 @@ pub use transport::Arrivee;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Echec {
-    #[error("Git n'est pas installé sur cette machine.")]
+    #[error("{}", tr!("Git n'est pas installé sur cette machine."))]
     GitAbsent,
-    #[error("Git a refusé : {0}")]
+    #[error("{}", tr!("Git a refusé : {}", .0))]
     Git(String),
-    #[error("Disque : {0}")]
+    #[error("{}", tr!("Disque : {}", .0))]
     Disque(#[from] std::io::Error),
-    #[error("Ce dossier a trop de fichiers à partager : mets ce qui se fabrique dans .gitignore.")]
+    #[error("{}", tr!("Ce dossier a trop de fichiers à partager : mets ce qui se fabrique dans .gitignore."))]
     TropDeFichiers,
-    #[error("Ce dossier est trop gros à partager : {0} octets au moins.")]
+    #[error("{}", tr!("Ce dossier est trop gros à partager : {} octets au moins.", .0))]
     TropGros(u64),
     /// Ces chemins ont changé pendant l'opération, ou portent un fichier qui
     /// ne se partage pas. Aucun n'a été touché.
-    #[error("Ces fichiers ont changé entre-temps, ou ne se partagent pas : {}", .0.join(", "))]
+    #[error("{}", tr!("Ces fichiers ont changé entre-temps, ou ne se partagent pas : {}", .0.join(", ")))]
     Occupe(Vec<String>),
-    #[error("Ce fil n'existe pas dans le partage.")]
+    #[error("{}", tr!("Ce fil n'existe pas dans le partage."))]
     Inconnu,
-    #[error("Ce fil ou son dossier existe déjà.")]
+    #[error("{}", tr!("Ce fil ou son dossier existe déjà."))]
     DejaLa,
-    #[error("Contenu refusé : {0}")]
+    #[error("{}", tr!("Contenu refusé : {}", .0))]
     Refuse(String),
 }
 
@@ -244,6 +245,7 @@ impl Role {
 const COMMUN: &str = "refs/heads/commun";
 /// Le début du message d'un commit qui laisse des conflits à régler ; un
 /// chemin par ligne ensuite.
+// pas-un-texte : le message d'un commit que Binome relit
 const A_REGLER: &str = "Conflits à régler";
 /// Au plus autant d'essais quand quelqu'un d'autre écrit en même temps.
 const ESSAIS: usize = 3;
@@ -418,6 +420,7 @@ impl Depot {
             return Err(Echec::Inconnu);
         };
         let ici = t.sauver(id, dossier)?.commit;
+        // pas-un-texte : le message d'un commit, dans un dépôt interne
         let la = t.commettre(&reste, &[&reprise], "Restes d'une machine arrêtée")?;
         let (arbre, conflits) = t.fusionner(&ici, &la)?;
         let repris = t.poser(dossier, &t.arbre(&ici)?, &t.arbre(&arbre)?)?;
@@ -581,6 +584,7 @@ impl Tenu<'_> {
     fn relever(&mut self, projet: &Path) -> Result<(String, Vec<Ecart>), Echec> {
         let avant = self.reference(COMMUN)?;
         let parents: Vec<&str> = avant.as_deref().into_iter().collect();
+        // pas-un-texte : le message d'un commit, dans un dépôt interne
         let Photo { commit, ecarts } = self.photographier(projet, &parents, None, "Projet")?;
         self.git.faire(&["update-ref", COMMUN, &commit], b"")?;
         Ok((commit, ecarts))

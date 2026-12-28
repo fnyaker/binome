@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -136,7 +137,7 @@ impl Registre {
         rustls::crypto::aws_lc_rs::default_provider()
             .secure_random
             .fill(&mut hasard)
-            .map_err(|_| Erreur::Chiffrement("pas de hasard disponible".into()))?;
+            .map_err(|_| Erreur::Chiffrement(tr!("pas de hasard disponible").into()))?;
         let mut c = self.contenu.lock().unwrap();
         let ici = Instant::now();
         c.codes.retain(|(_, fin)| *fin > ici);

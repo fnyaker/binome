@@ -659,7 +659,7 @@ impl<'a> Visit<'a> for Visiteur<'_> {
         {
             let cle = cle_de(&t);
             if est_texte(&cle) {
-                let pourquoi = Some("#[error] : écris Display à la main, avec tr!");
+                let pourquoi = Some("écris #[error(\"{}\", tr!(\"…\", .0))]");
                 let rien = Changement {
                     ou: 0..0,
                     neuf: String::new(),

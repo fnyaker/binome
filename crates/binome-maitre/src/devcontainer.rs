@@ -2,6 +2,7 @@
 //! [`Modele`]. Il vient du projet : un agent a pu l'écrire. Rien de ce qu'il
 //! demande ne donne un droit de plus ; ce que Binome n'applique pas est dit.
 
+use binome_langue::tr;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
@@ -27,27 +28,25 @@ pub struct Laisse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Raison {
-    #[error("donnerait des droits sur la machine")]
+    #[error("{}", tr!("donnerait des droits sur la machine"))]
     Droits,
-    #[error("se lancerait hors du conteneur")]
+    #[error("{}", tr!("se lancerait hors du conteneur"))]
     Dehors,
-    #[error("lirait un fichier ou une variable de la machine")]
+    #[error("{}", tr!("lirait un fichier ou une variable de la machine"))]
     Machine,
-    #[error("Binome ne sait pas encore le faire")]
+    #[error("{}", tr!("Binome ne sait pas encore le faire"))]
     Inconnu,
-    #[error("la valeur n'est pas de la forme attendue")]
+    #[error("{}", tr!("la valeur n'est pas de la forme attendue"))]
     Forme,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Erreur {
-    #[error("Le fichier devcontainer.json est illisible : {0}")]
+    #[error("{}", tr!("Le fichier devcontainer.json est illisible : {}", .0))]
     Json(String),
-    #[error(
-        "Le fichier devcontainer.json ne donne ni « image », ni « build », ni « dockerComposeFile » avec « service »."
-    )]
+    #[error("{}", tr!("Le fichier devcontainer.json ne donne ni « image », ni « build », ni « dockerComposeFile » avec « service »."))]
     SansImage,
-    #[error("Le chemin « {0} » sort du projet.")]
+    #[error("{}", tr!("Le chemin « {} » sort du projet.", .0))]
     Chemin(String),
 }
 
@@ -81,7 +80,7 @@ pub fn lire(texte: &str, dossier: &str, projet: &str) -> Result<Lu, Erreur> {
     let v: Value =
         serde_json::from_str(&sans_commentaires(texte)).map_err(|e| Erreur::Json(e.to_string()))?;
     let Value::Object(cles) = v else {
-        return Err(Erreur::Json("ce n'est pas un objet".into()));
+        return Err(Erreur::Json(tr!("ce n'est pas un objet").into()));
     };
     let mut lecteur = Lecteur {
         dossier,

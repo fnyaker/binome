@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 
+use binome_langue::tr;
 use binome_maitre::sous::SousConteneur;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -159,7 +160,7 @@ impl Trame {
             13 => Trame::Foyer(json(&octets)?),
             14 => Trame::Offre(json(&octets)?),
             15 => Trame::Gel,
-            autre => return Err(mauvaise(format!("trame inconnue : {autre}"))),
+            autre => return Err(mauvaise(tr!("trame inconnue : {autre}"))),
         })
     }
 

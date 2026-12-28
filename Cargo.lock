@@ -525,6 +525,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "binome-langue",
  "bytes",
  "futures-util",
  "mutants",
@@ -569,6 +570,7 @@ version = "0.1.0"
 dependencies = [
  "binome-agents",
  "binome-connecteur",
+ "binome-langue",
  "binome-maitre",
  "futures-util",
  "mutants",
@@ -624,6 +626,7 @@ dependencies = [
 name = "binome-machines"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "serde",
  "serde_json",
 ]
@@ -633,6 +636,7 @@ name = "binome-maitre"
 version = "0.1.0"
 dependencies = [
  "binome-agents",
+ "binome-langue",
  "binome-machines",
  "mutants",
  "serde",
@@ -647,6 +651,7 @@ dependencies = [
 name = "binome-miroir"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "binome-partage",
  "serde",
  "serde_json",
@@ -660,6 +665,7 @@ dependencies = [
 name = "binome-partage"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "ignore",
  "memchr",
  "mutants",
