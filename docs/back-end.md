@@ -133,6 +133,12 @@ Un exemple entier, une courbe calculée en Python et dessinée dans la page, est
 dans `web/e2e/exemples/tunnel`. `essayer_carte` dit ce qui est passé dans chaque
 tunnel, ou pourquoi il n'a pas servi.
 
+**Mesuré** sur une même machine, moteur non optimisé, avec le bureau de Hublot
+dans une vraie carte (1280 × 800) : de la touche à l'image reçue, 7,7 ms à
+travers le tunnel, contre 6,2 ms la socket tenue directement. Un message de 100
+octets fait l'aller-retour de la page au back-end en 1,3 ms, un de 50 Ko en 2,2 ms
+et un de 1 Mo en 28 ms.
+
 ## 5. Les documents
 
 Un gros contenu (tableur, PDF, image, son) ne passe pas dans un message. Il se

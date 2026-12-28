@@ -107,6 +107,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
+use axum::serve::{ListenerExt, TapIo};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
@@ -121,7 +122,7 @@ use binome_store::settings::GitIdentity;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 
 pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
@@ -976,6 +977,16 @@ pub async fn fin_demandee() {
     }
 }
 
+/// Une écoute où chaque message part aussitôt. Sinon le système garde le second
+/// de deux petits messages jusqu'à l'accusé du premier, 40 ms plus tard : un
+/// tunnel en envoie sans cesse deux de suite.
+fn aussitot(ecoute: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
+    ecoute.tap_io(|prise| {
+        // Au pire, la connexion reste lente.
+        let _ = prise.set_nodelay(true);
+    })
+}
+
 /// Lance le serveur et la sauvegarde périodique, jusqu'à ce qu'on l'arrête.
 pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()> {
     // Les serveurs MCP des agents se connectent au port réellement ouvert.
@@ -996,7 +1007,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
     let arret = state.clone();
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, app)
+    axum::serve(aussitot(listener), app)
         .with_graceful_shutdown(async move {
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
@@ -1497,6 +1508,16 @@ impl IntoResponse for ApiError {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn small_messages_leave_at_once() {
+        use axum::serve::Listener;
+        let ecoute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = ecoute.local_addr().unwrap();
+        let mut ecoute = super::aussitot(ecoute);
+        let _client = tokio::net::TcpStream::connect(adresse).await.unwrap();
+        assert!(ecoute.accept().await.0.nodelay().unwrap());
+    }
+
     #[test]
     fn random_tokens_are_long_hex_and_distinct() {
         let a = super::random_token();
