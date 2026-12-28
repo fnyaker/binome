@@ -3509,6 +3509,31 @@ async fn an_agent_waits_for_room_on_the_machine() {
     .await;
 }
 
+/// Au lancement aussi, avant que quiconque ouvre les Réglages.
+#[tokio::test]
+async fn what_the_computer_offers_is_known_from_the_start() {
+    let e = env(two_agents()).await;
+    let mut reglages = e.state.store().settings().unwrap();
+    reglages.machine_cores = binome_store::heritage::Limit::Fixed(1);
+    e.state.store().save_settings(&reglages).unwrap();
+    let search = Search {
+        dirs: vec![],
+        home: None,
+        servers: Vec::new(),
+    };
+    let store = Store::open(e.data.path()).unwrap();
+    let agents = Agents::with_search(store.root(), search);
+    let relance = AppState::with_agents(store, TOKEN, agents);
+    relance.init().await;
+    let demande = serde_json::from_value(json!({
+        "projet": e.project, "genre": "fil", "image": "image", "vie": "ouverte",
+        "besoins": { "coeurs": 2, "memoire_mo": 100 },
+    }))
+    .unwrap();
+    let refus = relance.agents().places().prendre(demande, |_| {}).await;
+    assert!(refus.unwrap_err().contains("offre 1 cœurs"));
+}
+
 /// « Arrêter » vaut tout de suite, même pour un agent qui attend une place.
 #[tokio::test]
 async fn stopping_an_agent_that_waits_for_room_takes_effect_at_once() {
