@@ -181,19 +181,16 @@ fn verifier_dans(
 ) -> Result<Map<String, Value>, String> {
     if let Some(inconnu) = donnes.keys().find(|c| !schema.iter().any(|p| &p.nom == *c)) {
         let connus: Vec<&str> = schema.iter().map(|p| p.nom.as_str()).collect();
-        let ou = if chemin.is_empty() {
-            String::new()
+        let faute = if chemin.is_empty() {
+            tr!("Paramètre inconnu : « {inconnu} ».")
         } else {
-            format!(" (« {chemin} »)")
+            tr!("Paramètre inconnu : « {inconnu} » (« {chemin} »).")
         };
-        return Err(format!(
-            "Paramètre inconnu : « {inconnu} »{ou}. Paramètres possibles : {}.",
-            if connus.is_empty() {
-                "aucun".to_string()
-            } else {
-                connus.join(", ")
-            }
-        ));
+        return Err(if connus.is_empty() {
+            tr!("{faute} Paramètres possibles : aucun.")
+        } else {
+            tr!("{faute} Paramètres possibles : {}.", connus.join(", "))
+        });
     }
     schema
         .iter()

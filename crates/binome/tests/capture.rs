@@ -46,7 +46,7 @@ fn moteur(data: &Path) -> Moteur {
             .lines()
             .map_while(Result::ok)
             .take(100)
-            .any(|l| l.contains("Binome est prêt")),
+            .any(|l| l.contains("/#token=")),
         "le moteur démarre"
     );
     moteur

@@ -187,7 +187,8 @@ fn reglages(s: &AppState, e: &Effective, condenser: bool) -> Result<Reglages, St
             arret: mots.stop,
             attente: mots.wait,
             annulation: mots.cancel,
-        },
+        }
+        .pour_la_langue(&e.voice_language),
     })
 }
 
@@ -538,7 +539,7 @@ async fn condenser(serveur: &LocalServer, modele: &str, brut: &str) -> Option<St
     let demande = format!("<dictee>{brut}</dictee>");
     let reponse = tokio::time::timeout(
         DELAI_CONDENSEUR,
-        binome_agents::local::demander(serveur, modele, CONSIGNE, &demande),
+        binome_agents::local::demander(serveur, modele, binome_langue::dire(CONSIGNE), &demande),
     )
     .await;
     match reponse {

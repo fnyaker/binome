@@ -493,3 +493,14 @@ fn un_moteur_absent_rend_ses_modeles_inutilisables() {
         assert_eq!(m.reason, expected.err(), "{id}");
     }
 }
+
+#[test]
+fn chaque_texte_du_catalogue_livre_peut_se_traduire() {
+    for m in catalogue::builtin() {
+        for texte in [&m.languages, &m.why] {
+            assert!(DU_CATALOGUE.contains(&texte.as_str()), "{texte}");
+        }
+        assert_eq!(du_catalogue(&m.why), m.why);
+    }
+    assert_eq!(du_catalogue("Ailleurs"), "Ailleurs");
+}

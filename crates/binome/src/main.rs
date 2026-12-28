@@ -4,6 +4,7 @@
 //! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
 //! et `binome carte` : écrire une carte sans agent (voir `carte`).
 
+mod aide;
 mod capture;
 mod carte;
 
@@ -16,7 +17,7 @@ use anyhow::Context;
 use binome_langue::tr;
 use binome_server::{AppState, Construction, Journal, Sources};
 use binome_store::{Settings, Store};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -99,7 +100,10 @@ fn main() -> anyhow::Result<()> {
 
 #[tokio::main]
 async fn lancer() -> anyhow::Result<()> {
-    let args = Args::parse();
+    let donnees = aide::dossier(std::env::args_os()).map_or_else(projets_par_defaut, Ok);
+    binome_server::langue_de_depart(&donnees.as_deref().map(reglages).unwrap_or_default());
+    let args = Args::from_arg_matches(&aide::traduite(Args::command()).get_matches())
+        .unwrap_or_else(|e| e.exit());
     let data = args.data.map_or_else(projets_par_defaut, Ok);
     binome_server::langue_de_depart(&data.as_deref().map(reglages).unwrap_or_default());
     if let Some(Command::Mcp { url, token }) = args.command {
@@ -189,7 +193,9 @@ async fn lancer() -> anyhow::Result<()> {
     let _annonce = capture::Annonce::ecrire(&data, port, state.jeton_capture())?;
 
     tracing::info!("projets dans {}", data.display());
-    println!("\n  Binome est prêt : {url}\n");
+    // D'un seul coup, dernière ligne comprise : qui n'attend que l'adresse peut
+    // fermer la sortie juste après.
+    print!("{}", tr!("\n  Binome est prêt : {url}\n\n"));
     if !args.no_open
         && let Err(e) = open::that(&url)
     {

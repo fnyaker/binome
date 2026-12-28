@@ -51,7 +51,7 @@ pub enum ManagerError {
 impl std::fmt::Display for ManagerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ManagerError::Unknown(id) => write!(f, "modèle inconnu : {id}"),
+            ManagerError::Unknown(id) => write!(f, "{}", tr!("modèle inconnu : {id}")),
         }
     }
 }

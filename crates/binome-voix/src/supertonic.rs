@@ -34,7 +34,7 @@ const MOTS: &[&str] = &[
 
 /// La phrase est sans doute en français : un mot courant, une élision, un
 /// accent. `auto` suffit au modèle pour le reste.
-fn francais(texte: &str) -> bool {
+pub(crate) fn francais(texte: &str) -> bool {
     let bas = texte.to_lowercase().replace('’', "'");
     // Ce que l'espagnol, l'allemand ou le portugais ont et pas lui.
     if bas.contains(['ñ', '¿', '¡', 'ã', 'õ', 'ß', 'ä', 'ö', 'ó', 'í', 'á']) {

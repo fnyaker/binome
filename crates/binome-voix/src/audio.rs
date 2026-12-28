@@ -3,6 +3,8 @@
 
 use std::io::Cursor;
 
+use binome_langue::tr;
+
 /// Un WAV mono, 16 bits.
 pub fn encoder_wav(frequence: u32, son: &[i16]) -> Vec<u8> {
     let taille = 2 * son.len() as u32;
@@ -61,8 +63,12 @@ pub enum AudioError {
 impl std::fmt::Display for AudioError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AudioError::Unreadable(e) => write!(f, "audio illisible : {e}"),
-            AudioError::TooLong => write!(f, "enregistrement trop long ({MAX_SECONDS} s au plus)"),
+            AudioError::Unreadable(e) => write!(f, "{}", tr!("audio illisible : {e}")),
+            AudioError::TooLong => write!(
+                f,
+                "{}",
+                tr!("enregistrement trop long ({MAX_SECONDS} s au plus)")
+            ),
         }
     }
 }

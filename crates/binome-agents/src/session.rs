@@ -17,7 +17,7 @@ use std::time::Duration;
 use binome_core::protocol::{
     Activity, HarnessCommand, PermissionKind, PermissionOption, PlanEntry, PlanStatus, ToolStatus,
 };
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
@@ -53,20 +53,32 @@ pub struct SessionConfig {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
-    #[error("impossible de lancer le harness : {0}")]
     Spawn(std::io::Error),
-    #[error("le harness n'a pas répondu dans les {0} secondes")]
     Timeout(u64),
-    #[error("le harness s'est arrêté{0}")]
     Exited(String),
     /// Le harness demande à l'utilisateur de se connecter.
-    #[error("connexion requise : {0}")]
     NeedsAuth(String),
-    #[error("le harness a refusé : {0}")]
     Rejected(String),
     /// Le conteneur n'a pas pu être préparé (image, configuration).
-    #[error("{0}")]
     Container(String),
+}
+
+impl std::fmt::Display for SessionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let dit = match self {
+            SessionError::Spawn(e) => tr!("impossible de lancer le harness : {e}"),
+            SessionError::Timeout(n) => trn!(
+                *n,
+                "le harness n'a pas répondu dans les {n} secondes",
+                "le harness n'a pas répondu dans les {n} secondes"
+            ),
+            SessionError::Exited(detail) => tr!("le harness s'est arrêté{detail}"),
+            SessionError::NeedsAuth(e) => tr!("connexion requise : {e}"),
+            SessionError::Rejected(e) => tr!("le harness a refusé : {e}"),
+            SessionError::Container(e) => e.clone(),
+        };
+        f.write_str(&dit)
+    }
 }
 
 /// Un bloc d'un prompt.

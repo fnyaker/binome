@@ -48,8 +48,11 @@ pub async fn lancer(action: Action) -> anyhow::Result<()> {
         Action::Nouvelle { dossier } => {
             atelier::gabarit(&dossier)?;
             println!(
-                "Carte prête dans {d}.\nEssaie-la : binome carte essayer \"{d}\"",
-                d = dossier.display()
+                "{}",
+                tr!(
+                    "Carte prête dans {d}.\nEssaie-la : binome carte essayer \"{d}\"",
+                    d = dossier.display()
+                )
             );
             Ok(())
         }
@@ -59,8 +62,11 @@ pub async fn lancer(action: Action) -> anyhow::Result<()> {
             std::fs::write(&sortie, serde_json::to_string_pretty(&fichier)? + "\n")
                 .with_context(|| tr!("{} impossible à écrire", sortie.display()))?;
             println!(
-                "Écrit : {}. Pour la garder : bibliothèque de modèles de Binome, « Ouvrir un fichier partagé… ».",
-                sortie.display()
+                "{}",
+                tr!(
+                    "Écrit : {}. Pour la garder : bibliothèque de modèles de Binome, « Ouvrir un fichier partagé… ».",
+                    sortie.display()
+                )
             );
             Ok(())
         }
@@ -93,16 +99,19 @@ async fn essayer(dossier: PathBuf, port: u16, sans_navigateur: bool) -> anyhow::
         atelier.projet
     );
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
-    println!("\n  Carte à l'essai : {url}\n  Ctrl+C pour arrêter.\n");
+    println!(
+        "{}",
+        tr!("\n  Carte à l'essai : {url}\n  Ctrl+C pour arrêter.\n")
+    );
     if !sans_navigateur && let Err(e) = open::that(&url) {
-        println!("  Ouvre cette adresse toi-même ({e}).");
+        println!("{}", tr!("  Ouvre cette adresse toi-même ({e})."));
     }
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(PAS).await;
             match atelier.suivre() {
-                Some(Ok(())) => println!("  Carte mise à jour."),
-                Some(Err(e)) => println!("  Pas mise à jour : {e}"),
+                Some(Ok(())) => println!("{}", tr!("  Carte mise à jour.")),
+                Some(Err(e)) => println!("{}", tr!("  Pas mise à jour : {e}")),
                 None => {}
             }
         }

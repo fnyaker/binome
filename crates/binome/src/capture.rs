@@ -144,7 +144,7 @@ async fn capturer(options: &Options, data: &Path, dirs: &[PathBuf]) -> anyhow::R
         Ok(projet) => Ok(projet),
         // L'image vient d'être prise : elle ne se perd pas.
         Err(e) if options.fichier.is_none() => match garder(&octets) {
-            Ok(f) => bail!("{e} L'image est gardée : {}.", f.display()),
+            Ok(f) => bail!("{}", tr!("{e} L'image est gardée : {}.", f.display())),
             Err(_) => Err(e),
         },
         Err(e) => Err(e),
