@@ -12,6 +12,7 @@ import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
 import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
+import { estHublot } from "../hublot/carte";
 import { estNavigateur } from "../navigateur";
 import { plier } from "../cadres";
 import { estQualite } from "../qualite";
@@ -25,6 +26,7 @@ import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
 import CroquisVue from "./CroquisVue";
 import FichierVue from "./FichierVue";
+import CarteHublot from "./CarteHublot";
 import CarteTerminal from "./CarteTerminal";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
@@ -200,6 +202,10 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
           when={apercuDe(el())}
           fallback={
             <Show
+              when={!estHublot(el())}
+              fallback={<CarteHublot sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
+            >
+            <Show
               when={!estNavigateur(el())}
               fallback={<NavigateurVue sync={sync} agents={props.agents} entete={entete} onReglages={reglages} />}
             >
@@ -241,6 +247,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
               </Show>
               </Show>
               </Show>
+            </Show>
             </Show>
           }
         >

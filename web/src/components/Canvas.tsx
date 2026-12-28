@@ -69,6 +69,7 @@ import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
 import { estCroquis } from "../croquis";
 import { estFichier } from "../fichier";
+import { estHublot } from "../hublot/carte";
 import { estNavigateur } from "../navigateur";
 import { estQualite } from "../qualite";
 import AvisAccord from "./AvisAccord";
@@ -82,6 +83,7 @@ import TournoiVue from "./TournoiVue";
 import NavigateurVue from "./NavigateurVue";
 import QualiteVue from "./QualiteVue";
 import CarteDesFlux from "./flux/FluxVue";
+import CarteHublot from "./CarteHublot";
 import CarteTerminal from "./CarteTerminal";
 import CarteVue from "./CarteVue";
 import Chemin from "./Chemin";
@@ -304,7 +306,7 @@ export default function Canvas(props: {
   };
   /** Le bouton du milieu déplace la vue, même par-dessus un élément. */
   const boutonDuMilieu = (e: PointerEvent) => {
-    if (e.button !== 1 || agrandie()) return;
+    if (e.button !== 1 || agrandie() || (e.target as Element).closest("[data-main]")) return;
     e.stopPropagation();
     pan = { x: e.clientX, y: e.clientY, cx: cam().x, cy: cam().y };
     viewport.setPointerCapture(e.pointerId);
@@ -394,8 +396,8 @@ export default function Canvas(props: {
   });
   const elementDe = (t: EventTarget | null) => (t as Element).closest<HTMLElement>(ENVELOPPE)?.dataset.id ?? null;
   const auDoigt = (f: (e: PointerEvent, p: Point) => void) => (e: PointerEvent) => {
-    // Sur la feuille d'un croquis, le doigt dessine.
-    if (e.pointerType !== "touch" || agrandie() || (e.target as Element).closest("[data-dessin]")) return;
+    // Sur la feuille d'un croquis, le doigt dessine ; sur un bureau qu'on a en main, il agit.
+    if (e.pointerType !== "touch" || agrandie() || (e.target as Element).closest("[data-dessin], [data-main]")) return;
     const r = viewport.getBoundingClientRect();
     f(e, { x: e.clientX - r.left, y: e.clientY - r.top });
   };
@@ -1644,6 +1646,22 @@ function Element(props: {
               }
             >
               <Show
+                when={!estHublot(el())}
+                fallback={
+                  <CarteHublot
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    agents={props.agents}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
+              <Show
                 when={!estNavigateur(el())}
                 fallback={
                   <NavigateurVue
@@ -1817,6 +1835,7 @@ function Element(props: {
                 </Show>
                 </Show>
                 </Show>
+              </Show>
               </Show>
               </Show>
             </Show>
