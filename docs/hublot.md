@@ -216,6 +216,11 @@ docker run --rm --init --cap-drop=ALL --security-opt=no-new-privileges \
   -e HUBLOT_TAILLE=1280x800 binome-hublot hublot-demarrer foot
 ```
 
+Avec Podman, ou un Docker sans administrateur, les logiciels se croient
+administrateurs : quelques-uns le signalent, et VLC refuse de partir. Avec un Docker
+administrateur, ils ont ton numéro d'utilisateur ; s'il n'est pas 1000, ils font sans
+D-Bus.
+
 `hublot-ecran` a son propre `Cargo.toml`, hors de l'ensemble : le reste de Binome
 n'a pas besoin de x264. `cargo test` y lance un vrai labwc et un vrai terminal ;
 la CI le fait dans l'image (`--target essais`). Ce programme n'est pas muté : tout

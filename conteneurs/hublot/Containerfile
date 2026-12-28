@@ -43,7 +43,9 @@ RUN chmod 755 /usr/local/bin/hublot-demarrer
 RUN mkdir -p /etc/chromium.d \
  && echo 'CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox"' > /etc/chromium.d/binome
 # Comme les autres back-ends : l'administrateur d'ici, sans ses droits, est
-# l'humain dehors. Binome peut en choisir un autre.
+# l'humain dehors. Un Docker administrateur donne plutôt le numéro de l'humain,
+# le plus souvent 1000 : sans nom, D-Bus ne part pas.
+RUN useradd --home-dir /root --no-create-home --uid 1000 humain
 WORKDIR /root
 ENV LANG=C.UTF-8
 CMD ["hublot-demarrer"]
