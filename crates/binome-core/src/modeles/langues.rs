@@ -252,6 +252,18 @@ mod tests {
             );
         }
         assert_eq!(traduits, livres().len());
+        // Ces textes sont les siens, tous ceux que son code fait traduire.
+        for m in livres_en("en").iter().filter(|m| !m.js.is_empty()) {
+            let siens = catalogue(carte_de(&m.id), "en");
+            for t in textes_du_code(&m.html, &m.js) {
+                assert_eq!(
+                    m.manifeste["textes"]["en"].get(&t),
+                    siens.get(&t),
+                    "{} : {t}",
+                    m.id
+                );
+            }
+        }
         let nom = |code, id: &str| {
             let m = livres_en(code).iter().find(|m| m.id == id).unwrap();
             m.nom.clone()
