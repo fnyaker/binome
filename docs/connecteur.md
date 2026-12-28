@@ -19,7 +19,7 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 
 Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation ne remplace l'ancienne inscription qu'une fois acceptée. La commande s'arrête d'elle-même, avec la raison, si le PC est retiré, refusé, ou remplacé par une autre commande.
 
-**Qui gère les machines.** Le PC qui héberge Binome, et un appareil associé qui a « Peut changer les réglages ». Les autres appareils ne voient même pas la liste, et un agent n'a aucun outil pour cela.
+**Qui gère les machines.** Le PC qui héberge Binome, et un appareil associé marqué « À moi » : un PC relié reçoit les fichiers des projets. Les autres appareils ne voient même pas la liste, et un agent n'a aucun outil pour cela.
 
 | Route | Rôle |
 | --- | --- |

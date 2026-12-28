@@ -30,8 +30,8 @@ use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 
-use crate::AppState;
 use crate::security::is_local_authority;
+use crate::{ApiError, AppState};
 use apercus::Emplacements;
 
 /// D'où vient une requête.
@@ -87,10 +87,33 @@ const ESSAIS: u8 = 10;
 /// Sans 0, 1, I ni O, qui se confondent.
 const ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
+/// Après un démarrage où l'accès n'a pas pu s'ouvrir : le premier nouvel essai,
+/// puis de moins en moins souvent, jusqu'à ce délai.
+const REPRISE: Duration = Duration::from_secs(1);
+const REPRISE_MAX: Duration = Duration::from_secs(60);
+
+fn delai_suivant(delai: Duration) -> Duration {
+    (delai * 2).min(REPRISE_MAX)
+}
+
+/// L'erreur à écrire au journal : un nouvel essai qui rate pareil ne le remplit pas.
+fn a_journaliser<'a>(dite: Option<&String>, erreur: Option<&'a String>) -> Option<&'a String> {
+    erreur.filter(|e| dite != Some(e))
+}
+
 struct Code {
     code: String,
     fin: Instant,
     essais: u8,
+    /// L'appareil associé par ce code sera au propriétaire.
+    proprietaire: bool,
+    /// Qui l'a demandé ; `None` : la machine même.
+    auteur: Option<Associe>,
+}
+
+/// Cet auteur peut-il changer qui a accès ? La machine même, toujours.
+fn peut_associer(appareils: &[Appareil], auteur: Option<&Associe>) -> bool {
+    auteur.is_none_or(|Associe(id)| appareils.iter().any(|a| &a.id == id && a.proprietaire))
 }
 
 fn nouveau_code() -> String {
@@ -221,15 +244,20 @@ impl Acces {
                 .is_ok_and(|l| l.iter().any(|a| a.id == id))
     }
 
-    /// Cette connexion peut-elle porter un terminal ? Depuis le PC, oui.
-    pub(crate) fn permet_terminal(&self, appareil: Option<&Associe>) -> bool {
+    /// Ce que cet appareil peut faire maintenant ; `None` : il n'est plus
+    /// associé. La machine même (`appareil` absent) peut tout.
+    pub(crate) fn droits(&self, appareil: Option<&Associe>) -> Option<Droits> {
         let Some(Associe(id)) = appareil else {
-            return true;
+            return Some(Droits::TOUS);
         };
         let appareils = self.appareils.lock().unwrap();
-        appareils
-            .as_ref()
-            .is_ok_and(|l| l.iter().any(|a| &a.id == id && a.terminal))
+        let a = appareils.as_ref().ok()?.iter().find(|a| &a.id == id)?;
+        Some(a.into())
+    }
+
+    /// Cette connexion peut-elle porter un terminal ? Depuis le PC, oui.
+    pub(crate) fn permet_terminal(&self, appareil: Option<&Associe>) -> bool {
+        self.droits(appareil).is_some_and(|d| d.terminal)
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
@@ -314,35 +342,50 @@ impl Acces {
         Ok(r)
     }
 
+    /// De même, au nom d'un appareil. Son droit se revérifie ici : il a pu le
+    /// perdre depuis que sa demande est entrée.
+    fn changer_par<T>(
+        &self,
+        store: &Store,
+        auteur: Option<&Associe>,
+        f: impl FnOnce(&mut Vec<Appareil>) -> T,
+    ) -> Result<T, ApiError> {
+        self.changer(store, |l| peut_associer(l, auteur).then(|| f(l)))
+            .map_err(ApiError::Unavailable)?
+            .ok_or_else(|| ApiError::Forbidden(AU_PROPRIETAIRE.into()))
+    }
+
     /// Un nouveau code ; le précédent ne vaut plus rien.
-    fn demander_code(&self) -> String {
+    fn demander_code(&self, proprietaire: bool, auteur: Option<Associe>) -> String {
         let code = nouveau_code();
         *self.code.lock().unwrap() = Some(Code {
             code: code.clone(),
             fin: Instant::now() + VIE_CODE,
             essais: 0,
+            proprietaire,
+            auteur,
         });
         code
     }
 
-    /// Consomme le code s'il est bon.
-    fn accepter(&self, saisi: &str) -> bool {
+    /// Consomme le code s'il est bon, et le rend.
+    fn accepter(&self, saisi: &str) -> Option<Code> {
         let saisi: String = saisi
             .chars()
             .filter(char::is_ascii_alphanumeric)
             .map(|c| c.to_ascii_uppercase())
             .collect();
         let mut garde = self.code.lock().unwrap();
-        let Some(c) = garde.as_mut() else {
-            return false;
-        };
+        let c = garde.as_mut()?;
         let reste = c.fin.saturating_duration_since(Instant::now());
         let bon = !reste.is_zero() && c.code == saisi;
         c.essais += 1;
-        if bon || c.essais >= ESSAIS {
-            *garde = None;
-        }
-        bon
+        let fini = if bon || c.essais >= ESSAIS {
+            garde.take()
+        } else {
+            None
+        };
+        fini.filter(|_| bon)
     }
 }
 
@@ -351,13 +394,27 @@ impl Acces {
 pub(crate) struct Droits {
     pub(crate) reglages: bool,
     pub(crate) terminal: bool,
+    /// L'appareil du propriétaire a aussi les deux autres droits.
+    pub(crate) proprietaire: bool,
 }
+
+impl Droits {
+    const TOUS: Self = Self {
+        reglages: true,
+        terminal: true,
+        proprietaire: true,
+    };
+}
+
+/// Le refus de ce qui ouvre la porte à d'autres.
+const AU_PROPRIETAIRE: &str = "Cela se fait seulement sur la machine où tourne Binome, ou depuis un appareil de son propriétaire.";
 
 impl From<&Appareil> for Droits {
     fn from(a: &Appareil) -> Self {
         Droits {
-            reglages: a.reglages,
-            terminal: a.terminal,
+            reglages: a.reglages || a.proprietaire,
+            terminal: a.terminal || a.proprietaire,
+            proprietaire: a.proprietaire,
         }
     }
 }
@@ -365,14 +422,27 @@ impl From<&Appareil> for Droits {
 /// Ce qu'un appareil n'a pas le droit de faire ; `None` : permis. `route` est
 /// le motif de la route, pas l'adresse demandée.
 pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<&'static str> {
-    // L'essai d'un serveur MCP lance un programme sur le PC.
-    let au_pc = ["/api/captures", "/api/serveurs-mcp/essai"].contains(&route);
-    if route.starts_with("/api/acces") || route.ends_with("/mcp") || au_pc {
-        return Some("Cela se fait seulement sur le PC.");
+    // Fermer l'accès de loin couperait celui qui le demande, sans retour.
+    let regler_l_acces = route == "/api/acces" && methode != Method::GET;
+    if regler_l_acces || route == "/api/captures" || route.ends_with("/mcp") {
+        return Some("Cela se fait seulement sur la machine où tourne Binome.");
+    }
+    if droits.proprietaire {
+        return None;
+    }
+    // Ce qui ouvre la porte à d'autres (un PC relié reçoit les fichiers des
+    // projets), ou lance un programme hors conteneur.
+    let a_lui_seul = route.starts_with("/api/acces")
+        || route.starts_with("/api/machines")
+        || route == "/api/serveurs-mcp/essai"
+        || route.contains("/harnesses/{id}/installation")
+        || route.contains("/harnesses/{id}/connexion");
+    if a_lui_seul {
+        return Some(AU_PROPRIETAIRE);
     }
     if route.contains("/terminal") {
         return (!droits.terminal).then_some(
-            "Cet appareil ne peut pas ouvrir de terminal. Permets-le sur le PC, dans Réglages, « Accès depuis un téléphone ».",
+            "Cet appareil ne peut pas ouvrir de terminal. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi.",
         );
     }
     let lecture = methode == Method::GET;
@@ -381,8 +451,6 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         "/api/folders" => true,
         // Il dit ce que fait le PC, au-delà des projets.
         "/api/diagnostic" => true,
-        // Un PC relié travaillera pour Binome : à l'humain d'en décider.
-        r if r.starts_with("/api/machines") => true,
         r if r.starts_with("/api/journal-technique") || r.starts_with("/api/place") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
@@ -406,16 +474,20 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         }
     };
     (reglage && !droits.reglages).then_some(
-        "Cet appareil ne peut pas changer les réglages. Permets-le sur le PC, dans Réglages, « Accès depuis un téléphone ».",
+        "Cet appareil ne peut pas changer les réglages. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi.",
     )
 }
 
-/// Parmi les adresses du PC, celles d'un réseau privé.
-fn privees(toutes: impl IntoIterator<Item = IpAddr>) -> Vec<String> {
+/// Parmi les adresses de la machine (carte réseau, adresse), celles d'un
+/// réseau privé où un téléphone peut être : pas les ponts des conteneurs ni des
+/// machines virtuelles.
+fn privees(toutes: impl IntoIterator<Item = (String, IpAddr)>) -> Vec<String> {
+    const PONTS: [&str; 5] = ["docker", "podman", "br-", "cni", "virbr"];
     toutes
         .into_iter()
-        .filter(|ip| binome_store::acces::est_privee(*ip))
-        .map(|ip| ip.to_string())
+        .filter(|(carte, _)| !PONTS.iter().any(|p| carte.starts_with(p)))
+        .filter(|(_, ip)| binome_store::acces::est_privee(*ip))
+        .map(|(_, ip)| ip.to_string())
         .collect()
 }
 
@@ -433,35 +505,58 @@ impl AppState {
         Ok(ports)
     }
 
-    /// Ouvre ou ferme l'accès distant selon les réglages. Un échec se lit
-    /// dans l'état ; l'accès reste alors fermé.
+    /// Ouvre l'accès distant au démarrage, s'il est permis. S'il ne peut pas
+    /// encore s'ouvrir (la machine n'a pas son adresse, un port se libère), il
+    /// s'ouvrira de lui-même plus tard.
     pub async fn appliquer_acces(&self) {
         let _seul = self.acces().reglage.lock().await;
         self.appliquer_reglages().await;
+        if self.acces().erreur.lock().unwrap().is_some() {
+            tokio::spawn(self.clone().reessayer());
+        }
     }
 
-    /// Comme [`Self::appliquer_acces`], pour qui tient déjà `reglage`.
+    /// Réessaie jusqu'à ce que l'accès soit ouvert, ou que l'humain le ferme.
+    async fn reessayer(self) {
+        let mut delai = REPRISE;
+        loop {
+            tokio::time::sleep(delai).await;
+            delai = delai_suivant(delai);
+            let _seul = self.acces().reglage.lock().await;
+            let voulu = self.store().settings().is_ok_and(|s| s.remote.actif);
+            if !voulu || self.acces().actif().is_some() {
+                return;
+            }
+            self.appliquer_reglages().await;
+        }
+    }
+
+    /// Ouvre ou ferme l'accès selon les réglages, pour qui tient `reglage`. Un
+    /// échec se lit dans l'état ; l'accès reste alors fermé.
     async fn appliquer_reglages(&self) {
         let reglages = match self.store().settings() {
             Ok(s) => s.remote,
             Err(_) => return,
         };
         self.acces().fermer();
-        *self.acces().erreur.lock().unwrap() = None;
-        if !reglages.actif {
-            return;
+        let erreur = if reglages.actif {
+            self.ouvrir(&reglages).await.err()
+        } else {
+            None
+        };
+        let mut dite = self.acces().erreur.lock().unwrap();
+        if let Some(e) = a_journaliser(dite.as_ref(), erreur.as_ref()) {
+            tracing::warn!("accès distant fermé : {e}");
         }
-        match self.ouvrir_acces(&reglages).await {
-            Ok((actif, ecoutes)) => {
-                tracing::info!(adresse = %actif.origine(), "accès distant ouvert");
-                *self.acces().ecoutes.lock().unwrap() = ecoutes;
-                *self.acces().actif.write().unwrap() = Some(Arc::new(actif));
-            }
-            Err(e) => {
-                tracing::warn!("accès distant fermé : {e}");
-                *self.acces().erreur.lock().unwrap() = Some(e);
-            }
-        }
+        *dite = erreur;
+    }
+
+    async fn ouvrir(&self, reglages: &AccesDistant) -> Result<(), String> {
+        let (actif, ecoutes) = self.ouvrir_acces(reglages).await?;
+        tracing::info!(adresse = %actif.origine(), "accès distant ouvert");
+        *self.acces().ecoutes.lock().unwrap() = ecoutes;
+        *self.acces().actif.write().unwrap() = Some(Arc::new(actif));
+        Ok(())
     }
 
     /// Un échec arrête aussi les écoutes déjà ouvertes : elles vont ensemble.
@@ -566,13 +661,18 @@ mod tests {
         let appareil = |id: &str, terminal| {
             let mut a = Appareil::nouveau(id, "x", "j", "2026-01-01T00:00:00Z");
             a.terminal = terminal;
+            a.proprietaire = id == "4";
             a
         };
-        a.changer(&s, |l| *l = vec![appareil("1", true), appareil("2", false)])
+        let ids = [("1", true), ("2", false), ("4", false)];
+        a.changer(&s, |l| *l = ids.map(|(id, t)| appareil(id, t)).into())
             .unwrap();
         let permis = |id: &str| a.permet_terminal(Some(&Associe(id.into())));
         assert!(a.permet_terminal(None), "depuis le PC");
-        assert!(permis("1") && !permis("2") && !permis("3"));
+        assert!(permis("1") && !permis("2") && !permis("3") && permis("4"));
+        let sien = Droits::from(&appareil("4", false));
+        assert!(sien.reglages && sien.terminal && sien.proprietaire);
+        assert_eq!(Droits::from(&appareil("2", false)), Droits::default());
     }
 
     #[test]
@@ -647,9 +747,18 @@ mod tests {
 
     #[test]
     fn seules_les_adresses_privees_sont_proposees() {
-        let toutes = ["127.0.0.1", "192.168.1.20", "8.8.8.8", "10.0.0.3"];
+        let toutes = [
+            ("lo", "127.0.0.1"),
+            ("wlan0", "192.168.1.20"),
+            ("eth0", "8.8.8.8"),
+            ("br0", "10.0.0.3"),
+            ("docker0", "172.17.0.1"),
+            ("podman1", "10.88.0.1"),
+            ("br-1a2b", "172.18.0.1"),
+            ("virbr0", "192.168.122.1"),
+        ];
         assert_eq!(
-            privees(toutes.map(|ip| ip.parse().unwrap())),
+            privees(toutes.map(|(c, ip)| (c.into(), ip.parse().unwrap()))),
             ["192.168.1.20", "10.0.0.3"]
         );
     }
@@ -699,6 +808,36 @@ mod tests {
         assert_eq!(l.unwrap().local_addr().unwrap(), adresse);
     }
 
+    #[test]
+    fn les_essais_s_espacent_et_ne_se_repetent_pas_au_journal() {
+        let mut delais = vec![REPRISE.as_secs()];
+        for _ in 0..7 {
+            delais.push(delai_suivant(Duration::from_secs(*delais.last().unwrap())).as_secs());
+        }
+        assert_eq!(delais, [1, 2, 4, 8, 16, 32, 60, 60]);
+        let (a, b) = ("a".to_string(), "b".to_string());
+        assert_eq!(a_journaliser(None, Some(&a)), Some(&a));
+        assert_eq!(a_journaliser(Some(&b), Some(&a)), Some(&a));
+        assert_eq!(a_journaliser(Some(&a), Some(&a)), None);
+        assert_eq!(a_journaliser(Some(&a), None), None);
+    }
+
+    /// Ouvert entre-temps par l'humain, l'accès n'est ni rouvert ni coupé.
+    #[tokio::test]
+    async fn un_nouvel_essai_ne_touche_pas_a_un_acces_deja_ouvert() {
+        let (_d, store, _) = acces();
+        let mut reglages = store.settings().unwrap();
+        reglages.remote.actif = true;
+        store.save_settings(&reglages).unwrap();
+        let state = AppState::new(store, "jeton");
+        ouvrir(state.acces());
+        let mut coupures = state.acces().coupures.subscribe();
+        let fini = tokio::time::timeout(Duration::from_secs(10), state.clone().reessayer());
+        fini.await.expect("il n'y a plus rien à faire");
+        assert!(coupures.try_recv().is_err());
+        assert!(state.acces().actif().is_some());
+    }
+
     #[tokio::test]
     async fn fermer_l_acces_arrete_ses_ecoutes() {
         let (_d, _s, a) = acces();
@@ -742,32 +881,64 @@ mod tests {
     #[test]
     fn un_code_sert_une_fois_et_s_epuise() {
         let (_d, _s, a) = acces();
-        assert!(!a.accepter(""), "aucun code demandé");
-        let code = a.demander_code();
+        let demander = || a.demander_code(false, None);
+        assert!(!a.accepter("").is_some(), "aucun code demandé");
+        let code = demander();
         assert_eq!(code.len(), 10);
         assert!(code.bytes().all(|c| ALPHABET.contains(&c)), "{code}");
-        assert_ne!(code, a.demander_code(), "le second remplace le premier");
-        assert!(!a.accepter(&code));
-        let code = a.demander_code();
+        assert_ne!(code, demander(), "le second remplace le premier");
+        assert!(!a.accepter(&code).is_some());
+        let code = demander();
         let (debut, fin) = code.split_at(5);
-        assert!(a.accepter(&format!(" {}-{fin}", debut.to_lowercase())));
-        assert!(!a.accepter(&code), "déjà servi");
-        let code = a.demander_code();
+        assert!(
+            a.accepter(&format!(" {}-{fin}", debut.to_lowercase()))
+                .is_some()
+        );
+        assert!(!a.accepter(&code).is_some(), "déjà servi");
+        let code = demander();
         for _ in 1..ESSAIS {
-            assert!(!a.accepter("ZZZZZ"));
+            assert!(!a.accepter("ZZZZZ").is_some());
         }
-        assert!(a.accepter(&code), "le dernier essai compte encore");
-        let code = a.demander_code();
+        assert!(
+            a.accepter(&code).is_some(),
+            "le dernier essai compte encore"
+        );
+        let code = demander();
         for _ in 0..ESSAIS {
-            assert!(!a.accepter("ZZZZZ"));
+            assert!(!a.accepter("ZZZZZ").is_some());
         }
-        assert!(!a.accepter(&code), "trop d'essais");
-        let code = a.demander_code();
+        assert!(!a.accepter(&code).is_some(), "trop d'essais");
+        let code = demander();
         let fin = a.code.lock().unwrap().as_ref().unwrap().fin;
         let reste = fin - Instant::now();
         assert!(reste > VIE_CODE - Duration::from_secs(20) && reste <= VIE_CODE);
         a.code.lock().unwrap().as_mut().unwrap().fin = Instant::now();
-        assert!(!a.accepter(&code), "trop tard");
+        assert!(!a.accepter(&code).is_some(), "trop tard");
+    }
+
+    /// Une demande déjà entrée quand le droit se perd ne passe plus.
+    #[test]
+    fn le_droit_d_associer_se_verifie_au_dernier_moment() {
+        let (_d, store, a) = acces();
+        let mut sien = Appareil::nouveau("1", "Tel", "j", "");
+        sien.proprietaire = true;
+        let autre = Appareil::nouveau("2", "Invité", "k", "");
+        a.changer(&store, |l| l.extend([sien, autre])).unwrap();
+        let par = |id: &str| Associe(id.into());
+        let essai = |auteur: Option<&Associe>| a.changer_par(&store, auteur, |l| l.len());
+        assert_eq!(essai(None).unwrap(), 2);
+        assert_eq!(essai(Some(&par("1"))).unwrap(), 2);
+        for refuse in ["2", "3"] {
+            let e = a.changer_par(&store, Some(&par(refuse)), Vec::clear);
+            assert!(matches!(e, Err(ApiError::Forbidden(_))), "{refuse}");
+        }
+        assert_eq!(store.appareils().unwrap().len(), 2, "rien n'a changé");
+        let code = a.demander_code(true, Some(par("1")));
+        let pris = a.accepter(&code).unwrap();
+        assert_eq!((pris.proprietaire, pris.auteur), (true, Some(par("1"))));
+        assert_eq!(a.droits(None), Some(Droits::TOUS));
+        assert_eq!(a.droits(Some(&par("2"))), Some(Droits::default()));
+        assert_eq!(a.droits(Some(&par("3"))), None);
     }
 
     #[test]
@@ -800,21 +971,40 @@ mod tests {
         const TOUT: Droits = Droits {
             reglages: true,
             terminal: true,
+            proprietaire: false,
+        };
+        const A_LUI: Droits = Droits {
+            proprietaire: true,
+            ..TOUT
         };
         let (get, put, post, del) = (Method::GET, Method::PUT, Method::POST, Method::DELETE);
         for (m, r) in [
-            (&get, "/api/acces"),
-            (&post, "/api/acces/code"),
+            (&put, "/api/acces"),
             (&post, "/api/projects/{id}/mcp"),
             (&post, "/api/captures"),
+        ] {
+            let refus = interdit(m, r, A_LUI).unwrap();
+            assert!(refus.contains("où tourne Binome"), "{r}");
+        }
+        for (m, r) in [
+            (&get, "/api/acces"),
+            (&post, "/api/acces/code"),
+            (&put, "/api/acces/appareils/{id}"),
+            (&del, "/api/acces/appareils/{id}"),
             (&post, "/api/serveurs-mcp/essai"),
+            (&get, "/api/machines"),
+            (&post, "/api/machines/code"),
+            (&del, "/api/machines/{id}"),
+            (&post, "/api/harnesses/{id}/installation"),
+            (&del, "/api/harnesses/{id}/installation"),
+            (&post, "/api/harnesses/{id}/connexion"),
+            (&get, "/ws/harnesses/{id}/connexion"),
         ] {
             assert!(
-                interdit(m, r, TOUT)
-                    .unwrap()
-                    .contains("seulement sur le PC"),
+                interdit(m, r, TOUT).unwrap().contains("propriétaire"),
                 "{r}"
             );
+            assert_eq!(interdit(m, r, A_LUI), None, "{r}");
         }
         // Un terminal vaut plus que les réglages : il a son propre accord.
         for (m, r) in [
@@ -853,9 +1043,6 @@ mod tests {
             (&post, "/api/partage/importer"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
-            (&get, "/api/machines"),
-            (&post, "/api/machines/code"),
-            (&del, "/api/machines/{id}"),
             (&post, "/api/projects/{id}/flux/{flux}/adresse"),
             (&del, "/api/projects/{id}/flux/{flux}/adresse"),
         ] {
@@ -872,6 +1059,7 @@ mod tests {
             (&get, "/api/secrets"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
+            (&get, "/api/moi"),
             (&get, "/api/projects"),
             (&get, "/api/projects/{id}/export"),
             (&post, "/api/partage"),

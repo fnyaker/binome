@@ -145,7 +145,7 @@ pub const CATALOG: &[AgentSpec] = &[
             path_env: Some("PI_ACP_PI_COMMAND"),
         },
         container: Some(ContainerRecipe {
-            packages: &["@mariozechner/pi-coding-agent", "pi-acp"],
+            packages: &["@earendil-works/pi-coding-agent", "pi-acp"],
             program: "pi-acp",
             args: &[],
             env: &[("PI_ACP_PI_COMMAND", "pi")],

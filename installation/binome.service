@@ -33,9 +33,9 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
 # Le compte n'a pas de shell de connexion ; la carte Terminal en veut un vrai.
 Environment=SHELL=/bin/bash
 
-# Le moteur écrit son adresse, jeton compris, sur la sortie standard : elle ne
-# va pas dans le journal du système. Les pannes (sortie d'erreur) y vont ; le
-# reste est dans /var/lib/binome/projets/.journal, jeton masqué.
+# Les traces du moteur ne vont pas dans le journal du système, que d'autres
+# comptes peuvent lire : elles sont dans /var/lib/binome/projets/.journal,
+# secrets masqués. Les pannes (sortie d'erreur) y vont.
 StandardOutput=null
 StandardError=journal
 

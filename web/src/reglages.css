@@ -220,6 +220,9 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 
 /* ---- Accès depuis un téléphone (docs/acces-distant.md) ---- */
 .acces-note { margin: 0; padding: 0 var(--space-16) var(--space-12); color: var(--text-dim); font-size: var(--size-13); overflow-wrap: anywhere; }
+.acces-ailleurs { padding-top: var(--space-16); }
+.element-depart { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--line); }
+.element-depart p { flex: 1 1 100%; margin: 0; font-size: var(--size-13); }
 .acces-etapes { padding: 0 var(--space-16) var(--space-16); font-size: var(--size-13); }
 .acces-etapes ol { margin: 0 0 var(--space-12); padding-left: var(--space-24); }
 .acces-etapes li + li { margin-top: var(--space-4); }

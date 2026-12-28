@@ -27,6 +27,7 @@ serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
+qrcode.workspace = true
 # `system` : le nom de ce PC.
 rustix = { workspace = true, features = ["system"] }
 

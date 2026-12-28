@@ -101,6 +101,10 @@ test.describe("sur téléphone", () => {
   });
 
   test("le retour du navigateur ramène à la liste, puis ferme les Réglages", async ({ page }) => {
+    // Sans harness par défaut, un nouveau projet n'a pas d'agent.
+    const entetes = { "x-binome-token": "e2e" };
+    const actuels = await (await page.request.get("/api/settings", { headers: entetes })).json();
+    await page.request.put("/api/settings", { headers: entetes, data: { ...actuels, defaultHarness: "opencode" } });
     await page.locator(".new-project input").fill("Retours");
     await page.locator(".new-project button").tap();
     await expect(page.locator(".agent-pill")).toContainText("Assistant");

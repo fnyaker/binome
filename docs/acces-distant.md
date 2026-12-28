@@ -1,8 +1,8 @@
 # Accès depuis un autre appareil
 
-Binome tourne sur le PC ; un téléphone, une tablette ou un autre ordinateur peut s'y connecter. C'est **fermé par défaut**, en HTTPS seulement, réservé aux appareils associés, et Binome ne s'expose jamais lui-même à Internet. La mise en page du téléphone est dans [telephone.md](telephone.md).
+Binome tourne sur le PC, ou sur un serveur ([installation-serveur.md](installation-serveur.md)) ; un téléphone, une tablette ou un autre ordinateur peut s'y connecter. « Le PC », ici, est la machine où il tourne. C'est **fermé par défaut**, en HTTPS seulement, réservé aux appareils associés, et Binome ne s'expose jamais lui-même à Internet. La mise en page du téléphone est dans [telephone.md](telephone.md).
 
-Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès depuis un téléphone ». Un appareil distant ne voit pas ces réglages et ne peut pas les changer.
+Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès depuis un téléphone ». Un appareil **du propriétaire** voit aussi cette rubrique : il associe, retire et change les droits, mais n'ouvre ni ne ferme l'accès. Les autres appareils ne la voient pas.
 
 ## Ouvrir l'accès
 
@@ -17,9 +17,13 @@ Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès de
 
 **Certificat.** Binome fait une autorité locale (`.certificat/` dans le dossier des projets, clé lisible par l'humain seul). Sur l'appareil, ouvrir une fois `https://<adresse>:<port>/certificat-binome.crt` malgré l'avertissement, puis l'installer. Elle ne peut signer que des adresses de réseau privé (10/8, 172.16/12, 192.168/16, 100.64/10) : la voler ne permet pas d'imiter un site. Le certificat du serveur est refait à chaque ouverture, pour 396 jours ; un moteur qui tourne plus longtemps sans redémarrer doit rouvrir l'accès. Si l'adresse du PC change, la choisir de nouveau.
 
+**Au redémarrage**, l'accès se rouvre seul. Tailscale garde ce qu'il publie : le moteur n'attend pas qu'il soit prêt. Si l'accès ne peut pas encore s'ouvrir (la machine n'a pas son adresse, un port est pris), la rubrique dit pourquoi et Binome réessaie après 1 s, 2 s, 4 s… puis chaque minute, jusqu'à ce qu'il s'ouvre ou qu'on le ferme.
+
+**Sans écran**, `binome associer`, lancé sur la machine, fait tout : il ouvre l'accès s'il est fermé (par Tailscale s'il est connecté, sinon par certificat si la machine n'a qu'une adresse privée, sinon il dit les choix), puis montre l'adresse, un code **du propriétaire** et son QR. `--mode tailscale|certificat` et `--nom <nom ou adresse>` choisissent. Il lit le jeton du moteur dans `BINOME_TOKEN` et son port dans `BINOME_PORT` ; sur un serveur, `installer.sh --associer` les lui donne.
+
 ## Associer un appareil
 
-« Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. La rubrique dit quand l'appareil est associé, ou que le code est périmé. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
+« Associer un appareil » montre un QR et un code de dix caractères, valable cinq minutes, une seule fois, et abandonné après dix essais faux. La rubrique dit quand l'appareil est associé, ou que le code est périmé. « Le prochain appareil est à moi », décoché, donne un code du propriétaire (voir plus bas) : c'est le code qui porte ce droit, jamais ce que dit l'appareil. Un nouveau code annule le précédent. L'appareil l'échange contre **son** jeton (`POST /api/associer`), gardé dans son navigateur. Sur iOS, l'application installée n'a pas la mémoire de Safari : elle demande son propre code.
 
 L'adresse d'un flux (déclencheur « appel depuis l'extérieur ») répond aussi par l'accès ouvert, sans appareil associé : son secret en tient lieu, et ne permet que de lancer ce flux.
 
@@ -29,7 +33,15 @@ Le moteur ne garde qu'une empreinte SHA-256 du jeton (`appareils.json`). « Reti
 
 ## Ce qu'un appareil peut faire
 
-Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC, ni lire ce qui décrit le PC (place sur le disque, diagnostic, journal technique), ni voir, ajouter ou retirer les machines reliées ([connecteur.md](connecteur.md)). La case « Peut changer les réglages » le permet, appareil par appareil. Il ne peut pas non plus ouvrir de terminal, sans la case « Peut ouvrir un terminal » : l'appareil peut alors tout ce que peut un shell du projet, et du PC si « Terminal sur le PC » est permis ([terminal.md](terminal.md)). Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+Travailler : projets, fil, cartes, voix, approbations, arrêt d'urgence, recettes. Par défaut il **ne peut pas** changer les réglages (application, projet), les secrets, les modèles de voix, restaurer ou effacer une sauvegarde, supprimer un projet, créer ou retirer l'adresse d'un flux ([flux.md](flux.md) § 4), ni parcourir les dossiers du PC, ni lire ce qui décrit le PC (place sur le disque, diagnostic, journal technique). La case « Peut changer les réglages » le permet, appareil par appareil. Il ne peut pas non plus ouvrir de terminal, sans la case « Peut ouvrir un terminal » : l'appareil peut alors tout ce que peut un shell du projet, et du PC si « Terminal sur le PC » est permis ([terminal.md](terminal.md)). Même alors, l'accès distant, le serveur MCP des agents et l'envoi de captures du système restent au PC.
+
+**Un appareil « à moi »** (du propriétaire) peut tout ce que peut le PC : réglages, terminal, essai d'un serveur MCP, PC reliés ([connecteur.md](connecteur.md)), codes, droits et retrait des autres appareils. Restent au PC l'ouverture, la fermeture et le réglage de l'accès (le fermer de loin couperait sans retour), le serveur MCP des agents et les captures du système. Ce droit vaut un shell sur la machine : ne le donne qu'à tes appareils.
+
+- Il se donne avec le code, ou par la case « À moi » de la liste. Le retirer coupe aussitôt les connexions de l'appareil.
+- Le moteur revérifie le droit au moment d'écrire, et quand un code sert : le code demandé par un appareil qui n'est plus au propriétaire, ou plus associé, ne vaut plus rien.
+- Se retirer soi-même demande une confirmation qui dit ce que l'on perd. Le dernier propriétaire peut partir : on revient par le PC, ou par `binome associer`.
+
+L'interface demande `GET /api/moi` (sur la machine ou non, propriétaire, réglages, terminal) pour ne montrer que ce qui marchera ; le moteur vérifie de toute façon chaque demande.
 
 ## À plusieurs
 
@@ -38,9 +50,9 @@ Deux personnes travaillent ensemble sur un projet : l'une sur le PC, l'autre sur
 - **Son nom.** L'écran d'association demande « Ton nom » ; il se garde dans le navigateur de l'appareil. Il se change dans le projet, au crayon à côté de « (toi) » sous « Présents », ou dans les Réglages : les autres le voient aussitôt. Qui n'a pas donné le sien s'appelle « Humain », et le panneau le lui demande dès que quelqu'un d'autre est là.
 - **Qui fait quoi.** Le nom signe les messages (l'agent sait qui lui parle), le journal des modifications, les versions du code et des cartes, les notes de la mémoire, les avis et, dans le journal d'audit, les accords donnés ou refusés. « Présents » montre chacun et le canevas qu'il regarde.
 - **Qui répond.** Tout le monde voit une demande d'accord ; la première réponse compte et la retire partout.
-- **Qui a quel appareil.** Sur le PC, la liste des appareils dit le nom donné à l'association.
+- **Qui a quel appareil.** La liste des appareils dit le nom donné à l'association.
 
-L'interface joint `x-binome-acteur` (l'id de l'onglet et le nom, en JSON ASCII) à chaque requête, et le même acteur en ouvrant le projet (`crates/binome-server/src/acteur.rs`). **Ce nom est une signature, pas une preuve** : rien n'empêche une personne associée d'en prendre un autre. N'associe que des appareils de gens à qui tu confies le projet, et retire-les ensuite. Tous ont les mêmes droits sur tous les projets, sauf « Peut changer les réglages » et « Peut ouvrir un terminal ». Les réglages, les budgets et la mémoire commune sont partagés ; le thème aussi, la taille du texte et les notifications non.
+L'interface joint `x-binome-acteur` (l'id de l'onglet et le nom, en JSON ASCII) à chaque requête, et le même acteur en ouvrant le projet (`crates/binome-server/src/acteur.rs`). **Ce nom est une signature, pas une preuve** : rien n'empêche une personne associée d'en prendre un autre. N'associe que des appareils de gens à qui tu confies le projet, et retire-les ensuite. Tous ont les mêmes droits sur tous les projets, sauf « À moi », « Peut changer les réglages » et « Peut ouvrir un terminal ». Les réglages, les budgets et la mémoire commune sont partagés ; le thème aussi, la taille du texte et les notifications non.
 
 ## D'où vient une requête
 

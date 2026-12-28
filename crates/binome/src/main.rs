@@ -3,11 +3,14 @@
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
 //! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
 //! `binome carte` : écrire une carte sans agent (voir `carte`),
+//! `binome associer` : donner l'accès au téléphone du propriétaire (voir `associer`),
 //! et `binome connecter` : relier ce PC à un Binome sur un serveur (voir `connecter`).
 
+mod associer;
 mod capture;
 mod carte;
 mod connecter;
+mod serveur;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -96,6 +99,11 @@ enum Command {
     /// Écrit et essaie une carte du canevas, sans agent (docs/sdk-cartes.md).
     #[command(subcommand)]
     Carte(carte::Action),
+    /// Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre
+    /// l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et
+    /// BINOME_PORT ; après installation/installer.sh, passe par
+    /// « installer.sh --associer ».
+    Associer(associer::Options),
     /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
     /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
     Connecter(connecter::Options),
@@ -109,12 +117,18 @@ fn main() -> anyhow::Result<()> {
         // SAFETY: le programme commence, aucun autre fil ne lit l'environnement.
         unsafe { std::env::set_var("CANDLE_NUM_THREADS", "1") };
     }
-    lancer()
+    let args = Args::parse();
+    let trousseau = serveur::Trousseau::de_l_environnement();
+    // Lus une fois pour toutes : rien de ce que Binome lance ne les reçoit.
+    for secret in serveur::SECRETS {
+        // SAFETY: comme ci-dessus.
+        unsafe { std::env::remove_var(secret) };
+    }
+    lancer(args, trousseau)
 }
 
 #[tokio::main]
-async fn lancer() -> anyhow::Result<()> {
-    let args = Args::parse();
+async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()> {
     if let Some(Command::Mcp { url, token }) = args.command {
         // Pas de journal : la sortie standard est réservée au JSON-RPC.
         let input = tokio::io::BufReader::new(tokio::io::stdin());
@@ -143,6 +157,9 @@ async fn lancer() -> anyhow::Result<()> {
     }
     if let Some(Command::Carte(action)) = args.command {
         return carte::lancer(action).await;
+    }
+    if let Some(Command::Associer(options)) = args.command {
+        return associer::lancer(options, args.port, args.token).await;
     }
     if let Some(Command::Connecter(options)) = args.command {
         return connecter::lancer(options).await;
@@ -185,13 +202,8 @@ async fn lancer() -> anyhow::Result<()> {
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
         },
     );
-    // Un trousseau en mémoire, sans Secret Service : tests et démonstrations
-    // (les secrets disparaissent à l'arrêt).
-    if std::env::var("BINOME_TROUSSEAU").as_deref() == Ok("memoire") {
-        tracing::warn!("secrets en mémoire seulement (BINOME_TROUSSEAU=memoire)");
-        state.set_vault(std::sync::Arc::new(
-            binome_store::coffre::TrousseauMemoire::default(),
-        ));
+    if let Some(coffre) = trousseau.ouvrir().map_err(anyhow::Error::msg)? {
+        state.set_vault(coffre);
     }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
@@ -223,7 +235,13 @@ async fn lancer() -> anyhow::Result<()> {
     let _annonce = capture::Annonce::ecrire(&data, port, state.jeton_capture())?;
 
     tracing::info!("projets dans {}", data.display());
-    println!("\n  Binome est prêt : {url}\n");
+    // Le journal du système se lit à plusieurs : le jeton n'y va pas.
+    let dite = if serveur::au_journal_du_systeme() {
+        url.split('#').next().unwrap_or_default()
+    } else {
+        &url
+    };
+    println!("\n  Binome est prêt : {dite}\n");
     if !args.no_open
         && let Err(e) = open::that(&url)
     {
