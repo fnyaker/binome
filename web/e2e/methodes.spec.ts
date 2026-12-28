@@ -62,7 +62,7 @@ async function envoyer(page: Page, texte: string) {
 const SOUDER = { nom: "Souder un fil", description: "Souder sans brûler le circuit.", mots: "soudure, étain", texte: "1. Chauffe la **pastille**.\n2. Amène l'étain.\n<b>pas du HTML</b>" };
 
 test("écrire une méthode, la filtrer, la changer, remettre celle d'avant, la retirer et la reprendre", async ({ page }) => {
-  await ouvrir(page, "Méthodes écrites");
+  const id = await ouvrir(page, "Méthodes écrites");
   const c = carte(page);
   // Ce qui manque se dit, sans rien perdre.
   await ecrire(page, { ...SOUDER, description: "" });
@@ -93,6 +93,12 @@ test("écrire une méthode, la filtrer, la changer, remettre celle d'avant, la r
   await versions.getByRole("button", { name: /^Remettre/ }).first().click();
   await expect(c.locator(".meth-texte")).toContainText("Amène l'étain.");
 
+  // D'autres essais ont pu en retirer, communes à tous les projets.
+  const retirees = c.getByRole("region", { name: "Retirées" });
+  const etat = await (await page.request.get(`/api/projects/${id}/methodes`, { headers: entetes })).json();
+  const avant: number = etat.retirees.length;
+  const combien = (n: number) => (n === 0 ? expect(retirees).toHaveCount(0) : expect(retirees).toContainText(new RegExp(`Retirées\\s*${n}`)));
+
   await bouton(page, "Retirer").click();
   await expect(c.getByText("« souder-un-fil » est retirée.")).toBeVisible();
   await expect(ligne(page, "projet/souder-un-fil")).toHaveCount(0);
@@ -102,12 +108,12 @@ test("écrire une méthode, la filtrer, la changer, remettre celle d'avant, la r
   // L'avis passé, elle se retrouve en bas de la liste.
   await bouton(page, "Retirer").click();
   await c.getByRole("button", { name: "Fermer l'avis" }).click();
-  const retirees = c.getByRole("region", { name: "Retirées" });
+  await combien(avant + 1);
   await retirees.getByRole("button", { name: /^Retirées/ }).click();
   await retirees.getByRole("button", { name: "Remettre souder-un-fil" }).click();
   await expect(c.locator(".meth-texte")).toContainText("Amène l'étain.");
   await retour(page);
-  await expect(retirees).toHaveCount(0);
+  await combien(avant);
 });
 
 test("couper une méthode, puis la copier pour tous les projets", async ({ page }) => {
