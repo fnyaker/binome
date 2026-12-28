@@ -83,18 +83,11 @@ async fn relier(State(s): State<AppState>, Json(j): Json<Jeton>) -> Result<Json<
             A_RELIER => refus("GitHub ne reconnaît pas cet accès.".into()),
             _ => e,
         })?;
-    let compte: Value = serde_json::from_slice(&r.corps).unwrap_or_default();
+    let compte: Value = serde_json::from_slice(&r).unwrap_or_default();
     let compte = compte["login"].as_str().map(String::from);
-    let portees = r.entetes.get("x-oauth-scopes");
-    let portees = portees.and_then(|p| p.to_str().ok()).unwrap_or_default();
     let c = Connexion {
         acces,
         compte: compte.clone(),
-        portees: portees
-            .split(',')
-            .map(|p| p.trim().to_string())
-            .filter(|p| !p.is_empty())
-            .collect(),
         ..Connexion::default()
     };
     connexions::poser(s.coffre(), SERVICE, &c)

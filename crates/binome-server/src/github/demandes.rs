@@ -310,7 +310,7 @@ impl Depot {
             .demander(Method::GET, &chemin, &[("ref", commit)], None, brut)
             .await;
         match lu {
-            Ok(r) => Ok(Some(r.corps)),
+            Ok(r) => Ok(Some(r)),
             Err(Refus(StatusCode::NOT_FOUND, _)) => Ok(None),
             Err(e) => Err(e),
         }
@@ -346,7 +346,7 @@ impl Depot {
             .client
             .demander(Method::GET, &chemin, &[], None, accepte)
             .await?;
-        Ok(lecture::utile(&r.corps))
+        Ok(lecture::utile(&r))
     }
 
     pub(super) async fn relire(&self, numero: u64, r: &Relecture) -> Result<(), Refus> {

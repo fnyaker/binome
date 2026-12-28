@@ -22,12 +22,6 @@ pub(super) struct Client {
     reponse_max: usize,
 }
 
-/// Une réponse lue : ses en-têtes et son corps.
-pub(super) struct Reponse {
-    pub(super) entetes: HeaderMap,
-    pub(super) corps: Vec<u8>,
-}
-
 fn panne(texte: impl Into<String>) -> Refus {
     Refus(StatusCode::BAD_GATEWAY, texte.into())
 }
@@ -65,6 +59,7 @@ impl Client {
         u
     }
 
+    /// Le corps de la réponse.
     pub(super) async fn demander(
         &self,
         methode: Method,
@@ -72,7 +67,7 @@ impl Client {
         q: &[(&str, &str)],
         corps: Option<&Value>,
         accepte: &str,
-    ) -> Result<Reponse, Refus> {
+    ) -> Result<Vec<u8>, Refus> {
         let mut r = self
             .http
             .request(methode, self.adresse(chemin, q))
@@ -103,7 +98,7 @@ impl Client {
         if !statut.is_success() {
             return Err(expliquer(statut, &entetes, &lu));
         }
-        Ok(Reponse { entetes, corps: lu })
+        Ok(lu)
     }
 
     async fn json(
@@ -116,10 +111,10 @@ impl Client {
         let r = self
             .demander(methode, chemin, q, corps, "application/vnd.github+json")
             .await?;
-        if r.corps.is_empty() {
+        if r.is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&r.corps).map_err(|_| panne("La réponse de GitHub est illisible."))
+        serde_json::from_slice(&r).map_err(|_| panne("La réponse de GitHub est illisible."))
     }
 
     pub(super) async fn lire(&self, chemin: &[&str], q: &[(&str, &str)]) -> Result<Value, Refus> {
