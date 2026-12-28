@@ -68,30 +68,59 @@ test("on propose un serveur MCP, puis le projet en colle un et choisit ses agent
   expect(projet.agents[0].mcp).toEqual(["cao", "atelier"]);
 });
 
-test("un enregistrement qui finit laisse ouvert le serveur ouvert entre-temps", async ({ page }) => {
+test("un enregistrement lent ne referme pas le formulaire ouvert entre-temps", async ({ page }) => {
+  const serveurs = ["a", "b"].map((name) => ({ name, kind: "http", url: `http://localhost/${name}`, everyone: false }));
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, mcpServers: serveurs } });
+  expect(res.ok()).toBeTruthy();
   await page.goto("/#token=e2e");
-  await page.locator(".new-project input").fill("Enregistrement lent");
-  await page.locator(".new-project button").click();
-  await expect(page.locator(".status.online")).toBeVisible();
-  await reglagesProjet(page, "Serveurs MCP");
+  await ouvrir(page, "Serveurs MCP");
   const section = page.locator("section.serveurs-mcp");
+  const formulaire = section.getByRole("form", { name: "Serveur MCP" });
+
+  // Le moteur ne répond que quand le test le dit.
   let repondre = () => {};
-  const attente = new Promise<void>((ok) => (repondre = ok));
-  await page.route("**/settings", async (route) => {
-    if (route.request().method() !== "GET") await attente;
-    await route.continue();
-  });
-  await section.getByRole("button", { name: "Coller une configuration" }).click();
-  await section.getByRole("textbox", { name: "Configuration" }).fill('{ "mcpServers": { "web": { "url": "http://localhost:9876/mcp" } } }');
-  await section.getByRole("button", { name: "Ajouter ces serveurs" }).click();
-  await section.getByRole("button", { name: "Modifier web" }).click();
-  await section.getByLabel("Nom").fill("atelier");
-  repondre();
-  await expect(page.getByRole("dialog", { name: "Réglages du projet" }).getByText("Enregistré automatiquement.")).toBeVisible();
-  await expect(section.getByLabel("Nom")).toHaveValue("atelier");
+  const retenir = () => {
+    const feu = new Promise<void>((ok) => (repondre = ok));
+    return page.route("**/api/settings", async (route) => {
+      if (route.request().method() === "PUT") await feu;
+      await route.continue();
+    });
+  };
+  const enregistre = () => page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PUT");
+
+  // Une case cochée pendant qu'on modifie un serveur.
+  await section.getByRole("button", { name: "Modifier a" }).click();
+  await section.getByLabel("Nom").fill("commence");
+  let reponse = enregistre();
+  await section.getByLabel("b à tous les agents").check();
+  await reponse;
+  await expect(section.getByLabel("b à tous les agents")).toBeChecked();
+  await expect(section.getByLabel("Nom")).toHaveValue("commence");
+
+  // Un enregistrement lent, et un autre formulaire ouvert avant sa réponse.
+  await section.getByRole("button", { name: "Annuler" }).click();
+  await section.getByRole("button", { name: "Modifier a" }).click();
+  await retenir();
+  reponse = enregistre();
   await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
-  await expect(section.locator("[data-serveur=atelier]")).toBeVisible();
-  await expect(section.getByLabel("Nom")).toHaveCount(0);
+  await section.getByRole("button", { name: "Modifier b" }).click();
+  await section.getByLabel("Nom").fill("suite");
+  repondre();
+  await (await reponse).finished();
+  await page.unroute("**/api/settings");
+  // Le temps que la page traite la réponse : c'est là qu'il se refermait.
+  await page.evaluate(() => new Promise((ok) => setTimeout(ok, 300)));
+  await expect(section.getByLabel("Nom")).toHaveValue("suite");
+
+  // Sans rien d'autre d'ouvert, il se referme ; retirer le serveur aussi.
+  await section.getByRole("button", { name: "Enregistrer le serveur" }).click();
+  await expect(formulaire).toBeHidden();
+  await section.getByRole("button", { name: "Modifier suite" }).click();
+  await section.getByRole("button", { name: "Retirer suite" }).click();
+  await section.getByRole("button", { name: "Retirer pour de bon" }).click();
+  await expect(formulaire).toBeHidden();
+  await expect(section.locator("[data-serveur=suite]")).toBeHidden();
 });
 
 test("essayer un serveur montre ses outils, ou pourquoi il ne marche pas", async ({ page }) => {
