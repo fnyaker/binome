@@ -69,6 +69,7 @@ mod fichiers;
 mod flux;
 mod images;
 mod langages;
+mod machines;
 mod maitre;
 mod mcp;
 mod modeles;
@@ -153,6 +154,7 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    machines: machines::Machines,
 }
 
 impl AppState {
@@ -206,6 +208,7 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                machines: Default::default(),
             }),
         }
     }
@@ -234,6 +237,10 @@ impl AppState {
 
     pub(crate) fn acces(&self) -> &acces::Acces {
         &self.inner.acces
+    }
+
+    pub(crate) fn machines(&self) -> &machines::Machines {
+        &self.inner.machines
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
@@ -844,6 +851,7 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(machines::routes())
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
         .merge(croquis::routes())
@@ -886,6 +894,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(binome_connecteur::CHEMIN, get(machines::lien))
         .route(
             "/api/appels/{projet}/{flux}/{secret}",
             post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
@@ -920,7 +929,7 @@ pub fn random_token() -> String {
 
 /// Attend qu'on demande au moteur de s'arrêter : Ctrl+C, ou le signal que
 /// envoient `kill`, systemd et la fermeture de la session.
-async fn fin_demandee() {
+pub async fn fin_demandee() {
     use tokio::signal::unix::{SignalKind, signal};
     let attendre = |sorte| async move {
         match signal(sorte) {
@@ -961,6 +970,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
         .with_graceful_shutdown(async move {
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
+            arret.machines().fermer().await;
             arret.eteindre_recettes().await;
         })
         .await?;

@@ -12,7 +12,7 @@ use super::fichiers::json_de;
 use super::recettes::{etat, sur_le_pc};
 use super::*;
 
-const NOM: &str = "pc.exemple.ts.net";
+pub(super) const NOM: &str = "pc.exemple.ts.net";
 
 const TAILSCALE: &str = r#"#!/bin/sh
 d=$(dirname "$0")
@@ -45,13 +45,13 @@ async fn cartes_et_suivants() -> TcpListener {
 }
 
 /// Le PC vu d'un autre appareil, à travers Tailscale Serve.
-struct Loin {
-    e: Env,
-    port: u16,
+pub(super) struct Loin {
+    pub(super) e: Env,
+    pub(super) port: u16,
     cartes: u16,
 }
 
-async fn loin() -> Loin {
+pub(super) async fn loin() -> Loin {
     let e = sur_le_pc().await;
     let outil = e.bin.path().join("tailscale");
     std::fs::write(&outil, TAILSCALE).unwrap();
@@ -72,7 +72,7 @@ async fn loin() -> Loin {
 
 impl Loin {
     /// `/api/acces…`, depuis le PC.
-    async fn pc(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
+    pub(super) async fn pc(&self, methode: &str, reste: &str, corps: Value) -> (u16, Value) {
         let r = http()
             .request(
                 methode.parse().unwrap(),
@@ -88,7 +88,7 @@ impl Loin {
         (code, serde_json::from_str(&texte).unwrap_or(json!(texte)))
     }
 
-    async fn activer(&self) -> Value {
+    pub(super) async fn activer(&self) -> Value {
         let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": 1 });
         let (code, etat) = self.pc("PUT", "", voulu).await;
         assert_eq!(code, 200, "{etat}");
@@ -111,7 +111,13 @@ impl Loin {
             .header("x-forwarded-for", "100.64.0.9")
     }
 
-    async fn api(&self, jeton: &str, methode: &str, chemin: &str, corps: Value) -> (u16, String) {
+    pub(super) async fn api(
+        &self,
+        jeton: &str,
+        methode: &str,
+        chemin: &str,
+        corps: Value,
+    ) -> (u16, String) {
         let r = self
             .depuis(methode, self.port, chemin)
             .header("x-binome-token", jeton)
@@ -123,7 +129,7 @@ impl Loin {
     }
 
     /// Associe un appareil et rend son jeton.
-    async fn associer(&self, nom: &str) -> String {
+    pub(super) async fn associer(&self, nom: &str) -> String {
         let (_, c) = self.pc("POST", "/code", json!(null)).await;
         let corps = json!({ "code": c["code"], "nom": nom });
         let (code, r) = self.api("", "POST", "/api/associer", corps).await;

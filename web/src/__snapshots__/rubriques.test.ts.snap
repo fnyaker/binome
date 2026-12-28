@@ -138,6 +138,8 @@ Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
   Journal technique | log trace erreur moteur exporter bug aide
   Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
+Machines [machines, lien]
+  PC reliés | ordinateur serveur connecter ajouter machine worker cœurs mémoire distant
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
@@ -285,6 +287,8 @@ Diagnostic [diagnostic, recherche]
   Diagnostic du PC | panne problème podman docker carte graphique gpu nvidia amd modèles harness capture voix trousseau disque place aide rapport
   Journal technique | log trace erreur moteur exporter bug aide
   Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
+Machines [machines, lien]
+  PC reliés | ordinateur serveur connecter ajouter machine worker cœurs mémoire distant
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas

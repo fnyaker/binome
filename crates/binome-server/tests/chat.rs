@@ -86,6 +86,8 @@ mod images;
 mod instantanes;
 #[path = "chat/langages.rs"]
 mod langages;
+#[path = "chat/machines.rs"]
+mod machines;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]

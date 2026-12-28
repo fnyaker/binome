@@ -14,8 +14,8 @@ use tokio_util::sync::CancellationToken;
 use crate::invitation::Code;
 use crate::permis::Porte;
 use crate::{
-    Adieu, Adresse, Delais, Empreinte, Erreur, Fin, Identite, Invitation, Lien, Permis, Refus,
-    Result, Route, poignee, prive,
+    Adieu, Adresse, Delais, Empreinte, Erreur, Fin, Identite, Invitation, Lien, Moyens, Permis,
+    Refus, Result, Route, poignee, prive,
 };
 
 /// Ce que la machine garde sur son disque pour retrouver le serveur : sa clé
@@ -131,6 +131,7 @@ fn attente(essai: u32, hasard: u8, delais: &Delais) -> Duration {
 struct Boucle {
     chemin: PathBuf,
     moi: Inscription,
+    moyens: Moyens,
     route: Box<dyn Route>,
     porte: Arc<Porte>,
     delais: Delais,
@@ -144,8 +145,14 @@ impl Boucle {
         let prise = timeout(self.delais.reponse, self.route.joindre(&self.moi.adresse))
             .await
             .map_err(|_| Erreur::Delai)??;
-        let (_, lien) =
-            poignee::se_presenter(prise, &self.moi, self.porte.clone(), self.delais).await?;
+        let (_, lien) = poignee::se_presenter(
+            prise,
+            &self.moi,
+            self.moyens,
+            self.porte.clone(),
+            self.delais,
+        )
+        .await?;
         if self.moi.code.take().is_some() {
             // Sans gravité : une machine déjà inscrite entre malgré son code.
             if let Err(e) = self.moi.garder(&self.chemin) {
@@ -214,10 +221,11 @@ impl Boucle {
 
 impl Connecteur {
     /// Lit l'[`Inscription`] gardée dans `chemin` et appelle le serveur, sans
-    /// fin. `permis` : ce que le serveur peut ouvrir sur cette machine.
+    /// fin. `moyens` : ce que cette machine offre. `permis` : ce que le serveur peut ouvrir sur cette machine.
     pub fn lancer(
         chemin: PathBuf,
         route: impl Route,
+        moyens: Moyens,
         permis: Permis,
         delais: Delais,
     ) -> Result<Self> {
@@ -228,6 +236,7 @@ impl Connecteur {
         let boucle = Boucle {
             chemin,
             moi,
+            moyens,
             route: Box::new(route),
             porte: porte.clone(),
             delais,

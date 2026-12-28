@@ -1,6 +1,33 @@
 # Le connecteur : relier une machine au serveur
 
-Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des conteneurs pour lui. Le **connecteur** est le petit programme qui tourne sur cette machine. Ce document décrit son transport, la crate `binome-connecteur` : s'inscrire, rester relié, ouvrir des flux, envoyer des fichiers. Il ne dit pas encore ce qui passe dans les flux ; rien n'est branché dans le serveur ni dans l'interface.
+Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des conteneurs pour lui. Le **connecteur** est le petit programme qui tourne sur cette machine. Ce document dit comment relier un PC, puis décrit le transport, la crate `binome-connecteur` : s'inscrire, rester relié, ouvrir des flux, envoyer des fichiers.
+
+**Une machine reliée ne reçoit encore aucun travail.** Elle se voit dans les Réglages, mais elle n'est pas dans les places ([machines.md](machines.md)), et son permis est vide : le PC refuse tout.
+
+## Relier un PC
+
+1. Ouvrir l'accès à Binome ([acces-distant.md](acces-distant.md)) : le PC passe par la même adresse que le téléphone.
+2. Dans Réglages, « Machines », « Ajouter un PC » donne une commande, bonne une fois et quinze minutes.
+3. La coller sur le PC, où Binome est installé : `binome connecter 'https://…#…'`. Il est relié tant qu'elle tourne.
+
+| Option | Effet |
+| --- | --- |
+| sans invitation | revient au serveur déjà connu, avec la clé gardée |
+| `--nom` | le nom à montrer ; par défaut, celui du PC |
+| `--coeurs`, `--memoire` (Mo) | ce que le PC offre au plus ; par défaut, tout. Gardé pour les fois suivantes, jamais plus que ce que le PC a |
+
+Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation ne remplace l'ancienne inscription qu'une fois acceptée. La commande s'arrête d'elle-même, avec la raison, si le PC est retiré, refusé, ou remplacé par une autre commande.
+
+**Qui gère les machines.** Le PC qui héberge Binome, et un appareil associé qui a « Peut changer les réglages ». Les autres appareils ne voient même pas la liste, et un agent n'a aucun outil pour cela.
+
+| Route | Rôle |
+| --- | --- |
+| `GET /api/machines` | l'adresse à joindre (`null` : accès fermé) et les machines inscrites |
+| `POST /api/machines/code` | l'invitation et la commande ; 409 si l'accès est fermé |
+| `DELETE /api/machines/{id}` | retire la machine et la coupe |
+| `/api/machines/lien` | la connexion d'une machine, sans jeton : elle prouve qui elle est à l'intérieur |
+
+Fermer l'accès coupe les machines ; elles reviennent seules à la réouverture. Côté serveur, `machines.json` et `serveur.pem` sont dans le dossier des projets. Un `machines.json` abîmé est une erreur montrée, jamais une liste vide.
 
 ## Règles
 
@@ -14,6 +41,8 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 1. Le serveur fait une **invitation**, `https://binome.exemple.net:443#…`. Après le `#` : l'empreinte du certificat du serveur (32 octets) et un code au hasard (16 octets), en base64. Un navigateur n'envoie jamais cette partie.
 2. L'humain la copie sur le PC. Le connecteur fait sa clé, garde le tout dans un fichier en 0600, et appelle.
 3. Le serveur vérifie le code, inscrit l'empreinte du certificat de la machine, et le code est usé.
+
+La machine annonce aussi ses **moyens**, cœurs et mémoire offerts, à chaque connexion. Le serveur garde les derniers. Rien ne les prouve : c'est au PC de faire respecter ses limites.
 
 Le nom proposé par la machine est ramené aux règles de `binome-machines` (minuscules, chiffres et tirets, 40 au plus ; « serveur » est réservé) et reçoit un numéro s'il est déjà pris.
 
@@ -64,8 +93,8 @@ Si la toute dernière réponse se perd, le même fichier peut arriver deux fois 
 
 ## Ce qu'appelle la suite
 
-- Serveur : `Accueil` (`inviter`, `recevoir`, `attendre`, `suivre`, `permettre`, `revoquer`, `fermer`). `tests/web.rs` montre la route axum, à écrire une fois l'accès sans appareil associé permis pour ce chemin.
-- Machine : `Inscription::nouvelle`, `Connecteur::lancer`, `relie`, `etat`, `permettre`, `arreter`.
+- Serveur : `Accueil` (`inviter`, `recevoir`, `attendre`, `suivre`, `permettre`, `revoquer`, `fermer`), tenu par `binome-server/src/machines.rs`. `suivre` prévient des arrivées et des départs : c'est là que les places apprendront qu'une machine est là ou éteinte.
+- Machine (`binome/src/connecter.rs`) : `Inscription::nouvelle`, `Connecteur::lancer`, `relie`, `etat`, `permettre`, `arreter`.
 - Les deux : `Lien::ouvrir`, `Lien::accepter`, `envoyer_jusqu_au_bout`, `Reception::recevoir`.
 
 Les refus voyagent comme des codes (`codeInvalide`, `revoquee`, `place`…), que l'interface traduira.
@@ -75,5 +104,6 @@ Les refus voyagent comme des codes (`codeInvalide`, `revoquee`, `place`…), que
 - Essayé dans un même processus, entre deux processus d'une même machine (le PC tué au milieu d'un envoi), et par un vrai WebSocket, en HTTP et derrière un relais HTTPS. **Pas essayé** entre deux vraies machines, ni par Tailscale.
 - Linux et macOS dans le code ; seul Linux est essayé. Pas de Windows.
 - Le connecteur ne passe pas par un proxy d'entreprise (`HTTPS_PROXY`).
+- `binome connecter` se lance à la main : rien ne le relance au démarrage du PC. Sur macOS, la mémoire du PC ne se lit pas : la donner avec `--memoire`.
 - La clé du PC est dans un fichier en 0600, pas encore dans le trousseau.
 - Seul le registre dit si une machine est inscrite : perdre `machines.json` ou `serveur.pem` oblige à toutes les inscrire de nouveau. Ils sont à mettre dans les sauvegardes.

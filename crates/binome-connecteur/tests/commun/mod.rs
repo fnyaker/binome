@@ -14,6 +14,11 @@ use futures_util::future::BoxFuture;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
 use tokio_util::sync::CancellationToken;
 
+/// Ce qu'offre le PC.
+pub const MOYENS: Moyens = Moyens {
+    coeurs: 8,
+    memoire_mo: 16_384,
+};
 pub const DIX_MINUTES: Duration = Duration::from_secs(600);
 
 /// Le réseau entre les deux bouts.
@@ -146,7 +151,14 @@ impl Monde {
     }
 
     pub fn lancer(&self, chemin: PathBuf, permis: Permis) -> Connecteur {
-        Connecteur::lancer(chemin, self.reseau.clone(), permis, Delais::default()).unwrap()
+        Connecteur::lancer(
+            chemin,
+            self.reseau.clone(),
+            MOYENS,
+            permis,
+            Delais::default(),
+        )
+        .unwrap()
     }
 
     /// Un PC inscrit et relié : son connecteur, son lien, celui du serveur.
