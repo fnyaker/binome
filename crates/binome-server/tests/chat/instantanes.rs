@@ -25,7 +25,10 @@ impl Env {
 
 #[tokio::test]
 async fn a_snapshot_is_kept_and_the_agent_or_a_new_one_starts_from_it() {
-    let e = env(two_agents()).await;
+    let mut agents = two_agents();
+    agents[0]["maxInstances"] = json!(2);
+    agents[0]["efforts"] = json!({ "min": "bas", "max": "haut", "strict": true });
+    let e = env(agents).await;
     let mut c = e.join("Maître").await;
     // Sans session, il n'y a rien à garder.
     assert_eq!(e.poste("agents/a1/instantane", json!({})).await.0, 202);
@@ -63,6 +66,12 @@ async fn a_snapshot_is_kept_and_the_agent_or_a_new_one_starts_from_it() {
     let chemin = format!("handoffs/{}/repartir", garde.id);
     let (statut, r) = e.poste(&chemin, json!({ "nouveau": true })).await;
     assert_eq!((statut, &r["agent"]), (200, &json!("Assistant 2")));
+    // Il lui ressemble, réglages compris.
+    let projet = e.state.store().project(&e.project).unwrap();
+    let [ancien, neuf] = ["Assistant", "Assistant 2"]
+        .map(|nom| projet.agents.iter().find(|a| a.name == nom).unwrap());
+    assert_eq!(neuf.max_instances, Some(2));
+    assert_eq!(neuf.efforts, ancien.efforts);
     let dit = system_text(&mut c).await;
     assert!(
         dit.contains("« Assistant 2 » repart d'un instantané de « Assistant »"),

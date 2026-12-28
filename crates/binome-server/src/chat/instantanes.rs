@@ -50,8 +50,6 @@ impl Chat {
                     agent = ProjectAgent {
                         id: binome_core::new_id(),
                         name: free_name(&p.agents, modele.name.trim()),
-                        max_instances: None,
-                        efforts: None,
                         spawned_by: None,
                         based_on: None,
                         ..modele.clone()

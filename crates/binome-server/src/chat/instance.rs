@@ -178,6 +178,13 @@ mod tests {
     }
 
     #[test]
+    fn what_comes_from_another_thread_names_it() {
+        let i = Instance::new("a1", "c1");
+        assert_eq!(i.ailleurs_que("c1"), None);
+        assert_eq!(i.ailleurs_que("fil").as_deref(), Some("c1"));
+    }
+
+    #[test]
     fn a_thread_opened_by_an_agent_is_followed_from_where_it_was() {
         let mut fil = Channel {
             id: "c1".into(),
