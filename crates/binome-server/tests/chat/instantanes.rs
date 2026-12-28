@@ -155,7 +155,8 @@ async fn a_snapshot_stays_in_the_thread_where_the_agent_works() {
     assert_eq!(avis["message"]["channel"], fil);
     c.send(json!({ "type": "say", "channel": fil, "text": "reprends" }))
         .await;
-    e.quiet().await;
+    c.expect("réponse", is_done_in("Assistant", fil.into()))
+        .await;
     let recus = e.prompts_of("Assistant");
     assert!(
         recus.last().unwrap().join("\n").contains(garde.text.trim()),
