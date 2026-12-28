@@ -581,4 +581,10 @@ mod tests {
         assert!(suffit(false, 301) && !suffit(false, 300) && !suffit(true, 301));
         assert!(sert_encore(false, 1) && !sert_encore(false, 0) && !sert_encore(true, 1));
     }
+
+    #[test]
+    fn la_fin_d_un_acces_se_compte_sur_l_heure_du_pc() {
+        let depuis_1970 = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
+        assert!((depuis_1970..depuis_1970 + 60).contains(&maintenant()));
+    }
 }
