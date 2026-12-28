@@ -666,6 +666,7 @@ dependencies = [
  "binome-core",
  "binome-distant",
  "binome-flux",
+ "binome-hublot",
  "binome-machines",
  "binome-maitre",
  "binome-miroir",

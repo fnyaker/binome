@@ -7,6 +7,7 @@ mod couleurs;
 mod doc;
 mod page;
 mod remplacements;
+mod tunnels;
 
 use std::collections::HashSet;
 
@@ -23,6 +24,7 @@ pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
+pub use tunnels::{Groupe, Mode, Tunnel};
 
 /// Taille par défaut d'une carte.
 pub const LARGEUR: f64 = 360.0;
@@ -132,6 +134,8 @@ pub struct Manifest {
     /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
     pub publie: Vec<Sujet>,
     pub ecoute: Vec<Sujet>,
+    /// Ses tunnels, vers son back-end et d'autres cartes (`docs/back-end.md`).
+    pub tunnels: Vec<Tunnel>,
     /// Les motifs des fichiers que la carte lit, et de ceux qu'elle écrit
     /// (écrire permet de lire), voir `docs/cartes.md` § 14.
     pub fichiers: Vec<Motif>,
@@ -189,6 +193,7 @@ impl Manifest {
                 "crates" => m.crates = textes(cle, valeur)?,
                 "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
                 "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
+                "tunnels" => m.tunnels = tunnels::lire(valeur)?,
                 "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
                 "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
                 "apercu" => m.apercu = Some(recette(valeur)?),
@@ -256,7 +261,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -283,6 +288,9 @@ impl Manifest {
             if !liste.is_empty() {
                 o.insert(cle.into(), bus::sujets_json(liste));
             }
+        }
+        if !self.tunnels.is_empty() {
+            o.insert("tunnels".into(), tunnels::json(&self.tunnels));
         }
         for (cle, liste) in [
             ("fichiers", &self.fichiers),
@@ -384,6 +392,11 @@ impl Manifest {
     /// La carte écoute-t-elle ce sujet ?
     pub fn ecoute_sujet(&self, sujet: &str) -> bool {
         self.ecoute.iter().any(|s| s.nom == sujet)
+    }
+
+    /// Le tunnel de ce nom, si la carte le déclare.
+    pub fn tunnel(&self, nom: &str) -> Option<&Tunnel> {
+        self.tunnels.iter().find(|t| t.nom == nom)
     }
 
     /// La carte peut-elle lire l'élément `id` ? (`modifie` permet de lire.)
@@ -942,7 +955,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

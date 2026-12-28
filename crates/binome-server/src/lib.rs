@@ -27,6 +27,7 @@
 //! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
+//! - `/api/projects/{id}/cartes/{carte}/tunnels?nom=…` — les octets d'un tunnel, en WebSocket (voir `docs/back-end.md` § 4)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
@@ -648,6 +649,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/ecouter",
             get(cartes::api::ecouter),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/tunnels",
+            get(cartes::tunnels::ouvrir),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/versions",

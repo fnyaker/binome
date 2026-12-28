@@ -70,23 +70,68 @@ Dans le back-end, `binome.repondre_a(nom, f)` (Python) ou `binome.repondreA(nom,
 
 ## 4. Les tunnels
 
-`binome.tunnel(nom)` rend un canal d'octets, le même des deux côtés : `envoyer`,
-`surMessage`, `surOuverture`, `surFermeture`, `fermer`. Un nom sans préfixe relie
-le front-end d'une carte à son back-end ; `projet/…` et `canevas/…` relient aussi
-les autres cartes qui déclarent ce nom, avec les portées du bus.
+`binome.tunnel(nom)` rend un canal d'octets, le même des deux côtés :
 
-- Sur la socket : des messages, chacun précédé de sa longueur (`u32` gros-boutiste,
-  16 Mio au plus). La connexion est le tunnel : la fermer le ferme.
-- Entre la page et le moteur : un WebSocket, une trame binaire par message.
+| | Rôle |
+| --- | --- |
+| `envoyer(octets)` | un message, 16 Mio au plus. La promesse est tenue quand il est parti, et rejetée si le tunnel n'est pas ouvert ; en Python, l'appel attend, ou lève `ConnectionError` |
+| `surMessage` | une fonction à poser : elle reçoit les octets d'un message (`Uint8Array`, `bytes`) |
+| `surOuverture`, `surFermeture` | des fonctions à poser : quelqu'un est en face, la première fois ou de nouveau ; il n'y a plus personne |
+| `fermer()` | ferme pour de bon, sans appeler `surFermeture` |
+
+Ces fonctions se posent aussitôt le tunnel créé : un message arrivé avant est
+perdu. En Python, elles se donnent à la création :
+`tunnel("ecran", sur_message=f, sur_ouverture=g, sur_fermeture=h)`. Dans un
+back-end, « ouvert » veut dire relié au moteur : rien ne lui dit si une page
+regarde.
+
+**Qui est relié.** Un nom sans préfixe relie le front-end d'une carte à son
+back-end ; `projet/…` et `canevas/…` relient aussi les autres cartes du projet ou
+du canevas qui déclarent ce nom. Ce qu'un bout envoie va à tous ceux d'en face :
+un back-end parle à toutes les pages ouvertes de sa carte, une page à son
+back-end et aux autres cartes, jamais à un autre onglet de la même carte. Ce qui
+est envoyé quand il n'y a personne en face est perdu.
+
+**Les noms** : des lettres sans accent, des chiffres et `-`, `_`, `.`, `/` ; 60
+caractères et 20 tunnels au plus. Deux noms qui donneraient la même socket
+(`a/b` et `a-b`) sont refusés.
+
+**Les modes** :
+
 - `complet` : rien ne se perd ; un lecteur lent fait attendre l'émetteur, et le
-  moteur ne garde que peu de messages.
+  moteur ne garde pour lui que 2 Mio, ou un seul message plus gros ;
 - `direct` : l'émetteur n'attend jamais ; un lecteur en retard ne reçoit que le
   dernier message. Pour des images entières ou des mesures, pas pour une vidéo
   dont chaque image dépend de la précédente : [Hublot](hublot.md) prend `complet`
-  et règle lui-même son débit.
+  et règle lui-même son débit ;
+- entre deux cartes, il suffit que l'une déclare `direct` pour que ce soit
+  `direct` entre elles.
 
-Un tunnel coupé prévient les deux bouts, puis se rouvre quand le back-end est
-revenu. Rien n'est rejoué.
+Une page qui ne lit plus rien pendant 15 secondes (onglet gelé, téléphone en
+veille), et le temps de recevoir ce qui est en route à 32 Kio par seconde, est
+coupée pour ne pas retenir les autres. Elle se relie à son réveil.
+
+**Une coupure** prévient les deux bouts, après ce qui leur était déjà destiné.
+Le tunnel se rouvre tout seul, sans rien rejouer. Un manifeste qui change, une
+carte déplacée ou supprimée ferment les tunnels qu'elle n'a plus.
+
+**Sur la socket** : des messages, chacun précédé de sa longueur (`u32`
+gros-boutiste, 16 Mio au plus ; au-delà, le moteur ferme la connexion sans lire
+la suite et le range dans les erreurs de la carte). La connexion est le tunnel :
+la fermer le ferme. Une seconde connexion est fermée aussitôt.
+
+**Entre la page et le moteur** : un WebSocket par tunnel ouvert,
+`GET /api/projects/{id}/cartes/{carte}/tunnels?nom=…`, une trame binaire par
+message. Les trames de texte sont du JSON : `{"mode":"complet"}` d'abord, puis
+`{"ouvert":true}` ou `{"ouvert":false}`, et `{"lus":n}` dans les deux sens. Un
+navigateur prend tout ce qu'on lui envoie : c'est `lus`, dit une fois que la
+fonction de la carte a rendu la main, qui retient l'émetteur.
+
+`cartes/sdk/tunnel.py` et `tunnel.mjs` sont le côté back-end, sans dépendance ;
+`BINOME_PRISE` y remplace `/run/carte`, pour essayer hors conteneur.
+Un exemple entier, une courbe calculée en Python et dessinée dans la page, est
+dans `web/e2e/exemples/tunnel`. `essayer_carte` dit ce qui est passé dans chaque
+tunnel, ou pourquoi il n'a pas servi.
 
 ## 5. Les documents
 
@@ -111,3 +156,11 @@ puis les octets ; la réponse est une ligne JSON (la référence, ou
 Un conteneur peut s'arrêter sans prévenir. Ce qui doit survivre s'écrit au fur et
 à mesure, dans l'état de la carte ou dans `/donnees`. Un appel en cours échoue et
 n'est jamais rejoué.
+
+## Tests
+
+`crates/binome-core/src/cartes/tunnels.rs` (noms, modes, portées),
+`crates/binome-server/src/cartes/tunnels/` (le relais avec de vraies pages, de
+vraies sockets et les deux SDK), `web/src/cartes/tunnels.test.ts` et
+`tunnel-carte.test.ts` (l'interface et la carte), `web/e2e/tunnels.spec.ts` (deux
+cartes dans le navigateur).

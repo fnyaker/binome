@@ -16,7 +16,12 @@ Prends le premier qui convient ; n'écris pas ton propre protocole (minuteur qui
 5. Faire faire plusieurs étapes (agent, script, accord de l'humain) : un flux de travail, pas du code dans la carte.
    const r = await binome.flux.lancer("relecture", { texte });   // le résultat, une fois fini ; un refus ou un échec rejette
    La carte nomme ses flux dans son manifeste : "flux": ["relecture"]. Un flux publie sur les mêmes sujets, avec les mêmes types, et un sujet peut le lancer (lister_flux, creer_flux).
-6. L'état d'une seule carte (partagé entre onglets, gardé dans le projet) : binome.etat, pas le bus.
+6. Des octets en continu (son, image, mesures rapides), trop gros ou trop fréquents pour un événement : un tunnel.
+   const t = binome.tunnel("projet/son");
+   t.surMessage = (octets) => { … };                 // un Uint8Array par message, 16 Mio au plus
+   t.surOuverture = () => { t.envoyer(octets); };    // quelqu'un est en face ; surFermeture : plus personne
+   Dans le manifeste, "tunnels": { "projet/son": "direct" }. direct : un lecteur en retard ne reçoit que le dernier message ; complet : rien ne se perd, et await t.envoyer(…) suit son rythme. Un nom en projet/ ou canevas/ relie les cartes qui le déclarent ; un autre, la carte à son back-end. Rien n'est gardé : une carte ouverte après coup ne reçoit que la suite.
+7. L'état d'une seule carte (partagé entre onglets, gardé dans le projet) : binome.etat, pas le bus.
 
 Déclare chaque sujet avec son type, des deux côtés :
    "publie": { "projet/seuil": "valeur" }, "ecoute": { "projet/seuil": "valeur" }

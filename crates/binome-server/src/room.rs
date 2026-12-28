@@ -60,6 +60,8 @@ pub struct Room {
     pub(crate) bus: Mutex<binome_core::bus::Bus>,
     /// Les questions entre cartes qui attendent leur réponse.
     pub(crate) questions: crate::bus::Questions,
+    /// Les tunnels ouverts entre les cartes et leurs back-ends.
+    pub(crate) tunnels: crate::cartes::tunnels::Tunnels,
     /// La surveillance des fichiers que lisent les cartes.
     pub(crate) liens: crate::cartes::fichiers::Liens,
     /// Les captures d'écran qui attendent dans le compositeur.
@@ -169,6 +171,7 @@ impl Room {
             cartes: Default::default(),
             bus: Mutex::new(bus),
             questions: Default::default(),
+            tunnels: Default::default(),
             liens: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
@@ -387,6 +390,7 @@ impl Room {
         self.fermer_navigateurs();
         self.terminaux.arreter();
         self.langages.arreter();
+        self.fermer_tunnels();
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

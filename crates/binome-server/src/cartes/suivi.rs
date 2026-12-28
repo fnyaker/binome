@@ -49,6 +49,13 @@ impl Room {
                 self.accorder_tournoi(id, t.deleted);
             }
         }
+        // Une carte partie, déplacée ou au manifeste changé n'a plus les mêmes.
+        let tunnels = |t: &changes::Touch| {
+            t.deleted || t.fields.contains("manifeste") || t.fields.contains("canvas")
+        };
+        if touchees.values().any(tunnels) {
+            self.revoir_tunnels();
+        }
         let partie = touchees
             .values()
             .any(|t| t.deleted || t.fields.contains("manifeste"));

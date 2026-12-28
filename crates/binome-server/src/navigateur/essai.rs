@@ -20,6 +20,7 @@ use super::cdp::{self, Cdp, Evenement};
 use super::page;
 use super::session::REMPLIR;
 use crate::AppState;
+use crate::cartes::tunnels;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
 use crate::room::Room;
@@ -801,6 +802,7 @@ pub(super) async fn essayer(
         .lire(None, None, 1)
         .last()
         .map(|e| e.horodatage);
+    let passages = room.tunnels.passages();
     let billet = room.essais.ouvrir(acteur, demande.ids());
     let adresse = demande.adresse(s.port(), &room.id, &billet.1, s.token());
     let essai = dans_un_navigateur(&programme, &demande, &adresse).await;
@@ -840,6 +842,10 @@ pub(super) async fn essayer(
         "Événements échangés pendant l'essai :\n{}",
         crate::bus::depuis(room, depuis, LIGNES_MAX)
     ));
+    let tunnels = tunnels::rapport(&demande.cartes, &passages, &room.tunnels.passages());
+    if !tunnels.is_empty() {
+        lignes.push(partie("Tunnels pendant l'essai", &tunnels, ""));
+    }
     lignes.push(format!("Texte affiché :\n{texte}"));
     Ok(Rendu {
         texte: lignes.join("\n\n"),

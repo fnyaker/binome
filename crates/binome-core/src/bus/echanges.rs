@@ -141,6 +141,7 @@ mod tests {
             "appeler",
             "repondre",
             "flux.lancer",
+            "tunnel",
         ] {
             assert!(guide.contains(&format!("binome.{f}")), "{f}");
         }

@@ -843,7 +843,7 @@ describe("le script du pont", () => {
   // ne peut pas importer : l'isolement et le canal ne sont qu'à lui et
   // n'importent rien ; ce qui défile et les touches, partagés avec le canevas,
   // sont copiés par la construction.
-  it("n'importe que son canal, son isolement, ce qui défile et les touches : /pont.js se construit seul", async () => {
+  it("n'importe que son canal, ses tunnels, son isolement, ce qui défile et les touches : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
     expect(source.match(/^import(?! type) .*$/gm)).toEqual([
@@ -852,10 +852,11 @@ describe("le script du pont", () => {
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
       'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
+      'import { type Tunnel, creerTunnelsCarte } from "./tunnel-carte";',
     ]);
     for (const copie of ["defiler", "touches"]) expect(readFileSync(`src/${copie}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
     expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler", "../touches"];');
-    for (const module of ["canal", "isolement", "module-rust"]) {
+    for (const module of ["canal", "isolement", "module-rust", "tunnel-carte"]) {
       expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
@@ -939,5 +940,26 @@ describe("la molette et le touchpad dans une carte", () => {
     pont.arreter();
     expect(rouler(document.body, { deltaY: 4 })).toBe(true);
     expect(relayes()).toEqual([]);
+  });
+});
+
+describe("un tunnel", () => {
+  const dits = () => envoyes.filter((m) => (m as { tunnel?: number }).tunnel);
+
+  it("passe par le pont, et une erreur de la carte se signale", () => {
+    const t = pont.binome.tunnel("ecran");
+    expect(t.nom).toBe("ecran");
+    expect(dits()).toEqual([{ binome: 1, tunnel: 1, ouvrir: "ecran" }]);
+    t.surOuverture = () => { throw new Error("cassé"); };
+    depuisParent({ binome: 1, tunnel: 1, ouvert: true });
+    depuisParent({ binome: 1, tunnel: 1, refus: "Non." });
+    expect(signaux("erreur").map((s) => (s as { erreur: { message: string; champ: string } }).erreur)).toMatchObject([
+      { message: "Error: cassé", champ: "js" },
+      { message: "Non.", champ: "js" },
+    ]);
+    void t.envoyer(new Uint8Array([1, 2]));
+    const { octets, ...reste } = dits()[1] as { octets: ArrayBuffer };
+    expect(reste).toEqual({ binome: 1, tunnel: 1, n: 1 });
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.anything(), "*", [octets]);
   });
 });

@@ -52,6 +52,7 @@ Les droits du manifeste les plus courants :
 | `reseau` | `["https://api.exemple.fr"]` | appeler ces adresses, une fois l'accord de l'humain donné |
 | `bibliotheques` | `["chart.js"]` | les bibliothèques livrées ([cartes.md](cartes.md) § 3) |
 | `lit`, `modifie` | `["{{note}}"]` | un élément du canevas |
+| `tunnels` | `{ "projet/son": "direct" }` | des octets en continu, `complet` ou `direct` ([back-end.md](back-end.md) § 4) |
 | `flux` | `["Vérifier"]` | lancer un flux |
 | `memoire` | `true` | retenir une note dans la mémoire du projet |
 
@@ -72,6 +73,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.emettre`, `binome.ecouter`, `binome.historique` | un événement vers les autres cartes, et les leurs |
 | `binome.canal(sujet)` | une valeur partagée, comme un curseur |
 | `binome.appeler`, `binome.repondre` | une question à une autre carte, et sa réponse |
+| `binome.tunnel(nom)` | un canal d'octets vers le back-end ou d'autres cartes : `envoyer`, `surMessage`, `surOuverture`, `surFermeture`, `fermer` |
 | `binome.fichiers` | `lire`, `url`, `lister`, `surChangement`, `ecrire` |
 | `binome.canevas` | `lire`, `modifier` un élément du canevas |
 | `binome.demander(question, agent)` | un message à un agent |
