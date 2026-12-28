@@ -121,8 +121,14 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
 
   // Le fil, une carte HTML et l'aperçu passent par le même accès.
   const dire = async (texte: string) => {
-    await tel.locator('textarea[aria-label="Message"]').fill(texte);
-    await tel.locator('button[aria-label="Envoyer"]').tap();
+    // Le droit retiré vient de couper l'appareil : tant qu'il se relie, rien ne
+    // part, et le texte reste dans le champ.
+    const champ = tel.locator('textarea[aria-label="Message"]');
+    await champ.fill(texte);
+    await expect(async () => {
+      await tel.locator('button[aria-label="Envoyer"]').tap();
+      await expect(champ).toHaveValue("", { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
   };
   await dire(`outil:json creer_carte ${JSON.stringify({ titre: "Compteur", html: "<p id='n'>quarante-deux</p>", x: 0, y: 0 })}`);
   // Le fil le nomme : les autres, et l'agent, savent qui parle.
