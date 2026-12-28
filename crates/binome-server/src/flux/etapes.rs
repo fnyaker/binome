@@ -251,6 +251,9 @@ async fn script(
     n: &Noeud,
     contexte: &Map<String, Value>,
 ) -> Result<Value, String> {
+    if n.texte("langage") == binome_flux::recettes::LANGAGE {
+        return super::recettes::lancer(room, n).await;
+    }
     let recettes = room
         .recettes()
         .ok()
@@ -563,10 +566,10 @@ async fn sous_flux(room: &Arc<Room>, e: &Arc<Execution>, n: &Noeud) -> Result<Va
         Quoi::Reference(n.texte("flux")),
         entree,
         Lancement {
-            origine: Origine::de("flux", &e.nom),
             parent: Some(e.clone()),
             bloque: e.bloque.clone(),
             attendu: true,
+            ..Lancement::de(Origine::de("flux", &e.nom))
         },
     )?;
     // Lâchée, elle arrête aussi le flux appelé.

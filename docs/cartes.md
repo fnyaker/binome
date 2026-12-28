@@ -11,7 +11,7 @@ historique et les outils des agents ; la partie 4b le bus d'événements
 (`emettre`, `ecouter`, § 12), par lequel les cartes se parlent d'un canevas à
 l'autre ; la partie 4c les fichiers liés, agrandir et plein écran, le
 glisser-déposer et le collage (§ 14). Une carte lance aussi un flux de travail
-([flux.md](flux.md) § 7).
+([flux.md](flux.md) § 8).
 
 ## 1. Modèle
 
@@ -82,6 +82,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   `chemin` (voir [fichier.md](fichier.md)) ;
 - `connaissances` : `true` ; l'interface montre alors la recherche dans le
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
+- `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
+  [reperes.md](reperes.md) § 6) ;
 - `qualite` : `true` ; l'interface montre alors ce que valent les tests du
   projet (voir [qualite.md](qualite.md)) ;
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
@@ -89,9 +91,9 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   ou une question d'un flux (voir [flux.md](flux.md)) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, fichier, connaissances, qualite, equipe, tournoi, flux,
-  editeurFlux. »), pour
-  qu'une faute de frappe ne passe pas inaperçue.
+  fichiersEcrits, apercu, navigateur, code, fichier, connaissances,
+  qualite, equipe, tournoi, croquis, flux, editeurFlux. »), pour qu'une faute
+  de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
 
@@ -280,7 +282,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
-| `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 7) |
+| `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 8) |
 
 Une promesse rejetée porte un message en français (« La carte n'a pas le droit
 de lire « x » : ajoute-le à manifeste.lit. »).

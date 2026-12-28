@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{ModeleDeProjet, en_plus, essais, meme_nom};
-use crate::modeles::{self, CarteDeModele, Contenu, Modele, Niveau, SousCanevas};
+use crate::modeles::{self, CadreDeModele, CarteDeModele, Contenu, Modele, Niveau};
+use crate::ops::ElementInfo;
 use crate::schema::{MODELE_DE_PROJET, kind};
 use crate::{CoreError, Result, ops, places};
 
@@ -119,7 +120,9 @@ pub fn installer(
 }
 
 fn emploie(c: &Contenu, id: &str) -> bool {
-    c.cartes.iter().any(|x| x.modele == id) || c.canevas.iter().any(|s| emploie(&s.contenu, id))
+    c.cartes.iter().any(|x| x.modele == id)
+        || c.canevas.iter().any(|s| emploie(&s.contenu, id))
+        || c.cadres.iter().any(|x| emploie(&x.contenu, id))
 }
 
 fn renommer(c: &mut Contenu, noms: &[(&str, String)]) {
@@ -131,12 +134,16 @@ fn renommer(c: &mut Contenu, noms: &[(&str, String)]) {
     for s in &mut c.canevas {
         renommer(&mut s.contenu, noms);
     }
+    for x in &mut c.cadres {
+        renommer(&mut x.contenu, noms);
+    }
 }
 
 /// Pose sur `canevas` ce qui y manque de `contenu`, d'un bloc, à une place
 /// libre ; un sous-canevas du même nom reçoit lui-même ce qui lui manque. Une
 /// carte est là si une carte du même modèle porte ce titre, même réglée
-/// autrement depuis. Rend les ids des éléments posés.
+/// autrement depuis. Ce qui manque à un cadre du même titre vient dans un
+/// nouveau : celui qui est là garde sa taille. Rend les ids des éléments posés.
 pub fn completer(
     doc: &LoroDoc,
     canevas: &str,
@@ -144,50 +151,93 @@ pub fn completer(
     modeles: &[(Niveau, Modele)],
     createur: Option<&str>,
 ) -> Result<Vec<String>> {
+    let la = places::elements_in_reading_order(doc, canevas);
+    // Un cadre du modèle n'a que ce qui est dans ceux du même titre ; hors
+    // cadre, ce que l'humain a rangé depuis dans un cadre compte aussi.
+    let mut manque = manquants(doc, canevas, &la.iter().collect::<Vec<_>>(), contenu);
+    for c in &contenu.cadres {
+        let memes: Vec<&str> = la
+            .iter()
+            .filter(|e| e.kind == kind::CADRE && meme_nom(&e.text, &c.titre))
+            .map(|e| e.id.as_str())
+            .collect();
+        let dedans: Vec<&ElementInfo> = la
+            .iter()
+            .filter(|e| e.cadre.as_deref().is_some_and(|c| memes.contains(&c)))
+            .collect();
+        let reste = manquants(doc, canevas, &dedans, &c.contenu);
+        manque.deja.extend(reste.deja);
+        if memes.is_empty() || reste.contenu != Contenu::default() {
+            manque.contenu.cadres.push(CadreDeModele {
+                contenu: reste.contenu,
+                ..c.clone()
+            });
+        }
+    }
+    let plan = modeles::plan(&manque.contenu, modeles).map_err(CoreError::Refus)?;
+    let coin = places::place(doc, canevas, None, None, (plan.largeur, plan.hauteur));
+    let mut ids = modeles::creer_canevas(doc, canevas, coin, &manque.contenu, modeles, createur)
+        .map_err(CoreError::Refus)?;
+    for (id, contenu) in manque.deja {
+        ids.extend(completer(doc, &id, contenu, modeles, createur)?);
+    }
+    Ok(ids)
+}
+
+/// Ce qui manque d'un contenu, et les sous-canevas déjà là, à compléter.
+struct Manque<'a> {
+    contenu: Contenu,
+    deja: Vec<(String, &'a Contenu)>,
+}
+
+/// Ce que ces éléments n'ont pas de `contenu`, ses cadres à part.
+fn manquants<'a>(
+    doc: &LoroDoc,
+    canevas: &str,
+    la: &[&ElementInfo],
+    contenu: &'a Contenu,
+) -> Manque<'a> {
     let mut notes = Vec::new();
     let mut cartes = Vec::new();
     let mut portails = Vec::new();
-    for e in places::elements_in_reading_order(doc, canevas) {
+    for e in la {
         match (e.kind.as_str(), &e.target) {
-            (kind::NOTE, _) => notes.push(e.text),
+            (kind::NOTE, _) => notes.push(e.text.clone()),
             (kind::CARTE, _) => {
                 if let Some(l) = modeles::lien(doc, &e.id) {
-                    cartes.push((l.id, e.text));
+                    cartes.push((l.id, e.text.clone()));
                 }
             }
             (_, Some(cible)) => portails.extend(sous_canevas(doc, canevas, cible)),
             _ => {}
         }
     }
-    let la = |(modele, titre): &(String, String), c: &CarteDeModele| {
+    let pareille = |(modele, titre): &(String, String), c: &CarteDeModele| {
         *modele == c.modele && *titre == c.titre
     };
-    let (la_bas, neufs): (Vec<_>, Vec<_>) = contenu
-        .canevas
-        .iter()
-        .map(|s| (portails.iter().find(|(_, nom)| meme_nom(nom, &s.nom)), s))
-        .partition(|(deja, _)| deja.is_some());
-    let manque = Contenu {
-        notes: en_plus(&notes, &contenu.notes, |a, b| a == b)
-            .into_iter()
-            .cloned()
-            .collect(),
-        cartes: en_plus(&cartes, &contenu.cartes, la)
-            .into_iter()
-            .cloned()
-            .collect(),
-        canevas: neufs.into_iter().map(|(_, s)| s.clone()).collect(),
-    };
-    let plan = modeles::plan(&manque, modeles).map_err(CoreError::Refus)?;
-    let coin = places::place(doc, canevas, None, None, (plan.largeur, plan.hauteur));
-    let mut ids = modeles::creer_canevas(doc, canevas, coin, &manque, modeles, createur)
-        .map_err(CoreError::Refus)?;
-    for (deja, SousCanevas { contenu, .. }) in la_bas {
-        if let Some((id, _)) = deja {
-            ids.extend(completer(doc, id, contenu, modeles, createur)?);
+    let mut deja = Vec::new();
+    let mut neufs = Vec::new();
+    for s in &contenu.canevas {
+        match portails.iter().find(|(_, nom)| meme_nom(nom, &s.nom)) {
+            Some((id, _)) => deja.push((id.clone(), &s.contenu)),
+            None => neufs.push(s.clone()),
         }
     }
-    Ok(ids)
+    Manque {
+        contenu: Contenu {
+            notes: en_plus(&notes, &contenu.notes, |a, b| a == b)
+                .into_iter()
+                .cloned()
+                .collect(),
+            cartes: en_plus(&cartes, &contenu.cartes, pareille)
+                .into_iter()
+                .cloned()
+                .collect(),
+            canevas: neufs,
+            cadres: Vec::new(),
+        },
+        deja,
+    }
 }
 
 /// L'id et le nom du canevas qu'ouvre un portail, s'il est bien dans `parent`.

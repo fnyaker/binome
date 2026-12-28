@@ -174,8 +174,9 @@ async fn session(
                 }
                 event = events.recv() => match event {
                     Ok(out) if out.from != conn => {
+                        let fin = matches!(out.msg, Message::Close(_));
                         tx.send(out.msg).await?;
-                        if room.is_closed() {
+                        if fin {
                             break;
                         }
                     }

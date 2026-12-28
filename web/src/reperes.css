@@ -1,0 +1,102 @@
+/* Se repérer dans le canevas (docs/reperes.md § 2 à 4) : cadres, liens,
+ * minicarte, agents au travail. Jetons du thème seulement. */
+
+/* ---- Les cadres : un fond et un titre. Le fond laisse passer les gestes ---- */
+.cadre {
+  position: absolute; left: 0; top: 0; z-index: var(--rang); pointer-events: none;
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent); border: 1px solid var(--line-strong); border-radius: var(--radius-card);
+  box-shadow: 0 0 0 2px var(--remote);
+  container-type: inline-size;
+}
+.cadre > .handle, .cadre > .resize { pointer-events: auto; }
+.cadre > .handle {
+  position: relative; display: flex; align-items: center; gap: var(--space-4); height: 42px;
+  padding: 0 var(--space-8); color: var(--text-dim); cursor: grab; user-select: none;
+}
+.cadre.plie { background: var(--surface-2); box-shadow: var(--shadow-1), 0 0 0 2px var(--remote); }
+.cadre-pli { flex: none; min-width: 26px; min-height: 26px; }
+.cadre-pli .icone { transition: transform var(--duration-fast) var(--ease-standard); }
+.cadre:not(.plie) .cadre-pli .icone { transform: rotate(90deg); }
+/* Le titre ne prend que sa largeur : le reste de l'en-tête sert à déplacer. */
+.cadre-titre {
+  field-sizing: content; flex: 0 1 auto; min-width: 3em; min-height: 0; max-width: 100%; margin: 0; padding: var(--space-2) var(--space-4);
+  border: 0; border-radius: var(--radius-menu-item); background: none; text-overflow: ellipsis;
+  font-family: var(--font-display); font-weight: 600; line-height: 1.2; color: var(--text);
+}
+.cadre-titre:focus-visible { outline-offset: -1px; }
+.cadre-nombre { flex: none; padding: 0 var(--space-4); font-size: var(--size-12); }
+/* Étroit, le nombre se passe de mot : le titre d'abord. */
+@container (max-width: 300px) { .cadre-nombre span { display: none; } }
+.cadre .actions-carte { position: absolute; right: var(--space-8); opacity: 0; }
+.cadre:is(.selected, :focus-within, :has(.menu-volet)) .actions-carte { position: static; opacity: 1; }
+@media (hover: hover) { .cadre > .handle:hover .actions-carte { position: static; opacity: 1; } }
+.cadre.selected { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.cadre.saisi { box-shadow: 0 0 0 3px var(--accent-ink); }
+/* Ce qu'on tient tomberait ici. */
+.cadre.cible { border-color: var(--accent-ink); background: color-mix(in srgb, var(--accent-wash) 40%, transparent); box-shadow: 0 0 0 2px var(--accent-ink); }
+.cadre:has(.menu-volet) { z-index: var(--devant); }
+.cadre .resize::after { opacity: 1; }
+.cadre:not(.selected) .resize:not(:hover)::after { opacity: 0; }
+
+/* Dans un cadre plié : la carte vit, sans s'afficher ni prendre un geste. */
+.element.cachee, .element.cachee * { visibility: hidden; pointer-events: none; }
+.viewport.agrandi .cadre { visibility: hidden; }
+/* Où le clavier entre dans le canevas et en sort (parcours.ts). */
+.borne-clavier { position: absolute; width: 1px; height: 1px; outline: none; }
+.element:focus-visible, .cadre:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; }
+
+/* Au-dessus d'un élément : qui l'a choisi, quel agent y travaille. */
+.marques-element { position: absolute; top: -24px; left: var(--space-12); display: flex; gap: var(--space-4); }
+.marques-element .remote-tag { position: static; }
+.au-travail { border-color: var(--line-strong); }
+.au-travail .battement { width: 6px; height: 6px; }
+
+/* ---- Les liens : derrière les cartes, leurs noms devant ---- */
+.liens { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: var(--rang); pointer-events: none; }
+.liens line { stroke: var(--text-dim); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: .55; }
+.liens line.choisi { stroke: var(--accent-ink); opacity: 1; }
+/* Un échange vient de passer. */
+.liens line.vivant { stroke: var(--accent-ink); stroke-width: 2.5; opacity: 1; stroke-dasharray: 8 6; animation: lien-vivant var(--duration-screen) linear infinite; }
+@keyframes lien-vivant { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) { .liens line.vivant { stroke-dasharray: none; animation: none; } }
+.lien-nom {
+  position: absolute; left: 0; top: 0; z-index: var(--devant); transform-origin: 0 0; pointer-events: none;
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-8);
+  background: var(--surface-1); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); font-size: var(--size-11); line-height: 20px;
+}
+.lien-nom.vivant { border-color: var(--accent-ink); }
+.liens-ailleurs { position: absolute; left: 0; top: 0; z-index: var(--devant); transform-origin: 0 0; display: grid; justify-items: start; gap: var(--space-4); padding-top: var(--space-8); width: max-content; }
+.liens-ailleurs button { min-height: 28px; padding: 0 var(--space-12) 0 var(--space-8); gap: var(--space-4); background: var(--surface-1); font-size: var(--size-12); box-shadow: var(--shadow-1); }
+.liens-ailleurs .mono { color: var(--text-dim); font-size: var(--size-11); }
+
+/* ---- La minicarte : au-dessus du zoom ---- */
+.minicarte {
+  position: absolute; right: var(--space-12); bottom: calc(var(--control-h) + var(--space-32)); z-index: var(--z-cursor);
+  background: var(--glass-thick); border: 1px solid var(--glass-line); border-radius: var(--radius-cover); box-shadow: var(--shadow-2);
+  box-sizing: content-box; cursor: pointer; touch-action: none;
+}
+.minicarte-cartes { fill: var(--text-dim); opacity: .6; }
+.minicarte-cadres { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.minicarte-vue { fill: color-mix(in srgb, var(--accent-wash) 35%, transparent); stroke: var(--accent-ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.commandes [aria-pressed="true"]:not(:disabled) { background: var(--accent-wash); color: var(--accent-ink); }
+@container scene (max-width: 539px) { .minicarte { bottom: calc(2 * var(--control-h) + var(--space-32) + var(--space-16)); } }
+
+/* ---- Les signets ---- */
+.signets button.link { justify-content: flex-start; gap: var(--space-8); }
+.signets .icone { flex: none; }
+.garder-vue { display: grid; gap: var(--space-12); }
+.garder-vue label { display: grid; gap: var(--space-4); font-size: var(--size-13); color: var(--text-dim); }
+.garder-vue p { margin: 0; }
+
+/* ---- Au doigt ---- */
+@media (pointer: coarse) {
+  .viewport:not(.agrandi) .cadre:not(.selected) > .handle > * { pointer-events: none; }
+  .cadre .resize::after { opacity: 1; }
+  .cadre.deplacable .resize { visibility: visible; }
+}
+:root[data-vue="etroite"] {
+  & .liste-cartes li.dedans { padding-left: var(--space-24); }
+  & .liste-cartes [aria-expanded="true"] > .icone:last-child { transform: rotate(90deg); }
+}
+/* Un canevas coincé entre deux colonnes n'a pas la place de l'une ni de l'autre. */
+@container scene (max-width: 240px) { .minicarte, .zoom [aria-label="Minicarte"] { display: none; } }

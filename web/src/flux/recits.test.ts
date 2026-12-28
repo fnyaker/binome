@@ -53,11 +53,15 @@ describe("dire où elle en est", () => {
     expect(direEtat({ etat: "en-cours", demandes: [d("a", "1")] })).toBe("T'attend");
     expect(direEtat({ etat: "en-cours", demandes: [] })).toBe("En cours");
     expect(direEtat({ etat: "arretee", demandes: [d("a", "1")] })).toBe("Arrêté");
+    const etapes = (etat: "pause" | "en-cours") => ({ a: { etat, fois: 1, passages: [] } });
+    expect(direEtat({ etat: "en-cours", etapes: etapes("pause") })).toBe("T'attend");
+    expect(direEtat({ etat: "en-cours", etapes: etapes("en-cours") })).toBe("En cours");
+    expect(direEtat({ etat: "arretee", etapes: etapes("pause") })).toBe("Arrêté");
   });
 
   it("dit celui d'une étape", () => {
     const dire = (etat: string, fois = 1) => direEtape({ etat, fois, passages: [] } as never);
-    expect(["en-cours", "humain", "finie", "echouee", "arretee"].map((e) => dire(e))).toEqual(["En cours", "T'attend", "Finie", "Échouée", "Arrêtée"]);
+    expect(["en-cours", "pause", "humain", "finie", "echouee", "arretee"].map((e) => dire(e))).toEqual(["En cours", "Prête", "T'attend", "Finie", "Échouée", "Arrêtée"]);
     expect(dire("finie", 3)).toBe("Finie, 3 fois");
   });
 
@@ -69,13 +73,13 @@ describe("dire où elle en est", () => {
 
   it("dit ce qui l'a lancée", () => {
     const dire = (genre: string, nom?: string) => direOrigine({ genre, nom }, "Mon flux");
-    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "version_montree", "astre"];
+    const genres = ["main", "agent", "outil", "carte", "flux", "essai", "commande", "avant_push", "fin_de_tour", "minuteur", "evenement", "element", "fichier", "version_montree", "apres_commit", "appel_exterieur", "astre"];
     expect(genres.map((g) => dire(g))).toEqual([
       "à la main", "par un agent", "par un agent", "par la carte", "par le flux", "essai d'une étape", "par /mon-flux", "avant un envoi de code",
-      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "version montrée", "astre",
+      "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "version montrée", "après le commit", "par un appel de l'extérieur", "astre",
     ]);
-    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element"].map((g) => dire(g, "X"))).toEqual([
-      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »",
+    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit"].map((g) => dire(g, "X"))).toEqual([
+      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »",
     ]);
   });
 

@@ -74,7 +74,7 @@ export default function Dessin(props: {
   let bougee = false;
   /** L'étape à garder sous les yeux : la choisie, sinon celle qui travaille. */
   const suivie = () => {
-    const id = props.choisi ?? props.flux.noeuds.findLast((n) => ["en-cours", "humain"].includes(props.etats?.[n.id]?.etat ?? ""))?.id;
+    const id = props.choisi ?? props.flux.noeuds.findLast((n) => ["en-cours", "pause", "humain"].includes(props.etats?.[n.id]?.etat ?? ""))?.id;
     return id ? noeud(id) : undefined;
   };
   const montrer = (c: Camera) => {

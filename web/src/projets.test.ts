@@ -113,6 +113,21 @@ describe("l'aperçu du canevas", () => {
     expect(P.feuilles(vide).map((f) => f.nom)).toEqual(["Canevas principal"]);
   });
 
+  it("un cadre se dessine derrière ce qu'il contient ; plié, il n'a que son titre", () => {
+    const dedans = { largeur: 60, hauteur: 60, boites: [boite("note", "Dedans"), boite("carte", "C")] };
+    const cadre = { ...boite("note", "Tri", { plan: dedans }), genre: "cadre" as const, w: 300, h: 200 };
+    const sous = { largeur: 9, hauteur: 9, boites: [cadre] };
+    const plan: Plan = { largeur: 400, hauteur: 400, boites: [boite("note", "But"), cadre, boite("canevas", "S", { plan: sous })] };
+    const [racine, la] = P.feuilles(plan);
+    const vu = (p: Plan) => p.boites.map((b) => [b.titre, b.x, b.y, b.h]);
+    expect(vu(racine.plan)).toEqual([["Tri", 10, 20, 200], ["But", 10, 20, 40], ["S", 10, 20, 40], ["Dedans", 44, 108, 40], ["C", 44, 108, 40]]);
+    expect(racine.plan.boites[0].plan).toBeNull();
+    expect(vu(la.plan).map(([t]) => t)).toEqual(["Tri", "Dedans", "C"]);
+    expect(P.compterPlan(plan)).toEqual({ carte: 2, note: 3, canevas: 1 });
+    expect(P.iconeBoite(cadre)).toBe("cadre");
+    expect(vu(P.aplatir({ ...plan, boites: [{ ...cadre, plie: true }, { ...cadre, plan: null }] }))).toEqual([["Tri", 10, 20, 44], ["Tri", 10, 20, 200]]);
+  });
+
   it("place chaque boîte en pourcentage de son plan", () => {
     expect(P.placer(PLAN.boites[0], PLAN)).toEqual({ left: "5%", top: "20%", width: "25%", height: "40%" });
   });

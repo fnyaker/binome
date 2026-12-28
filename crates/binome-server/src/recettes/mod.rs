@@ -11,6 +11,7 @@ pub(crate) mod epreuves;
 mod execution;
 mod mise_en_place;
 pub(crate) mod outils;
+pub(crate) mod prise;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
 use binome_store::Store;
 
 pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
+pub(crate) use outils::rapport;
 
 use crate::room::{ENGINE_CONN, Room};
 use crate::surveillance::{Cible as Surveille, Surveillance};

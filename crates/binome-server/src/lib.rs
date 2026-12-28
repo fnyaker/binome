@@ -22,8 +22,9 @@
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
-//! - `/api/projects/{id}/flux/…`, `/api/flux/modeles` — flux de travail (voir `docs/flux.md`)
+//! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
+//! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — saisie vocale : outils du PC, modèles, transcription (voir `docs/voix.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -33,9 +34,11 @@
 //! session, en en-tête `x-binome-token` ou en paramètre `?token=`.
 
 mod acces;
+mod approbations;
 mod assets;
 mod bridge;
 mod bus;
+mod cadres;
 mod calme;
 mod cartes;
 mod chat;
@@ -43,6 +46,7 @@ mod code;
 mod coffre;
 mod connaissances;
 mod conversation;
+mod croquis;
 mod depot;
 mod documents;
 mod fichiers;
@@ -50,6 +54,7 @@ mod flux;
 mod images;
 mod mcp;
 mod modeles;
+mod moments;
 mod navigateur;
 mod notifier;
 mod observations;
@@ -80,6 +85,7 @@ use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
+use binome_store::permissions;
 use binome_store::reseau as regles_reseau;
 use binome_store::serveurs_mcp::{self, ServeurMcp};
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
@@ -155,7 +161,7 @@ impl AppState {
             inner: Arc::new(Inner {
                 store,
                 agents,
-                mcp: Arc::new(mcp::McpLauncher::new(&token)),
+                mcp: Arc::new(mcp::McpLauncher::new(&random_token())),
                 coffre: Arc::new(coffre::Coffre::new(Arc::new(
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
@@ -277,6 +283,11 @@ impl AppState {
         &self.inner.token
     }
 
+    /// Le jeton qu'un agent a reçu avec ses outils.
+    pub(crate) fn jeton_agent(&self, projet: &str, agent: &str) -> String {
+        self.inner.mcp.jeton(projet, agent)
+    }
+
     /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
     /// déposer une capture.
     pub fn jeton_capture(&self) -> &str {
@@ -327,11 +338,14 @@ impl AppState {
             }
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
-        match self.store().purge_trash(time::Duration::days(30)) {
-            Ok(0) => {}
-            Ok(n) => tracing::info!(projets = n, "corbeille vidée"),
-            Err(e) => tracing::warn!("corbeille : {e}"),
-        }
+        // À côté : un trousseau verrouillé peut faire attendre.
+        let s = self.clone();
+        tokio::spawn(async move {
+            loop {
+                s.vider_corbeille().await;
+                tokio::time::sleep(PERIODE_CORBEILLE).await;
+            }
+        });
         // Un flux peut partir seul (à une heure, à un fichier changé) : son
         // projet est ouvert même si personne ne le regarde.
         for p in self.store().list_projects().unwrap_or_default() {
@@ -420,6 +434,9 @@ impl AppState {
     }
 }
 
+/// La corbeille est regardée au lancement, puis une fois par jour.
+const PERIODE_CORBEILLE: std::time::Duration = std::time::Duration::from_secs(86_400);
+
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/projects", get(list_projects).post(projets::creer))
@@ -466,8 +483,12 @@ pub fn router(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(voix::MAX_AUDIO_BYTES)),
         )
         .route("/api/voix/outils/{id}/basculer", post(voix::toggle))
-        .route("/api/projects/{id}/mcp", post(mcp_endpoint))
         .route("/api/projects/{id}/audit", get(audit))
+        .route(
+            "/api/projects/{id}/approbations",
+            get(approbations::lister).delete(approbations::oublier),
+        )
+        .route("/api/projects/{id}/risques", get(chat::risques::lister))
         .route("/api/projects/{id}/handoffs", get(handoffs))
         .route(
             "/api/projects/{id}/handoffs/{passation}/repartir",
@@ -524,6 +545,7 @@ pub fn router(state: AppState) -> Router {
             "/api/projects/{id}/cartes/{carte}/versions/{n}",
             get(cartes::api::version),
         )
+        .route("/api/projects/{id}/ranger", post(cadres::ranger_humain))
         .route(
             "/api/projects/{id}/cartes/{carte}/versions/{n}/retour",
             post(cartes::api::retour),
@@ -664,7 +686,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/relancer",
-            post(flux::api::relancer),
+            post(flux::rejouer::relancer),
+        )
+        .route(
+            "/api/projects/{id}/flux/executions/{execution}/avancer",
+            post(flux::rejouer::avancer),
         )
         .route(
             "/api/projects/{id}/flux/executions/{execution}/repondre",
@@ -679,6 +705,24 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::valider),
         )
         .route(
+            "/api/projects/{id}/flux/{flux}/versions",
+            get(flux::versions::lister),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}",
+            get(flux::versions::une),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/versions/{n}/retour",
+            post(flux::versions::retour),
+        )
+        .route(
+            "/api/projects/{id}/flux/{flux}/adresse",
+            get(flux::appels::lire)
+                .post(flux::appels::creer)
+                .delete(flux::appels::revoquer),
+        )
+        .route(
             "/api/projects/{id}/flux/{flux}/etapes/{etape}/essayer",
             post(flux::api::essayer),
         )
@@ -687,12 +731,8 @@ pub fn router(state: AppState) -> Router {
             post(flux::api::lancer_de_carte),
         )
         .route(
-            "/api/flux/modeles",
-            get(flux::api::modeles).put(flux::api::garder),
-        )
-        .route(
-            "/api/flux/modeles/{modele}",
-            axum::routing::delete(flux::api::oublier),
+            "/api/projects/{id}/flux/modeles",
+            get(flux::bibliotheque::lister).post(flux::bibliotheque::garder),
         )
         .route("/api/sauvegardes", get(sauvegardes::lister))
         .route("/api/projects/{id}/sauvegardes", post(sauvegardes::faire))
@@ -712,6 +752,8 @@ pub fn router(state: AppState) -> Router {
         )
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(croquis::routes())
+        .merge(moments::routes())
         .merge(documents::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
@@ -721,6 +763,12 @@ pub fn router(state: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             security::require_token,
+        ));
+    let mcp = Router::new()
+        .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::require_agent_token,
         ));
     let captures = Router::new()
         .route(
@@ -735,8 +783,15 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(
+            "/api/appels/{projet}/{flux}/{secret}",
+            post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
+                flux::appels::CORPS_MAX,
+            )),
+        )
         .route("/certificat-binome.crt", get(acces::api::certificat))
         .merge(captures)
+        .merge(mcp)
         .merge(protected)
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(
@@ -811,8 +866,8 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 }
 
 #[derive(Deserialize)]
-struct McpQuery {
-    agent: Option<String>,
+pub(crate) struct McpQuery {
+    pub(crate) agent: Option<String>,
 }
 
 /// Serveur MCP d'un agent du projet : un message JSON-RPC par requête.
@@ -872,9 +927,11 @@ async fn project_settings(
     binome_store::settings::validate_agents(&body.agents).map_err(ApiError::BadRequest)?;
     heritage::validate_overrides(&body.overrides, false).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
+    permissions::normalize_overrides(&mut body.overrides).map_err(ApiError::BadRequest)?;
     for agent in &mut body.agents {
         heritage::validate_overrides(&agent.overrides, true).map_err(ApiError::BadRequest)?;
         regles_reseau::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
+        permissions::normalize_overrides(&mut agent.overrides).map_err(ApiError::BadRequest)?;
     }
     binome_store::settings::validate_accent(body.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
@@ -1029,6 +1086,9 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
+        tracing::warn!("adresses de flux du projet supprimé : {e}");
+    }
     tracing::info!(projet = %id, nom = %info.name, "projet supprimé");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1081,6 +1141,7 @@ async fn put_settings(
     binome_store::settings::validate_backups(&settings, s.store().root())
         .map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
+    permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     settings.mcp_servers =
         serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;

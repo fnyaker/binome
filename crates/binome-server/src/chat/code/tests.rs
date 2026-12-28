@@ -23,6 +23,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         place: Place {
             lecture: false,
             copie: None,
+            retires: Vec::new(),
             workdir: travail.to_path_buf(),
             folders: vec![
                 dossier("Docs", "/pc/docs", None),
@@ -77,4 +78,52 @@ fn only_a_tool_that_writes_makes_a_file_its_own() {
     for c in [Some("edit"), Some("execute"), None] {
         assert!(peut_ecrire(c), "{c:?}");
     }
+}
+
+/// Le journal d'audit voit aussi ce que la carte Code écarte : hors du projet,
+/// dans la copie de travail, dans un outil qui échoue ou ne finit pas.
+#[test]
+fn every_cited_file_is_noted_once_for_the_audit_log() {
+    let outil = |id: &str, status, categorie: Option<&str>, files: &[&str]| {
+        Event::Activity(Activity::Tool {
+            id: id.into(),
+            title: "Outil".into(),
+            status,
+            category: categorie.map(String::from),
+            detail: None,
+            files: files.iter().map(|f| f.to_string()).collect(),
+            at: 0,
+        })
+    };
+    let note = |n: &str, t: &str, f: &'static str| (n.to_string(), t.to_string(), f);
+    let mut k = cle(Path::new("/pc/travail"), false);
+    let mut t = Touches::default();
+    use ToolStatus::*;
+    let edit = Some("edit");
+    let debut = outil("1", InProgress, edit, &["a", "/etc/x"]);
+    assert_eq!(t.suivre(&debut, &k), []);
+    let fin = outil("1", Completed, edit, &["a", "/etc/x", "/pc/travail/a"]);
+    let vu = [
+        note("a", "Outil", "modifié"),
+        note("/etc/x", "Outil", "modifié"),
+    ];
+    assert_eq!(t.suivre(&fin, &k), vu);
+    assert_eq!(t.suivre(&fin, &k), [], "une seule fois");
+    for (id, status, categorie, fait) in [
+        ("2", Completed, Some("read"), "lu"),
+        ("3", Completed, Some("delete"), "supprimé"),
+        ("4", Completed, Some("move"), "déplacé"),
+        ("5", Completed, None, "cité"),
+        ("6", Failed, edit, "échoué"),
+    ] {
+        let vu = t.suivre(&outil(id, status, categorie, &["b"]), &k);
+        assert_eq!(vu, [note("b", "Outil", fait)]);
+    }
+    assert_eq!(t.suivre(&Event::Text("a".into()), &k), []);
+    k.place.copie = Some("copie".into());
+    let copie = "Outil (dans sa copie de travail)";
+    let vu = t.suivre(&outil("7", Completed, edit, &["c"]), &k);
+    assert_eq!(vu, [note("c", copie, "modifié")]);
+    t.suivre(&outil("8", InProgress, edit, &["d"]), &k);
+    assert_eq!(t.finir(), [note("d", copie, "sans fin connue")]);
 }

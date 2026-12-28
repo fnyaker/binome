@@ -6,6 +6,7 @@
 //! documents  : Map<id, Map { title, section, order, body: Text }>
 //! canvases   : Map<id, Map { name, parent: id | null, cardNetwork? }>
 //! elements   : Map<id, Map { canvas, kind, x, y, w, h, text: Text, target?,
+//!              cadre?, (cadre) plie?,
 //!              (carte) html: Text, css: Text, js: Text, manifeste, etat: Map,
 //!              createur?, reseauAccorde?, reseauRefuse?, couleursPropres?,
 //!              modele?, parametres? }>
@@ -16,6 +17,8 @@
 //!                instruction?, base?, delayMs? }>
 //! memoire    : Map<id, Map { titre, texte, auteur, quand, epingle }>
 //!              (voir `docs/connaissances.md` § 4)
+//! signets    : Map<id, Map { nom, canevas, x, y, w, h, ordre }>
+//!              (écrits par l'interface seulement, voir `docs/reperes.md` § 2)
 //! ```
 //!
 //! L'interface TypeScript (`web/src/schema.ts`) suit exactement ces noms.
@@ -51,4 +54,6 @@ pub mod kind {
     pub const PORTAL: &str = "portal";
     /// Une carte HTML/JS (voir `docs/cartes.md`).
     pub const CARTE: &str = "carte";
+    /// Un cadre, qui groupe des éléments (voir `docs/reperes.md` § 3).
+    pub const CADRE: &str = "cadre";
 }

@@ -40,12 +40,16 @@ mod copies;
 mod acces;
 #[path = "chat/bus.rs"]
 mod bus;
+#[path = "chat/cadres.rs"]
+mod cadres;
 #[path = "chat/cartes.rs"]
 mod cartes;
 #[path = "chat/contexte.rs"]
 mod contexte;
 #[path = "chat/couts.rs"]
 mod couts;
+#[path = "chat/croquis.rs"]
+mod croquis;
 #[path = "chat/depot.rs"]
 mod depot;
 #[path = "chat/documents.rs"]
@@ -68,12 +72,16 @@ mod images;
 mod instantanes;
 #[path = "chat/modeles.rs"]
 mod modeles;
+#[path = "chat/moments.rs"]
+mod moments;
 #[path = "chat/navigateur.rs"]
 mod navigateur;
 #[path = "chat/notifier.rs"]
 mod notifier;
 #[path = "chat/pannes.rs"]
 mod pannes;
+#[path = "chat/permissions.rs"]
+mod permissions;
 #[path = "chat/projets.rs"]
 mod projets;
 #[path = "chat/recettes.rs"]
@@ -1303,7 +1311,10 @@ async fn processes_stop_when_the_project_is_deleted() {
         .await
         .unwrap();
     assert_eq!(res.status(), 204);
+    // L'arrêt des agents et des flux se dit avant ; `closed` arrive toujours,
+    // puis la connexion se ferme proprement.
     c.expect("fermeture", |v| v["type"] == "closed").await;
+    assert!(matches!(next(&mut c.ws).await, Message::Close(_)));
     for _ in 0..100 {
         if e.alive_pids().is_empty() {
             return;
@@ -2362,6 +2373,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "creer_cadre",
+            "modifier_cadre",
+            "ranger",
             "creer_carte",
             "modifier_carte",
             "lire_carte",
@@ -2402,6 +2416,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "dessiner_croquis",
             "chercher",
             "lire_source",
             "retenir",
@@ -3230,7 +3245,28 @@ async fn an_agent_answers_from_a_container_that_only_shares_its_workspace() {
         server["args"][0],
         format!("http://{}/api/projects/{}/mcp?agent=a1", e.host, e.project)
     );
-    assert_eq!(server["args"][1], TOKEN);
+    // Le jeton de l'agent n'ouvre que ses outils : ni ceux d'un autre, ni les
+    // réglages, ni un terminal.
+    let jeton = server["args"][1].as_str().unwrap();
+    assert_ne!(jeton, TOKEN);
+    let demander = async |methode: reqwest::Method, adresse: String| {
+        let req = http()
+            .request(methode, adresse)
+            .header("x-binome-token", jeton);
+        let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+        req.json(&ping).send().await.unwrap().status().as_u16()
+    };
+    let post = reqwest::Method::POST;
+    assert_eq!(demander(post.clone(), e.mcp_url("a1")).await, 200);
+    assert_eq!(demander(post.clone(), e.mcp_url("a2")).await, 401);
+    for route in ["settings", "projects"] {
+        let adresse = format!("http://{}/api/{route}", e.host);
+        assert_eq!(
+            demander(reqwest::Method::GET, adresse).await,
+            401,
+            "{route}"
+        );
+    }
     let instruction = &e.prompts_of("Assistant")[0][0];
     assert!(
         instruction.contains(
@@ -3557,6 +3593,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "creer_cadre",
+            "modifier_cadre",
+            "ranger",
             "creer_carte",
             "modifier_carte",
             "lire_carte",
@@ -3597,6 +3636,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "dessiner_croquis",
             "chercher",
             "lire_source",
             "retenir",
@@ -4652,6 +4692,9 @@ async fn the_tool_list_depends_on_the_role() {
         "modifier_element",
         "supprimer_element",
         "creer_sous_canevas",
+        "creer_cadre",
+        "modifier_cadre",
+        "ranger",
         "creer_carte",
         "modifier_carte",
         "lire_carte",
@@ -4692,6 +4735,7 @@ async fn the_tool_list_depends_on_the_role() {
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
+        "dessiner_croquis",
         "chercher",
         "lire_source",
         "retenir",

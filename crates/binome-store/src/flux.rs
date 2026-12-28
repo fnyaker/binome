@@ -74,17 +74,20 @@ impl Journal {
         Ok(q.query_map([], ligne)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Oublie les exécutions (et les essais) des flux qui n'existent plus.
+    /// Oublie les exécutions, les essais et les versions des flux qui
+    /// n'existent plus.
     pub fn flux_ne_garder_que(&self, existants: &[&str]) -> Result<()> {
         let mut q = self
             .conn
-            .prepare("SELECT DISTINCT flux FROM flux_executions")?;
+            .prepare("SELECT flux FROM flux_executions UNION SELECT flux FROM flux_versions")?;
         let connus = q.query_map([], |r| r.get::<_, String>(0))?;
         for flux in connus.collect::<rusqlite::Result<Vec<_>>>()? {
             let id = flux.strip_prefix(ESSAI).unwrap_or(&flux);
             if !existants.contains(&id) {
                 self.conn
                     .execute("DELETE FROM flux_executions WHERE flux = ?1", [&flux])?;
+                self.conn
+                    .execute("DELETE FROM flux_versions WHERE flux = ?1", [&flux])?;
             }
         }
         Ok(())
@@ -93,8 +96,6 @@ impl Journal {
 
 /// Le dossier des flux d'un projet, un fichier lisible par flux.
 const DOSSIER: &str = "flux";
-/// Les flux que l'humain garde pour tous ses projets.
-const COMMUNS: &str = ".flux";
 
 /// Écrit ces fichiers `<nom>.json` et retire les autres ; ce qui n'a pas
 /// changé n'est pas réécrit.
@@ -131,33 +132,6 @@ impl Store {
         self.dir(id)
             .and_then(|d| Ok(std::fs::read_dir(d.join(DOSSIER))?.next().is_some()))
             .unwrap_or(false)
-    }
-
-    /// Les flux gardés pour tous les projets : nom de fichier et contenu.
-    pub fn flux_communs(&self) -> BTreeMap<String, String> {
-        let fichiers = std::fs::read_dir(self.root().join(COMMUNS));
-        fichiers
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|f| {
-                let chemin = f.path();
-                let nom = chemin.file_stem()?.to_str()?.to_string();
-                chemin.extension().filter(|e| *e == "json")?;
-                Some((nom, std::fs::read_to_string(&chemin).ok()?))
-            })
-            .collect()
-    }
-
-    /// Garde un flux pour tous les projets, ou l'oublie (`None`). `nom` est
-    /// déjà un identifiant.
-    pub fn garder_flux_commun(&self, nom: &str, texte: Option<&str>) -> Result<()> {
-        let mut tous = self.flux_communs();
-        match texte {
-            Some(t) => drop(tous.insert(nom.to_string(), t.to_string())),
-            None => drop(tous.remove(nom)),
-        }
-        ranger_fichiers(&self.root().join(COMMUNS), &tous)
     }
 }
 
@@ -241,7 +215,7 @@ mod tests {
     }
 
     #[test]
-    fn flows_have_a_readable_copy_and_a_library_for_every_project() {
+    fn flows_have_a_readable_copy() {
         let d = tempfile::tempdir().unwrap();
         let store = Store::open(d.path()).unwrap();
         let p = store.create_project("P").unwrap().id;
@@ -268,12 +242,5 @@ mod tests {
         assert_eq!((lire("a.json"), lire("b.json")), (None, Some("3".into())));
         assert_eq!(lire("notes.txt").as_deref(), Some("x"));
         assert!(!store.a_des_flux("absent"));
-
-        assert!(store.flux_communs().is_empty());
-        store.garder_flux_commun("a", Some("1")).unwrap();
-        store.garder_flux_commun("b", Some("2")).unwrap();
-        store.garder_flux_commun("a", None).unwrap();
-        assert_eq!(store.flux_communs(), table(&[("b", "2")]));
-        assert_eq!(store.list_projects().unwrap().len(), 1, "pas un projet");
     }
 }

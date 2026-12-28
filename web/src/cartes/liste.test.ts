@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ElementJSON } from "../schema";
-import { iconeDe, listeCartes, voisines } from "./liste";
+import { iconeDe, listeCartes, nommer, voisines } from "./liste";
 
 const el = (p: Partial<ElementJSON>): ElementJSON => ({ canvas: "root", kind: "note", x: 0, y: 0, w: 100, h: 100, text: "", ...p });
 
@@ -34,6 +34,7 @@ describe("la liste des cartes d'un canevas", () => {
         o: el({ y: 3.7, kind: "carte", text: "Code", manifeste: { code: true } }),
         p: el({ y: 3.8, kind: "carte", text: "plan.pdf", manifeste: { fichier: true } }),
         s: el({ y: 3.9, kind: "carte", text: "Chercher", manifeste: { connaissances: true } }),
+        t: el({ y: 3.95, kind: "carte", text: "Plan", manifeste: { croquis: true } }),
         m: el({ y: 3.5, kind: "carte", text: "Mes flux", manifeste: { editeurFlux: true } }),
         q: el({ y: 3.5, kind: "carte", text: "Équipe", manifeste: { equipe: true } }),
         r: el({ y: 3.6, kind: "carte", text: "Choisir", manifeste: { tournoi: true } }),
@@ -54,10 +55,39 @@ describe("la liste des cartes d'un canevas", () => {
       { id: "o", icone: "code", titre: "Code", type: "Code", canevas: undefined },
       { id: "p", icone: "document", titre: "plan.pdf", type: "Fichier", canevas: undefined },
       { id: "s", icone: "livre", titre: "Chercher", type: "Connaissances", canevas: undefined },
+      { id: "t", icone: "crayon", titre: "Plan", type: "Croquis", canevas: undefined },
       { id: "d", icone: "sousCanevas", titre: "Étude", type: "Sous-canevas", canevas: "sous" },
       { id: "e", icone: "note", titre: "Sans titre", type: "Note", canevas: undefined },
       { id: "f", icone: "note", titre: "Autre", type: "Note", canevas: undefined },
     ]);
+  });
+});
+
+describe("les cadres dans la liste", () => {
+  const elements = {
+    c: el({ kind: "cadre", w: 400, h: 400, text: "Tri" }),
+    loin: el({ x: 900, text: "Loin" }),
+    b: el({ x: 200, y: 60, cadre: "c", text: "B" }),
+    a: el({ x: 20, y: 60, cadre: "c" }),
+  };
+  const plie = { ...elements, c: { ...elements.c, plie: true } };
+  const vu = (e: typeof elements, tout?: boolean) => listeCartes(e, "root", tout).map((c) => [c.id, c.cadre, c.dedans]);
+
+  it("un cadre, puis ses cartes ; plié, il les cache et dit combien", () => {
+    expect(vu(elements)).toEqual([
+      ["c", { plie: false, nombre: 2 }, undefined], ["a", undefined, true], ["b", undefined, true], ["loin", undefined, undefined],
+    ]);
+    expect(vu(plie)).toEqual([["c", { plie: true, nombre: 2 }, undefined], ["loin", undefined, undefined]]);
+    expect(vu(plie, true).map(([id]) => id)).toEqual(["c", "a", "b", "loin"]);
+    expect(listeCartes(elements, "root")[0]).toMatchObject({ icone: "cadre", type: "Cadre", titre: "Tri" });
+    expect(voisines(listeCartes(elements, "root"), "a")).toEqual({ precedente: null, suivante: "b", rang: 1, total: 3 });
+  });
+
+  it("chaque élément a un nom pour les lecteurs d'écran", () => {
+    expect(["c", "a", "loin"].map((id) => nommer(elements, id))).toEqual([
+      "Cadre : Tri, 2 éléments", "Note : Sans titre, dans le cadre Tri", "Note : Loin",
+    ]);
+    expect(nommer(plie, "c")).toBe("Cadre : Tri, 2 éléments, plié");
   });
 });
 

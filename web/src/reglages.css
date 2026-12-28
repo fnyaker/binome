@@ -139,6 +139,9 @@ input.fiche-nom { flex: 0 1 220px; min-width: 0; }
 .fiche-version { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .fiche-defaut { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--size-13); }
 .fiche-panne { margin: 0; padding: var(--space-8) var(--space-16) 0; overflow-wrap: anywhere; }
+/* Ce qu'il faut changer chez cet agent. */
+.fiche-risque { display: grid; gap: var(--space-4); margin: var(--space-12) var(--space-16) 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--warning); border-radius: var(--radius-field); overflow-wrap: anywhere; }
+.fiche-risque p { margin: 0; }
 .fiche-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-12) var(--space-16); padding: var(--space-12) var(--space-16) var(--space-16); }
 .champ-fiche { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .champ-fiche > label { color: var(--text-dim); font-size: var(--size-12); }

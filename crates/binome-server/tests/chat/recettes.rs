@@ -79,7 +79,7 @@ impl Env {
     }
 
     /// Attend que la version « lente » ait lu ses fichiers et démarre encore.
-    async fn attendre_lente(&self) {
+    pub(super) async fn attendre_lente(&self) {
         self.attendre_execution("elle démarre", etat("en-cours"))
             .await;
         for _ in 0..200 {

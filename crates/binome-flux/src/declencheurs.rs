@@ -31,6 +31,11 @@ pub enum Declencheur {
     /// Un agent montre une version de l'application à l'humain ; un rejet
     /// arrête le flux.
     VersionMontree {},
+    /// Un commit vient d'être fait dans le dépôt du projet.
+    ApresCommit {},
+    /// Un appel HTTP à l'adresse secrète du flux ; elle n'est jamais dans le
+    /// document.
+    AppelExterieur {},
     /// Toutes les `minutes`, ou à `heure` (« 07:30 »), certains jours (1 lundi
     /// à 7 dimanche ; vide : tous).
     Minuteur {
@@ -65,6 +70,10 @@ impl Declencheur {
             Declencheur::VersionMontree {} => {
                 &["agent", "version", "recette", "question", "demande"]
             }
+            Declencheur::ApresCommit {} => &[
+                "agent", "auteur", "commit", "titre", "message", "branche", "fichiers", "diff",
+            ],
+            Declencheur::AppelExterieur {} => &["corps"],
             Declencheur::Minuteur { .. } => &["date"],
             Declencheur::Evenement { .. } => &["sujet", "donnees", "auteur"],
             Declencheur::Element { .. } => &["element", "titre", "texte"],
@@ -162,6 +171,8 @@ pub fn lire(flux: &Flux) -> Vec<Result<Declencheur, String>> {
                         { "genre": "commande" }, { "genre": "outil" },
                         { "genre": "fin_de_tour", "agent": "", "renvois": 2 },
                         { "genre": "avant_push" }, { "genre": "version_montree" },
+                        { "genre": "apres_commit" },
+                        { "genre": "appel_exterieur" },
                         { "genre": "minuteur", "minutes": 30 },
                         { "genre": "minuteur", "heure": "07:30", "jours": [1] },
                         { "genre": "evenement", "sujet": "projet/x" },
@@ -195,7 +206,8 @@ mod tests {
             { "genre": "fin_de_tour" }, { "genre": "version_montree" }, { "genre": "minuteur", "minutes": 1 },
             { "genre": "minuteur", "heure": "23:59", "jours": [1, 7] },
             { "genre": "evenement", "sujet": "a" }, { "genre": "element", "element": "e" },
-            { "genre": "fichier", "motif": "src/*.rs" }
+            { "genre": "fichier", "motif": "src/*.rs" }, { "genre": "apres_commit" },
+            { "genre": "appel_exterieur" }
         ]));
         let l: Vec<_> = l.into_iter().map(Result::unwrap).collect();
         assert_eq!(
@@ -208,7 +220,9 @@ mod tests {
         let auto: Vec<bool> = l.iter().map(Declencheur::automatique).collect();
         assert_eq!(
             auto,
-            [false, false, true, true, true, true, true, true, true, true]
+            [
+                false, false, true, true, true, true, true, true, true, true, true, true
+            ]
         );
         for d in &l {
             assert!(
@@ -218,6 +232,7 @@ mod tests {
         }
         assert!(l[2].apporte().contains(&"diff") && l[3].apporte().contains(&"reponse"));
         assert!(l[4].apporte().contains(&"demande"));
+        assert!(l[10].apporte().contains(&"commit"));
     }
 
     #[test]

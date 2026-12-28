@@ -19,7 +19,7 @@ d'autre à changer pour ajouter un type ou préciser une règle.
 | Une valeur que plusieurs cartes montrent ou changent | `binome.canal` |
 | Quelque chose qui arrive : mesure, clic, fin de calcul | `binome.emettre`, `binome.ecouter`, `binome.historique` |
 | Demander à une autre carte et attendre sa réponse | `binome.appeler`, `binome.repondre` |
-| Faire faire plusieurs étapes, avec un agent, un script ou l'accord de l'humain | `binome.flux.lancer` ([flux.md](flux.md) § 7) |
+| Faire faire plusieurs étapes, avec un agent, un script ou l'accord de l'humain | `binome.flux.lancer` ([flux.md](flux.md) § 8) |
 | L'état d'une seule carte | `binome.etat` |
 
 ## 2. Un canal

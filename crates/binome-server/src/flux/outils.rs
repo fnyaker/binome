@@ -8,7 +8,7 @@ use binome_core::Actor;
 use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::{self, Fiche};
 use binome_flux::verifier;
-use binome_flux::{Flux, gabarit, livres, modele};
+use binome_flux::{Flux, gabarit, modele};
 use serde_json::{Value, json};
 
 use super::execution::{EtatEtape, Recit};
@@ -26,7 +26,7 @@ const VALEUR: usize = 2000;
 const LIVRE: &str = "modele:";
 
 /// Comment s'écrit un flux, dit à l'agent qui va en écrire un.
-const FORMAT: &str = "Un flux : { nom, description, noeuds: [{ nom, sorte, params }], liens: [{ de, sortie, vers }] } ; les étapes se désignent par leur nom, les positions sont calculées si tu ne les donnes pas. Un gabarit {{ juge.sortie.verdict }} cite ce qu'a donné une étape d'avant (nom en minuscules sans accent, espaces en tirets), {{ entree.x }} l'entrée du flux, {{ precedent }} l'étape juste avant, {{ etape.erreur }} un échec. Sortes : depart (une seule ; champs = l'entrée, declencheurs) ; agent (agent = nom d'un agent du projet, neuf = true pour un agent jetable sans mémoire, copie = true pour qu'il travaille dans sa propre copie des fichiers, consigne, champs = réponse structurée) ; modele (serveur ou harness, modele, consigne, texte, champs) ; script (langage shell, python ou javascript ; code ; reçoit entree en JSON sur son entrée standard, sinon tout le contexte ; ce qu'il écrit en JSON est sa sortie) ; afficher (texte, titre, element, ajouter) ; lire (element, document ou fichier) ; publier (sujet, donnees) ; saisie (texte, champs : l'humain remplit) ; validation (texte : l'humain accepte ou refuse) ; condition (tests: [{ valeur, test, attendu }], sorties oui et non) ; reunir ; boucle (tours, liste ou tests d'arrêt ; sorties encore et fini ; la dernière étape du tour revient à la boucle) ; sous_flux (flux, entree) ; resultat (valeur, refus). Sorties des autres : sortie (par défaut) et erreur ; validation : accepte, refuse. Un champ : { nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif, choix }. Déclencheurs : { genre: commande | outil | fin_de_tour (agent, renvois) | avant_push | version_montree | minuteur (minutes, ou heure « 07:30 » et jours 1 à 7) | evenement (sujet) | element (element) | fichier (motif) }. Des exemples : lire_flux avec modele:tester-puis-corriger ou un autre modèle de lister_flux.";
+const FORMAT: &str = "Un flux : { nom, description, noeuds: [{ nom, sorte, params }], liens: [{ de, sortie, vers }] } ; les étapes se désignent par leur nom, les positions sont calculées si tu ne les donnes pas. Un gabarit {{ juge.sortie.verdict }} cite ce qu'a donné une étape d'avant (nom en minuscules sans accent, espaces en tirets), {{ entree.x }} l'entrée du flux, {{ precedent }} l'étape juste avant, {{ etape.erreur }} un échec. Sortes : depart (une seule ; champs = l'entrée, declencheurs) ; agent (agent = nom d'un agent du projet, neuf = true pour un agent jetable sans mémoire, copie = true pour qu'il travaille dans sa propre copie des fichiers, consigne, champs = réponse structurée) ; modele (serveur ou harness, modele, consigne, texte, champs) ; script (langage shell, python, javascript, ou recette : code = des recettes du projet, une par ligne, « tester? » si elle peut manquer ; code ; reçoit entree en JSON sur son entrée standard, sinon tout le contexte ; ce qu'il écrit en JSON est sa sortie) ; afficher (texte, titre, element, ajouter) ; lire (element, document ou fichier) ; publier (sujet, donnees) ; saisie (texte, champs : l'humain remplit) ; validation (texte : l'humain accepte ou refuse) ; condition (tests: [{ valeur, test, attendu }], sorties oui et non) ; reunir ; boucle (tours, liste ou tests d'arrêt ; sorties encore et fini ; la dernière étape du tour revient à la boucle) ; sous_flux (flux, entree) ; resultat (valeur, refus). Sorties des autres : sortie (par défaut) et erreur ; validation : accepte, refuse. Un champ : { nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif, choix }. Déclencheurs : { genre: commande | outil | fin_de_tour (agent, renvois) | avant_push | version_montree | apres_commit | appel_exterieur (l'humain en crée l'adresse) | minuteur (minutes, ou heure « 07:30 » et jours 1 à 7) | evenement (sujet) | element (element) | fichier (motif) }. Des exemples : lire_flux avec modele:tester-puis-corriger ou un autre modèle de lister_flux.";
 
 pub(crate) fn tool_list() -> Vec<Value> {
     let nom = json!({ "type": "string", "description": "Le nom ou l'id du flux." });
@@ -40,7 +40,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "lire_flux",
-            "description": "La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle livré avec Binome.",
+            "description": "La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle de la bibliothèque (voir lister_flux).",
             "inputSchema": { "type": "object", "properties": { "nom": nom }, "required": ["nom"] }
         }),
         json!({
@@ -150,6 +150,8 @@ fn en_mots(d: &Declencheur) -> String {
         Declencheur::FinDeTour { agent, .. } => format!("fin du tour de {agent}"),
         Declencheur::AvantPush {} => "avant l'envoi de code".into(),
         Declencheur::VersionMontree {} => "version montrée à l'humain".into(),
+        Declencheur::ApresCommit {} => "après un commit".into(),
+        Declencheur::AppelExterieur {} => "appel depuis l'extérieur".into(),
         Declencheur::Minuteur {
             minutes: Some(m), ..
         } => format!("toutes les {m} minutes"),
@@ -196,10 +198,16 @@ fn lister(room: &Room) -> String {
     if out.is_empty() {
         out.push("Le projet n'a pas encore de flux.".into());
     }
-    let modeles = livres::livres()
+    let modeles: Vec<String> = room
+        .modeles_de_flux()
         .iter()
-        .map(|(id, f)| format!("{LIVRE}{id} ({})", f.description))
-        .collect::<Vec<_>>();
+        .map(|m| {
+            // Un modèle gardé a pu ne pas être décrit.
+            let dit = [&m.flux.description, &m.flux.nom];
+            let dit = dit.into_iter().find(|t| !t.is_empty());
+            format!("{LIVRE}{} ({})", m.id, dit.map_or("", |t| t))
+        })
+        .collect();
     out.push(format!(
         "\nModèles à lire avec lire_flux : {}",
         modeles.join(" ; ")
@@ -209,9 +217,10 @@ fn lister(room: &Room) -> String {
 
 fn lire(room: &Room, nom: &str) -> Result<String, String> {
     if let Some(id) = nom.trim().strip_prefix(LIVRE) {
-        let trouve = livres::livres().into_iter().find(|(i, _)| *i == id);
-        let (_, f) = trouve.ok_or_else(|| format!("Pas de modèle « {id} » : voir lister_flux."))?;
-        return Ok(joli(&f));
+        // Celui du projet passe avant le commun, puis le livré.
+        let trouve = room.modeles_de_flux().into_iter().find(|m| m.id == id);
+        let m = trouve.ok_or_else(|| format!("Pas de modèle « {id} » : voir lister_flux."))?;
+        return Ok(joli(&m.flux));
     }
     let f = room.fiche_flux(nom)?;
     Ok(format!("{}{}", joli(&f.flux), avis(room, &f.flux)))
@@ -337,6 +346,7 @@ fn raconter(r: &Recit) -> String {
         let etat = match e.etat {
             EtatEtape::EnCours => "en cours",
             EtatEtape::Humain => "attend l'humain",
+            EtatEtape::Pause => "prête, attend l'humain",
             EtatEtape::Finie => "finie",
             EtatEtape::Echouee => "échouée",
             EtatEtape::Arretee => "arrêtée",

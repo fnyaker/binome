@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use binome_core::cadres;
 use binome_core::loro::LoroDoc;
 use binome_core::ops::{self, ElementInfo};
 pub(crate) use binome_core::places::place;
@@ -95,7 +96,7 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
             ops::set_element_text(doc, id, text)?;
         }
         if x.is_some() || y.is_some() {
-            ops::move_element(doc, id, x.unwrap_or(info.x), y.unwrap_or(info.y))?;
+            cadres::deplacer(doc, id, x.unwrap_or(info.x), y.unwrap_or(info.y))?;
         }
         if w.is_some() || h.is_some() {
             ops::resize_element(doc, id, w.unwrap_or(info.w), h.unwrap_or(info.h))?;
@@ -143,6 +144,7 @@ pub(crate) fn designation(e: &ElementInfo) -> String {
     let what = match e.kind.as_str() {
         kind::PORTAL => "le portail",
         kind::CARTE => "la carte",
+        kind::CADRE => "le cadre",
         _ => "la note",
     };
     let line = e.text.replace("\r\n", "\n").replace('\n', " / ");
@@ -240,10 +242,11 @@ pub(crate) fn avertir_recouvrement(doc: &LoroDoc, id: &str) -> String {
     let Ok(e) = ops::element_info(doc, id) else {
         return String::new();
     };
-    let boite = |e: &ElementInfo| (e.x, e.y, e.w, e.h);
+    // Un élément est dans son cadre, ou devant : un cadre ne se recouvre pas.
     let dessous: Vec<String> = elements_in_reading_order(doc, &e.canvas)
         .iter()
-        .filter(|a| a.id != e.id && se_touchent(boite(&e), boite(a), 0.0))
+        .filter(|a| a.id != e.id && a.kind != kind::CADRE && a.cadre.as_ref() != Some(&e.id))
+        .filter(|a| se_touchent(e.boite(), a.boite(), 0.0))
         .map(designation)
         .collect();
     if dessous.is_empty() {
@@ -345,7 +348,7 @@ fn describe_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, Str
 }
 
 fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
-    let place = format!(
+    let mut place = format!(
         "{} en ({}, {}), {}×{}",
         e.id,
         whole(e.x),
@@ -353,6 +356,14 @@ fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
         whole(e.w),
         whole(e.h)
     );
+    if let Some(cadre) = &e.cadre {
+        place.push_str(&format!(", dans le cadre {cadre}"));
+    }
+    if e.kind == kind::CADRE {
+        let n = count_label(cadres::contenu(doc, &e.id).len());
+        let plie = if e.plie { ", plié" } else { "" };
+        return format!("- cadre {place}, {n}{plie} : {}", e.text);
+    }
     if e.kind == kind::PORTAL {
         let target = e
             .target
@@ -526,6 +537,39 @@ mod tests {
         assert_eq!(dit().matches("la note").count(), 3);
     }
 
+    #[test]
+    fn a_canvas_tells_which_frame_holds_what() {
+        let doc = project();
+        let a = poser(&doc, ROOT_CANVAS, (0.0, 0.0, 100.0, 100.0));
+        let libre = poser(&doc, ROOT_CANVAS, (50.0, 150.0, 100.0, 100.0));
+        let f = cadres::creer(&doc, ROOT_CANVAS, "Idées", std::slice::from_ref(&a)).unwrap();
+        let attendu = |plie: &str| {
+            format!(
+                "Canevas « Canevas principal » (id root)\n\
+                 - cadre {f} en (-24, -68), 148×192, 1 élément{plie} : Idées\n\
+                 - note {a} en (0, 0), 100×100, dans le cadre {f} : n\n\
+                 - note {libre} en (50, 150), 100×100 : n"
+            )
+        };
+        assert_eq!(describe_canvas(&doc, None).unwrap(), attendu(""));
+        cadres::plier(&doc, &f, true).unwrap();
+        assert_eq!(describe_canvas(&doc, None).unwrap(), attendu(", plié"));
+        // Être dans un cadre ou devant n'est pas recouvrir ; un cadre dit les
+        // éléments libres qu'il couvre, pas les siens.
+        assert_eq!(avertir_recouvrement(&doc, &a), "");
+        assert_eq!(avertir_recouvrement(&doc, &f), "");
+        ops::move_element(&doc, &libre, 50.0, 110.0).unwrap();
+        assert_eq!(avertir_recouvrement(&doc, &libre), "");
+        assert_eq!(
+            avertir_recouvrement(&doc, &f),
+            format!(
+                " Attention : il recouvre la note « n » ({libre}). Déplace-le avec modifier_element."
+            )
+        );
+        let e = ops::element_info(&doc, &f).unwrap();
+        assert_eq!(designation(&e), format!("le cadre « Idées » ({f})"));
+    }
+
     fn element(kind: &str, text: &str) -> ElementInfo {
         ElementInfo {
             id: "e1".into(),
@@ -537,6 +581,8 @@ mod tests {
             h: 20.0,
             text: text.into(),
             target: None,
+            cadre: None,
+            plie: false,
         }
     }
 

@@ -29,7 +29,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 36] = [
+pub(crate) const WRITE_TOOLS: [&str; 40] = [
     "retenir",
     "oublier",
     "ecrire",
@@ -40,6 +40,9 @@ pub(crate) const WRITE_TOOLS: [&str; 36] = [
     "modifier_element",
     "supprimer_element",
     "creer_sous_canevas",
+    "creer_cadre",
+    "modifier_cadre",
+    "ranger",
     "creer_sous_agent",
     "tuer_sous_agent",
     "creer_carte",
@@ -58,6 +61,7 @@ pub(crate) const WRITE_TOOLS: [&str; 36] = [
     "repondre_proposition",
     "montrer_fichier",
     "repondre_annotation",
+    "dessiner_croquis",
     "commiter",
     "pousser",
     "mettre_a_jour_copie",
@@ -130,7 +134,7 @@ impl Inner {
             }
             Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
         };
-        self.avec_role(agent, travail)
+        self.avec_limites(agent, self.avec_role(agent, travail))
     }
 
     /// Le mode d'approbation d'une catégorie pour un agent du projet.

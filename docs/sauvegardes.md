@@ -119,6 +119,8 @@ Les agents n'ont aucun outil pour les sauvegardes.
 
 - Tout est sur le même disque par défaut : choisir un dossier sur un autre
   disque protège aussi d'une panne.
-- Les secrets et les réglages de l'application ne sont pas sauvegardés.
+- Les secrets et les réglages de l'application ne sont pas sauvegardés. Les
+  valeurs des secrets d'un projet s'effacent avec lui, 30 jours après sa
+  suppression : une sauvegarde restaurée plus tard n'en a que les noms.
 - Un agent qui tourne sur le PC sans conteneur a les droits de l'humain : il
   peut atteindre le dossier des sauvegardes.

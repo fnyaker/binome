@@ -26,7 +26,7 @@ export interface Lien {
 }
 
 /** `sujet → type` d'une liste de sujets ou d'un objet sujet → type ou schéma. */
-function declares(el: ElementEchange | undefined, cle: "publie" | "ecoute"): Map<string, string> {
+export function declares(el: ElementEchange | undefined, cle: "publie" | "ecoute"): Map<string, string> {
   if (el?.kind !== "carte") return new Map();
   const v = (el.manifeste as Record<string, unknown> | undefined)?.[cle];
   if (Array.isArray(v)) return new Map(v.filter((s) => typeof s === "string").map((s) => [s, ""]));

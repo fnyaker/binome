@@ -344,6 +344,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, reglages: bool) -> Option<
                 && [
                     "/api/settings",
                     "/api/projects/{id}/settings",
+                    // Qui a cette adresse lance le flux sans être associé.
+                    "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
                     "/api/sauvegardes",
                     "/api/voix/modeles",
@@ -755,6 +757,8 @@ mod tests {
             (&post, "/api/voix/outils/{id}/basculer"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
+            (&post, "/api/projects/{id}/flux/{flux}/adresse"),
+            (&del, "/api/projects/{id}/flux/{flux}/adresse"),
         ] {
             assert!(interdit(m, r, false).unwrap().contains("réglages"), "{r}");
             assert_eq!(interdit(m, r, true), None, "{r}");
@@ -762,6 +766,8 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (&get, "/api/projects/{id}/flux/{flux}/adresse"),
+            (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/projects"),
             (&post, "/api/projects"),
             (&post, "/api/emergency-stop"),

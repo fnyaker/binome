@@ -91,8 +91,15 @@ pub(crate) fn call(
 }
 
 impl Room {
-    /// Tous les modèles que ce projet voit : livrés, communs, du projet.
+    /// Les modèles de cartes et de canevas que ce projet voit.
     pub(crate) fn modeles(&self) -> Vec<(Niveau, Modele)> {
+        let mut tous = self.tous_les_modeles();
+        tous.retain(|(_, m)| m.flux.is_none());
+        tous
+    }
+
+    /// Tous les modèles gardés, flux compris, et les cartes livrées.
+    pub(crate) fn tous_les_modeles(&self) -> Vec<(Niveau, Modele)> {
         let niveau = |n: Niveau| move |m: Modele| (n, m);
         modeles::livres()
             .iter()
@@ -252,6 +259,10 @@ pub(crate) fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
     for s in &c.canevas {
         texte.push_str(&format!("{retrait}- sous-canevas « {} »\n", s.nom));
         texte.push_str(&decrire_contenu(&s.contenu, &format!("{retrait}  ")));
+    }
+    for cadre in &c.cadres {
+        texte.push_str(&format!("{retrait}- cadre « {} »\n", cadre.titre));
+        texte.push_str(&decrire_contenu(&cadre.contenu, &format!("{retrait}  ")));
     }
     texte
 }
@@ -579,11 +590,7 @@ fn garder(room: &Room, actor: &Actor, d: &Demande) -> Result<Modele, String> {
         )
     });
     let origine = lien.and_then(|l| room.modele_de(&l)).map(|(_, m)| m);
-    let avant = room
-        .modeles()
-        .into_iter()
-        .find(|(n, m)| *n == d.niveau && m.id == id)
-        .map(|(_, m)| m);
+    let avant = remplace(room, d.niveau, &id, false)?;
     let description = match (&avant, description) {
         (Some(m), "") => &m.description,
         _ => description,
@@ -596,9 +603,44 @@ fn garder(room: &Room, actor: &Actor, d: &Demande) -> Result<Modele, String> {
         (&id, nom, description),
         version,
     );
+    ranger(room, actor, d.niveau, modele)
+}
+
+/// Le modèle que celui-ci va remplacer. Une carte et un flux ne se remplacent
+/// pas l'un l'autre.
+pub(crate) fn remplace(
+    room: &Room,
+    niveau: Niveau,
+    id: &str,
+    flux: bool,
+) -> Result<Option<Modele>, String> {
+    let avant = room
+        .tous_les_modeles()
+        .into_iter()
+        .find(|(n, m)| *n == niveau && m.id == id)
+        .map(|(_, m)| m);
+    match avant {
+        Some(m) if m.flux.is_some() != flux => {
+            let quoi = if flux { "carte" } else { "flux" };
+            Err(format!(
+                "« {} » est déjà le nom d'un modèle de {quoi} : choisis-en un autre.",
+                m.nom
+            ))
+        }
+        avant => Ok(avant),
+    }
+}
+
+/// Garde ce modèle dans le projet, ou pour tous.
+pub(crate) fn ranger(
+    room: &Room,
+    actor: &Actor,
+    niveau: Niveau,
+    modele: Modele,
+) -> Result<Modele, String> {
     // Relu comme il le sera à la prochaine ouverture.
     let modele = Modele::lire(&json!(modele))?;
-    match d.niveau {
+    match niveau {
         Niveau::Livre => return Err("Les modèles livrés ne changent pas.".into()),
         Niveau::Commun => room
             .chat()
@@ -629,7 +671,7 @@ pub(crate) fn humain() -> Actor {
     }
 }
 
-fn ouvert(room: &Room) -> Result<(), Refus> {
+pub(crate) fn ouvert(room: &Room) -> Result<(), Refus> {
     if room.lecture_seule() || room.chat().is_archived() {
         return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
     }
@@ -669,8 +711,12 @@ pub(crate) async fn enregistrer(
     Ok(Json(json!({ "id": m.id, "version": m.version })))
 }
 
-fn exact(room: &Room, niveau: Niveau, id: &str) -> Result<(Niveau, Modele), Refus> {
-    room.modeles()
+fn exact(
+    liste: Vec<(Niveau, Modele)>,
+    niveau: Niveau,
+    id: &str,
+) -> Result<(Niveau, Modele), Refus> {
+    liste
         .into_iter()
         .find(|(n, m)| *n == niveau && m.id == id)
         .ok_or_else(|| {
@@ -681,14 +727,14 @@ fn exact(room: &Room, niveau: Niveau, id: &str) -> Result<(Niveau, Modele), Refu
         })
 }
 
-/// `DELETE /api/projects/{id}/modeles/{niveau}/{modele}`.
+/// `DELETE /api/projects/{id}/modeles/{niveau}/{modele}` : carte ou flux.
 pub(crate) async fn effacer(
     State(s): State<AppState>,
     Path((projet, niveau, id)): Path<(String, Niveau, String)>,
 ) -> Result<StatusCode, Refus> {
     let room = s.room(&projet)?;
     ouvert(&room)?;
-    exact(&room, niveau, &id)?;
+    exact(room.tous_les_modeles(), niveau, &id)?;
     match niveau {
         Niveau::Livre => return Err(refus("Les modèles livrés ne s'effacent pas.")),
         Niveau::Commun => s
@@ -726,7 +772,7 @@ pub(crate) async fn poser(
 ) -> Result<Json<Value>, Refus> {
     let room = s.room(&projet)?;
     ouvert(&room)?;
-    let modele = exact(&room, niveau, &id)?;
+    let modele = exact(room.modeles(), niveau, &id)?;
     let pose = Pose {
         canevas: &d.canevas,
         place: (d.x, d.y),

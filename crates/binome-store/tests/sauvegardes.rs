@@ -134,7 +134,7 @@ fn a_backup_restores_the_whole_project() {
     assert!(corbeille[0].join("espace-agents/en-trop.txt").exists());
     assert!(corbeille[0].join("supprime-le.txt").exists());
     assert_eq!(b.store.list_projects().unwrap().len(), 1);
-    assert_eq!(b.store.purge_trash(Duration::ZERO).unwrap(), 1);
+    assert_eq!(b.store.purge_trash(Duration::ZERO, |_| Ok(())).unwrap(), 1);
 }
 
 #[test]

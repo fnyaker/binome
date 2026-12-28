@@ -1,14 +1,17 @@
 //! Garder un projet comme modèle : ses notes, ses cartes et ses sous-canevas ;
+//! et ses flux ;
 //! ni messages, ni fichiers, ni réglages, ni droits accordés.
 
 use loro::LoroDoc;
 use serde_json::{Map, Value, json};
 
-use super::{MAX_NOM, ModeleDeProjet, OptionDeProjet, doc::sous_canevas, essais, meme_nom};
+use super::{
+    MAX_DESCRIPTION, MAX_NOM, ModeleDeProjet, OptionDeProjet, doc::sous_canevas, essais, meme_nom,
+};
 use crate::cartes::{self, Carte};
 use crate::modeles::{
-    self, CarteDeModele, Contenu, Lien, Modele, Niveau, SousCanevas, empreinte, fusionner,
-    identifiant, reprendre, verifier,
+    self, CadreDeModele, CarteDeModele, Contenu, Lien, Modele, Niveau, SousCanevas, empreinte,
+    fusionner, identifiant, reprendre, verifier,
 };
 use crate::places;
 use crate::schema::{ROOT_CANVAS, kind};
@@ -22,11 +25,13 @@ pub struct Titre<'a> {
 }
 
 /// Fait d'un projet un modèle : chaque sous-canevas du premier niveau devient
-/// une option cochée. `modeles` : ceux que voit le projet ; `etat` : garde
-/// aussi l'état des cartes (tâches, lignes).
+/// une option cochée ; dans un cadre, il y reste. `modeles` : ceux que voit le projet ; `flux` : les
+/// siens, une option à cocher chacun ; `etat` : garde aussi l'état des cartes
+/// (tâches, lignes).
 pub fn capturer(
     doc: &LoroDoc,
     modeles: &[(Niveau, Modele)],
+    flux: Vec<Modele>,
     titre: &Titre,
     etat: bool,
 ) -> Result<ModeleDeProjet, String> {
@@ -35,8 +40,9 @@ pub fn capturer(
         modeles,
         etat,
         siens: Vec::new(),
+        vus: Vec::new(),
     };
-    let mut contenu = c.canevas(ROOT_CANVAS);
+    let mut contenu = c.contenu(ROOT_CANVAS, None);
     let mut options: Vec<OptionDeProjet> = Vec::new();
     for s in std::mem::take(&mut contenu.canevas) {
         let base = ou(identifiant(&s.nom), "canevas");
@@ -53,6 +59,24 @@ pub fn capturer(
             flux: Vec::new(),
             options: Vec::new(),
         });
+    }
+    for mut f in flux {
+        f.id = libre(&f.id, "-", |id| !c.siens.iter().any(|x| x.id == id));
+        let base = format!("flux-{}", f.id);
+        options.push(OptionDeProjet {
+            id: libre(&base, "-", |id| !options.iter().any(|o| o.id == id)),
+            nom: format!("Flux « {} »", f.nom)
+                .chars()
+                .take(MAX_NOM)
+                .collect(),
+            description: f.description.chars().take(MAX_DESCRIPTION).collect(),
+            coche: false,
+            contenu: Contenu::default(),
+            agents: Vec::new(),
+            flux: vec![f.id.clone()],
+            options: Vec::new(),
+        });
+        c.siens.push(f);
     }
     let m = ModeleDeProjet {
         id: titre.id.into(),
@@ -88,19 +112,24 @@ struct Capture<'a> {
     etat: bool,
     /// Les cartes faites maison rencontrées.
     siens: Vec<Modele>,
+    /// Les sous-canevas déjà rencontrés.
+    vus: Vec<String>,
 }
 
 impl Capture<'_> {
-    fn canevas(&mut self, id: &str) -> Contenu {
+    /// Le contenu d'un canevas hors de ses cadres, ou celui d'un de ses cadres.
+    fn contenu(&mut self, id: &str, cadre: Option<&str>) -> Contenu {
         let mut c = Contenu::default();
-        let mut vus = Vec::new();
         for e in places::elements_in_reading_order(self.doc, id) {
+            if e.cadre.as_deref() != cadre {
+                continue;
+            }
             let texte = e.text.trim();
             match (e.kind.as_str(), &e.target) {
                 (kind::NOTE, _) if !texte.is_empty() => c.notes.push(texte.into()),
                 (kind::CARTE, _) => c.cartes.extend(self.carte(&e.id)),
-                (kind::PORTAL, Some(cible)) if !vus.contains(cible) => {
-                    vus.push(cible.clone());
+                (kind::PORTAL, Some(cible)) if !self.vus.contains(cible) => {
+                    self.vus.push(cible.clone());
                     // Un portail vers un canevas d'ailleurs n'est pas un contenu.
                     if let Some((cible, nom)) = sous_canevas(self.doc, id, cible) {
                         let nom = ou(nom.trim().into(), "Canevas");
@@ -108,10 +137,15 @@ impl Capture<'_> {
                         let nom = libre(&nom, " ", |n| {
                             !c.canevas.iter().any(|s| meme_nom(&s.nom, n))
                         });
-                        let contenu = self.canevas(&cible);
+                        let contenu = self.contenu(&cible, None);
                         c.canevas.push(SousCanevas { nom, contenu });
                     }
                 }
+                (kind::CADRE, _) => c.cadres.push(CadreDeModele {
+                    titre: texte.into(),
+                    plie: e.plie,
+                    contenu: self.contenu(id, Some(&e.id)),
+                }),
                 _ => {}
             }
         }

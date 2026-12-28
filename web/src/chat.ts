@@ -1,6 +1,7 @@
 // État et aides pures de la conversation avec les agents (voir docs/conversation.md).
 
 import type { ChoixAvis } from "./apercu";
+import { type Elements, estCadre, lecture, membres } from "./cadres";
 import type { ApprovalKind, ProjectAgent } from "./api";
 
 export type AuthorKind = "human" | "agent" | "system";
@@ -418,7 +419,7 @@ const clip = (text: string, max: number) => text.slice(0, max);
 
 /** Ce que `contextFromSelection` lit du projet. */
 export interface ContextSource {
-  elements: Record<string, { canvas: string; kind: string; text: string; target?: string }>;
+  elements: Elements;
   canvases: Record<string, { name: string }>;
   documents: Record<string, { title: string; body: string }>;
 }
@@ -429,7 +430,11 @@ export function contextFromSelection(p: ContextSource, ids: string[]): ContextIt
   for (const id of ids) {
     const el = p.elements[id];
     const doc = p.documents[id];
-    if (el && el.kind === "portal") {
+    if (el && estCadre(el)) {
+      const dedans = lecture(p.elements, membres(p.elements, id)).map((m) => p.elements[m].text.trim());
+      const title = clip(el.text.trim().split("\n")[0].trim(), MAX_TITLE) || "Cadre sans titre";
+      out.push({ id, kind: "note", title, text: clip([title, ...dedans.filter(Boolean)].join("\n"), MAX_CONTEXT) });
+    } else if (el && el.kind === "portal") {
       const target = el.target ? p.canvases[el.target] : undefined;
       const text = el.target
         ? Object.values(p.elements)

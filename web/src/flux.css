@@ -45,9 +45,10 @@ button.flux-modele {
   border-color: var(--glass-line); border-radius: var(--radius-cover); background: var(--glass-1); text-align: left; white-space: normal; font-weight: 400;
 }
 button.flux-modele:hover { background: var(--surface-2); border-color: var(--line-strong); }
-.flux-modele-garde { position: relative; }
+.flux-neufs > .etiquette { grid-column: 1 / -1; margin-top: var(--space-8); }
+.flux-modele-garde { position: relative; display: grid; }
 .flux-modele-garde .icon { position: absolute; top: var(--space-4); right: var(--space-4); }
-.flux-modele-garde .flux-modele { padding-right: 40px; }
+.flux-modele-garde:has(.icon) .flux-modele { padding-right: 40px; }
 
 /* ---- Le dessin et son panneau ---- */
 .flux-atelier { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; border-radius: 0 0 var(--radius-card) var(--radius-card); }
@@ -89,8 +90,8 @@ button.flux-etape-corps:hover { background: var(--surface-2); }
 .flux-etape.finie .flux-etape-etat { color: var(--success); }
 .flux-etape.echouee .flux-etape-corps { border-color: var(--danger); }
 .flux-etape.echouee .flux-etape-etat { color: var(--danger); }
-.flux-etape.humain .flux-etape-corps { border-color: var(--warning); }
-.flux-etape.humain .flux-etape-etat { color: var(--warning); }
+.flux-etape:is(.humain, .pause) .flux-etape-corps { border-color: var(--warning); }
+.flux-etape:is(.humain, .pause) .flux-etape-etat { color: var(--warning); }
 .flux-etape.en-cours .flux-etape-corps { border-color: var(--accent-ink); background: linear-gradient(var(--accent-wash), var(--accent-wash)), var(--surface-1); animation: flux-travail calc(var(--duration-screen) * 5) var(--ease-standard) infinite alternate; }
 .flux-etape.choisie.choisie .flux-etape-corps { border-color: var(--accent-ink); }
 @keyframes flux-travail { to { box-shadow: var(--shadow-1), 0 0 0 4px var(--accent-wash); } }
@@ -140,6 +141,7 @@ button.flux-couper { position: absolute; left: -14px; top: -14px; border: 1px so
 .flux-valeurs { display: grid; gap: var(--space-4); padding: var(--space-8); border-radius: var(--radius-field); background: var(--surface-2); }
 .flux-valeurs .puce { background: var(--surface-1); font-weight: 500; }
 .flux-valeurs .puce { white-space: normal; text-align: left; }
+.flux-adresse { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .flux-vers { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
 .flux-suite { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
 .flux-plus { border-top: 1px solid var(--line); padding-top: var(--space-12); }
@@ -147,6 +149,15 @@ button.flux-couper { position: absolute; left: -14px; top: -14px; border: 1px so
 .flux-plus[open] { display: grid; gap: var(--space-12); }
 .flux-plus[open] > * + * { margin-top: var(--space-8); }
 .flux-valeur { margin: 0; max-height: 320px; overflow: auto; padding: var(--space-8); border-radius: var(--radius-field); background: var(--code-fill); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.flux-version { border: 1px solid var(--line); border-radius: var(--radius-field); padding: var(--space-4) var(--space-12); }
+.flux-version.ouverte { border-color: var(--accent-ink); padding-bottom: var(--space-12); }
+.flux-version > .flux-liste { margin-top: var(--space-8); }
+.flux-version .flux-ligne-ouvrir { width: 100%; }
+.flux-ecarts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-12); }
+.flux-ecarts li { display: grid; gap: var(--space-4); }
+.flux-ecarts .flux-valeur { max-height: 160px; font-size: var(--size-12); border-left: 3px solid var(--line-strong); }
+.flux-ecarts .avant { border-color: var(--danger); }
+.flux-ecarts .apres { border-color: var(--success); }
 .flux-famille { display: grid; gap: var(--space-4); }
 button.flux-sorte { width: 100%; height: auto; justify-content: flex-start; gap: var(--space-12); padding: var(--space-8); border-color: transparent; border-radius: var(--radius-field); background: none; text-align: left; white-space: normal; font-weight: 400; }
 button.flux-sorte:hover { background: var(--hover); }

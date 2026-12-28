@@ -138,7 +138,7 @@ impl Env {
     }
 
     /// L'humain change le document du projet.
-    fn changer(&self, f: impl FnOnce(&LoroDoc)) {
+    fn modifier_le_document(&self, f: impl FnOnce(&LoroDoc)) {
         let humain = binome_core::Actor {
             id: "h".into(),
             name: "Maître".into(),
@@ -298,7 +298,7 @@ async fn the_index_follows_the_files() {
     let texte = json!({ "texte": "une méduse", "x": 0, "y": 0 });
     let id = second_word(&e.ok("a1", "ajouter_note", texte).await);
     e.attendre_ref("meduse", "carte:").await;
-    e.changer(|d| d.get_map("elements").delete(&id).unwrap());
+    e.modifier_le_document(|d| d.get_map("elements").delete(&id).unwrap());
     e.attendre_rien("meduse").await;
 }
 
@@ -412,7 +412,7 @@ async fn what_is_not_text_is_put_aside_with_its_reason() {
 async fn a_card_is_read_with_its_own_annotations() {
     let e = env(two_agents()).await;
     let mut ids = Vec::new();
-    e.changer(|d| {
+    e.modifier_le_document(|d| {
         for (nom, dit) in [("Contrat", "un tapir"), ("Facture", "un okapi")] {
             let (code, m) = (cartes::Code::default(), cartes::Manifest::default());
             let place = (0.0, 0.0, 1.0, 1.0);
@@ -886,13 +886,13 @@ async fn questions_come_from_the_project() {
     std::fs::remove_file(e.travail().join("fin.md")).unwrap();
     e.attendre_rien("fin").await;
     // Puis un document ou un sous-canevas, un de chaque, trois au plus.
-    e.changer(|d| {
+    e.modifier_le_document(|d| {
         ops::create_subcanvas(d, ROOT_CANVAS, " ", 0.0, 0.0).unwrap();
         ops::create_subcanvas(d, ROOT_CANVAS, "Ventes", 0.0, 0.0).unwrap();
     });
     let ventes = "Où en est « Ventes » ?";
     assert_eq!(questions().await, json!([devis, ventes, plan]));
-    e.changer(|d| {
+    e.modifier_le_document(|d| {
         let s = ops::create_section(d, "S", 0.0).unwrap();
         ops::create_document(d, &s, "Ventes", "").unwrap();
     });

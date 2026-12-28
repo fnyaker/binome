@@ -21,7 +21,7 @@ export default function Rubriques(props: {
   etat?: JSX.Element;
   /** Au-dessus du panneau : l'erreur du dernier enregistrement. */
   erreur?: JSX.Element;
-  /** Le réglage à montrer en ouvrant. */
+  /** Le réglage, sinon la rubrique, à montrer en ouvrant. */
   depart?: string;
   children: (id: string) => JSX.Element;
 }) {
@@ -80,7 +80,9 @@ export default function Rubriques(props: {
   };
   onMount(() => {
     const rubrique = props.rubriques.find((r) => r.reglages.some((x) => x.nom === props.depart));
-    if (rubrique) aller({ rubrique, reglage: props.depart! });
+    if (rubrique) return aller({ rubrique, reglage: props.depart! });
+    const entiere = props.rubriques.find((r) => r.nom === props.depart);
+    if (entiere) aller({ rubrique: entiere, reglage: null });
   });
 
   return (

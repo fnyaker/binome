@@ -386,20 +386,19 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     if let Some((description, _)) = &modele {
         texte.push_str(description);
     }
+    // Un croquis se lit en mots : ses points ne disent rien à un agent.
+    let etat = crate::croquis::en_mots(room, &c)
+        .unwrap_or_else(|| Value::Object(c.etat.clone()).to_string());
     // Le code d'un modèle n'est pas répété : l'agent le lit s'il en a besoin.
     if let Some((_, true)) = modele {
         texte.push_str(&format!(
-            "État : {}\nCode : celui du modèle, sans changement (lire_modele avec code pour le lire).",
-            Value::Object(c.etat.clone())
+            "État : {etat}\nCode : celui du modèle, sans changement (lire_modele avec code pour le lire)."
         ));
         return Ok(texte);
     }
     texte.push_str(&format!(
-        "État : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
-        Value::Object(c.etat.clone()),
-        c.code.html,
-        c.code.css,
-        c.code.js
+        "État : {etat}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
+        c.code.html, c.code.css, c.code.js
     ));
     Ok(texte)
 }

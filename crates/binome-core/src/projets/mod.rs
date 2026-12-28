@@ -16,7 +16,7 @@ pub use doc::{Recu, completer, installer, posees, recu, retenir};
 pub use livres::livres;
 
 use crate::modeles::{
-    self, CarteDeModele, Contenu, Modele, Niveau, Plan, SousCanevas, identifiant,
+    self, CadreDeModele, CarteDeModele, Contenu, Modele, Niveau, Plan, SousCanevas, identifiant,
 };
 
 /// Un nom fait 60 caractères au plus, une description 500, la consigne d'un
@@ -43,7 +43,8 @@ pub struct ModeleDeProjet {
     pub contenu: Contenu,
     #[serde(default)]
     pub options: Vec<OptionDeProjet>,
-    /// Les cartes faites maison dont il se sert.
+    /// Les cartes faites maison dont il se sert, et les flux que ses options
+    /// ajoutent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modeles: Vec<Modele>,
 }
@@ -63,7 +64,8 @@ pub struct OptionDeProjet {
     pub contenu: Contenu,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<AgentDeModele>,
-    /// Les ids des flux livrés avec Binome qu'elle ajoute.
+    /// Les ids des flux qu'elle ajoute : ceux du modèle, sinon ceux livrés avec
+    /// Binome.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flux: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -125,6 +127,9 @@ fn mesurer(c: &Contenu, profondeur: usize) -> Result<usize, String> {
             return Err("Un sous-canevas a un nom.".into());
         }
         n += mesurer(&s.contenu, profondeur + 1)?;
+    }
+    for cadre in &c.cadres {
+        n += 1 + mesurer(&cadre.contenu, profondeur)?;
     }
     Ok(n)
 }
@@ -190,7 +195,8 @@ impl ModeleDeProjet {
     /// Les modèles de cartes qu'il emploie : ceux livrés et les siens.
     pub fn modeles_de_cartes(&self) -> Vec<(Niveau, Modele)> {
         let livres = modeles::livres().iter().map(|m| (Niveau::Livre, m.clone()));
-        let siens = self.modeles.iter().map(|m| (Niveau::Projet, m.clone()));
+        let cartes = self.modeles.iter().filter(|m| m.flux.is_none());
+        let siens = cartes.map(|m| (Niveau::Projet, m.clone()));
         livres.chain(siens).collect()
     }
 
@@ -285,7 +291,7 @@ fn essais(base: &str, entre: &str) -> impl Iterator<Item = String> {
     std::iter::once(base.to_string()).chain(suivants)
 }
 
-/// Deux noms de canevas qui n'en font qu'un.
+/// Deux noms de canevas (ou de cadres) qui n'en font qu'un.
 fn meme_nom(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
@@ -309,8 +315,8 @@ fn en_plus<'a, T, U>(la: &[U], voulus: &'a [T], pareils: impl Fn(&U, &T) -> bool
         .collect()
 }
 
-/// Ajoute un contenu à un autre : deux sous-canevas du même nom n'en font
-/// qu'un, une carte ou une note déjà là n'est pas répétée.
+/// Ajoute un contenu à un autre : deux sous-canevas du même nom, ou deux cadres
+/// du même titre, n'en font qu'un ; une carte ou une note déjà là n'est pas répétée.
 fn fusionner(dans: &mut Contenu, de: &Contenu) {
     let notes = en_plus(&dans.notes, &de.notes, |a, b| a == b);
     let cartes = en_plus(&dans.cartes, &de.cartes, meme_carte);
@@ -332,6 +338,20 @@ fn fusionner(dans: &mut Contenu, de: &Contenu) {
             }
         };
         fusionner(&mut dans.canevas[i].contenu, &s.contenu);
+    }
+    for c in &de.cadres {
+        let la = dans
+            .cadres
+            .iter()
+            .position(|x| meme_nom(&x.titre, &c.titre));
+        let i = la.unwrap_or_else(|| {
+            dans.cadres.push(CadreDeModele {
+                contenu: Contenu::default(),
+                ..c.clone()
+            });
+            dans.cadres.len() - 1
+        });
+        fusionner(&mut dans.cadres[i].contenu, &c.contenu);
     }
 }
 

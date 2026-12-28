@@ -922,6 +922,80 @@ async fn a_permission_names_its_tool_apart_from_its_title() {
 }
 
 #[tokio::test]
+async fn a_permission_gives_the_command_it_would_run() {
+    let annonce = |outil: &str| {
+        update(&format!(
+            r#"{{"sessionUpdate":"tool_call","toolCallId":"a",{outil}}}"#
+        ))
+    };
+    let bash = annonce(r#""title":"Terminal","kind":"execute","rawInput":{"command":"rm a"}"#);
+    let lit = annonce(r#""title":"Read a","kind":"read""#);
+    for (avant, call, command) in [
+        (
+            None,
+            r#"{"rawInput":{"command":"git push"}}"#,
+            Some("git push"),
+        ),
+        (
+            None,
+            r#"{"rawInput":{"cmd":["git","push"]}}"#,
+            Some("git push"),
+        ),
+        // Un titre seul, d'un outil qui lance des programmes ou inconnu.
+        (
+            None,
+            r#"{"title":"`ls -l`","kind":"execute"}"#,
+            Some("`ls -l`"),
+        ),
+        (None, r#"{"title":"ls"}"#, Some("ls")),
+        (None, r#"{"title":"Edit rm","kind":"edit"}"#, None),
+        (
+            None,
+            r#"{"title":"x","kind":"edit","rawInput":{"command":3}}"#,
+            None,
+        ),
+        (
+            None,
+            r#"{"title":"x","kind":"edit","rawInput":{"command":[]}}"#,
+            None,
+        ),
+        (None, r#"{}"#, None),
+        // L'outil annoncé avant la demande a dit la commande.
+        (
+            Some(&bash),
+            r#"{"toolCallId":"a","title":"Terminal"}"#,
+            Some("rm a"),
+        ),
+        (
+            Some(&bash),
+            r#"{"toolCallId":"b","title":"ls"}"#,
+            Some("ls"),
+        ),
+        (Some(&lit), r#"{"toolCallId":"a"}"#, None),
+    ] {
+        let request = format!(
+            r#"{{"jsonrpc":"2.0","id":55,"method":"session/request_permission","params":{{"toolCall":{call},"options":[]}}}}"#
+        );
+        let avant = avant
+            .map(|a: &String| format!("echo '{a}'\n"))
+            .unwrap_or_default();
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = script(
+            dir.path(),
+            "commande",
+            &format!("{INIT}{NEW}{READ_PROMPT}{avant}echo '{request}'\nread r\n{END}"),
+        );
+        let session = Arc::new(Session::start(config(cmd)).await.unwrap());
+        let (_handle, mut rx) = spawn_turn(&session, "x");
+        assert_eq!(
+            permission(&mut rx).await.command.as_deref(),
+            command,
+            "{call}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn permission_options_with_unknown_kinds_are_skipped() {
     let dir = tempfile::tempdir().unwrap();
     let request = r#"{"jsonrpc":"2.0","id":55,"method":"session/request_permission","params":{"toolCall":{},"options":[{"optionId":"a","name":"A","kind":"allow_always"},{"optionId":"b","name":"B","kind":"bizarre"},{"name":"sans id","kind":"allow_once"},{"optionId":"c","kind":"reject_always"}]}}"#;

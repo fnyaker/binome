@@ -103,7 +103,30 @@
           }
         ]
       },
-      "flux": ["tester-puis-corriger", "relire-avant-push"]
+      "flux": ["tester-puis-corriger", "relire-avant-push"],
+      "options": [
+        {
+          "id": "juges",
+          "nom": "Juges avant de finir",
+          "description": "À la fin de chaque tour d'un agent, trois juges relisent son travail ; un refus l'y remet. Chaque tour coûte trois réponses de plus.",
+          "coche": false,
+          "flux": ["juges-avant-de-finir"]
+        },
+        {
+          "id": "apres-commit",
+          "nom": "Vérifier après un commit",
+          "description": "Après chaque commit, les recettes « verifier » et « tester » ; si ça casse, un agent explique pourquoi dans une note.",
+          "coche": false,
+          "flux": ["verifier-apres-un-commit"]
+        },
+        {
+          "id": "compiler",
+          "nom": "Compiler puis montrer",
+          "description": "Un bouton qui compile, ouvre l'aperçu, et fait corriger par un agent ce qui casse.",
+          "coche": false,
+          "flux": ["compiler-puis-montrer"]
+        }
+      ]
     },
     {
       "id": "relecteur",
