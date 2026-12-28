@@ -24,6 +24,7 @@ dans `cartes.rs`) :
 | `text` | texte | le titre (comme une note) |
 | `html`, `css`, `js` | textes | le code, coopératif comme tout texte |
 | `rust` | texte, facultatif | son module Rust, compilé en WebAssembly ([rust.md](rust.md)) |
+| `backend` | texte, facultatif | le programme de son back-end, dans un conteneur ([back-end.md](back-end.md)) |
 | `manifeste` | valeur (objet JSON) | les droits que la carte demande (§ 6) |
 | `etat` | carte Loro (clé → valeur JSON) | l'état partagé, synchronisé entre onglets et agents |
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
@@ -407,6 +408,9 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `revenir_carte { id, version }` : remet le code et le manifeste de cette
   version (une nouvelle version « retour à la version n »). Réponse :
   `Carte {id} revenue à la version {n}.`
+- `backend_carte { id, appeler?, donnees?, delai?, relancer? }` : l'état de son
+  back-end et la fin de son journal ; `appeler` essaie une de ses fonctions
+  ([back-end.md](back-end.md)).
 - `essayer_carte { id, avec?, gestes?, taille?, theme?, attendre? }` : ouvre la
   carte **pour de vrai**, dans l'interface de Binome et dans le projet, y fait
   des gestes et rend l'image, le résultat de chaque geste, les erreurs, la

@@ -32,6 +32,9 @@ const REPOS: Duration = Duration::from_secs(120);
 /// Un appel : dix secondes si la carte ne dit rien, dix minutes au plus.
 const DELAI: u64 = 10_000;
 const DELAI_BORNES: std::ops::RangeInclusive<u64> = 100..=600_000;
+/// Le temps qu'une page laisse à son back-end pour démarrer : construire l'image
+/// prend parfois quelques minutes, et l'humain a peut-être à accepter ses droits.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(600);
 /// Les appels sans réponse à un même back-end.
 const APPELS_MAX: usize = 100;
 /// Les questions du bus gardées pendant qu'il démarre.
@@ -303,13 +306,15 @@ impl Room {
         Ok(usage)
     }
 
-    /// Appelle la fonction `nom` du back-end (`binome.backend.appeler`).
+    /// Appelle la fonction `nom` du back-end (`binome.backend.appeler`). `delai`
+    /// part quand il tourne : le préparer se compte à part, dans `patience`.
     pub(crate) async fn appeler_backend(
         &self,
         carte: &str,
         nom: &str,
         donnees: Value,
         delai: Option<u64>,
+        patience: Duration,
     ) -> Result<Value, Refus> {
         let delai = delai.unwrap_or(DELAI);
         if !DELAI_BORNES.contains(&delai) {
@@ -333,19 +338,29 @@ impl Room {
         };
         let _attente = AppelEnCours(v, n);
         let appel = json!({ "n": n, "op": "appel", "args": { "nom": nom, "donnees": donnees } });
-        let echange = async {
+        let tard = |t: Duration| {
+            Refus::SansReponse(format!(
+                "Pas de réponse du back-end à « {nom} » après {} s ({}).",
+                t.as_secs_f64(),
+                v.etat().decrire()
+            ))
+        };
+        let pret = async {
             let mut lien = v.lien.subscribe();
             let mut etat = v.etat.subscribe();
-            let pret = tokio::select! {
+            tokio::select! {
                 l = lien.wait_for(Option::is_some) => l.ok().and_then(|l| l.clone()),
                 _ = etat.wait_for(|e| e.phase.bloquee() || e.phase == Phase::Arrete) => None,
-            };
-            let Some(pret) = pret else {
-                return Err(Refus::Echec(format!(
-                    "Le back-end ne tourne pas : {}.",
-                    v.etat().decrire()
-                )));
-            };
+            }
+        };
+        let pret = tokio::time::timeout(patience, pret).await;
+        let Some(pret) = pret.map_err(|_| tard(patience))? else {
+            return Err(Refus::Echec(format!(
+                "Le back-end ne tourne pas : {}.",
+                v.etat().decrire()
+            )));
+        };
+        let echange = async {
             // Un back-end qui ne lit plus fait attendre ici, dans le même délai.
             let _ = pret.send(appel.to_string()).await;
             match reponse.await {
@@ -353,14 +368,9 @@ impl Room {
                 Err(_) => Err(Refus::Echec("Le back-end s'est arrêté.".into())),
             }
         };
-        let fini = tokio::time::timeout(Duration::from_millis(delai), echange).await;
-        fini.unwrap_or_else(|_| {
-            Err(Refus::SansReponse(format!(
-                "Pas de réponse du back-end à « {nom} » après {} s ({}).",
-                delai as f64 / 1000.0,
-                v.etat().decrire()
-            )))
-        })
+        let delai = Duration::from_millis(delai);
+        let fini = tokio::time::timeout(delai, echange).await;
+        fini.unwrap_or_else(|_| Err(tard(delai)))
     }
 
     /// Une page montre la carte : son back-end reste, ou démarre.

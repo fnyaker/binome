@@ -362,6 +362,16 @@ async fn the_human_grants_or_refuses_what_a_backend_asks() {
 }
 
 #[tokio::test]
+async fn preparing_the_container_does_not_count_in_the_delay_of_a_call() {
+    // Le faux moteur met 300 ms à construire l'image, puis Python démarre.
+    let e = Env::avec_moteur().await;
+    let id = e.carte_backend(PYTHON, python()).await;
+    let corps = json!({ "nom": "doubler", "donnees": 2, "delai": 300 });
+    let (statut, v) = e.envoyer_backend(&id, "backend/appeler", corps).await;
+    assert_eq!((statut, &v["donnees"]), (200, &json!(4)), "{v}");
+}
+
+#[tokio::test]
 async fn an_agent_tries_the_backend_it_writes() {
     let e = Env::avec_moteur().await;
     let args = json!({ "titre": "A", "html": "x", "backend": PYTHON });

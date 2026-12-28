@@ -22,15 +22,41 @@ les mêmes mots, et rien ne dit à une autre carte lequel lui répond.
 | Clé de `backend` | Valeurs | Absente |
 | --- | --- | --- |
 | `langage` | `python`, `javascript` : le code est le champ `backend` de la carte | exigée, sauf avec `image` |
-| `image`, `commande` | une image de conteneur et son programme, sans code dans la carte | aucune |
+| `image`, `commande` | une image de conteneur et son programme, sans code dans la carte ; avec `reseau`, l'image contient `binome-relais` et `commande` est exigée | aucune |
 | `vie` | `vue`, `ouverte`, `toujours` | `vue` |
-| `reseau` | `true` : le réseau filtré du projet, avec l'accord `network` | `false` : aucun réseau |
+| `reseau` | `true` : le réseau filtré du projet, avec l'accord de l'humain ; chaque nouvel hôte suit ensuite l'approbation `network` | `false` : aucun réseau |
 | `projet` | `lire`, `ecrire` : le dossier du projet sur `/projet`, avec l'accord de l'humain | `aucun` |
 | `machine` | comme dans une [demande de conteneur](machines.md) | `auto` |
 
 `vie` dit quand le conteneur tourne : `vue`, quand une page ou un appel s'en sert
 et jusqu'à deux minutes après ; `ouverte`, tant que le projet est ouvert ;
 `toujours`, même projet fermé, avec l'accord de l'humain.
+
+### Les droits
+
+Le réseau, le dossier du projet, une image d'ailleurs et `toujours` se demandent à
+l'humain au premier lancement (approbation `backend`, [securite.md](securite.md)).
+Son accord vaut pour cette carte et ces droits : il survit à un nouveau code, pas à
+un droit de plus. Il ne part ni dans une copie de la carte, ni dans un modèle, ni
+dans un projet exporté. Un refus tient jusqu'à ce que l'humain relance.
+
+### Où il en est
+
+| Phase | |
+| --- | --- |
+| `arrete` | il partira au premier besoin ; arrêté à la main, seulement quand l'humain le relance ou que son code change |
+| `accord` | il attend l'humain |
+| `preparation` | l'image se prépare, ou il se relance après un arrêt |
+| `marche` | |
+| `echec` | arrêté cinq fois de suite : il attend un autre code, ou qu'on le relance |
+| `refuse` | l'humain a refusé ses droits |
+
+L'en-tête de la carte le dit quand quelque chose l'empêche de tourner. L'onglet
+« Back-end » de l'éditeur montre l'état et le journal (ce qu'il affiche), et
+permet de relancer ou d'arrêter. Un agent a les mêmes par `backend_carte`, et ses
+erreurs lui arrivent comme celles de la page (champ `backend`, avec la ligne).
+
+L'arrêt d'urgence arrête tous les back-ends, et aucun ne repart seul.
 
 ## 2. La prise
 
@@ -46,7 +72,10 @@ effacer une socket, ni poser un lien à sa place.
 
 Le conteneur n'a aucun droit (`--cap-drop=ALL`, `no-new-privileges`), sa racine
 est en lecture seule, `/tmp` est en mémoire. `/donnees` est à la carte et reste
-d'un lancement à l'autre.
+d'un lancement à l'autre ; une carte effacée, ou un projet à la corbeille, les
+retrouve pendant 30 jours. L'image est celle des recettes ([apercu.md](apercu.md)) :
+Python, Node, `git`, `curl`, `uv`. Les agents peuvent être réglés sans conteneur :
+un back-end, lui, tourne toujours dans le sien.
 
 Ce que le conteneur envoie est une donnée d'une carte, jamais un ordre : les
 droits sont ceux du manifeste, vérifiés par le moteur.
@@ -66,7 +95,18 @@ messages du pont ([cartes.md](cartes.md) § 4), dans les deux sens :
 
 La page appelle son back-end par `binome.backend.appeler(nom, donnees?, { delai }?)`.
 Dans le back-end, `binome.repondre_a(nom, f)` (Python) ou `binome.repondreA(nom, f)`
-(JavaScript) reçoit l'appel.
+(JavaScript) reçoit l'appel. Son erreur revient à la page et va dans le journal.
+Le reste de `binome` y est comme dans la page : `etat`, `emettre`, `ecouter`,
+`historique`, `appeler`, `repondre`, `fichiers`, `canevas`, `flux`, `memoire`,
+`demander`. Une question du bus réveille un back-end `vue`
+et l'attend.
+
+| Limite | |
+| --- | --- |
+| un message | 1 Mio |
+| opérations du back-end | 50 par seconde, 32 longues à la fois |
+| appels en attente | 100 |
+| réponse à un appel | 10 s par défaut, `delai` jusqu'à 10 minutes ; le temps de préparer le conteneur ne compte pas |
 
 ## 4. Les tunnels
 

@@ -118,7 +118,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
                     "id": id,
                     "appeler": { "type": "string", "description": "Le nom de la fonction déclarée par repondre_a / repondreA." },
                     "donnees": { "description": "Ce qu'elle reçoit (toute valeur JSON)." },
-                    "delai": { "type": "integer", "minimum": 100, "maximum": 110000, "default": 60000, "description": "Le temps d'attente, en millisecondes ; le premier lancement prépare le conteneur." },
+                    "delai": { "type": "integer", "minimum": 100, "maximum": 110000, "default": 30000, "description": "Le temps d'attente, en millisecondes ; préparer le conteneur se compte à part." },
                     "relancer": { "type": "boolean" }
                 },
                 "required": ["id"]
@@ -239,9 +239,12 @@ pub(crate) async fn backend(room: &Room, agent_id: &str, args: &Value) -> Result
     }
     let mut texte = String::new();
     if let Some(nom) = opt_text_arg(args, "appeler")? {
-        let delai = args["delai"].as_u64().unwrap_or(60_000).min(110_000);
+        let delai = args["delai"].as_u64().unwrap_or(30_000).min(110_000);
         let donnees = args["donnees"].clone();
-        let r = room.appeler_backend(id, nom, donnees, Some(delai)).await;
+        // Le tout avant que le pont MCP n'abandonne (120 s).
+        let patience = std::time::Duration::from_millis(115_000 - delai);
+        let appel = room.appeler_backend(id, nom, donnees, Some(delai), patience);
+        let r = appel.await;
         texte = match r {
             Ok(v) => format!("Réponse de « {nom} » : {}\n", crate::bus::court(&v)),
             Err(e) => format!("« {nom} » a échoué : {}\n", e.texte()),
