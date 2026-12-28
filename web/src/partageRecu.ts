@@ -17,12 +17,9 @@ export interface PartageRecu {
 /** Le titre, le texte et le lien, chacun une fois : Android met souvent le lien
  * dans le texte, et le titre au début. */
 export function assembler(p: { titre?: string; texte?: string; lien?: string }): string {
-  const morceaux: string[] = [];
-  for (const m of [p.texte, p.titre, p.lien].map((m) => m?.trim() ?? ""))
-    if (m && !morceaux.some((d) => d.includes(m))) morceaux.push(m);
-  // Lu dans l'ordre : le titre, le texte, le lien.
-  const rang = (m: string) => [p.titre, p.texte, p.lien].findIndex((x) => x?.trim() === m);
-  return morceaux.sort((a, b) => rang(a) - rang(b)).join("\n");
+  const morceaux = [p.titre, p.texte, p.lien].map((m) => m?.trim() ?? "");
+  const dejaDit = (m: string, i: number) => morceaux.some((d, j) => d.includes(m) && (d !== m || j < i));
+  return morceaux.filter((m, i) => !dejaDit(m, i)).join("\n");
 }
 
 /** Ce qui attend sur cet appareil ; `null` : rien. */

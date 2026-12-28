@@ -10,6 +10,8 @@ describe("le texte d'un partage", () => {
     expect(assembler({ titre: "Un article", texte: "https://a.fr", lien: "" })).toBe("Un article\nhttps://a.fr");
     expect(assembler({ titre: "Un article", texte: "Un article https://a.fr", lien: "https://a.fr" })).toBe("Un article https://a.fr");
     expect(assembler({ titre: "  ", texte: "x", lien: "x" })).toBe("x");
+    expect(assembler({ texte: "Seul" })).toBe("Seul");
+    expect(assembler({ titre: "x", texte: " x ", lien: "https://a.fr" })).toBe("x\nhttps://a.fr");
   });
 });
 

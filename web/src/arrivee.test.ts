@@ -9,6 +9,8 @@ it("une notification touchée mène à ce qui attend dans son projet", () => {
   expect(lireArrivee("?projet=p1")).toEqual({ ...RIEN, projet: "p1" });
   expect(lireArrivee("?projet=p1&voir=message%3Am1")).toEqual({ ...RIEN, projet: "p1", ou: { t: "message", id: "m1" } });
   expect(lireArrivee("?projet=p1&voir=apercu%3Aa%26b+c%3Ad")).toEqual({ ...RIEN, projet: "p1", ou: { t: "apercu", id: "a&b c:d" } });
+  for (const t of ["message", "agent", "flux", "carte", "apercu", "code", "reglage"])
+    expect(lireArrivee(`?projet=p1&voir=${t}:x`).ou).toEqual({ t, id: "x" });
 });
 
 it("une adresse abîmée ouvre le projet, sans plus", () => {

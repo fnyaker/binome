@@ -19,12 +19,13 @@ export interface Arrivee {
 export function lireArrivee(recherche: string): Arrivee {
   const p = new URLSearchParams(recherche);
   const projet = p.get("projet");
-  const [, t, id] = /^(\w+):(.+)$/s.exec(p.get("voir") ?? "") ?? [];
-  const lieu = LIEUX.find((l) => l === t);
+  const voir = p.get("voir");
+  const lieu = LIEUX.find((l) => voir?.startsWith(`${l}:`));
+  const id = lieu && voir!.slice(lieu.length + 1);
   const r = p.get("raccourci");
   return {
     projet,
-    ou: projet && lieu ? { t: lieu, id } : null,
+    ou: projet && lieu && id ? { t: lieu, id } : null,
     raccourci: r === "dicter" || r === "notifications" ? r : null,
     partageRate: p.get("partage") === "rate",
   };
@@ -37,6 +38,7 @@ export function dernierProjet(): string | null {
   let dernier: { id: string; vu: number } | null = null;
   for (let i = 0; i < localStorage.length; i++) {
     const cle = localStorage.key(i)!;
+    // Stryker disable next-line ConditionalExpression : une autre clé donnerait un nom sans visite, donc rien
     if (!cle.startsWith(VISITE)) continue;
     const id = cle.slice(VISITE.length);
     const vu = lireVisite(id)?.vu ?? 0;

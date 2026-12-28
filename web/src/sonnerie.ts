@@ -56,7 +56,7 @@ export async function eteindreSonnerie(): Promise<void> {
   localStorage.removeItem(CLE);
   const a = await gestionnaire().then(
     (g) => g.getSubscription(),
-    () => null,
+    () => undefined,
   );
   if (!a) return;
   // Désabonné, le service refuse la suite, et le moteur l'oublie de lui-même.
