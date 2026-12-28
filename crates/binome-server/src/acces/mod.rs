@@ -442,6 +442,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         // Le courrier et les fichiers de l'humain.
         || route.starts_with("/api/services")
         || route == "/api/serveurs-mcp/essai"
+        || route == "/api/plugins/dossier"
         || route.contains("/harnesses/{id}/installation")
         || route.contains("/harnesses/{id}/connexion");
     if a_lui_seul {
@@ -475,6 +476,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Un projet, des rôles venus d'ailleurs.
                     "/api/importer",
                     "/api/partage/importer",
+                    "/api/plugins",
+                    "/api/projects/{id}/plugins",
                 ]
                 .iter()
                 .any(|p| r.starts_with(p))
@@ -1013,6 +1016,7 @@ mod tests {
             (&put, "/api/acces/appareils/{id}"),
             (&del, "/api/acces/appareils/{id}"),
             (&post, "/api/serveurs-mcp/essai"),
+            (&post, "/api/plugins/dossier"),
             (&get, "/api/machines"),
             (&get, "/api/services"),
             (&post, "/api/services/{id}/relier"),
@@ -1065,6 +1069,11 @@ mod tests {
             (&post, "/api/voix/outils/{id}/basculer"),
             (&post, "/api/importer"),
             (&post, "/api/partage/importer"),
+            (&post, "/api/plugins/examiner"),
+            (&post, "/api/plugins/installer"),
+            (&post, "/api/plugins/proposes/{nom}"),
+            (&del, "/api/plugins/{nom}/{empreinte}"),
+            (&put, "/api/projects/{id}/plugins/{nom}"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
             (&post, "/api/projects/{id}/flux/{flux}/adresse"),
@@ -1086,6 +1095,9 @@ mod tests {
             (&get, "/api/moi"),
             (&get, "/api/projects"),
             (&get, "/api/projects/{id}/export"),
+            (&get, "/api/plugins"),
+            (&get, "/api/projects/{id}/plugins"),
+            (&get, "/api/projects/{id}/plugins/ouvrir"),
             (&post, "/api/partage"),
             (&post, "/api/projects"),
             (&post, "/api/emergency-stop"),

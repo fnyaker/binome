@@ -213,6 +213,35 @@ describe("l'objet binome", () => {
 const evt = (sujet: string, horodatage: number, donnees: unknown) => ({ sujet, horodatage, donnees, de: { id: "a1", nom: "A" } });
 const bus = (e: unknown) => depuisParent({ binome: 1, evenement: "bus", bus: e });
 
+describe("les fichiers du plugin", () => {
+  const page = (plugin?: Init["plugin"]) => {
+    pont.arreter();
+    pont = installerPont({ ...init(), ...(plugin === undefined ? {} : { plugin }) }, { fenetre: window, parent });
+    return pont.binome.plugin;
+  };
+  const base = "/p/abc/0123/";
+
+  it("sans plugin, il vaut null", () => {
+    expect(page()).toBeNull();
+    expect(page(null)).toBeNull();
+  });
+
+  it("donne une adresse entière, sur l'origine de la page", () => {
+    const p = page({ nom: "meteo", base })!;
+    expect(p.nom).toBe("meteo");
+    expect(p.adresse("app.js")).toBe(`${window.location.origin}/p/abc/0123/app.js`);
+    expect(p.adresse("a b/é?#.wasm")).toBe(`${window.location.origin}/p/abc/0123/a%20b/%C3%A9%3F%23.wasm`);
+    expect(p.adresse("%2e%2e/x")).toBe(`${window.location.origin}/p/abc/0123/%252e%252e/x`);
+    expect(p.adresse("a..b.js")).toBe(`${window.location.origin}/p/abc/0123/a..b.js`);
+  });
+
+  it("refuse un chemin vide, absolu, ou qui remonte", () => {
+    const p = page({ nom: "meteo", base })!;
+    for (const chemin of ["", "/app.js", "../app.js", "a/../../b", "a//b", "a/", "./app.js", "https://ailleurs.fr/x", undefined as unknown as string])
+      expect(() => p.adresse(chemin), String(chemin)).toThrow("n'est pas un chemin de « fichiers/ »");
+  });
+});
+
 describe("le module Rust", () => {
   const page = (rust?: Init["rust"]) => {
     pont.arreter();
@@ -654,6 +683,15 @@ describe("Échap", () => {
     presser("u", { altKey: true });
     presser("r", { altKey: true });
     expect([signaux("annuler").length, signaux("retablir").length]).toEqual([1, 1]);
+  });
+
+  it("prévient d'un travail pas enregistré", () => {
+    pont.binome.travail(true);
+    pont.binome.travail(undefined as unknown as boolean);
+    expect(signaux("travail")).toEqual([
+      { binome: 1, signal: "travail", enCours: true },
+      { binome: 1, signal: "travail", enCours: false },
+    ]);
   });
 
   it("rend la carte à sa taille, même quand elle a le focus", () => {

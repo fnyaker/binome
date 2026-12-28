@@ -642,8 +642,8 @@ mod tests {
         assert_eq!(noms(&vus), ["cao", "gmail"]);
         assert_eq!(vus[1], gmail);
         let recus = [
+            service("faux", "google", false),
             service("gmail", "autre", true),
-            service("faux", "google", true),
         ];
         let vus = valider_reglages(&recus, &gardes).unwrap();
         assert_eq!(vus, [service("gmail", "google", true)]);

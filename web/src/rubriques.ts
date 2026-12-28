@@ -110,6 +110,12 @@ const APPLICATION: Rubrique[] = [
     reglages: [{ nom: "Services reliés", mots: "google gmail mail courriel agenda calendrier drive notion linear compte connexion connecteur oauth relier" }],
   },
   {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins installés", mots: "extension module retirer version licence partout rôles" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
+  {
     id: "cartes",
     nom: "Cartes",
     icone: "carte",
@@ -311,6 +317,12 @@ export const RUBRIQUES_PROJET: Rubrique[] = [
     reglages: [{ nom: "Dossier de travail", mots: "espace-agents" }, { nom: "Dossiers partagés", mots: "écriture lecture" }],
   },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "plugins",
+    nom: "Plugins",
+    icone: "plugin",
+    reglages: [{ nom: "Plugins du projet", mots: "extension module allumer éteindre version manquant" }, { nom: "Installer un plugin", mots: "extension ajouter fichier adresse zip binome-plugin proposé catalogue télécharger" }],
+  },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets du projet", mots: "jeton clé api token mot de passe" }] },
   {
     id: "modele",
