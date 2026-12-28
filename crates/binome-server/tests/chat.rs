@@ -630,9 +630,10 @@ impl Client {
 
     /// Les trames texte jusqu'à la première qui satisfait `pred` (comprise).
     /// Le délai vaut pour l'ensemble : une conversation qui ne s'arrête pas
-    /// ne doit pas faire attendre indéfiniment.
+    /// ne doit pas faire attendre indéfiniment. Large : la fin d'un tour attend
+    /// le disque (`ATTENTE` de `code/tours.rs`), lent sur une machine chargée.
     async fn until(&mut self, what: &str, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
         let mut seen = Vec::new();
         loop {
             let frame = tokio::time::timeout_at(deadline, self.ws.next())
