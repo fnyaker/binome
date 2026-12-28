@@ -103,6 +103,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
+use binome_agents::places::Offre;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
@@ -353,12 +354,27 @@ impl AppState {
         Ok(room)
     }
 
+    /// Ce que l'ordinateur offre aux conteneurs, d'après les réglages.
+    fn regler_les_places(&self, settings: &Settings) {
+        let offre = |l| match l {
+            heritage::Limit::Auto => Offre::Auto,
+            heritage::Limit::Unlimited => Offre::SansLimite,
+            heritage::Limit::Fixed(n) => Offre::Valeur(n),
+        };
+        let places = self.agents().places();
+        places.regler_serveur(
+            offre(settings.machine_cores),
+            offre(settings.machine_memory),
+        );
+    }
+
     /// Préparatifs au lancement : réglages appliqués aux agents, corbeille vidée
     /// des projets supprimés il y a plus de 30 jours.
     pub async fn init(&self) {
         match self.store().settings() {
             Ok(settings) => {
                 self.apply_models_dir(&settings);
+                self.regler_les_places(&settings);
                 self.agents()
                     .set_versions(settings.harness_versions.clone())
                     .await;
@@ -1191,6 +1207,7 @@ async fn put_settings(
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
+    heritage::validate_machine(&settings).map_err(ApiError::BadRequest)?;
     binome_store::contexte::validate_settings(&settings).map_err(ApiError::BadRequest)?;
     heritage::validate_observation_delay(settings.observation_delay)
         .map_err(ApiError::BadRequest)?;
@@ -1249,6 +1266,7 @@ async fn put_settings(
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
     s.apply_models_dir(&settings);
+    s.regler_les_places(&settings);
     if let Some(j) = s.coffre().journal() {
         j.regler(settings.journal_size);
     }

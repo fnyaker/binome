@@ -387,6 +387,33 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
+          nom="Cœurs offerts aux conteneurs"
+          aide="Pour tous les projets ensemble. Quand tout est pris, un agent ou une recette attend, et dit pourquoi."
+        >
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Cœurs offerts aux conteneurs"
+              value={s().machineCores}
+              min={1}
+              auto="Automatique (le double des cœurs)"
+              onChange={(machineCores) => save({ ...s(), machineCores })}
+            />
+          )}
+        </Ligne>
+        <Ligne nom="Mémoire offerte aux conteneurs (Mo)" aide="Pour tous les projets ensemble.">
+          {(l) => (
+            <LimitField
+              {...l}
+              label="Mémoire offerte aux conteneurs"
+              value={s().machineMemory}
+              min={1024}
+              auto="Automatique (toute la mémoire)"
+              onChange={(machineMemory) => save({ ...s(), machineMemory })}
+            />
+          )}
+        </Ligne>
+        <Ligne
           nom="Applications à fenêtre"
           aide="Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris."
         >

@@ -407,6 +407,10 @@ pub struct Settings {
     pub cpus: Limit,
     /// Mémoire d'un conteneur d'agent.
     pub memory: Limit,
+    /// Ce que cet ordinateur offre à tous les conteneurs ensemble, en cœurs et
+    /// en Mo (voir `docs/machines.md`).
+    pub machine_cores: Limit,
+    pub machine_memory: Limit,
     /// Raccourci clavier de l'arrêt d'urgence.
     pub emergency_shortcut: String,
     /// Mode du réseau des conteneurs : liste blanche par défaut.
@@ -703,6 +707,8 @@ impl Default for Settings {
             command_ask: crate::permissions::demandees_d_office(),
             cpus: Limit::Auto,
             memory: Limit::Auto,
+            machine_cores: Limit::Auto,
+            machine_memory: Limit::Auto,
             emergency_shortcut: DEFAULT_EMERGENCY_SHORTCUT.into(),
             network: NetworkMode::Allowlist,
             network_lists: vec![PROVIDER_LIST.into()],

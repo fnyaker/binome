@@ -437,6 +437,9 @@ export interface Settings {
   cpus: Limit;
   /** Mémoire d'un conteneur d'agent. */
   memory: Limit;
+  /** Ce que cet ordinateur offre à tous les conteneurs ensemble, en cœurs et en Mo. */
+  machineCores: Limit;
+  machineMemory: Limit;
   /** Raccourci clavier de l'arrêt d'urgence. */
   emergencyShortcut: string;
   network: NetworkMode;

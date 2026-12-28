@@ -368,8 +368,8 @@ impl Chat {
         let vide = tempfile::tempdir().map_err(|e| format!("Dossier temporaire : {e}"))?;
         let resolu = inner.resolve_agent(project, agent.clone()).await?;
         let echec = |e: binome_agents::SessionError| format!("Le modèle n'a pas pu démarrer : {e}");
-        let (command, agent_cwd, cleanup, _porte, _suivi) = match resolu.launch {
-            Launch::Pc(command) => (command, None, None, None, None),
+        let (command, agent_cwd, cleanup, _porte, _suivi, _sa_place) = match resolu.launch {
+            Launch::Pc(command) => (command, None, None, None, None, None),
             Launch::Container(plan) => {
                 let place = Place {
                     workdir: vide.path().to_path_buf(),
@@ -378,7 +378,7 @@ impl Chat {
                     copie: None,
                     retires: Vec::new(),
                 };
-                let (command, cleanup, porte, suivi) = inner
+                let (command, cleanup, porte, suivi, sa_place) = inner
                     .container_launch(&agent, &plan, &place, &[], &Externes::default())
                     .await
                     .map_err(echec)?;
@@ -388,6 +388,7 @@ impl Chat {
                     Some(cleanup),
                     porte,
                     suivi,
+                    Some(sa_place),
                 )
             }
         };

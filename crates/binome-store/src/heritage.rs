@@ -1092,8 +1092,45 @@ pub fn validate_limits(cpus: Limit, memory: Limit) -> Result<(), String> {
     Ok(())
 }
 
+/// Mémoire minimale que l'ordinateur offre aux conteneurs, en Mo : de quoi
+/// lancer un agent.
+pub const MIN_MACHINE_MB: u32 = 1024;
+
+/// Vérifie ce que l'ordinateur offre à tous les conteneurs ensemble.
+pub fn validate_machine(s: &Settings) -> Result<(), String> {
+    if s.machine_cores == Limit::Fixed(0) {
+        return Err("il faut offrir au moins 1 cœur aux conteneurs".into());
+    }
+    if matches!(s.machine_memory, Limit::Fixed(n) if n < MIN_MACHINE_MB) {
+        return Err(format!(
+            "il faut offrir au moins {MIN_MACHINE_MB} Mo aux conteneurs"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_machine_offers_enough_for_one_agent() {
+        let avec = |machine_cores, machine_memory| Settings {
+            machine_cores,
+            machine_memory,
+            ..Settings::default()
+        };
+        for (c, m) in [
+            (Limit::Auto, Limit::Auto),
+            (Limit::Unlimited, Limit::Unlimited),
+            (Limit::Fixed(1), Limit::Fixed(1024)),
+        ] {
+            assert_eq!(validate_machine(&avec(c, m)), Ok(()));
+        }
+        let e = validate_machine(&avec(Limit::Fixed(0), Limit::Auto)).unwrap_err();
+        assert!(e.contains("1 cœur"));
+        let e = validate_machine(&avec(Limit::Auto, Limit::Fixed(1023))).unwrap_err();
+        assert!(e.contains("1024 Mo"));
+    }
+
     use super::*;
 
     #[test]

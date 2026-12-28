@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::ws::Message;
 use binome_agents::connexion::{Connexion, Suivi};
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
+use binome_agents::places::{AuTravail, Place as PlaceMachine};
 use binome_agents::{
     AcpCommand, Agents, ContainerRecipe, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig,
     SessionError, StopReason,
@@ -24,6 +25,7 @@ use binome_core::protocol::{
     ContextKind, HarnessCommand, ImageRef, MessageStatus, Pause, Permission, ServerMsg, ToolStatus,
 };
 use binome_core::{Actor, ActorKind};
+use binome_machines::{Genre, Vie};
 use binome_store::coffre::{self, Masque};
 use binome_store::contexte::ContextSettings;
 use binome_store::folders::{self, Checked, Forbidden};
@@ -100,6 +102,9 @@ struct Inner {
     /// Les agents dont le navigateur montre un site du PC.
     navigue_sur_le_pc: Mutex<HashSet<String>>,
     state: Mutex<State>,
+    /// Un agent vient d'être arrêté : ceux qui attendent une place regardent
+    /// si c'est eux.
+    arrets: tokio::sync::Notify,
     /// Comment donner aux agents l'accès aux outils Binome (serveur MCP).
     mcp: Arc<McpLauncher>,
     /// Délai de réponse de l'humain à une approbation de Binome.
@@ -213,6 +218,8 @@ struct Active {
     secret_names: Vec<String>,
     /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
     mcp_names: Vec<String>,
+    /// La place de son conteneur sur sa machine.
+    place: Option<PlaceMachine>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
@@ -342,6 +349,7 @@ impl Chat {
                 journal: Mutex::new(journal),
                 navigue_sur_le_pc: Mutex::default(),
                 state: Mutex::new(State::default()),
+                arrets: Default::default(),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
                 coffre,
@@ -641,6 +649,7 @@ impl Inner {
         rt.pending.clear();
         rt.control = None;
         rt.arrete = true;
+        self.arrets.notify_waiters();
         st.attentes.retain(|_, a| a.agent != agent_id);
         let rt = st.agents.get_mut(agent_id)?;
         let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
@@ -652,6 +661,28 @@ impl Inner {
     fn est_arrete(&self, agent_id: &str) -> bool {
         let st = self.state.lock().unwrap();
         st.agents.get(agent_id).is_some_and(|rt| rt.arrete)
+    }
+
+    /// Attend une place pour cet agent, sauf si l'humain l'arrête avant.
+    async fn attendre_une_place<T>(
+        &self,
+        agent_id: &str,
+        place: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, SessionError> {
+        let arret = async {
+            loop {
+                let suivant = self.arrets.notified();
+                if self.est_arrete(agent_id) {
+                    return;
+                }
+                suivant.await;
+            }
+        };
+        tokio::select! {
+            biased;
+            place = place => place.map_err(SessionError::Container),
+            () = arret => Err(SessionError::Container(flux::ARRETE.into())),
+        }
     }
 
     fn post_system(self: &Arc<Self>, st: &mut State, text: &str) {
@@ -970,6 +1001,44 @@ impl Inner {
         }
     }
 
+    /// Compte la place d'un agent tant que le résultat vit ; s'il doit
+    /// l'attendre, son état en dit la raison, puis redevient ce qu'il était.
+    async fn mettre_au_travail<'a>(
+        &self,
+        agent_id: &str,
+        active: &'a Active,
+    ) -> Result<Option<AuTravail<'a>>, SessionError> {
+        let Some(place) = &active.place else {
+            return Ok(None);
+        };
+        let avant = std::sync::OnceLock::new();
+        let attendre = |raison: &str| {
+            let mut st = self.state.lock().unwrap();
+            if let Some(rt) = st.agents.get(agent_id) {
+                let _ = avant.set((rt.state, rt.detail.clone()));
+            }
+            let detail = format!("En attente d'une place : {raison}");
+            self.set_state(&mut st, agent_id, AgentState::Starting, Some(detail));
+        };
+        let au_travail = self
+            .attendre_une_place(agent_id, place.travailler(attendre))
+            .await;
+        if let Some((etat, detail)) = avant.into_inner() {
+            self.set_state(&mut self.state.lock().unwrap(), agent_id, etat, detail);
+        }
+        au_travail.map(Some)
+    }
+
+    /// Le tour n'a pas pu partir : arrêté pendant qu'il attendait, ou en panne.
+    fn pas_parti(&self, agent: &ProjectAgent, erreur: SessionError) -> Fin {
+        let mut st = self.state.lock().unwrap();
+        if st.agents.get(&agent.id).is_some_and(|rt| rt.arrete) {
+            self.set_state(&mut st, &agent.id, AgentState::Idle, None);
+            return Fin::Arret(flux::ARRETE.into());
+        }
+        Panne::session(agent, erreur, None)
+    }
+
     /// Un essai d'un tour : démarre la session si besoin, envoie les messages groupés et
     /// diffuse la réponse au fil de l'eau. Rend la réponse, ou pourquoi il n'y
     /// en a pas ; `attente` : un flux l'attend, elle ne va à personne d'autre.
@@ -1011,7 +1080,17 @@ impl Inner {
             Ok(active) => active,
             Err(e) => {
                 self.garder_avis(&agent.id, avis_copie);
-                return Err(Panne::session(&agent, e, None));
+                return Err(self.pas_parti(&agent, e));
+            }
+        };
+
+        // Sa place ne compte que pendant un tour : au repos, il ne bloque
+        // personne.
+        let _au_travail = match self.mettre_au_travail(&agent.id, &active).await {
+            Ok(t) => t,
+            Err(e) => {
+                self.garder_avis(&agent.id, avis_copie);
+                return Err(self.pas_parti(&agent, e));
             }
         };
 
@@ -1452,10 +1531,10 @@ impl Inner {
         }
         let cwd = key.place.workdir.clone();
         std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
-        let (mut command, agent_cwd, cleanup, gate, suivi) = match launch {
-            Launch::Pc(command) => (command, None, None, None, None),
+        let (mut command, agent_cwd, cleanup, gate, suivi, place) = match launch {
+            Launch::Pc(command) => (command, None, None, None, None, None),
             Launch::Container(plan) => {
-                let (command, cleanup, gate, suivi) = self
+                let (command, cleanup, gate, suivi, place) = self
                     .container_launch(agent, &plan, &key.place, &secrets, &externes)
                     .await?;
                 (
@@ -1464,6 +1543,7 @@ impl Inner {
                     Some(cleanup),
                     gate,
                     suivi,
+                    Some(place),
                 )
             }
         };
@@ -1507,6 +1587,7 @@ impl Inner {
             vu: Mutex::default(),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
+            place,
             _gate: gate,
             _suivi: suivi,
             conteneur,
@@ -1536,7 +1617,16 @@ impl Inner {
         place: &Place,
         secrets: &[(String, String)],
         externes: &Externes,
-    ) -> Result<(AcpCommand, AcpCommand, Option<Gate>, Option<Suivi>), SessionError> {
+    ) -> Result<
+        (
+            AcpCommand,
+            AcpCommand,
+            Option<Gate>,
+            Option<Suivi>,
+            PlaceMachine,
+        ),
+        SessionError,
+    > {
         let failed =
             |what: &str, e: std::io::Error| SessionError::Container(format!("{what} : {e}"));
         // Le moteur veut des chemins absolus pour monter des dossiers.
@@ -1624,6 +1714,13 @@ impl Inner {
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
             devices: container::nested_devices(plan.nested),
         };
+        let demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
+        let place = self.agents.places().prendre(demande, |raison| {
+            let mut st = self.state.lock().unwrap();
+            let detail = format!("En attente d'une place : {raison}");
+            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+        });
+        let sur_la_machine = self.attendre_une_place(&agent.id, place).await?;
         let suffix = binome_core::new_id();
         let name = container::container_name(&self.project_id, &agent.id, &suffix[..6]);
         Ok((
@@ -1639,6 +1736,7 @@ impl Inner {
             container::remove_command(&plan.runtime, &name),
             gate,
             suivi,
+            sur_la_machine,
         ))
     }
 

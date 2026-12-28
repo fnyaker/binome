@@ -45,6 +45,8 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Cœurs offerts aux conteneurs | cpu processeurs machine attente place limite
+  Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
   Raccourci de l'arrêt d'urgence | clavier touche stop
@@ -189,6 +191,8 @@ Sécurité et conteneurs [securite, bouclier]
   Conteneurs | podman docker isolation
   Processeurs par conteneur | cpu cœurs limite
   Mémoire par conteneur (Mo) | ram limite
+  Cœurs offerts aux conteneurs | cpu processeurs machine attente place limite
+  Mémoire offerte aux conteneurs (Mo) | ram machine attente place limite
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
   Raccourci de l'arrêt d'urgence | clavier touche stop

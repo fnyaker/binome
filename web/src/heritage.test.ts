@@ -34,6 +34,8 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   approvals: {},
   cpus: "auto",
   memory: "auto",
+  machineCores: "auto",
+  machineMemory: "auto",
   emergencyShortcut: "Ctrl+Shift+Backspace",
   network: "allowlist",
   networkLists: ["fournisseur"],

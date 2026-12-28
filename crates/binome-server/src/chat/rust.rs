@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container;
+use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Outil, Recettes};
+use binome_machines::{Genre, Vie};
 use binome_store::reseau::NetworkMode;
 use binome_store::settings::ContainerPref;
 
@@ -23,6 +25,8 @@ pub(crate) struct Lancement {
     pub(crate) retirer: AcpCommand,
     /// Le réseau filtré, ouvert tant qu'elle tourne.
     pub(crate) _porte: Option<Gate>,
+    /// Sa place sur la machine, rendue de même.
+    pub(crate) _place: PlaceMachine,
 }
 
 /// L'image où la chaîne Rust est installée : celle d'une recette qui la demande.
@@ -99,6 +103,8 @@ impl Chat {
             network,
             ..Default::default()
         };
+        let demande = options.demande(Genre::Recette, None, &image, Vie::Tour);
+        let place = inner.agents.places().prendre(demande, |_| {}).await?;
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, "rust", &suffixe[..6]);
         let run = container::Run {
@@ -114,6 +120,7 @@ impl Chat {
             commande: container::run_program(&moteur, run, &options),
             retirer: container::remove_command(&moteur, &nom),
             _porte: porte,
+            _place: place,
         })
     }
 }

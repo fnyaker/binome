@@ -188,6 +188,8 @@ describe("réglages et suppression", () => {
       approvals: { delete: "first" },
       cpus: 2,
       memory: "none",
+      machineCores: "auto",
+      machineMemory: "auto",
       emergencyShortcut: "Ctrl+Shift+Backspace",
       network: "allowlist",
       networkLists: ["fournisseur"],
