@@ -87,13 +87,14 @@ mod tests {
         let avant = passages(&[
             ("a", Page, p(1, 1, 5, 50)),
             ("a", BackEnd, p(1, 1, 1, 1)),
+            ("b", Page, p(1, 1, 0, 0)),
             ("c", Page, p(1, 1, 1, 1)),
             ("d", BackEnd, p(1, 1, 7, 7)),
         ]);
         let apres = passages(&[
             ("a", Page, p(2, 3, 6, 60)),
             ("a", BackEnd, p(1, 1, 41, 40961)),
-            ("b", Page, p(1, 0, 0, 0)),
+            ("b", Page, p(2, 1, 0, 0)),
             ("c", Page, p(1, 1, 1, 1)),
             ("d", Page, p(1, 1, 2, 9999)),
             ("d", BackEnd, p(1, 2, 7, 7)),
