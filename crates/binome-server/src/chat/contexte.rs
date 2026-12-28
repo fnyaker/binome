@@ -516,6 +516,10 @@ impl Inner {
         active: &Active,
         prompt: &str,
     ) -> (String, Result<StopReason, SessionError>) {
+        let _au_travail = match self.mettre_au_travail(&agent.id, active).await {
+            Ok(t) => t,
+            Err(e) => return (String::new(), Err(e)),
+        };
         let debut = Instant::now();
         let (tx, mut events) = mpsc::unbounded_channel();
         let blocks = [prompt.to_string()];

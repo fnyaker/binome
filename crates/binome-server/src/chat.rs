@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::ws::Message;
 use binome_agents::connexion::{Connexion, Suivi};
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
-use binome_agents::places::Place as PlaceMachine;
+use binome_agents::places::{AuTravail, Place as PlaceMachine};
 use binome_agents::{
     AcpCommand, Agents, ContainerRecipe, Event, HANDSHAKE_TIMEOUT, Session, SessionConfig,
     SessionError, StopReason,
@@ -216,7 +216,7 @@ struct Active {
     /// Les noms des serveurs MCP ajoutés reçus, pour la consigne.
     mcp_names: Vec<String>,
     /// La place de son conteneur sur sa machine.
-    _place: Option<PlaceMachine>,
+    place: Option<PlaceMachine>,
     /// Le proxy et les relais d'un conteneur filtré, fermés avec la session.
     _gate: Option<Gate>,
     /// Garde à jour la connexion que voit le conteneur.
@@ -974,6 +974,32 @@ impl Inner {
         }
     }
 
+    /// Compte la place d'un agent tant que le résultat vit ; s'il doit
+    /// l'attendre, son état en dit la raison, puis redevient ce qu'il était.
+    async fn mettre_au_travail<'a>(
+        &self,
+        agent_id: &str,
+        active: &'a Active,
+    ) -> Result<Option<AuTravail<'a>>, SessionError> {
+        let Some(place) = &active.place else {
+            return Ok(None);
+        };
+        let avant = std::sync::OnceLock::new();
+        let attendre = |raison: &str| {
+            let mut st = self.state.lock().unwrap();
+            if let Some(rt) = st.agents.get(agent_id) {
+                let _ = avant.set((rt.state, rt.detail.clone()));
+            }
+            let detail = format!("En attente d'une place : {raison}");
+            self.set_state(&mut st, agent_id, AgentState::Starting, Some(detail));
+        };
+        let au_travail = place.travailler(attendre).await;
+        if let Some((etat, detail)) = avant.into_inner() {
+            self.set_state(&mut self.state.lock().unwrap(), agent_id, etat, detail);
+        }
+        au_travail.map(Some).map_err(SessionError::Container)
+    }
+
     /// Un essai d'un tour : démarre la session si besoin, envoie les messages groupés et
     /// diffuse la réponse au fil de l'eau. Rend la réponse, ou pourquoi il n'y
     /// en a pas ; `attente` : un flux l'attend, elle ne va à personne d'autre.
@@ -1013,6 +1039,16 @@ impl Inner {
             .await
         {
             Ok(active) => active,
+            Err(e) => {
+                self.garder_avis(&agent.id, avis_copie);
+                return Err(Panne::session(&agent, e, None));
+            }
+        };
+
+        // Sa place ne compte que pendant un tour : au repos, il ne bloque
+        // personne.
+        let _au_travail = match self.mettre_au_travail(&agent.id, &active).await {
+            Ok(t) => t,
             Err(e) => {
                 self.garder_avis(&agent.id, avis_copie);
                 return Err(Panne::session(&agent, e, None));
@@ -1512,7 +1548,7 @@ impl Inner {
             vu: Mutex::default(),
             secret_names: secrets.into_iter().map(|(name, _)| name).collect(),
             mcp_names,
-            _place: place,
+            place,
             _gate: gate,
             _suivi: suivi,
             conteneur,

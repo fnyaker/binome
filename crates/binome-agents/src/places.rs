@@ -61,6 +61,42 @@ impl Place {
     }
 }
 
+/// Le temps d'un travail : la place ne compte plus ensuite, jusqu'au suivant.
+#[derive(Debug)]
+pub struct AuTravail<'a>(&'a Place);
+
+impl Drop for AuTravail<'_> {
+    fn drop(&mut self) {
+        let mut etat = self.0.places.etat.lock().unwrap();
+        etat.reveils.remove(&self.0.id);
+        let servis = etat.parc.suspendre(&self.0.id);
+        etat.reveiller(servis);
+    }
+}
+
+impl Place {
+    /// Compte la place le temps d'un travail, en attendant s'il le faut ;
+    /// `dire` reçoit alors la raison.
+    pub async fn travailler(&self, dire: impl Fn(&str)) -> Result<AuTravail<'_>, String> {
+        let (raison, attente) = {
+            let mut etat = self.places.etat.lock().unwrap();
+            match etat.parc.reprendre(&self.id)? {
+                Reponse::Place(_) => return Ok(AuTravail(self)),
+                Reponse::Attente(raison) => {
+                    let (reveil, attente) = oneshot::channel();
+                    etat.reveils.insert(self.id.clone(), reveil);
+                    (raison, attente)
+                }
+            }
+        };
+        // Abandonner l'attente remet la place au repos.
+        let au_travail = AuTravail(self);
+        dire(&raison);
+        attente.await.map_err(|_| "Attente abandonnée.")?;
+        Ok(au_travail)
+    }
+}
+
 impl Drop for Place {
     fn drop(&mut self) {
         let mut etat = self.places.etat.lock().unwrap();
@@ -262,6 +298,38 @@ mod tests {
         drop((a, b));
         let etat = places.etat.lock().unwrap();
         assert_eq!(etat.parc.pris(SERVEUR), (Coeurs::default(), 0));
+    }
+
+    #[tokio::test]
+    async fn une_place_au_repos_sert_aux_autres_et_se_reprend() {
+        let places = petit();
+        let a = vite(places.prendre(demande(), |_| {})).await.unwrap();
+        let b = vite(places.prendre(demande(), |_| {})).await.unwrap();
+        // Déjà comptée : le travail part tout de suite, puis la laisse.
+        let muet = |r: &str| panic!("attente : {r}");
+        drop(vite(a.travailler(muet)).await.unwrap());
+        let c = vite(places.prendre(demande(), muet)).await.unwrap();
+
+        let dit = std::cell::RefCell::new(String::new());
+        let reprise = a.travailler(|r| *dit.borrow_mut() = r.to_string());
+        let court = tokio::time::timeout(Duration::from_millis(20), reprise).await;
+        assert!(court.is_err());
+        assert!(dit.borrow().contains("0 cœurs libres"), "{}", dit.borrow());
+        // Attente abandonnée : elle ne prend pas la place qui se libère.
+        assert!(places.etat.lock().unwrap().reveils.is_empty());
+        drop(b);
+        let pris = || places.etat.lock().unwrap().parc.pris(SERVEUR);
+        assert_eq!(pris(), (Coeurs::milliemes(500), 1024));
+
+        let d = vite(places.prendre(demande(), muet)).await.unwrap();
+        let liberer = async {
+            tokio::task::yield_now().await;
+            drop(c);
+        };
+        let (reprise, ()) = vite(async { tokio::join!(a.travailler(|_| {}), liberer) }).await;
+        assert_eq!(pris(), (Coeurs::milliemes(1000), 2048));
+        drop((reprise, d));
+        assert_eq!(pris(), (Coeurs::default(), 0));
     }
 
     #[tokio::test]

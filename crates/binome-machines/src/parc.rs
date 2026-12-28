@@ -48,8 +48,8 @@ pub struct Depart {
 struct Place {
     machine: String,
     demande: Demande,
-    /// Son agent attend d'autres fils : il a rendu ses cœurs et son instance,
-    /// pas sa mémoire.
+    /// Il ne travaille pas (agent au repos, ou qui attend d'autres fils) : son
+    /// conteneur reste, mais rien n'est compté.
     pause: bool,
     /// Pour partir dans l'ordre d'arrivée.
     ordre: u64,
@@ -60,6 +60,8 @@ struct Attend {
     id: String,
     /// Absente : une place en pause qui veut reprendre.
     demande: Option<Demande>,
+    /// Une place à rendre en pause : son agent était au repos.
+    pause: bool,
 }
 
 /// Pourquoi une machine ne prend pas une demande.
@@ -124,6 +126,7 @@ impl Parc {
                 self.attente.push_back(Attend {
                     id: id.into(),
                     demande: Some(demande),
+                    pause: false,
                 });
                 Ok(Reponse::Attente(raison))
             }
@@ -139,8 +142,8 @@ impl Parc {
         self.servir()
     }
 
-    /// L'agent attend d'autres fils : il rend son instance et ses cœurs, et
-    /// garde sa mémoire. Rend ce qui a trouvé une place.
+    /// Il ne travaille plus pour l'instant : sa place ne compte plus. Rend ce
+    /// qui a trouvé une place.
     pub fn suspendre(&mut self, id: &str) -> Vec<(String, String)> {
         self.attente.retain(|a| a.id != id || a.demande.is_some());
         if let Some(place) = self.places.get_mut(id) {
@@ -173,6 +176,7 @@ impl Parc {
                 Attend {
                     id: id.into(),
                     demande: None,
+                    pause: false,
                 },
             );
         }
@@ -217,6 +221,7 @@ impl Parc {
                         Attend {
                             id: id.clone(),
                             demande,
+                            pause: place.pause,
                         },
                     );
                     rang += 1;
@@ -241,10 +246,8 @@ impl Parc {
     /// Les cœurs et la mémoire (Mo) pris sur une machine.
     pub fn pris(&self, nom: &str) -> (Coeurs, u64) {
         let (mut coeurs, mut memoire) = (0, 0);
-        for p in self.places.values().filter(|p| p.machine == nom) {
-            if !p.pause {
-                coeurs += p.demande.besoins().coeurs.en_milliemes();
-            }
+        for p in self.au_travail(nom) {
+            coeurs += p.demande.besoins().coeurs.en_milliemes();
             memoire += p.demande.besoins().memoire_mo;
         }
         (Coeurs::milliemes(coeurs), memoire)
@@ -265,6 +268,12 @@ impl Parc {
                 (a.id.clone(), raison)
             })
             .collect()
+    }
+
+    fn au_travail(&self, nom: &str) -> impl Iterator<Item = &Place> {
+        self.places
+            .values()
+            .filter(move |p| p.machine == nom && !p.pause)
     }
 
     fn poser(&mut self, id: &str, machine: &str, demande: Demande) {
@@ -293,10 +302,13 @@ impl Parc {
                 (Some(machine), demande) => {
                     if let Some(demande) = demande {
                         self.poser(&a.id, &machine, demande);
+                        if let Some(p) = self.places.get_mut(&a.id) {
+                            p.pause = a.pause;
+                        }
                     }
                     servis.push((a.id, machine));
                 }
-                (None, demande) => self.attente.push_back(Attend { id: a.id, demande }),
+                (None, demande) => self.attente.push_back(Attend { demande, ..a }),
             }
         }
         servis
@@ -372,38 +384,32 @@ impl Parc {
             return Err(Non::PasEncore(eteinte(nom)));
         }
         let du_genre = self
-            .places
-            .values()
-            .filter(|p| p.machine == nom && p.demande.genre == d.genre)
+            .au_travail(nom)
+            .filter(|p| p.demande.genre == d.genre)
             .count();
         if let Some(max) = plafond.filter(|max| du_genre >= *max as usize) {
             return Err(Non::PasEncore(format!(
                 "« {nom} » a déjà ses {max} {genre}"
             )));
         }
-        self.coeurs_libres(nom, m, b.coeurs)
-            .map_err(Non::PasEncore)?;
-        let memoire = self.pris(nom).1;
+        let (coeurs, memoire) = self.pris(nom);
+        let libres = m
+            .coeurs
+            .en_milliemes()
+            .saturating_sub(coeurs.en_milliemes());
+        if b.coeurs.en_milliemes() > libres {
+            return Err(Non::PasEncore(format!(
+                "« {nom} » n'a plus que {} cœurs libres, il en faut {}",
+                Coeurs::milliemes(libres),
+                b.coeurs
+            )));
+        }
         if memoire + b.memoire_mo > m.memoire_mo {
             return Err(Non::PasEncore(format!(
                 "« {nom} » n'a plus que {} Mo libres, il en faut {}",
                 m.memoire_mo.saturating_sub(memoire),
                 b.memoire_mo
             )));
-        }
-        Ok(())
-    }
-
-    fn coeurs_libres(&self, nom: &str, m: &Machine, faut: Coeurs) -> Result<(), String> {
-        let libres = m
-            .coeurs
-            .en_milliemes()
-            .saturating_sub(self.pris(nom).0.en_milliemes());
-        if faut.en_milliemes() > libres {
-            return Err(format!(
-                "« {nom} » n'a plus que {} cœurs libres, il en faut {faut}",
-                Coeurs::milliemes(libres)
-            ));
         }
         Ok(())
     }
@@ -435,14 +441,11 @@ impl Parc {
 
     fn peut_reprendre(&self, id: &str) -> Result<String, String> {
         let place = self.places.get(id).ok_or("plus de place")?;
-        let nom = &place.machine;
         self.instance_libre(&place.demande)?;
-        let m = self.machines.get(nom).ok_or_else(|| inconnue(nom))?;
-        if !m.allumee {
-            return Err(eteinte(nom));
+        match self.accepte(&place.machine, &place.demande) {
+            Ok(()) => Ok(place.machine.clone()),
+            Err(Non::Jamais(raison) | Non::PasEncore(raison)) => Err(raison),
         }
-        self.coeurs_libres(nom, m, place.demande.besoins().coeurs)?;
-        Ok(nom.clone())
     }
 
     fn raison_reprise(&self, id: &str) -> String {

@@ -69,9 +69,11 @@ Une place compte ses cœurs et sa mémoire sur sa machine. S'y ajoutent le plafo
 par genre de la machine et les instances en parallèle d'un agent, comptées
 sur toutes les machines.
 
-Un fil qui attend ceux qu'il a ouverts se met en pause : il rend ses cœurs et son
-instance, et garde sa mémoire, car son conteneur existe toujours. Il reprend sur
-la même machine, avant les demandes neuves.
+Une place ne compte que pendant un travail. Entre deux tours, ou quand il attend
+les fils qu'il a ouverts, un agent garde son conteneur et sa session, mais ne
+réserve plus rien : cinquante agents au repos ne bloquent personne. Il reprend
+sur la même machine, avant les demandes neuves. La mémoire d'un conteneur au
+repos est réelle, mais pas comptée.
 
 Baisser une limite n'arrête rien : ce qui tourne finit.
 
@@ -115,5 +117,4 @@ disent ce qu'il offre à tous les projets ensemble :
 | `machineMemory` | toute la mémoire, 2048 Mo au moins | `"none"`, ou des Mo à partir de 1024 |
 
 Les changer sert aussitôt ce qui attend. Un agent qui attend le montre à côté de
-son nom ; une recette, dans son journal. Un agent au repos garde sa place tant
-que sa session est ouverte.
+son nom ; une recette, dans son journal.

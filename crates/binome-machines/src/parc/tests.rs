@@ -230,8 +230,8 @@ fn un_fil_qui_attend_les_siens_rend_sa_place_puis_la_reprend_d_abord() {
     p.demander("a", agent("seulement:serveur", "x")).unwrap();
     attente(p.demander("b", agent("seulement:serveur", "x")));
     assert_eq!(p.suspendre("a"), servis(&[("b", SERVEUR)]));
-    // Les cœurs sont rendus, pas la mémoire.
-    assert_eq!(p.pris(SERVEUR), (Coeurs::milliemes(1000), 2000));
+    // Rien de « a » n'est plus compté.
+    assert_eq!(p.pris(SERVEUR), (Coeurs::milliemes(1000), 1000));
     attente(p.demander("c", agent("auto", "x")));
     let raison = attente(p.reprendre("a"));
     assert_eq!(raison, "cet agent a déjà ses 1 instances en parallèle");
@@ -294,7 +294,7 @@ fn eteindre_fait_partir_ce_qui_peut_dans_l_ordre_d_arrivee() {
     assert_eq!(departs[2], vers("a", Reponse::Place(SERVEUR.into())));
     // « a » est toujours en pause : ses cœurs servent à « m ».
     assert_eq!(departs[3], vers("m", Reponse::Place(SERVEUR.into())));
-    assert_eq!(p.pris(SERVEUR), (Coeurs::milliemes(4000), 4000));
+    assert_eq!(p.pris(SERVEUR), (Coeurs::milliemes(4000), 3000));
     assert_eq!(p.pris("pc"), (Coeurs::default(), 0));
     let file: Vec<_> = p.en_attente().into_iter().map(|a| a.0).collect();
     assert_eq!(file, ["lie", "vieille"]);
@@ -313,11 +313,11 @@ fn des_limites_baissees_n_arretent_rien() {
         raison,
         "« serveur » n'a plus que 0 cœurs libres, il en faut 1"
     );
-    p.suspendre("a");
-    let raison = p.en_attente()[0].1.clone();
+    // En pause, elle laisse la place, puis ne tient plus dans la machine.
+    assert_eq!(p.suspendre("a"), servis(&[("b", SERVEUR)]));
     assert_eq!(
-        raison,
-        "« serveur » n'a plus que 0 Mo libres, il en faut 1000"
+        attente(p.reprendre("a")),
+        "« serveur » offre 2 cœurs et 2000 Mo, il en faut 4 et 4000"
     );
     assert!(p.regler_machine("Mon PC", machine(1, 1)).is_err());
 }
@@ -331,6 +331,38 @@ fn ce_qui_attend_apres_l_extinction_garde_son_ordre() {
     p.eteindre("pc").unwrap();
     let file: Vec<_> = p.en_attente().into_iter().map(|a| a.0).collect();
     assert_eq!(file, ["b", "a"]);
+}
+
+#[test]
+fn des_agents_au_repos_ne_bloquent_personne() {
+    let mut p = parc();
+    let limitee = Machine {
+        plafonds: [(Genre::Fil, 2)].into(),
+        ..machine(4, 4000)
+    };
+    p.regler_machine(SERVEUR, limitee).unwrap();
+    for i in 0..50 {
+        let id = i.to_string();
+        let r = p.demander(&id, demande("seulement:serveur", 2, 2000));
+        assert_eq!(r, place(SERVEUR));
+        p.suspendre(&id);
+    }
+    // Au travail, ils se comptent : deux à la fois.
+    assert_eq!(p.reprendre("0"), place(SERVEUR));
+    assert_eq!(p.reprendre("1"), place(SERVEUR));
+    assert_eq!(attente(p.reprendre("2")), "« serveur » a déjà ses 2 fils");
+    assert_eq!(p.suspendre("0"), servis(&[("2", SERVEUR)]));
+}
+
+#[test]
+fn un_agent_au_repos_le_reste_quand_sa_machine_s_eteint() {
+    let mut p = parc();
+    p.demander("a", demande("seulement:pc", 1, 1000)).unwrap();
+    p.suspendre("a");
+    p.eteindre("pc").unwrap();
+    let retour = p.regler_machine("pc", machine(8, 8000)).unwrap();
+    assert_eq!(retour, servis(&[("a", "pc")]));
+    assert_eq!(p.pris("pc"), (Coeurs::default(), 0));
 }
 
 #[test]

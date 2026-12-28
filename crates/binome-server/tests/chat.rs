@@ -3460,26 +3460,51 @@ impl Env {
 }
 
 /// Sans place, un agent attend, dit pourquoi, et part dès qu'une se libère.
+/// Un agent au repos n'en occupe pas : il reprend la sienne à son tour suivant.
 #[tokio::test]
 async fn an_agent_waits_for_room_on_the_machine() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     e.offrir(500);
-    let mut c = e.join("Maître").await;
-    c.say("bonjour").await;
-    c.expect("réponse", is_message("Assistant", "done")).await;
-    c.say("@Critique, un avis ?").await;
     let raison = "En attente d'une place : « serveur » n'a plus que 0 cœurs libres, il en faut 0,5";
-    c.expect("il attend", |v| {
-        v["type"] == "agentState" && v["agentId"] == "a2" && v["detail"] == raison
-    })
-    .await;
+    let attend = |id: &'static str| {
+        move |v: &Value| v["type"] == "agentState" && v["agentId"] == id && v["detail"] == raison
+    };
+    let mut c = e.join("Maître").await;
+    c.say("lent").await;
+    c.expect("le premier travaille", is_message("Assistant", "streaming"))
+        .await;
+    c.say("@Critique, un avis ?").await;
+    c.expect("le second attend", attend("a2")).await;
     assert_eq!(e.engine_calls_starting("podman run").len(), 1);
 
-    // Le premier quitte le projet : sa place sert au second.
-    e.set_agents(vec![agent("a2", "Critique")]).await;
+    // Le premier a fini : sa place sert au second, sans fermer sa session.
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
     c.expect("réponse du second", is_message("Critique", "done"))
         .await;
     assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+
+    // Session déjà ouverte : il attend aussi avant de reprendre.
+    c.say("@Critique, lent").await;
+    c.expect("le second travaille", is_message("Critique", "streaming"))
+        .await;
+    c.say("@Assistant, bonjour").await;
+    c.expect("le premier attend", attend("a1")).await;
+    c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+    c.expect("réponse du premier", is_message("Assistant", "done"))
+        .await;
+    assert_eq!(e.engine_calls_starting("podman run").len(), 2);
+
+    // Son résumé de passation est un travail comme un autre.
+    c.say("@Critique, lent").await;
+    c.expect("le second travaille", is_message("Critique", "streaming"))
+        .await;
+    c.say("@Assistant /compacter").await;
+    c.expect("le résumé attend", attend("a1")).await;
+    c.send(json!({ "type": "stop", "agentId": "a2" })).await;
+    c.expect("le résumé s'écrit", |v| {
+        v["type"] == "agentState" && v["agentId"] == "a1" && v["detail"] == "Résumé de passation…"
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -3501,9 +3526,10 @@ async fn offering_more_in_the_settings_serves_who_waits() {
     assert_eq!(regler(json!(1)).await, 200);
     e.recettes(json!({ "tester": { "commande": "echo fait > temoin" } }));
     let mut c = e.join("Maître").await;
-    c.say("bonjour").await;
-    c.expect("réponse", is_message("Assistant", "done")).await;
-    // Un agent compte 0,5 cœur, une recette 1.
+    c.say("lent").await;
+    c.expect("il travaille", is_message("Assistant", "streaming"))
+        .await;
+    // Un agent au travail compte 0,5 cœur, une recette 1.
     assert_eq!(e.recettes_api("POST", "/tester/lancer").await.0, 202);
     e.attendre_journal("tester", "« serveur » n'a plus que 0,5 cœurs libres")
         .await;
