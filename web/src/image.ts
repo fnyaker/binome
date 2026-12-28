@@ -405,9 +405,16 @@ export interface MessageTravail {
   travail: Travail;
 }
 
+/** Un travail rapide se termine avant que la réponse « en cours » n'arrive : la fin l'emporte. */
+const plusLoin = (connu: Travail, recu: Travail): Travail => (connu.etat === "encours" ? recu : connu);
+
 /** La liste, le plus récent d'abord, avec cette étape. */
 export const recevoirTravail = (liste: Travail[], t: Travail): Travail[] =>
-  liste.some((x) => x.id === t.id) ? liste.map((x) => (x.id === t.id ? t : x)) : [t, ...liste];
+  liste.some((x) => x.id === t.id) ? liste.map((x) => (x.id === t.id ? plusLoin(x, t) : x)) : [t, ...liste];
+
+/** La liste relue au moteur, sans revenir en arrière. */
+export const relireTravaux = (liste: Travail[], relue: Travail[]): Travail[] =>
+  relue.map((t) => plusLoin(liste.find((x) => x.id === t.id) ?? t, t));
 
 /** Ce que la carte doit dire : son travail en cours, ou son dernier échec. */
 export function travailDe(liste: Travail[], carte: string): Travail | null {

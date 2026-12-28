@@ -325,7 +325,7 @@ async fn what_cannot_be_read_or_written_is_refused() {
         (
             json!({ "chemin": "photos/a.png", "operations": [{ "op": "rever" }] }),
             400,
-            "rever",
+            "Opération 1",
         ),
         (
             json!({ "chemin": "photos/a.png", "vers": "a.gif" }),

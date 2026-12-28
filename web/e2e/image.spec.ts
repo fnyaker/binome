@@ -208,6 +208,14 @@ test("empile des retouches exactes, enregistre une copie, puis remplace et annul
   await expect.poll(() => readFileSync(fichier("photos/plage.png")).equals(PAYSAGE)).toBe(true);
   await panneau.getByRole("button", { name: "Annuler", exact: true }).click();
   await expect(pile).toHaveCount(0);
+
+  // Sous un autre nom, dans un dossier neuf et un autre format.
+  await autreGeste(page, c, "Enregistrer sous un autre nom…");
+  const nom = page.getByRole("form", { name: "Enregistrer sous un autre nom" });
+  await nom.getByRole("textbox").fill("affiches/plage.jpg");
+  await nom.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(c.getByText(/^Copie enregistrée : .*plage\.jpg/)).toBeVisible();
+  expect([...readFileSync(fichier("affiches/plage.jpg")).subarray(0, 2)]).toEqual([0xff, 0xd8]);
 });
 
 test("ne change avec un modèle que la zone tracée", async ({ page }) => {

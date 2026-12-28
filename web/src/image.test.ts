@@ -350,6 +350,17 @@ describe("les travaux", () => {
     expect(I.recevoirTravail(l, t("2", { etat: "fini" }))).toEqual([l[0], t("2", { etat: "fini" })]);
   });
 
+  it("une réponse en retard ne ranime pas un travail terminé", () => {
+    const [enCours, rate] = [t("1"), t("1", { etat: "erreur", raison: "non" })];
+    const l = [rate, t("2")];
+    expect(I.recevoirTravail(l, enCours)).toEqual(l);
+    expect(I.relireTravaux(l, [t("3"), enCours])).toEqual([t("3"), rate]);
+    // Une étape suivante remplace la précédente ; ce que le moteur a oublié s'en va.
+    const etape = t("2", { etape: "Le script tourne…" });
+    expect(I.recevoirTravail(l, etape)).toEqual([rate, etape]);
+    expect(I.relireTravaux(l, [etape])).toEqual([etape]);
+  });
+
   it("la carte montre le sien : en cours, ou le dernier s'il a échoué", () => {
     const enCours = t("1");
     const rate = t("2", { etat: "erreur", raison: "non" });

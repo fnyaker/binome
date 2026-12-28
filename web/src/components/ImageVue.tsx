@@ -7,7 +7,7 @@ import { nomDe } from "../code";
 import { codeApi } from "../codeApi";
 import { cheminFichier } from "../fichier";
 import { fichierApi } from "../fichierApi";
-import { type ModelePret, type Travail, dureeDe, echecDe, recevoirTravail, titreImage, travailDe } from "../image";
+import { type ModelePret, type Travail, dureeDe, echecDe, recevoirTravail, relireTravaux, titreImage, travailDe } from "../image";
 import { MODELES_CHANGES, imageApi, modelesImage } from "../imageApi";
 import { liaisonDe } from "../liaisonCode";
 import * as S from "../schema";
@@ -96,7 +96,8 @@ export default function ImageVue(props: {
   };
   const lireTravaux = async () => {
     try {
-      setTravaux((await api.travaux()).filter((t) => !oublies.has(t.id)));
+      const relue = await api.travaux();
+      setTravaux((l) => relireTravaux(l, relue).filter((t) => !oublies.has(t.id)));
     } catch (e) {
       avis.echouer(e);
     }
