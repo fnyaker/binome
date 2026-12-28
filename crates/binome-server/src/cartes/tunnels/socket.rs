@@ -2,7 +2,6 @@
 //! dossier de la prise, et où le conteneur se connecte.
 
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,7 +25,6 @@ const LECTURE: usize = 64 * 1024;
 const REPRISE: Duration = Duration::from_millis(100);
 
 /// Les sockets des tunnels d'un back-end ; lâchée, elle les ferme.
-#[allow(dead_code)] // gardée par le lancement du conteneur
 pub(crate) struct Garde {
     ecoutes: Vec<(PathBuf, JoinHandle<()>)>,
 }
@@ -42,20 +40,16 @@ impl Drop for Garde {
 
 /// Écoute les tunnels du manifeste dans le dossier de la prise. À appeler avant
 /// de lancer le conteneur, dans le moteur asynchrone.
-#[allow(dead_code)] // appelée par le lancement du conteneur
 pub(crate) fn servir(prise: &Prise) -> io::Result<Garde> {
     let mut garde = Garde {
         ecoutes: Vec::new(),
     };
     for tunnel in &prise.manifeste.tunnels {
         let socket = prise.dossier.join(tunnel.socket());
-        let ecoute = UnixListener::bind(&socket)?;
+        let ecoute = prise.ecouter(&tunnel.socket())?;
         let (room, carte, nom) = (prise.room.clone(), prise.carte.clone(), tunnel.nom.clone());
         let tache = tokio::spawn(accueillir(ecoute, room, carte, nom));
-        garde.ecoutes.push((socket.clone(), tache));
-        // Le programme du conteneur n'a pas l'utilisateur du moteur. Le dossier
-        // qui contient celui de la prise, lui, n'est ouvert qu'au moteur.
-        std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o666))?;
+        garde.ecoutes.push((socket, tache));
     }
     Ok(garde)
 }

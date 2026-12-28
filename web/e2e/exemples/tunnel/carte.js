@@ -1,4 +1,4 @@
-// Manifeste : { "tunnels": { "mesures": "direct" } }
+// Manifeste : { "backend": { "langage": "python" }, "tunnels": { "mesures": "direct" } }
 const el = (id) => document.getElementById(id);
 const crayon = el("courbe").getContext("2d");
 const mesures = binome.tunnel("mesures");

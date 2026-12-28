@@ -81,7 +81,24 @@ pub struct SousConteneur {
     pub detache: bool,
     pub cpus: Option<String>,
     pub memoire: Option<String>,
+    /// Aucun droit d'administrateur, système en lecture seule sauf `/tmp`, en
+    /// mémoire.
+    #[serde(default)]
+    pub sans_droits: bool,
 }
+
+/// Ce que `sans_droits` ajoute, avec Podman comme avec Docker.
+pub const SANS_DROITS: [&str; 9] = [
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,nosuid,nodev,size=256m",
+    "--pids-limit",
+    "512",
+];
 
 impl SousConteneur {
     pub fn nouveau(nom: &str, image: &str) -> Self {
@@ -100,6 +117,7 @@ impl SousConteneur {
             detache: false,
             cpus: None,
             memoire: None,
+            sans_droits: false,
         }
     }
 
@@ -330,6 +348,9 @@ fn arguments(sous: &SousConteneur, limites: bool) -> Result<Vec<String>, Erreur>
     args.push(if sous.detache { "-d" } else { "-i" }.into());
     if sous.vie == Vie::Ephemere {
         args.push("--rm".into());
+    }
+    if sous.sans_droits {
+        args.extend(mots(SANS_DROITS));
     }
     match &sous.groupe {
         Some(groupe) => {

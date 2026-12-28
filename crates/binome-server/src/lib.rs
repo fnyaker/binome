@@ -434,7 +434,8 @@ impl AppState {
         // projet est ouvert même si personne ne le regarde.
         for p in self.store().list_projects().unwrap_or_default() {
             if !p.archived
-                && self.store().a_des_flux(&p.id)
+                && (self.store().a_des_flux(&p.id)
+                    || chat::backend::a_un_permanent(self.store(), &p.id))
                 && let Err(e) = self.room_prete(&p.id).await
             {
                 tracing::warn!(projet = %p.id, "flux du projet : {e:?}");
@@ -463,6 +464,7 @@ impl AppState {
                 room.arreter_les_flux();
                 room.chat().archive();
                 room.arreter_recettes();
+                room.arreter_backends();
                 room.fermer_navigateurs();
                 room.terminaux.arreter();
             }
@@ -493,6 +495,7 @@ impl AppState {
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
         for r in &rooms {
             r.arreter_recettes();
+            r.suspendre_les_backends();
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
@@ -508,6 +511,7 @@ impl AppState {
         futures_util::future::join_all(rooms.iter().map(|r| async {
             tokio::join!(
                 r.eteindre_recettes(),
+                r.eteindre_backends(),
                 r.terminaux.eteindre(),
                 r.langages.eteindre()
             )
@@ -618,6 +622,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/rust",
             get(cartes::api::rust).post(cartes::api::recompiler),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/backend",
+            get(cartes::backend::api::etat).post(cartes::backend::api::geste),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/backend/appeler",
+            post(cartes::backend::api::appeler),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/erreurs",
@@ -1239,6 +1251,7 @@ async fn delete_project(
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
+    let _ = std::fs::remove_dir_all(chat::backend::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
     s.machines().oublier_projet(s.store(), &id);

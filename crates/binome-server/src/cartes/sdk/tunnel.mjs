@@ -2,8 +2,8 @@
 // la page de la carte, ou vers les cartes qui déclarent le même nom. Le même
 // objet que `binome.tunnel(nom)` dans la page.
 //
-//   import { tunnel } from "./tunnel.mjs";
-//   const t = tunnel("ecran");
+//   import binome from "binome";
+//   const t = binome.tunnel("ecran");
 //   t.surMessage = (octets) => t.envoyer(octets);
 //
 // Un tunnel coupé se rouvre tout seul ; rien n'est rejoué.
@@ -11,10 +11,14 @@
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
-// Où le moteur écoute ; `BINOME_PRISE` le change, pour essayer hors conteneur.
-const DOSSIER = process.env.BINOME_PRISE ?? "/run/carte";
+// Où le moteur écoute ; `BINOME_CARTE` le change, pour essayer hors conteneur.
+const DOSSIER = process.env.BINOME_CARTE ?? "/run/carte";
 const LONGUEUR_MAX = 16 * 1024 * 1024;
 const REPRISE_MS = [50, 2000];
+
+/** `erreur` reçoit aussi les erreurs des fonctions ; `binome` y met la sienne,
+ * qui les donne à l'agent qui a écrit la carte. */
+export const suites = { erreur: undefined };
 
 export function tunnel(nom) {
   const chemin = join(DOSSIER, `tunnel-${nom.replaceAll("/", "-")}.sock`);
@@ -23,12 +27,14 @@ export function tunnel(nom) {
   let minuteur;
   let attente = REPRISE_MS[0];
 
-  // Une erreur de la fonction se lit dans le journal, sans couper le tunnel.
+  // Une erreur de la fonction se lit dans le journal et dans la carte, sans
+  // couper le tunnel.
   const appeler = (f, ...args) => {
     try {
       f?.(...args);
     } catch (e) {
       console.error(e);
+      suites.erreur?.(e);
     }
   };
 

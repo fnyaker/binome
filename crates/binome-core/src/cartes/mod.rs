@@ -3,6 +3,7 @@
 //! remplacements ciblés, l'heuristique des couleurs écrites en dur, la page
 //! servie et les opérations sur le document sont dans les sous-modules.
 
+mod backend;
 mod couleurs;
 mod doc;
 mod page;
@@ -20,6 +21,7 @@ use crate::fichiers::{self, Chemin, Motif};
 use crate::recettes;
 use crate::schema;
 
+pub use backend::{AccesProjet, Backend, Programme};
 pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
@@ -39,10 +41,18 @@ pub enum Champ {
     /// Le module Rust de la carte, compilé en WASM (docs/rust.md). La plupart
     /// n'en ont pas : son texte n'est créé que s'il sert.
     Rust,
+    /// Le programme de son back-end (docs/back-end.md), de même facultatif.
+    Backend,
 }
 
 impl Champ {
-    pub const TOUS: [Champ; 4] = [Champ::Html, Champ::Css, Champ::Js, Champ::Rust];
+    pub const TOUS: [Champ; 5] = [
+        Champ::Html,
+        Champ::Css,
+        Champ::Js,
+        Champ::Rust,
+        Champ::Backend,
+    ];
 
     /// Le nom du champ, qui est aussi sa clé dans le document.
     pub fn nom(self) -> &'static str {
@@ -51,7 +61,13 @@ impl Champ {
             Champ::Css => "css",
             Champ::Js => "js",
             Champ::Rust => "rust",
+            Champ::Backend => "backend",
         }
+    }
+
+    /// Son texte n'existe dans le document que s'il sert.
+    pub fn facultatif(self) -> bool {
+        matches!(self, Champ::Rust | Champ::Backend)
     }
 
     pub fn depuis(nom: &str) -> Option<Champ> {
@@ -66,6 +82,7 @@ pub struct Code {
     pub css: String,
     pub js: String,
     pub rust: String,
+    pub backend: String,
 }
 
 impl Code {
@@ -75,6 +92,7 @@ impl Code {
             Champ::Css => &self.css,
             Champ::Js => &self.js,
             Champ::Rust => &self.rust,
+            Champ::Backend => &self.backend,
         }
     }
 
@@ -84,6 +102,7 @@ impl Code {
             Champ::Css => &mut self.css,
             Champ::Js => &mut self.js,
             Champ::Rust => &mut self.rust,
+            Champ::Backend => &mut self.backend,
         }
     }
 }
@@ -171,6 +190,8 @@ pub struct Manifest {
     pub flux: Vec<String>,
     /// La carte montre les flux du projet et leur éditeur.
     pub editeur_flux: bool,
+    /// Le programme de la carte, dans son conteneur (`docs/back-end.md`).
+    pub backend: Option<Backend>,
     /// La carte pose la question d'une étape : l'exécution et l'étape.
     pub demande_flux: Option<(String, String)>,
 }
@@ -253,6 +274,7 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.editeurFlux vaut true ou false.")?;
                 }
+                "backend" => m.backend = Some(Backend::lire(valeur)?),
                 "demandeFlux" => {
                     let lire = |c: &str| Some(valeur.get(c)?.as_str()?.to_string());
                     let deux = lire("execution").zip(lire("etape"));
@@ -261,7 +283,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
                     ));
                 }
             }
@@ -336,6 +358,9 @@ impl Manifest {
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
+        }
+        if let Some(backend) = &self.backend {
+            o.insert("backend".into(), backend.json());
         }
         if let Some((execution, etape)) = &self.demande_flux {
             o.insert(
@@ -701,10 +726,10 @@ mod tests {
     use crate::ops;
 
     #[test]
-    fn the_three_fields_have_their_name() {
+    fn the_fields_have_their_name() {
         assert_eq!(
             Champ::TOUS.map(Champ::nom),
-            ["html", "css", "js", "rust"],
+            ["html", "css", "js", "rust", "backend"],
             "aussi les clés du document"
         );
         assert_eq!(Champ::depuis("css"), Some(Champ::Css));
@@ -723,6 +748,22 @@ mod tests {
             ),
             ("h", "c", "j")
         );
+        let facultatifs = Champ::TOUS.into_iter().filter(|c| c.facultatif());
+        assert_eq!(
+            facultatifs.collect::<Vec<_>>(),
+            [Champ::Rust, Champ::Backend]
+        );
+        *code.champ_mut(Champ::Backend) = "b".into();
+        assert_eq!(code.champ(Champ::Backend), "b");
+    }
+
+    #[test]
+    fn a_manifest_carries_its_backend() {
+        let v = json!({ "backend": { "langage": "python", "vie": "ouverte" } });
+        let m = Manifest::lire(&v).unwrap();
+        assert_eq!(m.json(), v);
+        assert!(m.backend.is_some());
+        assert!(Manifest::lire(&json!({ "backend": true })).is_err());
     }
 
     #[test]
@@ -955,7 +996,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

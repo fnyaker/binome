@@ -81,7 +81,7 @@ Dans le back-end, `binome.repondre_a(nom, f)` (Python) ou `binome.repondreA(nom,
 
 Ces fonctions se posent aussitôt le tunnel créé : un message arrivé avant est
 perdu. En Python, elles se donnent à la création :
-`tunnel("ecran", sur_message=f, sur_ouverture=g, sur_fermeture=h)`. Dans un
+`binome.tunnel("ecran", sur_message=f, sur_ouverture=g, sur_fermeture=h)`. Dans un
 back-end, « ouvert » veut dire relié au moteur : rien ne lui dit si une page
 regarde.
 
@@ -128,7 +128,7 @@ navigateur prend tout ce qu'on lui envoie : c'est `lus`, dit une fois que la
 fonction de la carte a rendu la main, qui retient l'émetteur.
 
 `cartes/sdk/tunnel.py` et `tunnel.mjs` sont le côté back-end, sans dépendance ;
-`BINOME_PRISE` y remplace `/run/carte`, pour essayer hors conteneur.
+`BINOME_CARTE` y remplace `/run/carte`, pour essayer hors conteneur.
 Un exemple entier, une courbe calculée en Python et dessinée dans la page, est
 dans `web/e2e/exemples/tunnel`. `essayer_carte` dit ce qui est passé dans chaque
 tunnel, ou pourquoi il n'a pas servi.

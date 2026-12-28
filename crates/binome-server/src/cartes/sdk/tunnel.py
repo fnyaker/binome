@@ -1,14 +1,14 @@
 """Les tunnels d'un back-end de carte (docs/back-end.md, § 4) : des octets vers
 la page de la carte, ou vers les cartes qui déclarent le même nom.
 
-    from tunnel import tunnel
+    import binome
 
     def recu(octets):
         t.envoyer(octets)
 
-    t = tunnel("ecran", sur_message=recu)
+    t = binome.tunnel("ecran", sur_message=recu)
 
-Les fonctions sont appelées dans un fil à part, l'une après l'autre. Un tunnel
+`from tunnel import tunnel` marche aussi, sans le reste de la bibliothèque. Les fonctions sont appelées dans un fil à part, l'une après l'autre. Un tunnel
 coupé se rouvre tout seul ; rien n'est rejoué. Le programme vit tant qu'un
 tunnel n'est pas fermé.
 """
@@ -20,10 +20,13 @@ import threading
 import time
 import traceback
 
-# Où le moteur écoute ; `BINOME_PRISE` le change, pour essayer hors conteneur.
-DOSSIER = os.environ.get("BINOME_PRISE", "/run/carte")
+# Où le moteur écoute ; `BINOME_CARTE` le change, pour essayer hors conteneur.
+DOSSIER = os.environ.get("BINOME_CARTE", "/run/carte")
 LONGUEUR_MAX = 16 * 1024 * 1024
 _REPRISE = (0.05, 2.0)
+# Reçoit aussi les erreurs des fonctions ; `binome` y met la sienne, qui les
+# donne à l'agent qui a écrit la carte.
+signaler = None
 
 
 class Tunnel:
@@ -102,13 +105,16 @@ class Tunnel:
 
     @staticmethod
     def _appeler(f, *args):
-        """Une erreur de la fonction se lit dans le journal, sans couper le tunnel."""
+        """Une erreur de la fonction se lit dans le journal et dans la carte, sans
+        couper le tunnel."""
         if f is None:
             return
         try:
             f(*args)
-        except Exception:
+        except Exception as e:
             traceback.print_exc()
+            if signaler:
+                signaler(e)
 
 
 tunnel = Tunnel

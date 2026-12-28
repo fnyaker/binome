@@ -612,7 +612,7 @@ async fn avec_le_sdk(programme: &str, fichier: &str, code: &str) {
     let mut enfant = tokio::process::Command::new(programme)
         .arg(&essai)
         .env("PYTHONDONTWRITEBYTECODE", "1")
-        .env("BINOME_PRISE", &prise.dossier)
+        .env("BINOME_CARTE", &prise.dossier)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
@@ -730,44 +730,4 @@ t.surMessage = (m) => {
 };
 "#;
     avec_le_sdk("node", "essai.mjs", code).await;
-}
-
-/// La carte d'exemple (web/e2e/exemples/tunnel) : son back-end calcule une
-/// courbe à la fréquence que demande sa page.
-#[tokio::test]
-async fn the_example_back_end_draws_what_its_page_asks() {
-    let e = Essai::new().await;
-    let c = e.carte(json!({ "mesures": "direct" }));
-    let prise = e.prise(&c);
-    let _garde = servir(&prise).unwrap();
-    let ici = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let _fond = tokio::process::Command::new("python3")
-        .arg(ici.join("../../web/e2e/exemples/tunnel/backend.py"))
-        .env("PYTHONPATH", ici.join("src/cartes/sdk"))
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .env("BINOME_PRISE", &prise.dossier)
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut page = e.page(&c, "mesures").await;
-    page.ouvert(true).await;
-    page.envoyer(7f64.to_le_bytes()).await;
-    let suivre = async {
-        loop {
-            if let Trame::Binary(b) = page.trame().await {
-                page.lus(1).await;
-                assert_eq!(b.len(), 8 + 4 * 200);
-                if b[..8] == 7f64.to_le_bytes() {
-                    return b;
-                }
-            }
-        }
-    };
-    let b = timeout(LONG, suivre).await.expect("la fréquence demandée");
-    let (points, reste) = b[8..].as_chunks::<4>();
-    assert!(reste.is_empty());
-    let points: Vec<f32> = points.iter().map(|p| f32::from_le_bytes(*p)).collect();
-    // Sept périodes par seconde, une seconde de points : quatorze passages par zéro.
-    let zeros = points.windows(2).filter(|p| p[0] * p[1] < 0.0).count();
-    assert!((13..=14).contains(&zeros), "{zeros}");
 }

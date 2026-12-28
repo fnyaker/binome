@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from tunnel import tunnel
+import binome
 
 frequence = 1.0
 
@@ -14,7 +14,7 @@ def recu(octets):
     frequence = struct.unpack("<d", octets)[0]
 
 
-mesures = tunnel("mesures", sur_message=recu)
+mesures = binome.tunnel("mesures", sur_message=recu)
 debut = time.monotonic()
 while True:
     t = time.monotonic() - debut

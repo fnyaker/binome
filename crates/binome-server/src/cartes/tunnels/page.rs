@@ -75,6 +75,9 @@ pub(crate) async fn ouvrir(
         .max_message_size(LONGUEUR_MAX)
         .max_frame_size(LONGUEUR_MAX)
         .on_upgrade(move |socket| async move {
+            // Une page reliée se sert de son back-end. S'il ne peut pas partir,
+            // son état le dit déjà.
+            let _usage = room.reveiller_backend(&qui.carte);
             let mode = qui.mode;
             if let Some((bout, boite)) = room.ouvrir_bout(qui) {
                 tokio::select! {

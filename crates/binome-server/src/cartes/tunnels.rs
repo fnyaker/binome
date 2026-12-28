@@ -21,7 +21,6 @@ use bouts::{Boite, Bout};
 
 pub(crate) use page::ouvrir;
 pub(crate) use rapport::rapport;
-#[allow(unused_imports)] // le lancement du conteneur s'en servira
 pub(crate) use socket::{Garde, servir};
 
 /// De quel côté d'une carte est un bout.

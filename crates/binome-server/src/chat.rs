@@ -53,6 +53,7 @@ use serveurs::Externes;
 use subagents::Role;
 
 mod ailleurs;
+pub(crate) mod backend;
 mod bureau;
 pub(crate) mod canvas;
 mod code;

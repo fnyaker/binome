@@ -50,6 +50,7 @@ impl Inner {
                 crate::recettes::dossier_fabrique(store, id),
             ),
             ("rust".to_string(), crate::rust::dossier(store, id)),
+            ("backends".to_string(), super::backend::dossier(store, id)),
         ];
         // Ceux de tous les harness : un agent de plus ne doit pas demander
         // d'arrêter les autres.
