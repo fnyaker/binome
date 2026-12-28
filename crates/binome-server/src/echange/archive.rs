@@ -12,7 +12,7 @@ use zip::{ZipArchive, ZipWriter};
 
 /// Ce qu'une archive peut contenir.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Bornes {
+pub(crate) struct Bornes {
     pub entrees: usize,
     /// Un fichier, décompressé.
     pub fichier: u64,
@@ -26,7 +26,7 @@ pub(super) struct Bornes {
 
 const MIO: u64 = 1 << 20;
 
-pub(super) const BORNES: Bornes = Bornes {
+pub(crate) const BORNES: Bornes = Bornes {
     entrees: 50_000,
     fichier: 512 * MIO,
     total: 3 * 1024 * MIO,
@@ -35,14 +35,14 @@ pub(super) const BORNES: Bornes = Bornes {
 };
 
 /// Le fichier reçu lui-même.
-pub(super) const MAX_RECU: u64 = 2 * 1024 * MIO;
+pub(crate) const MAX_RECU: u64 = 2 * 1024 * MIO;
 
 /// La fin d'un zip, avec de la marge : 22 octets, au plus 65 535 de
 /// commentaire, et avant eux le renvoi d'un « zip64 ». Le lecteur ne cherche pas
 /// plus haut.
 const FIN: u64 = 131_072;
 
-pub(super) struct Archive<R> {
+pub(crate) struct Archive<R> {
     zip: ZipArchive<R>,
     b: Bornes,
     /// Ce qui peut encore être décompressé.
@@ -50,7 +50,7 @@ pub(super) struct Archive<R> {
 }
 
 fn illisible(e: impl std::fmt::Display) -> String {
-    format!("Ce fichier est abîmé, ou ce n'est pas un projet exporté par Binome ({e}).")
+    format!("Ce fichier est abîmé, ou ce n'est pas un fichier de Binome ({e}).")
 }
 
 fn trop_gros() -> String {
@@ -58,7 +58,7 @@ fn trop_gros() -> String {
 }
 
 /// Un chemin de l'archive, seulement s'il reste dans son dossier.
-fn chemin_sur(nom: &str) -> Option<PathBuf> {
+pub(crate) fn chemin_sur(nom: &str) -> Option<PathBuf> {
     if nom.is_empty() || nom.contains(['\\', '\0']) || nom.chars().any(char::is_control) {
         return None;
     }
@@ -200,7 +200,7 @@ impl<R: Read + Seek> Archive<R> {
 
 /// Une archive qu'on écrit, dans les mêmes bornes : ce qui sort de Binome doit
 /// pouvoir y revenir.
-pub(super) struct Ecriture<W: Write + Seek> {
+pub(crate) struct Ecriture<W: Write + Seek> {
     zip: ZipWriter<W>,
     b: Bornes,
     entrees: usize,

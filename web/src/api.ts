@@ -12,6 +12,7 @@ import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
 import type { CrateConnue, EtatRust } from "./rust";
+import type { PluginDeCarte } from "./plugins";
 
 const TOKEN_KEY = "binome.token";
 
@@ -1094,7 +1095,8 @@ export interface Parametre {
 
 /** Un modèle, sans son code. */
 export interface ModeleInfo {
-  niveau: "livre" | "commun" | "projet";
+  /** `plugin` : son id est `<plugin>:<id>` (docs/plugins.md). */
+  niveau: "livre" | "commun" | "projet" | "plugin";
   id: string;
   nom: string;
   version: number;
@@ -1128,9 +1130,13 @@ export const carteApi = {
     const q = new URLSearchParams({ hote });
     if (gels) q.set("gels", String(gels));
     if (theme) q.set("theme", theme);
-    return appelCarte<{ adresse: string; reseau: { sorte: string; origines: string[] }; rust: EtatRust | null }>(
-      routeCarte(projet, carte, `/adresse?${q}`),
-    );
+    return appelCarte<{
+      adresse: string;
+      reseau: { sorte: string; origines: string[] };
+      rust: EtatRust | null;
+      /** Le plugin dont elle vient ; `null` : aucun. */
+      plugin: PluginDeCarte | null;
+    }>(routeCarte(projet, carte, `/adresse?${q}`));
   },
   /** Où en est son module Rust (docs/rust.md) ; `null` : elle n'en a pas. */
   rust: (projet: string, carte: string) => appelCarte<EtatRust | null>(routeCarte(projet, carte, "/rust"), undefined, "GET"),

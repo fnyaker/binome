@@ -44,7 +44,7 @@ impl Env {
         (statut, serde_json::from_str(&texte).unwrap_or(json!(texte)))
     }
 
-    async fn sortir_projet(&self, options: &str) -> reqwest::Response {
+    pub(super) async fn sortir_projet(&self, options: &str) -> reqwest::Response {
         let url = format!(
             "http://{}/api/projects/{}/export{options}",
             self.host, self.project
@@ -53,7 +53,7 @@ impl Env {
         r.send().await.unwrap()
     }
 
-    async fn entrer_projet(&self, octets: Vec<u8>) -> (u16, Value) {
+    pub(super) async fn entrer_projet(&self, octets: Vec<u8>) -> (u16, Value) {
         let r = http()
             .post(format!("http://{}/api/importer", self.host))
             .header("x-binome-token", TOKEN)

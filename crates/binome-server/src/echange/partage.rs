@@ -78,7 +78,7 @@ pub(super) fn composer(
             .iter()
             .rev()
             .filter(|(n, m)| {
-                *n != Niveau::Livre
+                ![Niveau::Livre, Niveau::Plugin].contains(n)
                     && choisis
                         .iter()
                         .filter_map(|x| x.canevas.as_ref())
