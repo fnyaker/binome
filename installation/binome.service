@@ -1,0 +1,52 @@
+# Binome sur un serveur. Posé par installation/installer.sh, qui remplace
+# @UID@ par le numéro du compte. Pour changer un réglage sans perdre la
+# modification à la prochaine mise à jour : « systemctl edit binome ».
+
+[Unit]
+Description=Binome, espace de travail partagé entre un humain et des agents
+Documentation=https://github.com/fnyaker/binome/blob/main/docs/installation-serveur.md
+Wants=network-online.target user@@UID@.service
+# La session permanente du compte (loginctl enable-linger) donne à Podman sans
+# root son dossier /run/user/@UID@, son bus et le droit de limiter ses conteneurs.
+After=network-online.target user@@UID@.service
+# Cinq pannes en cinq minutes : systemd arrête les frais.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=binome
+Group=binome
+WorkingDirectory=/var/lib/binome
+ExecStart=/usr/local/bin/binome --no-open
+
+# Le port et le jeton, lisibles de root seul : systemd les lit avant de changer
+# de compte.
+EnvironmentFile=/etc/binome/moteur.env
+Environment=BINOME_DATA=/var/lib/binome/projets
+# La clé du coffre : le moteur la lit dans $CREDENTIALS_DIRECTORY/coffre-cle.
+LoadCredential=coffre-cle:/etc/binome/coffre.cle
+Environment=BINOME_TROUSSEAU=fichier
+Environment=BINOME_COFFRE=/var/lib/binome/coffre/secrets.json
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+# Le compte n'a pas de shell de connexion ; la carte Terminal en veut un vrai.
+Environment=SHELL=/bin/bash
+
+# Le moteur écrit son adresse, jeton compris, sur la sortie standard : elle ne
+# va pas dans le journal du système. Les pannes (sortie d'erreur) y vont ; le
+# reste est dans /var/lib/binome/projets/.journal, jeton masqué.
+StandardOutput=null
+StandardError=journal
+
+Restart=on-failure
+RestartSec=5
+# SIGTERM : le moteur arrête ses recettes et écrit tout avant de sortir.
+TimeoutStopSec=30
+# Un harness à court de mémoire ne doit pas emporter le moteur.
+OOMPolicy=continue
+
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
