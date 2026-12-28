@@ -587,6 +587,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "binome-hublot"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "binome-machines"
 version = "0.1.0"
 dependencies = [

@@ -10,6 +10,7 @@ pub(crate) mod montrer;
 pub(crate) mod origine;
 pub(crate) mod outils;
 mod pages;
+pub(crate) mod prise;
 mod suivi;
 
 use std::collections::{HashMap, HashSet, VecDeque};
