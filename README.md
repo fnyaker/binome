@@ -21,7 +21,7 @@ Options utiles : `--port 7070`, `--port-cartes 7071` (l'origine des cartes HTML/
 
 Vocabulaire : un **harness** est le programme installé sur le PC qui fait tourner une IA (Claude Code, pi, Qwen Code, Codex…) ; un **agent** est un participant IA d'un projet, avec un nom, un harness, un modèle et un effort. Un harness peut fournir plusieurs agents, et un projet peut réunir des agents de plusieurs harness.
 
-Au lancement, Binome cherche les harness installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque harness garde sa propre connexion.
+Au lancement, Binome cherche les harness installés et s'y connecte par le protocole [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Il ne demande aucune clé d'API : chaque harness garde sa propre connexion. Ceux qui manquent s'installent depuis les Réglages, où l'on s'y connecte aussi, même sur un serveur sans écran (voir [docs/harness-serveur.md](docs/harness-serveur.md)).
 
 | Agent | Commande cherchée | Lancement ACP |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ En mode debug, le moteur relit `web/dist` à chaque requête : un `npm run build
 | Raccourcis réglables | `cargo test -p binome-store shortcuts`, `web/src/touches.test.ts`, `web/src/raccourcis.test.ts`, `web/e2e/raccourcis.spec.ts` | Touches lues sur tout clavier, conflits et refus dits, usage aussitôt sur le canevas, dans une carte et dans l'aide, retour à l'origine, téléphone |
 | Croquis | `cargo test -p binome-core croquis`, `cargo test -p binome-server --test chat croquis::`, `web/e2e/croquis.spec.ts` | Formes vérifiées, dessin et effacement par un agent, feuille en mots, puis dessiner à la souris, au stylet, au doigt, au clavier et à deux onglets, et envoyer à un agent (voir [docs/reperes.md](docs/reperes.md) § 6) |
 | Diagnostics du code | `cargo test -p binome-server langages`, `web/e2e/langages.spec.ts` | Le dialogue avec un serveur de langage, son arrêt et sa mémoire, le réglage, l'outil des agents, avec un faux serveur (voir [docs/code.md](docs/code.md) § 6) |
+| Installer un harness | `cargo test -p binome-agents installer`, `cargo test -p binome-server harness`, `web/src/harness.test.ts`, `web/e2e/harness.spec.ts` | Installations, échec et reprise, annulation, connexion dans un terminal, avec un faux npm et de faux harness : ni réseau ni compte (voir [docs/harness-serveur.md](docs/harness-serveur.md)) |
 | Terminal | `cargo test -p binome-server terminal`, `web/e2e/terminal.spec.ts` | Un vrai shell dans un PTY, sa taille, sa reprise, sa fin et celle de ses tâches ; qui peut l'ouvrir et où, avec le faux moteur de conteneurs (voir [docs/terminal.md](docs/terminal.md)) |
 | Copies de travail | `cargo test -p binome-server copies` | Copier, mettre à jour, fusionner, reprendre, liens et permissions, puis les outils et les gestes de l'humain de bout en bout (voir [docs/copies.md](docs/copies.md)) |
 | Pannes et pause | `cargo test -p binome-server pannes`, `cargo test -p binome-store secours`, `web/e2e/pannes.spec.ts` | Harness qui plante, modèle à sa limite, liste de secours épuisée, agent en pause, avec le faux harness (voir [docs/pannes.md](docs/pannes.md)) |
