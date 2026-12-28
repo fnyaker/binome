@@ -23,7 +23,8 @@ struct Dose {
 const RATTRAPAGE: Dose = Dose {
     messages: 12,
     chacun: 800,
-    tout: 12 * 800,
+    // Douze entiers.
+    tout: 9600,
 };
 /// Une session neuve reprend un fil : cette conversation est tout son contexte.
 const REPRISE: Dose = Dose {

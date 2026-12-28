@@ -752,7 +752,6 @@ impl Inner {
         rt.arrete = true;
         self.arrets.notify_waiters();
         st.attentes.retain(|_, a| a.agent != *qui);
-        self.oublier_la_correction(st, qui);
         let rt = st.agents.get_mut(qui)?;
         let active = rt.session.as_ref().filter(|_| rt.running).map(Arc::clone);
         if rt.en_file.take().is_some() {
@@ -2735,6 +2734,47 @@ mod tests {
             mcp: None,
 
             overrides: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_session_is_for_the_agent_that_opened_it() {
+        let mut a = agent("a1", "Assistant");
+        (a.model, a.effort) = (Some("fort".into()), Some("bas".into()));
+        a.options = [("mode".into(), "libre".into())].into();
+        let cle = SessionKey {
+            harness: a.harness.clone(),
+            model: a.model.clone(),
+            effort: a.effort.clone(),
+            options: a.options.clone(),
+            container: None,
+            place: Place {
+                workdir: "/".into(),
+                folders: vec![],
+                lecture: false,
+                copie: None,
+                partage: None,
+                retires: vec![],
+            },
+            resources: Resources::default(),
+            filtered: false,
+            nested: false,
+            maitre: false,
+            machine: Choix::Auto,
+            secrets: fingerprint(&[]),
+            mcp: Externes::default().empreinte(),
+        };
+        assert!(cle.is_for(&a));
+        let change: [fn(&mut ProjectAgent); 4] = [
+            |a| a.harness = "pi".into(),
+            |a| a.model = None,
+            |a| a.effort = None,
+            |a| a.options.clear(),
+        ];
+        for (i, change) in change.iter().enumerate() {
+            let mut autre = a.clone();
+            change(&mut autre);
+            assert!(!cle.is_for(&autre), "{i}");
         }
     }
 

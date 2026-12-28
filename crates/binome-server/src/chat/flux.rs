@@ -706,6 +706,20 @@ mod tests {
     }
 
     #[test]
+    fn a_second_correction_continues_the_first_request() {
+        let qui = |r: &Renvoi| r.demandeurs.clone();
+        let un = Renvoi::corrige("c1".into(), &[m("d", "fil")], vec![inst("b")], None);
+        assert_eq!((un.message.as_str(), un.demande.as_str()), ("c1", "d"));
+        let deux = Renvoi::corrige("c2".into(), &[m("c1", "fil")], vec![inst("c")], Some(un));
+        assert_eq!((deux.message.as_str(), deux.demande.as_str()), ("c2", "d"));
+        assert_eq!(qui(&deux), [inst("c"), inst("b")]);
+        // Un renvoi qui n'est pas de ce tour n'y ajoute rien.
+        let autre = Renvoi::corrige("c3".into(), &[m("x", "fil")], vec![], Some(deux));
+        assert_eq!(autre.demande, "x");
+        assert_eq!(qui(&autre), []);
+    }
+
+    #[test]
     fn a_message_a_flow_waits_for_is_handled_alone_and_in_order() {
         let attente = || Attente {
             agent: "a".into(),

@@ -69,6 +69,12 @@ fn permis(outil: &str) -> bool {
     roles::permis(outil) && !HORS_PLAN.contains(&outil) && !outil.starts_with("flux_")
 }
 
+/// Le message qui décide de la façon du tour : le dernier de l'humain.
+fn dernier_mot(batch: &[ChatMessage]) -> Option<&ChatMessage> {
+    let humain = |m: &&ChatMessage| m.author_kind == ActorKind::Human;
+    batch.iter().rev().find(humain).or(batch.last())
+}
+
 /// Le nom d'un fil qui repart de ce message.
 fn nom_de_reprise(texte: &str) -> String {
     let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty());
@@ -115,19 +121,11 @@ impl Inner {
     /// Un tour commence avec ces messages : est-ce un plan ? Le dernier mot de
     /// l'humain l'emporte.
     pub(super) fn conduire(&self, st: &mut State, qui: &Instance, batch: &[ChatMessage]) {
-        let humain = |m: &&ChatMessage| m.author_kind == ActorKind::Human;
-        let dernier = batch.iter().rev().find(humain).or(batch.last());
-        let plan = dernier.is_some_and(|m| st.plans.contains(&m.id));
+        let plan = dernier_mot(batch).is_some_and(|m| st.plans.contains(&m.id));
         if let Some(c) = st.conduite(qui) {
             c.correction = None;
             c.plan = plan;
             c.rendu = false;
-        }
-    }
-
-    pub(super) fn oublier_la_correction(&self, st: &mut State, qui: &Instance) {
-        if let Some(c) = st.conduite(qui) {
-            c.correction = None;
         }
     }
 
@@ -329,6 +327,7 @@ impl Chat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::{MAIN_CHANNEL, new_message};
 
     #[test]
     fn a_plan_reads_but_neither_changes_nor_delegates() {
@@ -338,6 +337,22 @@ mod tests {
         for outil in ["creer_carte", "commiter", "ouvrir_fil", "flux_x"] {
             assert!(!permis(outil), "{outil}");
         }
+    }
+
+    #[test]
+    fn the_last_word_of_the_human_decides_how_a_turn_goes() {
+        let m = |kind, texte: &str| {
+            let acteur = Actor {
+                kind,
+                ..Actor::system()
+            };
+            new_message(&acteur, MAIN_CHANNEL, texte, MessageStatus::Done)
+        };
+        let (h, a) = (ActorKind::Human, ActorKind::Agent);
+        let melange = [m(h, "1"), m(h, "2"), m(a, "3"), m(a, "4")];
+        assert_eq!(dernier_mot(&melange).unwrap().text, "2");
+        assert_eq!(dernier_mot(&melange[2..]).unwrap().text, "4");
+        assert!(dernier_mot(&[]).is_none());
     }
 
     #[test]
