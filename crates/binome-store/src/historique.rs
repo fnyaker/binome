@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS messages (
     texte  TEXT NOT NULL,
     pieces TEXT NOT NULL,
     PRIMARY KEY (conversation, rang)
-) WITHOUT ROWID;
+);
 ";
 
 /// Ce qu'un service a donné à ce projet.
@@ -418,6 +418,24 @@ mod tests {
         let c = |t| conversation(Service::Claude, "a", "2025-02-01T00:00:00Z", &[t]);
         ranger(&mut h, &[c("un")], "q1");
         assert_eq!(ranger(&mut h, &[c("deux")], "q2"), [Rangee::MiseAJour]);
+    }
+
+    /// Un message moyen ne prend pas une page entière à lui seul.
+    #[test]
+    fn the_file_stays_close_to_what_was_said() {
+        let (d, store, id) = projet();
+        let mut h = store.historique_a_remplir(&id).unwrap();
+        let dit = "mot ".repeat(325);
+        let c = conversation(
+            Service::Claude,
+            "a",
+            "2025-02-01T00:00:00Z",
+            &[dit.as_str(); 1000],
+        );
+        ranger(&mut h, &[c], "q");
+        drop(h);
+        let pris = std::fs::metadata(d.path().join(&id).join(FICHIER)).unwrap();
+        assert!(pris.len() < 2 * 1300 * 1000, "{} octets", pris.len());
     }
 
     #[test]
