@@ -1,18 +1,31 @@
 //! Où tourne le Git d'un projet et qui signe ses commits (voir
 //! `docs/code.md`, § 4). Le reste est dans [`crate::depot`].
 
+use std::sync::Arc;
+
 use binome_agents::container;
+use binome_agents::places::Places;
 use binome_store::settings::{ContainerPref, GitIdentity};
 
 use super::{Chat, resources, runtime_choice};
 use crate::depot::lancer::{Conteneur, Pc};
 
 impl Chat {
+    /// Le coffre du moteur.
+    pub(crate) fn coffre(&self) -> &std::sync::Arc<crate::coffre::Coffre> {
+        &self.inner.coffre
+    }
+
     /// Git sur le PC, dans un dossier de Binome.
     pub(crate) fn git_du_pc(&self) -> Pc {
         Pc {
             home: self.inner.agents.home(),
         }
+    }
+
+    /// Les places de la machine, pour ce qui y tourne sans agent.
+    pub(crate) fn places(&self) -> Arc<Places> {
+        Arc::clone(self.inner.agents.places())
     }
 
     /// Le conteneur où Git tourne dans le dossier du projet, sans son image ;

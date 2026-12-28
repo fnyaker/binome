@@ -1,5 +1,7 @@
 #!/bin/sh
 # Faux client SSH (e2e/git.spec.ts) : le « serveur » est un dossier de ce PC.
-# Git le lance avec ses options, l'hôte, puis la commande à y exécuter.
+# Git le lance avec ses options, l'hôte, puis la commande à y exécuter. Un
+# chemin relatif (`git@github.com:ada/x.git`) se lit dans ~/.depots.
 while [ $# -gt 1 ]; do shift; done
+cd "$HOME/.depots" 2>/dev/null
 exec sh -c "$1"

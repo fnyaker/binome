@@ -44,6 +44,10 @@ interface Branches {
   enCopie: () => boolean;
   /** Ouvre les réglages du projet sur celui-ci. */
   regler: (reglage: string) => void;
+  /** Ouvre les réglages de l'application sur celui-ci. */
+  reglerApplication: (reglage: string) => void;
+  /** Le projet est archivé. */
+  archive: () => boolean;
 }
 
 /** Une carte Fichier va à un endroit ; `n` change à chaque demande. */
@@ -85,6 +89,8 @@ function creerLiaison() {
     sansHistorique: () => branches?.sansHistorique() ?? false,
     enCopie: () => branches?.enCopie() ?? false,
     regler: (reglage: string) => branches?.regler(reglage),
+    reglerApplication: (reglage: string) => branches?.reglerApplication(reglage),
+    archive: () => branches?.archive() ?? false,
   };
 }
 
@@ -112,7 +118,7 @@ export function liaisonDe(sync: ProjectSync) {
 
 /** Ce que montrait une carte Code, gardé par ce navigateur. */
 export interface VueCode {
-  onglet: "fichiers" | "changements" | "copies" | "git";
+  onglet: "fichiers" | "changements" | "copies" | "git" | "github";
   chemin: string | null;
   suivre: boolean;
   /** Les dossiers dépliés. */

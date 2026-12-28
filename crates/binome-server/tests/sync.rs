@@ -558,6 +558,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "relayLimit": 5,
         "containers": "docker",
         "extraFolders": [],
+        "imageModels": [{ "id": "a", "nom": "A", "sorte": "openai", "adresse": "http://127.0.0.1:1234/v1", "modele": "m" }],
         "mcpServers": [],
         "remote": { "actif": false, "mode": "tailscale", "nom": "", "apercus": 3 },
         "approvals": { "delete": "first", "permission": "auto" },

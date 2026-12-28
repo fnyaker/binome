@@ -46,7 +46,7 @@ impl Coffre {
 
     /// Lance une opération du trousseau hors des tâches asynchrones : le
     /// Secret Service se parle par D-Bus, en bloquant.
-    async fn run<T: Send + 'static>(
+    pub(crate) async fn run<T: Send + 'static>(
         &self,
         op: impl FnOnce(&dyn Trousseau) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
@@ -54,6 +54,26 @@ impl Coffre {
         tokio::task::spawn_blocking(move || op(vault.as_ref()))
             .await
             .map_err(|e| e.to_string())?
+    }
+
+    /// Une valeur du trousseau, s'il en garde une sous cette clé ; le journal
+    /// technique ne l'écrira pas.
+    pub(crate) async fn valeur(&self, cle: String) -> Result<Option<String>, String> {
+        let nom = cle.clone();
+        let valeur = self.run(move |v| v.read(&cle)).await?;
+        if let (Some(j), Some(v)) = (self.journal.get(), &valeur) {
+            j.cacher(&[(nom, v.clone())]);
+        }
+        Ok(valeur)
+    }
+
+    /// Range une valeur sous cette clé ; `None` : la retire.
+    pub(crate) async fn ranger(&self, cle: String, valeur: Option<String>) -> Result<(), String> {
+        self.run(move |v| match &valeur {
+            Some(x) => v.write(&cle, x),
+            None => v.remove(&cle),
+        })
+        .await
     }
 
     /// Les valeurs des secrets `sources` (voir [`coffre::resolve`]). Sans

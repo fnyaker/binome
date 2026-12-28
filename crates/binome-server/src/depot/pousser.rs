@@ -255,7 +255,7 @@ impl Room {
         let git = self.git_du_depot().await?;
         let pc = self.chat().git_du_pc();
         let nu = self.recevoir(&git, &pc, &envoi.branche, &envoi.id).await?;
-        let env = acces(&pc, regle).await;
+        let env = self.acces_vers(&pc, regle, &envoi.adresse).await;
         let quoi = format!("{}:refs/heads/{}", envoi.id, envoi.branche);
         let args = [
             "push",

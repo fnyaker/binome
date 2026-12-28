@@ -82,6 +82,24 @@ règle ci-dessus (`ContainerRecipe::login`, `crates/binome-agents/src/connexion.
 Si la connexion est vraiment perdue, l'agent passe à « connexion requise » et le
 fil dit de lancer `claude auth login` sur le PC.
 
+## Connexion d'Antigravity
+
+`agy` range son compte dans le trousseau du système, ou, sans trousseau joignable
+(serveur, conteneur) et par SSH, dans
+`~/.gemini/antigravity-cli/antigravity-oauth-token`. Le conteneur ne reçoit que ce
+fichier : la connexion ouverte par Binome le fait donc écrire (elle passe
+`SSH_CONNECTION`), et `agy` le lit aussi sur le PC quand le trousseau est vide. Un
+compte déjà dans le trousseau ne suit pas : se connecter une fois depuis Binome.
+
+Ce fichier suit la règle ordinaire, sans `login` : le jeton de renouvellement de
+Google sert plusieurs fois (la réponse à un renouvellement n'en donne pas d'autre),
+donc deux copies ne se périment pas. L'agent, root dans son conteneur, peut en
+revanche le lire, comme ceux de Codex et de Gemini CLI.
+
+Le reste de `~/.gemini` ne suit pas en entier : seulement les réglages, les
+compétences et `GEMINI.md`, ni les conversations, ni les journaux, ni le compte de
+Gemini CLI.
+
 ## Image et reconstruction
 
 Chaque harness a une image, construite par Binome à partir d'un `Containerfile`
@@ -95,6 +113,12 @@ réutilisée (`image inspect`). La première fois prend quelques minutes (délai
 minutes) ; l'agent est alors « en démarrage » avec le détail « Préparation du
 conteneur de … ». Deux agents du même harness qui démarrent ensemble ne
 construisent l'image qu'une fois.
+
+Antigravity n'est pas sur npm : son image prend l'archive officielle du registre
+ACP (`ContainerRecipe::archive`, `catalog.rs`), avec une adresse et une somme SHA-256
+par processeur (amd64, arm64). Si la somme diffère, la construction échoue. Il se
+mettrait à jour tout seul : `AGY_CLI_DISABLE_AUTO_UPDATE=true` l'en empêche. L'image
+pèse environ 1,1 Go.
 
 Le pont MCP est un script Node sans dépendance
 (`crates/binome-agents/src/binome-mcp.js`) : le binaire `binome` du PC ne peut pas
@@ -135,6 +159,9 @@ tournent dans leur propre image, `binome-recettes:<empreinte>`, avec Node,
 Python, Git et les outils demandés par `.binome/recettes.json`. Leur `/root` est
 le dossier `<projets>/.conteneurs/caches/<projet>`, sans aucune configuration de
 harness. Le terminal de l'humain s'ouvre dans la même image ([terminal.md](terminal.md)).
+
+Les scripts de la carte Image ont aussi la leur, `binome-images:<empreinte>`, sans
+réseau ni dossier du projet (voir [images.md](images.md) § 3).
 
 ## Podman dans les conteneurs
 

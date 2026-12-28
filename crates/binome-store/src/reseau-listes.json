@@ -9,6 +9,7 @@
       "opencode": ["opencode.ai", "models.dev", "api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"],
       "qwen-code": ["chat.qwen.ai", "portal.qwen.ai", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"],
       "gemini": ["generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "www.googleapis.com"],
+      "antigravity": ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "aicode.googleapis.com", "businessaicode.googleapis.com", "generativelanguage.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "www.googleapis.com"],
       "copilot": ["api.githubcopilot.com", "copilot-proxy.githubusercontent.com", "github.com", "api.github.com"],
       "cursor": ["cursor.sh", "cursor.com"],
       "goose": ["api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"],

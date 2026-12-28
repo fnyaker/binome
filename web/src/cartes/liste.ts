@@ -8,6 +8,7 @@ import { estMethodes } from "../methodes";
 import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estCroquis } from "../croquis";
+import { estCarteImage } from "../image";
 import type { NomIcone } from "../components/Icone";
 import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
@@ -34,6 +35,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCroquis(e)) return "crayon";
+  if (estCarteImage(e)) return "image";
   if (estCarteFlux(e)) return "flux";
   if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
@@ -50,6 +52,7 @@ function typeDe(e: ElementJSON): string {
   if (estEquipe(e)) return "Équipe";
   if (estTournoi(e)) return "Tournoi";
   if (estCroquis(e)) return "Croquis";
+  if (estCarteImage(e)) return "Image";
   if (estCarteFlux(e)) return "Flux";
   if (estQualite(e)) return "Qualité";
   return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);

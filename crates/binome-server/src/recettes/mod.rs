@@ -121,7 +121,7 @@ pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
 /// (`docs/partage-fils.md`), quand ses recettes y tournent.
 #[derive(Debug, Clone)]
 pub(crate) struct Ailleurs {
-    dossier: PathBuf,
+    pub(crate) dossier: PathBuf,
     /// Le nom de l'agent, ou du fil.
     agent: String,
 }

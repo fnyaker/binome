@@ -1878,3 +1878,99 @@ fn a_content_cut_short_is_not_shown() {
     assert_eq!(lu(1, false), Contenu::Absent);
     assert_eq!(blob(None), Contenu::Absent);
 }
+
+#[tokio::test]
+async fn the_branch_of_a_request_comes_into_the_project() {
+    for conteneur in [false, true] {
+        let b = banc(conteneur);
+        b.depot().await;
+        let (_, adresse) = b.distant("sha1");
+        b.pousser(Some(&adresse)).await.unwrap();
+        // Quelqu'un d'autre ouvre une demande, sur une branche à lui.
+        let clone = b.chemin("demande");
+        let autre = |args: &[&str]| b.git_dans(&clone, args);
+        let nom = clone.to_str().unwrap();
+        b.git_dans(b.dir.path(), &["clone", "-q", &adresse, nom]);
+        autre(&["switch", "-qc", "feat/x"]);
+        let ajouter = |f: &str| {
+            std::fs::write(clone.join(f), f).unwrap();
+            autre(&["add", "."]);
+            autre(&["commit", "-qm", f]);
+            autre(&["push", "-q", "origin", "feat/x"]);
+        };
+        ajouter("b.txt");
+
+        // Ce qui n'est pas commité reste là.
+        b.ecrire("brouillon.txt", "à moi");
+        b.salle.aller_sur(&LOCALE, "feat/x").await.unwrap();
+        let etat = b.etat().await;
+        assert_eq!(
+            (&etat["branche"], &etat["suivie"], &etat["retard"]),
+            (&json!("feat/x"), &json!("origin/feat/x"), &json!(0))
+        );
+        assert!(b.travail.join("b.txt").exists() && b.travail.join("brouillon.txt").exists());
+        let suit = ["config", "--get", "branch.feat/x.remote"];
+        assert_eq!(b.git_dans(&b.travail, &suit).trim(), "origin");
+
+        // Plus tard, elle a avancé : la branche d'ici la rattrape.
+        b.salle.changer_branche("main", false).await.unwrap();
+        assert!(!b.travail.join("b.txt").exists());
+        ajouter("c.txt");
+        b.salle.aller_sur(&LOCALE, "feat/x").await.unwrap();
+        assert!(b.travail.join("c.txt").exists());
+        ajouter("d.txt");
+        b.salle.aller_sur(&LOCALE, "feat/x").await.unwrap();
+        assert!(b.travail.join("d.txt").exists(), "déjà dessus");
+
+        // Une autre se lit sans y aller : de quoi la fusionner sans réseau.
+        autre(&["push", "-q", "origin", "feat/x:refs/heads/lue"]);
+        b.salle.rapporter(&LOCALE, "lue").await.unwrap();
+        assert_eq!(b.etat().await["branche"], "feat/x");
+        let d = b.travail.clone();
+        b.git_dans(
+            &d,
+            &["rev-parse", "--verify", "-q", "refs/remotes/origin/lue"],
+        );
+        assert!(b.salle.rapporter(&LOCALE, "../x").await.is_err());
+
+        // Un fichier d'ici serait écrasé : rien ne bouge.
+        b.salle.changer_branche("main", false).await.unwrap();
+        autre(&["switch", "-qc", "feat/y"]);
+        std::fs::write(clone.join("brouillon.txt"), "à elle").unwrap();
+        autre(&["add", "."]);
+        autre(&["commit", "-qm", "y"]);
+        autre(&["push", "-q", "origin", "feat/y"]);
+        assert!(b.salle.aller_sur(&LOCALE, "feat/y").await.is_err());
+        assert_eq!(b.etat().await["branche"], "main");
+
+        let absente = b.salle.aller_sur(&LOCALE, "nulle").await.unwrap_err();
+        assert!(absente.contains("pas de branche « nulle »"), "{absente}");
+        let faux = b.salle.aller_sur(&LOCALE, "-x").await.unwrap_err();
+        assert_eq!(faux, "« -x » n'est pas un nom de branche.");
+        assert_eq!(b.etat().await["branche"], "main");
+    }
+}
+
+#[tokio::test]
+async fn the_linked_access_serves_github_over_https_only() {
+    let b = banc(false);
+    let pc = b.salle.chat().git_du_pc();
+    let a_le_jeton = async |adresse: &str| {
+        let env = b.salle.acces_vers(&pc, &LOCALE, adresse).await;
+        assert!(env.iter().any(|(k, _)| *k == "GIT_ALLOW_PROTOCOL"));
+        env.contains(&("BINOME_GITHUB_JETON", "jeton-relie".into()))
+    };
+    let memoire = binome_store::coffre::TrousseauMemoire::default();
+    b.etat.set_vault(Arc::new(memoire));
+    assert!(!a_le_jeton("https://github.com/a/b").await, "rien de relié");
+    let c = crate::connexions::Connexion {
+        acces: "jeton-relie".into(),
+        ..Default::default()
+    };
+    crate::connexions::poser(b.etat.coffre(), "github", &c)
+        .await
+        .unwrap();
+    assert!(a_le_jeton("https://github.com/a/b").await);
+    assert!(!a_le_jeton("git@github.com:a/b").await);
+    assert!(!a_le_jeton("https://exemple.fr/a/b").await);
+}

@@ -202,6 +202,7 @@ fn peut_lancer(chemin: &str) -> bool {
     // Où qu'il soit : un agent se lance aussi dans un sous-dossier.
     let noms = [
         ".binome",
+        ".agents",
         ".claude",
         ".codex",
         ".gemini",
@@ -853,6 +854,7 @@ mod tests {
             "a/b/.vscode/tasks.json",
             "sous/.envrc",
             "opencode.json",
+            ".agents/hooks.json",
         ] {
             assert!(peut_lancer(oui), "{oui}");
         }

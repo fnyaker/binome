@@ -202,6 +202,10 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
         },
     );
+    // L'API d'un autre GitHub : tests (docs/code.md § 7).
+    if let Ok(adresse) = std::env::var("BINOME_GITHUB_API") {
+        state.set_github(adresse);
+    }
     if let Some(coffre) = trousseau.ouvrir().map_err(anyhow::Error::msg)? {
         state.set_vault(coffre);
     }

@@ -7,6 +7,8 @@
 //! - `require_token` exige le jeton généré au lancement, ou celui d'un
 //!   appareil associé.
 
+use std::collections::HashMap;
+
 use axum::extract::{MatchedPath, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
@@ -71,7 +73,7 @@ pub async fn require_capture_token(
 /// routes refusent : un agent n'agit jamais comme l'humain.
 pub(crate) async fn require_agent_token(
     State(state): State<AppState>,
-    Path(projet): Path<String>,
+    Path(chemin): Path<HashMap<String, String>>,
     Query(q): Query<McpQuery>,
     req: Request,
     next: Next,
@@ -83,7 +85,8 @@ pub(crate) async fn require_agent_token(
         )
             .into_response();
     }
-    let jeton = state.jeton_agent(&projet, &q.qui());
+    let projet = chemin.get("id").map_or("", String::as_str);
+    let jeton = state.jeton_agent(projet, &q.qui());
     exiger(&[&jeton, state.token()], req, next).await
 }
 

@@ -69,6 +69,7 @@ import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
 import { carteMethodes, estMethodes } from "../methodes";
 import { estCroquis } from "../croquis";
+import { estCarteImage } from "../image";
 import { estFichier } from "../fichier";
 import { estNavigateur } from "../navigateur";
 import { estQualite } from "../qualite";
@@ -78,6 +79,7 @@ import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
 import MethodesVue from "./MethodesVue";
 import CroquisVue from "./CroquisVue";
+import ImageVue from "./ImageVue";
 import FichierVue from "./FichierVue";
 import EquipeVue from "./EquipeVue";
 import TournoiVue from "./TournoiVue";
@@ -1783,6 +1785,21 @@ function Element(props: {
                   }
                 >
                 <Show
+                  when={!estCarteImage(el())}
+                  fallback={
+                    <ImageVue
+                      {...communs}
+                      repliees={repliees()}
+                      sync={sync}
+                      id={props.id}
+                      onReglages={props.onReglages}
+                      agrandie={props.agrandie}
+                      onAgrandir={props.onAgrandir}
+                      onPleinEcran={props.onPleinEcran}
+                    />
+                  }
+                >
+                <Show
                   when={!estCroquis(el())}
                   fallback={
                     <CroquisVue
@@ -1827,6 +1844,7 @@ function Element(props: {
                     onEchap={props.onEchap}
                     onAnnuler={props.onAnnuler}
                   />
+              </Show>
               </Show>
               </Show>
               </Show>

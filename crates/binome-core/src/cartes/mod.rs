@@ -162,6 +162,8 @@ pub struct Manifest {
     pub tournoi: bool,
     /// La carte est une feuille où dessiner (`docs/reperes.md` § 6).
     pub croquis: bool,
+    /// L'interface y dessine une image à créer ou à retoucher (`docs/images.md`).
+    pub image: bool,
     /// La carte écrit dans la mémoire du projet (`docs/cartes.md` § 6).
     pub memoire: bool,
     /// Les flux de travail que la carte peut lancer, par leur nom
@@ -246,6 +248,11 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.croquis vaut true ou false.")?;
                 }
+                "image" => {
+                    m.image = valeur
+                        .as_bool()
+                        .ok_or("manifeste.image vaut true ou false.")?;
+                }
                 "memoire" => {
                     m.memoire = valeur
                         .as_bool()
@@ -269,7 +276,7 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux."
                     ));
                 }
             }
@@ -338,6 +345,9 @@ impl Manifest {
         }
         if self.croquis {
             o.insert("croquis".into(), json!(true));
+        }
+        if self.image {
+            o.insert("image".into(), json!(true));
         }
         if self.memoire {
             o.insert("memoire".into(), json!(true));
@@ -856,6 +866,19 @@ mod tests {
     }
 
     #[test]
+    fn a_card_may_be_an_image_to_retouch() {
+        let v = json!({ "image": true });
+        let m = Manifest::lire(&v).unwrap();
+        assert!(m.image && !m.suit_le_code());
+        assert_eq!(m.json(), v);
+        assert!(!Manifest::lire(&json!({ "image": false })).unwrap().image);
+        assert_eq!(
+            Manifest::lire(&json!({ "image": "oui" })).unwrap_err(),
+            "manifeste.image vaut true ou false."
+        );
+    }
+
+    #[test]
     fn a_card_may_be_a_sheet_to_draw_on() {
         let v = json!({ "croquis": true });
         let m = Manifest::lire(&v).unwrap();
@@ -983,7 +1006,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

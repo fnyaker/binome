@@ -16,6 +16,8 @@ export function Choix(
     valeur: string;
     options: readonly { valeur: string; libelle: string }[];
     disabled?: boolean;
+    /** Des noms à ne pas réécrire : sans capitale ajoutée. */
+    brut?: boolean;
     onChange: (v: string) => void;
   },
 ) {
@@ -36,7 +38,7 @@ export function Choix(
       <For each={props.options}>
         {(o) => (
           <option value={o.valeur} selected={o.valeur === props.valeur}>
-            {majuscule(o.libelle)}
+            {props.brut ? o.libelle : majuscule(o.libelle)}
           </option>
         )}
       </For>

@@ -18,7 +18,7 @@ use tokio::process::Command;
 use binome_core::recettes::{Outil, Recettes};
 
 use crate::acp::AcpCommand;
-use crate::catalog::ContainerRecipe;
+use crate::catalog::{Archive, ContainerRecipe};
 use crate::detect;
 use crate::versions::{Choisies, exact};
 
@@ -242,16 +242,38 @@ fn podman_dedans(nested: bool) -> &'static str {
     if nested { PODMAN } else { "" }
 }
 
+/// Pose le programme d'une archive dans l'image sous le nom `program`, si sa
+/// somme est la bonne.
+fn poser_archive(archive: &Archive, program: &str) -> String {
+    let Archive {
+        version,
+        membre,
+        amd64,
+        arm64,
+    } = archive;
+    format!(
+        "RUN set -e; case \"$(dpkg --print-architecture)\" in \\\n \
+         amd64) adresse={} somme={} ;; \\\n \
+         arm64) adresse={} somme={} ;; \\\n \
+         *) echo \"{program} {version} : ni amd64, ni arm64\" >&2; exit 1 ;; \\\n \
+         esac; d=$(mktemp -d); \\\n \
+         curl -fsSL --proto =https --retry 3 -o \"$d/archive\" \"$adresse\"; \\\n \
+         echo \"$somme  $d/archive\" | sha256sum -c -; \\\n \
+         tar -xzf \"$d/archive\" -C \"$d\" {membre}; \\\n \
+         install -m 755 \"$d/{membre}\" /usr/local/bin/{program}; rm -r \"$d\"\n",
+        amd64.0, amd64.1, arm64.0, arm64.1,
+    )
+}
+
 /// Le `Containerfile` de l'image d'un harness ; `nested` : avec Podman dedans ;
 /// `versions` : celles que l'humain a choisies (voir [`crate::versions`]).
 pub fn containerfile(recipe: &ContainerRecipe, nested: bool, versions: &Choisies) -> String {
     let paquets: Vec<_> = recipe.packages.iter().map(|p| exact(p, versions)).collect();
-    format!(
-        "{BASE}{}RUN npm install -g {}\n{}",
-        podman_dedans(nested),
-        paquets.join(" "),
-        image_end()
-    )
+    let harness = match &recipe.archive {
+        Some(archive) => poser_archive(archive, recipe.program),
+        None => format!("RUN npm install -g {}\n", paquets.join(" ")),
+    };
+    format!("{BASE}{}{harness}{}", podman_dedans(nested), image_end())
 }
 
 /// Le `Containerfile` où tournent les recettes d'un projet (voir
@@ -442,6 +464,29 @@ pub fn documents_command(
     nom: &str,
     options: &RunOptions,
 ) -> AcpCommand {
+    let mut args = isole(name, options);
+    args.push("-v".into());
+    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!(
+        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
+    ));
+    args.push("sh".into());
+    args.extend(conversion_args(
+        "file:///tmp/profil",
+        "/tmp/sortie",
+        &format!("{DOCUMENT_MOUNT}/{nom}"),
+    ));
+    AcpCommand {
+        program: runtime.path.clone(),
+        args,
+        env: vec![],
+    }
+}
+
+/// Le début d'un `run` où rien de ce qui s'exécute n'est de confiance : ni
+/// réseau, ni droits, ni rien où écrire hors de `/tmp`.
+fn isole(name: &str, options: &RunOptions) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--rm", "--init", "--name", name, "--label"]
         .map(String::from)
         .to_vec();
@@ -468,17 +513,62 @@ pub fn documents_command(
     if let Some(memory) = &options.memory {
         args.extend(["--memory".to_string(), memory.clone()]);
     }
+    args
+}
+
+/// Où l'image à retoucher et le script sont montés, en lecture.
+pub const IMAGE_MOUNT: &str = "/image";
+/// L'image à retoucher, dans son dossier.
+pub const IMAGE_ENTREE: &str = "entree.png";
+/// Le script, dans le même dossier.
+pub const IMAGE_SCRIPT: &str = "script";
+
+/// Le `Containerfile` où tournent les scripts de retouche (voir
+/// `docs/images.md` § 3) : ImageMagick et Python, rien d'autre.
+pub fn images_containerfile() -> String {
+    "FROM docker.io/library/debian:bookworm-slim\n\
+     RUN apt-get update \\\n \
+     && apt-get install -y --no-install-recommends imagemagick python3 python3-pil python3-numpy python3-skimage fonts-dejavu-core fonts-urw-base35 \\\n \
+     && rm -rf /var/lib/apt/lists/*\n"
+        .into()
+}
+
+/// Le nom de l'image des scripts de retouche.
+pub fn images_tag() -> String {
+    tag_of("images", &images_containerfile())
+}
+
+/// L'image des scripts de retouche, construite si elle manque ; `progress`
+/// est alors prévenu.
+pub async fn ensure_images_image(
+    runtime: &Runtime,
+    progress: impl Fn(&str),
+) -> Result<String, String> {
+    let texte = images_containerfile();
+    ensure_built(runtime, "images", &texte, progress, DOCUMENTS_TIMEOUT).await
+}
+
+/// `<moteur> run …` : lance le script de `dossier` par `programme` (`sh` ou
+/// `python3`) et écrit sur sa sortie l'image qu'il a rangée dans `$SORTIE`,
+/// d'extension `extension`.
+pub fn images_command(
+    runtime: &Runtime,
+    image: &str,
+    name: &str,
+    dossier: &Path,
+    (programme, extension): (&str, &str),
+    options: &RunOptions,
+) -> AcpCommand {
+    let mut args = isole(name, options);
     args.push("-v".into());
-    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
-    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!("{}:{IMAGE_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", "-e"].map(String::from));
+    args.push(format!("ENTREE={IMAGE_MOUNT}/{IMAGE_ENTREE}"));
+    args.push("-e".into());
+    args.push(format!("SORTIE=/tmp/sortie.{extension}"));
+    args.extend([image, "sh", "-c"].map(String::from));
     args.push(format!(
-        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
-    ));
-    args.push("sh".into());
-    args.extend(conversion_args(
-        "file:///tmp/profil",
-        "/tmp/sortie",
-        &format!("{DOCUMENT_MOUNT}/{nom}"),
+        "{programme} {IMAGE_MOUNT}/{IMAGE_SCRIPT} >&2 && cat \"$SORTIE\""
     ));
     runtime.commande(args)
 }
@@ -1591,6 +1681,116 @@ mod tests {
     }
 
     #[test]
+    fn an_archive_is_pinned_by_its_sum_for_each_processor() {
+        let recette = recipe("antigravity");
+        let archive = recette.archive.unwrap();
+        assert!(crate::versions::Version::lire(archive.version).is_some());
+        for (adresse, somme) in [archive.amd64, archive.arm64] {
+            assert!(adresse.starts_with("https://"), "{adresse}");
+            assert!(adresse.contains(&format!("/{}-", archive.version)));
+            assert_eq!(somme.len(), 64);
+            assert!(somme.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+        assert_ne!(archive.amd64, archive.arm64);
+        let f = containerfile(&recette, false, &Choisies::new());
+        assert!(f.starts_with(BASE) && f.ends_with(&image_end()));
+        assert!(!f.contains("npm install"), "{f}");
+        // Rien ne remplace dans l'image la version épinglée.
+        assert!(
+            recette
+                .env
+                .contains(&("AGY_CLI_DISABLE_AUTO_UPDATE", "true"))
+        );
+        // Une autre somme, une autre image.
+        let mut autre = recette;
+        autre.archive = Some(Archive {
+            amd64: (archive.amd64.0, archive.arm64.1),
+            ..archive
+        });
+        let tag = |r| image_tag("antigravity", r, false, &Choisies::new());
+        assert_ne!(tag(&recette), tag(&autre));
+    }
+
+    /// La ligne de l'image, lancée pour de vrai avec un faux téléchargement.
+    #[test]
+    fn an_archive_with_another_sum_is_not_installed() {
+        let d = tempfile::tempdir().unwrap();
+        let (bin, pose) = (d.path().join("bin"), d.path().join("pose"));
+        for dossier in [&bin, &pose] {
+            std::fs::create_dir(dossier).unwrap();
+        }
+        script(d.path(), "outil", "echo bonjour");
+        let sh = |texte: &str| {
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+            std::process::Command::new("sh")
+                .args(["-c", texte])
+                .current_dir(d.path())
+                .env("PATH", path)
+                .output()
+                .unwrap()
+        };
+        let somme = sh("tar -czf a.tgz outil && sha256sum a.tgz | cut -d' ' -f1");
+        let somme = String::from_utf8(somme.stdout).unwrap();
+        let somme: &'static str = Box::leak(somme.trim().to_string().into_boxed_str());
+        let archive = Archive {
+            version: "1.0.0",
+            membre: "outil",
+            amd64: ("https://x/amd64", somme),
+            arm64: ("https://x/arm64", "00"),
+        };
+        script(
+            &bin,
+            "curl",
+            &format!(
+                "for a; do :; done; echo \"$a\" >> {0}/lu\nwhile [ \"$1\" != -o ]; do shift; done\ncp {0}/a.tgz \"$2\"",
+                d.path().display()
+            ),
+        );
+        let ligne = poser_archive(&archive, "commande");
+        let ligne = ligne.strip_prefix("RUN ").unwrap();
+        let ligne = ligne.replace("/usr/local/bin", pose.to_str().unwrap());
+        let commande = pose.join("commande");
+        let essai = |processeur: &str| {
+            script(&bin, "dpkg", &format!("echo {processeur}"));
+            let s = sh(&ligne);
+            (s.status.success(), commande.exists())
+        };
+        assert_eq!(essai("riscv64"), (false, false));
+        assert!(!d.path().join("lu").exists(), "rien n'est téléchargé");
+        assert_eq!(essai("arm64"), (false, false));
+        assert_eq!(essai("amd64"), (true, true));
+        let lu = std::fs::read_to_string(d.path().join("lu")).unwrap();
+        assert_eq!(lu, "https://x/arm64\nhttps://x/amd64\n");
+        let dit = std::process::Command::new(&commande).output().unwrap();
+        assert_eq!(dit.stdout, b"bonjour\n");
+    }
+
+    /// `~/.gemini` garde aussi les conversations de l'application et le compte
+    /// de Gemini CLI : seul ce qu'il faut à Antigravity suit.
+    #[test]
+    fn antigravity_takes_its_account_and_settings_only() {
+        let (pc, copie) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let poses = [
+            (".gemini/antigravity-cli/antigravity-oauth-token", true),
+            (".gemini/antigravity-cli/settings.json", true),
+            (".gemini/config/mcp_config.json", true),
+            (".gemini/GEMINI.md", true),
+            (".gemini/oauth_creds.json", false),
+            (".gemini/antigravity-cli/conversation_summaries.db", false),
+            (".gemini/antigravity-cli/log/acp.log", false),
+        ];
+        for (rel, _) in poses {
+            let f = pc.path().join(rel);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, rel).unwrap();
+        }
+        sync_config(pc.path(), copie.path(), recipe("antigravity").config, None);
+        for (rel, suit) in poses {
+            assert_eq!(copie.path().join(rel).exists(), suit, "{rel}");
+        }
+    }
+
+    #[test]
     fn the_image_tag_is_stable_and_follows_the_recipe() {
         let tag = image_tag("opencode", &recipe("opencode"), false, &Choisies::new());
         assert_eq!(
@@ -1783,6 +1983,41 @@ exit 0
             &RunOptions::default(),
         );
         assert!(!c.args.iter().any(|a| a == "--cpus" || a == "--memory"));
+    }
+
+    #[tokio::test]
+    async fn a_script_only_sees_its_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let tag = ensure_images_image(&engine, |_| {}).await.unwrap();
+        assert_eq!(tag, images_tag());
+        assert!(tag.starts_with("binome-images:"), "{tag}");
+        let texte = std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap();
+        assert_eq!(texte, images_containerfile());
+        for outil in [
+            "imagemagick",
+            "python3-pil",
+            "python3-skimage",
+            "fonts-urw-base35",
+        ] {
+            assert!(texte.contains(outil), "{outil}");
+        }
+        let options = RunOptions {
+            project: "p".into(),
+            memory: Some("1g".into()),
+            ..RunOptions::default()
+        };
+        let quoi = ("python3", "png");
+        let c = images_command(&podman(), "i", "n", Path::new("/t"), quoi, &options);
+        assert_eq!(c.program, podman().path);
+        assert_eq!(
+            c.args.join(" "),
+            "run --rm --init --name n --label fr.binome.projet=p --network none \
+             --security-opt label=disable --security-opt no-new-privileges --cap-drop ALL \
+             --read-only --tmpfs /tmp --memory 1g -v /t:/image:ro -w /tmp -e HOME=/tmp \
+             -e ENTREE=/image/entree.png -e SORTIE=/tmp/sortie.png i sh -c \
+             python3 /image/script >&2 && cat \"$SORTIE\""
+        );
     }
 
     #[tokio::test]
@@ -2497,7 +2732,8 @@ exit 0
     fn every_recipe_names_a_program_and_packages() {
         for spec in crate::CATALOG {
             if let Some(recipe) = spec.container {
-                assert!(!recipe.packages.is_empty(), "{}", spec.id);
+                let npm = !recipe.packages.is_empty();
+                assert_ne!(npm, recipe.archive.is_some(), "{}", spec.id);
                 assert!(!recipe.program.is_empty(), "{}", spec.id);
                 assert!(!recipe.config.is_empty(), "{}", spec.id);
             }
@@ -2515,6 +2751,7 @@ exit 0
                 "pi",
                 "opencode",
                 "qwen-code",
+                "antigravity",
                 "gemini"
             ]
         );

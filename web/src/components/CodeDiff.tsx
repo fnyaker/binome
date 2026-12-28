@@ -1,7 +1,7 @@
 // La différence d'un fichier, bloc par bloc (docs/code.md § 3) : chaque bloc se
 // garde ou se rejette, et des lignes choisies se citent ou se commentent.
 
-import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Index, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import { empreinteBloc, langueDe, versEditeur } from "../code";
 import { blocs, compterLignes, lignes, mots, rangees } from "../differences";
@@ -31,6 +31,8 @@ export default function CodeDiff(props: {
   occupe?: boolean;
   choix: Plage | null;
   onChoix: (p: Plage | null) => void;
+  /** Ce qui se montre sous une ligne : ses numéros d'avant et d'après. */
+  sous?: (a: number | null, b: number | null) => JSX.Element;
 }) {
   const avant = createMemo(() => lignes(versEditeur(props.avant)));
   const apres = createMemo(() => lignes(versEditeur(props.apres)));
@@ -208,6 +210,7 @@ export default function CodeDiff(props: {
                 return (r.t === "moins" ? c?.avant?.[r.a - 1] : c?.apres?.[r.b - 1]) ?? [[r.texte, ""] as Jeton];
               };
               return (
+                <>
                 <div class={`diff-ligne ${r.t}`} classList={{ choisie: choisie(r.b) }}>
                   <span class="diff-num" aria-hidden="true">
                     {r.a}
@@ -238,6 +241,8 @@ export default function CodeDiff(props: {
                     </Index>
                   </span>
                 </div>
+                {props.sous?.(r.a, r.b)}
+                </>
               );
             }}
           </For>

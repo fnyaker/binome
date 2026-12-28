@@ -6,7 +6,7 @@ use super::recettes::sur_le_pc;
 use super::*;
 
 impl Env {
-    fn dossier_fil(&self, id: &str) -> PathBuf {
+    pub(crate) fn dossier_fil(&self, id: &str) -> PathBuf {
         self.data.path().join(&self.project).join("fils").join(id)
     }
 

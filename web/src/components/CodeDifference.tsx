@@ -30,6 +30,14 @@ export interface SourceDiff {
   reprendre?: () => Promise<void>;
   /** De qui vient l'après, s'il n'est pas dans le projet : à lui les commentaires. */
   auteur?: Auteur;
+  /** Elle se relit quand ceci change. */
+  version?: () => unknown;
+  /** Elle montre un autre dépôt : le fichier du projet n'est pas celui-là. */
+  ailleurs?: boolean;
+  /** Ce qui se montre sous une ligne (`CodeDiff`). */
+  sous?: (a: number | null, b: number | null) => JSX.Element;
+  /** Ce qui se fait des lignes choisies, à la place de les commenter à un agent. */
+  pied?: (p: { choix: () => Plage | null; texte: () => string; fermer: () => void }) => JSX.Element;
 }
 
 const DEPASSE = "Ces lignes ont encore changé depuis. Ouvre le fichier pour les reprendre à la main.";
@@ -54,8 +62,9 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
   };
   onMount(lire);
   // Qui a changé ce fichier en dernier : à lui les commentaires.
-  onMount(() => !ctx.disque(chemin) && void ctx.relire(chemin).catch(() => {}));
+  onMount(() => !source.ailleurs && !ctx.disque(chemin) && void ctx.relire(chemin).catch(() => {}));
   createEffect(on(paire, () => setChoix(null)));
+  createEffect(on(() => source.version?.(), lire, { defer: true }));
   onCleanup(ctx.sync.surCode((e) => source.vivante && (e.git || e.copies || concerne(e, chemin)) && void lire()));
 
   /** Il y a un avant et un après : chaque bloc se décide. */
@@ -124,7 +133,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
           )}
         </Show>
         {/* Un fichier qui n'est que dans une copie ne s'ouvre pas dans le projet. */}
-        <Show when={!source.auteur || paire()?.avant != null}>
+        <Show when={!source.ailleurs && (!source.auteur || paire()?.avant != null)}>
           <button class="court" onClick={() => ctx.ouvrirFichier(chemin)}>
             {ctx.habit ? "Fermer" : "Ouvrir"}
           </button>
@@ -155,15 +164,23 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
                   occupe={occupe()}
                   choix={choix()}
                   onChoix={setChoix}
+                  sous={source.sous}
                 />
                 <Show when={p().apres !== null}>
-                  <CodeLignes
-                    ctx={ctx}
-                    chemin={chemin}
-                    texte={versEditeur(p().apres!)}
-                    choix={choix()}
-                    dernier={source.auteur ?? ctx.disque(chemin)?.dernier ?? null}
-                  />
+                  <Show
+                    when={source.pied}
+                    fallback={
+                      <CodeLignes
+                        ctx={ctx}
+                        chemin={chemin}
+                        texte={versEditeur(p().apres!)}
+                        choix={choix()}
+                        dernier={source.auteur ?? ctx.disque(chemin)?.dernier ?? null}
+                      />
+                    }
+                  >
+                    {(pied) => pied()({ choix, texte: () => versEditeur(p().apres!), fermer: () => setChoix(null) })}
+                  </Show>
                 </Show>
               </>
             }

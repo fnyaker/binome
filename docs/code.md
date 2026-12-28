@@ -7,7 +7,7 @@ Tout se passe dans une carte « Code » du canevas (modèle `code`, manifeste
 
 ## 1. Ce que montre la carte
 
-Quatre onglets à gauche, le contenu à droite (sur téléphone : l'un, puis l'autre,
+Cinq onglets à gauche, le contenu à droite (sur téléphone : l'un, puis l'autre,
 avec le bouton retour).
 
 | Onglet | Contenu |
@@ -16,6 +16,7 @@ avec le bouton retour).
 | Changements | les versions, la plus récente en haut : « Assistant, 14:32, 3 fichiers, +40 −12 », « Toi », « Hors de Binome » ; une version s'ouvre sur ses fichiers et leurs différences |
 | Copies | le travail des agents qui ont leur propre copie des fichiers, à relire et à reprendre (voir [copies.md](copies.md)) |
 | Git | la branche, les fichiers modifiés depuis le dernier commit, le message, « Commiter », « Récupérer », « Pousser », les derniers commits |
+| GitHub | les demandes de fusion du dépôt : les ouvrir, les relire ligne à ligne, voir leurs tests, les faire corriger, les fusionner (§ 7) |
 
 - **En direct.** Un fichier ouvert suit le disque. « Suivre » (allumé au
   départ) ouvre le fichier que l'agent vient de changer, sauf si l'humain a une
@@ -201,3 +202,53 @@ le fichier ouvert par un serveur de langage **déjà installé** ; Binome n'en i
 200 au plus). Moteur : `crates/binome-server/src/langages/`.
 
 Pas fait : aller à la définition, compléter, corriger d'un geste.
+
+## 7. Demandes de fusion sur GitHub
+
+L'onglet « GitHub » mène une demande de bout en bout, téléphone compris : l'ouvrir, la relire, la faire
+corriger par un agent, la fusionner. Il s'adresse au dépôt de github.com que nomme le distant du projet.
+
+- **Relier.** Une fois pour tous les projets : « Relier avec l'accès de ce PC » reprend celui de GitHub
+  CLI (`gh auth token`) ou de Git (`git credential fill`) ; sinon un jeton se colle, et la page de GitHub
+  qui le crée s'ouvre déjà remplie avec les seuls droits utiles (`contents` et `pull_requests` en
+  écriture, `actions` et `statuses` en lecture). L'accès est essayé, puis gardé dans le coffre
+  ([securite.md](securite.md) § 7). Il sert aussi à récupérer et pousser en `https://` vers github.com.
+- **Ouvrir.** Depuis la branche du projet, poussée au passage. Le titre part du dernier commit ; ce qui
+  n'est pas commité est annoncé. Sur la branche principale, l'onglet dit comment en créer une.
+- **Relire.** Un fichier s'ouvre avec les remarques sous leurs lignes. Une remarque écrite attend dans ce
+  navigateur ; toutes partent ensemble, avec l'avis : commenter, approuver, demander des changements.
+  Tant qu'il en reste, les fichiers se montrent tels qu'on les a lus, même si la demande avance.
+- **Tests.** Ceux du dernier commit, les échecs d'abord. Ceux de GitHub Actions s'ouvrent sur la fin de
+  leur journal. L'onglet se relit seul, toutes les 20 s quand des tests tournent, sinon chaque minute,
+  et jamais page cachée.
+- **Faire corriger.** Met le projet sur la branche de la demande, à jour, puis confie à un agent, dans le
+  fil, les remarques pas réglées, les tests en échec avec la fin de trois journaux au plus, et les conflits
+  (l'autre branche est déjà récupérée). L'agent se sert de ses outils `commiter` et `pousser`, avec leurs
+  accords habituels.
+- **Fusionner.** Seulement ce qu'on a lu : un commit arrivé depuis fait refuser la fusion. La façon de
+  fusionner se retient ; effacer la branche se demande chaque fois. Fermer sans fusionner s'annule.
+
+L'accès ne sort jamais du moteur : ni la page, ni les agents, ni le journal ne le voient.
+
+Routes, sous `/api/projects/{id}/code/github` (424 : l'accès est à relier) :
+
+| Route | Rend |
+| --- | --- |
+| `POST`, `DELETE /api/github/connexion` `{ jeton? }` | `{ compte }` |
+| `GET` (la racine) | `{ depot: { proprietaire, nom } \| null, relie, compte }` |
+| `GET {propriétaire}/{nom}/bases` | les branches qui peuvent recevoir, la principale d'abord |
+| `GET`, `POST …/demandes` `?fermees=`, `{ titre, corps, de, vers, brouillon }` | les demandes ; la neuve |
+| `GET …/demandes/{n}` | la demande, ses fichiers, ses tests, ses remarques, sa conversation |
+| `GET …/demandes/{n}/fichier?chemin=&de=&base=&tete=` | `Paire` |
+| `POST …/demandes/{n}/relecture` `{ verdict, texte, tete, remarques }` | rien |
+| `POST …/demandes/{n}/fusionner` `{ methode, tete, effacerBranche }` | `{ avis }` : pourquoi la branche est restée |
+| `POST …/demandes/{n}/prete`, `…/mettre-a-jour` `{ tete }`, `…/fermer` `{ fermee }` | rien |
+| `POST …/demandes/{n}/branche` `{ nom, aussi? }` | rien ; met le projet sur cette branche |
+| `POST …/fils/{fil}/repondre` `{ texte }`, `…/regler` `{ regle }` | rien |
+| `GET …/tests/{travail}/journal` | la fin utile du journal, en texte |
+
+Limites : pas de remarque sur une ligne supprimée ; 300 fichiers, remarques ou messages au plus ; la
+branche d'une copie du dépôt chez quelqu'un d'autre se relit et se fusionne, sans s'y faire corriger. Un
+jeton à droits choisis ne voit que les tests de GitHub Actions et les états, faute d'un droit que GitHub
+n'offre pas. Pas fait : relancer un test, fusionner dès que les tests passent, GitHub Enterprise, GitLab.
+Moteur : `crates/binome-server/src/github/` et `src/connexions/`.

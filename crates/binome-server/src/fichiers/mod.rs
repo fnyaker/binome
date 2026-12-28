@@ -98,6 +98,18 @@ impl Racines {
         Ok(Racines { travail, dossiers })
     }
 
+    /// Les mêmes, vues d'une copie du dossier de travail : les autres dossiers
+    /// n'y sont plus qu'en lecture. La copie se fait avant, jamais ici.
+    pub(crate) fn en_copie(mut self, copie: &Path) -> Result<Racines, String> {
+        self.travail = copie
+            .canonicalize()
+            .map_err(|_| "Ta copie de travail n'est pas prête.".to_string())?;
+        for d in &mut self.dossiers {
+            d.ecriture = false;
+        }
+        Ok(self)
+    }
+
     pub(crate) fn travail(&self) -> &Path {
         &self.travail
     }

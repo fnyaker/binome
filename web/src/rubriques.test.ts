@@ -88,8 +88,8 @@ describe("rubriques des deux fenêtres", () => {
 
   it("les machines reliées aussi", () => {
     const ids = (proprietaire: boolean) => rubriquesApplication(proprietaire).map((r) => r.id);
-    expect(ids(true)).toContain("machines");
-    expect(ids(false)).toEqual(ids(true).filter((id) => id !== "machines"));
+    expect(ids(true)).toEqual(expect.arrayContaining(["machines", "services"]));
+    expect(ids(false)).toEqual(ids(true).filter((id) => id !== "machines" && id !== "services"));
   });
 
   it("la rubrique Comportement connaît chaque réglage hérité", () => {
