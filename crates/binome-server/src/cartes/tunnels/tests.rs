@@ -139,9 +139,10 @@ impl Page {
     }
 
     async fn envoyer(&mut self, octets: impl Into<Vec<u8>>) {
-        self.0
-            .send(Trame::Binary(octets.into().into()))
+        let envoi = self.0.send(Trame::Binary(octets.into().into()));
+        timeout(LONG, envoi)
             .await
+            .expect("le message part")
             .unwrap();
     }
 
@@ -177,8 +178,11 @@ impl BackEnd {
 
     async fn envoyer(&mut self, octets: &[u8]) {
         let n = u32::try_from(octets.len()).unwrap();
-        self.0.write_all(&n.to_be_bytes()).await.unwrap();
-        self.0.write_all(octets).await.unwrap();
+        let ecrire = async {
+            self.0.write_all(&n.to_be_bytes()).await.unwrap();
+            self.0.write_all(octets).await.unwrap();
+        };
+        timeout(LONG, ecrire).await.expect("le message part");
     }
 
     async fn message(&mut self) -> Vec<u8> {
@@ -466,17 +470,41 @@ async fn a_slow_back_end_holds_the_page() {
         lus += page.texte().await["lus"].as_u64().unwrap();
     }
     // Une page qui n'attend jamais est coupée.
-    let mut coupee = false;
-    for _ in 0..40 {
-        let m = Trame::Binary(vec![0; 1 << 20].into());
-        coupee |= timeout(LONG, page.0.send(m)).await.unwrap().is_err();
-    }
-    if !coupee {
-        page.0.flush().await.ok();
-        while let Ok(Some(Ok(Trame::Text(_)))) = timeout(LONG, page.0.next()).await {}
-    }
+    let inonder = async {
+        for _ in 0..40 {
+            let m = Trame::Binary(vec![0; 1 << 20].into());
+            if page.0.send(m).await.is_err() {
+                return;
+            }
+        }
+        while let Some(Ok(_)) = page.0.next().await {}
+    };
+    timeout(LONG, inonder).await.expect("elle est coupée");
     let mut seconde = e.page(&c, "ecran").await;
     seconde.ouvert(true).await;
+}
+
+#[tokio::test]
+async fn a_page_may_add_to_the_biggest_message_that_waits() {
+    let e = Essai::new().await;
+    let c = e.carte(json!({ "ecran": "complet" }));
+    let prise = e.prise(&c);
+    let _garde = servir(&prise).unwrap();
+    let mut page = e.page(&c, "ecran").await;
+    let mut fond = BackEnd::new(&prise, "tunnel-ecran.sock").await;
+    page.ouvert(true).await;
+    // Le premier part vers un back-end qui ne lit pas ; le deuxième, de la plus
+    // grande taille permise, attend toute la place.
+    let tailles = [1 << 20, 16 << 20, 1];
+    for t in tailles {
+        page.envoyer(vec![7; t]).await;
+        if t == tailles[0] {
+            assert_eq!(page.texte().await, json!({ "lus": 1 }));
+        }
+    }
+    for t in tailles {
+        assert_eq!(fond.message().await.len(), t);
+    }
 }
 
 #[tokio::test]

@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc};
 use tokio::time::Instant;
 
-use super::bouts::{Arrivee, Boite, PLACE, cout};
+use super::bouts::{Arrivee, Boite, cout};
 use super::{Cote, Inscription, Qui};
 use crate::AppState;
 use crate::acces::Associe;
@@ -42,9 +42,9 @@ const DEBIT_MIN: usize = 32 * 1024;
 /// Les messages directs en route vers une page, au plus. Un seul la laisserait
 /// attendre un aller-retour entre deux.
 const DIRECTS: usize = 2;
-/// Ce qu'une page peut avoir envoyé sans que ce soit relayé. La nôtre s'arrête
-/// bien avant ; une autre est coupée.
-const RETARD_MAX: usize = LONGUEUR_MAX + 2 * PLACE;
+/// Une page qui a déjà tout ça à relayer, et envoie encore, est coupée. La nôtre
+/// attend bien avant (`PLACE`).
+const RETARD_MAX: usize = LONGUEUR_MAX;
 
 #[derive(Deserialize)]
 pub(crate) struct Demande {
@@ -272,7 +272,7 @@ mod tests {
         passer(1).await;
         assert!(r.bloquee());
         // Lire remet la patience à neuf, une page honnête ou pas.
-        r.part(DEBIT_MIN * 10, None);
+        r.part(320 * 1024, None);
         r.lus(1);
         passer(25).await;
         assert!(!r.bloquee(), "dix secondes de plus pour les octets");
