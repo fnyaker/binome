@@ -563,4 +563,23 @@ pub(crate) mod tests {
         assert!(h.options.is_empty());
         assert!(start.elapsed() < Duration::from_secs(3));
     }
+
+    #[test]
+    fn une_erreur_se_lit() {
+        let absent = || std::io::Error::other("absent");
+        for (erreur, dit) in [
+            (
+                AcpError::Spawn(absent()),
+                "impossible de lancer l'agent : absent",
+            ),
+            (
+                AcpError::Timeout(1),
+                "l'agent n'a pas répondu dans les 1 secondes",
+            ),
+            (AcpError::Rejected("non".into()), "l'agent a refusé : non"),
+            (AcpError::from(absent()), "entrée/sortie : absent"),
+        ] {
+            assert_eq!(erreur.to_string(), dit);
+        }
+    }
 }
