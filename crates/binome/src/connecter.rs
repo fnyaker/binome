@@ -373,7 +373,7 @@ async fn inscrire(
                 return Ok(());
             }
             // Retiré du serveur : l'invitation le fait revenir, avec une clé neuve.
-            Etat::Arrete(Arret::Refus(Refus::Revoquee | Refus::Inconnue)) if i.confirmee() => {}
+            Etat::Arrete(Arret::Refus(Refus::Revoquee | Refus::Inconnue)) => {}
             Etat::Arrete(arret) => bail!(Definitif(explication(arret))),
             Etat::Attente(e) => bail!("Le serveur {serveur} n'a pas répondu ({e})."),
             Etat::Appel => break,

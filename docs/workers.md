@@ -44,7 +44,8 @@ Un programme neuf qui ne démarre pas laisse revenir l'ancien. Une inscription r
 - Aucune mise à jour automatique : un worker qui n'a plus la version du serveur refuse les images, et l'agent le dit.
 - Une image inutile reste sur son disque jusqu'à `podman image prune`, à lancer avec ce compte.
 - Les limites d'un PC relié valent ici : seul Claude Code y travaille, ni recettes ni services.
-ESSAIS
+- **Essayé** le 28 décembre 2026 dans des machines virtuelles, avec la commande copiée d'un vrai serveur : installation, programme tué puis relancé, redémarrage de la machine, arrêt propre, mise à jour, retrait du serveur, puis de la machine. Sous Debian 13 (Podman 5.4), un vrai conteneur s'est lancé, relié à ses sockets et arrêté avec les droits de ce service.
+- **Pas essayé** : deux machines distinctes, Tailscale, Fedora, Arch, Docker sans root, un autre processeur, un vrai harness avec un compte.
 
 ## Moteur
 
