@@ -85,7 +85,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lignes: Vec<&str> = liste.lines().collect();
     assert_eq!(lignes.len(), 26);
     assert!(
-        lignes[0].starts_with("- kanban (carte, livré, version 3) : Des colonnes")
+        lignes[0].starts_with("- kanban (carte, livré, version 4) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
@@ -95,7 +95,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
         .await;
-    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 3).\nDes colonnes"));
+    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 4).\nDes colonnes"));
     assert!(lu.contains("tache:<id>"), "{lu}");
     assert!(
         lu.contains("- colonnes (liste) : Colonnes, par défaut ["),

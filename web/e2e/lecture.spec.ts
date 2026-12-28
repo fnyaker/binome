@@ -83,12 +83,15 @@ test("le bouton d'un message le lit ; sans voix, il en propose une", async ({ pa
   expect(lues.at(-1)!.texte).toBe("Et voilà la fin de cette histoire.");
 
   // Jusqu'au bout, elle se tait seule ; mon message se lit aussi.
-  await ecrire(page, "Court.");
-  const mien = messageDe(page, "human").last();
+  const MOI = "Mon message, le temps de le voir.";
+  await ecrire(page, MOI);
+  // Pas « le dernier » : il peut ne pas être encore arrivé.
+  const mien = messageDe(page, "human").filter({ hasText: MOI });
   await mien.hover();
   await mien.getByRole("button", { name: "Lire le message" }).click();
-  await expect(barre(page)).toContainText("Court.");
-  await expect(barre(page)).toBeHidden();
+  await expect(barre(page)).toContainText(MOI);
+  // Le son simulé avance moins vite que l'horloge quand la machine peine.
+  await expect(barre(page)).toBeHidden({ timeout: 15_000 });
 });
 
 test("la réponse se lit pendant qu'elle s'écrit, et se tait dès que j'écris", async ({ page }) => {

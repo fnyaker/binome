@@ -96,6 +96,9 @@ struct Page {
     avant: Option<i64>,
     /// Il y en a eu d'autres, que l'historique ne sait plus rejouer.
     perdus: bool,
+    /// Les opérations reçues du navigateur qui demande, s'il s'est nommé : ce
+    /// qu'il vient d'écrire arrive par le WebSocket, parfois après sa demande.
+    recus: Option<Counter>,
 }
 
 #[derive(Serialize)]
@@ -193,6 +196,7 @@ fn page(room: &Room, canevas: Option<&str>, limite: usize, avant: i64) -> anyhow
         moments: trouves,
         avant: encore.then_some(debut),
         perdus,
+        recus: None,
     })
 }
 
@@ -286,9 +290,10 @@ struct Demande {
     canevas: Option<String>,
     limite: Option<usize>,
     avant: Option<i64>,
+    pair: Option<PeerID>,
 }
 
-/// `GET /api/projects/{id}/moments?canevas=&limite=&avant=`.
+/// `GET /api/projects/{id}/moments?canevas=&limite=&avant=&pair=`.
 async fn lister(
     State(s): State<AppState>,
     Path(id): Path<String>,
@@ -297,7 +302,17 @@ async fn lister(
     sur(&s, &id, move |room| {
         let limite = q.limite.unwrap_or(LIMITE).clamp(1, MAX_LIMITE);
         let avant = q.avant.unwrap_or(i64::MAX);
-        Ok(Json(page(room, q.canevas.as_deref(), limite, avant)?))
+        // Compté avant : la page aura au moins cela. Dans le journal et non dans
+        // le document, qui reçoit un geste un instant plus tôt.
+        let recus = match q.pair {
+            Some(p) => {
+                room.frise.completer(&room.journal())?;
+                Some(room.frise.version(i64::MAX).get(&p).copied().unwrap_or(0))
+            }
+            None => None,
+        };
+        let page = page(room, q.canevas.as_deref(), limite, avant)?;
+        Ok(Json(Page { recus, ..page }))
     })
     .await
 }

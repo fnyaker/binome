@@ -81,12 +81,24 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
   // À la souris, vers « Fait ».
   const second = await k.locator(".tache", { hasText: "Second essai" }).boundingBox();
   const fait = await colonne("Fait").locator(".taches").boundingBox();
-  await page.mouse.move(second!.x + 10, second!.y + 10);
+  // Tant que l'affichage n'a pas suivi, Chromium donne la souris à la page qui
+  // porte la carte : on ne presse qu'une fois la tâche survolée pour de bon.
+  await expect(async () => {
+    await page.mouse.move(second!.x + 12, second!.y + 10);
+    await page.mouse.move(second!.x + 10, second!.y + 10);
+    expect(await k.locator(".tache", { hasText: "Second essai" }).evaluate((e) => e.matches(":hover"))).toBe(true);
+  }).toPass();
   await page.mouse.down();
+  // Un changement venu d'ailleurs, juste après l'appui : la tâche reste tenue.
+  await k.locator("body").evaluate(() => {
+    const { etat } = (window as unknown as { binome: { etat: { ecrire(cle: string, v: unknown): Promise<void> } } }).binome;
+    return etat.ecrire("tache:venue", { titre: "Venue d'ailleurs", colonne: "en-cours", ordre: 9 });
+  });
   await page.mouse.move(second!.x + 60, second!.y + 20, { steps: 3 });
   await page.mouse.move(fait!.x + 20, fait!.y + 20, { steps: 5 });
   await page.mouse.up();
   await expect(colonne("Fait").locator(".tache")).toHaveText(["Second essai"]);
+  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai", "Venue d'ailleurs"]);
 
   // Un clic l'ouvre ; elle se modifie et se supprime.
   await k.locator(".tache", { hasText: "Second essai" }).click();
@@ -99,7 +111,7 @@ test("un kanban : ajouter, glisser, déplacer au clavier, réveiller l'agent", a
 
   // Tout est dans le document : un rechargement le retrouve.
   await page.reload();
-  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai"]);
+  await expect(colonne("En cours").locator(".tache")).toHaveText(["Premier essai", "Venue d'ailleurs"]);
 });
 
 test("une carte Code qui finit de se poser ne ferme pas la bibliothèque ouverte entre-temps", async ({ page }) => {
