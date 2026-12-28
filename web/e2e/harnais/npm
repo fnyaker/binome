@@ -1,0 +1,31 @@
+#!/bin/sh
+# Faux npm (docs/harness-serveur.md) : rien ne sort du PC. Il « installe » le
+# faux harness `faux-compte` sous le nom du vrai. Dans ~/.faux-npm : `lent` le
+# fait attendre, `casse` le fait échouer, `appels` garde ses arguments.
+PATH=/usr/bin:/bin
+d="$HOME/.faux-npm"
+mkdir -p "$d"
+echo "$*" >> "$d/appels"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prefix) prefixe="$2"; shift ;;
+    @*) version="${1##*@}"; paquet="${1%@*}" ;;
+  esac
+  shift
+done
+case "$paquet" in
+  @xai-official/grok) nom=grok ;;
+  @openai/codex) nom=codex ;;
+  @github/copilot) nom=copilot ;;
+  @kilocode/cli) nom=kilo ;;
+  *) echo "npm error 404 $paquet"; exit 1 ;;
+esac
+echo "npm http fetch GET 200 https://registre.exemple/$nom"
+echo "npm info reify $paquet dans $prefixe"
+while [ -e "$d/lent" ]; do sleep 0.05; done
+[ ! -e "$d/casse" ] || { echo "npm error code ENOTFOUND"; echo "npm error network registre.exemple introuvable"; exit 1; }
+mkdir -p "$prefixe/bin"
+{ echo '#!/bin/sh'; echo "nom=$nom version=$version"; cat "$(dirname "$0")/faux-compte"; } > "$prefixe/bin/$nom.neuf"
+chmod +x "$prefixe/bin/$nom.neuf"
+mv "$prefixe/bin/$nom.neuf" "$prefixe/bin/$nom"
+echo "added 1 package in 2s"

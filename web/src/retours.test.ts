@@ -45,6 +45,31 @@ describe("le bouton retour du téléphone", () => {
     vi.runAllTimers();
   };
 
+  it("« quandCalme » agit tout de suite si rien ne part de l'historique", () => {
+    const fait = vi.fn();
+    r.quandCalme(fait);
+    expect(fait).toHaveBeenCalledTimes(1);
+    ouvrir("fenêtre");
+    r.quandCalme(fait);
+    expect(fait).toHaveBeenCalledTimes(2);
+    expect(n.go).not.toHaveBeenCalled();
+  });
+
+  it("« quandCalme » attend qu'une fenêtre retirée ait rendu son entrée, une seule fois", () => {
+    const fait = vi.fn(() => expect(n.ou()).toBe(0));
+    ouvrir("fenêtre").retirer();
+    r.quandCalme(() => fait());
+    expect(fait).not.toHaveBeenCalled();
+    // Un retour déjà demandé : on attend le même.
+    r.quandCalme(fait);
+    vi.runAllTimers();
+    expect(fait).toHaveBeenCalledTimes(2);
+    expect(n.go).toHaveBeenCalledExactlyOnceWith(-1);
+    ouvrir("autre");
+    retour();
+    expect(fait).toHaveBeenCalledTimes(2);
+  });
+
   it("laisse agir une fois la fenêtre sortie de l'historique", () => {
     const fait = vi.fn(() => expect(n.ou()).toBe(0));
     ouvrir("fenêtre").retirer();

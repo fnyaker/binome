@@ -7,10 +7,16 @@ license.workspace = true
 
 [dependencies]
 binome-server.workspace = true
+binome-connecteur = { path = "../binome-connecteur" }
+binome-distant = { path = "../binome-distant" }
+binome-maitre = { path = "../binome-maitre" }
+binome-miroir = { path = "../binome-miroir" }
+binome-partage = { path = "../binome-partage" }
 binome-voix.workspace = true
 binome-agents.workspace = true
 binome-store.workspace = true
 anyhow.workspace = true
+futures-util.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -21,10 +27,12 @@ serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
+qrcode.workspace = true
+# `system` : le nom de ce PC.
+rustix = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
 tokio-tungstenite.workspace = true
-futures-util.workspace = true
 
 [features]
 # Moteurs de transcription de la voix (voir docs/voix.md) ; sans eux, la voix

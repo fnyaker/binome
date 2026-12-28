@@ -1,0 +1,25 @@
+[package]
+name = "binome-distant"
+description = "Lance un sous-conteneur sur une machine reliée, comme s'il tournait ici. Voir docs/conteneurs-distants.md."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+binome-agents.workspace = true
+binome-connecteur = { path = "../binome-connecteur" }
+binome-maitre = { path = "../binome-maitre" }
+futures-util.workspace = true
+mutants.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

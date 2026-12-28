@@ -48,6 +48,10 @@ jobs:
         with:
           # Un cache par façon de compiler whisper.cpp.
           env-vars: GGML
+      - name: Scripts d'installation du serveur
+        run: |
+          (cd installation && shellcheck -x *.sh tests/*.sh)
+          installation/tests/lancer.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
@@ -245,7 +249,9 @@ jobs:
           EVENEMENT: ${{ github.event_name }}
           LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 120)
+          # Le délai vaut aussi pour l'essai sans mutant : tous les tests, à la
+          # suite, prennent près de deux minutes sur une machine lente.
+          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/
@@ -262,6 +268,48 @@ jobs:
           path: mutants.out
           if-no-files-found: ignore
           overwrite: true
+
+  # Les fonctions que seul un test d'une autre crate exerce, avec ce test
+  # (.cargo/mutants-connecter.toml). Sur une PR : celles qu'elle change.
+  mutants-connecter:
+    needs: mutants-plan
+    if: github.event_name != 'push' && needs.mutants-plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - id: liste
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          args=(--config .cargo/mutants-connecter.toml)
+          if [ "$EVENEMENT" = "pull_request" ]; then
+            git diff "origin/$BASE...HEAD" -- 'crates/*.rs' > "$RUNNER_TEMP/pr.diff"
+            [ -s "$RUNNER_TEMP/pr.diff" ] || { echo "Aucun fichier Rust modifié"; exit 0; }
+            args+=(--in-diff "$RUNNER_TEMP/pr.diff")
+          fi
+          reste=$(cargo mutants "${args[@]}" --list --json | jq -s 'add | length')
+          echo "$reste mutants à tester" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$reste" = 0 ] || echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
+      - if: steps.liste.outputs.args
+        uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: GGML
+      # Rien ne dirait qu'un essai toujours en échec ne prouve rien.
+      - if: steps.liste.outputs.args
+        run: cargo test -p binome --test connecter
+      - if: steps.liste.outputs.args
+        env:
+          ARGS: ${{ steps.liste.outputs.args }}
+        run: |
+          read -ra args <<< "$ARGS"
+          cargo mutants "${args[@]}" --in-place --no-shuffle -vV --baseline skip --timeout 240 --test-package binome
 
   # Retient ce que les lots ont tué, même si l'un échoue ou si un nouvel envoi
   # les annule : l'envoi suivant de la PR repart de là.

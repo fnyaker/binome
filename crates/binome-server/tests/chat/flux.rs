@@ -40,12 +40,12 @@ fn humain() -> Actor {
 }
 
 /// Une étape : nom, sorte, réglages.
-fn etape(nom: &str, sorte: &str, params: Value) -> Value {
+pub(super) fn etape(nom: &str, sorte: &str, params: Value) -> Value {
     json!({ "nom": nom, "sorte": sorte, "params": params })
 }
 
 /// Un flux dont les étapes se suivent ; `liens` en ajoute, `de.sortie vers`.
-fn suite(nom: &str, depart: Value, etapes: Vec<Value>) -> Value {
+pub(super) fn suite(nom: &str, depart: Value, etapes: Vec<Value>) -> Value {
     let mut noeuds = vec![etape("Départ", "depart", depart)];
     noeuds.extend(etapes);
     let liens: Vec<Value> = noeuds
