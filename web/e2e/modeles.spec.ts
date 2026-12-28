@@ -212,6 +212,16 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
   await expect(t.locator("#message")).toHaveText("Fichier enregistré.");
   expect(readFileSync(fichier, "utf8")).toBe('Pièce;Note\nVis;M4\nÉcrou;"M4; frein"\n');
   expect(existsSync(`${fichier}.tmp`)).toBe(false);
+  // Ce qu'elle vient d'écrire lui revient du disque : ce n'est pas un
+  // changement, et ce qui se saisit juste après reste.
+  await page.waitForTimeout(1500);
+  await expect(t.locator("#message")).toHaveText("Fichier enregistré.");
+  await t.getByLabel("Note, ligne 1").fill("M5");
+  await t.getByLabel("Note, ligne 1").blur();
+  writeFileSync(fichier, readFileSync(fichier));
+  await page.waitForTimeout(1500);
+  await expect(t.locator("#message")).toHaveText("Modifications non enregistrées dans le fichier.");
+  await expect.poll(() => colonne(2)).toEqual(["M5", "M4; frein"]);
 });
 
 test("un modèle de canevas : le brochage saisi dans Électronique s'affiche dans Firmware", async ({ page }) => {
