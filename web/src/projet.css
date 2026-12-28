@@ -139,18 +139,6 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
 .chat-toggle { position: relative; }
 .chat-toggle .badge { position: absolute; top: calc(-1 * var(--space-4)); right: calc(-1 * var(--space-8)); padding: var(--space-2) var(--space-4); }
 .chat-head { flex: none; padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
-.chat-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
-/* Onglets en pilules : actif = rempli, gras, aria-selected (COL-06). */
-.chat-tabs .tab {
-  gap: var(--space-4); max-width: 160px; min-height: 30px; padding: 0 var(--space-12);
-  border-color: transparent; background: none; font-size: var(--size-13); color: var(--text-dim);
-}
-.chat-tabs .tab:hover { background: var(--hover); color: var(--text); }
-.chat-tabs .tab.active { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); font-weight: 700; }
-.chat-tabs .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-tabs .tab-dots { display: inline-flex; gap: var(--space-2); }
-.chat-tabs .new-channel { padding: 0 var(--space-8); font-weight: 500; }
-.chat-tabs .replier { margin-left: auto; }
 .stop-all { min-height: 30px; padding: 0 var(--space-12) 0 var(--space-8); gap: var(--space-4); font-size: var(--size-13); }
 .stop-all, .msg-stop { color: var(--danger); }
 .chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-16) var(--space-12); display: flex; flex-direction: column; gap: var(--space-16); }
@@ -219,8 +207,6 @@ input.inline { flex: 1; min-width: 0; min-height: 30px; padding: 0 var(--space-8
   & .chat-panel.collapsed .lecture-place { position: static; max-width: none; }
   & .chat-panel.collapsed .lecture-barre { margin: var(--space-4) var(--space-8); }
   & :is(.replier, .chat-toggle) { display: none; }
-  & .chat-tabs { flex-wrap: nowrap; overflow-x: auto; }
-  & .chat-tabs > * { flex: none; }
   & .chat-input { padding-bottom: var(--space-8); }
   & .chat-text { max-height: 30dvh; }
   /* Le gros bouton du pouce : maintenir pour parler (docs/voix.md). */

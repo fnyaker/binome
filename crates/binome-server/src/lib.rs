@@ -1109,14 +1109,21 @@ async fn project_settings(
     Ok(Json(info))
 }
 
+/// Le fil où travaille un agent ; absent : le principal.
+#[derive(Deserialize)]
+struct DuFil {
+    fil: Option<String>,
+}
+
 /// Garde un instantané d'un agent (`docs/contexte.md`).
 async fn instantane(
     State(s): State<AppState>,
     Path((id, agent)): Path<(String, String)>,
+    Query(q): Query<DuFil>,
 ) -> Result<StatusCode, ApiError> {
     let room = s.room_prete(&id).await?;
     room.chat()
-        .instantane(&agent)
+        .instantane(&agent, q.fil.as_deref())
         .map_err(ApiError::BadRequest)?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -1126,6 +1133,9 @@ struct Repartir {
     /// Dans un nouvel agent, au lieu de celui qui a écrit le résumé.
     #[serde(default)]
     nouveau: bool,
+    /// Le fil où il repart ; absent, ou pour un nouvel agent : le principal.
+    #[serde(default)]
+    fil: Option<String>,
 }
 
 /// Repart d'un résumé gardé ; rend le nom de l'agent qui en repart.
@@ -1137,7 +1147,7 @@ async fn repartir(
     let room = s.room_prete(&id).await?;
     let nom = room
         .chat()
-        .repartir(&passation, r.nouveau)
+        .repartir(&passation, r.nouveau, r.fil.as_deref())
         .map_err(ApiError::BadRequest)?;
     Ok(Json(serde_json::json!({ "agent": nom })))
 }

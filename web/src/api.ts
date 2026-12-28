@@ -1486,10 +1486,12 @@ export const api = {
   handoffs: (id: string, agent: string) =>
     call<Handoff[]>(`/api/projects/${id}/handoffs?agent=${encodeURIComponent(agent)}`),
   /** Garde un instantané de l'agent, entre deux tours (docs/contexte.md). */
-  instantane: (id: string, agent: string) => call<void>(`/api/projects/${id}/agents/${agent}/instantane`, { method: "POST" }),
-  /** Repart d'un résumé gardé, dans le même agent ou un `nouveau` ; rend son nom. */
-  repartir: (id: string, passation: string, nouveau: boolean) =>
-    call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau }) }),
+  instantane: (id: string, agent: string, fil: string) =>
+    call<void>(`/api/projects/${id}/agents/${agent}/instantane?fil=${encodeURIComponent(fil)}`, { method: "POST" }),
+  /** Repart d'un résumé gardé dans ce fil, avec le même agent ou un `nouveau`
+   * (dans le principal) ; rend son nom. */
+  repartir: (id: string, passation: string, nouveau: boolean, fil: string) =>
+    call<{ agent: string }>(`/api/projects/${id}/handoffs/${passation}/repartir`, { method: "POST", body: JSON.stringify({ nouveau, fil }) }),
   deleteProject: (id: string, confirm: string) =>
     call<void>(`/api/projects/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
   journalTechnique: () => call<JournalTechnique>("/api/journal-technique"),

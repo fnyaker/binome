@@ -11,11 +11,14 @@ import {
   applyChat,
   channelMessages,
   channelRecipients,
+  agentDe,
+  cleInstance,
+  filDe,
   completeMention,
   contextFromSelection,
   contextPreview,
   defaultChannelName,
-  findChannel,
+  dejaLus,
   unreadCounts,
   emptyChat,
   hasRejectOption,
@@ -413,7 +416,46 @@ describe("hasRejectOption", () => {
 
 const chan = (id: string, members: string[], name = id): Channel => ({ id, name, members, createdBy: "h-1", at: "2026-01-01T10:00:00Z" });
 
-describe("canaux dans le réducteur", () => {
+describe("un agent dans plusieurs fils", () => {
+  it("la clé d'une instance donne son agent et son fil ; dans le principal, l'agent seul", () => {
+    expect([cleInstance("a1"), cleInstance("a1", "fil"), cleInstance("a1", "c1")]).toEqual(["a1", "a1", "a1@c1"]);
+    expect(["a1", "a1@c1"].map(agentDe)).toEqual(["a1", "a1"]);
+    expect(["a1", "a1@c1"].map(filDe)).toEqual(["fil", "c1"]);
+  });
+
+  it("chaque fil a son état, son contexte, ses commandes, ses images et son secours", () => {
+    const ctx = { used: 1, max: 10, compactAt: 80, estimated: false };
+    const commande = { name: "compact", description: "", hint: null };
+    let s = applyChat(emptyChat(), {
+      type: "history",
+      messages: [],
+      agents: [
+        { agentId: "a1", state: "idle", detail: null },
+        { agentId: "a1", thread: "c1", state: "thinking", detail: "d", context: ctx, commands: [commande], images: true, fallback: "fort", pause: "human" },
+      ],
+      permissions: [],
+    });
+    expect(s.agents).toEqual({ a1: { state: "idle", detail: null }, "a1@c1": { state: "thinking", detail: "d" } });
+    expect(s.contexts).toEqual({ a1: null, "a1@c1": ctx });
+    expect(s.commands).toEqual({ a1: [], "a1@c1": [commande] });
+    expect(s.images).toEqual({ a1: null, "a1@c1": true });
+    expect(s.fallbacks).toEqual({ a1: null, "a1@c1": "fort" });
+    // La pause est à l'agent, partout.
+    expect(s.pauses).toEqual({ a1: "human" });
+
+    const la = { agentId: "a1", thread: "c1" };
+    s = applyChat(s, { type: "agentState", ...la, state: "idle", detail: null });
+    s = applyChat(s, { type: "context", ...la, context: null });
+    s = applyChat(s, { type: "commands", ...la, commands: [] });
+    s = applyChat(s, { type: "agentImages", ...la, images: false });
+    s = applyChat(s, { type: "agentFallback", ...la, model: null });
+    expect(s.agents["a1@c1"].state).toBe("idle");
+    expect([s.contexts["a1@c1"], s.commands["a1@c1"], s.images["a1@c1"], s.fallbacks["a1@c1"]]).toEqual([null, [], false, null]);
+    expect(Object.keys(s.agents)).toEqual(["a1", "a1@c1"]);
+  });
+});
+
+describe("fils dans le réducteur", () => {
   it("history charge les canaux et marque l'état comme chargé", () => {
     const s = applyChat(emptyChat(), { type: "history", messages: [], channels: [chan("c1", ["a1"])], agents: [], permissions: [] });
     expect(s.channels).toEqual([chan("c1", ["a1"])]);
@@ -443,7 +485,8 @@ describe("channelMessages", () => {
 });
 
 describe("unreadCounts", () => {
-  const ms = [msg("1"), msg("2", { channel: "c1" }), msg("3", { channel: "c1" }), msg("4", { channel: "c1" })];
+  const fini = (id: string, over: Partial<ChatMessage> = {}) => msg(id, { status: "done", ...over });
+  const ms = [fini("1"), fini("2", { channel: "c1" }), fini("3", { channel: "c1" }), fini("4", { channel: "c1" })];
   it("compte les messages après le dernier vu, par canal", () => {
     expect(unreadCounts(ms, { fil: 1, c1: 1 }, "h-1")).toEqual({ fil: 0, c1: 2 });
   });
@@ -451,21 +494,29 @@ describe("unreadCounts", () => {
     expect(unreadCounts(ms, {}, "h-1")).toEqual({ fil: 1, c1: 3 });
   });
   it("ne compte pas ses propres messages", () => {
-    const own = [msg("1", { authorId: "h-1", authorKind: "human" }), msg("2")];
+    const own = [fini("1", { authorId: "h-1", authorKind: "human" }), fini("2")];
     expect(unreadCounts(own, {}, "h-1")).toEqual({ fil: 1 });
   });
   it("le message d'un autre humain compte", () => {
-    expect(unreadCounts([msg("1", { authorId: "h-2", authorKind: "human" })], {}, "h-1")).toEqual({ fil: 1 });
+    expect(unreadCounts([fini("1", { authorId: "h-2", authorKind: "human" })], {}, "h-1")).toEqual({ fil: 1 });
   });
   it("un vu supérieur au total ne donne jamais de négatif", () => {
-    expect(unreadCounts([msg("1")], { fil: 5 }, "h-1")).toEqual({ fil: 0 });
+    expect(unreadCounts([fini("1")], { fil: 5 }, "h-1")).toEqual({ fil: 0 });
+  });
+  it("un message qui s'écrit ne compte qu'une fois fini, même commencé sous nos yeux", () => {
+    const l = [fini("1"), fini("2", { status: "streaming" }), fini("3", { channel: "c1" }), fini("4")];
+    const lus = { fil: dejaLus(l, "fil"), c1: dejaLus(l, "c1") };
+    expect(lus).toEqual({ fil: 1, c1: 1 });
+    expect(unreadCounts(l.slice(0, 2), lus, "h-1")).toEqual({ fil: 0 });
+    expect(unreadCounts([l[0], { ...l[1], status: "error" }], lus, "h-1")).toEqual({ fil: 1 });
+    expect(dejaLus([], "fil")).toBe(0);
   });
   it("un message d'agent de même id que soi (autre genre) compte", () => {
-    expect(unreadCounts([msg("1", { authorId: "h-1", authorKind: "agent" })], {}, "h-1")).toEqual({ fil: 1 });
+    expect(unreadCounts([fini("1", { authorId: "h-1", authorKind: "agent" })], {}, "h-1")).toEqual({ fil: 1 });
   });
 });
 
-describe("noms et destinataires de canal", () => {
+describe("noms et destinataires d'un fil", () => {
   it("nom par défaut : noms joints par « · »", () => {
     expect(defaultChannelName(["Critique", "Rédacteur"])).toBe("Critique · Rédacteur");
     expect(defaultChannelName(["Seul"])).toBe("Seul");
@@ -481,20 +532,6 @@ describe("noms et destinataires de canal", () => {
   });
   it("un membre inconnu du projet est ignoré", () => {
     expect(channelRecipients(chan("c", ["zz", "a3"]), agents).map((a) => a.id)).toEqual(["a3"]);
-  });
-
-  it("findChannel : mêmes membres (ordre indifférent), nom éventuel insensible à la casse", () => {
-    const cs = [chan("c1", ["a1", "a2"], "Duo"), chan("c2", ["a1"], "Seul")];
-    expect(findChannel(cs, ["a2", "a1"])?.id).toBe("c1");
-    expect(findChannel(cs, ["a1"])?.id).toBe("c2");
-    expect(findChannel(cs, ["a1", "a2"], "duo")?.id).toBe("c1");
-    expect(findChannel(cs, ["a1", "a2"], "Autre")).toBeUndefined();
-    expect(findChannel([chan("c3", ["a2", "a1"])], ["a1", "a2"])?.id).toBe("c3");
-    expect(findChannel(cs, ["a3"])).toBeUndefined();
-    expect(findChannel(cs, ["a1", "a3"])).toBeUndefined();
-  });
-  it("findChannel : un nom vide est ignoré", () => {
-    expect(findChannel([chan("c1", ["a1"], "Seul")], ["a1"], "  ")?.id).toBe("c1");
   });
 });
 

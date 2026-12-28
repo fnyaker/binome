@@ -15,7 +15,7 @@ import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
 import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
-import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
+import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, ReglagesDuFil, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
 import type { EtatRust } from "./rust";
@@ -339,14 +339,26 @@ export class ProjectSync {
     });
   }
 
-  /** Ouvre un canal privé entre ces agents (ids). Le nom est facultatif. */
-  openChannel(members: string[], name?: string): boolean {
-    return this.sendChat({ type: "openChannel", members, ...(name ? { name } : {}) });
+  /** Ouvre un fil où travaillent ces agents (ids). Le nom est facultatif. */
+  openChannel(members: string[], name = "", settings: ReglagesDuFil = {}): boolean {
+    return this.sendChat({
+      type: "openChannel",
+      members,
+      ...(name ? { name } : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
+    });
   }
 
-  /** Arrête un agent, ou tous si `agentId` est absent. */
-  stop(agentId?: string): boolean {
-    return this.sendChat({ type: "stop", agentId }) // `agentId` absent : JSON l'omet;
+  /** Range un fil (ce qui y travaille s'arrête), ou le rouvre. */
+  closeChannel(channel: string, closed: boolean): boolean {
+    return this.sendChat({ type: "closeChannel", channel, closed });
+  }
+
+  /** Arrête un agent, ou tous si `agentId` est absent ; dans un fil, ou dans
+   * tous si `thread` est absent. */
+  stop(agentId?: string, thread?: string): boolean {
+    // Absents, JSON les omet.
+    return this.sendChat({ type: "stop", agentId, thread });
   }
 
   /** Bouton « Notifier l'agent » : `""` l'agent par défaut, un id, ou `"tous"`. */

@@ -15,7 +15,7 @@ import {
 import { actorColor } from "../api";
 import { decouperTitre, nomDe } from "../code";
 import { RepriseAgent } from "./RepriseAgent";
-import type { ChatMessage, ChatState, Mentionable } from "../chat";
+import { type ChatMessage, type ChatState, FIL, type Mentionable } from "../chat";
 
 /** L'heure, à la seconde, tant que le composant est affiché. */
 function horloge() {
@@ -30,8 +30,8 @@ function Depuis(props: { at: string }) {
   return <span class="depuis mono">{duree(t() - Date.parse(props.at))}</span>;
 }
 
-/** Ce que fait chaque agent en ce moment : une ligne par agent au travail,
- * les autres en pastilles. */
+/** Ce que fait chaque agent dans le fil affiché : une ligne par agent au
+ * travail, les autres en pastilles, avec les fils où ils travaillent. */
 export function EnCeMoment(props: {
   projectId: string;
   agents: Mentionable[];
@@ -39,7 +39,7 @@ export function EnCeMoment(props: {
   canal: string;
   onCanal: (id: string) => void;
 }) {
-  const lignes = createMemo(() => enCeMoment(props.agents, props.chat));
+  const lignes = createMemo(() => enCeMoment(props.agents, props.chat, props.canal));
   return (
     <div class="en-ce-moment" role="group" aria-label="Agents">
       <Index each={lignes()} fallback={<span class="muted small">Aucun agent</span>}>
@@ -51,7 +51,6 @@ export function EnCeMoment(props: {
 
 function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal: string; onCanal: (id: string) => void }) {
   const l = () => props.l;
-  const ailleurs = () => (l().canal && l().canal!.id !== props.canal ? l().canal : null);
   return (
     <div class="agent-pill" classList={{ actif: l().actif }} data-agent-id={l().id} data-state={l().etat} data-pause={l().pause}>
       <span class="dot" aria-hidden="true" style={{ background: actorColor(l().id) }} />
@@ -61,10 +60,11 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
       </Show>
       <Show when={l().depuis}>{(at) => <Depuis at={at()} />}</Show>
       <Show when={l().plan}>{(p) => <span class="pill-suite">{p()}</span>}</Show>
-      <Show when={ailleurs()}>
-        {(c) => (
-          <button class="link small pill-suite" onClick={() => props.onCanal(c().id)}>
-            {c().id === "fil" ? "Voir dans le fil" : `Voir dans « ${c().nom} »`}
+      <Show when={l().ailleurs[0]}>
+        {(f) => (
+          <button class="link small pill-suite" onClick={() => props.onCanal(f().id)}>
+            {f().id === FIL ? "Travaille dans le fil principal" : `Travaille dans « ${f().nom} »`}
+            {l().ailleurs.length > 1 ? ` et ${l().ailleurs.length - 1} autre${l().ailleurs.length > 2 ? "s" : ""}` : ""}
           </button>
         )}
       </Show>
@@ -74,7 +74,7 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
           {l().pause ? "quand tu le feras reprendre" : "à la fin de ce tour"}
         </span>
       </Show>
-      <RepriseAgent projectId={props.projectId} agentId={l().id} nom={l().nom} chat={props.chat} />
+      <RepriseAgent projectId={props.projectId} agentId={l().id} fil={props.canal} nom={l().nom} chat={props.chat} />
     </div>
   );
 }

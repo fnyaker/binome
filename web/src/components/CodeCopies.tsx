@@ -131,7 +131,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
           each={liste()!.map((c) => c.id)}
           fallback={
             <div class="code-vide vide">
-              <p>{ctx.enCopie() ? "Aucune copie pour l'instant." : "Les agents travaillent tous dans le dossier du projet."}</p>
+              <p>{ctx.enCopie() ? "Aucune copie pour l'instant." : "Aucun agent n'a de copie à relire."}</p>
               <p class="small muted">
                 {ctx.enCopie()
                   ? "Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici."

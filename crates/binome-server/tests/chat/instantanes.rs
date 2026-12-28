@@ -111,3 +111,54 @@ async fn a_working_agent_finishes_before_starting_again() {
     assert_eq!(neuf.name, "Assistant 2");
     assert_eq!((&neuf.spawned_by, &neuf.based_on), (&None, &None));
 }
+
+#[tokio::test]
+async fn a_snapshot_stays_in_the_thread_where_the_agent_works() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.send(json!({ "type": "openChannel", "name": "Atelier", "members": ["a1"] }))
+        .await;
+    let fil = c.expect("fil", |v| v["type"] == "channel").await["channel"]["id"].clone();
+    let fil = fil.as_str().unwrap();
+    c.send(json!({ "type": "say", "channel": fil, "text": "bonjour" }))
+        .await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+
+    // Le fil principal n'a pas de session ; celui-ci, si.
+    let chemin = format!("agents/a1/instantane?fil={fil}");
+    assert_eq!(e.poste(&chemin, json!({})).await.0, 202);
+    let dit = system_text(&mut c).await;
+    assert!(
+        dit.starts_with("Instantané de « Assistant » gardé."),
+        "{dit}"
+    );
+    let garde = e.passations().remove(0);
+
+    let repartir = format!("handoffs/{}/repartir", garde.id);
+    assert_eq!(e.poste(&repartir, json!({ "fil": fil })).await.0, 200);
+    let avis = c
+        .expect("avis", |v| {
+            v["message"]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("repart d'un instantané"))
+        })
+        .await;
+    assert_eq!(avis["message"]["channel"], fil);
+    c.send(json!({ "type": "say", "channel": fil, "text": "reprends" }))
+        .await;
+    e.quiet().await;
+    let recus = e.prompts_of("Assistant");
+    assert!(
+        recus.last().unwrap().join("\n").contains(garde.text.trim()),
+        "{recus:#?}"
+    );
+
+    // Il n'y travaille pas : refusé.
+    for chemin in [
+        format!("agents/a2/instantane?fil={fil}"),
+        "agents/a1/instantane?fil=absent".into(),
+    ] {
+        assert_eq!(e.poste(&chemin, json!({})).await.0, 400, "{chemin}");
+    }
+    assert_eq!(e.poste(&repartir, json!({ "fil": "absent" })).await.0, 400);
+}

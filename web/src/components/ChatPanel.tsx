@@ -1,8 +1,7 @@
 import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 
-import { ProjectAgent, actorColor } from "../api";
+import { ProjectAgent, type Role, actorColor } from "../api";
 import {
-  Channel,
   ChatMessage,
   ContextItem,
   FIL,
@@ -10,19 +9,18 @@ import {
   Permission,
   channelMessages,
   channelRecipients,
+  cleInstance,
   completeMention,
   contextPreview,
-  defaultChannelName,
-  findChannel,
   hasRejectOption,
   insertMention,
   mentionsIn,
   recipients,
-  unreadCounts,
 } from "../chat";
 import type { AvisAttendu } from "../apercu";
 import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
+import { PRINCIPAL, agentsDuFil, auTravail } from "../fils";
 import { etapes, outilsDe, texteDe } from "../activite";
 import { extraire } from "../confiance";
 import { lireCitation } from "../code";
@@ -34,7 +32,6 @@ import { commandesDe, commandesFlux, completeCommand, insertCommand } from "../c
 import { avisDossiers, dossiersDe, fichiersDe, imagesDe, porteDesFichiers } from "../fichiers";
 import { dictee, remettre } from "../conversation";
 import { errorText } from "../dossiers";
-import { pageVisible } from "../onglet";
 import { jourChange } from "../quand";
 import { mesMessages, rappeler } from "../rappel";
 import { permissionLabel } from "../securite";
@@ -45,6 +42,7 @@ import { insertText } from "../voix";
 import { EnCeMoment, EnTrain, Outils, Plan, Reflexion } from "./Activite";
 import BoutonCopier from "./BoutonCopier";
 import { BoutonsImage, ImagesJointes, TemoinPartage, creerCaptures } from "./Captures";
+import { FilFerme, type Fils, ListeFils, particularites } from "./Fils";
 import Icone from "./Icone";
 import ImageJointe from "./ImageJointe";
 import Conversation from "./Conversation";
@@ -53,6 +51,7 @@ import AttentesFlux from "./flux/Attentes";
 import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture";
 import Confiance from "./Confiance";
 import Markdown from "./Markdown";
+import MenuBouton from "./MenuBouton";
 import Micro, { AppelDuMicro } from "./Micro";
 
 const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -169,7 +168,7 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
             </Show>
           </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
+            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => (props.sync.stop(m().authorId, m().thread ?? m().channel), props.lecture.arreter())}>
               <Icone nom="stop" taille={16} />
               Arrêter
             </button>
@@ -265,7 +264,7 @@ export default function ChatPanel(props: {
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
   attach?: { n: number; items: ContextItem[]; images?: File[] } | null;
-  /** Un message à amener sous les yeux, dans son onglet ; `n` change à chaque demande. */
+  /** Un message à amener sous les yeux, dans son fil ; `n` change à chaque demande. */
   viser?: { n: number; id: string } | null;
   /** Les avis que des agents attendent sur l'aperçu. */
   avis: AvisAttendu[];
@@ -278,89 +277,32 @@ export default function ChatPanel(props: {
   archived?: boolean;
   /** Le canevas affiché : une image du fil s'y pose. */
   canevas: string;
-  /** Le nombre de messages non lus, tous onglets réunis (barre du téléphone). */
-  onNonLus?: (n: number) => void;
+  /** Le fil affiché, et les autres. */
+  fils: Fils;
+  roles: Role[];
+  onNouveauFil: () => void;
 }) {
   const { sync } = props;
   let placeVoix!: HTMLDivElement;
   const chat = () => sync.chat();
   const mentionable = createMemo<Mentionable[]>(() => props.agents.map((a) => ({ id: a.id, name: a.name })));
 
-  // Onglets : le fil, puis un par canal privé.
-  const [tab, setTab] = createSignal(FIL);
-  const channel = createMemo<Channel | undefined>(() => chat().channels.find((c) => c.id === tab()));
-  // Un canal qui disparaît ramène au fil.
-  const current = createMemo(() => (tab() === FIL || channel() ? tab() : FIL));
-  const currentChannel = () => (current() === FIL ? undefined : channel());
+  // Le fil affiché (Fils.tsx).
+  const current = props.fils.courant;
+  const currentChannel = props.fils.fil;
   const shown = createMemo(() => channelMessages(chat().messages, current()));
   // Les plus anciens, à la demande (docs/conversation.md).
   const remontee = creerRemontee({ projet: sync.projectId, canal: current, derniers: shown, recus: () => chat().messages.length });
   const tous = createMemo(remontee.tous);
   const parId = createMemo(() => new Map(tous().map((m) => [m.id, m])));
-  // Participants que l'on peut mentionner dans l'onglet courant.
+  // Participants que l'on peut mentionner dans le fil affiché.
   const scope = createMemo<Mentionable[]>(() => {
     const c = currentChannel();
     return c ? channelRecipients(c, mentionable()) : mentionable();
   });
 
-  // Non-lus : nombre de messages déjà montrés par onglet, tenu côté client.
-  const [seen, setSeen] = createSignal<Record<string, number>>({});
-  const total = (channelId: string) => channelMessages(chat().messages, channelId).length;
-  // Mémo : `chat()` change à chaque message, mais l'historique ne se charge qu'une fois.
-  const loaded = createMemo(() => chat().loaded);
-  createEffect(
-    on(
-      loaded,
-      (loaded) => {
-        if (!loaded) return;
-        const all: Record<string, number> = { [FIL]: total(FIL) };
-        for (const c of chat().channels) all[c.id] = total(c.id);
-        setSeen(all);
-      },
-    ),
-  );
-  createEffect(() => {
-    const id = current();
-    const n = props.open && pageVisible() && chat().loaded ? total(id) : -1;
-    if (n >= 0) setSeen((s) => (s[id] === n ? s : { ...s, [id]: n }));
-  });
-  const unread = createMemo(() => unreadCounts(chat().messages, seen(), sync.actor.id));
-  const nonLus = createMemo(() => Object.values(unread()).reduce((a, b) => a + b, 0));
-  createEffect(() => props.onNonLus?.(nonLus()));
   /** Repliée, la conversation dit ce qui attend : messages et autorisations. */
-  const aVoir = () => nonLus() + chat().permissions.length + props.avis.length + props.attentesFlux;
-
-  // Nouveau canal.
-  const [creating, setCreating] = createSignal(false);
-  const [picked, setPicked] = createSignal<string[]>([]);
-  const [chanName, setChanName] = createSignal("");
-  const [waiting, setWaiting] = createSignal<{ members: string[]; name: string } | null>(null);
-  const pickedInOrder = () => props.agents.filter((a) => picked().includes(a.id));
-  const placeholderName = () => defaultChannelName(pickedInOrder().map((a) => a.name));
-  const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const createChannel = (e: Event) => {
-    e.preventDefault();
-    const members = pickedInOrder().map((a) => a.id);
-    if (members.length === 0) return;
-    const name = chanName().trim();
-    const known = findChannel(chat().channels, members, name);
-    if (known) setTab(known.id);
-    else if (sync.openChannel(members, name || undefined)) setWaiting({ members, name });
-    else return;
-    setCreating(false);
-    setPicked([]);
-    setChanName("");
-  };
-  // Dès que le moteur annonce le canal demandé, on bascule dessus.
-  createEffect(() => {
-    const w = waiting();
-    if (!w) return;
-    const c = findChannel(chat().channels, w.members, w.name);
-    if (c) {
-      setTab(c.id);
-      setWaiting(null);
-    }
-  });
+  const aVoir = () => props.fils.enTout() + chat().permissions.length + props.avis.length + props.attentesFlux;
 
   // Contexte joint au prochain message.
   const [context, setContext] = createSignal<ContextItem[]>([]);
@@ -378,7 +320,9 @@ export default function ChatPanel(props: {
       { defer: true },
     ),
   );
-  const thinking = () => props.agents.some((a) => chat().agents[a.id]?.state === "thinking");
+  /** Au travail dans ce fil ; dans le principal, n'importe où. */
+  const actifs = () => auTravail(chat(), currentChannel()?.id);
+  const arreter = () => (sync.stop(undefined, currentChannel()?.id), lecture.arreter());
 
   // Gardé par ce navigateur : recharger la page ne le perd pas.
   const [text, setText] = champGarde(`fil.${sync.projectId}`);
@@ -401,9 +345,11 @@ export default function ChatPanel(props: {
       ? null
       : completeCommand(text(), caret(), [
           ...commandesFlux(listerFlux(sync.state)),
-          ...commandesDe(chat().commands, to().map((a) => a.id)),
+          ...commandesDe(chat().commands, to().map((a) => cleInstance(a.id, current()))),
         ]),
   );
+  /** Les non-lus des autres fils. */
+  const ailleurs = () => props.fils.enTout() - (props.fils.nonLus()[current()] ?? 0);
   let input: HTMLTextAreaElement | undefined;
   /** Insère des mots (dictée) au curseur du champ. */
   const inserer = (mots: string) => {
@@ -462,7 +408,8 @@ export default function ChatPanel(props: {
   const [enBas, setEnBas] = createSignal(true);
 
   const permissionsFor = (id: string) => chat().permissions.filter((p) => p.messageId === id);
-  const orphans = () => chat().permissions.filter((p) => !chat().messages.some((m) => m.id === p.messageId));
+  const orphans = () =>
+    chat().permissions.filter((p) => (p.thread ?? FIL) === current() && !chat().messages.some((m) => m.id === p.messageId));
 
   const descendre = () => {
     setEnBas(true);
@@ -501,7 +448,7 @@ export default function ChatPanel(props: {
         const m = { id, channel: chat().messages.find((x) => x.id === id)?.channel ?? (await remontee.trouver(id)) };
         // Illisible, ou un autre a été demandé entre-temps.
         if (!m.channel || props.viser?.n !== n) return;
-        setTab(m.channel);
+        props.fils.choisir(m.channel);
         // Le panneau vient peut-être de s'ouvrir : ses messages arrivent avec l'image suivante.
         requestAnimationFrame(() => {
           const e = list?.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`);
@@ -639,89 +586,60 @@ export default function ChatPanel(props: {
         }
       >
         <header class="chat-head">
-          <div class="chat-tabs" role="tablist">
-            <button
-              role="tab"
-              class="tab"
-              classList={{ active: current() === FIL }}
-              aria-selected={current() === FIL}
-              data-channel={FIL}
-              onClick={() => setTab(FIL)}
-            >
-              Fil
-              <Show when={unread()[FIL] > 0 && current() !== FIL}>
-                <span class="badge" aria-label={`${unread()[FIL]} non lus`}>{unread()[FIL]}</span>
-              </Show>
-            </button>
-            <For each={chat().channels}>
-              {(c) => (
-                <button
-                  role="tab"
-                  class="tab"
-                  classList={{ active: current() === c.id }}
-                  aria-selected={current() === c.id}
-                  data-channel={c.id}
-                  title={c.name}
-                  onClick={() => setTab(c.id)}
-                >
-                  <span class="tab-dots" aria-hidden="true">
-                    <For each={c.members}>{(id) => <span class="dot agent" style={{ background: actorColor(id) }} />}</For>
-                  </span>
-                  <span class="tab-name">{c.name}</span>
-                  <Show when={unread()[c.id] > 0 && current() !== c.id}>
-                    <span class="badge" aria-label={`${unread()[c.id]} non lus`}>{unread()[c.id]}</span>
+          <div class="chat-fil">
+            <MenuBouton
+              class="fil-choix"
+              libelle={`Fil affiché : ${currentChannel()?.name ?? PRINCIPAL}`}
+              contenu={
+                <>
+                  <span class="fil-nom">{currentChannel()?.name ?? PRINCIPAL}</span>
+                  <Show when={ailleurs() > 0}>
+                    <span class="badge" aria-label={`${ailleurs()} non lus ailleurs`}>{ailleurs()}</span>
                   </Show>
-                </button>
-              )}
-            </For>
-            <button
-              class="tab new-channel"
-              aria-label="Nouveau canal"
-              aria-expanded={creating()}
-              disabled={props.agents.length === 0}
-              onClick={() => setCreating((c) => !c)}
+                  <Icone nom="chevron" taille={14} />
+                </>
+              }
             >
-              <Icone nom="plus" taille={16} />
-              Canal
+              {(fermer) => <ListeFils fils={props.fils} sync={sync} agents={props.agents} onChoisir={fermer} />}
+            </MenuBouton>
+            <button class="icon" aria-label="Nouveau fil" title="Nouveau fil" disabled={props.agents.length === 0} onClick={props.onNouveauFil}>
+              <Icone nom="plus" />
             </button>
-            <Show when={thinking()}>
-              <button class="stop-all" aria-label="Tout arrêter" onClick={() => (sync.stop(), lecture.arreter())}>
+            <Show when={actifs().length > 0}>
+              <button
+                class="stop-all"
+                aria-label={currentChannel() ? "Arrêter ce fil" : "Tout arrêter"}
+                title={currentChannel() ? "Arrêter ceux qui travaillent dans ce fil" : "Arrêter les agents, dans tous les fils"}
+                onClick={arreter}
+              >
                 <Icone nom="stop" taille={16} />
-                Tout arrêter
+                {currentChannel() ? "Arrêter" : "Tout arrêter"}
               </button>
+            </Show>
+            <Show when={currentChannel()}>
+              {(c) => (
+                <Show when={!c().closed}>
+                  <button
+                    class="icon"
+                    aria-label="Fermer le fil"
+                    title="Fermer le fil : ce qui y travaille s'arrête, avec les fils ouverts d'ici. Il se rouvre quand tu veux."
+                    onClick={() => sync.closeChannel(c().id, true)}
+                  >
+                    <Icone nom="coche" taille={16} />
+                  </button>
+                </Show>
+              )}
             </Show>
             <button class="icon replier" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>
               <Icone nom="replier" />
             </button>
           </div>
-          <Show when={creating()}>
-            <form class="channel-form" aria-label="Nouveau canal" onSubmit={createChannel}>
-              <fieldset>
-                <legend class="small muted">Agents du canal</legend>
-                <For each={props.agents}>
-                  {(a) => (
-                    <label class="channel-agent">
-                      <input type="checkbox" checked={picked().includes(a.id)} onChange={() => togglePick(a.id)} />
-                      <span class="dot agent" aria-hidden="true" style={{ background: actorColor(a.id) }} />
-                      <span>{a.name}</span>
-                    </label>
-                  )}
-                </For>
-              </fieldset>
-              <input
-                class="channel-name"
-                aria-label="Nom du canal"
-                placeholder={placeholderName() || "Nom (facultatif)"}
-                value={chanName()}
-                onInput={(e) => setChanName(e.currentTarget.value)}
-              />
-              <div class="channel-actions">
-                <button type="button" class="ghost" onClick={() => setCreating(false)}>Annuler</button>
-                <button type="submit" class="primary" disabled={picked().length === 0}>Créer</button>
-              </div>
-            </form>
+          <Show when={currentChannel()}>
+            {(c) => (
+              <Show when={particularites(c(), chat().channels, props.agents, props.roles)}>{(t) => <p class="fil-particulier">{t()}</p>}</Show>
+            )}
           </Show>
-          <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
+          <EnCeMoment projectId={sync.projectId} agents={agentsDuFil(props.agents, currentChannel())} chat={chat()} canal={current()} onCanal={props.fils.choisir} />
         </header>
 
         <div class="chat-messages" role="log" aria-label="Messages" aria-live={remontee.occupe() ? "off" : "polite"} ref={list} onScroll={onScroll}>
@@ -747,7 +665,7 @@ export default function ChatPanel(props: {
               </Show>
             )}
           </For>
-          <For each={current() === FIL ? orphans() : []}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
+          <For each={orphans()}>{(p) => <PermissionCard permission={p} sync={sync} />}</For>
         </div>
 
         <footer class="chat-input">
@@ -775,6 +693,7 @@ export default function ChatPanel(props: {
           <For each={etroite() ? [] : props.avis}>
             {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}
           </For>
+          <Show when={currentChannel()?.closed && currentChannel()}>{(c) => <FilFerme sync={sync} fil={c()} />}</Show>
           <Show when={props.archived}>
             <p class="small archived-banner" role="note">
               Projet archivé : les agents sont arrêtés et ne se réveillent pas. Tout reste consultable.
@@ -873,7 +792,7 @@ export default function ChatPanel(props: {
                 ref={input}
                 class="chat-text"
                 aria-label="Message"
-                placeholder={currentChannel() ? "Message à tout le canal" : "Message, @agent ou /commande"}
+                placeholder={currentChannel() ? "Message à ce fil" : "Message, @agent ou /commande"}
                 rows={2}
                 value={text()}
                 onInput={(e) => {

@@ -7,9 +7,12 @@ import { empiler } from "../fenetres";
 import Icone, { type NomIcone } from "./Icone";
 
 export default function MenuBouton(props: {
-  icone: NomIcone;
+  icone?: NomIcone;
   libelle: string;
   taille?: number;
+  /** À la place de l'icône : un nom, un compteur. */
+  contenu?: JSX.Element;
+  class?: string;
   /** Le contenu reçoit de quoi fermer le volet. */
   children: (fermer: () => void) => JSX.Element;
 }) {
@@ -44,16 +47,18 @@ export default function MenuBouton(props: {
     );
   };
   return (
-    <div class="menu-bouton" ref={racine}>
+    <div class={`menu-bouton ${props.class ?? ""}`} ref={racine}>
       <button
         ref={bouton}
-        class="icon"
+        class={props.contenu ? undefined : "icon"}
         aria-label={props.libelle}
         title={props.libelle}
         aria-expanded={ouvert() ? "true" : "false"}
         onClick={() => setOuvert((o) => !o)}
       >
-        <Icone nom={props.icone} taille={props.taille} />
+        <Show when={props.icone} fallback={props.contenu}>
+          {(nom) => <Icone nom={nom()} taille={props.taille} />}
+        </Show>
       </button>
       <Show when={ouvert()}>
         <Volet />

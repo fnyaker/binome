@@ -568,3 +568,20 @@ test("déplacer la vue au bouton du milieu ne colle pas le texte sélectionné",
   await page.waitForTimeout(200);
   await expect(elements(page)).toHaveCount(1);
 });
+
+test("un agent pose une note sur le canevas par l'outil ajouter_note", async ({ page }) => {
+  const entetes = { "x-binome-token": "e2e" };
+  const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, defaultHarness: "opencode" } });
+  await page.goto("/#token=e2e");
+  await page.locator(".new-project input").fill("Canevas des agents");
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".status.online")).toBeVisible();
+
+  await page.locator('textarea[aria-label="Message"]').fill(
+    'outil:json ajouter_note {"texte":"Posée par l\'agent"}',
+  );
+  await page.locator('button[aria-label="Envoyer"]').click();
+  // La note arrive en direct sur le canevas.
+  await expect(page.getByPlaceholder("Écris une idée, une question, une hypothèse…")).toHaveValue("Posée par l'agent");
+});

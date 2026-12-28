@@ -57,13 +57,24 @@ export interface ChatMessage {
   images?: ImageRef[];
   /** Dit à voix haute : la transcription exacte (docs/conversation-vocale.md). */
   dictee?: string | null;
+  /** Le fil où travaille l'agent qui l'a écrit ; absent : celui du message. */
+  thread?: string;
 }
 
-/** Id du canal commun, toujours présent. */
+/** Id du fil principal, toujours présent. */
 // Stryker disable next-line StringLiteral: valeur utilisée seulement par l'interface (ChatPanel), non testée en unitaire.
 export const FIL = "fil";
 
-/** Un canal privé entre agents (visible de l'humain). */
+/** Ce qu'un fil change aux réglages de ses agents ; absent : comme ailleurs. */
+export interface ReglagesDuFil {
+  /** L'id d'un rôle. */
+  role?: string;
+  effort?: string;
+  /** Une copie à relire, ou le dossier du fil. */
+  copy?: boolean;
+}
+
+/** Un fil autre que le principal (docs/fils.md). */
 export interface Channel {
   id: string;
   name: string;
@@ -71,7 +82,22 @@ export interface Channel {
   members: string[];
   createdBy: string;
   at: string;
+  /** Le fil d'où un agent l'a ouvert ; absent : ouvert par l'humain ou un flux. */
+  parent?: string;
+  settings?: ReglagesDuFil;
+  /** Fini, rangé à part. Y écrire le rouvre. */
+  closed?: boolean;
 }
+
+/** La clé d'un agent dans un fil : son id seul dans le principal. Miroir de
+ * `Instance::cle` (crates/binome-server/src/chat/instance.rs). */
+export const cleInstance = (agent: string, fil: string = FIL): string => (fil === FIL ? agent : `${agent}@${fil}`);
+
+/** L'agent d'une clé d'instance. */
+export const agentDe = (cle: string): string => cle.split("@")[0];
+
+/** Le fil d'une clé d'instance. */
+export const filDe = (cle: string): string => cle.split("@")[1] ?? FIL;
 
 /** Un élément du projet, ou un passage de code (`src/a.rs:L10-24`), joint à un message. */
 export interface ContextItem {
@@ -120,6 +146,8 @@ export interface PermissionOption {
 export interface Permission {
   requestId: string;
   agentId: string;
+  /** Le fil où il travaille ; absent : le principal. */
+  thread?: string;
   messageId: string;
   title: string;
   /** À lire avant de répondre : les fichiers et le message d'un commit… */
@@ -139,6 +167,7 @@ export type ChatServerMsg =
       channels?: Channel[];
       agents: {
         agentId: string;
+        thread?: string;
         state: AgentState;
         detail: string | null;
         context?: AgentContext | null;
@@ -154,22 +183,23 @@ export type ChatServerMsg =
   | { type: "chunk"; messageId: string; kind: "text" | "thought"; text: string }
   | { type: "activity"; messageId: string; activity: Activity }
   | { type: "agents"; agents: ProjectAgent[] }
-  | { type: "agentState"; agentId: string; state: AgentState; detail: string | null }
-  | { type: "agentFallback"; agentId: string; model: string | null }
+  | { type: "agentState"; agentId: string; thread?: string; state: AgentState; detail: string | null }
+  | { type: "agentFallback"; agentId: string; thread?: string; model: string | null }
   | { type: "agentPause"; agentId: string; pause: Pause | null }
   | ({ type: "permission" } & Permission)
   | { type: "permissionDone"; requestId: string }
-  | { type: "context"; agentId: string; context: AgentContext | null }
-  | { type: "commands"; agentId: string; commands: HarnessCommand[] }
+  | { type: "context"; agentId: string; thread?: string; context: AgentContext | null }
+  | { type: "commands"; agentId: string; thread?: string; commands: HarnessCommand[] }
   | { type: "pending"; counts: Record<string, number> }
-  | { type: "agentImages"; agentId: string; images: boolean | null }
+  | { type: "agentImages"; agentId: string; thread?: string; images: boolean | null }
   | { type: "captures"; captures: ImageRef[] };
 
 /** Messages du client vers le moteur. */
 export type ChatClientMsg =
   | { type: "say"; channel: string; text: string; context?: ContextItem[]; images?: ImageRef[] }
-  | { type: "openChannel"; members: string[]; name?: string }
-  | { type: "stop"; agentId?: string }
+  | { type: "openChannel"; members: string[]; name?: string; settings?: ReglagesDuFil }
+  | { type: "closeChannel"; channel: string; closed: boolean }
+  | { type: "stop"; agentId?: string; thread?: string }
   | { type: "permit"; requestId: string; optionId: string | null }
   | { type: "avis"; recette: string; choix: ChoixAvis; texte: string; images: ImageRef[]; variante: string | null; bug: boolean }
   | { type: "emergencyStop"; scope?: "project" | "app" }
@@ -178,6 +208,8 @@ export type ChatClientMsg =
 export interface ChatState {
   messages: ChatMessage[];
   channels: Channel[];
+  /** Par clé d'instance (`cleInstance`), comme le contexte, les commandes, les
+   * images et le modèle de secours. */
   agents: Record<string, AgentStatus>;
   permissions: Permission[];
   /** Contexte de chaque agent ; `null` : pas de session. */
@@ -194,7 +226,7 @@ export interface ChatState {
   /** Captures de `binome capture` en attente ; absent : on ne sait pas
    * (reconnexion), le moteur n'envoie la liste que si elle n'est pas vide. */
   captures?: ImageRef[];
-  /** Dernière liste d'agents du projet reçue (création ou arrêt de sous-agents). */
+  /** Dernière liste d'agents du projet reçue (un flux ajoute ou retire les siens). */
   roster?: ProjectAgent[];
   /** Vrai dès que l'historique est arrivé. */
   loaded: boolean;
@@ -216,19 +248,20 @@ export const emptyChat = (): ChatState => ({
 
 /** Applique un message du moteur : fonction pure, l'état reçu n'est pas modifié. */
 export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
+  const cle = (a: { agentId: string; thread?: string }) => cleInstance(a.agentId, a.thread);
   switch (m.type) {
     case "history":
       return {
         messages: m.messages,
         channels: m.channels ?? [],
         loaded: true,
-        agents: Object.fromEntries(m.agents.map((a) => [a.agentId, { state: a.state, detail: a.detail }])),
+        agents: Object.fromEntries(m.agents.map((a) => [cle(a), { state: a.state, detail: a.detail }])),
         permissions: m.permissions,
-        contexts: Object.fromEntries(m.agents.map((a) => [a.agentId, a.context ?? null])),
-        commands: Object.fromEntries(m.agents.map((a) => [a.agentId, a.commands ?? []])),
+        contexts: Object.fromEntries(m.agents.map((a) => [cle(a), a.context ?? null])),
+        commands: Object.fromEntries(m.agents.map((a) => [cle(a), a.commands ?? []])),
         pending: s.pending,
-        images: Object.fromEntries(m.agents.map((a) => [a.agentId, a.images ?? null])),
-        fallbacks: Object.fromEntries(m.agents.map((a) => [a.agentId, a.fallback ?? null])),
+        images: Object.fromEntries(m.agents.map((a) => [cle(a), a.images ?? null])),
+        fallbacks: Object.fromEntries(m.agents.map((a) => [cle(a), a.fallback ?? null])),
         pauses: Object.fromEntries(m.agents.map((a) => [a.agentId, a.pause ?? null])),
       };
     case "message":
@@ -244,9 +277,9 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
     case "agents":
       return { ...s, roster: m.agents };
     case "agentState":
-      return { ...s, agents: { ...s.agents, [m.agentId]: { state: m.state, detail: m.detail } } };
+      return { ...s, agents: { ...s.agents, [cle(m)]: { state: m.state, detail: m.detail } } };
     case "agentFallback":
-      return { ...s, fallbacks: { ...s.fallbacks, [m.agentId]: m.model } };
+      return { ...s, fallbacks: { ...s.fallbacks, [cle(m)]: m.model } };
     case "agentPause":
       return { ...s, pauses: { ...s.pauses, [m.agentId]: m.pause } };
     case "permission": {
@@ -256,13 +289,13 @@ export function applyChat(s: ChatState, m: ChatServerMsg): ChatState {
     case "permissionDone":
       return { ...s, permissions: s.permissions.filter((p) => p.requestId !== m.requestId) };
     case "context":
-      return { ...s, contexts: { ...s.contexts, [m.agentId]: m.context } };
+      return { ...s, contexts: { ...s.contexts, [cle(m)]: m.context } };
     case "commands":
-      return { ...s, commands: { ...s.commands, [m.agentId]: m.commands } };
+      return { ...s, commands: { ...s.commands, [cle(m)]: m.commands } };
     case "pending":
       return { ...s, pending: m.counts };
     case "agentImages":
-      return { ...s, images: { ...s.images, [m.agentId]: m.images } };
+      return { ...s, images: { ...s.images, [cle(m)]: m.images } };
     case "captures":
       return { ...s, captures: m.captures };
     default:
@@ -370,15 +403,16 @@ const STATE_LABELS: Record<AgentState, string> = {
 
 export const agentStateLabel = (s: AgentState): string => STATE_LABELS[s];
 
-// ---- Canaux ---------------------------------------------------------------
+// ---- Fils ---------------------------------------------------------------
 
-/** Messages d'un canal, dans l'ordre d'arrivée. */
+/** Messages d'un fil, dans l'ordre d'arrivée. */
 export const channelMessages = (messages: ChatMessage[], channel: string): ChatMessage[] =>
   messages.filter((m) => m.channel === channel);
 
 /**
- * Messages non lus par canal. `seen` donne, par canal, combien de messages l'onglet
- * a déjà montrés (tenu côté client) ; nos propres messages ne comptent jamais.
+ * Messages non lus par fil. `seen` donne, par fil, combien de messages l'onglet
+ * a déjà montrés (tenu côté client) ; nos propres messages ne comptent jamais,
+ * ni ceux qui s'écrivent encore.
  */
 export function unreadCounts(messages: ChatMessage[], seen: Record<string, number>, selfId: string): Record<string, number> {
   const total: Record<string, number> = {};
@@ -387,26 +421,26 @@ export function unreadCounts(messages: ChatMessage[], seen: Record<string, numbe
     const n = (total[m.channel] = (total[m.channel] ?? 0) + 1);
     unread[m.channel] ??= 0;
     const mine = m.authorKind === "human" && m.authorId === selfId;
-    if (n > (seen[m.channel] ?? 0) && !mine) unread[m.channel]++;
+    if (n > (seen[m.channel] ?? 0) && !mine && m.status !== "streaming") unread[m.channel]++;
   }
   return unread;
 }
 
-/** Nom par défaut d'un canal : les noms des membres, dans l'ordre donné, joints par « · ». */
-export const defaultChannelName = (names: string[]): string => names.join(" · ");
-
-/** Destinataires d'un message dans un canal privé : tous ses membres (les mentions n'y changent rien). */
-export function channelRecipients(channel: Channel, agents: Mentionable[]): Mentionable[] {
-  return channel.members.flatMap((id) => agents.filter((a) => a.id === id));
+/** Combien de messages d'un fil sont lus quand on l'a sous les yeux : jusqu'au
+ * premier qui s'écrit encore, qu'on n'aura lu qu'une fois fini. */
+export function dejaLus(messages: ChatMessage[], channel: string): number {
+  const l = channelMessages(messages, channel);
+  const enCours = l.findIndex((m) => m.status === "streaming");
+  return enCours < 0 ? l.length : enCours;
 }
 
-/** Canal existant avec exactement ces membres (et ce nom, s'il est donné). */
-export function findChannel(channels: Channel[], members: string[], name?: string): Channel | undefined {
-  const want = [...members].sort().join("\n");
-  const wanted = name?.trim().toLowerCase();
-  return channels.find(
-    (c) => [...c.members].sort().join("\n") === want && (!wanted || c.name.toLowerCase() === wanted),
-  );
+/** Nom par défaut d'un fil : les noms des membres, dans l'ordre donné, joints par « · ». */
+export const defaultChannelName = (names: string[]): string => names.join(" · ");
+
+/** Destinataires d'un message dans un fil autre que le principal : tous ceux qui
+ * y travaillent (les mentions n'y changent rien). */
+export function channelRecipients(channel: Channel, agents: Mentionable[]): Mentionable[] {
+  return channel.members.flatMap((id) => agents.filter((a) => a.id === id));
 }
 
 // ---- Contexte joint -------------------------------------------------------
