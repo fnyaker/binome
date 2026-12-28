@@ -2,7 +2,7 @@ import { For, Show, createResource, createSignal } from "solid-js";
 
 import { type VoiceStatus, api } from "../api";
 import { errorText } from "../dossiers";
-import { applyProgress, modelesDeLecture, proposals, toolHint } from "../voix";
+import { applyProgress, empechement, modelesDeLecture, proposals, toolHint } from "../voix";
 import Icone from "./Icone";
 import Modeles, { suivreProgression } from "./Modeles";
 import { tr } from "../langues/langue";
@@ -38,6 +38,18 @@ export default function PropositionModele(props: {
     void f().catch((e) => setErreur(errorText(e)));
   };
   const modeles = () => (lire() ? modelesDeLecture(etat()?.models ?? []) : proposals(etat()?.models ?? [], etat()?.settings.model));
+  const parOutil = () => !lire() && etat()?.settings.engine === "tool";
+  /** Rien à installer : aucun modèle ne marcherait sur ce PC. */
+  const impossible = () => etat() !== undefined && !parOutil() && modeles().length === 0;
+  const raison = () => empechement(etat()?.models ?? [], lire() ? "lecture" : "transcription") ?? tr("Ce Binome n'a pas de modèle pour cela");
+  const nom = () => {
+    if (impossible()) return lire() ? tr("Lecture à voix haute impossible") : tr("Dictée impossible");
+    return lire() ? tr("Installer une voix") : tr("Installer un modèle de transcription");
+  };
+  const titre = () => {
+    if (impossible()) return lire() ? tr("Ce PC ne peut pas encore lire à voix haute") : tr("Ce PC ne peut pas encore transcrire ta voix");
+    return lire() ? tr("Pour lire à voix haute, il manque une voix") : tr("Pour {but}, il manque un modèle", { but: props.but });
+  };
   /** Le modèle choisi dans les réglages, s'il n'est pas prêt. */
   const choisi = () => etat()?.models.find((m) => m.id === etat()!.settings.model);
   const outils = () => (props.onFocus ? (etat()?.tools ?? []).filter((t) => t.working) : []);
@@ -46,33 +58,43 @@ export default function PropositionModele(props: {
     <div
       class="micro-proposition"
       role="dialog"
-      aria-label={lire() ? tr("Installer une voix") : tr("Installer un modèle de transcription")}
+      aria-label={nom()}
       onKeyDown={(e) => e.key === "Escape" && props.onFermer()}
     >
       <div class="proposition-tete">
-        <h3>{lire() ? tr("Pour lire à voix haute, il manque une voix") : tr("Pour {but}, il manque un modèle", { but: props.but })}</h3>
+        <h3>{titre()}</h3>
         <button class="icon" title={tr("Fermer")} onClick={props.onFermer}>
           <Icone nom="fermer" />
         </button>
       </div>
-      <p class="small">
-        <Show
-          when={lire() || etat()?.settings.engine !== "tool"}
-          fallback={tr("Les réglages demandent l'outil de dictée du PC, et aucun ne marche. Répare-le, ou choisis « par Binome » dans Réglages, Voix.")}
-        >
+      <Show
+        when={!impossible()}
+        fallback={
+          <>
+            <p class="error small" role="alert">
+              {raison()}.
+            </p>
+            <p class="small">
+              {tr("Ensuite, relance Binome et reviens ici.")}
+              {lire() && ` ${tr("Une voix Piper ou un serveur Kokoro de ce PC servent aussi : « Chercher des voix », dans Réglages, Voix.")}`}
+            </p>
+          </>
+        }
+      >
+        <p class="small">
           <Show
-            when={!lire() && choisi()}
-            fallback={lire() ? tr("Elle se télécharge une fois ; les messages se lisent ensuite sur ce PC, sans Internet.") : tr("Il se télécharge une fois ; ta voix reste ensuite sur ce PC.")}
+            when={!parOutil()}
+            fallback={tr("Les réglages demandent l'outil de dictée du PC, et aucun ne marche. Répare-le, ou choisis « par Binome » dans Réglages, Voix.")}
           >
-            {(m) => <>{tr("Les réglages demandent {name}, qui n'est pas prêt. Installe-le, ou choisis-en un autre dans Réglages, Voix.", { name: m().name })}</>}
+            <Show
+              when={!lire() && choisi()}
+              fallback={lire() ? tr("Elle se télécharge une fois ; les messages se lisent ensuite sur ce PC, sans Internet.") : tr("Il se télécharge une fois ; ta voix reste ensuite sur ce PC.")}
+            >
+              {(m) => <>{tr("Les réglages demandent {name}, qui n'est pas prêt. Installe-le, ou choisis-en un autre dans Réglages, Voix.", { name: m().name })}</>}
+            </Show>
           </Show>
-        </Show>
-      </p>
-      <Show when={etat() && (lire() || etat()!.settings.engine !== "tool")}>
-        <Show
-          when={modeles().length > 0}
-          fallback={<p class="error small">{tr("Ce PC ne sait lire aucun modèle : la raison est dans Réglages, Voix.")}</p>}
-        >
+        </p>
+        <Show when={etat() && !parOutil()}>
           <Modeles
             models={modeles()}
             conseille

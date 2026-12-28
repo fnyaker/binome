@@ -26,6 +26,8 @@ export interface PageMoments {
   avant: number | null;
   /** Des moments plus anciens existent, mais leur contenu n'est plus gardé. */
   perdus: boolean;
+  /** Ce que le moteur a reçu du navigateur qui demande, en opérations. */
+  recus?: number | null;
 }
 
 export interface ElementPasse {
@@ -52,7 +54,8 @@ export interface VuePassee {
 export function tempsApi(projet: string) {
   const { appeler } = routesCode(projet, "moments");
   return {
-    page: (canevas: string, avant?: number) => appeler<PageMoments>("GET", "", { canevas, avant }),
+    /** `pair` : qui demande, pour savoir ce que le moteur a reçu de lui. */
+    page: (canevas: string, avant?: number, pair?: string) => appeler<PageMoments>("GET", "", { canevas, avant, pair }),
     vue: (moment: number, canevas: string) => appeler<VuePassee>("GET", `/${moment}`, { canevas }),
     reprendre: (moment: number, canevas: string) =>
       appeler<{ elements: string[] } & Versions>("POST", `/${moment}/reprendre`, {}, { canevas, nom: localActor().name }),
@@ -69,6 +72,33 @@ export async function remonter(lire: (avant?: number) => Promise<PageMoments>, a
   let page = await lire(avant);
   for (let n = 1; n < PAGES && page.moments.length === 0 && page.avant !== null; n++) page = await lire(page.avant);
   return page;
+}
+
+/** Le temps que le moteur reçoive un geste, et combien de fois on redemande. */
+const ATTENTE_MS = 150;
+const ESSAIS = 20;
+
+/** Relit la page jusqu'à ce que le moteur ait reçu ce qu'on vient d'écrire :
+ * un geste part par une autre voie que la demande, et peut arriver après elle. */
+export async function aJour(
+  lire: () => Promise<PageMoments>,
+  ecrits: () => number,
+  pause: () => Promise<unknown> = () => new Promise((ok) => setTimeout(ok, ATTENTE_MS)),
+): Promise<PageMoments> {
+  let page = await lire();
+  for (let n = 1; n < ESSAIS && (page.recus ?? Infinity) < ecrits(); n++) {
+    await pause();
+    page = await lire();
+  }
+  return page;
+}
+
+/** Le dernier moment connu a pu continuer (une frappe, un glissement) : il se
+ * remplace. La même liste, si rien n'a bougé. */
+export function prolonger(connus: Moment[], lus: Moment[]): Moment[] {
+  const dernier = connus.at(-1);
+  const suite = lus.find((m) => m.id === dernier?.id);
+  return !suite || suite.quand === dernier!.quand ? connus : [...connus.slice(0, -1), suite];
 }
 
 /** Combien de moments sont arrivés après le dernier connu. */
@@ -130,13 +160,16 @@ const GARDES = 60;
 export function creerSuiveur<T>(d: { lire: (id: number) => Promise<T>; montrer: (id: number, v: T) => void; echec: (id: number, e: Error) => void }) {
   const lus = new Map<number, T>();
   let voulu: number | null = null;
-  let enCours = false;
+  let enCours: number | null = null;
+  /** Oublié pendant qu'il se lit : la réponse qui vient est déjà vieille. */
+  let perime: boolean | undefined;
   const lancer = (id: number) => {
-    enCours = true;
+    enCours = id;
+    perime = false;
     d.lire(id)
       .then(
         (v) => {
-          if (voulu === null) return;
+          if (voulu === null || perime) return;
           lus.set(id, v);
           if (lus.size > GARDES) lus.delete(lus.keys().next().value!);
           // Celui d'entre-deux se montre au passage, sauf si le bon l'est déjà.
@@ -145,8 +178,8 @@ export function creerSuiveur<T>(d: { lire: (id: number) => Promise<T>; montrer: 
         (e: Error) => void (voulu === id && d.echec(id, e)),
       )
       .finally(() => {
-        enCours = false;
-        if (voulu !== null && voulu !== id && !lus.has(voulu)) lancer(voulu);
+        enCours = null;
+        if (voulu !== null && (voulu !== id || perime) && !lus.has(voulu)) lancer(voulu);
       });
   };
   return {
@@ -154,10 +187,13 @@ export function creerSuiveur<T>(d: { lire: (id: number) => Promise<T>; montrer: 
       voulu = id;
       const v = lus.get(id);
       if (v !== undefined) d.montrer(id, v);
-      else if (!enCours) lancer(id);
+      else if (enCours === null) lancer(id);
     },
     /** Ce moment a continué depuis : il se relira. */
-    oublier: (id: number) => void lus.delete(id),
+    oublier(id: number) {
+      lus.delete(id);
+      if (enCours === id) perime = true;
+    },
     arreter() {
       voulu = null;
       lus.clear();

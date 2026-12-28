@@ -33,6 +33,8 @@ test("une carte du gabarit s'essaie à côté de son banc", async ({ page }, inf
     const cadre = (titre: string) => page.frameLocator(`iframe[title="${titre}"]`);
     const carte = cadre("compteur");
     const banc = cadre("Banc d'essai");
+    // Le banc n'entend que ce qui se dit après son arrivée.
+    await expect(banc.getByLabel("Donnée (JSON)")).toBeVisible();
     await carte.getByRole("button", { name: "Ajouter" }).click();
     await expect(banc.locator("#evenements li").first()).toHaveText("compteur/valeur : 1");
     await banc.getByLabel("Donnée (JSON)").fill("41");

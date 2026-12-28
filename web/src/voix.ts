@@ -132,10 +132,13 @@ export function proposals(models: VoiceModel[], choisi?: string): VoiceModel[] {
   return voulu.length > 0 ? voulu : libres;
 }
 
-/** Les voix qui lisent, à installer : même celle que ce PC ne sait pas lire,
- * avec sa raison, car il n'y en a pas d'autre à proposer. */
+/** Les voix à installer, parmi celles que ce PC sait lire. */
 export const modelesDeLecture = (models: VoiceModel[]): VoiceModel[] =>
-  models.filter((m) => m.usage === "lecture" && (m.state !== "installed" || !m.usable));
+  models.filter((m) => m.usage === "lecture" && m.state !== "installed" && m.usable);
+
+/** Ce qui manque à ce PC pour se servir des modèles de cet usage. */
+export const empechement = (models: VoiceModel[], usage: VoiceModel["usage"]): string | null =>
+  models.find((m) => m.usage === usage && !m.usable && m.reason !== null)?.reason ?? null;
 
 interface KeyLike {
   key: string;

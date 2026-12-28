@@ -13,7 +13,7 @@ import { empiler } from "../fenetres";
 import type { Boite } from "../gestes";
 import { retours } from "../retours";
 import type { ProjectSync } from "../sync";
-import { type ElementPasse, MARQUES, type Moment, VITESSES, type VuePassee, arrives, creerSuiveur, iconePassee, marques, phraseVue, remonter, reunir, tempsApi } from "../temps";
+import { type ElementPasse, MARQUES, type Moment, VITESSES, type VuePassee, aJour, arrives, creerSuiveur, iconePassee, marques, phraseVue, prolonger, remonter, reunir, tempsApi } from "../temps";
 import Icone from "./Icone";
 import "../temps.css";
 import { tr, trn } from "../langues/langue";
@@ -90,13 +90,19 @@ export default function LigneDuTemps(props: {
   let suiveur = suivre(props.canvasId);
   createEffect(on(actuel, (m) => m && suiveur.aller(m.id)));
 
+  /** Ce que cette page a écrit dans le document. */
+  const pair = sync.doc.peerIdStr;
+  const ecrits = () => sync.doc.oplogVersion().get(pair) ?? 0;
+
   /** Change avec le canevas : une réponse pour celui d'avant ne compte plus. */
   let tour = 0;
   const demander = async (depuis: number | undefined, recevoir: (p: Awaited<ReturnType<typeof api.page>>) => void) => {
     const mien = tour;
     const canevas = props.canvasId;
     try {
-      const p = await remonter((a) => api.page(canevas, a), depuis);
+      const lire = () => remonter((a) => api.page(canevas, a, pair), depuis);
+      // Le geste qu'on vient de faire compte, même encore en route.
+      const p = await (depuis === undefined ? aJour(lire, ecrits) : lire());
       if (mien === tour) recevoir(p);
     } catch (e) {
       if (mien === tour) setErreur((e as Error).message);
@@ -146,7 +152,15 @@ export default function LigneDuTemps(props: {
 
   // Les autres continuent pendant ce temps.
   let attente: ReturnType<typeof setTimeout> | undefined;
-  const compterNeufs = () => demander(undefined, (p) => setNeufs(arrives(moments(), p.moments)));
+  const compterNeufs = () =>
+    demander(undefined, (p) => {
+      const l = prolonger(moments(), p.moments);
+      if (l !== moments()) {
+        suiveur.oublier(l.at(-1)!.id);
+        setMoments(l);
+      }
+      setNeufs(arrives(l, p.moments));
+    });
   onCleanup(
     sync.doc.subscribe(() => {
       clearTimeout(attente);

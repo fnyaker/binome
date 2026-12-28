@@ -67,4 +67,7 @@ test("deux humains éditent le même projet en temps réel", async ({ browser })
   await expect.poll(() => valeurs(a)).toContain("Hypothèse : la décohérence limite la profondeur");
 
   expect(erreurs).toEqual([]);
+  // Laissés ouverts, ces deux onglets ralentiraient toute la suite.
+  await a.context().close();
+  await b.context().close();
 });

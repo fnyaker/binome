@@ -140,11 +140,13 @@ que l'historique ne sait plus rejouer se dit, et ne se propose plus.
 
 API :
 
-- `GET /api/projects/{id}/moments?canevas=&limite=&avant=` : `{ moments: [{ id,
+- `GET /api/projects/{id}/moments?canevas=&limite=&avant=&pair=` : `{ moments: [{ id,
   quand, auteurId, auteur, sorte, resume, elements }], avant, perdus }`, du plus
   ancien au plus récent ; 200 par page, 500 au plus. `avant` demande la page
   précédente (`null` : c'est tout) ; une page peut être vide et avoir une suite.
-  `perdus` : il y en a eu d'autres, qui ne se rejouent plus.
+  `perdus` : il y en a eu d'autres, qui ne se rejouent plus. `pair` nomme le
+  navigateur (son pair Loro) : `recus` dit alors combien de ses opérations le
+  moteur a, et la page redemande tant qu'un geste est encore en route.
 - `GET …/moments/{moment}?canevas=` : `{ canevas, elements: [{ id, genre, x, y, w,
   h, texte, cible, modele, marque }], reste }`. Jamais de code, d'état ni de
   secret ; 2 000 éléments et 4 000 caractères par texte au plus ; `marque` :

@@ -196,11 +196,12 @@ export function FenetreNouvelles(props: {
   const [vue, setVue] = createSignal<Vue>((props.projet && props.vue) || "avis");
   void relireCentre(api.notifications, () => props.projet ?? null);
   // Ce qui était neuf en ouvrant le reste tant que la fenêtre est là.
-  const neuves = new Set<string>();
+  const [neuves, setNeuves] = createSignal<string[]>([]);
   createEffect(() => {
     if (vue() !== "avis") return;
     const { projets } = centre();
-    for (const c of untrack(() => nonVues(projets))) neuves.add(c);
+    const arrivees = untrack(() => nonVues(projets));
+    setNeuves((l) => [...l, ...arrivees]);
     untrack(() => marquerVues(projets));
   });
   const projets = () => {
@@ -208,7 +209,7 @@ export function FenetreNouvelles(props: {
     return [...pleins.filter((p) => p.id === props.projet), ...pleins.filter((p) => p.id !== props.projet)];
   };
   const Projet = (p: { p: DuProjet }) => {
-    const neuve = (n: Nouvelle) => neuves.has(`${p.p.id}/${n.cle}`);
+    const neuve = (n: Nouvelle) => neuves().includes(`${p.p.id}/${n.cle}`);
     const aller = (ou: Ou) => props.onAller(p.p.id, ou);
     return (
       <section class="nouvelles-projet" aria-label={p.p.nom}>

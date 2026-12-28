@@ -44,6 +44,8 @@ async function revoir(page: Page) {
   await page.getByRole("button", { name: "Options du canevas" }).click();
   await page.getByRole("button", { name: "Revoir", exact: true }).click();
   await expect(curseur(page)).toBeFocused();
+  // Les touches ne servent qu'une fois l'historique lu.
+  await expect(barre(page)).toHaveAttribute("aria-busy", "false");
 }
 
 test("revoir au clavier : ce qui apparaît et part se voit, rien ne se change, et reprendre s'annule", async ({ page }) => {
@@ -108,6 +110,41 @@ test("la lecture avance jusqu'au bout, les changements des autres se comptent, �
   await expect(barre(page)).toHaveCount(0);
   await expect(page.locator(".element.note textarea")).toHaveValue("Arrivée depuis");
   await expect(page.getByRole("button", { name: "Options du canevas" })).toBeFocused();
+});
+
+test("un geste encore en route compte déjà, et un moment qui continue se relit", async ({ page, context }) => {
+  // Le moteur reçoit tout avec du retard, dans l'ordre.
+  let retard = 0;
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const moteur = ws.connectToServer();
+    ws.onMessage((m) => void (retard ? setTimeout(() => moteur.send(m), retard) : moteur.send(m)));
+  });
+  await projet(page, "Retard");
+  await outil(page, "ajouter_note", { texte: "Partie", x: 0, y: 0 });
+  await outil(page, "ajouter_note", { texte: "Restée", x: 0, y: 300 });
+  retard = 900;
+  await page.locator(".element.note .handle").first().click({ position: { x: 60, y: 8 } });
+  await page.keyboard.press("Delete");
+  await revoir(page);
+  await expect(curseur(page)).toHaveAttribute("aria-valuetext", /suppression/);
+  await expect(passes(page).filter({ hasText: "Partie" })).toHaveAttribute("data-marque", "parti");
+  await page.keyboard.press("Escape");
+
+  // Un autre onglet, la même personne : la note bouge, encore et encore.
+  retard = 0;
+  const autre = await context.newPage();
+  await autre.goto("/#token=e2e");
+  await autre.goto(page.url());
+  await autre.locator(".element.note .handle").click({ position: { x: 60, y: 8 } });
+  await autre.keyboard.press("ArrowRight");
+  const la = async (p: Page, s: string) => p.locator(s).evaluate((e) => parseFloat((e as HTMLElement).style.left) || new DOMMatrix(getComputedStyle(e).transform).e);
+  await expect.poll(() => la(page, ".element.note")).toBeGreaterThan(0);
+  await revoir(page);
+  const avant = await la(page, ".temps-element");
+  await autre.keyboard.press("ArrowRight");
+  await autre.keyboard.press("ArrowRight");
+  await expect.poll(() => la(page, ".temps-element"), { timeout: 10_000 }).toBeGreaterThan(avant);
+  await autre.close();
 });
 
 test("projet archivé : revoir oui, reprendre non ; un canevas neuf n'a rien à revoir", async ({ page }) => {

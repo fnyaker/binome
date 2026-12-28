@@ -6,6 +6,8 @@ const annonce = document.getElementById("annonce");
 const colonnes = binome.parametres.lire("colonnes");
 let ouverte = null;
 let glisse = null;
+/** Une tâche est sous le doigt ou la souris, qui bougera peut-être. */
+let tenue = false;
 
 const element = (sorte, proprietes = {}, ...enfants) => {
   const e = Object.assign(document.createElement(sorte), proprietes);
@@ -71,6 +73,7 @@ function saisir(e, t, li) {
   const cadre = li.getBoundingClientRect();
   const depart = { x: e.clientX, y: e.clientY };
   let vers = null;
+  tenue = true;
   li.setPointerCapture(e.pointerId);
   const bouger = (m) => {
     const [dx, dy] = [m.clientX - depart.x, m.clientY - depart.y];
@@ -94,6 +97,7 @@ function saisir(e, t, li) {
     for (const [nom, f] of ecoutes) li.removeEventListener(nom, f);
     const bougee = glisse;
     glisse = null;
+    tenue = false;
     if (bougee && vers && m.type === "pointerup") placer(t.cle, vers.colonne, vers.rang);
     else if (!bougee && m.type === "pointerup") ouverte = t.cle;
     dessiner();
@@ -187,7 +191,8 @@ function conseil(c, i, total) {
 }
 
 function dessiner() {
-  if (glisse) return;
+  // Redessinée, la tâche tenue échapperait à la main : « finir » le fera.
+  if (tenue) return;
   if (colonnes.length === 0) {
     zone.replaceChildren(element("p", { className: "vide", textContent: binome.texte("Aucune colonne : ajoutes-en dans les réglages de la carte.") }));
     return;

@@ -382,6 +382,9 @@ export default function ChatPanel(props: {
   const [rang, setRang] = createSignal<number | null>(null);
   const [caret, setCaret] = createSignal(0);
   const [pick, setPick] = createSignal(0);
+  /** Le choix fait au clavier reste visible quand le menu défile. */
+  const enVue = (choisi: () => boolean) => (li: HTMLLIElement) =>
+    createEffect(() => choisi() && queueMicrotask(() => li.scrollIntoView({ block: "nearest" })));
   const [dismissed, setDismissed] = createSignal(false);
   const [unsent, setUnsent] = createSignal(false);
   const completion = createMemo(() => (dismissed() ? null : completeMention(text(), caret(), scope())));
@@ -798,6 +801,7 @@ export default function ChatPanel(props: {
                   <For each={c().names}>
                     {(n, i) => (
                       <li
+                        ref={enVue(() => i() === pick())}
                         role="option"
                         aria-selected={i() === pick()}
                         classList={{ active: i() === pick() }}
@@ -819,6 +823,7 @@ export default function ChatPanel(props: {
                   <For each={c().items}>
                     {(item, i) => (
                       <li
+                        ref={enVue(() => i() === pick())}
                         role="option"
                         aria-selected={i() === pick()}
                         classList={{ active: i() === pick() }}

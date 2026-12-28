@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, Index, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { api } from "../api";
@@ -59,18 +59,20 @@ export default function ApercuServices(props: {
         <p class="apercu-refus small" role="alert">{etat()!.refus}</p>
       </Show>
       <ul role="list">
-        <For each={etat()?.services}>
+        {/* Par rang : relus toutes les deux secondes, les services gardent leurs
+            lignes, donc le clic en cours et le focus. */}
+        <Index each={etat()?.services}>
           {(s) => (
             <li>
-              <strong>{s.nom}</strong>
-              <span class="carte-marque" classList={{ [direService(s).ton]: !!direService(s).ton }} title={s.detail || undefined}>
-                {direService(s).mot}
+              <strong>{s().nom}</strong>
+              <span class="carte-marque" classList={{ [direService(s()).ton]: !!direService(s()).ton }} title={s().detail || undefined}>
+                {direService(s()).mot}
               </span>
-              <span class="muted small apercu-commande" title={s.image ?? undefined}>
-                {s.fabrique ? tr("Fabriqué ici") : s.image}
+              <span class="muted small apercu-commande" title={s().image ?? undefined}>
+                {s().fabrique ? tr("Fabriqué ici") : s().image}
               </span>
               <span class="small apercu-ports">
-                <For each={s.ports}>
+                <For each={s().ports}>
                   {(p) => (
                     <Show when={p.pc} fallback={<span class="muted">{direPort(p)}</span>}>
                       <span class="mono" title={tr("Vers le port {conteneur} du service, depuis ce PC seulement", { conteneur: p.conteneur })}>{direPort(p)}</span>
@@ -80,16 +82,16 @@ export default function ApercuServices(props: {
               </span>
               <button
                 class="small"
-                aria-label={tr("Journal du service {nom}", { nom: s.nom })}
-                aria-expanded={suivi() === s.nom ? "true" : "false"}
+                aria-label={tr("Journal du service {nom}", { nom: s().nom })}
+                aria-expanded={suivi() === s().nom ? "true" : "false"}
                 onClick={() => {
                   setJournal("");
-                  setSuivi(suivi() === s.nom ? null : s.nom);
+                  setSuivi(suivi() === s().nom ? null : s().nom);
                 }}
               >{tr("Journal")}</button>
             </li>
           )}
-        </For>
+        </Index>
       </ul>
       <Show when={suivi()}>
         <pre class="apercu-journal mono small" tabindex="0" aria-label={tr("Journal du service {suivi}", { suivi: suivi() })}>{journal() || tr("Rien d'écrit.")}</pre>
