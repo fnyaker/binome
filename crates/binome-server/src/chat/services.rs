@@ -9,6 +9,7 @@ use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
 use binome_core::compose::Cadre;
 use binome_core::recettes::Recettes;
+use binome_machines::{Genre, Vie};
 use binome_store::coffre;
 use binome_store::reseau::{NetworkMode, Rules};
 
@@ -156,6 +157,7 @@ impl Chat {
                 domaines: None,
                 masque: inner.masque(),
                 porte: None,
+                place: None,
                 bureau: false,
                 services: None,
                 prive: Some(prive),
@@ -163,6 +165,15 @@ impl Chat {
                 _copie: copie,
             });
         }
+        // Une place pour tout le fichier Compose : il lance lui-même ses
+        // conteneurs.
+        let ensemble = container::RunOptions {
+            project: inner.project_id.clone(),
+            ..Default::default()
+        };
+        let demande = ensemble.demande(Genre::Service, None, "compose", Vie::Ouverte);
+        let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+        let place = inner.agents.places().prendre(demande, attendre).await?;
         let (marche, pris) = EnMarche::ouvrir(moteur, compose.clone(), plan, &sockets).await;
         for port in pris {
             etape(&format!(
@@ -182,6 +193,7 @@ impl Chat {
                 .then(|| Rules::of(&effective, "").domains),
             masque: inner.masque(),
             porte: None,
+            place: Some(place),
             bureau: false,
             services: Some(Arc::new(marche)),
             prive: Some(prive),

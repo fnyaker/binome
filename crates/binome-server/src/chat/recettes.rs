@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
+use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Recette, Recettes};
+use binome_machines::{Genre, Vie};
 use binome_store::coffre::Masque;
 use binome_store::folders;
 use binome_store::heritage::{Effective, GraphicApps};
@@ -41,6 +43,8 @@ pub(crate) struct Lancement {
     pub(crate) masque: Arc<Masque>,
     /// Le réseau filtré du conteneur, ouvert tant que la recette tourne.
     pub(crate) porte: Option<Gate>,
+    /// La place du conteneur sur sa machine.
+    pub(crate) place: Option<PlaceMachine>,
     /// Sa fenêtre s'ouvre sur le bureau de l'humain, pas dans une carte.
     pub(crate) bureau: bool,
     /// Les services d'un fichier Compose.
@@ -190,6 +194,7 @@ impl Chat {
             domaines: None,
             masque: inner.masque(),
             porte: None,
+            place: None,
             bureau,
             services: None,
             prive: None,
@@ -233,7 +238,7 @@ impl Chat {
 
         let imbrique = effective.nested_podman;
         container::check_nested(&moteur, imbrique)?;
-        let image = container::ensure_recettes_image(&moteur, recettes, imbrique, etape).await?;
+        let image = container::ensure_recettes_image(&moteur, recettes, imbrique, &etape).await?;
         let caches = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         std::fs::create_dir_all(&caches).map_err(rate)?;
         let caches = caches.canonicalize().map_err(rate)?;
@@ -316,6 +321,15 @@ impl Chat {
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
             devices,
         };
+        let genre = match (recette.ecran, recette.serveur) {
+            (true, _) => Genre::Bureau,
+            (false, true) => Genre::Service,
+            (false, false) => Genre::Recette,
+        };
+        let demande = options.demande(genre, agent, &image, Vie::Ouverte);
+        let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+        let place = inner.agents.places().prendre(demande, attendre).await?;
+        lancement.place = Some(place);
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, RECETTES, &suffixe[..6]);
         let workdir = match recette.dossier.trim_matches('/') {

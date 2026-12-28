@@ -1,0 +1,314 @@
+//! Les places des conteneurs : attendre son tour, puis rendre la place en
+//! partant (voir `docs/machines.md`). Le choix est fait par `binome-machines`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use binome_machines::{
+    Coeurs, Demande, Genre, Machine, Maximum, Parc, Reponse, Reseau, SERVEUR, Vie,
+};
+use tokio::sync::oneshot;
+
+use crate::container::{NetworkPlan, RunOptions};
+
+/// Les places de toutes les machines.
+#[derive(Debug, Default)]
+pub struct Places {
+    etat: Mutex<Etat>,
+}
+
+#[derive(Debug, Default)]
+struct Etat {
+    parc: Parc,
+    /// Qui réveiller quand une demande en attente est servie.
+    reveils: HashMap<String, oneshot::Sender<String>>,
+    suite: u64,
+}
+
+impl Etat {
+    fn reveiller(&mut self, servis: Vec<(String, String)>) {
+        for (id, machine) in servis {
+            if let Some(reveil) = self.reveils.remove(&id) {
+                // Qui n'attend plus rend sa place de lui-même.
+                let _ = reveil.send(machine);
+            }
+        }
+    }
+}
+
+/// Une place sur une machine, rendue quand on la lâche.
+#[derive(Debug)]
+pub struct Place {
+    id: String,
+    machine: String,
+    places: Arc<Places>,
+}
+
+impl Place {
+    pub fn machine(&self) -> &str {
+        &self.machine
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut etat = self.places.etat.lock().unwrap();
+        etat.reveils.remove(&self.id);
+        let servis = etat.parc.rendre(&self.id);
+        etat.reveiller(servis);
+    }
+}
+
+impl Places {
+    /// Avec une seule machine, le serveur, et ce qu'elle offre.
+    pub fn avec_serveur(coeurs: Coeurs, memoire_mo: u64) -> Self {
+        let places = Self::default();
+        let machine = Machine {
+            coeurs,
+            memoire_mo,
+            gpu: true,
+            allumee: true,
+            plafonds: Default::default(),
+            projets: None,
+        };
+        places
+            .regler_machine(SERVEUR, machine)
+            .expect("le nom du serveur est valable");
+        places
+    }
+
+    /// Ce que cet ordinateur offre : toute sa mémoire, et le double de ses
+    /// cœurs, car un conteneur se sert rarement de tous les siens.
+    pub fn de_cet_ordinateur() -> Self {
+        let coeurs = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let coeurs = u32::try_from(coeurs)
+            .unwrap_or(u32::MAX)
+            .saturating_mul(2000);
+        let memoire = std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|t| memoire_mo(&t));
+        Self::avec_serveur(
+            Coeurs::milliemes(coeurs),
+            memoire.unwrap_or(MEMOIRE_INCONNUE),
+        )
+    }
+
+    /// Ajoute une machine, ou change ce qu'elle offre.
+    pub fn regler_machine(&self, nom: &str, machine: Machine) -> Result<(), String> {
+        let mut etat = self.etat.lock().unwrap();
+        let servis = etat.parc.regler_machine(nom, machine)?;
+        etat.reveiller(servis);
+        Ok(())
+    }
+
+    /// Prend une place, en l'attendant s'il le faut ; `dire` reçoit alors la
+    /// raison. Abandonner l'attente retire la demande.
+    pub async fn prendre(
+        self: &Arc<Self>,
+        demande: Demande,
+        dire: impl Fn(&str),
+    ) -> Result<Place, String> {
+        let (mut place, attente) = {
+            let mut etat = self.etat.lock().unwrap();
+            etat.suite += 1;
+            let id = etat.suite.to_string();
+            let reponse = etat.parc.demander(&id, demande)?;
+            let mut place = Place {
+                id: id.clone(),
+                machine: String::new(),
+                places: Arc::clone(self),
+            };
+            match reponse {
+                Reponse::Place(machine) => {
+                    place.machine = machine;
+                    return Ok(place);
+                }
+                Reponse::Attente(raison) => {
+                    let (reveil, attente) = oneshot::channel();
+                    etat.reveils.insert(id, reveil);
+                    (place, (raison, attente))
+                }
+            }
+        };
+        let (raison, attente) = attente;
+        dire(&raison);
+        place.machine = attente.await.map_err(|_| "Attente abandonnée.")?;
+        Ok(place)
+    }
+}
+
+/// Quand la mémoire de l'ordinateur ne se lit pas : pas de limite en pratique.
+const MEMOIRE_INCONNUE: u64 = 1 << 30;
+
+/// La mémoire totale, d'après `/proc/meminfo`.
+fn memoire_mo(meminfo: &str) -> Option<u64> {
+    let ligne = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    let ko: u64 = ligne.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(ko / 1024)
+}
+
+impl RunOptions {
+    /// La demande de ce lancement : ses limites deviennent un maximum.
+    pub fn demande(&self, genre: Genre, agent: Option<&str>, image: &str, vie: Vie) -> Demande {
+        let coeurs = self.cpus.as_deref().and_then(|c| c.parse::<f64>().ok());
+        let memoire = self.memory.as_deref().and_then(|m| m.strip_suffix('m'));
+        Demande {
+            projet: self.project.clone(),
+            agent: agent.map(Into::into),
+            genre,
+            image: image.into(),
+            commande: Vec::new(),
+            machine: Default::default(),
+            besoins: None,
+            maximum: Maximum {
+                coeurs: coeurs.and_then(|c| Coeurs::try_from(c).ok()),
+                memoire_mo: memoire.and_then(|m| m.parse().ok()),
+            },
+            reseau: match self.network {
+                NetworkPlan::Host => Reseau::Illimite,
+                NetworkPlan::Filtered { .. } => Reseau::Filtre,
+                NetworkPlan::Off => Reseau::Aucun,
+            },
+            vie,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    /// Un serveur où deux fils tiennent.
+    fn petit() -> Arc<Places> {
+        Arc::new(Places::avec_serveur(Coeurs::milliemes(1000), 2048))
+    }
+
+    fn demande() -> Demande {
+        let options = RunOptions {
+            project: "p".into(),
+            ..Default::default()
+        };
+        options.demande(Genre::Fil, Some("a"), "i", Vie::Ouverte)
+    }
+
+    async fn vite<T>(f: impl Future<Output = T>) -> T {
+        let delai = Duration::from_secs(10);
+        tokio::time::timeout(delai, f).await.expect("trop long")
+    }
+
+    #[tokio::test]
+    async fn une_place_rendue_sert_celui_qui_attend() {
+        let places = petit();
+        let muet = |r: &str| panic!("attente : {r}");
+        let a = vite(places.prendre(demande(), muet)).await.unwrap();
+        let _b = vite(places.prendre(demande(), muet)).await.unwrap();
+        assert_eq!(a.machine(), SERVEUR);
+        let (dit, entendu) = std::sync::mpsc::channel();
+        let autres = Arc::clone(&places);
+        let c = tokio::spawn(async move {
+            autres
+                .prendre(demande(), |r| dit.send(r.to_string()).unwrap())
+                .await
+        });
+        let raison = vite(async {
+            loop {
+                if let Ok(r) = entendu.try_recv() {
+                    break r;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        });
+        assert_eq!(
+            raison.await,
+            "« serveur » n'a plus que 0 cœurs libres, il en faut 0,5"
+        );
+        drop(a);
+        let c = vite(c).await.unwrap().unwrap();
+        assert_eq!(c.machine(), SERVEUR);
+    }
+
+    #[tokio::test]
+    async fn une_attente_abandonnee_ne_garde_rien() {
+        let places = petit();
+        let a = vite(places.prendre(demande(), |_| {})).await.unwrap();
+        let b = vite(places.prendre(demande(), |_| {})).await.unwrap();
+        let court = Duration::from_millis(20);
+        let c = tokio::time::timeout(court, places.prendre(demande(), |_| {})).await;
+        assert!(c.is_err());
+        {
+            let etat = places.etat.lock().unwrap();
+            assert!(etat.reveils.is_empty() && etat.parc.en_attente().is_empty());
+        }
+        drop((a, b));
+        let etat = places.etat.lock().unwrap();
+        assert_eq!(etat.parc.pris(SERVEUR), (Coeurs::default(), 0));
+    }
+
+    #[tokio::test]
+    async fn agrandir_une_machine_sert_l_attente_et_l_impossible_est_dit() {
+        let places = Arc::new(Places::avec_serveur(Coeurs::milliemes(500), 1024));
+        let _a = vite(places.prendre(demande(), |_| {})).await.unwrap();
+        let mut grosse = demande();
+        grosse.genre = Genre::Recette;
+        let refus = vite(places.prendre(grosse, |_| {})).await.unwrap_err();
+        assert!(refus.contains("il en faut 1"), "{refus}");
+        let plus = async {
+            tokio::task::yield_now().await;
+            let grand = Machine {
+                coeurs: Coeurs::milliemes(1000),
+                memoire_mo: 2048,
+                gpu: false,
+                allumee: true,
+                plafonds: Default::default(),
+                projets: None,
+            };
+            places.regler_machine(SERVEUR, grand).unwrap();
+        };
+        let (b, ()) = vite(async { tokio::join!(places.prendre(demande(), |_| {}), plus) }).await;
+        assert!(b.is_ok());
+    }
+
+    #[test]
+    fn cet_ordinateur_offre_sa_memoire_et_deux_fois_ses_coeurs() {
+        let places = Places::de_cet_ordinateur();
+        let etat = places.etat.lock().unwrap();
+        let (nom, m) = etat.parc.machines().next().unwrap();
+        let coeurs = std::thread::available_parallelism().unwrap().get() as u32;
+        assert_eq!((nom, m.coeurs), (SERVEUR, Coeurs::milliemes(coeurs * 2000)));
+        assert!(m.memoire_mo > 100 && m.memoire_mo <= MEMOIRE_INCONNUE);
+        assert_eq!(MEMOIRE_INCONNUE, 1_073_741_824);
+        let texte = "MemFree: 1 kB\nMemTotal:       16384000 kB\n";
+        assert_eq!(memoire_mo(texte), Some(16_000));
+        assert_eq!(memoire_mo("MemTotal: beaucoup"), None);
+    }
+
+    #[test]
+    fn les_limites_d_un_lancement_deviennent_un_maximum() {
+        let mut o = RunOptions {
+            project: "p".into(),
+            cpus: Some("4".into()),
+            memory: Some("4096m".into()),
+            ..Default::default()
+        };
+        let d = o.demande(Genre::Fil, Some("a"), "img", Vie::Ouverte);
+        assert_eq!((d.projet.as_str(), d.agent.as_deref()), ("p", Some("a")));
+        assert_eq!(
+            (d.image.as_str(), d.genre, d.vie),
+            ("img", Genre::Fil, Vie::Ouverte)
+        );
+        assert_eq!(d.maximum.coeurs, Some(Coeurs::milliemes(4000)));
+        assert_eq!(d.maximum.memoire_mo, Some(4096));
+        assert_eq!(d.reseau, Reseau::Illimite);
+        (o.cpus, o.memory, o.network) = (None, None, NetworkPlan::Off);
+        let d = o.demande(Genre::Outil, None, "img", Vie::Tour);
+        assert_eq!((d.maximum, d.reseau), (Maximum::default(), Reseau::Aucun));
+        o.network = NetworkPlan::Filtered {
+            dir: "/x".into(),
+            relays: vec![],
+        };
+        let d = o.demande(Genre::Outil, None, "img", Vie::Tour);
+        assert_eq!(d.reseau, Reseau::Filtre);
+    }
+}

@@ -441,6 +441,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-core",
+ "binome-machines",
  "dirs",
  "futures-util",
  "mutants",
@@ -520,6 +521,7 @@ dependencies = [
  "binome-connaissances",
  "binome-core",
  "binome-flux",
+ "binome-machines",
  "binome-store",
  "binome-voix",
  "calamine",

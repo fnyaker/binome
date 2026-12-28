@@ -88,3 +88,25 @@ longtemps si de petites arrivent sans cesse.
 `Parc::eteindre` replace ce qui y tournait, dans l'ordre d'arrivée et avant ce
 qui attendait déjà. Il rend, pour chacun, sa nouvelle machine ou la raison de
 son attente. Arrêter, copier les fichiers et relancer reste au moteur.
+
+## 6. Dans le moteur
+
+`binome-agents/src/places.rs` attend et rend les places : `Places::prendre` donne
+une `Place`, rendue quand on la lâche, avec la session ou l'exécution qu'elle
+sert. `RunOptions::demande` tire la demande des options de lancement.
+
+| Lancement | Genre |
+| --- | --- |
+| agent, étape « modèle » d'un flux | `fil` |
+| recette, terminal du projet, compilation Rust | `recette` |
+| recette qui sert une application | `service` |
+| application à fenêtre | `bureau` |
+| services Compose | `service`, une place pour tout le fichier |
+
+Git, les serveurs de langage et la conversion de documents ne prennent pas de
+place : courts et sans réseau, ils ne doivent jamais faire attendre l'écran.
+
+Pour l'instant, une seule machine : le serveur, qui offre toute la mémoire de
+l'ordinateur et le double de ses cœurs. Un agent qui attend le montre à côté de
+son nom ; une recette, dans son journal. Un agent au repos garde sa place tant
+que sa session est ouverte.
