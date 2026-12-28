@@ -10,7 +10,7 @@ import { compter } from "./mots";
 import { ilYA } from "./quand";
 import type { SouvenirJSON } from "./schema";
 
-export type TypeSource = "fichier" | "carte" | "document" | "message" | "memoire";
+export type TypeSource = "fichier" | "carte" | "document" | "message" | "memoire" | "conversation";
 
 export interface Resultat {
   ref: string;
@@ -23,7 +23,7 @@ export interface Resultat {
   lignes: [number, number] | null;
   page: number | null;
   canevas: string | null;
-  /** L'id de la carte, du document, du message ou de la note. */
+  /** L'id de la carte, du document, du message, de la note ou de la conversation importée. */
   cible: string | null;
   auteur: string | null;
   quand: string | null;
@@ -58,6 +58,7 @@ export const SOURCES: { type: TypeSource; nom: string; icone: NomIcone }[] = [
   { type: "document", nom: "Documents", icone: "journal" },
   { type: "message", nom: "Messages", icone: "fil" },
   { type: "memoire", nom: "Mémoire", icone: "idee" },
+  { type: "conversation", nom: "ChatGPT et Claude", icone: "fil" },
 ];
 
 export function estConnaissances(el: { manifeste?: unknown }): boolean {
@@ -112,6 +113,7 @@ export function placeDe(r: Resultat, p: Projet, fil: Fil, maintenant = Date.now(
   const cible = r.cible ?? "";
   if (r.type === "carte") return nomme(p.canvases[r.canevas ?? ""], "Carte");
   if (r.type === "document") return nomme(p.sections[p.documents[cible]?.section], "Document");
+  if (r.type === "conversation") return [r.auteur, r.quand && ilYA(r.quand, maintenant)].filter(Boolean).join(" · ");
   const canal = fil.messages.find((m) => m.id === cible)?.channel;
   const lieu = r.type === "memoire" ? "Mémoire" : canal === FIL ? "Fil" : nomme(fil.channels.find((c) => c.id === canal), "Conversation");
   return [lieu, r.auteur, r.quand && ilYA(r.quand, maintenant)].filter(Boolean).join(" · ");
@@ -120,11 +122,14 @@ export function placeDe(r: Resultat, p: Projet, fil: Fil, maintenant = Date.now(
 /** Où mène un résultat. */
 export type Cible =
   | { t: "fichier"; chemin: string; endroit?: Endroit }
-  | { t: "carte" | "document" | "message" | "memoire"; id: string };
+  | { t: "carte" | "document" | "message" | "memoire"; id: string }
+  /** `message` : son rang, à partir de 1. */
+  | { t: "conversation"; id: string; message: number };
 
 const lieuDans = (r: Resultat) => ({ ...(r.page && { page: r.page }), ...(r.lignes && { lignes: r.lignes }) });
 
 export function cibleDe(r: Resultat): Cible | null {
+  if (r.type === "conversation") return r.cible ? { t: r.type, id: r.cible, message: r.page ?? 1 } : null;
   if (r.type !== "fichier") return r.cible ? { t: r.type, id: r.cible } : null;
   if (!r.chemin) return null;
   return { t: "fichier", chemin: r.chemin, endroit: r.page || r.lignes ? versEndroit(lieuDans(r)) : undefined };
@@ -258,7 +263,7 @@ export const lignesDe = (texte: string): string[] => texte.split("\n").map((l) =
 // ---- Ce que montrait la carte -----------------------------------------------
 
 export interface VueConnaissances {
-  onglet: "chercher" | "memoire";
+  onglet: "chercher" | "memoire" | "historique";
   q: string;
   types: TypeSource[];
 }

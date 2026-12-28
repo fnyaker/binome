@@ -5,12 +5,15 @@ import { type JSX, Match, Show, Switch, createEffect, createSignal, on, onCleanu
 
 import { type EtatConnaissances, type Resultat, type VueConnaissances, citerResultat, garderVueConnaissances, vueConnaissancesGardee } from "../connaissances";
 import { connaissancesApi } from "../connaissancesApi";
+import { historiqueApi } from "../historique";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import { Echec } from "./CodeDifference";
 import { AvisCarte, creerAvis, retenirMolette, retenirTouche } from "./avisCarte";
+import Conversation from "./connaissances/Conversation";
+import Historique from "./connaissances/Historique";
 import Memoire from "./connaissances/Memoire";
 import Pied from "./connaissances/Pied";
 import Recherche from "./connaissances/Recherche";
@@ -21,6 +24,7 @@ import "../connaissances.css";
 const ONGLETS = [
   { id: "chercher", nom: "Chercher" },
   { id: "memoire", nom: "Mémoire" },
+  { id: "historique", nom: "ChatGPT et Claude" },
 ] as const;
 
 /** L'attente avant de redemander où en est l'index. */
@@ -41,6 +45,7 @@ export default function ConnaissancesVue(props: {
 }) {
   const { sync } = props;
   const api = connaissancesApi(sync.projectId);
+  const histo = historiqueApi(sync.projectId);
   const liaison = liaisonDe(sync);
   const avis = creerAvis();
   const [vue, setVue] = createSignal<VueConnaissances>(vueConnaissancesGardee(sync.projectId, props.id));
@@ -90,11 +95,22 @@ export default function ConnaissancesVue(props: {
     changer({ onglet: "memoire" });
     setNoteVisee((v) => ({ n: (v?.n ?? 0) + 1, id }));
   };
+  /** La conversation importée qu'on relit, et l'onglet où revenir. */
+  const [lue, setLue] = createSignal<{ id: string; message: number; depuis: VueConnaissances["onglet"] } | null>(null);
+  const relire = (id: string, message: number) => {
+    setLue({ id, message, depuis: vue().onglet });
+    changer({ onglet: "historique" });
+  };
+  const choisir = (onglet: VueConnaissances["onglet"]) => {
+    setLue(null);
+    changer({ onglet });
+  };
   const ouvrir = (r: Resultat) => {
     const raison = raisonFermee(sync, r);
     if (raison) return avis.dire(raison);
     avis.effacer();
     if (r.type === "memoire") viserNote(r.cible!);
+    else if (r.type === "conversation") relire(r.cible!, r.page ?? 1);
     else ouvrirSource(sync, r);
   };
   // La palette demande une note à cette carte.
@@ -104,6 +120,15 @@ export default function ConnaissancesVue(props: {
     untrack(() => {
       liaison.montrerNote(null);
       viserNote(voulue.id);
+    });
+  });
+
+  createEffect(() => {
+    const voulue = liaison.conversationVoulue();
+    if (voulue?.carte !== props.id) return;
+    untrack(() => {
+      liaison.montrerConversation(null);
+      relire(voulue.id, voulue.message);
     });
   });
 
@@ -117,8 +142,8 @@ export default function ConnaissancesVue(props: {
   const touche = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const autre = ONGLETS.find((o) => o.id !== vue().onglet)!.id;
-    changer({ onglet: autre });
+    const pas = e.key === "ArrowRight" ? 1 : ONGLETS.length - 1;
+    choisir(ONGLETS[(ONGLETS.findIndex((o) => o.id === vue().onglet) + pas) % ONGLETS.length].id);
     onglets.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
   let corps!: HTMLDivElement;
@@ -155,7 +180,7 @@ export default function ConnaissancesVue(props: {
                 role="tab"
                 aria-selected={vue().onglet === o.id}
                 tabindex={vue().onglet === o.id ? 0 : -1}
-                onClick={() => changer({ onglet: o.id })}
+                onClick={() => choisir(o.id)}
               >
                 {o.nom}
               </button>
@@ -166,6 +191,11 @@ export default function ConnaissancesVue(props: {
         <Switch fallback={<p class="code-attente conn-corps">Chargement…</p>}>
           <Match when={vue().onglet === "memoire"}>
             <Memoire sync={sync} avis={avis} viser={noteVisee()} />
+          </Match>
+          <Match when={vue().onglet === "historique"}>
+            <Show when={lue()} fallback={<Historique api={histo} avis={avis} seule={sync.readOnly()} enLigne={sync.status() === "online"} onLire={(f) => relire(String(f.id), 1)} />}>
+              {(l) => <Conversation api={histo} viser={l()} onRetour={() => choisir(l().depuis)} />}
+            </Show>
           </Match>
           <Match when={panne()}>{(p) => <div class="conn-corps"><Echec texte={p()} onReessayer={() => void lireEtat()} /></div>}</Match>
           <Match when={etat()}>

@@ -17,7 +17,8 @@ est un zip :
 
 N'y sont jamais : les valeurs des secrets (remplacées par `[secret NOM]`
 partout, et un fichier qui en contient une n'est pas emporté), les accords, le
-journal d'audit, l'historique du document, les dossiers partagés, un dossier de
+journal d'audit, l'historique du document, les conversations importées
+([historique.md](historique.md)), les dossiers partagés, un dossier de
 travail à toi, les serveurs MCP, les réglages de sécurité, `.git`, les liens,
 `node_modules` et les autres exclus des sauvegardes, et les noms qui servent aux
 secrets (`.env`, `*.pem`, `id_rsa`…). Si le trousseau ne répond pas, rien ne

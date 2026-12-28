@@ -410,6 +410,16 @@ mod tests {
         assert_eq!((s[1].importe.as_str(), s[1].agents), ("q1", false));
     }
 
+    /// Le service ne date pas toujours une correction.
+    #[test]
+    fn a_change_of_the_same_date_is_taken() {
+        let (_d, store, id) = projet();
+        let mut h = store.historique_a_remplir(&id).unwrap();
+        let c = |t| conversation(Service::Claude, "a", "2025-02-01T00:00:00Z", &[t]);
+        ranger(&mut h, &[c("un")], "q1");
+        assert_eq!(ranger(&mut h, &[c("deux")], "q2"), [Rangee::MiseAJour]);
+    }
+
     #[test]
     fn an_import_cut_short_leaves_nothing() {
         let (_d, store, id) = projet();

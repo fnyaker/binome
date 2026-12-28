@@ -483,6 +483,7 @@ dependencies = [
  "binome-carte",
  "jsonschema",
  "loro",
+ "mutants",
  "regex",
  "serde",
  "serde_json",

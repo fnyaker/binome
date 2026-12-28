@@ -112,7 +112,7 @@ fn chatgpt_keeps_what_was_shown() {
     }
     // Une image, une question dictée, du texte.
     let parts = json!([
-        { "content_type": "image_asset_pointer", "asset_pointer": "x" },
+        { "content_type": "image_asset_pointer", "asset_pointer": "x", "text": "pas dit" },
         { "content_type": "audio_transcription", "text": "à la voix" },
         "  ", "puis au clavier"
     ]);
@@ -359,4 +359,23 @@ fn a_service_has_a_code_and_a_name() {
     }
     assert_eq!(Service::lire("gemini"), None);
     assert_eq!(Service::TOUS.map(Service::nom), ["ChatGPT", "Claude"]);
+}
+
+#[test]
+fn a_blank_attachment_keeps_only_its_name() {
+    let mut m = parole("a", "", "human", "Bonjour", "2025-01-01T00:00:00Z");
+    m["attachments"] = json!([
+        { "file_name": "vide.txt", "extracted_content": "  \n" },
+        { "file_name": "plein.txt", "extracted_content": "du texte" },
+    ]);
+    let c = une(claude(json!([m])));
+    let pieces: Vec<_> = c.messages[0]
+        .pieces
+        .iter()
+        .map(|p| (p.nom.as_str(), p.texte.as_deref()))
+        .collect();
+    assert_eq!(
+        pieces,
+        [("vide.txt", None), ("plein.txt", Some("du texte"))]
+    );
 }

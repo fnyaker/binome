@@ -24,6 +24,8 @@ button.conn-ouvrir {
   flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: stretch; gap: var(--space-2) var(--space-8);
   padding: var(--space-8) 0 var(--space-12) var(--space-12); border: 0; border-radius: 0; background: none; font-weight: 400; text-align: left; white-space: normal;
 }
+/* Sans bouton à côté, le titre coupé garde sa marge. */
+button.conn-ouvrir:last-child { padding-right: var(--space-12); }
 button.conn-ouvrir:hover { background: none; }
 button.conn-ouvrir:active:not(:disabled) { transform: none; }
 .conn-ouvrir > .icone { color: var(--text-dim); }
@@ -59,3 +61,29 @@ button.conn-ouvrir:active:not(:disabled) { transform: none; }
 .conn-saisie input { width: 100%; font-size: var(--size-13); margin-bottom: var(--space-4); }
 .conn-saisie-pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-4); }
 .conn-saisie-pied > span { margin-right: auto; }
+
+/* ---- Les conversations importées (docs/historique.md) ---- */
+.histo-vide { overflow: auto; padding: var(--space-16) var(--space-12); }
+.histo-vide h4 { margin: 0 0 var(--space-8); font-size: var(--size-14); }
+.histo-import { flex: none; line-height: 1.5; text-wrap: pretty; }
+.histo-services + .histo-import { max-height: 60%; overflow: auto; padding: var(--space-12); border-top: 1px solid var(--line); background: var(--surface-2); }
+.histo-import p { margin: 0; }
+.histo-import ul { display: grid; gap: var(--space-8); margin: var(--space-12) 0; padding: 0; list-style: none; }
+.histo-services { flex: none; display: grid; justify-items: start; gap: var(--space-12); padding: var(--space-12); }
+.histo-services ul { width: 100%; display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+.histo-services li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
+.histo-nom { flex: 1 1 180px; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.histo-agents { display: flex; align-items: center; gap: var(--space-8); min-height: 32px; cursor: pointer; }
+.histo-suite { padding: var(--space-12); border-top: 1px solid var(--line); text-align: center; }
+.histo-tete { flex: none; display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12) var(--space-8) var(--space-8); border-bottom: 1px solid var(--line); }
+.histo-page { flex: none; align-self: center; margin: var(--space-8); }
+/* Pas d'ancrage du navigateur : la page d'avant se compense elle-même, une seule fois. */
+.histo-messages { overflow-anchor: none; flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; list-style: none; user-select: text; }
+.histo-messages > li { display: grid; gap: var(--space-4); padding: var(--space-12); overflow-wrap: anywhere; }
+.histo-messages > li > * { min-width: 0; }
+.histo-messages > li.humain { background: var(--surface-2); }
+.histo-messages > li.visee { animation: note-visee calc(var(--duration-screen) * 6) var(--ease-standard); }
+.histo-qui { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
+span.histo-piece { display: flex; align-items: center; gap: var(--space-4); color: var(--text-dim); font-size: var(--size-12); }
+details.histo-piece > summary { min-height: 28px; cursor: pointer; }
+details.histo-piece > pre { max-height: 320px; overflow: auto; margin: var(--space-4) 0 0; white-space: pre-wrap; }

@@ -193,6 +193,7 @@ struct Suite<'a> {
 impl<'de> Visitor<'de> for Suite<'_> {
     type Value = ();
 
+    #[mutants::skip] // jamais dit : seul un `[` mène ici
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("une liste de conversations")
     }
