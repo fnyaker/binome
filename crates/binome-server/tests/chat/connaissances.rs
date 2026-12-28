@@ -324,6 +324,24 @@ async fn the_index_follows_each_change_of_a_quiet_project() {
     e.attendre_rien("cachalot").await;
 }
 
+fn message(id: &str, texte: &str) -> binome_core::protocol::ChatMessage {
+    binome_core::protocol::ChatMessage {
+        id: id.into(),
+        channel: "fil".into(),
+        author_id: "h".into(),
+        author_name: "Maître".into(),
+        author_kind: binome_core::ActorKind::Human,
+        text: texte.into(),
+        thought: String::new(),
+        at: "2026-01-01T00:00:00Z".into(),
+        status: binome_core::protocol::MessageStatus::Done,
+        activities: vec![],
+        context: vec![],
+        images: vec![],
+        dictee: None,
+    }
+}
+
 #[tokio::test]
 async fn an_old_project_is_searched_back_to_its_first_message() {
     let mut projet = String::new();
@@ -331,27 +349,33 @@ async fn an_old_project_is_searched_back_to_its_first_message() {
         projet = store.create_project("Ancien").unwrap().id;
         let journal = store.journal(&projet).unwrap();
         for i in 0..205 {
-            let premier = if i == 0 { "un narval" } else { "rien" };
-            let message = binome_core::protocol::ChatMessage {
-                id: format!("m{i}"),
-                channel: "fil".into(),
-                author_id: "h".into(),
-                author_name: "Maître".into(),
-                author_kind: binome_core::ActorKind::Human,
-                text: premier.into(),
-                thought: String::new(),
-                at: "2026-01-01T00:00:00Z".into(),
-                status: binome_core::protocol::MessageStatus::Done,
-                activities: vec![],
-                context: vec![],
-                images: vec![],
-                dictee: None,
-            };
-            journal.add_message(&message).unwrap();
+            let texte = if i == 0 { "un narval" } else { "rien" };
+            journal
+                .add_message(&message(&format!("m{i}"), texte))
+                .unwrap();
         }
     })
     .await;
     e.project = projet;
+    e.attendre_ref("narval", "message:m0").await;
+}
+
+/// Sur une machine lente, une longue rafale arrive entre deux lectures.
+#[tokio::test]
+async fn a_long_burst_of_messages_is_found_from_its_start() {
+    let e = env(vec![]).await;
+    let mut c = e.join("Maître").await;
+    c.say("un morse").await;
+    e.attendre_ref("morse", "message:").await;
+    let journal = e.state.store().journal(&e.project).unwrap();
+    for i in 0..1000 {
+        let texte = if i == 0 { "un narval" } else { "rien" };
+        journal
+            .add_message(&message(&format!("m{i}"), texte))
+            .unwrap();
+    }
+    c.say("une otarie").await;
+    e.attendre_ref("otarie", "message:").await;
     e.attendre_ref("narval", "message:m0").await;
 }
 
