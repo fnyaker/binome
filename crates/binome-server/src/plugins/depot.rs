@@ -915,6 +915,31 @@ mod tests {
     }
 
     #[test]
+    fn a_project_uses_the_version_it_turned_on() {
+        let b = Banc::new();
+        let p = b.projet();
+        let meteos = ["1.0", "2.0", "3.0"].map(|v| b.installer("meteo", v));
+        let avion = b.installer("avion", "1");
+        let depot = b.depot();
+        let vus = || -> Vec<_> {
+            let v = depot.versions(&b.relu(&p)).into_iter();
+            v.map(|(f, allume)| (f.empreinte, allume)).collect()
+        };
+        for e in &meteos {
+            depot.regler(&p.id, "meteo", Some(e), true).unwrap();
+            assert_eq!(vus(), [(avion.clone(), false), (e.clone(), true)]);
+            depot.regler(&p.id, "meteo", Some(e), false).unwrap();
+            assert!(vus().iter().all(|(_, allume)| !allume));
+        }
+        // Un plugin réglé ici n'empêche pas de suivre les autres.
+        depot.suivre(&p.id, "meteo").unwrap();
+        depot.regler(&p.id, "avion", None, true).unwrap();
+        depot.allumer_partout("meteo", Some(&meteos[0])).unwrap();
+        assert_eq!(b.etat(&p, "meteo"), Etat::Pret);
+        assert_eq!(vus(), [(avion, true), (meteos[0].clone(), true)]);
+    }
+
+    #[test]
     fn the_cards_say_which_plugins_are_used() {
         let b = Banc::new();
         let e = b.installer("meteo", "1.0");
