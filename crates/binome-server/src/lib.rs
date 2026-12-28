@@ -831,6 +831,7 @@ pub fn router(state: AppState) -> Router {
             post(sauvegardes::restaurer),
         )
         .route("/api/acces", get(acces::api::lire).put(acces::api::regler))
+        .route("/api/moi", get(acces::api::moi))
         .route("/api/acces/code", post(acces::api::code))
         .route(
             "/api/acces/appareils/{id}",
@@ -1248,7 +1249,7 @@ async fn put_settings(
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
-    // De même pour l'accès distant, réglé par `/api/acces`, sur le PC.
+    // De même pour l'accès distant, réglé par `/api/acces`, sur la machine.
     settings.remote = saved.remote.clone();
     // Et pour l'auteur des commits, demandé au premier commit : il ne s'oublie
     // que si on le vide.
