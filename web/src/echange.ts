@@ -2,6 +2,7 @@
 // y reprendre (docs/partage.md).
 
 import { type ProjectInfo, entetes } from "./api";
+import type { DuProjet } from "./plugins";
 
 /** Un fichier partagé, en octets, au plus : la limite du moteur. */
 const MAX_PARTAGE = 32 * 1024 * 1024;
@@ -20,6 +21,8 @@ export interface Importe {
   attention: string[];
   /** Laissé de côté, et pourquoi. */
   ecarts: string[];
+  /** Ceux dont il se sert, et où ils en sont (docs/plugins.md § 4). */
+  plugins: DuProjet[];
 }
 
 /** Un objet d'un fichier partagé. */
@@ -47,7 +50,8 @@ export interface Sorti {
   ecarts: string[];
 }
 
-async function demander(route: string, init: RequestInit = {}): Promise<Response> {
+/** Un appel du moteur : son refus est une phrase, à montrer telle quelle. */
+export async function demander(route: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(route, { ...init, headers: { ...init.headers, ...entetes() } }).catch(() => {
     throw new Error("Binome ne répond pas. Réessaie dans un instant.");
   });
@@ -59,8 +63,12 @@ const json = async <T>(route: string, corps: unknown): Promise<T> =>
   (await demander(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) })).json() as Promise<T>;
 
 export const echangeApi = {
-  exporter: async (projet: string, choix: { fichiers: boolean; conversation: boolean }): Promise<Sorti> => {
-    const r = await demander(`/api/projects/${encodeURIComponent(projet)}/export?fichiers=${choix.fichiers}&conversation=${choix.conversation}`);
+  /** Sans `plugins` : tous ceux que leur licence permet de donner. */
+  exporter: async (projet: string, choix: { fichiers: boolean; conversation: boolean; plugins?: string[] }): Promise<Sorti> => {
+    const plugins = choix.plugins ? `&plugins=${choix.plugins.map(encodeURIComponent).join(",")}` : "";
+    const r = await demander(
+      `/api/projects/${encodeURIComponent(projet)}/export?fichiers=${choix.fichiers}&conversation=${choix.conversation}${plugins}`,
+    );
     const nom = /filename\*=UTF-8''(\S+)/.exec(r.headers.get("content-disposition") ?? "")?.[1];
     return {
       nom: nom ? decodeURIComponent(nom) : "projet.binome",

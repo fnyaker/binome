@@ -2,6 +2,8 @@
 //! peut couper ou geler.
 #![allow(dead_code)]
 
+mod surveiller;
+
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,6 +22,10 @@ pub const MOYENS: Moyens = Moyens {
     memoire_mo: 16_384,
 };
 pub const DIX_MINUTES: Duration = Duration::from_secs(600);
+
+pub fn surveiller() {
+    surveiller::surveiller(Duration::from_secs(60));
+}
 
 /// Le réseau entre les deux bouts.
 #[derive(Clone)]
@@ -122,6 +128,7 @@ pub fn adresse() -> Adresse {
 impl Monde {
     /// `permis` : ce que le PC peut ouvrir au serveur.
     pub fn nouveau(permis: Permis) -> Self {
+        surveiller();
         let dossier = tempfile::tempdir().unwrap();
         let accueil = Self::serveur(dossier.path(), permis);
         Self {

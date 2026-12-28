@@ -22,6 +22,9 @@ mod poignee;
 mod prive;
 mod registre;
 mod route;
+#[cfg(test)]
+#[path = "../tests/commun/surveiller.rs"]
+mod surveiller;
 mod tls;
 
 pub use accueil::Accueil;

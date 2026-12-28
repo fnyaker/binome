@@ -70,6 +70,7 @@ const TRACES = {
   plein: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   plus: "M12 5v14M5 12h14",
   points: "M5 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1zM19 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z",
+  plugin: "M10 7V5.5a2 2 0 0 1 4 0V7h5v5h-1.5a2 2 0 0 0 0 4H19v4H5V7z",
   prise: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3",
   rectangle: "M4 6h16v12H4z",
   recharger: "M20 11a8 8 0 1 0-2 6M20 4v7h-7",

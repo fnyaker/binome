@@ -158,6 +158,20 @@ async fn it_opens_once_and_closes_after_the_last_use() {
     assert_eq!((e.nombre("build"), e.nombre("run")), (1, 2));
 }
 
+/// Le projet est supprimé : son conteneur et son volume aussi, et rien n'est
+/// cru encore ouvert.
+#[tokio::test]
+async fn an_erased_project_starts_afresh() {
+    let e = Essai::nouveau(LONG);
+    drop(e.ouvrir(&[]).await.unwrap());
+    let moteurs = std::slice::from_ref(&e.moteur);
+    e.maitres.effacer(moteurs, "p1").await;
+    assert!(!e.tourne("binome-maitre-p1"));
+    assert_eq!(e.nombre("volume rm binome-maitre-p1"), 1);
+    drop(e.ouvrir(&[]).await.unwrap());
+    assert_eq!(e.nombre("run"), 2);
+}
+
 #[tokio::test]
 async fn new_folders_reopen_it_unless_it_is_in_use() {
     let e = Essai::nouveau(LONG);

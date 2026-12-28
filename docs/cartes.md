@@ -291,6 +291,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.canevas.modifier(id, champs)` | `texte`, `x`, `y`, `largeur`, `hauteur` d'un élément de `modifie` ; suit l'approbation `card` (§ 6) |
 | `binome.demander(question, agent?)` | un message à un agent (§ 7) |
 | `binome.taille(largeur, hauteur)` | redimensionne la carte (120 à 4000 × 60 à 4000 pixels) |
+| `binome.travail(enCours)` | `true` tant que la carte garde un travail pas enregistré : Binome ne la recharge plus seul (elle propose de le faire), et demande avant de quitter son canevas, le projet ou la page |
 | `binome.reglages()` | ouvre les réglages de la carte : pour un bouton « Choisir un fichier » sur une carte vide |
 | `binome.theme` | `{ nom, sombre, couleur(jeton), surChangement(f) }` (§ 9) |
 | `binome.emettre(sujet, donnees?, portee?)` | publie sur le bus (§ 12) ; promesse de l'événement publié |
@@ -319,7 +320,7 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 | carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`, `documents.deposer`, `documents.url`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
-| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
+| carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "travail", enCours }` (un travail pas enregistré, ou plus), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
 | les deux | `{ tunnel, … }` : un tunnel, désigné par un nombre que la carte choisit. De la carte : `ouvrir` (un nom), `n` et `octets`, `lu`, `fermer`. De l'interface : `ouvert`, `octets`, `parti` ou `perdu` (le `n` d'un envoi), `refus` |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par

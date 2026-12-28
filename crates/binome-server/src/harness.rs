@@ -593,9 +593,13 @@ mod tests {
         assert!(ouvrir("grok").await.is_ok());
         let h = s.harness();
         let lue = || h.suivi("codex", |s| s.installation.as_ref().map(|i| i.lignes.len()));
-        while lue() != Some(1) {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let prete = async {
+            while lue() != Some(1) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let prete = tokio::time::timeout(Duration::from_secs(20), prete).await;
+        prete.expect("l'installation n'a pas commencé");
         assert!(h.connexions.ouvert("grok"));
         h.eteindre().await;
         assert_eq!(lue(), None);

@@ -358,6 +358,17 @@ fn a_tool_running_in_a_shared_folder_never_runs() {
 }
 
 #[test]
+fn a_backup_without_anything_new_is_the_last_one() {
+    let b = Banc::nouveau(&[("a", "a")]);
+    let x = b.ouvrir("x");
+    ecrire(&x, "neuf", "n");
+    let s = b.depot.sauver("x", &x).unwrap();
+    // Dans la même seconde, une autre photo aurait le même nom.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    assert_eq!(b.depot.sauver("x", &x).unwrap().commit, s.commit);
+}
+
+#[test]
 fn a_backup_is_taken_mid_turn_and_rebuilt_elsewhere() {
     let b = Banc::nouveau(&[("a", "a"), ("p", &page(&[]))]);
     let x = b.ouvrir("x");

@@ -209,7 +209,9 @@ impl Capture<'_> {
         if let Some(x) = la {
             return x.id.clone();
         }
-        m.id = libre(&m.id, "-", |id| {
+        // Celui d'un plugin (`meteo:carte`) devient un modèle à soi (`carte`).
+        let souche = m.id.rsplit(':').next().unwrap_or_default().to_string();
+        m.id = libre(&souche, "-", |id| {
             !self.siens.iter().any(|x| x.id == id) && !modeles::livres().iter().any(|x| x.id == id)
         });
         self.siens.push(m);

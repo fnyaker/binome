@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "wordcraft",
+  "version": "0.22.0",
+  "description": "Ouvrir et modifier un document Word (.docx), OpenDocument ou RTF du projet avec WordCraft, dans une carte. Paquet d'essai non officiel.",
+  "author": {
+    "name": "ArtCraft Team and the WordCraft contributors"
+  },
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/storytold/wordcraft",
+  "keywords": [
+    "document",
+    "docx",
+    "traitement de texte"
+  ],
+  "extensions": {
+    "io.github.fnyaker.binome": {
+      "format": 1,
+      "binome": ">=0.1",
+      "ouvre": [
+        {
+          "motif": "**/*.{docx,odt,rtf}",
+          "modele": "document",
+          "parametre": "fichier"
+        }
+      ]
+    }
+  }
+}

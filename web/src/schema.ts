@@ -56,7 +56,7 @@ export interface ElementJSON {
 export interface LienModele {
   id: string;
   version: number;
-  niveau: "livre" | "commun" | "projet";
+  niveau: "livre" | "commun" | "projet" | "plugin";
   empreinte: string;
   /** Son code a changé depuis la copie. */
   modifiee?: boolean;
