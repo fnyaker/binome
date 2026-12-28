@@ -23,7 +23,8 @@ export default function Rubriques(props: {
   erreur?: JSX.Element;
   /** Le réglage, sinon la rubrique, à montrer en ouvrant. */
   depart?: string;
-  children: (id: string) => JSX.Element;
+  /** `montrer` mène à un réglage d'une autre rubrique. */
+  children: (id: string, montrer: (reglage: string) => void) => JSX.Element;
 }) {
   const base = createUniqueId();
   const [active, setActive] = createSignal(props.rubriques[0].id);
@@ -78,9 +79,13 @@ export default function Rubriques(props: {
     if (t.reglage === null) onglet(t.rubrique.id)?.focus();
     else montrer(t.reglage);
   };
+  const mener = (reglage: string | undefined) => {
+    const rubrique = props.rubriques.find((r) => r.reglages.some((x) => x.nom === reglage));
+    if (rubrique) aller({ rubrique, reglage: reglage! });
+    return rubrique !== undefined;
+  };
   onMount(() => {
-    const rubrique = props.rubriques.find((r) => r.reglages.some((x) => x.nom === props.depart));
-    if (rubrique) return aller({ rubrique, reglage: props.depart! });
+    if (mener(props.depart)) return;
     const entiere = props.rubriques.find((r) => r.nom === props.depart);
     if (entiere) aller({ rubrique: entiere, reglage: null });
   });
@@ -183,7 +188,7 @@ export default function Rubriques(props: {
         </Show>
         <div class="rubrique-corps">
           <Show when={active()} keyed>
-            {(id) => props.children(id)}
+            {(id) => props.children(id, (reglage) => void mener(reglage))}
           </Show>
         </div>
       </div>
