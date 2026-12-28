@@ -1882,6 +1882,8 @@ async fn the_branch_of_a_request_comes_into_the_project() {
             (&json!("feat/x"), &json!("origin/feat/x"), &json!(0))
         );
         assert!(b.travail.join("b.txt").exists() && b.travail.join("brouillon.txt").exists());
+        let suit = ["config", "--get", "branch.feat/x.remote"];
+        assert_eq!(b.git_dans(&b.travail, &suit).trim(), "origin");
 
         // Plus tard, elle a avancé : la branche d'ici la rattrape.
         b.salle.changer_branche("main", false).await.unwrap();
