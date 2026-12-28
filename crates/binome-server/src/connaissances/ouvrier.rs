@@ -119,6 +119,14 @@ struct Ouvrier {
     abime: bool,
 }
 
+/// Ce qui se lit ensuite.
+#[derive(Debug, PartialEq, Eq)]
+enum Suite {
+    Projet,
+    Conversations,
+    Rien,
+}
+
 /// Les conversations importées dans ce projet, la plus récente d'abord.
 fn conversations(room: &Room) -> binome_store::Result<Vec<Fiche>> {
     match room.chat().store().historique(&room.id)? {
@@ -387,7 +395,7 @@ impl Ouvrier {
         }
         self.lire(p, room, &masque)?;
         // Le projet d'abord : ce qui vient d'ailleurs prend la place qui reste.
-        if self.file.is_empty() && !self.conversations.is_empty() {
+        if self.suite() == Suite::Conversations {
             match chat.store().historique(&room.id) {
                 Ok(Some(base)) => {
                     self.lire_conversations(p, &base, PLACE_CONVERSATIONS, &masque)?;
@@ -396,7 +404,7 @@ impl Ouvrier {
             }
         }
         let sans_modele = effectif.knowledge_model == KnowledgeModel::Off;
-        if self.file.is_empty() && self.conversations.is_empty() {
+        if self.suite() == Suite::Rien {
             self.calculer(p, sans_modele)?;
         }
         self.constater(p, sans_modele)
@@ -609,6 +617,15 @@ impl Ouvrier {
             self.fiches.insert(chemin, donnees);
         }
         Ok(())
+    }
+
+    /// Le projet d'abord, puis ce qui vient d'ailleurs.
+    fn suite(&self) -> Suite {
+        match (self.file.is_empty(), self.conversations.is_empty()) {
+            (false, _) => Suite::Projet,
+            (true, false) => Suite::Conversations,
+            (true, true) => Suite::Rien,
+        }
     }
 
     /// Ce qui a été importé, comparé à l'index : ce qui a changé se lira, ce
@@ -847,9 +864,14 @@ mod tests {
         o.comparer_conversations(&p, voulues.clone(), false)
             .unwrap();
         assert!(o.occupe(), "des conversations restent à lire");
+        assert_eq!(o.suite(), Suite::Conversations);
+        o.file.insert("a.rs".into());
+        assert_eq!(o.suite(), Suite::Projet, "le projet passe devant");
+        o.file.clear();
         let lues = store.historique(&id).unwrap().unwrap();
         o.lire_conversations(&p, &lues, 2, &masque).unwrap();
         assert!(!o.occupe());
+        assert_eq!(o.suite(), Suite::Rien);
         assert_eq!((indexees(&p), o.en_trop), (2, 1));
         o.constater(&p, true).unwrap();
         let ecartes = p.etat().ecartes;
