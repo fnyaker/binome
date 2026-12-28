@@ -82,6 +82,7 @@ mod recettes;
 mod reseau;
 mod resume;
 mod retard;
+mod retouche;
 mod room;
 mod rust;
 pub(crate) mod sauvegardes;
@@ -451,6 +452,7 @@ impl AppState {
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
+            r.retouches.arreter_tout(r, "Arrêt d'urgence.");
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -836,6 +838,7 @@ pub fn router(state: AppState) -> Router {
         .merge(croquis::routes())
         .merge(moments::routes())
         .merge(documents::api::routes())
+        .merge(retouche::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
         .merge(echange::routes())

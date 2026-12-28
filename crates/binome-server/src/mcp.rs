@@ -205,6 +205,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
     tools.extend(crate::croquis::tool_list());
+    tools.extend(crate::retouche::outils::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(crate::methodes::outils::tool_list());
     tools.extend(depot::tool_list());
@@ -221,7 +222,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-pub(crate) const LIBELLES: [(&str, &str); 85] = [
+pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -285,6 +286,10 @@ pub(crate) const LIBELLES: [(&str, &str); 85] = [
     ("liberer_fichier", "Libère des fichiers"),
     ("diagnostics", "Cherche les erreurs du code"),
     ("dessiner_croquis", "Dessine sur un croquis"),
+    ("creer_image", "Crée une image"),
+    ("retoucher_image", "Retouche une image"),
+    ("retoucher_par_modele", "Fait redessiner une image"),
+    ("suivre_image", "Attend une image"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("recuperer", "Récupère les commits du distant"),
@@ -656,6 +661,9 @@ async fn call_tool(
                     rendu = navigateur::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
+                    rendu = crate::retouche::outils::call(s, room, agent_id, other, args).await;
+                }
+                if rendu.is_none() {
                     let copie = chat.outil_copie(agent_id, other, args).await;
                     rendu = copie.map(|r| r.map(Into::into));
                 }
@@ -941,10 +949,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 80);
-        assert_eq!(names(true).len(), 82);
-        assert_eq!(names(true)[..80], names(false)[..]);
-        assert_eq!(names(true)[80..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 84);
+        assert_eq!(names(true).len(), 86);
+        assert_eq!(names(true)[..84], names(false)[..]);
+        assert_eq!(names(true)[84..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -998,6 +1006,10 @@ mod tests {
                 "annotations",
                 "repondre_annotation",
                 "dessiner_croquis",
+                "creer_image",
+                "retoucher_image",
+                "retoucher_par_modele",
+                "suivre_image",
                 "chercher",
                 "lire_source",
                 "retenir",

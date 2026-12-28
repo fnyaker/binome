@@ -85,6 +85,17 @@ impl Cadre {
         }
     }
 
+    /// La zone dans ce carré : à dire au modèle qui ne prend pas de masque.
+    pub fn zone(&self) -> Zone {
+        let part = |de: i64, n: u32| (de as f64 / f64::from(n)).clamp(0.0, 1.0);
+        Zone {
+            x: part(i64::from(self.zone.x) - self.x, self.cote),
+            y: part(i64::from(self.zone.y) - self.y, self.cote),
+            largeur: part(i64::from(self.zone.l), self.cote),
+            hauteur: part(i64::from(self.zone.h), self.cote),
+        }
+    }
+
     /// Ce carré, à la taille du modèle. Hors de l'image, son bord se répète.
     pub fn extraire(&self, image: &RgbaImage) -> RgbaImage {
         let (l, h) = image.dimensions();

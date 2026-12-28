@@ -53,7 +53,7 @@ rustix = { version = "1", features = ["fs", "param", "process"] }
 libc = "0.2"
 # Le terminal de la carte Terminal (docs/terminal.md).
 pty-process = { version = "0.5.4", features = ["async"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 open = "5"
 dirs = "7"

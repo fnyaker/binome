@@ -14,6 +14,7 @@ mutants.workspace = true
 binome-store.workspace = true
 binome-connaissances.workspace = true
 binome-agents.workspace = true
+binome-images.workspace = true
 binome-voix.workspace = true
 anyhow.workspace = true
 serde.workspace = true

@@ -56,6 +56,26 @@ impl Coffre {
             .map_err(|e| e.to_string())?
     }
 
+    /// Une valeur du trousseau, s'il en garde une sous cette clé ; le journal
+    /// technique ne l'écrira pas.
+    pub(crate) async fn valeur(&self, cle: String) -> Result<Option<String>, String> {
+        let nom = cle.clone();
+        let valeur = self.run(move |v| v.read(&cle)).await?;
+        if let (Some(j), Some(v)) = (self.journal.get(), &valeur) {
+            j.cacher(&[(nom, v.clone())]);
+        }
+        Ok(valeur)
+    }
+
+    /// Range une valeur sous cette clé ; `None` : la retire.
+    pub(crate) async fn ranger(&self, cle: String, valeur: Option<String>) -> Result<(), String> {
+        self.run(move |v| match &valeur {
+            Some(x) => v.write(&cle, x),
+            None => v.remove(&cle),
+        })
+        .await
+    }
+
     /// Les valeurs des secrets `sources` (voir [`coffre::resolve`]). Sans
     /// secret, le trousseau n'est pas ouvert.
     pub async fn values(&self, sources: Vec<Source>) -> Result<Vec<(String, String)>, String> {

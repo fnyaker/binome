@@ -56,6 +56,7 @@ while [ $# -gt 0 ]; do
     -v)
       case "$2" in
         *:/document:ro) document="${2%:/document:ro}" ;;
+        *:/image:ro) dossier_image="${2%:/image:ro}"; dossier_sortie=$(mktemp -d) ;;
         *:/projet) host="${2%:/projet}" ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/projet:ro) host="${2%:/projet:ro}" ;;
@@ -81,6 +82,13 @@ case "$1" in
     printf '4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n'
     printf '5 0 obj<</Length %s>>stream\n%s\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' "${#flux}" "$flux"
     exit 0 ;;
+  binome-images*)
+    # Une retouche (docs/images.md § 3) : le vrai script, sur le PC.
+    ENTREE="$dossier_image/entree.png" SORTIE="$dossier_sortie/sortie.${SORTIE##*.}"
+    export ENTREE SORTIE
+    prog="$4"; prog="${prog%% *}"
+    "$prog" "$dossier_image/script" >&2 && cat "$SORTIE"; code=$?
+    rm -rf "$dossier_sortie"; exit $code ;;
 esac
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
