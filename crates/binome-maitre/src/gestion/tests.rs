@@ -28,7 +28,9 @@ exec)
   shift 5
   case "$1 $2" in
   "podman image") a_l_image reserve "$4" ;;
-  "podman load") [ -e "$d/load-perd" ] || cat >> "$d/images.reserve" ;;
+  "podman load")
+    # Tout est lu, même perdu : sinon « save » meurt parfois en écrivant.
+    lu=$(cat); [ -e "$d/load-perd" ] || echo "$lu" >> "$d/images.reserve" ;;
   "podman volume") [ ! -e "$d/dedans-casse" ] || { echo "rien ne va" >&2; exit 1; } ;;
   esac ;;
 esac
@@ -210,6 +212,17 @@ async fn what_fails_is_said_and_leaves_nothing() {
     relatif.dossier = "ici".into();
     let dit = e.maitres.ouvrir(&e.moteur, relatif, |_| {}).await;
     assert!(dit.err().unwrap().contains("ne peut pas être monté"));
+}
+
+/// Sans session systemd, Podman ne sait pas limiter un sous-conteneur.
+#[tokio::test]
+async fn it_says_whether_the_machine_can_limit() {
+    for (gestion, limites) in [("systemd", true), ("cgroupfs", false)] {
+        let e = Essai::nouveau(LONG);
+        let info = SANS_ADMIN.replace("systemd", gestion);
+        std::fs::write(e.d.path().join("info"), info).unwrap();
+        assert_eq!(e.ouvrir(&[]).await.unwrap().limites(), limites);
+    }
 }
 
 #[tokio::test]
