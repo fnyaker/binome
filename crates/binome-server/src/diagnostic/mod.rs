@@ -425,10 +425,7 @@ pub(crate) mod tests {
     async fn an_engine_is_asked_for_its_version() {
         let d = tempfile::tempdir().unwrap();
         let path = faux(d.path(), "podman", "echo \"$1 $2 $3\"");
-        let r = Runtime {
-            kind: RuntimeKind::Podman,
-            path: path.clone(),
-        };
+        let r = Runtime::new(RuntimeKind::Podman, path.clone());
         assert_eq!(
             moteur(&r).await.1,
             Ok("info --format {{.Version.Version}}".into())

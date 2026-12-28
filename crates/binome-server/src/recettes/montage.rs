@@ -92,10 +92,7 @@ mod tests {
         let script = "#!/bin/sh\ncase \"$*\" in\n'version --format {{.Client.Version}}') echo 5.4.0 ;;\n'neuf version') echo podman-compose version 1.6.0 ;;\nesac\n";
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let moteur = Runtime {
-            kind: RuntimeKind::Podman,
-            path: path.clone(),
-        };
+        let moteur = Runtime::new(RuntimeKind::Podman, path.clone());
         let essai = async |monte: &str, avec: &str| {
             verifier(&compose(monte), &moteur, &path, &[avec.to_string()]).await
         };
