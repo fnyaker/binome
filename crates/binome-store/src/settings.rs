@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use binome_machines::Choix;
 use serde::{Deserialize, Serialize};
 
 use crate::coffre::SecretRef;
@@ -338,6 +339,10 @@ pub struct HarnessPrefs {
     pub model: Option<String>,
     /// Effort par défaut (option ACP de catégorie `thought_level`).
     pub effort: Option<String>,
+    /// Où travaillent ses agents (voir `docs/machines.md`) ; absent : là où il
+    /// y a de la place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Choix>,
     /// Contexte de chaque modèle, par valeur de l'option `model` (voir
     /// `docs/contexte.md`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -350,6 +355,7 @@ impl Default for HarnessPrefs {
             enabled: true,
             model: None,
             effort: None,
+            machine: None,
             models: BTreeMap::new(),
         }
     }
@@ -476,6 +482,10 @@ pub struct Settings {
     /// Podman dans les conteneurs (voir `docs/conteneurs.md`).
     #[serde(default)]
     pub nested_podman: bool,
+    /// Un conteneur par projet, où partent les autres (voir
+    /// `docs/conteneur-de-projet.md`).
+    #[serde(default)]
+    pub project_container: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -740,6 +750,7 @@ impl Default for Settings {
             browser: Default::default(),
             graphic_apps: Default::default(),
             nested_podman: false,
+            project_container: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),
@@ -792,6 +803,18 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Où travaille un agent : là où il le demande, sinon où son harness le
+    /// demande.
+    pub fn machine_de(&self, agent: &ProjectAgent) -> Choix {
+        let sienne = agent.machine.clone();
+        sienne.unwrap_or_else(|| self.machine_du_harness(&agent.harness))
+    }
+
+    pub fn machine_du_harness(&self, harness: &str) -> Choix {
+        let prefs = self.harnesses.get(harness);
+        prefs.and_then(|p| p.machine.clone()).unwrap_or_default()
+    }
+
     /// Harness décochés.
     pub fn disabled_harnesses(&self) -> Vec<String> {
         self.harnesses
@@ -822,6 +845,9 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// La machine où il travaille ; absent : celle de son harness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Choix>,
     /// L'id de son rôle (voir [`crate::roles`]) ; absent ou retiré : aucun.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -866,6 +892,8 @@ impl ProjectAgent {
             harness: harness.into(),
             model: prefs.model,
             effort: prefs.effort,
+            // Laissée au harness : elle suit ce réglage quand il change.
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,
@@ -1235,6 +1263,7 @@ mod tests {
             harness: harness.into(),
             model: None,
             effort: None,
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,
@@ -1385,6 +1414,34 @@ mod tests {
         assert_eq!(b.effort.as_deref(), Some("high"));
         assert!(!a.duplicable);
         assert_eq!((a.spawned_by, a.based_on), (None, None));
+    }
+
+    #[test]
+    fn an_agent_works_where_it_asks_or_where_its_harness_does() {
+        let mut s = Settings::default();
+        let mut a = agent("a1", "Rédacteur", "pi");
+        assert_eq!(s.machine_de(&a), Choix::Auto);
+        let json = r#"{"machine":"seulement:pc"}"#;
+        s.harnesses
+            .insert("pi".into(), serde_json::from_str(json).unwrap());
+        assert_eq!(s.machine_de(&a), Choix::Seulement("pc".into()));
+        assert_eq!(s.machine_du_harness("codex"), Choix::Auto);
+        // Un nouvel agent suit son harness, sans copier son réglage.
+        let neuf = ProjectAgent::new("pi", s.harnesses["pi"].clone());
+        assert_eq!(neuf.machine, None);
+        a.machine = Some(Choix::Auto);
+        assert_eq!(s.machine_de(&a), Choix::Auto);
+
+        let ecrit = serde_json::to_value(&a).unwrap();
+        assert_eq!(ecrit["machine"], "auto");
+        assert!(
+            serde_json::to_value(&neuf)
+                .unwrap()
+                .get("machine")
+                .is_none()
+        );
+        let faux = r#"{"machine":"seulement:Mon PC"}"#;
+        assert!(serde_json::from_str::<HarnessPrefs>(faux).is_err());
     }
 
     #[test]

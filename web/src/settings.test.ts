@@ -26,6 +26,7 @@ const settings = (): Settings => ({
   browser: "rules",
   graphicApps: "card",
   nestedPodman: false,
+  projectContainer: false,
   terminalPc: false,
   codeDiagnostics: false,
   secrets: [],

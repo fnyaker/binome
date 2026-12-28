@@ -2,7 +2,7 @@
 //! abonnements (voir `docs/couts.md`). Un seul fichier pour toute
 //! l'application : une dépense reste comptée quand son projet est supprimé.
 
-use rusqlite::{Connection, params, params_from_iter};
+use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -22,10 +22,13 @@ pub struct Tour {
     pub harness: String,
     /// Vide : celui du harness, qui ne l'a pas nommé.
     pub modele: String,
+    /// Sans ceux du cache, lus ou écrits.
     pub entree: u64,
     pub sortie: u64,
     /// Relus depuis le cache : montrés, jamais comptés dans un budget.
     pub cache: u64,
+    /// Écrits dans le cache : une somme les compte dans l'entrée.
+    pub cache_ecrit: u64,
     /// Le harness n'a rien annoncé : les jetons viennent de la longueur du
     /// texte échangé.
     pub estime: bool,
@@ -39,6 +42,7 @@ pub struct Tour {
 #[serde(rename_all = "camelCase", default)]
 pub struct Somme {
     pub tours: u64,
+    /// Écritures de cache comprises.
     pub entree: u64,
     pub sortie: u64,
     pub cache: u64,
@@ -70,6 +74,19 @@ pub struct Ligne {
     pub modele: String,
     #[serde(flatten)]
     pub somme: Somme,
+}
+
+/// Les jetons d'un tour moyen, pour un harness et un modèle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moyenne {
+    pub harness: String,
+    pub modele: String,
+    /// Sur combien de tours.
+    pub tours: u64,
+    pub entree: u64,
+    pub sortie: u64,
+    pub cache: u64,
+    pub cache_ecrit: u64,
 }
 
 /// Ce dont on compte la dépense.
@@ -133,7 +150,7 @@ pub struct Conso {
 
 impl Store {
     pub fn conso(&self) -> Result<Conso> {
-        let conn = Connection::open(self.root().join(FICHIER))?;
+        let mut conn = Connection::open(self.root().join(FICHIER))?;
         // Chaque projet écrit par sa propre connexion.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(
@@ -151,7 +168,10 @@ impl Store {
                  cache      INTEGER NOT NULL,
                  estime     INTEGER NOT NULL,
                  cout       INTEGER,
-                 duree_ms   INTEGER NOT NULL
+                 duree_ms   INTEGER NOT NULL,
+                 -- La part de `entree` écrite dans le cache ; NULL : un tour
+                 -- d'avant cette colonne, on ne sait pas.
+                 cache_ecrit INTEGER
              );
              CREATE INDEX IF NOT EXISTS tours_du_projet ON tours (projet, agent, le);
              CREATE INDEX IF NOT EXISTS tours_par_date ON tours (le);
@@ -165,14 +185,34 @@ impl Store {
                  json    TEXT NOT NULL
              );",
         )?;
+        if !a_cache_ecrit(&conn)? {
+            convertir(&mut conn)?;
+        }
         Ok(Conso { conn })
     }
+}
+
+fn a_cache_ecrit(conn: &Connection) -> Result<bool> {
+    let vue = "SELECT COUNT(*) FROM pragma_table_info('tours') WHERE name = 'cache_ecrit'";
+    Ok(conn.query_row(vue, [], |r| r.get::<_, i64>(0))? == 1)
+}
+
+/// Ajoute `cache_ecrit` à une base d'avant. Chaque projet ouvre la base de son
+/// côté : la colonne se cherche de nouveau une fois le verrou pris.
+fn convertir(conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !a_cache_ecrit(&tx)? {
+        tx.execute("ALTER TABLE tours ADD COLUMN cache_ecrit INTEGER", [])?;
+    }
+    Ok(tx.commit()?)
 }
 
 impl Conso {
     pub fn ajouter(&self, t: &Tour, le: OffsetDateTime) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO tours VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO tours (le, projet, projet_nom, agent, agent_nom, harness, modele,
+                 entree, sortie, cache, estime, cout, duree_ms, cache_ecrit)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 ms(le),
                 t.projet,
@@ -181,12 +221,13 @@ impl Conso {
                 t.agent_nom,
                 t.harness,
                 t.modele,
-                t.entree as i64,
+                t.entree.saturating_add(t.cache_ecrit) as i64,
                 t.sortie as i64,
                 t.cache as i64,
                 t.estime,
                 t.cout.map(|c| c as i64),
-                t.duree_ms as i64
+                t.duree_ms as i64,
+                t.cache_ecrit as i64
             ],
         )?;
         Ok(())
@@ -231,6 +272,33 @@ impl Conso {
             })
         })?;
         Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
+    /// Le tour moyen de chaque modèle, tous projets confondus. Un tour estimé
+    /// n'y compte pas, ni un tour dont on ne connaît pas les écritures de cache.
+    pub fn moyennes(&self) -> Result<Vec<Moyenne>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT harness, modele, COUNT(*),
+                 CAST(ROUND(AVG(entree - cache_ecrit)) AS INTEGER),
+                 CAST(ROUND(AVG(sortie)) AS INTEGER),
+                 CAST(ROUND(AVG(cache)) AS INTEGER),
+                 CAST(ROUND(AVG(cache_ecrit)) AS INTEGER)
+             FROM tours WHERE estime = 0 AND cache_ecrit IS NOT NULL
+             GROUP BY harness, modele ORDER BY harness, modele",
+        )?;
+        let moyennes = stmt.query_map([], |r| {
+            let n = |i: usize| r.get::<_, i64>(i).map(|n| n.max(0) as u64);
+            Ok(Moyenne {
+                harness: r.get(0)?,
+                modele: r.get(1)?,
+                tours: n(2)?,
+                entree: n(3)?,
+                sortie: n(4)?,
+                cache: n(5)?,
+                cache_ecrit: n(6)?,
+            })
+        })?;
+        Ok(moyennes.collect::<Result<_, _>>()?)
     }
 
     /// Le budget repart de zéro à `le`.
@@ -508,6 +576,152 @@ mod tests {
             }
         );
         assert_eq!(c.somme(Portee::Projet("p"), None).unwrap().jetons(), 220);
+    }
+
+    #[test]
+    fn cache_writes_count_as_input_everywhere_money_is_watched() {
+        let (_dir, _store, c) = conso();
+        let t = Tour {
+            cache_ecrit: 40,
+            ..tour("p", "a", "x", None)
+        };
+        c.ajouter(&t, LE).unwrap();
+        let s = c.somme(Portee::Application, None).unwrap();
+        assert_eq!((s.entree, s.cache, s.jetons()), (140, 5000, 150));
+        let lignes = c.lignes(Portee::Application, None).unwrap();
+        assert_eq!(lignes[0].somme, s);
+        // Ce que reçoit la page n'a pas changé.
+        assert_eq!(
+            serde_json::to_value(&s).unwrap(),
+            serde_json::json!({ "tours": 1, "entree": 140, "sortie": 10, "cache": 5000,
+                "estimes": 0, "cout": 0, "sansCout": 1, "dureeMs": 30_000 })
+        );
+    }
+
+    #[test]
+    fn the_average_turn_of_each_model_leaves_out_what_was_not_measured() {
+        let (_dir, _store, c) = conso();
+        assert_eq!(c.moyennes().unwrap(), []);
+        let t = |entree, cache_ecrit, modele| Tour {
+            entree,
+            cache_ecrit,
+            ..tour("p", "a", modele, None)
+        };
+        c.ajouter(&t(100, 40, "x"), LE).unwrap();
+        // Un autre projet compte aussi, et la moyenne s'arrondit.
+        let autre = Tour {
+            projet: "q".into(),
+            sortie: 13,
+            cache: 6000,
+            ..t(201, 60, "x")
+        };
+        c.ajouter(&autre, LE).unwrap();
+        let estime = Tour {
+            estime: true,
+            ..t(9_000, 0, "x")
+        };
+        c.ajouter(&estime, LE).unwrap();
+        c.ajouter(&t(7, 0, "a"), LE).unwrap();
+        let ailleurs = Tour {
+            harness: "codex".into(),
+            ..t(8, 0, "a")
+        };
+        c.ajouter(&ailleurs, LE).unwrap();
+        let m = |harness: &str, modele: &str, tours, entree| Moyenne {
+            harness: harness.into(),
+            modele: modele.into(),
+            tours,
+            entree,
+            sortie: 10,
+            cache: 5000,
+            cache_ecrit: 0,
+        };
+        assert_eq!(
+            c.moyennes().unwrap(),
+            [
+                m("claude", "a", 1, 7),
+                Moyenne {
+                    sortie: 12,
+                    cache: 5500,
+                    cache_ecrit: 50,
+                    ..m("claude", "x", 2, 151)
+                },
+                m("codex", "a", 1, 8),
+            ]
+        );
+    }
+
+    /// Une base d'avant la colonne `cache_ecrit`, avec un tour.
+    fn ancienne_base(dir: &std::path::Path) {
+        let conn = Connection::open(dir.join(FICHIER)).unwrap();
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE TABLE tours (
+                 le INTEGER NOT NULL, projet TEXT NOT NULL, projet_nom TEXT NOT NULL,
+                 agent TEXT NOT NULL, agent_nom TEXT NOT NULL, harness TEXT NOT NULL,
+                 modele TEXT NOT NULL, entree INTEGER NOT NULL, sortie INTEGER NOT NULL,
+                 cache INTEGER NOT NULL, estime INTEGER NOT NULL, cout INTEGER,
+                 duree_ms INTEGER NOT NULL
+             );
+             INSERT INTO tours VALUES (1, 'p', 'P', 'a', 'A', 'claude', 'x', 100, 10, 5000, 0, 7, 9);",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn an_older_database_keeps_its_turns() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        ancienne_base(dir.path());
+        let c = store.conso().unwrap();
+        let ancien = Somme {
+            tours: 1,
+            entree: 100,
+            sortie: 10,
+            cache: 5000,
+            cout: 7,
+            duree_ms: 9,
+            ..Somme::default()
+        };
+        assert_eq!(c.somme(Portee::Application, None).unwrap(), ancien);
+        // Ses écritures de cache sont mêlées à l'entrée : il ne se mesure pas.
+        assert_eq!(c.moyennes().unwrap(), []);
+        c.ajouter(&tour("p", "a", "x", None), LE).unwrap();
+        // Rouverte, elle ne se convertit pas deux fois.
+        let c = store.conso().unwrap();
+        assert_eq!(c.somme(Portee::Application, None).unwrap().entree, 200);
+        assert_eq!(c.moyennes().unwrap()[0].tours, 1);
+    }
+
+    #[test]
+    fn two_connections_convert_the_same_database_at_once() {
+        for _ in 0..10 {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::open(dir.path()).unwrap();
+            ancienne_base(dir.path());
+            let depart = std::sync::Barrier::new(4);
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        depart.wait();
+                        let c = store.conso().unwrap();
+                        c.ajouter(&tour("p", "a", "x", None), LE).unwrap();
+                    });
+                }
+            });
+            let c = store.conso().unwrap();
+            assert_eq!(c.somme(Portee::Application, None).unwrap().tours, 5);
+        }
+    }
+
+    #[test]
+    fn a_conversion_done_meanwhile_is_not_done_again() {
+        let dir = tempfile::tempdir().unwrap();
+        ancienne_base(dir.path());
+        let mut conn = Connection::open(dir.path().join(FICHIER)).unwrap();
+        convertir(&mut conn).unwrap();
+        convertir(&mut conn).unwrap();
+        assert!(a_cache_ecrit(&conn).unwrap());
     }
 
     #[test]

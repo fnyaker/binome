@@ -117,10 +117,11 @@ impl Accueil {
             nom,
             code,
             permis,
+            moyens,
         } = message::lire(&mut flux).await?;
         let avis = if version == VERSION {
             let registre = self.registre.clone();
-            spawn_blocking(move || registre.presenter(empreinte, &nom, code.as_ref()))
+            spawn_blocking(move || registre.presenter(empreinte, &nom, code.as_ref(), moyens))
                 .await
                 .unwrap_or(Err(Refus::Indisponible))
         } else {
@@ -220,6 +221,7 @@ impl Accueil {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Moyens;
     use tokio::io::duplex;
 
     /// Un connecteur trop vieux ou trop neuf l'apprend, et n'use pas son code.
@@ -244,6 +246,7 @@ mod tests {
                     nom: "PC".into(),
                     code: Some(invitation.code.clone()),
                     permis: Permis::default(),
+                    moyens: Moyens::default(),
                 };
                 message::ecrire(&mut flux, &bonjour).await?;
                 message::lire::<Result<Accord, Refus>, _>(&mut flux).await

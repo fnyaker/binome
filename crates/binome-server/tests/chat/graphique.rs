@@ -350,7 +350,7 @@ async fn services_run_side_by_side_and_show_their_page() {
 async fn services_get_the_project_but_none_of_its_paths() {
     let e = conteneurs().await;
     let copies = || {
-        let d = e.data.path().join(".conteneurs/fabrique");
+        let d = e.data.path().join(".conteneurs/fabrique").join(&e.project);
         std::fs::read_dir(d).map_or(0, |d| d.count())
     };
     e.ecrire_fichier("web/Dockerfile", "FROM x");

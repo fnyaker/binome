@@ -47,6 +47,30 @@ les mêmes pour tous.
 Une machine dit ce qu'elle offre : cœurs, mémoire, carte graphique, plafond par
 genre (`0` : aucun), et les projets qu'elle accepte (tous, sauf liste).
 
+### Pour un agent
+
+« Machine », sur la fiche d'un agent et sur celle d'un harness (`machine`, avec
+ces mêmes valeurs), dit où il travaille. Un agent suit son harness tant qu'il
+n'a pas son propre choix : on réserve ainsi un harness à un ordinateur. Le choix
+ne se montre qu'à partir de deux machines.
+
+Quand la seule machine d'un agent est éteinte :
+
+- il passe au premier de ses [modèles de secours](pannes.md) dont la machine
+  n'est pas éteinte, le fil le dit, et il reprend son modèle au premier message
+  qui suit le retour de la machine ;
+- sans un tel modèle, il attend la machine, et son état dit laquelle. Rien ne
+  part ailleurs sans que l'humain l'ait choisi.
+
+Un modèle de secours travaille là où son harness travaille : la machine réglée
+sur l'agent ne vaut que pour son propre modèle.
+
+Limites : un agent « de préférence » sur une machine y retourne avec sa session
+suivante, pas en cours de session ; un agent qui attend déjà garde la machine
+qu'il attendait, même si le réglage change (l'arrêter, puis lui réécrire) ;
+« Sur le PC, sans conteneur », seul le serveur peut servir. Les recettes et les
+services partent de l'ordinateur de Binome.
+
 ## 3. Les limites
 
 Réserver n'est pas plafonner. Un agent attend surtout son modèle : lui réserver
@@ -98,7 +122,10 @@ son attente. Arrêter, copier les fichiers et relancer reste au moteur.
 
 `binome-agents/src/places.rs` attend et rend les places : `Places::prendre` donne
 une `Place`, rendue quand on la lâche, avec la session ou l'exécution qu'elle
-sert. `RunOptions::demande` tire la demande des options de lancement.
+sert. `RunOptions::demande` tire la demande des options de lancement. Un agent prend sa
+place avant de préparer son image, car c'est la machine qui la fournit. Une place
+prise ailleurs que sur le serveur est encore refusée (`ailleurs`, dans
+`chat.rs`) : l'exécution sur un PC viendra là.
 
 | Lancement | Genre |
 | --- | --- |

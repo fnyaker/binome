@@ -26,6 +26,7 @@ import {
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
 import AccesSection from "./AccesSection";
+import MachinesSection from "./MachinesSection";
 import AppareilSection from "./AppareilSection";
 import CapturesSection from "./CapturesSection";
 import ApprentissageSection from "./ApprentissageSection";
@@ -440,6 +441,19 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Un conteneur par projet"
+          aide="À l'essai. Les agents, les recettes et les services d'un projet tournent ensemble dans un conteneur à lui. Il faut Podman 5 ou Docker 26, sans administrateur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().projectContainer}
+              onChange={(e) => save({ ...s(), projectContainer: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Arrêt d'urgence">
         <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>
@@ -655,7 +669,7 @@ export default function SettingsDialog(props: {
               etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
               erreur={erreur()}
             >
-              {(id) => (
+              {(id, montrer) => (
                 <Switch>
                   <Match when={id === "general"}>{general(s)}</Match>
                   <Match when={id === "agents"}>{agents(s)}</Match>
@@ -701,6 +715,9 @@ export default function SettingsDialog(props: {
                   <Match when={id === "diagnostic"}>
                     <DiagnosticSection />
                     <JournalTechnique settings={s()} save={save} />
+                  </Match>
+                  <Match when={id === "machines"}>
+                    <MachinesSection ouvrirAcces={() => montrer("Accès depuis un téléphone")} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

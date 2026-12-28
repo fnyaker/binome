@@ -285,6 +285,7 @@ impl Chat {
             harness,
             model: rempli(modele).or_else(|| copie?.model.clone()),
             effort: rempli(effort).or_else(|| copie?.effort.clone()),
+            machine: copie.and_then(|b| b.machine.clone()),
             role: base.and_then(|b| b.role.clone()),
             duplicable: false,
             spawned_by: Some(format!("{PREFIXE}{execution}")),
@@ -357,6 +358,7 @@ impl Chat {
             harness: qui.harness.trim().to_string(),
             model: rempli(qui.modele),
             effort: rempli(qui.effort),
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,
@@ -365,8 +367,16 @@ impl Chat {
             mcp: Some(Vec::new()),
             overrides: Default::default(),
         };
-        let vide = tempfile::tempdir().map_err(|e| format!("Dossier temporaire : {e}"))?;
         let resolu = inner.resolve_agent(project, agent.clone()).await?;
+        let vide = match &resolu.launch {
+            Launch::Container(plan) if plan.effective.project_container => {
+                // Là où le conteneur du projet le voit.
+                let a_part = crate::rust::dossier(&inner.store, &inner.project_id);
+                std::fs::create_dir_all(&a_part).and_then(|()| tempfile::tempdir_in(a_part))
+            }
+            _ => tempfile::tempdir(),
+        };
+        let vide = vide.map_err(|e| format!("Dossier temporaire : {e}"))?;
         let echec = |e: binome_agents::SessionError| format!("Le modèle n'a pas pu démarrer : {e}");
         let (command, agent_cwd, cleanup, _porte, _suivi, _sa_place) = match resolu.launch {
             Launch::Pc(command) => (command, None, None, None, None, None),

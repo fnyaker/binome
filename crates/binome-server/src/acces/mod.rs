@@ -226,6 +226,15 @@ impl Acces {
         }))
     }
 
+    /// Attend que l'accès se ferme ; `None` : il l'est déjà.
+    pub(crate) fn fermeture(&self) -> Option<Coupure> {
+        let mut coupures = self.coupures.subscribe();
+        self.actif()?;
+        Some(Box::pin(async move {
+            while matches!(coupures.recv().await, Ok(Some(_))) {}
+        }))
+    }
+
     /// Cet appareil est-il encore associé, et l'accès ouvert ?
     fn admet(&self, id: &str) -> bool {
         let appareils = self.appareils.lock().unwrap();
@@ -440,6 +449,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         "/api/folders" => true,
         // Il dit ce que fait le PC, au-delà des projets.
         "/api/diagnostic" => true,
+        // Un PC relié travaillera pour Binome : à l'humain d'en décider.
+        r if r.starts_with("/api/machines") => true,
         r if r.starts_with("/api/journal-technique") || r.starts_with("/api/place") => true,
         "/api/projects/{id}" => methode == Method::DELETE,
         r => {
@@ -1029,6 +1040,9 @@ mod tests {
             (&post, "/api/partage/importer"),
             (&del, "/api/projects/{id}"),
             (&get, "/api/folders"),
+            (&get, "/api/machines"),
+            (&post, "/api/machines/code"),
+            (&del, "/api/machines/{id}"),
             (&post, "/api/projects/{id}/flux/{flux}/adresse"),
             (&del, "/api/projects/{id}/flux/{flux}/adresse"),
         ] {

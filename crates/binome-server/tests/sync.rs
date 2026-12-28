@@ -495,6 +495,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["browser"], "rules");
     assert_eq!(initial["graphicApps"], "card");
     assert_eq!(initial["nestedPodman"], false);
+    assert_eq!(initial["projectContainer"], false);
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
@@ -561,6 +562,8 @@ async fn settings_are_saved_and_shape_new_projects() {
         "approvals": { "delete": "first", "permission": "auto" },
         "cpus": 2,
         "memory": "none",
+        "machineCores": 6,
+        "machineMemory": 8000,
         "emergencyShortcut": "Ctrl+Alt+P",
         "network": "blocklist",
         "toolsOff": ["git"], "commandBlock": ["docker *"], "commandAsk": ["sudo"],
@@ -570,6 +573,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "browser": "off",
         "graphicApps": "desktop",
         "nestedPodman": true,
+        "projectContainer": true,
         "observationDelay": 2500,
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",
@@ -643,7 +647,9 @@ async fn settings_are_saved_and_shape_new_projects() {
         "projectOptions": "refuser",
         "explainLevel": "detailed",
         "tryFirst": true,
-        "confidenceBadge": true
+        "confidenceBadge": true,
+        "machineCores": 3,
+        "machineMemory": "none"
     });
     let saved = api(&host, reqwest::Method::PUT, "/api/settings")
         .json(&wanted)

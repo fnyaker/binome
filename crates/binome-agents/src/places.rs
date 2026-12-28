@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use binome_machines::{
-    Coeurs, Demande, Genre, Machine, Maximum, Parc, Reponse, Reseau, SERVEUR, Vie,
+    Choix, Coeurs, Demande, Genre, Machine, Maximum, Parc, Reponse, Reseau, SERVEUR, Vie,
 };
 use tokio::sync::oneshot;
 
@@ -45,6 +45,13 @@ pub enum Offre {
     SansLimite,
     /// Des cœurs, ou des Mo.
     Valeur(u32),
+}
+
+/// Une machine, pour la choisir ou dire où elle en est.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct EtatMachine {
+    pub nom: String,
+    pub allumee: bool,
 }
 
 /// Une place sur une machine, rendue quand on la lâche.
@@ -126,10 +133,7 @@ impl Places {
             Offre::Valeur(n) => n.saturating_mul(1000),
         };
         let memoire_mo = match memoire {
-            Offre::Auto => std::fs::read_to_string("/proc/meminfo")
-                .ok()
-                .and_then(|t| memoire_mo(&t))
-                .map_or(SANS_LIMITE_MO, |mo| mo.max(MEMOIRE_MIN_MO)),
+            Offre::Auto => memoire_du_pc().map_or(SANS_LIMITE_MO, |mo| mo.max(MEMOIRE_MIN_MO)),
             Offre::SansLimite => SANS_LIMITE_MO,
             Offre::Valeur(n) => n.into(),
         };
@@ -151,6 +155,27 @@ impl Places {
         let servis = etat.parc.regler_machine(nom, machine)?;
         etat.reveiller(servis);
         Ok(())
+    }
+
+    pub fn machines(&self) -> Vec<EtatMachine> {
+        let etat = self.etat.lock().unwrap();
+        etat.parc
+            .machines()
+            .map(|(nom, m)| EtatMachine {
+                nom: nom.into(),
+                allumee: m.allumee,
+            })
+            .collect()
+    }
+
+    /// La machine éteinte sans laquelle ce choix ne mène nulle part.
+    pub fn eteinte(&self, choix: &Choix) -> Option<String> {
+        let Choix::Seulement(nom) = choix else {
+            return None;
+        };
+        let etat = self.etat.lock().unwrap();
+        let (_, m) = etat.parc.machines().find(|(n, _)| n == nom)?;
+        (!m.allumee).then(|| nom.clone())
     }
 
     /// Prend une place, en l'attendant s'il le faut ; `dire` reçoit alors la
@@ -194,6 +219,11 @@ const MEMOIRE_MIN_MO: u64 = 2048;
 /// Sans limite, ou quand la mémoire de l'ordinateur ne se lit pas.
 const SANS_LIMITE_MO: u64 = 1 << 30;
 
+/// Toute la mémoire de cet ordinateur, en Mo ; `None` si elle ne se lit pas.
+pub fn memoire_du_pc() -> Option<u64> {
+    memoire_mo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
 /// La mémoire totale, d'après `/proc/meminfo`.
 fn memoire_mo(meminfo: &str) -> Option<u64> {
     let ligne = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
@@ -233,6 +263,14 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn la_memoire_du_pc_se_lit() {
+        let total = std::fs::read_to_string("/proc/meminfo").ok();
+        let mo = memoire_du_pc();
+        assert_eq!(mo, total.and_then(|t| memoire_mo(&t)));
+        assert!(mo.is_none_or(|n| n > 100), "{mo:?}");
+    }
 
     /// Un serveur où deux fils tiennent.
     fn petit() -> Arc<Places> {
@@ -357,6 +395,37 @@ mod tests {
         };
         let (b, ()) = vite(async { tokio::join!(places.prendre(demande(), |_| {}), plus) }).await;
         assert!(b.is_ok());
+    }
+
+    #[test]
+    fn une_machine_eteinte_ne_bloque_que_qui_ne_veut_qu_elle() {
+        let places = petit();
+        let pc = |allumee| Machine {
+            coeurs: Coeurs::milliemes(1000),
+            memoire_mo: 2048,
+            gpu: false,
+            allumee,
+            plafonds: Default::default(),
+            projets: None,
+        };
+        places.regler_machine("pc", pc(false)).unwrap();
+        let etat = |nom: &str, allumee| EtatMachine {
+            nom: nom.into(),
+            allumee,
+        };
+        assert_eq!(places.machines(), [etat("pc", false), etat(SERVEUR, true)]);
+        let seulement = |nom: &str| Choix::Seulement(nom.into());
+        assert_eq!(places.eteinte(&seulement("pc")).as_deref(), Some("pc"));
+        for autre in [
+            Choix::Auto,
+            Choix::Prefere("pc".into()),
+            seulement(SERVEUR),
+            seulement("partie"),
+        ] {
+            assert_eq!(places.eteinte(&autre), None, "{autre:?}");
+        }
+        places.regler_machine("pc", pc(true)).unwrap();
+        assert_eq!(places.eteinte(&seulement("pc")), None);
     }
 
     #[test]

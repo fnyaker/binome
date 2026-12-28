@@ -5,7 +5,7 @@ use binome_agents::container::SOCKET_MOUNT;
 use binome_machines::{Demande, Reseau, Vie as Duree};
 use serde::{Deserialize, Serialize};
 
-use crate::projet::{DOSSIER, Erreur, dedans};
+use crate::projet::{DOSSIER, DOSSIERS, Erreur, interieur};
 use crate::{Commande, Moteur, mots, nom_valable};
 
 /// L'étiquette d'un sous-conteneur : son groupe.
@@ -34,8 +34,12 @@ pub enum Source {
     /// dossier par un lien à tout moment : elle passe par un volume, d'où Podman
     /// ne laisse pas sortir (voir [`preparer`]).
     PartieDuProjet(String),
-    /// Un dossier confié au projet, monté sur `/dossiers/<nom>`.
+    /// Un dossier confié au projet, monté sur `/dossiers/<nom>` ; ou une partie,
+    /// `<nom>/<chemin>`, d'un dossier où seul Binome écrit : elle se monte en
+    /// suivant les liens.
     Dossier(String),
+    /// Un sous-dossier des sockets de Binome.
+    Sockets(String),
     /// Un volume du projet, créé au besoin.
     Volume(String),
 }
@@ -122,8 +126,8 @@ impl SousConteneur {
     /// Ce qui empêche de le lancer, ou `Ok`.
     fn verifier(&self) -> Result<(), Erreur> {
         let montes = self.montages.iter().filter_map(|m| match &m.source {
-            Source::Dossier(nom) | Source::Volume(nom) => Some(nom),
-            Source::Projet | Source::PartieDuProjet(_) => None,
+            Source::Sockets(nom) | Source::Volume(nom) => Some(nom),
+            Source::Projet | Source::PartieDuProjet(_) | Source::Dossier(_) => None,
         });
         let mauvais = std::iter::once(&self.nom)
             .chain(&self.groupe)
@@ -143,8 +147,8 @@ impl SousConteneur {
             if !m.cible.starts_with('/') || m.cible.contains([',', ':', '"']) {
                 return Err(Erreur::Chemin(m.cible.clone().into()));
             }
-            if let Source::PartieDuProjet(chemin) = &m.source
-                && !partie_valable(chemin)
+            if let Source::PartieDuProjet(chemin) | Source::Dossier(chemin) = &m.source
+                && (!partie_valable(chemin) || chemin.contains(':'))
             {
                 return Err(Erreur::Chemin(chemin.clone().into()));
             }
@@ -153,7 +157,7 @@ impl SousConteneur {
     }
 }
 
-/// Un chemin qui reste dans le projet, sans rien qui se lise comme une option.
+/// Un chemin qui reste dans son dossier, sans rien qui se lise comme une option.
 fn partie_valable(chemin: &str) -> bool {
     !chemin.contains([',', '"'])
         && chemin
@@ -161,13 +165,22 @@ fn partie_valable(chemin: &str) -> bool {
             .all(|partie| !partie.is_empty() && partie != "." && partie != "..")
 }
 
+impl Source {
+    /// Son chemin dans le conteneur de projet ; un volume n'en a pas.
+    pub fn chemin(&self) -> Option<String> {
+        match self {
+            Source::Projet => Some(DOSSIER.into()),
+            Source::PartieDuProjet(chemin) => Some(format!("{DOSSIER}/{chemin}")),
+            Source::Dossier(nom) => Some(format!("{DOSSIERS}/{nom}")),
+            Source::Sockets(nom) => Some(format!("{SOCKET_MOUNT}/{nom}")),
+            Source::Volume(_) => None,
+        }
+    }
+}
+
 fn montage(m: &Montage) -> [String; 2] {
-    let droit = if m.ecriture { "" } else { ":ro" };
     let cible = &m.cible;
     let source = match &m.source {
-        Source::Projet => DOSSIER.to_string(),
-        Source::Dossier(nom) => format!("/dossiers/{nom}"),
-        Source::Volume(nom) => format!("v-{nom}"),
         Source::PartieDuProjet(chemin) => {
             let droit = if m.ecriture { "" } else { ",ro=true" };
             return mots([
@@ -175,7 +188,10 @@ fn montage(m: &Montage) -> [String; 2] {
                 &format!("type=volume,src={VOLUME_PROJET},dst={cible},subpath={chemin}{droit}"),
             ]);
         }
+        Source::Volume(nom) => format!("v-{nom}"),
+        autre => autre.chemin().unwrap_or_default(),
     };
+    let droit = if m.ecriture { "" } else { ":ro" };
     mots(["-v", &format!("{source}:{cible}{droit}")])
 }
 
@@ -186,9 +202,7 @@ fn reseau(groupe: &str) -> String {
 
 /// Une commande du Podman du conteneur de projet.
 fn podman<const N: usize>(moteur: &Moteur, projet: &str, args: [&str; N]) -> Commande {
-    let mut programme = vec!["podman".to_string()];
-    programme.extend(mots(args));
-    dedans(moteur, projet, &[], &programme)
+    interieur(moteur, projet).commande(mots(args).to_vec())
 }
 
 /// À lancer une fois quand le conteneur de projet a démarré, avant tout montage
@@ -254,7 +268,7 @@ pub fn lancer(
     limites: bool,
 ) -> Result<Commande, Erreur> {
     sous.verifier()?;
-    let mut args = mots(["podman", "run", "--init", "--name", &sous.nom]).to_vec();
+    let mut args = mots(["run", "--init", "--name", &sous.nom]).to_vec();
     args.push(if sous.detache { "-d" } else { "-i" }.into());
     if sous.vie == Vie::Ephemere {
         args.push("--rm".into());
@@ -293,13 +307,9 @@ pub fn lancer(
     }
     args.push(sous.image.clone());
     args.extend(sous.programme.iter().cloned());
-    let secrets: Vec<String> = sous
-        .env
-        .iter()
-        .filter(|v| !v.contains('='))
-        .cloned()
-        .collect();
-    Ok(dedans(moteur, projet, &secrets, &args))
+    let secrets: Vec<&str> = sous.env.iter().map(String::as_str).collect();
+    let secrets: Vec<&str> = secrets.into_iter().filter(|v| !v.contains('=')).collect();
+    Ok(interieur(moteur, projet).voisin("podman", args, &secrets))
 }
 
 /// Arrête un sous-conteneur.
@@ -425,6 +435,18 @@ mod tests {
             "-v /dossiers/docs:/x:ro"
         );
         assert_eq!(
+            monte(Source::Dossier("copies/a1".into()), true),
+            "-v /dossiers/copies/a1:/x"
+        );
+        assert_eq!(
+            monte(Source::Sockets("s1".into()), true),
+            "-v /run/binome/s1:/x"
+        );
+        assert_eq!(monte(Source::Volume("v".into()), false), "-v v-v:/x:ro");
+        let partie = Source::PartieDuProjet("a".into());
+        assert_eq!(partie.chemin().as_deref(), Some("/projet/a"));
+        assert_eq!(Source::Volume("v".into()).chemin(), None);
+        assert_eq!(
             monte(Source::PartieDuProjet("a/b".into()), true),
             "--mount type=volume,src=binome-projet,dst=/x,subpath=a/b"
         );
@@ -459,7 +481,7 @@ mod tests {
         assert_eq!(refuse(&|s| s.groupe = Some("a b".into())), nom("a b"));
         assert_eq!(refuse(&|s| s.alias = vec!["é".into()]), nom("é"));
         assert_eq!(refuse(&|s| s.sockets = Some("../b".into())), nom("../b"));
-        assert_eq!(monte(Source::Dossier("..".into()), "/x"), nom(".."));
+        assert_eq!(monte(Source::Sockets("..".into()), "/x"), nom(".."));
         assert_eq!(monte(Source::Volume("/etc".into()), "/x"), nom("/etc"));
         for cible in ["x", "/x:rw", "/x,y", "/\"x"] {
             assert_eq!(monte(Source::Projet, cible), chemin(cible));
@@ -472,7 +494,9 @@ mod tests {
                 monte(Source::PartieDuProjet(partie.into()), "/x"),
                 chemin(partie)
             );
+            assert_eq!(monte(Source::Dossier(partie.into()), "/x"), chemin(partie));
         }
+        assert_eq!(monte(Source::Dossier("a:b".into()), "/x"), chemin("a:b"));
     }
 
     #[test]

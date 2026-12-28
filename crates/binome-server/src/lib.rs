@@ -72,6 +72,8 @@ mod flux;
 mod harness;
 mod images;
 mod langages;
+mod machines;
+mod maitre;
 mod mcp;
 mod modeles;
 mod moments;
@@ -107,6 +109,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
+use binome_maitre::gestion::Maitres;
 use binome_store::folders::{self, Forbidden, Listing};
 use binome_store::heritage::{self, Overrides};
 use binome_store::permissions;
@@ -143,6 +146,8 @@ struct Inner {
     sens: Arc<connaissances::sens::MoteurSens>,
     /// Le trousseau des secrets.
     coffre: Arc<coffre::Coffre>,
+    /// Les conteneurs de projet de cette machine.
+    maitres: Arc<Maitres>,
     voice: Arc<Voice>,
     /// Le dossier des modèles quand le réglage `modelsDir` est absent.
     default_models: PathBuf,
@@ -153,6 +158,7 @@ struct Inner {
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
     harness: harness::Harness,
+    machines: machines::Machines,
 }
 
 impl AppState {
@@ -185,6 +191,7 @@ impl AppState {
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
         let harness = harness::Harness::new(&agents);
+        let maitres = maitre::maitres(&store);
         Self {
             inner: Arc::new(Inner {
                 store,
@@ -193,6 +200,7 @@ impl AppState {
                 coffre: Arc::new(coffre::Coffre::new(Arc::new(
                     binome_store::coffre::TrousseauSysteme::default(),
                 ))),
+                maitres,
                 token,
                 jeton_capture: random_token(),
                 rooms: Mutex::new(HashMap::new()),
@@ -206,6 +214,7 @@ impl AppState {
                 maj: Default::default(),
                 acces,
                 harness,
+                machines: Default::default(),
             }),
         }
     }
@@ -238,6 +247,10 @@ impl AppState {
 
     pub(crate) fn harness(&self) -> &harness::Harness {
         &self.inner.harness
+    }
+
+    pub(crate) fn machines(&self) -> &machines::Machines {
+        &self.inner.machines
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
@@ -345,6 +358,7 @@ impl AppState {
             &self.inner.agents,
             self.inner.mcp.clone(),
             self.inner.coffre.clone(),
+            self.inner.maitres.clone(),
             self.inner.sens.clone(),
         )
         .map_err(|e| match e.downcast::<StoreError>() {
@@ -395,7 +409,7 @@ impl AppState {
             Err(e) => tracing::warn!("réglages illisibles, valeurs par défaut : {e}"),
         }
         // Rien ne tourne encore : ces copies restent d'un arrêt brutal.
-        let _ = std::fs::remove_dir_all(recettes::dossier_fabrique(self.store()));
+        let _ = std::fs::remove_dir_all(recettes::dossier_fabriques(self.store()));
         // À côté : un trousseau verrouillé peut faire attendre.
         let s = self.clone();
         tokio::spawn(async move {
@@ -487,6 +501,7 @@ impl AppState {
             )
         }))
         .await;
+        self.inner.maitres.fermer_tout().await;
     }
 
     /// Ferme et retire la salle d'un projet, si elle est ouverte.
@@ -850,6 +865,7 @@ pub fn router(state: AppState) -> Router {
             "/api/acces/appareils/{id}",
             put(acces::api::permettre).delete(acces::api::revoquer),
         )
+        .merge(machines::routes())
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
         .merge(croquis::routes())
@@ -893,6 +909,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(binome_connecteur::CHEMIN, get(machines::lien))
         .route(
             "/api/appels/{projet}/{flux}/{secret}",
             post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
@@ -927,7 +944,7 @@ pub fn random_token() -> String {
 
 /// Attend qu'on demande au moteur de s'arrêter : Ctrl+C, ou le signal que
 /// envoient `kill`, systemd et la fermeture de la session.
-async fn fin_demandee() {
+pub async fn fin_demandee() {
     use tokio::signal::unix::{SignalKind, signal};
     let attendre = |sorte| async move {
         match signal(sorte) {
@@ -968,6 +985,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
         .with_graceful_shutdown(async move {
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
+            arret.machines().fermer().await;
             tokio::join!(arret.eteindre_recettes(), arret.harness().eteindre());
         })
         .await?;
@@ -1197,6 +1215,8 @@ async fn delete_project(
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
+    let moteurs = s.agents().snapshot().await.container_runtimes;
+    s.inner.maitres.effacer(&moteurs, &id).await;
     if let Err(e) = s.store().changer_appels(&id, |l| l.clear()) {
         tracing::warn!("adresses de flux du projet supprimé : {e}");
     }

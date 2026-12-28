@@ -252,6 +252,7 @@ impl Chat {
             harness: base.harness.clone(),
             model: base.model.clone(),
             effort: base.effort.clone(),
+            machine: base.machine.clone(),
             role: role
                 .as_ref()
                 .map_or_else(|| base.role.clone(), |r| Some(r.id.clone())),
@@ -459,6 +460,7 @@ mod tests {
             harness: "opencode".into(),
             model: None,
             effort: None,
+            machine: None,
             role: None,
             duplicable: false,
             spawned_by: None,

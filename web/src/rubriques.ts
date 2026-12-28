@@ -83,6 +83,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Mémoire offerte aux conteneurs (Mo)", mots: "ram machine attente place limite" },
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
+      { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },
@@ -243,6 +244,12 @@ const APPLICATION: Rubrique[] = [
       { nom: "Journal technique", mots: "log trace erreur moteur exporter bug aide" },
       { nom: "Place du journal technique (Mo, 0 : pas de journal)", mots: "log trace taille éteindre" },
     ],
+  },
+  {
+    id: "machines",
+    nom: "Machines",
+    icone: "lien",
+    reglages: [{ nom: "PC reliés", mots: "ordinateur serveur connecter ajouter machine worker cœurs mémoire distant" }],
   },
   {
     id: "appareils",

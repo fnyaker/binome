@@ -624,8 +624,10 @@ async fn a_recipe_waits_for_room_and_gives_it_back() {
     e.attendre_journal("tester", raison).await;
     assert!(!e.travail().join("temoin").exists());
     e.recettes_api("POST", "/montrer/arreter").await;
+    // Le fichier est là un peu avant la fin de la recette.
     for _ in 0..200 {
-        if e.travail().join("temoin").exists() {
+        let finie = e.tableau().await["executions"][1]["etat"] == "reussie";
+        if finie {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

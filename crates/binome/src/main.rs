@@ -2,12 +2,14 @@
 //! `binome mcp --url <adresse> --token <jeton>` : le pont que les harness
 //! lancent pour donner aux agents les outils Binome (voir `binome_server::mcp_bridge`),
 //! et `binome capture` : une image de l'écran pour le projet ouvert (voir `capture`),
-//! et `binome carte` : écrire une carte sans agent (voir `carte`),
-//! et `binome associer` : donner l'accès au téléphone du propriétaire (voir `associer`).
+//! `binome carte` : écrire une carte sans agent (voir `carte`),
+//! `binome associer` : donner l'accès au téléphone du propriétaire (voir `associer`),
+//! et `binome connecter` : relier ce PC à un Binome sur un serveur (voir `connecter`).
 
 mod associer;
 mod capture;
 mod carte;
+mod connecter;
 mod serveur;
 
 use std::net::{Ipv4Addr, SocketAddr};
@@ -91,6 +93,9 @@ enum Command {
     /// BINOME_PORT ; après installation/installer.sh, passe par
     /// « installer.sh --associer ».
     Associer(associer::Options),
+    /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
+    /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
+    Connecter(connecter::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -126,6 +131,9 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     }
     if let Some(Command::Associer(options)) = args.command {
         return associer::lancer(options, args.port, args.token).await;
+    }
+    if let Some(Command::Connecter(options)) = args.command {
+        return connecter::lancer(options).await;
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {

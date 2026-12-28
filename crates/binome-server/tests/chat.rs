@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+#[path = "chat/maitre.rs"]
+mod maitre;
 #[path = "chat/resume.rs"]
 mod resume;
 #[path = "chat/roles.rs"]
@@ -86,6 +88,8 @@ mod images;
 mod instantanes;
 #[path = "chat/langages.rs"]
 mod langages;
+#[path = "chat/machines.rs"]
+mod machines;
 #[path = "chat/modeles.rs"]
 mod modeles;
 #[path = "chat/moments.rs"]
@@ -2288,8 +2292,10 @@ async fn context_can_be_attached_in_a_private_channel() {
 // --- La route MCP -----------------------------------------------------------
 
 fn http() -> reqwest::Client {
+    // Un vrai moteur de conteneurs prend son temps (chat/maitre.rs).
+    let vrai = std::env::var_os("BINOME_ESSAI_MOTEUR").is_some();
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(if vrai { 150 } else { 10 }))
         .build()
         .unwrap()
 }
@@ -3510,6 +3516,31 @@ async fn an_agent_waits_for_room_on_the_machine() {
         v["type"] == "agentState" && v["agentId"] == "a1" && v["detail"] == "Résumé de passation…"
     })
     .await;
+}
+
+/// Au lancement aussi, avant que quiconque ouvre les Réglages.
+#[tokio::test]
+async fn what_the_computer_offers_is_known_from_the_start() {
+    let e = env(two_agents()).await;
+    let mut reglages = e.state.store().settings().unwrap();
+    reglages.machine_cores = binome_store::heritage::Limit::Fixed(1);
+    e.state.store().save_settings(&reglages).unwrap();
+    let search = Search {
+        dirs: vec![],
+        home: None,
+        servers: Vec::new(),
+    };
+    let store = Store::open(e.data.path()).unwrap();
+    let agents = Agents::with_search(store.root(), search);
+    let relance = AppState::with_agents(store, TOKEN, agents);
+    relance.init().await;
+    let demande = serde_json::from_value(json!({
+        "projet": e.project, "genre": "fil", "image": "image", "vie": "ouverte",
+        "besoins": { "coeurs": 2, "memoire_mo": 100 },
+    }))
+    .unwrap();
+    let refus = relance.agents().places().prendre(demande, |_| {}).await;
+    assert!(refus.unwrap_err().contains("offre 1 cœurs"));
 }
 
 /// « Arrêter » vaut tout de suite, même pour un agent qui attend une place.

@@ -11,7 +11,7 @@ use yamux::Mode;
 use crate::connecteur::Inscription;
 use crate::invitation::Code;
 use crate::permis::Porte;
-use crate::{Delais, Erreur, Lien, Permis, Refus, Result, message, tls};
+use crate::{Delais, Erreur, Lien, Moyens, Permis, Refus, Result, message, tls};
 
 /// Change quand les deux bouts ne se comprendraient plus.
 pub const VERSION: u32 = 1;
@@ -27,6 +27,8 @@ pub struct Bonjour {
     /// Ce que le serveur peut ouvrir sur la machine.
     #[serde(default)]
     pub permis: Permis,
+    #[serde(default)]
+    pub moyens: Moyens,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -41,6 +43,7 @@ pub struct Accord {
 pub async fn se_presenter<S>(
     prise: S,
     moi: &Inscription,
+    moyens: Moyens,
     porte: Arc<Porte>,
     delais: Delais,
 ) -> Result<(String, Lien)>
@@ -55,6 +58,7 @@ where
             nom: moi.nom.clone(),
             code: moi.code.clone(),
             permis: annonce.borrow_and_update().clone(),
+            moyens,
         };
         message::ecrire(&mut flux, &bonjour).await?;
         let accord = message::lire::<Result<Accord, Refus>, _>(&mut flux).await??;

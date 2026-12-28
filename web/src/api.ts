@@ -176,6 +176,8 @@ export interface Overrides {
   graphicApps?: GraphicApps | null;
   /** Podman dans les conteneurs, projet seulement (docs/conteneurs.md). */
   nestedPodman?: boolean | null;
+  /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
+  projectContainer?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -308,6 +310,8 @@ export interface ProjectAgent extends Overrides {
   harness: string;
   model: string | null;
   effort: string | null;
+  /** La machine où il travaille ; absent ou `null` : celle de son harness. */
+  machine?: string | null;
   /** L'id de son rôle ; `null` ou absent : aucun. */
   role?: string | null;
   /** Peut servir de modèle à des sous-agents créés par les autres agents. */
@@ -401,6 +405,8 @@ export interface HarnessPrefs {
   enabled: boolean;
   model: string | null;
   effort: string | null;
+  /** Où travaillent ses agents ; absent ou `null` : là où il y a de la place. */
+  machine?: string | null;
   /** Contexte de chaque modèle, par valeur de l'option `model`. */
   models?: Record<string, ModelContext>;
 }
@@ -456,6 +462,8 @@ export interface Settings {
   graphicApps: GraphicApps;
   /** Podman dans les conteneurs du projet. */
   nestedPodman: boolean;
+  /** Tout ce qui tourne en conteneur part dans celui du projet. */
+  projectContainer: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;
@@ -641,6 +649,30 @@ export interface EtatAcces {
   adresses: string[];
   tailscale: { installe: boolean; nom: string | null; commandes: string[] };
   reglages: AccesDistant;
+}
+
+/** Un PC relié à ce Binome (docs/connecteur.md). */
+export interface Machine {
+  id: string;
+  nom: string;
+  inscriteLe: string;
+  vueLe: string;
+  reliee: boolean;
+  /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
+  moyens: { coeurs: number; memoireMo: number };
+}
+
+export interface EtatMachines {
+  /** Où un autre PC joint ce Binome ; `null` : l'accès distant est fermé. */
+  adresse: string | null;
+  machines: Machine[];
+}
+
+export interface CodeMachine {
+  /** À coller sur le PC à relier. */
+  commande: string;
+  invitation: string;
+  secondes: number;
 }
 
 export interface CodeAcces {
@@ -963,10 +995,17 @@ export interface LocalServer {
   hasKey: boolean;
 }
 
+/** Une machine où un agent peut travailler (docs/machines.md). */
+export interface LieuDeTravail {
+  nom: string;
+  allumee: boolean;
+}
+
 export interface Discovery {
   harnesses: Harness[];
   localServers: LocalServer[];
   containerRuntimes: ContainerRuntime[];
+  machines: LieuDeTravail[];
   scanning: boolean;
 }
 
@@ -1480,6 +1519,10 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
+  /** Les PC reliés (docs/connecteur.md). */
+  machines: () => call<EtatMachines>("/api/machines"),
+  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {
