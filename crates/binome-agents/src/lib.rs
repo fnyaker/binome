@@ -21,6 +21,7 @@ pub mod depense;
 pub mod detect;
 pub mod ecran;
 pub mod images;
+pub mod installer;
 pub mod local;
 pub mod session;
 pub mod versions;
