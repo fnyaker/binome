@@ -33,6 +33,8 @@ const VERS_BUREAU: usize = 4096;
 const RETARD_PAGE: usize = 4_194_304;
 /// Ce qui change avec le temps (un agent qui a fini) se redit à ce rythme.
 const REDIRE: Duration = Duration::from_secs(1);
+/// Entre deux tunnels d'un même bureau.
+const REPRISE: Duration = Duration::from_millis(50);
 
 /// Les postes d'un projet, par carte.
 #[derive(Default)]
@@ -389,6 +391,9 @@ async fn tenir(room: Weak<Room>, poste: Arc<Poste>, mut file: mpsc::Receiver<Ver
         }
         let Some(salle) = room.upgrade() else { return };
         poste.basculer(&salle, false);
+        drop(salle);
+        // Un tunnel qui ne fait que s'ouvrir et se fermer n'occupe pas le moteur.
+        tokio::time::sleep(REPRISE).await;
     }
 }
 
@@ -485,6 +490,22 @@ mod tests {
         (poste, entree)
     }
 
+    /// Un projet et sa carte Hublot.
+    fn projet_avec_bureau(dossier: &std::path::Path) -> (Arc<Room>, String) {
+        let store = binome_store::Store::open(dossier).unwrap();
+        let id = store.create_project("Projet").unwrap().id;
+        let room = crate::AppState::new(store, "jeton").room(&id).unwrap();
+        let carte = room
+            .edit(&Actor::system(), "carte", |doc| {
+                let hublot = serde_json::json!({ "backend": { "hublot": {} }, "tunnels": { "ecran": "complet" } });
+                let m = cartes::Manifest::lire(&hublot).unwrap();
+                let place = (0.0, 0.0, 10.0, 10.0);
+                cartes::creer(doc, "root", place, "t", &Default::default(), &m, None)
+            })
+            .unwrap();
+        (room, carte)
+    }
+
     /// Une image clé de cette taille.
     fn image(octets: usize) -> Bytes {
         let mut m = vec![0; octets];
@@ -550,17 +571,7 @@ mod tests {
     #[tokio::test]
     async fn a_desk_stays_awake_while_someone_watches_or_holds_it() {
         let dossier = tempfile::tempdir().unwrap();
-        let store = binome_store::Store::open(dossier.path()).unwrap();
-        let id = store.create_project("Projet").unwrap().id;
-        let room = crate::AppState::new(store, "jeton").room(&id).unwrap();
-        let carte = room
-            .edit(&Actor::system(), "carte", |doc| {
-                let hublot = serde_json::json!({ "backend": { "hublot": {} }, "tunnels": { "ecran": "complet" } });
-                let m = cartes::Manifest::lire(&hublot).unwrap();
-                let place = (0.0, 0.0, 10.0, 10.0);
-                cartes::creer(doc, "root", place, "t", &Default::default(), &m, None)
-            })
-            .unwrap();
+        let (room, carte) = projet_avec_bureau(dossier.path());
         let (poste, _) = Poste::nouveau(&carte);
         let tenu = || poste.dedans.lock().unwrap().usage.is_some();
         let entree = poste.arriver(&room);
@@ -585,5 +596,25 @@ mod tests {
         assert!(tenu());
         poste.partir(&room, entree.page);
         assert!(!tenu());
+    }
+
+    #[tokio::test]
+    async fn the_desk_of_a_deleted_card_goes_away() {
+        let dossier = tempfile::tempdir().unwrap();
+        let (room, carte) = projet_avec_bureau(dossier.path());
+        room.poste(&carte).unwrap();
+        let postes = || room.postes.0.lock().unwrap().len();
+        assert_eq!(postes(), 1);
+        room.edit(&Actor::system(), "effacer", |doc| {
+            binome_core::ops::delete_element(doc, &carte)
+        })
+        .unwrap();
+        for _ in 0..100 {
+            if postes() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("le poste reste après sa carte");
     }
 }
