@@ -16,6 +16,7 @@ binome-core = { path = "crates/binome-core" }
 binome-flux = { path = "crates/binome-flux" }
 binome-connaissances = { path = "crates/binome-connaissances", default-features = false }
 binome-store = { path = "crates/binome-store" }
+binome-images = { path = "crates/binome-images" }
 binome-server = { path = "crates/binome-server", default-features = false }
 binome-agents = { path = "crates/binome-agents" }
 binome-voix = { path = "crates/binome-voix", default-features = false }
@@ -99,6 +100,8 @@ hound = "3.5"
 toml = "0.9"
 serde_norway = "0.9.42"
 png = "0.18"
+# Retoucher une image par calcul (docs/images.md) : tout en Rust, sans AVIF.
+image = { version = "0.25", default-features = false, features = ["rayon", "png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 # Moteurs de transcription (voir docs/voix.md) : whisper.cpp compilé avec le
 # moteur, Parakeet sur ONNX Runtime chargé à l'exécution (rien n'est téléchargé
 # à la compilation).
