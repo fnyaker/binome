@@ -212,6 +212,6 @@ describe("un tunnel dans l'interface", () => {
     const p = relie();
     for (const m of [{ n: 1 }, { n: 1, octets: "texte" }, { octets: new ArrayBuffer(1) }, {}]) tunnels.recevoir({ tunnel: 1, ...m });
     tunnels.recevoir({ tunnel: 5, n: 1, octets: new ArrayBuffer(1) });
-    expect([dits, p.envois]).toEqual([[], []]);
+    expect([dits, p.envois, p.fermee]).toEqual([[], [], false]);
   });
 });

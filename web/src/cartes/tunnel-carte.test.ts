@@ -51,6 +51,10 @@ describe("un tunnel de la carte", () => {
 
   it("dit lu un message que la carte n'a pas supporté", () => {
     const { t, id } = ouvert();
+    // Un message d'une autre sorte ne ferme rien.
+    tunnels.recevoir({ tunnel: id });
+    void t.envoyer(new Uint8Array(1));
+    expect(dits.splice(0)).toHaveLength(1);
     t.surMessage = () => { throw new Error("cassé"); };
     tunnels.recevoir({ tunnel: id, octets: new ArrayBuffer(1) });
     expect(fautes).toEqual(["cassé"]);
@@ -122,8 +126,9 @@ describe("un tunnel de la carte", () => {
     const p = t.envoyer(new Uint8Array(1));
     dits.length = 0;
     t.fermer();
-    t.fermer();
     expect(dits).toEqual([{ tunnel: id, fermer: true }]);
+    t.fermer();
+    expect(dits).toHaveLength(1);
     await expect(p).rejects.toThrow("s'est fermé");
     await expect(t.envoyer(new Uint8Array(1))).rejects.toThrow("n'est pas ouvert");
     tunnels.recevoir({ tunnel: id, octets: new ArrayBuffer(1) });

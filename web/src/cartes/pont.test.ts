@@ -505,6 +505,15 @@ describe("les tunnels", () => {
     }
   });
 
+  it("perd ce qui arrive pour une carte retirée", () => {
+    let present = true;
+    const p = creerPontHote(hote as unknown as Hote, () => (present ? cadre : null), () => temps);
+    p.recevoir({ source: cadre, data: { binome: 1, tunnel: 1, ouvrir: "ecran" } });
+    present = false;
+    prise.onmessage!({ data: new ArrayBuffer(1) });
+    expect(recu).toEqual([]);
+  });
+
   it("refuse un tunnel que le manifeste ne nomme pas", () => {
     dire({ tunnel: 4, ouvrir: "son" });
     expect(recu).toEqual([{ binome: 1, tunnel: 4, refus: "La carte n'a pas de tunnel « son » : ajoute-le à manifeste.tunnels." }]);

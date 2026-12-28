@@ -82,6 +82,7 @@ export function creerTunnelsCarte(lien: LienTunnel) {
   const fermer = (t: Ouvert) => {
     t.ouvert = false;
     for (const a of t.attentes.values()) a.ko(new Error(`Le tunnel « ${t.tunnel.nom} » s'est fermé.`));
+    // Stryker disable next-line CallExpression: une promesse ne se règle qu'une fois ; ceci rend la mémoire.
     t.attentes.clear();
   };
 
@@ -96,9 +97,11 @@ export function creerTunnelsCarte(lien: LienTunnel) {
       lien.dire({ tunnel: id, lu: true });
     } else if (typeof m.parti === "number") {
       t.attentes.get(m.parti)?.ok();
+      // Stryker disable next-line CallExpression: une promesse ne se règle qu'une fois ; ceci rend la mémoire.
       t.attentes.delete(m.parti);
     } else if (typeof m.perdu === "number") {
       t.attentes.get(m.perdu)?.ko(new Error(String(m.erreur)));
+      // Stryker disable next-line CallExpression: une promesse ne se règle qu'une fois ; ceci rend la mémoire.
       t.attentes.delete(m.perdu);
     } else if (typeof m.refus === "string") {
       t.refus = m.refus;
