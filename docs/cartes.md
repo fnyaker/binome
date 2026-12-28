@@ -337,8 +337,8 @@ avait bougé la carte). `canevas.modifier`, `demander` et le bus passent par le 
 « carte « titre » »).
 
 **Chien de garde.** Le pont envoie un battement toutes les 500 ms. Sans
-battement pendant 5 secondes (10 au premier chargement) alors que la page est
-visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
+battement pendant 5 secondes (10 au premier chargement, trois fois plus pour la
+carte d'un plugin, qui peut porter un logiciel entier) alors que la page est visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
 la boucle), la carte affiche « Carte figée : elle ne répondait plus. » et un
 bouton « Recharger ». Le gel compte comme une erreur (§ 8).
 

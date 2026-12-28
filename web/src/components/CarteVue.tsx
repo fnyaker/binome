@@ -201,7 +201,7 @@ export default function CarteVue(props: PropsCarte) {
       rustDeLaPage = r.rust;
       voisinage.charger(membre);
       pont.nouveauChargement();
-      garde.charger(chargements === 1);
+      garde.charger(chargements === 1, r.plugin != null);
       // Ensemble : sans quoi une carte figée reparaît d'abord à son ancienne
       // adresse, dans le processus qu'elle bloque.
       batch(() => {
