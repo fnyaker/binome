@@ -124,6 +124,16 @@ async fn a_window_is_seen_through_the_container_of_the_project() {
     assert!(ecran.contains(":/run/ecran "), "{ecran}");
 }
 
+/// Le bureau du PC ne se joint que depuis lui.
+#[tokio::test]
+async fn a_window_on_the_desktop_does_not_leave_from_the_container_of_the_project() {
+    let e = projet(json!({ "graphicApps": "desktop" })).await;
+    e.recettes(json!({ "montrer": { "commande": "exec sleep 300", "ecran": true } }));
+    let nom = json!({ "nom": "montrer" });
+    e.ok("a1", "lancer_recette", nom).await;
+    assert!(!e.maitre_ouvert());
+}
+
 #[tokio::test]
 async fn services_live_together_in_the_container_of_the_project() {
     let e = projet(json!({ "network": "unlimited" })).await;
@@ -132,6 +142,7 @@ async fn services_live_together_in_the_container_of_the_project() {
     let dit = e.ok("a1", "deployer", json!({})).await;
     assert!(dit.starts_with("« services » répond"), "{dit}");
     assert!(dit.contains("- base : running"), "{dit}");
+    assert!(dit.contains("ne sortent pas sur Internet"), "{dit}");
     assert!(e.dehors("compose").is_empty());
     let compose = e.dehors("exec");
     let up = compose.iter().find(|l| l.contains(" up ")).unwrap();
@@ -160,6 +171,8 @@ async fn services_go_without_limits_where_the_machine_cannot_set_them() {
     e.services(COMPOSE);
     let dit = e.ok("a1", "deployer", json!({})).await;
     assert!(dit.starts_with("« services » répond"), "{dit}");
+    // Leur réseau était déjà filtré : rien ne change pour eux.
+    assert!(!dit.contains("ne sortent pas sur Internet"), "{dit}");
     let recu = json_de(&e.faux("compose.recu"));
     let base = &recu["services"]["base"];
     assert!(
