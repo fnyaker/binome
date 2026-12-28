@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "deckcraft",
+  "version": "0.20.0",
+  "description": "Ouvrir et modifier une présentation PowerPoint (.pptx) du projet avec DeckCraft, dans une carte. Paquet d'essai non officiel.",
+  "author": {
+    "name": "ArtCraft Team and the DeckCraft contributors"
+  },
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/storytold/deckcraft",
+  "keywords": [
+    "présentation",
+    "pptx",
+    "diapositives"
+  ],
+  "extensions": {
+    "io.github.fnyaker.binome": {
+      "format": 1,
+      "binome": ">=0.1",
+      "ouvre": [
+        {
+          "motif": "**/*.pptx",
+          "modele": "presentation",
+          "parametre": "fichier"
+        }
+      ]
+    }
+  }
+}

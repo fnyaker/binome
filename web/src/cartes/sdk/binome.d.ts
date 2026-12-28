@@ -61,6 +61,8 @@ export interface Binome {
   /** Redimensionne la carte : 120 à 4000 × 60 à 4000 pixels. */
   taille(largeur: number, hauteur: number): Promise<unknown>;
 
+  /** `true` tant qu'un travail n'est pas enregistré : rien ne le perd sans demander. */
+  travail(enCours: boolean): void;
   /** Ouvre les réglages de la carte : pour une carte à qui il manque un réglage. */
   reglages(): Promise<unknown>;
 
@@ -98,6 +100,14 @@ export interface Binome {
    * (docs/rust.md) : chacune prend une valeur JSON, et rend une valeur JSON ou
    * un tableau de nombres (Float64Array, Float32Array, Uint8Array). */
   rust(): Promise<Record<string, (argument?: unknown) => any>>;
+
+  /** Le plugin dont vient la carte (docs/plugins.md § 3) ; `null` sans plugin. */
+  plugin: {
+    nom: string;
+    /** L'adresse d'un fichier de son dossier `fichiers/`, pour `import()`,
+     * `fetch`, `<img>` ou une police : `adresse("app.js")`. */
+    adresse(chemin: string): string;
+  } | null;
 
   /** Garde une note dans la mémoire du projet (`manifeste.memoire`), ou corrige
    * celle de cet `id` ; rend `{ id }`. */

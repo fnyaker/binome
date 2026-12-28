@@ -123,6 +123,17 @@ impl Table {
         self.versions().truncate(MAX_VERSIONS);
     }
 
+    /// Les derniers tests de `version` ; `Some(None)` : leur copie se prépare,
+    /// ils n'ont encore rien écrit.
+    fn derniers_de(&self, version: &str) -> Option<Option<Arc<Execution>>> {
+        let course = self.course.as_ref().filter(|c| c.version == version);
+        if course.is_some_and(|c| c.execution.is_none()) {
+            return Some(None);
+        }
+        let siens = self.derniers.as_ref().filter(|(v, _)| v == version);
+        siens.map(|(_, e)| Some(Arc::clone(e)))
+    }
+
     /// Les versions que l'humain n'a pas encore jugées, la plus récente d'abord.
     fn en_attente(&mut self) -> Vec<String> {
         let sans_avis = self.versions().iter().filter(|v| v.avis.is_none());
@@ -1004,5 +1015,47 @@ mod tests {
             assert_eq!(ids, ["neuve", "bonne"]);
             assert_eq!(arret.load(Ordering::Relaxed), coupee, "{testee}");
         }
+    }
+
+    #[test]
+    fn a_test_log_is_empty_until_the_tests_start() {
+        let mut t = Table {
+            derniers: Some(("v1".into(), sans_fin())),
+            course: Some(Course {
+                version: "v1".into(),
+                arret: Arc::default(),
+                execution: None,
+                empreinte: None,
+                prevenir: false,
+            }),
+            ..Table::default()
+        };
+        // La copie se prépare : ni le journal d'avant, ni « plus gardé ».
+        assert!(matches!(t.derniers_de("v1"), Some(None)));
+        assert!(t.derniers_de("v2").is_none());
+        let e = sans_fin();
+        t.derniers = Some(("v1".into(), Arc::clone(&e)));
+        t.course.as_mut().unwrap().execution = Some(Arc::clone(&e));
+        assert!(
+            t.derniers_de("v1")
+                .flatten()
+                .is_some_and(|x| Arc::ptr_eq(&x, &e))
+        );
+        // Finis : leur journal reste.
+        t.course = None;
+        assert!(
+            t.derniers_de("v1")
+                .flatten()
+                .is_some_and(|x| Arc::ptr_eq(&x, &e))
+        );
+        // Une autre version se prépare : le sien n'a pas bougé.
+        t.course = Some(Course {
+            version: "v2".into(),
+            arret: Arc::default(),
+            execution: None,
+            empreinte: None,
+            prevenir: false,
+        });
+        assert!(t.derniers_de("v1").flatten().is_some());
     }
 }

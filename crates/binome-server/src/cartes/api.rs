@@ -21,6 +21,7 @@ use crate::bus::{Auteur, Refus as BusRefus};
 use crate::chat::Instance;
 use crate::chat::canvas::{check_size, designation};
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
+use crate::plugins::depot::Depot;
 use crate::room::Room;
 use crate::{ApiError, AppState};
 
@@ -149,6 +150,10 @@ pub(crate) async fn adresse(
         "adresse": format!("{origine}/c/{billet}{theme}"),
         "reseau": reseau_json(&room.reseau(&c, defaut)),
         "rust": room.module_rust(&carte, &c).map(|vu| vu.etat),
+        "plugin": c.manifeste.plugin.as_deref().zip(room.chat().project()).map(|(nom, p)| {
+            let (etat, _) = Depot::de(s.store()).pour_la_carte(&p, nom);
+            json!({ "nom": nom, "etat": etat })
+        }),
     })))
 }
 

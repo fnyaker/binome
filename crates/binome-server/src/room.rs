@@ -86,6 +86,8 @@ pub struct Room {
     pub(crate) documents: crate::documents::Documents,
     /// L'index du projet (voir `docs/connaissances.md`).
     pub(crate) connaissances: crate::connaissances::Connaissances,
+    /// Les manières de faire du projet (voir `docs/methodes.md`).
+    pub(crate) methodes: crate::methodes::Methodes,
     /// Les versions du document à chaque moment du journal (voir `docs/reperes.md` § 5).
     pub(crate) frise: crate::moments::Frise,
 }
@@ -181,6 +183,7 @@ impl Room {
             terminaux: Default::default(),
             langages: Default::default(),
             documents: Default::default(),
+            methodes: crate::methodes::Methodes::new(Arc::clone(&sens)),
             connaissances: crate::connaissances::Connaissances::new(sens),
             frise: Default::default(),
         });
@@ -400,6 +403,13 @@ impl Room {
     /// Un agent, une recette ou un flux travaille, ou va s'y mettre.
     pub(crate) fn en_travail(&self) -> bool {
         self.chat.quelqu_un_travaille() || self.recettes_en_marche() || self.flux.en_marche()
+    }
+
+    /// Les réglages ou le modèle de sens ont changé : l'index compare, et les
+    /// cartes Méthodes ouvertes relisent.
+    pub(crate) fn savoir_change(&self) {
+        self.connaissances.reglages();
+        crate::methodes::annoncer(self);
     }
 
     pub fn is_closed(&self) -> bool {

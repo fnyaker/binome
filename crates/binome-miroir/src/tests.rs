@@ -1,3 +1,6 @@
+#[path = "../../binome-connecteur/tests/commun/surveiller.rs"]
+mod surveiller;
+
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -31,6 +34,7 @@ impl<T: Read> Read for Coupe<T> {
 
 impl Banc {
     fn nouveau(fichiers: &[(&str, &str)]) -> Self {
+        surveiller::surveiller(std::time::Duration::from_secs(120));
         let dir = tempfile::tempdir().unwrap();
         let depot = Depot::ouvrir(&dir.path().join("depot"), Limites::default()).unwrap();
         let poste = Poste::nouveau(dir.path().join("poste"));
@@ -275,6 +279,8 @@ fn a_mirror_is_not_removed_during_an_exchange() {
         };
         trame::dire(&mut &ici, &montrer).unwrap();
         ecouter(&mut &ici).unwrap();
+        // Lu en entier : couper pendant qu'il écrit serait une autre erreur.
+        assert!(trame::recevoir(&mut &ici, &mut std::io::sink(), u64::MAX).unwrap());
         let (fini, fin) = std::sync::mpsc::channel();
         let poste = &b.poste;
         s.spawn(move || fini.send(poste.oublier("p")).unwrap());

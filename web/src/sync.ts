@@ -60,6 +60,8 @@ type ServerMsg =
   | MontrerFichier
   | MessageDocument
   | MessageConnaissances
+  /** Une méthode a changé : l'état est à relire (docs/methodes.md § 7). */
+  | { type: "methodes" }
   | ChatServerMsg;
 
 type Version = { peer: `${number}`; counter: number };
@@ -132,6 +134,7 @@ export class ProjectSync {
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
   private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
+  private abonnesMethodes = new Set<() => void>();
   private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
@@ -284,6 +287,12 @@ export class ProjectSync {
   surConnaissances(f: (m: MessageConnaissances) => void): () => void {
     this.abonnesConnaissances.add(f);
     return () => this.abonnesConnaissances.delete(f);
+  }
+
+  /** Prévient quand les méthodes sont à relire (docs/methodes.md § 7) ; rend de quoi se désabonner. */
+  surMethodes(f: () => void): () => void {
+    this.abonnesMethodes.add(f);
+    return () => this.abonnesMethodes.delete(f);
   }
 
   /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
@@ -506,6 +515,9 @@ export class ProjectSync {
         break;
       case "connaissances":
         for (const f of this.abonnesConnaissances) f(msg);
+        break;
+      case "methodes":
+        for (const f of this.abonnesMethodes) f();
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);

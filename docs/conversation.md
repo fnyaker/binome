@@ -331,8 +331,10 @@ et des échanges standard, se partager le travail. Le texte livré est
 `crates/binome-store/src/consigne.md`, servi par `GET /api/consigne-agents`.
 
 L'humain le récrit dans les réglages (« Consigne des agents », `agentGuidance`),
-pour l'application, un projet ou un agent ; le niveau le plus proche de l'agent
-remplace les autres. Vide, c'est le texte de Binome. `{humain}` y devient le nom
+pour l'application ; vide, c'est le texte de Binome. Un projet, puis un agent,
+**ajoutent** la leur à la suite. Une consigne qui reprend déjà tout ce qui la
+précède (une copie retouchée d'avant cette règle) la remplace, pour ne rien dire
+deux fois. `{humain}` y devient le nom
 de l'humain. Changé pendant une session, il est redonné à l'agent avec le
 message suivant. Ce que sont les outils n'est pas dans ce texte : un humain qui
 le récrit ne peut pas les faire oublier.

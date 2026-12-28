@@ -123,7 +123,7 @@ struct Partage {
 
 /// Une panique dans une recherche ne condamne pas les suivantes : la base
 /// défait seule ce qui n'était pas fini.
-fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 

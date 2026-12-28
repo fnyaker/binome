@@ -366,11 +366,13 @@ async fn conduire(
     suite: Suite,
     arret: &CancellationToken,
 ) -> Result<i32, String> {
-    let mut enfant = commande(&depart.commande)
+    let mut lancer = commande(&depart.commande);
+    lancer
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    let mut enfant = binome_agents::detect::spawn(&mut lancer)
+        .await
         .map_err(|e| format!("{} : {e}", depart.commande.program.display()))?;
     let entree = enfant.stdin.take().expect("demandée juste avant");
     let sortie = enfant.stdout.take().expect("demandée juste avant");

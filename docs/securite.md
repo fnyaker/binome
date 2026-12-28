@@ -75,7 +75,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Langue lue, réponses lues (`speechLanguage`, `voiceReply`) | `auto`, `false` | oui | non |
 | Voix : maintenir pour parler (`voiceShortcut`) | `Ctrl+Space` | non | non |
 | Dossier des modèles (`modelsDir`) | `null` (`~/Binome/modeles`) | non | non |
-| Consigne des agents (`agentGuidance`, 20 000 caractères au plus, voir [conversation.md](conversation.md)) | vide : le texte de Binome | oui | oui |
+| Consigne des agents (`agentGuidance`, 20 000 caractères au plus, voir [conversation.md](conversation.md)) | vide : le texte de Binome | oui, s'ajoute | oui, s'ajoute |
 | Réseau des cartes (`cardNetwork`, voir [cartes.md](cartes.md) § 6) | `ask` (carte par carte) | oui (puis chaque canevas) | non (une carte est celle du projet) |
 | Historique du code des cartes (`cardHistory`) | `true` | oui | non |
 | Dossier des fichiers déposés (`dropFolder`, relatif au dossier de travail, sans `..` ni dossier caché, voir [cartes.md](cartes.md) § 14) | `deposes` | oui | non |
@@ -98,6 +98,8 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Diagnostics du code (`codeDiagnostics`, voir [code.md](code.md) § 6) : un serveur de langage lit le projet, en conteneur sans réseau dès qu'un agent l'est | `false` | oui | non |
 | Terminal sur le PC, hors conteneur (`terminalPc`, voir [terminal.md](terminal.md)) | `false` | oui | non |
 | Connaissances du projet (`knowledge`, `knowledgeModel`, `knowledgeExclude`, voir [connaissances.md](connaissances.md) § 6) | `on`, `auto`, aucun motif | oui | non (un index pour le projet, chacun n'y trouve que ce qu'il peut lire) |
+| Donner les méthodes aux agents (`methods`, voir [methodes.md](methodes.md)) | `true` | oui | oui |
+| Méthodes écrites par les agents : celles du projet, celles de tous les projets (`projectMethods`, `sharedMethods` : `autoriser`, `demander` ou `refuser`) | `autoriser`, `demander` | oui | oui |
 | Apprendre : expliquer, essaie d'abord, badge de confiance (`explainLevel`, `tryFirst`, `confidenceBadge`) | `off`, `false`, `false` | oui | oui |
 | Citer ses sources, écrire la mémoire du projet (`knowledgeCitations`, `agentMemory`) | `true`, `true` | oui | oui |
 | Projet archivé (`archived`) | — | `false` | non |
@@ -134,6 +136,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 | `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
 | `projectOptions` : option d'un modèle de projet | l'outil MCP `appliquer_option` ; la carte montre ce qui s'ajoute. Elle n'est pas dans `approvals` : son réglage `projectOptions` sait aussi refuser (voir [modeles-de-projet.md](modeles-de-projet.md) § 4) |
+| `projectMethod`, `sharedMethod` : méthode écrite ou retirée par un agent | les outils MCP `ecrire_methode` et `retirer_methode` ; la carte montre le texte entier. Elles ne sont pas dans `approvals` non plus : leurs réglages `projectMethods` et `sharedMethods` savent aussi refuser (voir [methodes.md](methodes.md)) |
 
 `fermer_fil` n'est pas une suppression au sens des approbations : les messages
 restent, et un agent doit pouvoir ranger un fil sans attendre l'humain.
@@ -214,7 +217,7 @@ conteneurs » pour toute l'application).
 | `recettes` | lancer et arrêter une recette, son journal, l'aperçu |
 | `flux` | lire, écrire et lancer des flux, et les flux ouverts aux agents |
 | `git` | `commiter`, `pousser`, `recuperer` |
-| `connaissances` | chercher dans le projet, retenir et oublier une note |
+| `connaissances` | chercher dans le projet, retenir et oublier une note, chercher, lire et écrire une méthode |
 
 Une famille retirée n'est plus dans la liste d'outils de l'agent, un appel est
 refusé avec la raison, et sa consigne le lui dit. Un changement relance sa

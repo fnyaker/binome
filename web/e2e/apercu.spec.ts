@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 // Les recettes et la carte Aperçu (docs/apercu.md) : l'application du projet
@@ -256,7 +256,7 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
       version: 1,
       recettes: {
         montrer: { commande: "exec python3 -m http.server $PORT --bind 127.0.0.1", serveur: true },
-        tester: { commande: "echo parti; while [ ! -e feu ]; do sleep 0.1; done; echo 'error: le total est faux' >&2; exit $(cat feu)" },
+        tester: { commande: "touch pret; echo parti; while [ ! -e feu ]; do sleep 0.1; done; echo 'error: le total est faux' >&2; exit $(cat feu)" },
       },
     }),
   );
@@ -264,6 +264,14 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
     await page.locator('textarea[aria-label="Message"]').fill(`outil:json demander_avis ${JSON.stringify({ question })}`);
     await page.getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(avis).toContainText(question, { timeout: 15_000 });
+  };
+  // La copie est refaite à chaque départ, et ce qu'on y écrit avant s'efface :
+  // les tests disent quand ils tournent vraiment.
+  const pret = join(copie, "pret");
+  const finir = async (code: number) => {
+    await expect.poll(() => existsSync(pret), { timeout: 20_000 }).toBe(true);
+    rmSync(pret);
+    writeFileSync(join(copie, "feu"), String(code));
   };
   const avis = carte.getByRole("region", { name: "Ton avis" });
   const tests = carte.getByRole("region", { name: "Tests complets" });
@@ -287,6 +295,7 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
   await avis.getByRole("button", { name: "Envoyer à Assistant" }).click();
   await expect(tests).toContainText("Tests arrêtés.");
   await expect(tests.getByRole("button", { name: "Relancer les tests" })).toHaveCount(0);
+  rmSync(pret);
 
   // La suivante est bonne, mais ses tests échouent : on lit pourquoi.
   ecrire("index.html", "<h1>Deux</h1>");
@@ -294,7 +303,7 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
   await expect(vignettes).toHaveCount(2, { timeout: 20_000 });
   await avis.getByRole("button", { name: "Bon", exact: true }).click();
   await expect(tests).toContainText("tournent sur une copie du code");
-  writeFileSync(join(copie, "feu"), "1");
+  await finir(1);
   await expect(tests).toContainText("ont échoué");
   await expect(tests).toContainText("le total est faux");
   // Dans le fil, ce que Binome explique à l'agent se déplie.
@@ -304,7 +313,7 @@ test("une version montrée est testée derrière, et un rejet arrête ses tests"
   await expect(consigne.getByText(/relance-les avec tester_version/)).toBeVisible();
   await tests.getByRole("button", { name: "Relancer les tests" }).click();
   await expect(tests).toContainText("tournent sur une copie du code");
-  writeFileSync(join(copie, "feu"), "0");
+  await finir(0);
   await expect(tests).toContainText("Prête à commiter");
 
   const liste = carte.getByRole("list", { name: "Versions montrées" });

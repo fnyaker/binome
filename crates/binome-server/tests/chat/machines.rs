@@ -18,6 +18,8 @@ const MOYENS: Moyens = Moyens {
     memoire_mo: 32_000,
 };
 
+const PATIENCE: Duration = Duration::from_secs(20);
+
 /// Le chemin d'un relais : il garde le nom demandé et signe ce qu'il transmet.
 struct Relais(u16);
 
@@ -224,11 +226,10 @@ async fn sans_code_valable_rien_ne_s_inscrit() {
             .unwrap();
         let pc = lancer(&l, chemin);
         let mut etat = pc.etat();
-        let vu = etat
-            .wait_for(|e| matches!(e, Etat::Arrete(_) | Etat::Relie(_)))
-            .await;
+        let vu = etat.wait_for(|e| matches!(e, Etat::Arrete(_) | Etat::Relie(_)));
+        let vu = tokio::time::timeout(PATIENCE, vu).await;
         arrets.push(matches!(
-            *vu.unwrap(),
+            *vu.expect("ni relié ni refusé").unwrap(),
             Etat::Arrete(Arret::Refus(Refus::CodeInvalide))
         ));
         drop(pc);
@@ -360,8 +361,9 @@ async fn un_pc_prend_rang_selon_ce_qu_il_accepte() {
     };
     /// Un PC qui répond ces projets.
     async fn offrir(pc: &Connecteur, projets: &[&str]) {
-        let lien = pc.relie().await.unwrap();
-        let mut e = lien.accepter().await.unwrap();
+        let demande = async { pc.relie().await.unwrap().accepter().await.unwrap() };
+        let demande = tokio::time::timeout(PATIENCE, demande).await;
+        let mut e = demande.expect("rien n'est demandé à ce PC");
         assert_eq!(e.entete.genre, OFFRE);
         let projets = Some(projets.iter().map(|p| p.to_string()).collect());
         let offre = Trame::Offre(Offre { projets });

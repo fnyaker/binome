@@ -154,7 +154,7 @@ export interface Permission {
   detail?: string;
   options: PermissionOption[];
   /** Catégorie d'approbation ; absente : demande du harness. */
-  kind?: ApprovalKind | "projectOptions";
+  kind?: ApprovalKind | "projectOptions" | "projectMethod" | "sharedMethod";
   /** Mode « la première fois » : un accord sera retenu pour l'agent. */
   remember?: boolean;
 }

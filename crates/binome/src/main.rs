@@ -205,6 +205,13 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     if let Some(coffre) = trousseau.ouvrir().map_err(anyhow::Error::msg)? {
         state.set_vault(coffre);
     }
+    // Un autre catalogue de plugins (docs/plugins.md § 7).
+    if let Ok(f) = std::env::var("BINOME_PLUGINS_PROPOSES") {
+        let json = std::fs::read_to_string(&f).with_context(|| format!("lecture de {f}"))?;
+        state
+            .set_plugins_proposes(&json)
+            .map_err(anyhow::Error::msg)?;
+    }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
     state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
     state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));

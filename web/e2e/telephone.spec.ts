@@ -187,6 +187,32 @@ for (const [largeur, hauteur] of [
       expect(page.url()).toContain("projet=");
     });
 
+    test("« Retour » aussitôt après avoir fermé le code revient quand même à la liste", async ({ page }) => {
+      await projet(page, "Retours pressés");
+      await garnir(page);
+      await page.locator(".liste-cartes li").filter({ hasText: "Compteur" }).getByRole("button").first().tap();
+      const carte = page.getByRole("main", { name: "Carte ouverte" });
+      await carte.getByRole("button", { name: "Code", exact: true }).tap();
+      await expect(page.getByRole("dialog", { name: /Code de la carte/ })).toBeVisible();
+      // Une page occupée : la fenêtre n'a pas encore rendu son entrée
+      // d'historique quand le second appui arrive.
+      await page.evaluate(() => {
+        const fermer = [...document.querySelectorAll<HTMLElement>(".modal button")].findLast((b) => b.textContent === "Fermer")!;
+        const retour = document.querySelector<HTMLElement>('[aria-label="Retour à la liste"]')!;
+        const vrai = window.setTimeout;
+        window.setTimeout = ((f: () => void, ms = 0) => vrai(f, ms + 300)) as typeof setTimeout;
+        fermer.click();
+        window.setTimeout = vrai;
+        retour.click();
+      });
+      await expect(page.locator(".liste-cartes")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // Et l'on n'a pas quitté le projet : un panneau s'ouvre et se ferme.
+      await page.getByRole("button", { name: "Ouvrir le panneau du projet" }).tap();
+      await page.goBack();
+      await expect(page.locator(".liste-cartes")).toBeVisible();
+    });
+
     test("un sous-canevas s'ouvre depuis la liste, et on en revient", async ({ page }) => {
       await projet(page, "Sous");
       await vue(page, "Canevas").tap();

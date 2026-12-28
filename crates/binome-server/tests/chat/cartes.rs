@@ -71,7 +71,7 @@ impl Env {
             .to_string()
     }
 
-    async fn cartes_origine(&self) -> String {
+    pub(super) async fn cartes_origine(&self) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
         tokio::spawn(binome_server::serve_cards(listener, self.state.clone()));
@@ -206,7 +206,7 @@ async fn creating_a_card_checks_its_arguments() {
             json!({ "titre": "t", "html": "x", "manifeste": { "lire": [] } })
         )
         .await,
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
     );
     assert!(
         e.fails(
@@ -1423,7 +1423,7 @@ async fn the_interface_checks_a_manifest_with_the_engine() {
     assert_eq!(res.status(), 400);
     assert_eq!(
         res.text().await.unwrap(),
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
     );
     let res = post(json!({})).await;
     assert_eq!(res.status(), 200);

@@ -213,7 +213,7 @@ pub(crate) fn humain(nom: &str) -> Actor {
 }
 
 /// Un projet archivé, ou venu d'un Binome plus récent, se lit seulement.
-fn ouvert(room: &Room) -> Rendu<()> {
+pub(crate) fn ouvert(room: &Room) -> Rendu<()> {
     if room.chat().is_archived() {
         return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
     }

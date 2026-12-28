@@ -4,10 +4,10 @@ import { AuteurGit, Harness, Limit, LocalServer, NetworkCatalog, Overrides, Proj
 import type { Budget } from "../equipe";
 import { condenseurs } from "../conversation";
 import { choixDeVoix } from "../lecture";
-import { AIDE_DOSSIERS, Cle, Reglage, Valeur, afficher, ecrire, etat, lire, majuscule, origine, parTheme, reglagesDe } from "../heritage";
+import { AIDE_DOSSIERS, Cle, Reglage, Valeur, afficher, ecrire, etat, majuscule, origine, parTheme, reglagesDe } from "../heritage";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
 import ChampBudget, { AIDE_BUDGET } from "./ChampBudget";
-import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
+import { AIDE_AJOUT, ChampAjout } from "./ChampConsigne";
 import ChampContexte from "./ChampContexte";
 import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import ChampSecours, { AIDE_SECOURS } from "./ChampSecours";
@@ -21,7 +21,7 @@ import { DomainesField, ListesReseau } from "./Reseau";
 
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
   domaines: "Un par ligne.",
-  consigne: AIDE_CONSIGNE,
+  consigne: AIDE_AJOUT,
   motifs: AIDE_MOTIFS,
   secours: AIDE_SECOURS,
   crates: AIDE_CRATES,
@@ -60,7 +60,7 @@ export default function ReglagesHerites(props: {
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
   const nom = () => agent()?.name ?? "Projet";
   const remplaces = () => {
-    const n = reglagesDe(agent() ? "agent" : "projet").filter((r) => lire(agent() ?? props.projet, r.cle) !== undefined).length;
+    const n = reglagesDe(agent() ? "agent" : "projet").filter((r) => etat(props.settings, props.projet, agent(), r.cle).remplace).length;
     if (n === 0) return "Tout est hérité";
     return n === 1 ? "1 réglage remplacé" : `${n} réglages remplacés`;
   };
@@ -153,7 +153,8 @@ export default function ReglagesHerites(props: {
           />
         );
       case "consigne":
-        return <ChampConsigne {...commun} valeur={String(e().valeur)} onChange={(v) => changer(r.cle, v)} />;
+        // Vide : rien d'ajouté, rien de gardé.
+        return <ChampAjout {...commun} valeur={String(e().valeur)} onChange={(v) => changer(r.cle, v || undefined)} />;
       case "motifs":
         return <Motifs {...commun} valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "commandes":
@@ -197,8 +198,8 @@ export default function ReglagesHerites(props: {
           },
         }}
         etat={
-          // Un budget ne s'hérite pas.
-          r.sorte !== "budget" && <>
+          // Un budget et une consigne ne s'héritent pas : chaque niveau a la sienne.
+          r.sorte !== "budget" && r.sorte !== "consigne" && <>
             <span class="etat-herite" title={majuscule(e().libelle)}>
               {origine(e())}
             </span>
