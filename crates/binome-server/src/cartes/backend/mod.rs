@@ -413,6 +413,7 @@ impl Room {
 
     /// Le code ou le manifeste d'une carte a changé.
     pub(crate) fn backend_change(&self, carte: &str, c: &Carte) {
+        self.noter_effacee(carte, false);
         self.backends.suspendus.lock().unwrap().remove(carte);
         if let Some(v) = self.backends.vivant(carte) {
             if v.etat().phase.bloquee() {
@@ -433,11 +434,19 @@ impl Room {
         }
     }
 
-    /// La carte est effacée : son back-end s'arrête. Ses données restent, au cas
-    /// où l'humain annulerait.
+    /// La carte est effacée : son back-end s'arrête. Ses données restent 30 jours,
+    /// au cas où l'humain annulerait.
     pub(crate) fn backend_efface(&self, carte: &str) {
         if let Some(v) = self.backends.vivant(carte) {
             v.arreter();
+        }
+        self.noter_effacee(carte, true);
+    }
+
+    fn noter_effacee(&self, carte: &str, oui: bool) {
+        let dossier = crate::chat::backend::dossier(self.chat().store(), &self.id);
+        if let Err(e) = crate::chat::backend::noter_effacee(&dossier.join(cle(carte)), oui) {
+            tracing::warn!("données du back-end de la carte {carte} : {e}");
         }
     }
 

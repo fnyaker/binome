@@ -425,6 +425,7 @@ impl AppState {
         tokio::spawn(async move {
             loop {
                 s.vider_corbeille().await;
+                chat::backend::nettoyer(s.store(), std::time::SystemTime::now());
                 tokio::time::sleep(PERIODE_CORBEILLE).await;
             }
         });
@@ -1235,7 +1236,6 @@ async fn delete_project(
     // Ses caches se retéléchargent ; ses fichiers, eux, restent 30 jours.
     let _ = std::fs::remove_dir_all(recettes::dossier_caches(s.store(), &id));
     let _ = std::fs::remove_dir_all(rust::dossier(s.store(), &id));
-    let _ = std::fs::remove_dir_all(chat::backend::dossier(s.store(), &id));
     let _ = std::fs::remove_dir_all(depot::dossier_nu(s.store(), &id));
     let _ = std::fs::remove_dir_all(recettes::epreuves::dossier_copie(s.store(), &id));
     s.machines().oublier_projet(s.store(), &id);

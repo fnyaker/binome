@@ -4,7 +4,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Mount, NetworkPlan, Runtime as Engine};
@@ -55,6 +55,58 @@ const PERMANENT: &str = "toujours";
 
 pub(crate) fn a_un_permanent(store: &Store, projet: &str) -> bool {
     dossier(store, projet).join(PERMANENT).exists()
+}
+
+/// Dans le dossier d'une carte effacée : depuis quand elle l'est.
+const EFFACEE: &str = "effacee";
+/// Une carte revient par Ctrl+Z, un projet sort de la corbeille : leurs données
+/// les attendent aussi longtemps.
+const GARDER: Duration = Duration::from_secs(30 * 24 * 3600);
+
+/// Note que la carte est effacée, ou qu'elle est revenue.
+pub(crate) fn noter_effacee(carte: &Path, oui: bool) -> std::io::Result<()> {
+    let marque = carte.join(EFFACEE);
+    match (oui, marque.exists()) {
+        (true, false) if carte.exists() => std::fs::write(marque, ""),
+        (false, true) => std::fs::remove_file(marque),
+        _ => Ok(()),
+    }
+}
+
+/// Efface ce qu'ont laissé les cartes effacées depuis longtemps, et les projets
+/// sortis de la corbeille.
+pub(crate) fn nettoyer(store: &Store, maintenant: SystemTime) {
+    let jetes = store.corbeille();
+    for projet in sous_dossiers(&store.root().join(".conteneurs").join("backends")) {
+        let id = projet.file_name().unwrap_or_default().to_string_lossy();
+        if store.project(&id).is_err() {
+            if !jetes.iter().any(|j| j.dossier.starts_with(&*id)) {
+                effacer(&projet);
+            }
+            continue;
+        }
+        for carte in sous_dossiers(&projet) {
+            let depuis = std::fs::metadata(carte.join(EFFACEE)).and_then(|m| m.modified());
+            let age = depuis.ok().and_then(|d| maintenant.duration_since(d).ok());
+            if age.is_some_and(|a| a > GARDER) {
+                effacer(&carte);
+            }
+        }
+    }
+}
+
+fn sous_dossiers(d: &Path) -> Vec<PathBuf> {
+    let entrees = std::fs::read_dir(d).into_iter().flatten().flatten();
+    entrees
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
+}
+
+fn effacer(d: &Path) {
+    if let Err(e) = std::fs::remove_dir_all(d) {
+        tracing::warn!("données de back-end restées dans {} : {e}", d.display());
+    }
 }
 
 /// Un dossier où écrit le conteneur, quel que soit son utilisateur. Ses parents
@@ -277,5 +329,40 @@ mod tests {
         );
         assert_eq!(dit(json!({ "image": "a", "commande": ["b", "c"] })), "b c");
         assert_eq!(dit(json!({ "image": "a" })), "");
+    }
+
+    #[test]
+    fn data_waits_for_a_card_or_a_project_to_come_back() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::open(d.path()).unwrap();
+        let projet = store.create_project("Mesures").unwrap().id;
+        let jete = store.create_project("Ancien").unwrap().id;
+        store.trash_project(&jete).unwrap();
+        let carte = |projet: &str, nom: &str| {
+            let c = dossier(&store, projet).join(nom);
+            std::fs::create_dir_all(c.join("donnees")).unwrap();
+            c
+        };
+        let vivante = carte(&projet, "vivante");
+        let effacee = carte(&projet, "effacee");
+        let revenue = carte(&projet, "revenue");
+        let corbeille = carte(&jete, "a");
+        let parti = carte("parti", "b");
+        noter_effacee(&dossier(&store, &projet).join("jamais"), true).unwrap();
+        for (c, oui) in [(&effacee, true), (&revenue, true), (&revenue, false)] {
+            noter_effacee(c, oui).unwrap();
+            noter_effacee(c, oui).unwrap();
+        }
+        let la = || [&vivante, &effacee, &revenue, &corbeille, &parti].map(|c| c.exists());
+
+        let maintenant = SystemTime::now();
+        nettoyer(&store, maintenant + GARDER - Duration::from_secs(60));
+        assert_eq!(la(), [true, true, true, true, false]);
+        nettoyer(&store, maintenant + GARDER + Duration::from_secs(60));
+        assert_eq!(la(), [true, false, true, true, false]);
+        assert!(!dossier(&store, &projet).join("jamais").exists());
+        store.purge_trash(time::Duration::ZERO, |_| Ok(())).unwrap();
+        nettoyer(&store, maintenant);
+        assert_eq!(la(), [true, false, true, false, false]);
     }
 }
