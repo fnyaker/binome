@@ -1,9 +1,7 @@
 //! `binome barriere` : pose gVisor sur cette machine (`docs/barriere.md`), avec
 //! le script d'`installation/` que le programme porte.
 
-use std::process::{Command, ExitStatus};
-
-use anyhow::Context;
+use std::process::Command;
 
 const SCRIPT: &str = "barriere.sh";
 const SCRIPTS: [(&str, &str); 2] = [
@@ -30,16 +28,17 @@ impl Options {
     }
 }
 
-pub fn lancer(options: &Options) -> anyhow::Result<ExitStatus> {
-    let dossier = tempfile::tempdir().context("dossier temporaire")?;
+/// Le script, prêt à partir, dans un dossier à garder jusqu'à sa fin.
+pub fn preparer(options: &Options) -> std::io::Result<(tempfile::TempDir, Command)> {
+    let dossier = tempfile::tempdir()?;
     for (nom, texte) in SCRIPTS {
         std::fs::write(dossier.path().join(nom), texte)?;
     }
-    Command::new("bash")
+    let mut commande = Command::new("bash");
+    commande
         .arg(dossier.path().join(SCRIPT))
-        .args(options.mots())
-        .status()
-        .context("bash introuvable")
+        .args(options.mots());
+    Ok((dossier, commande))
 }
 
 #[cfg(test)]
@@ -56,10 +55,17 @@ mod tests {
 
     #[test]
     fn le_script_part_du_programme() {
-        let fin = lancer(&Options {
+        let options = Options {
             essai: true,
             retirer: true,
-        });
-        assert!(fin.unwrap().success());
+        };
+        let (_dossier, mut commande) = preparer(&options).unwrap();
+        let sortie = commande.output().unwrap();
+        let dit = String::from_utf8_lossy(&sortie.stdout);
+        assert!(sortie.status.success(), "{dit}");
+        assert!(
+            dit.contains("ferait : rm -rf /usr/local/bin/runsc"),
+            "{dit}"
+        );
     }
 }

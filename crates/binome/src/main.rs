@@ -185,7 +185,8 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
         std::process::exit(fin.code().unwrap_or(1));
     }
     if let Some(Command::Barriere(options)) = args.command {
-        let fin = barriere::lancer(&options)?;
+        let (_dossier, mut commande) = barriere::preparer(&options)?;
+        let fin = commande.status().context("bash introuvable")?;
         std::process::exit(fin.code().unwrap_or(1));
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
