@@ -74,6 +74,8 @@ describe("les phrases", () => {
         }),
       ),
     ).toBe("2 cartes, 1 canevas, 1 flux, 2 rôles, 1 méthode, 2 serveurs MCP, 12 fichiers");
+    const deux = [m("canevas", "a"), m("canevas", "b"), m("flux", "c"), m("flux", "d")];
+    expect(direContenu(fiche({ modeles: deux, serveurs: ["y"] }))).toBe("2 canevas, 2 flux, 1 serveur MCP");
   });
 
   test("le détail du contenu, genre par genre", () => {
@@ -225,6 +227,9 @@ describe("les appels", () => {
       ["POST", "/api/plugins/adresse", '{"adresse":"https://x.fr/a.zip"}'],
       ["POST", "/api/plugins/dossier", '{"chemin":"/home/a"}'],
     ]);
+    // Sans ce type, le navigateur annoncerait celui qu'il devine du fichier.
+    const [, envoi] = vi.mocked(fetch).mock.calls[0];
+    expect(new Headers(envoi?.headers).get("content-type")).toBe("application/octet-stream");
   });
 
   test("installer, oublier, retirer, partout, ses rôles", async () => {

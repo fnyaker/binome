@@ -183,11 +183,11 @@ export interface LignePlugin extends DuProjet {
   dit: boolean;
 }
 
-/** Les plugins du projet, puis ceux qu'il pourrait allumer. */
+/** Les plugins du projet, puis, dans l'ordre du moteur (par nom), ceux qu'il pourrait allumer. */
 export function lignesDuProjet(siens: DuProjet[], installes: Vu[]): LignePlugin[] {
-  const autres = [...new Set(installes.map((v) => v.nom))].filter((nom) => !siens.some((d) => d.nom === nom)).sort();
+  const autres = [...new Set(installes.map((v) => v.nom))].filter((nom) => !siens.some((d) => d.nom === nom));
   return [
-    ...siens.map((d) => ({ ...d, fiche: d.fiche ?? installes.find((v) => v.nom === d.nom && v.empreinte === d.empreinte), dit: true })),
+    ...siens.map((d) => ({ ...d, fiche: d.fiche ?? installes.find((v) => v.empreinte === d.empreinte), dit: true })),
     ...autres.map((nom) => {
       const versions = versionsDe(installes, nom);
       const fiche = versions.find((v) => v.partout) ?? versions[0];
