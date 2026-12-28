@@ -651,7 +651,7 @@ impl Settings {
                     agent.map(|a| &a.agent_guidance),
                 );
                 if texte.trim().is_empty() {
-                    DEFAULT_AGENT_GUIDANCE.to_string()
+                    default_agent_guidance().to_string()
                 } else {
                     texte
                 }
@@ -911,6 +911,13 @@ pub fn validate_bus_rate(n: u32) -> Result<(), String> {
 /// La façon de travailler donnée d'office aux agents ; `{humain}` y devient le
 /// nom de l'humain.
 pub const DEFAULT_AGENT_GUIDANCE: &str = include_str!("consigne.md");
+const GUIDANCE_EN: &str = include_str!("consigne.en.md");
+
+/// La même, dans la langue de Binome.
+pub fn default_agent_guidance() -> &'static str {
+    binome_langue::donnees::document(DEFAULT_AGENT_GUIDANCE, &[("en", GUIDANCE_EN)])
+}
+
 /// Longueur maximale d'une consigne, en caractères : elle part au début de
 /// chaque session.
 pub const MAX_AGENT_GUIDANCE: usize = 20_000;
@@ -1250,6 +1257,12 @@ mod tests {
         let de = |app: &Settings, p: &Overrides, a: Option<&Overrides>| {
             app.effective(p, a).agent_guidance
         };
+        let fautes = binome_langue::donnees::fautes_document(
+            DEFAULT_AGENT_GUIDANCE,
+            GUIDANCE_EN,
+            "crates/binome-store/src/consigne.en.md",
+        );
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
         assert_eq!(de(&app, &none, None), DEFAULT_AGENT_GUIDANCE);
         // Ce qu'elle doit dire : le vrai canevas, pas de banc, les échanges standard.
         for mot in [

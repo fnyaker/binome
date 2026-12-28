@@ -7,6 +7,7 @@ mod couleurs;
 mod doc;
 mod page;
 mod remplacements;
+mod textes;
 
 use std::collections::HashSet;
 
@@ -23,6 +24,7 @@ pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
+pub use textes::{Textes, resumer as resumer_textes};
 
 /// Taille par défaut d'une carte.
 pub const LARGEUR: f64 = 360.0;
@@ -169,6 +171,8 @@ pub struct Manifest {
     pub editeur_flux: bool,
     /// La carte pose la question d'une étape : l'exécution et l'étape.
     pub demande_flux: Option<(String, String)>,
+    /// Les textes de la carte dans d'autres langues.
+    pub textes: Textes,
 }
 
 impl Manifest {
@@ -254,9 +258,10 @@ impl Manifest {
                     m.demande_flux =
                         Some(deux.ok_or("manifeste.demandeFlux nomme execution et etape.")?);
                 }
+                "textes" => m.textes = textes::lire(valeur)?,
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes."
                     ));
                 }
             }
@@ -334,6 +339,9 @@ impl Manifest {
                 "demandeFlux".into(),
                 json!({ "execution": execution, "etape": etape }),
             );
+        }
+        if !self.textes.is_empty() {
+            o.insert("textes".into(), json!(self.textes));
         }
         Value::Object(o)
     }
@@ -942,7 +950,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

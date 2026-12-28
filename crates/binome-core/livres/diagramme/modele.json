@@ -1,7 +1,7 @@
 {
   "id": "diagramme",
   "nom": "Diagramme",
-  "version": 1,
+  "version": 2,
   "description": "Un diagramme écrit en Mermaid et dessiné à côté : organigramme, séquence, états, Gantt, classes, base de données, carte mentale.",
   "aide": "Le texte Mermaid est la clé d'état source : écris-la avec modifier_carte (etat), le dessin suit en direct. Avec le paramètre fichier (.mmd), c'est ce fichier : modifie-le. Avec ecoute, la carte montre en lecture seule le texte reçu d'un sujet (type texte). Un clic sur un nœud partage son nom et son id sur le sujet selection, et les nœuds choisis ailleurs sont marqués. Vérifie le dessin avec essayer_carte.",
   "largeur": 560,

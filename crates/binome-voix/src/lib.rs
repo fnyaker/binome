@@ -23,7 +23,7 @@ pub mod transcription;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use binome_langue::{dire, texte, tr};
+use binome_langue::tr;
 use binome_store::{Speech, VoiceEngine};
 use serde::Serialize;
 
@@ -81,32 +81,6 @@ impl ModelEntry {
     pub fn ready(&self) -> bool {
         self.state == State::Installed && self.usable
     }
-}
-
-/// Les textes du catalogue livré, `modeles.json`.
-const DU_CATALOGUE: &[&str] = &[
-    texte!("25 langues européennes"),
-    texte!("Rapide sur processeur, avec la ponctuation ; 5,15 % d'erreurs en français (FLEURS)."),
-    texte!("une centaine"),
-    texte!("Le plus de langues."),
-    texte!("Pour un petit PC."),
-    texte!("Pour essayer : très léger, moins précis."),
-    texte!("toutes"),
-    texte!("Repère la parole mieux que l'énergie seule, avant la transcription."),
-    texte!(
-        "Trouve ce qui veut dire la même chose, même avec d'autres mots, dans toute la recherche du projet."
-    ),
-    texte!("31 langues, dont le français"),
-    texte!(
-        "Dix voix naturelles, rapide sur processeur, sans espeak. Sa licence interdit quelques usages (tromper, nuire)."
-    ),
-];
-
-/// Un texte du catalogue dans la langue de Binome ; celui d'un autre catalogue
-/// reste tel quel.
-fn du_catalogue(ecrit: &str) -> String {
-    let livre = DU_CATALOGUE.iter().find(|t| **t == ecrit);
-    livre.map_or(ecrit, |t| dire(t)).to_string()
 }
 
 /// Ce que fait le bouton micro.
@@ -331,13 +305,13 @@ impl Voice {
             let (usable, reason) = usable(spec.engine);
             out.push(ModelEntry {
                 id: spec.id.clone(),
-                name: spec.name.clone(),
+                name: catalogue::dire(&spec.name),
                 engine: spec.engine,
                 usage: spec.usage,
                 size: spec.size(),
-                languages: du_catalogue(&spec.languages),
+                languages: catalogue::dire(&spec.languages),
                 license: spec.license.clone(),
-                why: du_catalogue(&spec.why),
+                why: catalogue::dire(&spec.why),
                 source: None,
                 removable: p.state != State::Absent,
                 state: p.state,

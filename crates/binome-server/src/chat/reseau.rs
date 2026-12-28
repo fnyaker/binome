@@ -242,7 +242,7 @@ impl Inner {
                     if let (true, Some(inner)) = (remember, inner.upgrade()) {
                         match inner.journal.lock().unwrap().grant_domain(&agent, &host) {
                             Ok(()) => return,
-                            Err(e) => Inner::log_store_error(tr!("domaine non retenu"), &e),
+                            Err(e) => Inner::log_store_error("domaine non retenu", &e),
                         }
                     }
                     session.granted.lock().unwrap().insert(host);

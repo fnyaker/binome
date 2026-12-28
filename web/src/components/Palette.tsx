@@ -10,13 +10,14 @@ import { type Resultat, SOURCES, creerChercheur, morceaux, placeDe } from "../co
 import { connaissancesApi } from "../connaissancesApi";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
 import { classer, depart, entreesReglages, ligneVers, lireMemoire, lireSaisie, noterUsage, poidsDe, veutPalette } from "../palette";
-import { avecTouches, regles, suivreRegles, touchesVues } from "../raccourcis";
+import { avecTouches, combinaisonsPour, regles, suivreRegles, touchesVues } from "../raccourcis";
 import { retours } from "../retours";
 import { rubriquesApplication } from "../rubriques";
 import { champActif } from "../saisie";
 import { applyTheme, cachedTheme } from "../settings";
 import type { ProjectSync } from "../sync";
 import { ariaDe } from "../touches";
+import { dite } from "../touches-dites";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../palette.css";
@@ -40,7 +41,7 @@ export function BoutonPalette(props: { court?: boolean }) {
     <button
       classList={{ "palette-bouton": !props.court, icon: props.court }}
       aria-label={tr("Chercher et agir")}
-      aria-keyshortcuts={ariaDe(touchesVues("palette"))}
+      aria-keyshortcuts={ariaDe(combinaisonsPour("palette")[0] ?? "")}
       title={avecTouches(tr("Chercher et agir"), "palette")}
       onClick={ouvrirPalette}
     >
@@ -224,7 +225,7 @@ function Fenetre(props: {
           <span class="palette-detail">{p.e.detail}</span>
         </Show>
         <Show when={p.e.touches}>
-          <kbd>{p.e.touches}</kbd>
+          <kbd>{dite(p.e.touches!)}</kbd>
         </Show>
         <Show when={r()}>
           {(r) => (

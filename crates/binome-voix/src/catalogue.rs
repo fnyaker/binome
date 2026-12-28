@@ -8,11 +8,24 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use binome_langue::donnees::{self, ParLangue, Textes};
 use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 /// Le catalogue livré avec Binome.
 const BUILTIN: &str = include_str!("modeles.json");
+const BUILTIN_EN: &str = include_str!("modeles.en.json");
+
+/// Un texte du catalogue, dans la langue de Binome (`docs/langues.md` § 5) : le
+/// catalogue se lit une fois, la langue peut changer ensuite.
+pub fn dire(texte: &str) -> String {
+    static TEXTES: ParLangue<Textes> = ParLangue::new(|code| match code {
+        "en" => donnees::catalogue(BUILTIN_EN),
+        _ => Textes::new(),
+    });
+    let traduit = TEXTES.lire().get(texte).and_then(|t| t.as_str());
+    traduit.unwrap_or(texte).into()
+}
 
 /// Le moteur qui lit un modèle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -202,6 +215,16 @@ mod tests {
             "name": "ggml-m.bin", "url": "https://h/m.bin", "size": 3,
             "sha256": "a".repeat(64)
         })
+    }
+
+    #[test]
+    fn the_shipped_catalogue_is_translated() {
+        let v = serde_json::from_str(BUILTIN).unwrap();
+        let en = serde_json::from_str(BUILTIN_EN).unwrap();
+        let fichier = "crates/binome-voix/src/modeles.en.json";
+        let fautes = donnees::fautes(&v, "", &[], &en, fichier);
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+        assert_eq!(dire("Pour un petit PC."), "Pour un petit PC.");
     }
 
     #[test]

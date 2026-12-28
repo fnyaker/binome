@@ -9,6 +9,11 @@ import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
+import { traducteur } from "../../langues/petit";
+import en from "./trois.en.json";
+
+const { texte } = traducteur({ en });
+
 export interface Piece {
   /** L'axe z y monte toujours : les pièces des formats où y monte sont tournées. */
   objet: Group;
@@ -67,7 +72,7 @@ const GRIS: Rvb = [0.6, 0.6, 0.6];
 
 /** L'arbre d'un fichier de CAO : ses assemblages et ses pièces, avec leurs noms. */
 export function deCao({ success, root, meshes }: ResultatCao): Group {
-  if (!success) throw new Error("OpenCascade n'a pas su lire ce fichier.");
+  if (!success) throw new Error(texte("OpenCascade n'a pas su lire ce fichier."));
   const noeud = (n: NoeudCao): Group => {
     const g = new Group();
     g.name = n.name;
@@ -96,20 +101,23 @@ export function deCao({ success, root, meshes }: ResultatCao): Group {
 /** Le nom d'un fichier, sans son dossier ni son extension. */
 const nomSeul = (chemin: string) => chemin.replace(/^.*\//, "").replace(/\.[^.]*$/, "");
 
-const UNITES: Record<string, string> = { micron: "µm", centimeter: "cm", meter: "m", inch: "po", foot: "pi" };
+const UNITES: Record<string, string> = { micron: "µm", centimeter: "cm", meter: "m" };
 
 /** L'unité d'un 3MF : des millimètres, sauf si son modèle en dit une autre. */
 function unite3mf(octets: ArrayBuffer): string {
   const modeles = Object.values(unzipSync(new Uint8Array(octets), { filter: (f) => f.name.endsWith("3dmodel.model") }));
   const nom = /<model[^>]*\sunit="(\w+)"/.exec(strFromU8(modeles[0]))?.[1] ?? "";
+  // Un Français lit un pouce et un pied.
+  if (nom === "inch") return texte("po");
+  if (nom === "foot") return texte("pi");
   return UNITES[nom] ?? "mm";
 }
 
-/** Lit une pièce d'après l'extension de son nom ; lève une erreur en français. */
+/** Lit une pièce d'après l'extension de son nom ; lève une erreur lisible. */
 export async function lire(chemin: string, octets: ArrayBuffer, lireCao: LireCao): Promise<Piece> {
   const ext = /\.([^./]+)$/.exec(chemin)?.[1].toLowerCase() ?? "";
   const objet = new Group();
-  const texte = () => new TextDecoder().decode(octets);
+  const contenu = () => new TextDecoder().decode(octets);
   let unite: string | null = null;
   let yMonte = false;
   if (ext in CAO) {
@@ -124,7 +132,7 @@ export async function lire(chemin: string, octets: ArrayBuffer, lireCao: LireCao
     objet.add(new ThreeMFLoader().parse(octets));
     unite = unite3mf(octets);
   } else if (ext === "obj") {
-    const o = new OBJLoader().parse(texte());
+    const o = new OBJLoader().parse(contenu());
     // Les couleurs d'un OBJ sont dans un autre fichier : la pièce prend celle du thème.
     o.traverse((e) => {
       if (e instanceof Mesh) e.material = matiere();
@@ -132,18 +140,18 @@ export async function lire(chemin: string, octets: ArrayBuffer, lireCao: LireCao
     objet.add(o);
     yMonte = true;
   } else if (ext === "glb" || ext === "gltf") {
-    if (ext === "gltf" && /"uri"\s*:\s*"(?!data:)/.test(texte())) throw new Error("Ce glTF a ses données dans d'autres fichiers : enregistre-le en .glb.");
+    if (ext === "gltf" && /"uri"\s*:\s*"(?!data:)/.test(contenu())) throw new Error(texte("Ce glTF a ses données dans d'autres fichiers : enregistre-le en .glb."));
     objet.add((await new GLTFLoader().parseAsync(octets, "")).scene);
     unite = "m";
     yMonte = true;
-  } else throw new Error(`Ce genre de fichier ne se montre pas ici : ${FORMATS.map((f) => `.${f}`).join(", ")}.`);
+  } else throw new Error(texte("Ce genre de fichier ne se montre pas ici : {formats}.", { formats: FORMATS.map((f) => `.${f}`).join(", ") }));
   if (yMonte) objet.rotation.x = Math.PI / 2;
   objet.updateMatrixWorld(true);
   let vide = true;
   objet.traverse((e) => {
     if (e instanceof Mesh && compter(e) > 0) vide = false;
   });
-  if (vide) throw new Error("Ce fichier ne contient aucune surface à montrer.");
+  if (vide) throw new Error(texte("Ce fichier ne contient aucune surface à montrer."));
   return { objet, unite };
 }
 

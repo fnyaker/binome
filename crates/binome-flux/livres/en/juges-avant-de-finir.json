@@ -1,0 +1,22 @@
+{
+  "Accepter": "Accept",
+  "Ce qu'il faut retirer ou protéger": "What to remove or protect",
+  "Ce qui manque, dit à l'agent": "What is missing, said to the agent",
+  "Demande tenue": "Request met",
+  "Départ": "Start",
+  "Juges avant de finir": "Judges before finishing",
+  "L'erreur, et comment la voir": "The error, and how to see it",
+  "Les avis": "The verdicts",
+  "Les trois juges acceptent.": "The three judges accept.",
+  "Quand un agent finit, trois juges regardent en même temps : la demande est tenue, le résultat est juste, rien d'inutile ni de risqué. Un seul refus le remet au travail.": "When an agent finishes, three judges look at the same time: the request is met, the result is correct, nothing useless or risky. A single refusal sends the agent back to work.",
+  "Refuser": "Refuse",
+  "Résultat juste": "Correct result",
+  "Simple et sûr": "Simple and safe",
+  "Tous d'accord": "All agree",
+  "Tu juges une seule chose : ce qui vient d'être fait est-il juste ? Cherche une erreur, un cas oublié, une affirmation fausse ; vérifie-la avant de la dire. Ne change rien. Refuse seulement pour une vraie erreur.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}": "You judge one thing only: is what was just done correct? Look for an error, a forgotten case, a false claim; check it before you say it. Change nothing. Refuse only for a real error.\n\nRequest:\n{{ entree.demande }}\n\nAnswer from {{ entree.agent }}:\n{{ entree.reponse }}",
+  "Tu juges une seule chose : ce qui vient d'être fait est-il simple et sans danger ? Cherche un secret écrit en clair, une donnée perdue, un travail que personne n'a demandé. Ne change rien. Refuse seulement pour un vrai risque ou un ajout qui gêne.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}": "You judge one thing only: is what was just done simple and safe? Look for a secret written in plain text, lost data, work nobody asked for. Change nothing. Refuse only for a real risk or an addition that gets in the way.\n\nRequest:\n{{ entree.demande }}\n\nAnswer from {{ entree.agent }}:\n{{ entree.reponse }}",
+  "Tu juges une seule chose : tout ce qui était demandé est-il fait ? Regarde les fichiers, ne crois pas la réponse sur parole. Ne change rien. Refuse seulement s'il manque quelque chose d'important.\n\nDemande :\n{{ entree.demande }}\n\nRéponse de {{ entree.agent }} :\n{{ entree.reponse }}": "You judge one thing only: is everything that was asked done? Look at the files, do not take the answer at its word. Change nothing. Refuse only if something important is missing.\n\nRequest:\n{{ entree.demande }}\n\nAnswer from {{ entree.agent }}:\n{{ entree.reponse }}",
+  "Vrai si rien d'important ne manque": "True if nothing important is missing",
+  "Vrai si rien ne gêne": "True if nothing gets in the way",
+  "Vrai si tu n'as trouvé aucune vraie erreur": "True if you found no real error"
+}

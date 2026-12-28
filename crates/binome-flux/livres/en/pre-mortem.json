@@ -1,0 +1,20 @@
+{
+  "Avant une grosse tâche : un agent imagine qu'elle a échoué et dit pourquoi, puis tu donnes le feu vert ou non. Un agent peut le lancer lui-même avant de commencer.": "Before a big task: an agent imagines it has failed and says why, then you give the go-ahead or not. An agent can start it by itself before beginning.",
+  "Causes": "Causes",
+  "Ce qui te semble le plus risqué, à toi d'abord": "What seems riskiest to you; you go first",
+  "Ce qui va être fait, et comment": "What is going to be done, and how",
+  "Départ": "Start",
+  "Feu vert": "Go-ahead",
+  "L'humain donne son feu vert. {{ feu-vert.sortie.commentaire }}\n\nÀ surveiller :\n{{ causes.sortie.causes }}\n\nCommence par : {{ causes.sortie.premier_pas }}": "The human gives the go-ahead. {{ feu-vert.sortie.commentaire }}\n\nWatch out for:\n{{ causes.sortie.causes }}\n\nStart with: {{ causes.sortie.premier_pas }}",
+  "L'humain ne veut pas commencer ainsi. {{ feu-vert.sortie.commentaire }}\n\nCauses d'échec trouvées :\n{{ causes.sortie.causes }}": "The human does not want to start this way. {{ feu-vert.sortie.commentaire }}\n\nCauses of failure found:\n{{ causes.sortie.causes }}",
+  "Le plus petit essai qui dirait vite si la tâche est faisable": "The smallest test that would quickly tell whether the task is doable",
+  "Note": "Note",
+  "Nous sommes après coup : cette tâche a échoué. Dis pourquoi. Regarde le projet pour trouver des causes qui lui sont propres, pas des généralités, et ne change rien.\n\nTâche :\n{{ entree.tache }}\n\nCe que l'humain craint déjà (dis s'il voit juste, puis cherche ailleurs) :\n{{ entree.crainte }}\n\nTrois causes au plus, de la plus probable à la moins probable. Pour chacune, une ligne : la cause ; le premier signe qui la trahirait ; ce qu'on fait maintenant pour l'éviter.": "We are looking back: this task has failed. Say why. Look at the project to find causes specific to it, not generalities, and change nothing.\n\nTask:\n{{ entree.tache }}\n\nWhat the human already fears (say whether they are right, then look elsewhere):\n{{ entree.crainte }}\n\nThree causes at most, from most to least likely. One line for each: the cause; the first sign that would give it away; what to do now to avoid it.",
+  "On y va": "Let's go",
+  "Pas encore": "Not yet",
+  "Pré-mortem": "Pre-mortem",
+  "Pré-mortem : {{ entree.tache }}": "Pre-mortem: {{ entree.tache }}",
+  "Si « {{ entree.tache }} » échouait, ce serait à cause de :\n\n{{ causes.sortie.causes }}\n\nÀ essayer d'abord : {{ causes.sortie.premier_pas }}\n\nOn y va ?": "If “{{ entree.tache }}” failed, it would be because of:\n\n{{ causes.sortie.causes }}\n\nTry first: {{ causes.sortie.premier_pas }}\n\nShall we go?",
+  "Une cause par ligne, sans titre": "One cause per line, no title",
+  "{{ causes.sortie.causes }}\n\nÀ essayer d'abord : {{ causes.sortie.premier_pas }}": "{{ causes.sortie.causes }}\n\nTry first: {{ causes.sortie.premier_pas }}"
+}

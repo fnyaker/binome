@@ -1,0 +1,20 @@
+{
+  "Agent": "Agent",
+  "Chaque tâche est une clé de l'état : \"tache:<id>\" vaut { \"titre\", \"detail\", \"colonne\", \"ordre\" }, où colonne est l'id d'une colonne (paramètre colonnes) et ordre un nombre croissant de haut en bas. Pour ajouter, déplacer ou modifier une tâche : modifier_carte avec etat { \"tache:<id>\": { … } } (la valeur entière) ; null la supprime. Une colonne dont la regle est agent réveille son agent quand une tâche y arrive, déplacée par l'humain ou par un autre agent. Une colonne dont la regle est file donne ses tâches, de haut en bas, aux agents libres qui ont son role (vide : tous) ; une tâche peut vouloir un autre rôle avec \"role\" (le nom du rôle). L'agent reçoit la tâche, elle passe à la colonne suivante, et il la rend avec finir_tache. Binome écrit \"prise\" (l'agent qui la tient) et \"resultat\" (ce qu'il en a dit) : ne les écris pas.": "Each task is a state key: \"tache:<id>\" holds { \"titre\", \"detail\", \"colonne\", \"ordre\" }, where colonne is the id of a column (parameter colonnes) and ordre a number that increases from top to bottom. To add, move or change a task: modifier_carte with etat { \"tache:<id>\": { … } } (the whole value); null deletes it. A column whose regle is agent wakes its agent when a task lands in it, moved by the human or by another agent. A column whose regle is file hands its tasks, from top to bottom, to the free agents that have its role (empty: all of them); a task can ask for another role with \"role\" (the name of the role). The agent receives the task, it moves to the next column, and the agent hands it back with finir_tache. Binome writes \"prise\" (the agent holding it) and \"resultat\" (what the agent said about it): do not write them.",
+  "Colonne": "Column",
+  "Colonnes": "Columns",
+  "En cours": "In progress",
+  "Fait": "Done",
+  "File de tâches": "Task queue",
+  "Idées": "Ideas",
+  "Nom": "Name",
+  "Rôle": "Role",
+  "Seuls les agents qui ont ce rôle reçoivent ces tâches.": "Only agents with this role receive these tasks.",
+  "Un kanban qui donne les tâches de « À faire » aux agents libres, une à la fois chacun, et les range quand elles sont finies.": "A kanban that hands the tasks in “To do” to free agents, one at a time each, and files them once they are finished.",
+  "Vide : l'agent qui a créé la carte, sinon le premier du projet.": "Empty: the agent that created the card, otherwise the first one in the project.",
+  "la donner à un agent libre": "hand it to a free agent",
+  "ne rien faire": "do nothing",
+  "réveiller un agent": "wake an agent",
+  "À faire": "To do",
+  "À l'arrivée d'une tâche": "When a task arrives"
+}

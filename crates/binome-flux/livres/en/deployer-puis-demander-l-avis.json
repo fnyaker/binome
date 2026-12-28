@@ -1,0 +1,16 @@
+{
+  "Avis": "Feedback",
+  "Compile le projet s'il a la recette « construire », fabrique les images de son fichier Compose, lance ses services et te les montre. Si tu refuses, ou si ça casse, un agent corrige et l'on recommence.": "Builds the project if it has the “construire” recipe, makes the images of its Compose file, starts its services and shows them to you. If you say no, or if it breaks, an agent fixes it and it starts again.",
+  "Compiler": "Build",
+  "Correction": "Fix",
+  "Départ": "Start",
+  "Déployer": "Deploy",
+  "Déployer puis demander l'avis": "Deploy then ask for feedback",
+  "Déployé": "Deployed",
+  "Encore à corriger": "Still to fix",
+  "Essais": "Tries",
+  "Images": "Images",
+  "Le projet ne se déploie pas, ou l'humain demande un changement. Corrige la cause, puis dis en une phrase ce que tu as changé.\n\n{{ precedent }}": "The project does not deploy, or the human asks for a change. Fix the cause, then say in one sentence what you changed.\n\n{{ precedent }}",
+  "Les services tournent. Le résultat te va ?": "The services are running. Are you happy with the result?",
+  "construire?": "construire?"
+}

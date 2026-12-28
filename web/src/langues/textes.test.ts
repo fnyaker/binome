@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cles, defaut, remplacer, reperer } from "../../outils/textes";
+import { cles, defaut, fautesAPart, remplacer, reperer } from "../../outils/textes";
 
 const vus = (source: string, fichier = "a.tsx") => reperer(source, fichier).map((r) => [r.texte, r.automatique]);
 const neuf = (source: string, fichier = "a.tsx") => remplacer(source, fichier, "./langues/langue").replace(/^import .*\n/, "");
@@ -158,5 +158,24 @@ describe("les clés utilisées", () => {
       accordes: [["{n} b", "{n} bs"]],
       variables: 1,
     });
+  });
+});
+
+describe("les petits catalogues (docs/langues.md § 5)", () => {
+  const source = `import en from "./a.en.json";
+const { texte, accord } = traducteur({ en });
+texte("Ligne {n} illisible.", { n }); accord(n, "{n} pièce", "{n} pièces");`;
+  const fautes = (textes: Record<string, string | Record<string, string>>) => fautesAPart("a.en.json", textes, [{ fichier: "a.ts", source }]);
+  const bon = { "Ligne {n} illisible.": "Line {n} cannot be read.", "{n} pièce": { one: "{n} part", other: "{n} parts" } };
+
+  it("ne dit rien d'un catalogue complet", () => {
+    expect(fautes(bon)).toEqual([]);
+  });
+
+  it("nomme ce qui manque, ce qui est faux et ce qui ne sert plus", () => {
+    const { "Ligne {n} illisible.": _, ...reste } = bon;
+    expect(fautes(reste).join()).toContain("Ligne {n} illisible.");
+    expect(fautes({ ...bon, "Ligne {n} illisible.": "Line {x}." })).toHaveLength(1);
+    expect(fautes({ ...bon, "Un vieux texte": "Old" }).join()).toContain("Un vieux texte");
   });
 });

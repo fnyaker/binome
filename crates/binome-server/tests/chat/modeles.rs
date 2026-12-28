@@ -85,7 +85,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lignes: Vec<&str> = liste.lines().collect();
     assert_eq!(lignes.len(), 26);
     assert!(
-        lignes[0].starts_with("- kanban (carte, livré, version 3) : Des colonnes")
+        lignes[0].starts_with("- kanban (carte, livré, version 4) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
@@ -95,7 +95,7 @@ async fn an_agent_finds_and_reads_the_models() {
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
         .await;
-    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 3).\nDes colonnes"));
+    assert!(lu.starts_with("Modèle « Kanban » (kanban, livré, version 4).\nDes colonnes"));
     assert!(lu.contains("tache:<id>"), "{lu}");
     assert!(
         lu.contains("- colonnes (liste) : Colonnes, par défaut ["),
@@ -165,7 +165,10 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         )),
         "{texte}"
     );
-    let el = e.json(&id);
+    let mut el = e.json(&id);
+    // Les traductions du modèle suivent la carte.
+    let textes = el["manifeste"].as_object_mut().unwrap().remove("textes");
+    assert_eq!(textes.unwrap()["en"]["Ajouter une ligne"], "Add a row");
     assert_eq!(el["text"], "Mesures");
     assert_eq!(
         (el["x"].as_f64(), el["w"].as_f64(), el["h"].as_f64()),
@@ -183,7 +186,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
     // Relire ne répète pas le code du modèle.
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
     assert!(
-        lue.contains("Modèle : tableau (livré, version 3)\nParamètres : {"),
+        lue.contains("Modèle : tableau (livré, version 4)\nParamètres : {"),
         "{lue}"
     );
     assert!(lue.contains("Mode d'emploi : Sans fichier"), "{lue}");
@@ -226,7 +229,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(e.json(&id)["modele"]["modifiee"], true);
     let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
-    assert!(lue.contains("(livré, version 3, code modifié)"), "{lue}");
+    assert!(lue.contains("(livré, version 4, code modifié)"), "{lue}");
     assert!(lue.contains("--- js ---\n// Tableau"), "{lue}");
     // Mettre à jour rend le code du modèle et garde les paramètres.
     let r = e
@@ -238,7 +241,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         .await;
     assert_eq!(
         r,
-        format!("Carte {id} passée à la version 3 du modèle tableau.")
+        format!("Carte {id} passée à la version 4 du modèle tableau.")
     );
     assert!(e.json(&id)["modele"].get("modifiee").is_none());
     let h = e.ok("a1", "historique_carte", json!({ "id": id })).await;
@@ -246,7 +249,7 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         h.lines()
             .next()
             .unwrap()
-            .ends_with("modèle tableau, version 3"),
+            .ends_with("modèle tableau, version 4"),
         "{h}"
     );
 }

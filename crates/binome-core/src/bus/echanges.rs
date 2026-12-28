@@ -2,8 +2,7 @@
 //! de données que le manifeste nomme à la place d'un schéma, le guide que
 //! lisent les agents, et les conseils sur les sujets d'une carte.
 
-use std::sync::OnceLock;
-
+use binome_langue::donnees::{self, ParLangue};
 use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,12 +19,22 @@ pub struct TypeEchange {
     pub exemple: Value,
 }
 
+/// Les données et les documents livrés, et leur anglais (`docs/langues.md` § 5).
+const TYPES: &str = include_str!("echanges.json");
+const TYPES_EN: &str = include_str!("echanges.en.json");
+const GUIDE: &str = include_str!("guide.md");
+const GUIDE_EN: &str = include_str!("guide.en.md");
+
 /// Les types d'échange, dans l'ordre où le guide les montre.
 pub fn types() -> &'static [TypeEchange] {
-    static TYPES: OnceLock<Vec<TypeEchange>> = OnceLock::new();
-    TYPES.get_or_init(|| {
-        serde_json::from_str(include_str!("echanges.json")).expect("les types sont lisibles")
-    })
+    static LUS: ParLangue<Vec<TypeEchange>> = ParLangue::new(|code| {
+        let mut v: Value = serde_json::from_str(TYPES).expect("les types sont lisibles");
+        if code == "en" {
+            donnees::traduire(&mut v, "champs", &donnees::catalogue(TYPES_EN));
+        }
+        serde_json::from_value(v).expect("les types sont lisibles")
+    });
+    LUS.lire()
 }
 
 /// Le schéma d'un type ; l'erreur donne les types possibles.
@@ -50,7 +59,7 @@ pub fn guide() -> String {
         .collect();
     tr!(
         "{}\nTypes (des clés en plus sont permises ; si aucun ne va, donne ton schéma JSON) :\n{}",
-        include_str!("guide.md"),
+        donnees::document(GUIDE, &[("en", GUIDE_EN)]),
         types.join("\n")
     )
 }
@@ -111,6 +120,15 @@ mod tests {
     use crate::cartes::{self, Code, Manifest};
     use crate::ops;
     use serde_json::json;
+
+    #[test]
+    fn the_guide_and_the_types_are_translated() {
+        let v: Value = serde_json::from_str(TYPES).unwrap();
+        let en = serde_json::from_str(TYPES_EN).unwrap();
+        let mut fautes = donnees::fautes(&v, "champs", &[], &en, "bus/echanges.en.json");
+        fautes.extend(donnees::fautes_document(GUIDE, GUIDE_EN, "bus/guide.en.md"));
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    }
 
     #[test]
     fn every_type_accepts_its_example_and_is_in_the_guide() {

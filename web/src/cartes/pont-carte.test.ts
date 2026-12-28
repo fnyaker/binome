@@ -838,25 +838,71 @@ describe("situer une ligne de la page", () => {
   });
 });
 
+describe("la langue d'une carte", () => {
+  const textes = { "Bonjour {nom}": "Hello {nom}", "{n} mot": { one: "a word", other: "{n} words" } };
+  afterEach(() => (document.documentElement.lang = ""));
+
+  const poser = (plus: Partial<Init> = {}) => {
+    pont.arreter();
+    return (pont = installerPont({ ...init(), ...plus }, { fenetre: window, parent }));
+  };
+
+  it("sans dictionnaire, rien ne change", () => {
+    const { binome } = poser();
+    expect([binome.langue, binome.region]).toEqual(["fr", "fr-FR"]);
+    expect(binome.texte("Bonjour {nom}", { nom: "Léa" })).toBe("Bonjour Léa");
+    expect(binome.accord(2, "{n} mot", "{n} mots")).toBe("2 mots");
+  });
+
+  it("avec le sien, ses textes et sa page suivent Binome", async () => {
+    document.documentElement.lang = "en";
+    const { binome } = poser({ textes: { ...textes, Ajouter: "Add" } });
+    expect([binome.langue, binome.region]).toEqual(["en", "en-US"]);
+    expect(binome.texte("Bonjour {nom}", { nom: "Léa" })).toBe("Hello Léa");
+    expect([1, 2].map((n) => binome.accord(n, "{n} mot", "{n} mots"))).toEqual(["a word", "2 words"]);
+    const bouton = document.createElement("button");
+    bouton.textContent = "Ajouter";
+    document.body.append(bouton);
+    await Promise.resolve();
+    expect(bouton.textContent).toBe("Add");
+    pont.arreter();
+    bouton.textContent = "Ajouter";
+    document.body.append(document.createElement("i"));
+    await Promise.resolve();
+    expect(bouton.textContent).toBe("Ajouter");
+    bouton.remove();
+  });
+});
+
 describe("le script du pont", () => {
   // Un module partagé avec l'interface serait un fichier à part, que /pont.js
   // ne peut pas importer : l'isolement et le canal ne sont qu'à lui et
   // n'importent rien ; ce qui défile et les touches, partagés avec le canevas,
   // sont copiés par la construction.
-  it("n'importe que son canal, son isolement, ce qui défile et les touches : /pont.js se construit seul", async () => {
+  it("n'importe que ses propres modules, ce qui défile et les touches : /pont.js se construit seul", async () => {
     const { globSync, readFileSync } = await import("node:fs");
     const source = readFileSync("src/cartes/pont-carte.ts", "utf8");
     expect(source.match(/^import(?! type) .*$/gm)).toEqual([
       'import { SUITE_MS, peutDefiler } from "../defiler";',
+      'import { type Traducteur, langue, region, traducteur } from "../langues/petit";',
       'import { pressee } from "../touches";',
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
       'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
+      'import { traduirePage } from "./page-traduite";',
+      'import { texte } from "./textes-pont";',
     ]);
     for (const copie of ["defiler", "touches"]) expect(readFileSync(`src/${copie}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
-    expect(readFileSync("vite.config.ts", "utf8")).toContain('const COPIES_DU_PONT = ["../defiler", "../touches"];');
-    for (const module of ["canal", "isolement", "module-rust"]) {
-      expect(readFileSync(`src/cartes/${module}.ts`, "utf8")).not.toMatch(/^import(?! type)/m);
+    // La construction copie dans /pont.js tout ce qu'il importe, de proche en proche.
+    expect(readFileSync("vite.config.ts", "utf8")).toContain(String.raw`/\/cartes\/pont-entree\.ts$|\?pont$/.test(importer ?? "")`);
+    // Les petits textes ne servent qu'à ce qui se construit à part.
+    const imports = (f: string) => [...readFileSync(`src/${f}.ts`, "utf8").matchAll(/^import(?! type) .* from "(.*)";$/gm)].map((m) => m[1]);
+    expect(imports("langues/petit")).toEqual([]);
+    expect(imports("cartes/textes-pont")).toEqual(["../langues/petit", "./pont.en.json"]);
+    const servis = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/petit"/.test(readFileSync(f, "utf8")));
+    expect(servis.filter((f) => !/^src\/(bibliotheques|fenetre)\//.test(f)).sort()).toEqual(["src/cartes/pont-carte.ts", "src/cartes/textes-pont.ts"]);
+    for (const module of ["canal", "isolement", "module-rust", "page-traduite"]) {
+      expect(imports(`cartes/${module}`).filter((i) => i !== "./textes-pont")).toEqual([]);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
     }

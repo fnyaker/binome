@@ -202,7 +202,7 @@ impl Inner {
         temps: Duration,
     ) {
         if let Err(e) = self.essayer_de_compter(agent, active, chars, temps) {
-            Self::log_store_error(tr!("dépense non comptée"), &e);
+            Self::log_store_error("dépense non comptée", &e);
         }
         self.emit(&ServerMsg::Costs);
     }

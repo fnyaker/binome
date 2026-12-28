@@ -1,0 +1,12 @@
+{
+  "Compiler et montrer": "Build and show",
+  "Compiler puis montrer": "Build then show",
+  "Correction": "Fix",
+  "Départ": "Start",
+  "Encore cassé": "Still broken",
+  "Essais": "Tries",
+  "Lance les recettes « construire » puis « montrer » du projet (Rust, Node, Python…) et l'ouvre dans l'aperçu. Si ça casse, un agent corrige et l'on recommence.": "Runs the project's “construire” then “montrer” recipes (Rust, Node, Python…) and opens it in the preview. If it breaks, an agent fixes it and it starts again.",
+  "Le projet ne se compile pas, ou ne démarre pas. Corrige la cause, puis dis en une phrase ce que tu as changé.\n\n{{ compiler-et-montrer.erreur }}": "The project does not build, or does not start. Fix the cause, then say in one sentence what you changed.\n\n{{ compiler-et-montrer.erreur }}",
+  "Montré": "Shown",
+  "construire?\nmontrer?": "construire?\nmontrer?"
+}
