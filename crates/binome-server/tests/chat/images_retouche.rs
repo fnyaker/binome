@@ -834,6 +834,10 @@ async fn a_script_runs_in_a_container_that_only_sees_the_image() {
         "{run}"
     );
     assert!(
+        run.contains(" --cpus ") && run.contains(&format!("={} ", e.project)),
+        "{run}"
+    );
+    assert!(
         run.contains(" --memory ") && !run.contains("espace-agents"),
         "{run}"
     );

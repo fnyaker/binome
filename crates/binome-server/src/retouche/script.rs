@@ -17,7 +17,7 @@ use crate::depot::lancer::{Conteneur, dernieres, executer_au_plus, retirer};
 use crate::room::Room;
 
 /// Un script ne dure pas plus.
-const DELAI: Duration = Duration::from_secs(5 * 60);
+const DELAI: Duration = Duration::from_secs(300);
 pub(crate) const MAX_SCRIPT: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
