@@ -25,7 +25,11 @@ export const PAGE_VERSIONS = 50;
 /** De quoi appeler ces routes, ou celles d'un autre `sujet` du projet ;
  * `adresse` : pour un lecteur qui les lit lui-même. */
 export function routesCode(projet: string, sujet = "code") {
-  const racine = `/api/projects/${encodeURIComponent(projet)}/${sujet}`;
+  return routesDe(`/api/projects/${encodeURIComponent(projet)}/${sujet}`);
+}
+
+/** Comme `routesCode`, sous une autre racine. */
+export function routesDe(racine: string) {
   const adresse = (route: string, q: Parametres = {}) => {
     const donnes = Object.entries(q).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]));
     return racine + route + (donnes.length > 0 ? `?${new URLSearchParams(donnes)}` : "");
@@ -114,6 +118,9 @@ const ESSAIS = 3;
 
 /** Le fichier demandé n'existe pas, ou plus. */
 export const introuvable = (e: unknown): boolean => e instanceof Refus && e.statut === 404;
+
+/** L'accès à GitHub manque, ou ne vaut plus : il se relie à nouveau. */
+export const aRelier = (e: unknown): boolean => e instanceof Refus && e.statut === 424;
 
 /** Le nom voulu est déjà pris. */
 export const dejaPris = (e: unknown): boolean => e instanceof Refus && e.statut === 409;

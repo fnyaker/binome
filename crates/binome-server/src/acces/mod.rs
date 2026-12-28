@@ -469,6 +469,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Qui a cette adresse lance le flux sans être associé.
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
+                    "/api/github",
                     "/api/sauvegardes",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
@@ -1055,6 +1056,7 @@ mod tests {
             (&put, "/api/settings"),
             (&put, "/api/projects/{id}/settings"),
             (&put, "/api/secrets"),
+            (&post, "/api/github/connexion"),
             (&del, "/api/secrets"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
@@ -1090,6 +1092,10 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (
+                &post,
+                "/api/projects/{id}/code/github/{proprietaire}/{nom}/demandes/{n}/fusionner",
+            ),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/moi"),

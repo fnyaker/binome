@@ -9,6 +9,11 @@ use super::{Chat, resources, runtime_choice};
 use crate::depot::lancer::{Conteneur, Pc};
 
 impl Chat {
+    /// Le coffre du moteur.
+    pub(crate) fn coffre(&self) -> &std::sync::Arc<crate::coffre::Coffre> {
+        &self.inner.coffre
+    }
+
     /// Git sur le PC, dans un dossier de Binome.
     pub(crate) fn git_du_pc(&self) -> Pc {
         Pc {

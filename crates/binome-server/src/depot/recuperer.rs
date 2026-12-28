@@ -6,7 +6,7 @@
 use binome_langue::{dire, tr};
 
 use super::lancer::{Commande, DELAI, DELAI_ENVOI, Git, dernieres};
-use super::pousser::{Nu, SANS_ADRESSE, acces, acces_rate, admettre};
+use super::pousser::{Nu, SANS_ADRESSE, acces_rate, admettre};
 use super::{Regle, Room, adresse, annoncer_git, expliquer, lire, reussie};
 
 /// D'où viennent les commits : ce que l'humain approuve.
@@ -18,15 +18,19 @@ pub(super) struct Source {
     distant: String,
     adresse: String,
     /// La branche du distant.
-    amont: String,
+    pub(super) amont: String,
     /// Le dépôt ne savait pas encore qu'il la suit.
-    a_suivre: bool,
+    pub(super) a_suivre: bool,
 }
 
 impl Source {
     /// L'adresse, telle qu'elle se montre.
     pub(super) fn depuis(&self) -> String {
         adresse::sans_secret(&self.adresse)
+    }
+
+    pub(super) fn distant(&self) -> &str {
+        &self.distant
     }
 
     /// La branche du distant, telle que Git l'appelle ici.
@@ -156,7 +160,7 @@ impl Room {
         let nu = self
             .recevoir(&git, &pc, &source.branche, &source.id)
             .await?;
-        let env = acces(&pc, regle).await;
+        let env = self.acces_vers(&pc, regle, &source.adresse).await;
         let env: Vec<_> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let ici = format!("refs/distants/{}", source.amont);
         let quoi = format!("+refs/heads/{}:{ici}", source.amont);

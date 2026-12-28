@@ -113,7 +113,7 @@ export function liaisonDe(sync: ProjectSync) {
 
 /** Ce que montrait une carte Code, gardé par ce navigateur. */
 export interface VueCode {
-  onglet: "fichiers" | "changements" | "copies" | "git";
+  onglet: "fichiers" | "changements" | "copies" | "git" | "github";
   chemin: string | null;
   suivre: boolean;
   /** Les dossiers dépliés. */

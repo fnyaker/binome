@@ -5,6 +5,7 @@
 mod adresse;
 pub(crate) mod api;
 mod apres;
+pub(crate) mod github;
 pub(crate) mod lancer;
 mod lecture;
 pub(crate) mod outils;
@@ -191,6 +192,12 @@ fn paire(avant: Contenu, apres: Contenu) -> Paire {
     }
 }
 
+/// Un contenu venu d'ailleurs, avant et après ; `None` : pas de fichier.
+pub(crate) fn paire_d_octets(avant: Option<Vec<u8>>, apres: Option<Vec<u8>>) -> Paire {
+    let lire = |o: Option<Vec<u8>>| o.map_or(Contenu::Absent, Contenu::de);
+    paire(lire(avant), lire(apres))
+}
+
 /// Le fichier du disque, dans `travail` seulement : un dossier qui est un lien
 /// ne mène pas dehors, et un lien se montre comme Git le garde, par sa cible.
 fn sur_le_disque(travail: &Path, relatif: &[u8]) -> Contenu {
@@ -366,7 +373,7 @@ async fn image(room: &Room, conteneur: &Conteneur, attente: Duration) -> Result<
 impl Room {
     /// Refuse d'écrire dans le dépôt d'un projet archivé, fermé ou plus récent
     /// que Binome.
-    fn depot_modifiable(&self) -> Result<(), String> {
+    pub(crate) fn depot_modifiable(&self) -> Result<(), String> {
         if self.lecture_seule() {
             return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }

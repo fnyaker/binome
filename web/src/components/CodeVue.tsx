@@ -37,6 +37,8 @@ import CodeDifference, { type SourceDiff } from "./CodeDifference";
 import CodeFichier from "./CodeFichier";
 import CodeFichiers from "./CodeFichiers";
 import CodeGit from "./CodeGit";
+import CodeGithub, { type SuiviGithub, suivreGithub } from "./CodeGithub";
+import CodeJournal from "./CodeJournal";
 import Icone, { type NomIcone } from "./Icone";
 import { GesteMenu } from "./MenuBouton";
 import Modal from "./Modal";
@@ -52,17 +54,20 @@ const A_MOI_MS = 4000;
 /** Un agent finit son tour juste avant que ses derniers fichiers s'annoncent. */
 const TRAINE_MS = 5000;
 
-type Onglet = "fichiers" | "changements" | "copies" | "git";
+type Onglet = "fichiers" | "changements" | "copies" | "git" | "github";
 const ONGLETS: { id: Onglet; libelle: string; icone: NomIcone }[] = [
-  { id: "fichiers", libelle: tr("Fichiers"), icone: "dossier" },
-  { id: "changements", libelle: tr("Changements"), icone: "historique" },
-  { id: "copies", libelle: tr("Copies"), icone: "reunion" },
-  { id: "git", libelle: tr("Git"), icone: "branche" },
+  { id: "fichiers", libelle: "Fichiers", icone: "dossier" },
+  { id: "changements", libelle: "Changements", icone: "historique" },
+  { id: "copies", libelle: "Copies", icone: "reunion" },
+  { id: "git", libelle: "Git", icone: "branche" },
+  { id: "github", libelle: "GitHub", icone: "bifurcation" },
 ];
 
 type Contenu =
   | { t: "fichier"; chemin: string; viser?: { n: number; lignes?: Plage } }
-  | { t: "diff"; chemin: string; source: SourceDiff };
+  | { t: "diff"; chemin: string; source: SourceDiff }
+  /** La fin du journal d'un test ; `chemin` : son nom. */
+  | { t: "journal"; chemin: string; id: number; lire: () => Promise<string> };
 
 /** Un nom à taper : un fichier neuf, ou un nouveau nom. */
 type Saisie = { t: "creer"; depart: string } | { t: "renommer"; depart: string; dossier?: boolean };
@@ -139,6 +144,11 @@ export interface ContexteCode extends ContexteEdition {
   reserves: () => Reserve[];
   enCopie: () => boolean;
   regler: (reglage: string) => void;
+  /** Les demandes de fusion (docs/code.md § 7). */
+  github: SuiviGithub;
+  ouvrirJournal: (nom: string, id: number, lire: () => Promise<string>) => void;
+  /** Va à un autre onglet. */
+  aller: (onglet: Onglet) => void;
 }
 
 export default function CodeVue(props: {
@@ -408,6 +418,7 @@ export default function CodeVue(props: {
   };
   const copies = suivreCopies(sync, api);
   const reserves = suivreReserves(sync).liste;
+  const github = suivreGithub(sync.projectId);
   let dernierGit: EtatGit | null = null;
   const ctx: ContexteCode = {
     sync,
@@ -458,11 +469,15 @@ export default function CodeVue(props: {
     reserves,
     enCopie: liaison.enCopie,
     regler: liaison.regler,
+    github,
+    ouvrirJournal: (chemin, id, lire) => setContenu({ t: "journal", chemin, id, lire }),
+    aller: setOnglet,
   };
   const seulContenu = () => etroit() && !!contenu();
   /** Le contenu se recrée quand il montre autre chose, pas quand il change. */
   const cle = createMemo(() => {
     const c = contenu();
+    if (c?.t === "journal") return `j ${c.id}`;
     return c && (c.t === "fichier" ? `f ${c.chemin}` : `d ${c.source.cle} ${c.chemin}`);
   });
 
@@ -525,11 +540,12 @@ export default function CodeVue(props: {
             <button
               class="code-suivre"
               aria-pressed={suivre()}
-              title={suivre() ? tr("La carte ouvre le fichier qu'un agent vient de changer") : tr("La carte reste sur le fichier ouvert")}
+              aria-label="Suivre"
+              title={suivre() ? "La carte ouvre le fichier qu'un agent vient de changer" : "La carte reste sur le fichier ouvert"}
               onClick={() => setSuivre((s) => !s)}
             >
               <Icone nom="oeil" taille={15} />
-              {tr("Suivre")}
+              <span class="code-suivre-mot">Suivre</span>
             </button>
           </div>
         </Show>
@@ -567,6 +583,9 @@ export default function CodeVue(props: {
                 <Match when={onglet() === "git"}>
                   <CodeGit ctx={ctx} />
                 </Match>
+                <Match when={onglet() === "github"}>
+                  <CodeGithub ctx={ctx} />
+                </Match>
               </Switch>
             </section>
           </Show>
@@ -577,14 +596,15 @@ export default function CodeVue(props: {
                 keyed
                 fallback={
                   <div class="code-rien">
-                    <Icone nom={{ fichiers: "document", changements: "historique", copies: "reunion", git: "branche" }[onglet()] as NomIcone} taille={22} />
+                    <Icone nom={{ fichiers: "document", changements: "historique", copies: "reunion", git: "branche", github: "bifurcation" }[onglet()] as NomIcone} taille={22} />
                     <p>
                       {
                         {
-                          fichiers: tr("Choisis un fichier pour le lire ou le modifier."),
-                          changements: tr("Choisis un changement pour voir ce qui a été écrit, bloc par bloc."),
-                          copies: tr("Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre."),
-                          git: tr("Choisis un fichier pour voir ce qui a changé depuis le dernier commit."),
+                          fichiers: "Choisis un fichier pour le lire ou le modifier.",
+                          changements: "Choisis un changement pour voir ce qui a été écrit, bloc par bloc.",
+                          copies: "Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre.",
+                          git: "Choisis un fichier pour voir ce qui a changé depuis le dernier commit.",
+                          github: "Choisis une demande, puis un fichier pour le relire ligne à ligne.",
                         }[onglet()]
                       }
                     </p>
@@ -597,6 +617,7 @@ export default function CodeVue(props: {
                 {(_cle) => {
                   const c = contenu()!;
                   if (c.t === "diff") return <CodeDifference ctx={ctx} chemin={c.chemin} source={c.source} />;
+                  if (c.t === "journal") return <CodeJournal ctx={ctx} nom={c.chemin} lire={c.lire} />;
                   const viser = () => {
                     const x = contenu();
                     return x?.t === "fichier" ? x.viser : null;
