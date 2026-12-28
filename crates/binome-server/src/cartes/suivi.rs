@@ -274,7 +274,10 @@ impl Room {
                 .await;
             let cle = match &reponse {
                 Ok(()) => Some("reseauAccorde"),
-                Err(texte) if texte.starts_with("L'humain a refusé") => Some("reseauRefuse"),
+                // Le texte même que rend `approve`, dans la langue de Binome.
+                Err(texte) if *texte == tr!("L'humain a refusé : {title}.", title = titre) => {
+                    Some("reseauRefuse")
+                }
                 Err(_) => None,
             };
             if let Some(cle) = cle {

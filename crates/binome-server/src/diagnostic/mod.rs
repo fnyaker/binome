@@ -15,7 +15,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use binome_agents::container::{Runtime, RuntimeKind};
 use binome_agents::{detect, ecran};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::Speech;
 use binome_store::coffre::Masque;
 use binome_voix::catalogue::Usage;
@@ -124,15 +124,23 @@ fn voix(s: &Status) -> Vec<Point> {
     let mut points = vec![match &s.action {
         Action::Record { model } => {
             let nom = s.models.iter().find(|m| m.id == *model);
-            Point::bon(VOIX, "Micro", nom.map_or(model.as_str(), |m| &m.name))
+            Point::bon(
+                dire(VOIX),
+                tr!("Micro"),
+                nom.map_or(model.as_str(), |m| &m.name),
+            )
         }
         Action::Tool { tool } => {
             let nom = s.tools.iter().find(|t| t.id == *tool);
-            Point::bon(VOIX, "Micro", nom.map_or(tool.as_str(), |t| &t.name))
+            Point::bon(
+                dire(VOIX),
+                tr!("Micro"),
+                nom.map_or(tool.as_str(), |t| &t.name),
+            )
         }
         Action::Off => Point::mal(
-            VOIX,
-            "Micro",
+            dire(VOIX),
+            tr!("Micro"),
             Etat::Absent,
             [
                 tr!("Désactivé"),
@@ -141,8 +149,8 @@ fn voix(s: &Status) -> Vec<Point> {
             ],
         ),
         Action::Propose => Point::mal(
-            VOIX,
-            "Micro",
+            dire(VOIX),
+            tr!("Micro"),
             Etat::Absent,
             [
                 tr!("Aucun modèle de transcription"),
@@ -164,7 +172,7 @@ fn voix(s: &Status) -> Vec<Point> {
             .unwrap_or(tr!("Il manque une partie de ses fichiers."));
         let faire = tr!("Reprends-le dans Réglages, Voix : il repart d'où il s'est arrêté.");
         Some(Point::mal(
-            VOIX,
+            dire(VOIX),
             &m.name,
             Etat::Probleme,
             [etat, cause, faire],
@@ -179,12 +187,17 @@ fn lecture(quand: Speech, voix: Option<String>) -> Point {
     if quand == Speech::Off {
         let faire = tr!("Change-le dans Réglages, Voix, pour retrouver le bouton « Lire ».");
         let cause = tr!("Le réglage « Lire les messages » dit « jamais, sans bouton ».");
-        return Point::mal(VOIX, nom, Etat::Absent, [tr!("Désactivée"), cause, faire]);
+        return Point::mal(
+            dire(VOIX),
+            nom,
+            Etat::Absent,
+            [tr!("Désactivée"), cause, faire],
+        );
     }
     match voix {
-        Some(v) => Point::bon(VOIX, nom, v),
+        Some(v) => Point::bon(dire(VOIX), nom, v),
         None => Point::mal(
-            VOIX,
+            dire(VOIX),
             nom,
             Etat::Absent,
             [
@@ -200,10 +213,14 @@ fn lecture(quand: Speech, voix: Option<String>) -> Point {
 fn sens(s: &Status) -> Option<Point> {
     let modele = s.models.iter().find(|m| m.usage == Usage::Sens)?;
     Some(if modele.ready() {
-        Point::bon(MODELES, tr!("Recherche par le sens"), modele.name.as_str())
+        Point::bon(
+            dire(MODELES),
+            tr!("Recherche par le sens"),
+            modele.name.as_str(),
+        )
     } else {
         Point::mal(
-            MODELES,
+            dire(MODELES),
             tr!("Recherche par le sens"),
             Etat::Absent,
             [
@@ -264,9 +281,9 @@ impl AppState {
                 ],
             ),
             match capture {
-                Ok(o) => Point::bon(OUTILS, tr!("Capture d'écran"), o.name.as_str()),
+                Ok(o) => Point::bon(dire(OUTILS), tr!("Capture d'écran"), o.name.as_str()),
                 Err(e) => Point::mal(
-                    OUTILS,
+                    dire(OUTILS),
                     tr!("Capture d'écran"),
                     Etat::Absent,
                     [
@@ -286,12 +303,14 @@ impl AppState {
             keys: vec!["binome-diagnostic".into()],
         }]);
         let cause = match tokio::time::timeout(DELAI, essai).await {
-            Ok(Ok(_)) => return Point::bon(SYSTEME, tr!("Trousseau des secrets"), tr!("Répond")),
+            Ok(Ok(_)) => {
+                return Point::bon(dire(SYSTEME), tr!("Trousseau des secrets"), tr!("Répond"));
+            }
             Ok(Err(e)) => regles::premiere_ligne(&e),
             Err(_) => tr!("Il attend sans doute d'être déverrouillé.").into(),
         };
         Point::mal(
-            SYSTEME,
+            dire(SYSTEME),
             tr!("Trousseau des secrets"),
             Etat::Probleme,
             [

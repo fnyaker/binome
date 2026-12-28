@@ -106,10 +106,10 @@ impl Chat {
             .iter()
             .filter(|m| m.status != MessageStatus::Streaming)
             .map(|m| {
-                let mut ligne = format!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
+                let mut ligne = tr!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
                 if !m.images.is_empty() {
                     let noms = super::images::noms(&m.images);
-                    ligne.push_str(&format!(" (images jointes : {noms})"));
+                    ligne.push_str(&tr!(" (images jointes : {noms})"));
                 }
                 ligne
             })
@@ -128,7 +128,7 @@ impl Chat {
         )];
         for channel in self.inner.channels() {
             if channel.members.iter().any(|m| m == agent_id) {
-                lines.push(format!(
+                lines.push(tr!(
                     "- {} (id {}) : {}",
                     channel.name,
                     channel.id,
@@ -149,19 +149,19 @@ impl Chat {
             .iter()
             .map(|a| {
                 let model = a.model.as_deref().unwrap_or(tr!("modèle par défaut"));
-                let me = if a.id == agent_id { " (toi)" } else { "" };
+                let me = if a.id == agent_id { tr!(" (toi)") } else { "" };
                 let metier = self
                     .inner
                     .role_de(a)
-                    .map(|r| format!(", rôle {}", r.name.trim()))
+                    .map(|r| tr!(", rôle {}", r.name.trim()))
                     .unwrap_or_default();
                 let role = role_suffix(a, &project.agents);
                 let etat = match st.agents.get(&a.id) {
                     _ if a.id == agent_id => "",
-                    Some(rt) if rt.running => ", au travail",
-                    _ => ", libre",
+                    Some(rt) if rt.running => tr!(", au travail"),
+                    _ => tr!(", libre"),
                 };
-                format!(
+                tr!(
                     "- {} : harness {}, {model}{metier}{role}{etat}{me}",
                     a.name.trim(),
                     a.harness

@@ -644,7 +644,7 @@ impl Ouvrier {
             ecartes: ecartes
                 .into_iter()
                 .map(|(raison, nombre)| Ecarte {
-                    raison: raison.into(),
+                    raison: lecture::en_mots(raison),
                     nombre,
                 })
                 .collect(),

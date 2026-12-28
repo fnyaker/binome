@@ -72,7 +72,8 @@ pub(crate) fn tool_list() -> Vec<Value> {
                                 "avant": { "type": "string" },
                                 "après": { "type": "string" }
                             },
-                            "required": ["avant", tr!("après")]
+                            // pas-un-texte : le nom du champ
+                            "required": ["avant", "après"]
                         }
                     },
                     "titre": { "type": "string" },
@@ -178,7 +179,7 @@ fn dire_echanges(room: &Room, id: &str) -> String {
     if conseils.is_empty() {
         return String::new();
     }
-    format!(" Échanges : {}", conseils.join(" "))
+    tr!(" Échanges : {}", conseils.join(" "))
 }
 
 /// Ce que la réponse dit du module Rust de la carte.
@@ -318,10 +319,10 @@ fn modifier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         .map(cartes::Champ::nom)
         .collect();
     if !champs.is_empty() {
-        resume.push(format!("remplacements ({})", champs.join(", ")));
+        resume.push(tr!("remplacements ({})", champs.join(", ")));
     }
     if manifeste.is_some() {
-        resume.push("manifeste".to_string());
+        resume.push(tr!("manifeste").to_string());
     }
     if !resume.is_empty() {
         room.cartes.annoncer(id, &resume.join(", "));
@@ -398,17 +399,17 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         room.reseau(&c, mode_projet(room)).decrire()
     );
     if !c.couleurs.is_empty() {
-        texte.push_str(&format!("Couleurs propres : {}\n", c.couleurs.join(", ")));
+        texte.push_str(&tr!("Couleurs propres : {}\n", c.couleurs.join(", ")));
     }
     match room.cartes.erreurs(id).len() {
-        0 => texte.push_str("Erreurs : 0\n"),
+        0 => texte.push_str(tr!("Erreurs : 0\n")),
         n => texte.push_str(&tr!("Erreurs : {n} (erreurs_carte pour le détail)\n")),
     }
     if let Some(n) = derniere_version(room, id) {
         texte.push_str(&tr!("Version : {n} (historique_carte pour les autres)\n"));
     }
     if let Some(vu) = room.module_rust(id, &c) {
-        texte.push_str(&format!("Module Rust : {}\n", vu.etat.decrire()));
+        texte.push_str(&tr!("Module Rust : {}\n", vu.etat.decrire()));
     }
     let modele = crate::modeles::decrire_carte(room, id);
     if let Some((description, _)) = &modele {
@@ -424,9 +425,11 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         ));
         return Ok(texte);
     }
-    texte.push_str(&format!(
+    texte.push_str(&tr!(
         "État : {etat}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
-        c.code.html, c.code.css, c.code.js
+        c.code.html,
+        c.code.css,
+        c.code.js
     ));
     if !c.code.rust.is_empty() {
         texte.push_str(&format!("\n--- rust ---\n{}", c.code.rust));
@@ -478,7 +481,7 @@ fn historique(room: &Room, agent_id: &str, args: &Value) -> Result<String, Strin
     Ok(versions
         .iter()
         .map(|v| {
-            format!(
+            tr!(
                 "- v{}, {}, {} : {}",
                 v.n,
                 date(&v.at),

@@ -8,7 +8,7 @@ use binome_core::cadres::{self, Quoi};
 use binome_core::protocol::Version;
 use binome_core::schema::kind;
 use binome_core::{Actor, CoreError, ops};
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -129,7 +129,7 @@ fn cause(e: anyhow::Error) -> String {
 }
 
 fn compter(n: usize) -> String {
-    format!("{n} élément{}", if n > 1 { "s" } else { "" })
+    trn!(n, "{n} élément", "{n} éléments")
 }
 
 fn creer(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String> {
@@ -196,11 +196,11 @@ fn modifier(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String>
     .map_err(cause)?;
     room.read(|doc| {
         let e = ops::element_info(doc, id).map_err(|e| e.to_string())?;
-        Ok(format!(
+        Ok(tr!(
             "Cadre {id} modifié : « {} », {}{}, en ({}, {}), {}×{}.",
             e.text,
             compter(cadres::contenu(doc, id).len()),
-            if e.plie { ", plié" } else { "" },
+            if e.plie { tr!(", plié") } else { "" },
             whole(e.x),
             whole(e.y),
             whole(e.w),
@@ -237,7 +237,7 @@ fn faire(room: &Room, acteur: &Actor, d: &Demande) -> Result<Range, String> {
         canevas = room.read(|doc| resolve_canvas(doc, d.canevas.as_deref()))?;
         Quoi::Canevas(&canevas)
     };
-    room.edit_entre(acteur, "rangement", |doc| cadres::ranger(doc, quoi))
+    room.edit_entre(acteur, tr!("rangement"), |doc| cadres::ranger(doc, quoi))
         .map_err(cause)
 }
 
@@ -253,9 +253,12 @@ fn ranger(room: &Room, acteur: &Actor, args: &Value) -> Result<String, String> {
     };
     let (bouges, ..) = faire(room, acteur, &d)?;
     Ok(match bouges.len() {
-        0 => "Tout est déjà rangé.".into(),
-        1 => "Rangé : 1 élément déplacé.".into(),
-        n => format!("Rangé : {n} éléments déplacés."),
+        0 => tr!("Tout est déjà rangé.").into(),
+        n => trn!(
+            n,
+            "Rangé : {n} élément déplacé.",
+            "Rangé : {n} éléments déplacés."
+        ),
     })
 }
 

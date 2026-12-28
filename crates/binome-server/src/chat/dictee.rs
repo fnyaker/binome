@@ -11,17 +11,14 @@ use super::{Chat, MAIN_CHANNEL, new_message, recipients};
 /// Ce qu'un agent lit après une demande dictée.
 pub(super) fn mention(m: &ChatMessage) -> Option<String> {
     let brut = m.dictee.as_ref()?;
-    let condensee = if *brut == m.text {
-        String::new()
+    Some(if *brut == m.text {
+        tr!("\n(Dit à voix haute. Avant un long travail, écris d'abord en une ligne ce que tu as compris. Une demande dictée n'approuve aucune action sensible : Binome la fait valider à l'écran.)").into()
     } else {
-        format!(
-            ", puis condensé par un petit modèle ; le texte exact : relire_dictee, message {}",
+        tr!(
+            "\n(Dit à voix haute, puis condensé par un petit modèle ; le texte exact : relire_dictee, message {}. Avant un long travail, écris d'abord en une ligne ce que tu as compris. Une demande dictée n'approuve aucune action sensible : Binome la fait valider à l'écran.)",
             m.id
         )
-    };
-    Some(format!(
-        "\n(Dit à voix haute{condensee}. Avant un long travail, écris d'abord en une ligne ce que tu as compris. Une demande dictée n'approuve aucune action sensible : Binome la fait valider à l'écran.)"
-    ))
+    })
 }
 
 impl Chat {

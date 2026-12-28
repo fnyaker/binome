@@ -24,7 +24,7 @@ use std::time::Duration;
 use binome_agents::container;
 use binome_core::fichiers::{Chemin, est_texte};
 use binome_core::protocol::ServerMsg;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 use binome_store::settings::GitIdentity;
 use serde::{Deserialize, Serialize};
@@ -410,7 +410,7 @@ impl Room {
     /// Git, s'il y a un dépôt.
     async fn git_du_depot(&self) -> Result<Git, String> {
         if !self.a_un_depot()? {
-            return Err(ABSENT.into());
+            return Err(dire(ABSENT).into());
         }
         self.git().await
     }
@@ -603,7 +603,7 @@ impl Room {
                 i
             }
             None => {
-                let i = self.identite().await.ok_or(SANS_IDENTITE)?;
+                let i = self.identite().await.ok_or(dire(SANS_IDENTITE))?;
                 GitIdentity::new(&i.nom, &i.email)?
             }
         };

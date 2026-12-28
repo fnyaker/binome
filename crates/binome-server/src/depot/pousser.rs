@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 
 use super::lancer::{
     Commande, DELAI, DELAI_ENVOI, Git, Pc, SORTIE_MAX, Sortie, dernieres, executer,
@@ -236,7 +236,7 @@ impl Room {
         let adresse = voulue
             .map(String::from)
             .or(lu.adresse)
-            .ok_or(SANS_ADRESSE)?;
+            .ok_or(dire(SANS_ADRESSE))?;
         admettre(regle, &adresse, tr!("ne pousse pas vers"))?;
         let commits = lu.etat.commits.into_iter().filter(|c| !c.pousse);
         Ok(Envoi {

@@ -78,7 +78,11 @@ fn liste(notes: &[Note]) -> String {
                 Genre::Modifie => tr!("modifié"),
                 Genre::Supprime => tr!("supprimé"),
             };
-            let dehors = if n.dehors { ", hors de Binome" } else { "" };
+            let dehors = if n.dehors {
+                tr!(", hors de Binome")
+            } else {
+                ""
+            };
             format!("- {} ({genre}{dehors})", n.chemin)
         })
         .collect();

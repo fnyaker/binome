@@ -37,10 +37,10 @@ pub fn gabarit(dossier: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dossier)
         .with_context(|| tr!("dossier {} impossible à créer", dossier.display()))?;
     if std::fs::read_dir(dossier)?.next().is_some() {
-        bail!(
+        bail!(tr!(
             "{} n'est pas vide : choisis un dossier neuf.",
             dossier.display()
-        );
+        ));
     }
     let nom = std::path::absolute(dossier)?
         .file_name()

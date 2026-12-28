@@ -85,11 +85,11 @@ impl Chat {
         let settings = self.inner.store.settings().unwrap_or_default();
         let Some(role) = roles::nomme(&settings.roles, nom) else {
             let noms: Vec<&str> = settings.roles.iter().map(|r| r.name.trim()).collect();
-            return Err(format!(
+            return Err(tr!(
                 "Rôle inconnu : « {} ». Rôles : {}.",
                 nom.trim(),
                 if noms.is_empty() {
-                    "aucun".into()
+                    tr!("aucun||rôle").into()
                 } else {
                     noms.join(", ")
                 }

@@ -14,7 +14,7 @@ pub(crate) use binome_core::places::place;
 use binome_core::places::{elements_in_reading_order, se_touchent};
 use binome_core::protocol::ApprovalKind;
 use binome_core::schema::{self, kind};
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use serde_json::Value;
 
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
@@ -137,7 +137,7 @@ pub(crate) async fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<
 
 /// Le titre de la demande de suppression d'un élément.
 fn deletion_title(e: &ElementInfo) -> String {
-    format!("Supprimer {}", designation(e))
+    tr!("Supprimer {}", designation(e))
 }
 
 /// Un élément tel qu'une demande le nomme : « la note « texte » (id) ».
@@ -155,7 +155,7 @@ pub(crate) fn designation(e: &ElementInfo) -> String {
     } else {
         ""
     };
-    format!("{what} « {short}{more} » ({})", e.id)
+    tr!("{what} « {short}{more} » ({})", e.id)
 }
 
 /// Longueur du texte d'un élément dans le titre d'une demande.
@@ -222,7 +222,9 @@ pub(crate) fn resolve_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<S
         return Ok(id.clone());
     }
     let lower = wanted.to_lowercase();
-    if ["root", "principal", "canevas principal"].contains(&lower.as_str()) {
+    // pas-un-texte : le nom français du canevas principal, compris dans toutes les langues
+    let noms = ["root", "principal", "canevas principal"];
+    if noms.contains(&lower.as_str()) || lower == tr!("Canevas principal").to_lowercase() {
         return Ok(schema::ROOT_CANVAS.into());
     }
     canvases
@@ -252,7 +254,7 @@ pub(crate) fn avertir_recouvrement(doc: &LoroDoc, id: &str) -> String {
     }
     let reste = match dessous.len().saturating_sub(RECOUVERTS) {
         0 => String::new(),
-        n => format!(" et {n} de plus"),
+        n => tr!(" et {n} de plus"),
     };
     tr!(
         " Attention : il recouvre {}{reste}. Déplace-le avec modifier_element.",
@@ -264,10 +266,7 @@ pub(crate) fn avertir_recouvrement(doc: &LoroDoc, id: &str) -> String {
 const RECOUVERTS: usize = 3;
 
 fn count_label(n: usize) -> String {
-    match n {
-        0 | 1 => tr!("{n} élément"),
-        _ => tr!("{n} éléments"),
-    }
+    trn!(n, "{n} élément", "{n} éléments")
 }
 
 /// L'arbre des canevas, une ligne par canevas.
@@ -311,7 +310,7 @@ fn tree_lines(
         .iter()
         .find(|(c, _, _)| c == id)
         .map_or("", |(_, name, _)| name.as_str());
-    lines.push(format!(
+    lines.push(tr!(
         "{}- {name} (id {id}) : {}",
         "  ".repeat(depth),
         count_label(ops::elements_of(doc, id).len())
@@ -332,11 +331,11 @@ fn describe_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, Str
     let mut text = tr!("Canevas « {name} » (id {id})");
     if let Ok(Some(parent)) = ops::canvas_parent(doc, &id) {
         let parent_name = ops::canvas_name(doc, &parent).unwrap_or_default();
-        text.push_str(&format!(", dans « {parent_name} »"));
+        text.push_str(&tr!(", dans « {parent_name} »"));
     }
     let elements = elements_in_reading_order(doc, &id);
     if elements.is_empty() {
-        text.push_str("\n(canevas vide)");
+        text.push_str(tr!("\n(canevas vide)"));
     }
     for e in elements {
         text.push('\n');
@@ -346,7 +345,7 @@ fn describe_canvas(doc: &LoroDoc, reference: Option<&str>) -> Result<String, Str
 }
 
 fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
-    let mut place = format!(
+    let mut place = tr!(
         "{} en ({}, {}), {}×{}",
         e.id,
         whole(e.x),
@@ -355,12 +354,12 @@ fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
         whole(e.h)
     );
     if let Some(cadre) = &e.cadre {
-        place.push_str(&format!(", dans le cadre {cadre}"));
+        place.push_str(&tr!(", dans le cadre {cadre}"));
     }
     if e.kind == kind::CADRE {
         let n = count_label(cadres::contenu(doc, &e.id).len());
-        let plie = if e.plie { ", plié" } else { "" };
-        return format!("- cadre {place}, {n}{plie} : {}", e.text);
+        let plie = if e.plie { tr!(", plié") } else { "" };
+        return tr!("- cadre {place}, {n}{plie} : {}", e.text);
     }
     if e.kind == kind::PORTAL {
         let target = e
@@ -373,7 +372,7 @@ fn describe_element(doc: &LoroDoc, e: &ElementInfo) -> String {
         };
     }
     let text = e.text.replace("\r\n", "\n").replace('\n', " / ");
-    format!("- {} {place} : {text}", e.kind)
+    tr!("- {} {place} : {text}", e.kind)
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 //! commits passent de là au dépôt du projet en un paquet, puis la branche
 //! avance en ligne droite, ou pas du tout.
 
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 
 use super::lancer::{Commande, DELAI, DELAI_ENVOI, Git, dernieres};
 use super::pousser::{Nu, SANS_ADRESSE, acces, acces_rate, admettre};
@@ -54,8 +54,8 @@ impl Ecart {
         tr!(
             "« {} » et le distant ont chacun avancé de leur côté : {} ici, {} là-bas. Rien n'a changé dans tes fichiers.",
             source.branche,
-            super::outils::pluriel(self.ici, "commit"),
-            super::outils::pluriel(self.la, "commit"),
+            super::outils::commits(self.ici),
+            super::outils::commits(self.la),
         )
     }
 }
@@ -77,7 +77,8 @@ fn expliquer_retrait(dit: &str, source: &Source) -> String {
             source.amont
         );
     }
-    acces_rate(dit, "lire").unwrap_or_else(|| tr!("Git n'a pas pu récupérer : {}", dernieres(dit)))
+    acces_rate(dit, tr!("lire||une adresse"))
+        .unwrap_or_else(|| tr!("Git n'a pas pu récupérer : {}", dernieres(dit)))
 }
 
 /// Les fichiers que Git a refusé d'écraser : ses lignes en retrait.
@@ -110,8 +111,8 @@ impl Room {
             .ok_or(tr!(
                 "Ce dépôt n'a encore aucun commit : fais-en un avant de récupérer."
             ))?;
-        let distant = lu.etat.distant.ok_or(SANS_ADRESSE)?;
-        let adresse = lu.source.ok_or(SANS_ADRESSE)?;
+        let distant = lu.etat.distant.ok_or(dire(SANS_ADRESSE))?;
+        let adresse = lu.source.ok_or(dire(SANS_ADRESSE))?;
         admettre(regle, &adresse, tr!("ne récupère pas depuis"))?;
         Ok(Source {
             amont: lu.amont.clone().unwrap_or_else(|| branche.clone()),

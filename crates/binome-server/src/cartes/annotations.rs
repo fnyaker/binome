@@ -99,19 +99,19 @@ impl Place {
     fn texte(&self) -> String {
         let mut o = String::new();
         if let Some(p) = self.page {
-            o += &format!(", page {p}");
+            o += &tr!(", page {p}");
         }
         if let Some(z) = self.zone {
             let [x, y, l, h] = z.map(|n| (n * 100.0).round());
-            o += &format!(", zone x {x} %, y {y} %, largeur {l} %, hauteur {h} %");
+            o += &tr!(", zone x {x} %, y {y} %, largeur {l} %, hauteur {h} %");
         }
         match self.lignes {
-            Some([a, b]) if a == b => o += &format!(", ligne {a}"),
-            Some([a, b]) => o += &format!(", lignes {a} à {b}"),
+            Some([a, b]) if a == b => o += &tr!(", ligne {a}"),
+            Some([a, b]) => o += &tr!(", lignes {a} à {b}"),
             None => {}
         }
         if let Some(i) = self.instant {
-            o += &format!(", à {}", instant(i));
+            o += &tr!(", à {}", instant(i));
         }
         o
     }
@@ -128,7 +128,7 @@ impl Annotation {
     }
 
     fn montre(&self, id: &str) -> String {
-        let mut o = format!(
+        let mut o = tr!(
             "- {id}, {}{}, par {} ({}), {}\n  {}",
             self.chemin,
             self.ou.texte(),
@@ -142,14 +142,14 @@ impl Annotation {
             retrait(&self.texte, "  ")
         );
         if !self.extrait.is_empty() {
-            o += &format!("\n  Extrait :\n  > {}", retrait(&self.extrait, "  > "));
+            o += &tr!("\n  Extrait :\n  > {}", retrait(&self.extrait, "  > "));
         }
         if !self.reponses.is_empty() {
             o += tr!("\n  Réponses :");
         }
         for r in &self.reponses {
             let texte = retrait(&r.texte, "    ");
-            o += &format!("\n  - {} ({}) : {texte}", r.auteur, r.quand);
+            o += &tr!("\n  - {} ({}) : {texte}", r.auteur, r.quand);
         }
         o
     }
@@ -228,9 +228,12 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .map(|t| t.lue.montre(&t.id))
         .collect();
     if lues.is_empty() {
-        let ouverte = if toutes { "" } else { " ouverte" };
-        let sur = chemin.map(|c| format!(" sur « {c} »")).unwrap_or_default();
-        return Ok(format!("Aucune annotation{ouverte}{sur}."));
+        return Ok(match (toutes, chemin) {
+            (true, None) => tr!("Aucune annotation.").into(),
+            (false, None) => tr!("Aucune annotation ouverte.").into(),
+            (true, Some(c)) => tr!("Aucune annotation sur « {c} »."),
+            (false, Some(c)) => tr!("Aucune annotation ouverte sur « {c} »."),
+        });
     }
     let reste = lues.len().saturating_sub(MAX_LUES);
     let mut o = lues[..lues.len() - reste].join("\n");

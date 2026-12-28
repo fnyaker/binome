@@ -218,7 +218,7 @@ fn annotation(c: &Carte, id: &str, v: &Value) -> Option<Brut> {
     let lire = |cle: &str| v[cle].as_str().unwrap_or_default();
     let mut texte = format!("{}\n", lire("texte"));
     if !lire("extrait").is_empty() {
-        texte += &format!("Extrait : {}\n", lire("extrait"));
+        texte += &tr!("Extrait : {}\n", lire("extrait"));
     }
     for r in v["reponses"].as_array().into_iter().flatten() {
         let dit = |cle: &str| r[cle].as_str().unwrap_or_default();
@@ -296,20 +296,15 @@ pub(super) fn du_document(doc: &LoroDoc) -> Vec<Brut> {
             if let Ok(c) = cartes::lire(doc, &e) {
                 carte(&c, &mut out);
             } else if let Ok(e) = ops::element_info(doc, &e) {
-                let sorte = match e.kind.as_str() {
-                    kind::PORTAL => "Sous-canevas ",
-                    kind::CADRE => "Cadre ",
-                    _ => "",
-                };
                 let titre = premiere_ligne(&e.text);
                 out.push(Brut {
                     genre: CARTE,
                     cle: cle(CARTE, &e.id),
                     portee: PROJET.into(),
-                    titre: if titre.is_empty() {
-                        titre
-                    } else {
-                        format!("{sorte}{titre}")
+                    titre: match e.kind.as_str() {
+                        kind::PORTAL if !titre.is_empty() => tr!("Sous-canevas {titre}"),
+                        kind::CADRE if !titre.is_empty() => tr!("Cadre {titre}"),
+                        _ => titre,
                     },
                     texte: e.text,
                     donnees: Donnees {

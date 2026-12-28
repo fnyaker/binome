@@ -8,11 +8,12 @@ use binome_connaissances::index::Source;
 use binome_core::fichiers::Chemin;
 use binome_core::memoire::{self, MAX_NOTES, MAX_TEXTE, MAX_TITRE, Note, Souvenir};
 use binome_core::ops;
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr, trn};
 use serde_json::{Value, json};
 
 use super::Etat;
 use super::api::{lire_types, trouver};
+use super::fichiers as lecture;
 use super::resultats::{Resultat, portees, reference_fichier};
 use super::sources::{self, CARTE, DOCUMENT, Donnees, FICHIER, GENRES, MEMOIRE, MESSAGE};
 use crate::chat::now_rfc3339;
@@ -162,10 +163,12 @@ fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
     let etat = room.connaissances.etat();
     let mut out = match trouves.len() {
         0 => tr!("Rien trouvé pour « {} ».\n", question.trim()),
-        n => format!(
-            "{n} passage{} pour « {} ». {DONNEE}\n",
-            if n > 1 { "s" } else { "" },
-            question.trim()
+        n => trn!(
+            n,
+            "{n} passage pour « {question} ». {donnee}\n",
+            "{n} passages pour « {question} ». {donnee}\n",
+            question = question.trim(),
+            donnee = dire(DONNEE)
         ),
     };
     for (i, r) in trouves.iter().enumerate() {
@@ -330,7 +333,9 @@ fn montrer(s: &Source, endroit: Endroit, autour: usize) -> Result<String, String
     let fichier = s.cle.strip_prefix("fichier:");
     let nom = fichier.unwrap_or(&s.titre);
     if n == 0 {
-        let raison = d.ecarte.unwrap_or_else(|| tr!("rien à lire").into());
+        let raison = d
+            .ecarte
+            .map_or_else(|| tr!("rien à lire").into(), |r| lecture::en_mots(&r));
         return Err(tr!("« {nom} » n'a pas de texte dans l'index : {raison}."));
     }
     let voulus: Vec<usize> = match endroit {
@@ -366,7 +371,7 @@ fn montrer(s: &Source, endroit: Endroit, autour: usize) -> Result<String, String
         (None, Some(qui), Some(quand)) => format!("{nom} ({qui}, {quand}). "),
         _ => format!("{nom}. "),
     };
-    out += DONNEE;
+    out += dire(DONNEE);
     out += "\n\n";
     for i in a..=b {
         out += &passage(s, i, i == a);
@@ -448,7 +453,7 @@ fn liste(noms: &[String], max: usize) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     if noms.len() > max {
-        o += &format!("… et {} autres", noms.len() - max);
+        o += &tr!("… et {} autres", noms.len() - max);
     }
     o
 }
@@ -503,12 +508,12 @@ fn en_bref(room: &Room, agent: &str) -> String {
     let mut out = String::from(tr!("\nLe projet en bref."));
     let vide = out.len();
     for (quoi, noms) in [
-        ("Sous-canevas", canevas),
-        ("Dossiers", dossiers(room, agent)),
+        (tr!("Sous-canevas||plusieurs"), canevas),
+        (tr!("Dossiers"), dossiers(room, agent)),
     ] {
         if !noms.is_empty() {
             let lignes: String = liste(&noms, 20).chars().take(MAX_CONSIGNE / 4).collect();
-            out += &format!("\n{quoi} : {lignes}.");
+            out += &tr!("\n{quoi} : {lignes}.");
         }
     }
     out += &notes_en_bref(&notes, MAX_CONSIGNE.saturating_sub(out.chars().count()));
@@ -543,7 +548,7 @@ fn ligne_de_note(s: &Souvenir) -> String {
     let texte = s.texte.split_whitespace().collect::<Vec<_>>().join(" ");
     let court: String = texte.chars().take(MAX_NOTE).collect();
     let coupe = if court == texte { "" } else { "…" };
-    format!("\n- {} : {court}{coupe}", s.titre)
+    tr!("\n- {} : {court}{coupe}", s.titre)
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use binome_core::cartes::{self, Carte};
 use binome_core::croquis::{self, FORMES, HAUTEUR, LARGEUR, MAX_PAR_APPEL};
 use binome_core::modeles;
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -67,11 +67,6 @@ pub(crate) fn en_mots(room: &Room, c: &Carte) -> Option<String> {
     Some(croquis::decrire(&traits, fond.unwrap_or_default()))
 }
 
-fn combien(n: usize, fait: &str) -> String {
-    let s = if n > 1 { "s" } else { "" };
-    format!("{n} forme{s} {fait}{s}")
-}
-
 fn dessiner(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let id = text_arg(args, "carte")?;
     let (_, acteur) = room.chat().caller(agent_id)?;
@@ -95,11 +90,15 @@ fn dessiner(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     .map_err(|e| tr!("Dessin impossible : {e}"))?;
     let mut dits = Vec::new();
     if !plan.efface.is_empty() {
-        dits.push(combien(plan.efface.len(), tr!("effacée")));
+        dits.push(trn!(
+            plan.efface.len(),
+            "{n} forme effacée",
+            "{n} formes effacées"
+        ));
     }
     if !plan.ajoute.is_empty() {
         let ids: Vec<&str> = plan.ajoute.iter().map(|(id, _)| id.as_str()).collect();
-        let faites = combien(ids.len(), tr!("dessinée"));
+        let faites = trn!(ids.len(), "{n} forme dessinée", "{n} formes dessinées");
         dits.push(format!("{faites} ({})", ids.join(", ")));
     }
     let titre = &c.element.text;

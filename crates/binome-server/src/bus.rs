@@ -15,7 +15,7 @@ use binome_core::cartes::Carte;
 use binome_core::loro::LoroDoc;
 use binome_core::ops;
 use binome_core::protocol::ServerMsg;
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use binome_store::Journal;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -135,9 +135,8 @@ pub(crate) fn portee_en_mots(doc: &LoroDoc, e: &Evenement) -> String {
 /// « aucune carte ne le reçoit », « 1 carte le reçoit », « 2 cartes le reçoivent ».
 fn recues(n: usize) -> String {
     match n {
-        0 => "aucune carte ne le reçoit".into(),
-        1 => "1 carte le reçoit".into(),
-        n => format!("{n} cartes le reçoivent"),
+        0 => tr!("aucune carte ne le reçoit").into(),
+        n => trn!(n, "{n} carte le reçoit", "{n} cartes le reçoivent"),
     }
 }
 
@@ -572,7 +571,7 @@ fn decrire_evenements(
         liste
             .iter()
             .map(|e| {
-                format!(
+                tr!(
                     "- {} · {} · {} · de {} : {}",
                     e.horodatage,
                     e.sujet,
@@ -590,8 +589,8 @@ fn decrire_evenements(
 /// « avec schéma » pour un schéma à elle.
 fn carte_en_mots(c: &Carte, sujet: &bus::Sujet) -> String {
     let avec = match (sujet.type_echange(), &sujet.schema) {
-        (Some(t), _) => format!(", type {t}"),
-        (None, Some(_)) => ", avec schéma".into(),
+        (Some(t), _) => tr!(", type {t}"),
+        (None, Some(_)) => tr!(", avec schéma").into(),
         (None, None) => String::new(),
     };
     tr!(
@@ -635,14 +634,15 @@ fn lister(room: &Room, agent_id: &str) -> Result<String, String> {
     room.read(|d| {
         for sujet in &sujets {
             lignes.push(format!("- {sujet}"));
-            for (publie, verbe) in [(true, tr!("publié")), (false, tr!("écouté"))] {
-                let liste = qui(sujet, publie);
-                if !liste.is_empty() {
-                    lignes.push(format!("  {verbe} par : {}", liste.join(", ")));
-                }
+            let (publient, ecoutent) = (qui(sujet, true), qui(sujet, false));
+            if !publient.is_empty() {
+                lignes.push(tr!("  publié par : {}", publient.join(", ")));
+            }
+            if !ecoutent.is_empty() {
+                lignes.push(tr!("  écouté par : {}", ecoutent.join(", ")));
             }
             for e in dernieres.iter().filter(|e| &e.sujet == sujet) {
-                lignes.push(format!(
+                lignes.push(tr!(
                     "  dernière valeur ({}, horodatage {}, de {}) : {}",
                     portee_en_mots(d, e),
                     e.horodatage,

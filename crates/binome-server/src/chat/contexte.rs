@@ -10,7 +10,7 @@ use binome_agents::{Compaction, CompactionStatus, Event, SessionError, StopReaso
 use binome_core::protocol::{
     Activity, AgentContext, AgentState, ChatMessage, HarnessCommand, ServerMsg, ToolStatus,
 };
-use binome_langue::{texte, tr};
+use binome_langue::{dire, texte, tr};
 use binome_store::ProjectAgent;
 use binome_store::contexte::ContextSettings;
 use binome_store::passations::{HandoffReason, HandoffWay, NewHandoff};
@@ -174,6 +174,7 @@ pub(crate) fn parse(text: &str, names: &[String]) -> Option<Parsed> {
         "compacter" => Command::Compact,
         "vider" => Command::Clear,
         "contexte" => Command::Context,
+        // pas-un-texte : le nom de la commande
         "arreter" | "arrêter" => Command::Stop,
         _ => {
             return Some(Parsed::Other {
@@ -185,10 +186,20 @@ pub(crate) fn parse(text: &str, names: &[String]) -> Option<Parsed> {
     Some(Parsed::Binome(command))
 }
 
-/// La consigne fixe du résumé de passation.
-pub(crate) const HANDOFF_PROMPT: &str = texte!(
-    "Binome va compacter ton contexte. Écris ton résumé de passation, pour toi-même dans une session neuve, sous quatre titres : Décisions (ce qui a été décidé et pourquoi), État (où en est le travail), Fichiers (ceux que tu as touchés ou qu'il faudra relire), Suite (les prochaines étapes). Sois bref et précis, n'écris rien d'autre et ne mentionne personne."
+/// La consigne fixe du résumé de passation, après ce qui l'explique.
+const HANDOFF_PROMPT: &str = texte!(
+    "Écris ton résumé de passation, pour toi-même dans une session neuve, sous quatre titres : Décisions (ce qui a été décidé et pourquoi), État (où en est le travail), Fichiers (ceux que tu as touchés ou qu'il faudra relire), Suite (les prochaines étapes). Sois bref et précis, n'écris rien d'autre et ne mentionne personne."
 );
+
+/// Ce que l'agent reçoit pour écrire son résumé de passation.
+fn handoff_prompt(instantane: bool) -> String {
+    let pourquoi = if instantane {
+        tr!("L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard.")
+    } else {
+        tr!("Binome va compacter ton contexte.")
+    };
+    format!("{pourquoi} {}", dire(HANDOFF_PROMPT))
+}
 
 /// Ce que la consigne du premier tour d'une session neuve ajoute.
 pub(crate) fn handoff_instruction(summary: &str) -> String {
@@ -498,7 +509,7 @@ impl Inner {
         }
         Some(Activity::tool(
             &format!("compaction-{}", c.id),
-            HARNESS_COMPACTION,
+            dire(HARNESS_COMPACTION),
             status,
         ))
     }
@@ -506,7 +517,8 @@ impl Inner {
     #[mutants::skip] // journalisation seulement : l'échec d'écriture est signalé, pas géré
     fn add_handoff(&self, handoff: &NewHandoff) {
         if let Err(e) = self.journal.lock().unwrap().add_handoff(handoff) {
-            Self::log_store_error(tr!("résumé de passation non enregistré"), &e);
+            // pas-un-texte : journal technique
+            Self::log_store_error("résumé de passation non enregistré", &e);
         }
     }
 
@@ -569,11 +581,12 @@ impl Inner {
                 .and_then(|rt| rt.session.clone())
                 .filter(|a| a.session.is_alive());
             if active.is_none() {
-                let text = format!(
-                    "« {} » n'a pas de session ouverte : rien à {}.",
-                    agent.name,
-                    if instantane { "garder" } else { "compacter" }
-                );
+                let name = &agent.name;
+                let text = if instantane {
+                    tr!("« {name} » n'a pas de session ouverte : rien à garder.")
+                } else {
+                    tr!("« {name} » n'a pas de session ouverte : rien à compacter.")
+                };
                 self.post_system(&mut st, &text);
             } else {
                 let detail = Some(tr!("Résumé de passation…").to_string());
@@ -585,15 +598,7 @@ impl Inner {
         self.en_service(&mut self.state.lock().unwrap(), &mut agent);
         let settings = self.context_settings(&agent, active.session.model().as_deref());
         let before = active.track.lock().unwrap().context(settings);
-        let demande = if instantane {
-            HANDOFF_PROMPT.replacen(
-                "Binome va compacter ton contexte.",
-                tr!("L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard."),
-                1,
-            )
-        } else {
-            HANDOFF_PROMPT.to_string()
-        };
+        let demande = handoff_prompt(instantane);
         let (summary, result) = self.side_turn(&agent, &active, &demande).await;
         let summary = self.masque().mask(summary.trim());
         if !matches!(result, Ok(StopReason::EndTurn)) || summary.is_empty() {
@@ -602,15 +607,12 @@ impl Inner {
                 self.drop_session(&mut st, agent_id, &active);
             }
             self.set_state(&mut st, agent_id, AgentState::Idle, None);
-            let text = format!(
-                "{} de « {} » annulé : le résumé de passation n'a pas abouti.",
-                if instantane {
-                    "Instantané"
-                } else {
-                    "Compactage"
-                },
-                agent.name
-            );
+            let name = &agent.name;
+            let text = if instantane {
+                tr!("Instantané de « {name} » annulé : le résumé de passation n'a pas abouti.")
+            } else {
+                tr!("Compactage de « {name} » annulé : le résumé de passation n'a pas abouti.")
+            };
             return self.post_system(&mut st, &text);
         }
         let by_harness = !instantane && active.session.has_command("compact");
@@ -641,7 +643,7 @@ impl Inner {
         if by_harness {
             {
                 let mut st = self.state.lock().unwrap();
-                let detail = Some("Compactage (/compact)…".to_string());
+                let detail = Some(tr!("Compactage (/compact)…").to_string());
                 self.set_state(&mut st, agent_id, AgentState::Thinking, detail);
             }
             active
@@ -888,6 +890,21 @@ mod tests {
         assert_eq!(tokens(12_345), "12 345");
         assert_eq!(tokens(200_000), "200 000");
         assert_eq!(tokens(1_234_567), "1 234 567");
+    }
+
+    #[test]
+    fn the_handoff_request_says_why_first() {
+        let (compacter, garder) = (handoff_prompt(false), handoff_prompt(true));
+        assert_eq!(
+            compacter,
+            format!("Binome va compacter ton contexte. {HANDOFF_PROMPT}")
+        );
+        assert_eq!(
+            garder,
+            format!(
+                "L'humain garde un instantané de ton travail, pour pouvoir repartir d'ici plus tard. {HANDOFF_PROMPT}"
+            )
+        );
     }
 
     #[test]

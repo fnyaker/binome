@@ -70,15 +70,18 @@ impl Chat {
         }
         self.inner.post_system(
             &mut st,
-            &format!(
-                "« {} » repart d'un instantané{} : il l'aura à son prochain message.",
-                agent.name,
-                if nouveau {
-                    format!(" de « {} »", resume.agent_name)
-                } else {
-                    String::new()
-                }
-            ),
+            &if nouveau {
+                tr!(
+                    "« {} » repart d'un instantané de « {} » : il l'aura à son prochain message.",
+                    agent.name,
+                    resume.agent_name
+                )
+            } else {
+                tr!(
+                    "« {} » repart d'un instantané : il l'aura à son prochain message.",
+                    agent.name
+                )
+            },
         );
         Ok(agent.name)
     }

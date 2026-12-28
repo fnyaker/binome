@@ -77,7 +77,7 @@ fn message(carte: &str, d: &Demande) -> String {
         texte.push_str(&format!("\n{}", d.detail));
     }
     if let Some((nom, dit)) = &d.avant {
-        texte.push_str(&format!("\nCe qu'en a dit « {nom} » avant toi : {dit}"));
+        texte.push_str(&tr!("\nCe qu'en a dit « {nom} » avant toi : {dit}"));
     }
     texte.push_str(tr!("\nQuand elle est finie, appelle finir_tache avec un court résultat (bloquee si tu ne peux pas la faire). Ne la déplace pas toi-même : la carte s'en charge."));
     texte
@@ -243,17 +243,17 @@ impl Room {
             let titre = t.titre_de(&cle);
             let rendue = modeles::rendre(&t.parametres, &t.etat, &cle, &dit, bloquee)
                 .ok_or(tr!("Cette tâche n'est plus à toi."))?;
-            let quoi = if bloquee {
-                tr!("bloquée")
+            let resume = if bloquee {
+                tr!("« {titre} » bloquée")
             } else {
-                tr!("finie")
+                tr!("« {titre} » finie")
             };
             let agent = Actor {
                 id: agent_id.to_string(),
                 name: self.chat().agent_name(agent_id),
                 kind: ActorKind::Agent,
             };
-            if !self.ecrire_tache(&agent, &format!("« {titre} » {quoi}"), &t.id, &cle, &rendue) {
+            if !self.ecrire_tache(&agent, &resume, &t.id, &cle, &rendue) {
                 return Err(tr!("La carte n'a pas pu être modifiée.").into());
             }
             return Ok(if bloquee {

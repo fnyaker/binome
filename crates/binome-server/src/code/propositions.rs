@@ -45,12 +45,19 @@ fn inconnue(id: i64) -> Echec {
 
 /// Ce que l'agent reçoit.
 fn message(p: &Proposition, agent: &str, difference: &str) -> String {
-    let quoi = if p.base.is_none() {
-        tr!("Je te propose de créer")
+    let mut texte = if p.base.is_none() {
+        tr!(
+            "@{agent} Je te propose de créer `{}` (proposition n° {}).",
+            p.chemin,
+            p.id
+        )
     } else {
-        tr!("Je te propose un changement dans")
+        tr!(
+            "@{agent} Je te propose un changement dans `{}` (proposition n° {}).",
+            p.chemin,
+            p.id
+        )
     };
-    let mut texte = format!("@{agent} {quoi} `{}` (proposition n° {}).", p.chemin, p.id);
     if !p.commentaire.is_empty() {
         texte.push_str(&format!("\n\n{}", p.commentaire));
     }
@@ -59,7 +66,7 @@ fn message(p: &Proposition, agent: &str, difference: &str) -> String {
     while difference.contains(&cloture) {
         cloture.push('`');
     }
-    texte.push_str(&format!(
+    texte.push_str(&tr!(
         "\n\n{cloture}diff\n{difference}\n{cloture}\n\nRéponds avec l'outil repondre_proposition : id {}, decision « appliquer » (Binome l'écrit dans le fichier) ou « refuser », et un mot d'explication.",
         p.id
     ));

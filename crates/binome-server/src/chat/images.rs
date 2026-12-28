@@ -6,7 +6,7 @@ use base64::Engine as _;
 use binome_agents::{AgentStatus as HarnessStatus, Block};
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus, ServerMsg};
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 
 use super::{Inner, Runtime, new_message};
 
@@ -63,7 +63,7 @@ pub(super) fn composer(
             } else {
                 tr!("Images jointes que tu ne peux pas voir (ton harness n'accepte pas les images)")
             };
-            texte.push_str(&format!("\n\n{quoi} : {}", noms(images)));
+            texte.push_str(&tr!("\n\n{quoi} : {}", noms(images)));
         }
         envoi.blocs.push(Block::Text(texte));
         for image in images {
@@ -106,9 +106,10 @@ impl Inner {
             .map(|p| self.effective(&p, None).image_max_count as usize)
             .unwrap_or_default();
         if images.len() > max {
-            let s = if max > 1 { "s" } else { "" };
-            return Err(format!(
-                "Message non envoyé : {max} image{s} au plus par message (réglage « Images par message »)."
+            return Err(trn!(
+                max,
+                "Message non envoyé : {n} image au plus par message (réglage « Images par message »).",
+                "Message non envoyé : {n} images au plus par message (réglage « Images par message »)."
             ));
         }
         images

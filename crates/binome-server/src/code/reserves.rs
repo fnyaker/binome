@@ -176,7 +176,7 @@ impl Reserves {
         if !autres.is_empty() {
             let mut lignes = autres[..autres.len().min(MAX_LIGNES)].join("\n");
             if autres.len() > MAX_LIGNES {
-                lignes.push_str(&format!("\n- … et {} autres", autres.len() - MAX_LIGNES));
+                lignes.push_str(&tr!("\n- … et {} autres", autres.len() - MAX_LIGNES));
             }
             dit.push(tr!(
                 "[Binome] Réservé par d'autres agents, n'y écris pas sans leur accord :\n{lignes}"
@@ -272,7 +272,7 @@ pub(super) fn chemins(bruts: &[&str]) -> Result<Vec<String>, String> {
     let mut lus = Vec::new();
     for brut in bruts {
         let chemin = Chemin::lire(brut.trim_end_matches('/'))
-            .map_err(|e| format!("« {brut} » : {e}"))?
+            .map_err(|e| tr!("« {brut} » : {e}"))?
             .texte();
         if !lus.contains(&chemin) {
             lus.push(chemin);

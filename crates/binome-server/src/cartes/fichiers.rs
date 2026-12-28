@@ -50,8 +50,16 @@ pub(crate) struct Liens {
     surveillance: Mutex<Option<Surveillance>>,
 }
 
+/// `texte` a-t-il le début de `modele`, jusqu'à son nom, écrit `\0` ?
+fn commence_comme(texte: &str, modele: &str) -> bool {
+    modele
+        .split_once('\0')
+        .is_some_and(|(debut, _)| texte.starts_with(debut))
+}
+
 fn statut(texte: String) -> Refus {
-    let code = if texte.starts_with("Fichier introuvable") {
+    // Le même texte que `Racines::lire_chemin`, dans la langue de Binome.
+    let code = if commence_comme(&texte, &tr!("Fichier introuvable : « {} ».", '\0')) {
         StatusCode::NOT_FOUND
     } else {
         StatusCode::FORBIDDEN
@@ -652,6 +660,15 @@ mod tests {
         .unwrap();
         room.regler_fichiers();
         assert!(surveillee());
+    }
+
+    #[test]
+    fn a_text_is_known_by_its_beginning_in_any_language() {
+        let modele = "File not found: “\0”.";
+        assert!(commence_comme("File not found: “a”.", modele));
+        assert!(!commence_comme("“a” leads outside", modele));
+        assert!(!commence_comme("File not found", modele));
+        assert!(!commence_comme("a", "sans nom"));
     }
 
     #[test]

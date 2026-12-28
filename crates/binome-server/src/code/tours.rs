@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
-use binome_langue::texte;
+use binome_langue::{texte, tr};
 use binome_store::versions::{Auteur, Historique, Note, Nouvelle, Trace};
 use tokio::task::JoinHandle;
 
@@ -61,7 +61,7 @@ fn part(tours: &[Tour], chemin: &str, finit: Option<u64>) -> Part {
 /// La première ligne d'une demande, pour nommer ce qu'elle a changé.
 pub(super) fn titre(demande: &str) -> String {
     let ligne = demande.lines().map(str::trim).find(|l| !l.is_empty());
-    let ligne = ligne.unwrap_or("Changements");
+    let ligne = ligne.unwrap_or(tr!("Changements"));
     match ligne.char_indices().nth(MAX_TITRE) {
         Some((fin, _)) => format!("{}…", ligne[..fin].trim_end()),
         None => ligne.to_string(),
@@ -115,7 +115,12 @@ impl Code {
             })?;
             Ok(true)
         };
-        let mut fait = une(&Auteur::dehors(), None, DEHORS, &dehors)?;
+        let mut fait = une(
+            &Auteur::dehors(),
+            None,
+            binome_langue::dire(DEHORS),
+            &dehors,
+        )?;
         for t in &dehors {
             h.noter(&Note {
                 chemin: t.chemin.clone(),
@@ -127,7 +132,7 @@ impl Code {
             let traces = parts.remove(&t.id).unwrap_or_default();
             fait |= une(&t.auteur, t.message.as_deref(), &t.titre, &traces)?;
         }
-        let titre = "Pendant plusieurs tours";
+        let titre = tr!("Pendant plusieurs tours");
         fait |= une(&Auteur::plusieurs_agents(), None, titre, &plusieurs)?;
         Ok(fait)
     }

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use binome_core::Actor;
 use binome_core::protocol::ApprovalKind;
-use binome_langue::tr;
+use binome_langue::{dire, tr, trn};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -47,8 +47,8 @@ pub(crate) fn tool_list() -> Vec<Value> {
     ]
 }
 
-pub(super) fn pluriel(n: usize, mot: &str) -> String {
-    format!("{n} {mot}{}", if n > 1 { "s" } else { "" })
+pub(super) fn commits(n: usize) -> String {
+    trn!(n, "{n} commit", "{n} commits")
 }
 
 /// Des lignes, au plus [`LIGNES_MAX`], et combien il en manque sur `total`.
@@ -75,10 +75,10 @@ fn detail_envoi(e: &Envoi) -> String {
         .commits
         .iter()
         .map(|(id, titre)| format!("{} {titre}", id.get(..7).unwrap_or(id)));
-    format!(
+    tr!(
         "Vers {}\n{} :\n{}",
         e.vers(),
-        pluriel(e.avance, "commit"),
+        commits(e.avance),
         borner(lignes, e.avance)
     )
 }
@@ -104,7 +104,8 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
     room.chat().caller(agent)?;
     if !room.a_un_depot()? {
         return Err(tr!(
-            "{ABSENT} L'humain le crée dans la carte Code, onglet Git."
+            "{} L'humain le crée dans la carte Code, onglet Git.",
+            dire(ABSENT)
         ));
     }
     if room.identite().await.is_none() {
@@ -122,7 +123,7 @@ pub(crate) async fn commiter(room: &Room, agent: &str, args: &Value) -> Result<S
         return Err(tr!("Des fichiers sont en conflit : finis d'abord la fusion.").into());
     }
     let sur = etat.branche.as_deref().unwrap_or("HEAD");
-    let combien = pluriel(choisis.len(), "fichier");
+    let combien = trn!(choisis.len(), "{n} fichier", "{n} fichiers");
     room.chat()
         .approve_detail(
             agent,
@@ -217,10 +218,11 @@ pub(crate) async fn recuperer(room: &Room, agent: &str, regle: &Regle) -> Result
     }
     Ok(match ecart.la {
         0 => tr!("Rien à récupérer : « {} » est à jour.", source.branche),
-        n => tr!(
-            "{} de plus : « {} » est au niveau du distant.",
-            pluriel(n, "commit"),
-            source.branche
+        n => trn!(
+            n,
+            "{n} commit de plus : « {branche} » est au niveau du distant.",
+            "{n} commits de plus : « {branche} » est au niveau du distant.",
+            branche = source.branche
         ),
     })
 }

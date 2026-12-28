@@ -105,14 +105,11 @@ impl Panne {
             self.detail
         );
         if !faits.is_empty() {
-            dit.push_str(&format!(
-                "\nActions déjà lancées :\n- {}",
-                faits.join("\n- ")
-            ));
+            dit.push_str(&tr!("\nActions déjà lancées :\n- {}", faits.join("\n- ")));
         }
         if !m.text.trim().is_empty() {
             let texte: String = m.text.trim().chars().take(MAX_REPRIS).collect();
-            dit.push_str(&format!("\nDéjà écrit : {texte}"));
+            dit.push_str(&tr!("\nDéjà écrit : {texte}"));
         }
         Some(dit)
     }
@@ -169,7 +166,7 @@ pub(super) fn duree(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m:02}"),
+        (h, m) => tr!("{h} h {m:02}"),
     }
 }
 
@@ -238,15 +235,16 @@ impl Inner {
             self.annoncer_secours(agent_id, None);
             return None;
         };
-        let retour = match reglages.fallback_return {
-            0 => String::new(),
-            n => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
+        let dit = phrase(&panne.texte);
+        let texte = match reglages.fallback_return {
+            0 => tr!("{dit} Il continue avec {}.", nom(&modele)),
+            n => tr!(
+                "{dit} Il continue avec {}, et réessaie {} dans {}.",
+                nom(&modele),
+                nom(&premier),
+                duree(n)
+            ),
         };
-        let texte = tr!(
-            "{} Il continue avec {}{retour}.",
-            phrase(&panne.texte),
-            nom(&modele)
-        );
         self.annoncer_secours(agent_id, Some(nom(&modele)));
         rt.secours = Some(EnSecours {
             modele,
@@ -287,7 +285,8 @@ impl Inner {
         if let Some(avis) = avis
             && let Err(e) = self.code.prevenir_copie(agent_id, avis)
         {
-            Self::log_store_error(tr!("avis sur une copie non gardé"), &e.texte());
+            // pas-un-texte : journal technique
+            Self::log_store_error("avis sur une copie non gardé", &e.texte());
         }
     }
 
@@ -401,12 +400,12 @@ impl Chat {
         {
             return Ok(());
         }
-        let quoi = if pause {
-            tr!("est en pause : ce que tu lui écris l'attend.")
+        let nom = &agent.name;
+        self.say_system(&if pause {
+            tr!("« {nom} » est en pause : ce que tu lui écris l'attend.")
         } else {
-            tr!("reprend.")
-        };
-        self.say_system(&format!("« {} » {quoi}", agent.name));
+            tr!("« {nom} » reprend.")
+        });
         Ok(())
     }
 

@@ -85,15 +85,15 @@ fn is_ordinary(agent: &ProjectAgent) -> bool {
 /// Ce qu'on ajoute à une ligne de `lister_agents` : le rôle de l'agent.
 pub(crate) fn role_suffix(agent: &ProjectAgent, agents: &[ProjectAgent]) -> String {
     if super::flux::est_jetable(agent) {
-        " — agent jetable d'un flux".into()
+        tr!(" — agent jetable d'un flux").into()
     } else if agent.is_subagent() {
-        format!(
+        tr!(
             " — sous-agent de {} (copie de {})",
             name_of(agents, agent.spawned_by.as_deref()),
             name_of(agents, agent.based_on.as_deref())
         )
     } else if agent.duplicable {
-        " — dupliquable".into()
+        tr!(" — dupliquable").into()
     } else {
         String::new()
     }
