@@ -26,6 +26,8 @@ pub(crate) struct Propose {
 }
 
 /// Ceux que connaît ce Binome.
+// Mutant équivalent tant que rien n'est publié : le catalogue livré est vide.
+#[mutants::skip]
 pub(crate) fn livre() -> Vec<Propose> {
     serde_json::from_str(include_str!("../../../../plugins/catalogue.json"))
         .expect("le catalogue livré est lisible")
