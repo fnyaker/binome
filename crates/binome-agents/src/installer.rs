@@ -1223,7 +1223,8 @@ pub mod textes {
                  ~/.copilot : sans un oui, la connexion n'est pas gardée."
             }
             "goose" => {
-                "Choisir « Manual Configuration », puis le fournisseur et sa clé : les autres \
+                "Choisir « Manual Configuration » (« Configure Providers » les fois suivantes), puis \
+                 le fournisseur et sa clé : les autres \
                  choix reviennent sur localhost."
             }
             _ => return None,
@@ -1313,6 +1314,11 @@ mod tests {
         std::iter::from_fn(|| rx.try_recv().ok()).collect()
     }
 
+    async fn premiere(rx: &mut UnboundedReceiver<String>) -> String {
+        let ligne = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await;
+        ligne.expect("rien n'est suivi").unwrap()
+    }
+
     fn executable(chemin: &Path, script: &str) {
         std::fs::create_dir_all(chemin.parent().unwrap()).unwrap();
         std::fs::write(chemin, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -1350,6 +1356,56 @@ mod tests {
             }
         }
         assert!(recette("inconnu").is_none());
+    }
+
+    /// Les commandes essayées pour de vrai (`docs/harness-serveur.md` § 2).
+    #[test]
+    fn every_way_to_connect_is_the_one_that_was_tried() {
+        use Retour::*;
+        let mut vues = vec![];
+        for r in RECETTES {
+            for v in r.voies {
+                let env: String = v.env.iter().map(|(n, x)| format!("{n}={x} ")).collect();
+                let args = v.args.join(" ");
+                vues.push((r.id, v.id, format!("{env}{args}"), v.retour));
+            }
+        }
+        let methode = "auth login --provider openai --method ChatGPT Pro/Plus (headless)";
+        let attendues = [
+            ("claude-code", "abonnement", "auth login", Evite),
+            ("claude-code", "console", "auth login --console", Evite),
+            ("codex", "chatgpt", "login --device-auth", Evite),
+            (
+                "pi",
+                "chatgpt",
+                "auth login openai-codex --no-browser",
+                Evite,
+            ),
+            (
+                "pi",
+                "copilot",
+                "auth login github-copilot --no-browser",
+                Evite,
+            ),
+            ("pi", "menu", "", Possible),
+            ("opencode", "chatgpt", methode, Evite),
+            ("opencode", "menu", "auth login", Possible),
+            ("qwen-code", "menu", "", Aucun),
+            ("gemini", "google", "NO_BROWSER=true ", Evite),
+            ("copilot", "github", "login --device-code", Evite),
+            ("cursor", "cursor", "NO_OPEN_BROWSER=1 login", Aucun),
+            ("goose", "menu", "configure", Possible),
+            ("kimi", "kimi", "login --region global", Aucun),
+            ("kilo", "kilo", "account login", Aucun),
+            (
+                "devin",
+                "devin",
+                "auth login --force-manual-token-flow",
+                Evite,
+            ),
+            ("grok", "xai", "login --device-auth", Evite),
+        ];
+        assert_eq!(vues, attendues.map(|(h, v, c, r)| (h, v, c.to_string(), r)));
     }
 
     #[test]
@@ -1608,9 +1664,9 @@ mod tests {
         let (couper, arret) = watch::channel(false);
         let choisies = Choisies::new();
         let suivre = async {
-            let ligne = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await;
+            let ligne = premiere(&mut rx).await;
             couper.send(true).unwrap();
-            ligne.unwrap().unwrap()
+            ligne
         };
         let (r, ligne) = tokio::join!(c.i.installer("codex", &choisies, tx, arret), suivre);
         assert_eq!((r, ligne.as_str()), (Err(Erreur::Annulee), "un"));
@@ -1677,7 +1733,7 @@ mod tests {
         let choisies = Choisies::new();
         let debut = Instant::now();
         let annuler = async {
-            rx.recv().await;
+            premiere(&mut rx).await;
             assert_eq!(fuyards(&c), [true; 3]);
             couper.send(true).unwrap();
         };
@@ -1716,7 +1772,7 @@ mod tests {
         let (tx, mut rx) = unbounded_channel();
         let (couper, arret) = watch::channel(false);
         let pendant = async {
-            rx.recv().await;
+            premiere(&mut rx).await;
             assert_eq!(c.erreur("codex").await, Erreur::DejaEnCours);
             // Un autre harness, lui, s'installe.
             c.installeur(&format!(
