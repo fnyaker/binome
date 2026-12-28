@@ -54,11 +54,11 @@ test("avec une deuxième machine, un harness et un agent choisissent où travail
   await expect(dialog.getByLabel("Machine de opencode")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  await page.route("**/api/harnesses", async (route) => {
-    const r = await route.fetch();
-    const vu = await r.json();
-    await route.fulfill({ response: r, json: { ...vu, machines: [{ nom: "pc", allumee: false }, ...vu.machines] } });
-  });
+  // Lue une fois : relayée à chaque demande, la réponse se perdrait quand la
+  // page se recharge en plein milieu.
+  const vu = await (await page.request.get("/api/harnesses", { headers: { "x-binome-token": "e2e" } })).json();
+  const avecPc = { ...vu, machines: [{ nom: "pc", allumee: false }, ...vu.machines] };
+  await page.route("**/api/harnesses", (route) => route.fulfill({ json: avecPc }));
   await page.reload();
   dialog = await ouvrir(page, "Agents et modèles");
   const duHarness = dialog.getByLabel("Machine de opencode");
