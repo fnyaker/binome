@@ -245,6 +245,41 @@ async fn a_backend_sees_the_state_change_and_its_deletion_is_noted() {
     wait_for("l'effacement noté", || marque.exists()).await;
 }
 
+/// `toujours` : il tourne projet fermé, repart avec Binome, et l'arrêt d'urgence
+/// le tient arrêté.
+#[tokio::test]
+async fn a_permanent_backend_starts_again_with_binome() {
+    let mut e = Env::avec_moteur().await;
+    app_approval(&e, "backend", "auto");
+    let m = json!({ "backend": { "langage": "python", "vie": "toujours" } });
+    let id = e.carte_backend(PYTHON, m).await;
+    e.attendre_phase(&id, "marche").await;
+    e.state.emergency_stop(Some(&e.project)).await;
+    let v = e.attendre_phase(&id, "arrete").await;
+    assert_eq!(v["etat"]["raison"], "à la main");
+    e.geste(&id, "vue").await;
+    assert_eq!(e.phase(&id).await["etat"]["phase"], "arrete");
+
+    e.state.flush_all();
+    let store = Store::open(e.data.path()).unwrap();
+    let search = Search {
+        dirs: vec![e.bin.path().into()],
+        home: Some(e.home.path().into()),
+        servers: Vec::new(),
+    };
+    let agents = Agents::with_search(store.root(), search);
+    e.state = AppState::with_agents(store, TOKEN, agents);
+    e.state.init().await;
+    let prise = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    e.host = prise.local_addr().unwrap().to_string();
+    tokio::spawn(binome_server::serve(prise, e.state.clone()));
+    e.attendre_phase(&id, "marche").await;
+    // Archivé, le projet l'arrête.
+    let archive = json!({ "agents": two_agents(), "archived": true });
+    assert!(e.put_project(archive).await.status().is_success());
+    e.attendre_phase(&id, "arrete").await;
+}
+
 #[tokio::test]
 async fn a_backend_that_falls_gets_up_then_stays_down() {
     let e = Env::avec_moteur().await;
