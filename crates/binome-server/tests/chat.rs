@@ -192,6 +192,7 @@ case "$1" in
     fi
     [ "$3" != --format ] || { sed -n "s|^$5 ||p" "$d/images"; exit 0; }
     [ -e "$d/image" ]; exit $? ;;
+  pull) [ -e "$d/pull-casse" ] || exit 0; echo "Error: image inconnue" >&2; exit 1 ;;
   build)
     if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
