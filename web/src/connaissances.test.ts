@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type EtatConnaissances,
   type Resultat,
+  SOURCES,
   TEXTE_MAX,
   TITRE_MAX,
   absente,
@@ -142,6 +143,7 @@ describe("où vit un résultat", () => {
     expect(cibleDe(r({ type: "conversation", cible: "7", page: 12 }))).toEqual({ t: "conversation", id: "7", message: 12 });
     expect(cibleDe(r({ type: "conversation", cible: "7" }))).toEqual({ t: "conversation", id: "7", message: 1 });
     expect(cibleDe(r({ type: "conversation" }))).toBeNull();
+    expect(SOURCES.at(-1)).toEqual({ type: "conversation", nom: "ChatGPT et Claude", icone: "fil" });
   });
 });
 

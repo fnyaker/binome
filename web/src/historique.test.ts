@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type Bilan, type Importe, debutAvant, debutPour, direBilan, direService, historiqueApi, nomService } from "./historique";
+import { type Bilan, type Importe, SERVICES, debutAvant, debutPour, direBilan, direService, historiqueApi, nomService } from "./historique";
 
 const appels: { route: string; methode: string; corps: unknown }[] = [];
 let reponse: (route: string) => Response;
@@ -64,7 +64,13 @@ describe("ce qui se dit", () => {
     expect(direService({ ...i, conversations: 2, au: "2026-06-15T12:00:00Z" })).toBe("2 conversations, de mars 2023 à juin 2026");
     expect(direService({ ...i, du: "" })).toBe("1 conversation");
     expect(direService({ ...i, au: "" })).toBe("1 conversation");
-    expect(nomService("chatgpt")).toBe("ChatGPT");
+    expect([nomService("chatgpt"), nomService("claude")]).toEqual(["ChatGPT", "Claude"]);
+  });
+  it("chaque service dit où demander son archive, chez lui", () => {
+    const [g, c] = SERVICES;
+    expect([g.chemin, c.chemin]).toEqual([expect.stringMatching(/^Paramètres, .*Exporter les données/), expect.stringMatching(/^Paramètres, .*sur un ordinateur\.$/)]);
+    expect(new URL(g.aide).host).toBe("help.openai.com");
+    expect(new URL(c.aide).host).toBe("support.claude.com");
   });
   it("une page montre le message cherché et ce qui le précède", () => {
     expect([1, 6, 7, 200].map(debutPour)).toEqual([1, 1, 2, 195]);
