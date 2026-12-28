@@ -66,6 +66,7 @@ pub(super) async fn servir(
     let service = Service {
         politique: &politique(&dossier),
         telecharger: false,
+        sorte: None,
     };
     let mut r = service::servir(contenu, &entetes, &service);
     // Une page isolée a l'origine `null` : ses polices et ses modules se

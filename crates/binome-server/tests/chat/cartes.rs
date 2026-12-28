@@ -1273,7 +1273,10 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         ),
         "{csp}"
     );
-    assert!(csp.contains("connect-src 'none';"), "{csp}");
+    assert!(
+        csp.contains("connect-src http://localhost:") && csp.contains("/d/; form-action"),
+        "{csp}"
+    );
     // WebRTC ne passe pas par la CSP : aucune connexion hors de l'origine.
     assert_eq!(h["connection-allowlist"], "(response-origin)");
     let body = page.text().await.unwrap();
@@ -1321,7 +1324,10 @@ async fn the_card_origin_serves_the_page_with_a_strict_policy() {
         .to_str()
         .unwrap()
         .to_string();
-    assert!(csp.contains("connect-src https://a.fr;"), "{csp}");
+    assert!(
+        csp.contains(&format!("connect-src http://{origine}/d/ https://a.fr;")),
+        "{csp}"
+    );
     let a: Value = e
         .get_carte(&id, "/adresse?hote=localhost")
         .await

@@ -627,7 +627,8 @@ impl Reseau {
 /// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
 /// gros fichiers (et rien d'autre de secret). Une carte à `ouvrier` peut en
 /// lancer un, écrit par elle (`blob:`) : il hérite de cette politique et ne sort
-/// donc pas plus que la page. Une carte à module `rust` peut lancer du WASM, mais
+/// donc pas plus que la page. Toute carte lit les documents déposés dans son
+/// projet, sous `/d/` et là seulement (`docs/back-end.md` § 5). Une carte à module `rust` peut lancer du WASM, mais
 /// plus évaluer du texte (`eval`) : elle en a moins que les autres, pas plus.
 pub fn csp(
     origine: &str,
@@ -636,10 +637,9 @@ pub fn csp(
     ouvrier: bool,
     rust: bool,
 ) -> String {
-    let mut connect: Vec<&str> = Vec::new();
-    if fichiers || ouvrier {
-        connect.push(origine);
-    }
+    let documents = format!("{origine}/d/");
+    let siens = |tout: bool| if tout { origine } else { documents.as_str() };
+    let mut connect = vec![siens(fichiers || ouvrier)];
     let img = match reseau {
         Some(o) if !o.is_empty() => {
             connect.extend(o.iter().map(String::as_str));
@@ -647,16 +647,8 @@ pub fn csp(
         }
         _ => String::new(),
     };
-    let connect = if connect.is_empty() {
-        "'none'".to_string()
-    } else {
-        connect.join(" ")
-    };
-    let media = if fichiers {
-        format!("{origine} data: blob:")
-    } else {
-        "data: blob:".into()
-    };
+    let connect = connect.join(" ");
+    let media = siens(fichiers);
     let ouvriers = if ouvrier { "blob:" } else { "'none'" };
     // Le script de l'ouvrier d'`occt` évalue le sien.
     let eval = if rust && !ouvrier {
@@ -665,7 +657,7 @@ pub fn csp(
         "'unsafe-eval'"
     };
     format!(
-        "default-src 'none'; script-src 'unsafe-inline' {eval} {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
+        "default-src 'none'; script-src 'unsafe-inline' {eval} {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media} data: blob:; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
     )
 }
 
@@ -1258,7 +1250,10 @@ mod tests {
             r.contains("connect-src http://localhost:7071 https://a.fr;"),
             "{r}"
         );
-        assert!(csp(o, None, false, false, false).contains("media-src data: blob:;"));
+        assert!(
+            csp(o, None, false, false, false)
+                .contains("media-src http://localhost:7071/d/ data: blob:;")
+        );
     }
 
     #[test]
@@ -1270,7 +1265,10 @@ mod tests {
         assert!(c.ends_with("; worker-src blob:"), "{c}");
         // Il charge son code et rien d'autre : le réseau reste fermé.
         assert!(c.contains("connect-src http://localhost:7071;"), "{c}");
-        assert!(c.contains("media-src data: blob:;"), "{c}");
+        assert!(
+            c.contains("media-src http://localhost:7071/d/ data: blob:;"),
+            "{c}"
+        );
     }
 
     #[test]
@@ -1291,7 +1289,7 @@ mod tests {
         let sans = csp(o, None, false, false, false);
         assert_eq!(
             sans,
-            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src http://localhost:7071/d/ data: blob:; connect-src http://localhost:7071/d/; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
         );
         assert_eq!(
             csp(o, Some(&[]), false, false, false),
@@ -1306,14 +1304,17 @@ mod tests {
             false,
         );
         assert!(
-            avec.contains("connect-src https://a.fr https://b.fr;"),
+            avec.contains("connect-src http://localhost:7071/d/ https://a.fr https://b.fr;"),
             "{avec}"
         );
         assert!(
             avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
             "{avec}"
         );
-        assert!(csp(o, Some(&["*".into()]), false, false, false).contains("connect-src *;"));
+        assert!(
+            csp(o, Some(&["*".into()]), false, false, false)
+                .contains("connect-src http://localhost:7071/d/ *;")
+        );
     }
 
     #[test]

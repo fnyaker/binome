@@ -19,7 +19,7 @@ binome-distant = { path = "../binome-distant" }
 binome-machines = { path = "../binome-machines" }
 binome-maitre = { path = "../binome-maitre" }
 binome-miroir = { path = "../binome-miroir" }
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
 binome-partage = { path = "../binome-partage" }
 binome-voix.workspace = true
 anyhow.workspace = true

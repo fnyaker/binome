@@ -25,6 +25,17 @@ export interface Canal {
   fermer(): void;
 }
 
+/** La référence d'un document déposé : le type d'échange `document`, à passer
+ * telle quelle dans un message ou dans l'état. */
+export interface ReferenceDocument {
+  /** L'empreinte du contenu. */
+  document: string;
+  nom: string;
+  type: string;
+  /** En octets. */
+  taille: number;
+}
+
 export interface Theme {
   /** `encre`, `papier` ou `systeme`. */
   nom: string;
@@ -113,6 +124,20 @@ export interface Binome {
     lister(motif: string): Promise<{ chemin: string; taille: number }[]>;
     surChangement(motif: string, f: (changements: { chemin: string; existe: boolean }[]) => void): Promise<() => void>;
     ecrire(chemin: string, contenu: string | ArrayBuffer | ArrayBufferView): Promise<unknown>;
+  };
+
+  /** Les gros contenus (tableur, PDF, image, son) que les cartes se passent.
+   * Un document que rien ne cite plus (l'état d'une carte, la dernière valeur
+   * d'un sujet, un message) s'efface après un jour. */
+  documents: {
+    /** Dépose un contenu, 512 Mio au plus ; `nom` et `type` d'un `File` par défaut. */
+    deposer(
+      contenu: string | Blob | ArrayBuffer | ArrayBufferView,
+      options?: { nom?: string; type?: string },
+    ): Promise<ReferenceDocument>;
+    lire(reference: ReferenceDocument): Promise<ArrayBuffer>;
+    /** Une adresse pour `<img>`, `<audio>` ou `<video>`. */
+    url(reference: ReferenceDocument): Promise<string>;
   };
 }
 

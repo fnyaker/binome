@@ -204,6 +204,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::langages::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
+    tools.extend(crate::cartes::pieces::outils::tool_list());
     tools.extend(crate::croquis::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(depot::tool_list());
@@ -220,7 +221,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-const LIBELLES: [(&str, &str); 81] = [
+const LIBELLES: [(&str, &str); 83] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -279,6 +280,8 @@ const LIBELLES: [(&str, &str); 81] = [
     ("montrer_fichier", "Te montre un fichier"),
     ("annotations", "Lit tes annotations"),
     ("repondre_annotation", "Répond à ton annotation"),
+    ("lire_document", "Lit un document des cartes"),
+    ("deposer_document", "Dépose un document pour les cartes"),
     ("finir_tache", "Rend sa tâche"),
     ("reserver_fichier", "Réserve des fichiers"),
     ("liberer_fichier", "Libère des fichiers"),
@@ -633,6 +636,11 @@ async fn call_tool(
                 let trouve = crate::connaissances::outils::call(room, agent_id, other, args);
                 let mut rendu = trouve.await.map(|r| r.map(Into::into));
                 if rendu.is_none() {
+                    let documents =
+                        crate::cartes::pieces::outils::call(room, agent_id, other, args);
+                    rendu = documents.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
                     rendu = recettes::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
@@ -929,10 +937,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 76);
-        assert_eq!(names(true).len(), 78);
-        assert_eq!(names(true)[..76], names(false)[..]);
-        assert_eq!(names(true)[76..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 78);
+        assert_eq!(names(true).len(), 80);
+        assert_eq!(names(true)[..78], names(false)[..]);
+        assert_eq!(names(true)[78..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -985,6 +993,8 @@ mod tests {
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
+                "lire_document",
+                "deposer_document",
                 "dessiner_croquis",
                 "chercher",
                 "lire_source",

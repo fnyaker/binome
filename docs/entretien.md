@@ -12,6 +12,7 @@ s'y installe sans un geste de l'humain.
 | Compilations et téléchargements | par projet : cache de Cargo, dossier personnel des recettes | les modules des cartes ; tout, si le projet travaille |
 | Corbeille | un projet supprimé par ligne | |
 | Sauvegardes | par projet : les automatiques, sauf la dernière | la dernière automatique, celles faites à la main ou avant une conversion ou une restauration |
+| Documents des cartes | par projet : ceux que plus rien ne cite, déposés depuis plus d'une heure ([back-end.md](back-end.md) § 5) | ceux qu'une carte, un document, un flux ou un message cite |
 | Versions des fichiers | par projet | la dernière mesure des fichiers ; tout, si le projet travaille |
 
 « Nettoyer » dit d'abord ce qui sera perdu et ce que cela rend. La ligne est

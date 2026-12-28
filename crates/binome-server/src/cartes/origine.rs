@@ -40,7 +40,7 @@ pub(crate) struct Origine {
     /// Ceux des pages des cartes.
     billets: Mutex<Billets>,
     /// Les jetons de leurs fichiers.
-    jetons: Mutex<Billets>,
+    pub(super) jetons: Mutex<Billets>,
     /// Ceux des aperçus.
     apercus: Mutex<Billets>,
     /// Ceux des pages HTML du projet (voir [`super::pages`]).
@@ -153,6 +153,10 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/assets/{fichier}", get(police))
         .route("/bibliotheques/{fichier}", get(bibliotheque))
         .route("/f/{jeton}/{*chemin}", get(fichier_de_carte))
+        .route(
+            "/d/{jeton}/{document}/{nom}",
+            get(super::pieces::routes::servir),
+        )
         .route("/h/{billet}/{*chemin}", get(super::pages::servir))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn_with_state(state.clone(), nom_local))

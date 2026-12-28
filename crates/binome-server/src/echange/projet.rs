@@ -6,6 +6,7 @@
 //!   projet.json        le document : son état, jamais son historique
 //!   conversation.json  messages et canaux, si on les a demandés
 //!   images/            celles que citent les messages
+//!   pieces/            les documents que citent les cartes et les messages
 //!   fichiers/          les fichiers du projet, sans ce qui a l'air d'un secret
 //! ```
 //!
@@ -26,13 +27,16 @@ use binome_core::{ActorKind, new_id};
 use binome_flux::Flux;
 use binome_store::coffre::Masque;
 use binome_store::echange::{Apport, Preparation};
+use binome_store::pieces::{DOSSIER, est_empreinte, relever_empreintes};
 use binome_store::roles::{self, Role};
 use binome_store::settings::{validate_accent, validate_agents};
 use binome_store::{ProjectAgent, ProjectInfo, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
+use crate::cartes::pieces::Rangement;
 use crate::chat::MAIN_CHANNEL;
 
 use super::archive::{Archive, Ecriture};
@@ -48,6 +52,7 @@ const DOCUMENT: &str = "projet.json";
 const CONVERSATION: &str = "conversation.json";
 const IMAGES: &str = "images/";
 const FICHIERS: &str = "fichiers/";
+const PIECES: &str = "pieces/";
 /// Un JSON se lit en mémoire.
 const MAX_JSON: u64 = 128 << 20;
 const MAX_IMAGE: u64 = 64 << 20;
@@ -261,9 +266,12 @@ pub(super) fn exporter<W: Write + Seek>(
     }
     z.json(DOCUMENT, &marque)?;
 
+    let mut citees = HashSet::new();
+    relever_empreintes(&marque.to_string(), &mut citees);
     if choix.conversation {
-        exporter_conversation(s, z, &mut ecarts).map_err(|e| dit(&e))?;
+        exporter_conversation(s, z, &mut ecarts, &mut citees).map_err(|e| dit(&e))?;
     }
+    exporter_pieces(s, z, &mut ecarts, citees)?;
     if choix.fichiers {
         exporter_fichiers(s, z, &mut ecarts)?;
     }
@@ -274,6 +282,7 @@ fn exporter_conversation<W: Write + Seek>(
     s: &Source,
     z: &mut Ecriture<W>,
     ecarts: &mut Ecarts,
+    citees: &mut HashSet<String>,
 ) -> Result<(), String> {
     let id = &s.info.id;
     let journal = s.store.journal(id).map_err(|e| e.to_string())?;
@@ -293,7 +302,43 @@ fn exporter_conversation<W: Write + Seek>(
             Err(_) => ecarts.dire(format!("Image « {} » introuvable", image.name)),
         }
     }
-    z.json(CONVERSATION, &masquer(s.masque, json!(c)))
+    let conversation = masquer(s.masque, json!(c));
+    relever_empreintes(&conversation.to_string(), citees);
+    z.json(CONVERSATION, &conversation)
+}
+
+/// Les documents cités par ce qui part ; les autres restent. Une empreinte qui
+/// n'est pas celle d'un document (un commit, une somme) ne dit rien.
+fn exporter_pieces<W: Write + Seek>(
+    s: &Source,
+    z: &mut Ecriture<W>,
+    ecarts: &mut Ecarts,
+    citees: HashSet<String>,
+) -> Result<(), String> {
+    let rangement = Rangement::de(s.store, &s.info.id);
+    let mut citees: Vec<String> = citees.into_iter().collect();
+    citees.sort();
+    for document in citees {
+        let ouvrir = || rangement.ouvrir(&document).ok();
+        let Some((f, taille)) = ouvrir() else {
+            continue;
+        };
+        match s.masque.dans(f, taille) {
+            Ok(false) => {}
+            Ok(true) => {
+                ecarts.dire("Un document des cartes contient un secret du coffre : il reste ici");
+                continue;
+            }
+            Err(_) => {
+                ecarts.dire("Un document des cartes est illisible");
+                continue;
+            }
+        }
+        if let Some((f, _)) = ouvrir() {
+            z.ajouter(&format!("{PIECES}{document}"), f, false)?;
+        }
+    }
+    Ok(())
 }
 
 fn exporter_fichiers<W: Write + Seek>(
@@ -592,6 +637,7 @@ pub(super) fn importer<R: Read + Seek>(
 
     let fichiers = extraire_fichiers(&mut a, preparation.dossier(), &mut ecarts)?;
     let images = extraire_images(&mut a, preparation.dossier(), &mut ecarts)?;
+    extraire_pieces(&mut a, preparation.dossier(), &mut ecarts)?;
     let conversation = match a.json(CONVERSATION, MAX_JSON)? {
         Some(v) => lire_conversation(v, &ids, &images, &mut ecarts),
         None => Conversation::default(),
@@ -688,6 +734,41 @@ fn extraire_fichiers<R: Read + Seek>(
         a.extraire(FICHIERS, &gardes, &vers.join("espace-agents"))?;
     }
     Ok(gardes)
+}
+
+/// Les documents des cartes : chacun doit être celui que dit son nom.
+fn extraire_pieces<R: Read + Seek>(
+    a: &mut Archive<R>,
+    vers: &Path,
+    ecarts: &mut Ecarts,
+) -> Result<(), String> {
+    let (bons, autres): (Vec<String>, Vec<String>) =
+        a.sous(PIECES).into_iter().partition(|n| est_empreinte(n));
+    let mut refuses = autres.len();
+    if !bons.is_empty() {
+        let dossier = vers.join(DOSSIER);
+        a.extraire(PIECES, &bons, &dossier)?;
+        for nom in &bons {
+            let chemin = dossier.join(nom);
+            let panne = |e: std::io::Error| format!("Écriture impossible : {e}.");
+            let mut calcul = Sha256::new();
+            let mut f = fs::File::open(&chemin).map_err(panne)?;
+            std::io::copy(&mut f, &mut calcul).map_err(panne)?;
+            let vraie: String = calcul
+                .finalize()
+                .iter()
+                .map(|o| format!("{o:02x}"))
+                .collect();
+            if vraie != *nom {
+                fs::remove_file(&chemin).map_err(panne)?;
+                refuses += 1;
+            }
+        }
+    }
+    if refuses > 0 {
+        ecarts.dire(format!("Documents des cartes abîmés : {refuses}"));
+    }
+    Ok(())
 }
 
 /// Les images : leur contenu dit leur type, comme quand on les joint.

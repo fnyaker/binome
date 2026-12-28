@@ -68,6 +68,26 @@
     "exemple": { "chemin": "src/main.rs", "ligne": 10, "fin": 24 }
   },
   {
+    "nom": "document",
+    "role": "un gros contenu (tableur, PDF, image, son) déposé avec binome.documents.deposer : sa référence, jamais ses octets",
+    "schema": {
+      "type": "object",
+      "required": ["document", "nom", "type", "taille"],
+      "properties": {
+        "document": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "nom": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "taille": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "exemple": {
+      "document": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "nom": "mesures.csv",
+      "type": "text/csv",
+      "taille": 48210
+    }
+  },
+  {
     "nom": "texte",
     "role": "un texte entier ; format : texte, markdown, mermaid, json…",
     "schema": {

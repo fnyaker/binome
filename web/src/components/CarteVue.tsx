@@ -154,6 +154,8 @@ export default function CarteVue(props: PropsCarte) {
     },
     fichiers: (op, q) => api.carte.fichiers(sync.projectId, props.id, op, q),
     ecrireFichier: (corps) => api.carte.ecrireFichier(sync.projectId, props.id, corps),
+    deposerDocument: (contenu, nom, type) => api.carte.deposerDocument(sync.projectId, props.id, contenu, nom, type),
+    urlDocument: (reference) => api.carte.urlDocument(sync.projectId, props.id, reference),
     echap: () => props.onEchap?.(),
     molette: ({ x, y, ...m }) => {
       if (!cadre) return;

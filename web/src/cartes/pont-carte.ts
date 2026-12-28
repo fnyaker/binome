@@ -65,6 +65,15 @@ export interface ChangementFichier {
   existe: boolean;
 }
 
+/** La référence d'un document déposé (docs/back-end.md § 5) : le type d'échange
+ * `document`, à passer telle quelle dans un message ou dans l'état. */
+export interface ReferenceDocument {
+  document: string;
+  nom: string;
+  type: string;
+  taille: number;
+}
+
 /** Un abonné aux changements des fichiers : l'expression de son motif
  * (donnée par le moteur) et sa fonction. */
 interface AbonneFichiers {
@@ -135,6 +144,17 @@ export interface Binome {
      * rend de quoi se désabonner. */
     surChangement(motif: string, f: (changements: ChangementFichier[]) => void): Promise<() => void>;
     ecrire(chemin: string, contenu: string | ArrayBuffer | ArrayBufferView): Promise<unknown>;
+  };
+  /** Les gros contenus que les cartes se passent (docs/back-end.md § 5). */
+  documents: {
+    /** Dépose un contenu et rend sa référence ; `nom` et `type` d'un `File` par défaut. */
+    deposer(
+      contenu: string | Blob | ArrayBuffer | ArrayBufferView,
+      options?: { nom?: string; type?: string },
+    ): Promise<ReferenceDocument>;
+    lire(reference: ReferenceDocument): Promise<ArrayBuffer>;
+    /** Une adresse pour `<img>`, `<audio>` ou `<video>`. */
+    url(reference: ReferenceDocument): Promise<string>;
   };
 }
 
@@ -400,6 +420,9 @@ export function installerPont(init: Init, env: Environnement) {
     ecouter,
     proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
   };
+  const urlDocument = async ({ document, nom, type }: ReferenceDocument) =>
+    absolue(((await appeler("documents.url", { document, nom, type })) as { url: string }).url);
+
   const binome: Binome = {
     carte: { id: init.carte, titre: init.titre },
     etat: {
@@ -503,6 +526,26 @@ export function installerPont(init: Init, env: Environnement) {
           return Promise.reject(new Error("Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets."));
         return appeler("fichiers.ecrire", { chemin, base64: versBase64(octets) });
       },
+    },
+    documents: {
+      deposer: async (contenu, { nom, type } = {}) => {
+        const { name, type: sien } = (contenu instanceof Blob ? contenu : {}) as Partial<File>;
+        const octets = contenu instanceof ArrayBuffer || ArrayBuffer.isView(contenu);
+        if (typeof contenu !== "string" && sien === undefined && !octets)
+          throw new Error("Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets.");
+        return (await appeler("documents.deposer", {
+          // Un Blob passe d'une page à l'autre sans que ses octets soient copiés.
+          contenu: new Blob([contenu as BlobPart]),
+          nom: nom ?? name ?? "document",
+          type: type ?? sien ?? (octets ? "" : "text/plain"),
+        })) as ReferenceDocument;
+      },
+      lire: async (reference) => {
+        const r = await charger(await urlDocument(reference));
+        if (!r.ok) throw new Error(`Lecture impossible : « ${reference.nom} » (${r.status}).`);
+        return r.arrayBuffer();
+      },
+      url: urlDocument,
     },
   };
 

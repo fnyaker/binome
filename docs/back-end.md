@@ -97,14 +97,71 @@ dépose, et le message porte sa référence, de type d'échange `document` :
 { "document": "<sha-256>", "nom": "mesures.csv", "type": "text/csv", "taille": 48210 }
 ```
 
-`binome.documents.deposer(contenu, { nom, type })` rend la référence,
-`binome.documents.lire(reference)` les octets, `binome.documents.url(reference)`
-une adresse pour `<img>` ou `<video>`, dans la page seulement.
+Toute carte peut s'en servir, sans droit à demander : elle ne lit que ce dont
+elle a la référence, dans son projet.
 
-Sur `documents.sock`, une connexion par échange : une ligne JSON
-(`{ "op": "deposer", "nom", "type", "taille" }` ou `{ "op": "lire", "document" }`),
-puis les octets ; la réponse est une ligne JSON (la référence, ou
-`{ "erreur": "…" }`), suivie des octets pour une lecture.
+**Dans la page** :
+
+- `binome.documents.deposer(contenu, { nom, type })` rend la référence. Le
+  contenu est un texte, un `Blob`, un `File`, un `ArrayBuffer` ou un tableau
+  d'octets ; un `File` donne son nom et son type ;
+- `binome.documents.lire(reference)` rend les octets (`ArrayBuffer`) ;
+- `binome.documents.url(reference)` rend une adresse pour `<img>`, `<audio>` ou
+  `<video>`, avec lecture par morceaux.
+
+**Dans le back-end**, sur `documents.sock`, une connexion par échange : une
+ligne JSON, puis les octets s'il y en a.
+
+| Demande | Réponse |
+| --- | --- |
+| `{ "op": "deposer", "nom", "type", "taille" }`, puis `taille` octets | la référence |
+| `{ "op": "lire", "document" }` | `{ "document", "taille" }`, puis `taille` octets |
+
+Un refus est une ligne `{ "erreur": "…" }`. Pour un dépôt, elle arrive après les
+octets annoncés : un programme qui écrit tout avant de lire n'est pas coupé.
+
+Deux petites bibliothèques sans dépendance le font
+(`crates/binome-server/src/cartes/sdk/`) :
+
+| Python (`documents.py`) | JavaScript (`documents.mjs`) |
+| --- | --- |
+| `deposer(contenu, nom, type)` | `deposer(contenu, { nom, type })` |
+| `deposer_fichier(chemin, nom, type)` | `deposerFichier(chemin, { nom, type })` |
+| `lire(reference)` | `lire(reference)` |
+| `lire_dans(reference, chemin)` | `lireDans(reference, chemin)` |
+
+**Pour les agents**, `lire_document` rend le nom, la taille et un extrait de
+4 000 octets, ou copie le document dans le dossier des fichiers déposés ;
+`deposer_document` dépose un fichier du projet ou un texte. Le contenu entier
+n'entre jamais dans leur contexte.
+
+**Où il va** : `<projet>/pieces/<sha-256>`, écrit au fil de l'eau à côté puis mis
+en place d'un coup. Deux dépôts du même contenu n'en gardent qu'un.
+
+| Borne | Valeur |
+| --- | --- |
+| Un document | 512 Mio |
+| Tous ceux d'un projet | 2 Gio |
+| Dépôts à la fois, par projet | 8, les autres attendent |
+| Échanges à la fois, par conteneur | 16 |
+| Silence | 60 s, puis l'échange est abandonné |
+
+**Ce qui s'efface** : un document que rien ne cite plus, un jour après son
+dépôt, à l'ouverture du projet ; après 10 minutes si le projet est plein. Le
+citent : l'état ou les versions d'une carte, un document ou un flux du projet,
+un message d'une conversation, les messages que le bus garde. La mémoire propre
+d'un back-end (`/donnees`) ne compte pas : Binome ne la lit pas. Un back-end qui
+veut garder un document met sa référence dans l'état de la carte, ou copie les
+octets chez lui. Entretien montre leur place et les nettoie
+([entretien.md](entretien.md) § 1). Les documents cités partent avec le projet
+exporté ([partage.md](partage.md)).
+
+**L'adresse** : `/d/{jeton}/{document}/{nom}?type=` sur l'origine des cartes. Le
+jeton est celui des fichiers de la carte et ne vaut que pour son projet. Un
+document ne s'exécute jamais : tout texte, HTML compris, est servi comme du
+texte brut ; ce qui n'est ni texte, ni image, ni son, ni vidéo, ni PDF, comme
+des octets ; et la page qu'on en ouvrirait n'a droit à rien. Un SVG s'affiche
+dans `<img>`, où ses scripts ne tournent pas.
 
 ## 6. Un arrêt net
 

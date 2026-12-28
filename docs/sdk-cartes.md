@@ -73,6 +73,7 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.canal(sujet)` | une valeur partagée, comme un curseur |
 | `binome.appeler`, `binome.repondre` | une question à une autre carte, et sa réponse |
 | `binome.fichiers` | `lire`, `url`, `lister`, `surChangement`, `ecrire` |
+| `binome.documents` | `deposer`, `lire`, `url` : un gros contenu à passer à une autre carte ([back-end.md](back-end.md) § 5) |
 | `binome.canevas` | `lire`, `modifier` un élément du canevas |
 | `binome.demander(question, agent)` | un message à un agent |
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |

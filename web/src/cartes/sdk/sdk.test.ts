@@ -12,7 +12,7 @@ import type { Binome } from "./binome";
 const versSdk = (p: Pont): Binome => p;
 const versPont = (s: Binome): Pont => s;
 type Memes<A, B> = [keyof A, keyof B] extends [keyof B, keyof A] ? true : false;
-const memesNoms: Memes<Pont, Binome> & Memes<Pont["fichiers"], Binome["fichiers"]> & Memes<Pont["etat"], Binome["etat"]> = true;
+const memesNoms: Memes<Pont, Binome> & Memes<Pont["fichiers"], Binome["fichiers"]> & Memes<Pont["etat"], Binome["etat"]> & Memes<Pont["documents"], Binome["documents"]> = true;
 
 describe("le SDK des cartes", () => {
   it("nomme tout ce que le pont offre", () => {

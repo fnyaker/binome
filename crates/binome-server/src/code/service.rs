@@ -118,12 +118,17 @@ fn au_fil(f: std::fs::File, debut: u64, longueur: u64) -> Body {
 pub(crate) struct Service<'a> {
     pub(crate) politique: &'a str,
     pub(crate) telecharger: bool,
+    /// Son type ; `None` : d'après son nom et son début.
+    pub(crate) sorte: Option<&'a str>,
 }
 
 /// La réponse à une requête (`demande` : ses en-têtes) qui veut `c`.
 pub(crate) fn servir(c: Contenu, demande: &HeaderMap, s: &Service) -> Response {
     let etiquette = format!("\"{}\"", c.empreinte);
-    let mut sorte = type_de(c.nom(), c.vue());
+    let mut sorte = match s.sorte {
+        Some(t) => t.to_string(),
+        None => type_de(c.nom(), c.vue()),
+    };
     if sorte.starts_with("text/") {
         sorte.push_str("; charset=utf-8");
     }

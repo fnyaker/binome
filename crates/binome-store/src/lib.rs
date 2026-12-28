@@ -9,6 +9,7 @@
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
 //!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
 //!     conversions/   documents convertis, qui se refont (voir `docs/fichier.md`)
+//!     pieces/        documents échangés entre cartes (voir `docs/back-end.md` § 5)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
@@ -49,6 +50,7 @@ pub mod modeles;
 mod moments;
 pub mod passations;
 pub mod permissions;
+pub mod pieces;
 pub mod poids;
 pub mod projets;
 pub mod qualite;
