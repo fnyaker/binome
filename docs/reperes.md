@@ -50,6 +50,7 @@ une fenêtre déjà ouverte.
   (`web/src/signets.ts`) ; celui d'un canevas supprimé ne se montre pas.
 - **Ranger** : le choix, un cadre ou tout le canevas ; en rangées, dans l'ordre
   de lecture, sans changer de taille ; ce qui est épinglé dans un cadre y reste.
+  La vue s'amène sur ce qui vient d'être rangé.
   Calculé par le moteur (`binome_core::cadres::ranger`), annulé d'un seul geste :
   `POST /api/projects/{id}/ranger { cadre? | elements? | canevas? }` rend
   `{ elements, avant, apres }` (400 si c'est refusé, 403 si le projet est archivé
