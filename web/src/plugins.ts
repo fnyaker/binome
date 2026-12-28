@@ -1,7 +1,7 @@
 // Les plugins vus de l'interface (docs/plugins.md) : les routes du moteur et
 // ce qu'on en dit. Le moteur vérifie les paquets ; ici, rien n'est décidé.
 
-import { sessionToken } from "./api";
+import { type ServeurMcp, sessionToken } from "./api";
 import { demander, direTaille } from "./echange";
 import { propre } from "./fichier";
 
@@ -173,7 +173,7 @@ export function listerContenu(f: Fiche): { titre: string; noms: string[] }[] {
     { titre: "Flux", noms: modeles("flux") },
     { titre: "Rôles", noms: f.roles },
     { titre: "Méthodes, pas encore données aux agents", noms: f.methodes },
-    { titre: "Serveurs MCP, pas encore donnés aux agents", noms: f.serveurs },
+    { titre: "Outils pour les agents (serveurs MCP), dans leur conteneur", noms: f.serveurs },
   ].filter((g) => g.noms.length > 0);
 }
 
@@ -275,3 +275,10 @@ export const carteOuverte = (elements: Elements, canevas: string, avec: Pick<Ave
     const fichier = (parametres as Record<string, unknown> | undefined)?.[avec.parametre];
     return typeof fichier === "string" && propre(fichier) === propre(chemin);
   });
+
+/** Les outils que donnent aux agents les plugins allumés : `command` est le nom
+ * du plugin, le moteur garde la vraie. */
+export const outilsDesPlugins = (l: DuProjet[]): (ServeurMcp & { kind: "command" })[] =>
+  l
+    .filter((d) => d.allume && d.etat === "pret")
+    .flatMap((d) => (d.fiche?.serveurs ?? []).map((name) => ({ name, everyone: true, kind: "command", command: d.nom, args: [], env: [] })));

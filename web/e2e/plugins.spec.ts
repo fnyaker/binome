@@ -63,6 +63,16 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   await caseDuProjet.click();
   await expect(caseDuProjet).toBeChecked();
   await page.screenshot({ path: info.outputPath("plugins-projet.png") });
+  // Ses outils vont aux agents, sauf à ceux qu'on décoche.
+  await rubrique(reglagesDuProjet, "Serveurs MCP");
+  const outils = reglagesDuProjet.locator(`[data-serveur="${nom}-outils"]`);
+  await expect(outils).toContainText(`Plugin ${nom}`);
+  await expect(outils.getByRole("button")).toHaveCount(0);
+  const recoit = outils.getByLabel(`Assistant reçoit ${nom}-outils`);
+  await expect(recoit).toBeChecked();
+  await page.screenshot({ path: info.outputPath("plugins-outils.png") });
+  await recoit.click();
+  await expect(recoit).not.toBeChecked();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "+ Modèle" }).click();
   const modeles = page.getByRole("dialog", { name: "Modèles" });

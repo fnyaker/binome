@@ -19,8 +19,14 @@ const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
  * éventuel) et rend l'erreur du moteur, ou `null`. */
 export default function ServeursMcpSection(props: {
   serveurs: ServeurMcp[];
-  /** Vu d'un projet : ses agents, et les serveurs des réglages. */
-  projet?: { id: string; agents: ProjectAgent[]; herites: ServeurMcp[]; onAgent: (id: string, s: ServeurMcp) => void };
+  /** Vu d'un projet : ses agents, les serveurs des réglages et ceux des plugins. */
+  projet?: {
+    id: string;
+    agents: ProjectAgent[];
+    herites: ServeurMcp[];
+    plugins: ServeurMcp[];
+    onAgent: (id: string, s: ServeurMcp) => void;
+  };
   onChange: (liste: ServeurMcp[], renomme?: { de: string; vers: string }) => Promise<string | null>;
 }) {
   const [saisie, setSaisie] = createSignal<Saisie | null>(null);
@@ -157,11 +163,13 @@ export default function ServeursMcpSection(props: {
     return envoyer(ajouter(props.serveurs, lus));
   };
 
-  const ligne = (s: ServeurMcp, herite: boolean) => (
+  const ligne = (s: ServeurMcp, herite: boolean, plugin = false) => (
     <li data-serveur={s.name} classList={{ herite }}>
       <div class="element-texte">
         <span class="element-nom mono">{s.name}</span>
-        <span class="mono small muted chemin">{resume(s)}</span>
+        <Show when={!plugin} fallback={<span class="small muted">Outils pour les agents en conteneur</span>}>
+          <span class="mono small muted chemin">{resume(s)}</span>
+        </Show>
       </div>
       <Show when={!props.projet}>
         <label class="element-case">
@@ -175,12 +183,14 @@ export default function ServeursMcpSection(props: {
         </label>
       </Show>
       <Show when={herite}>
-        <span class="etat-herite">Hérité de l'application</span>
+        <span class="etat-herite">{plugin ? `Plugin ${resume(s)}` : "Hérité de l'application"}</span>
       </Show>
       <div class="element-actions">
-        <button class="petit discret" aria-label={`Essayer ${s.name}`} disabled={enEssai(s.name)} onClick={() => void essayer(s.name, s)}>
-          Essayer
-        </button>
+        <Show when={!plugin}>
+          <button class="petit discret" aria-label={`Essayer ${s.name}`} disabled={enEssai(s.name)} onClick={() => void essayer(s.name, s)}>
+            Essayer
+          </button>
+        </Show>
         <Show when={!herite}>
           <button class="petit discret" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s), s.name)}>
             Modifier
@@ -214,7 +224,7 @@ export default function ServeursMcpSection(props: {
       <Essai nom={s.name} />
     </li>
   );
-  const vide = () => props.serveurs.length === 0 && (props.projet?.herites.length ?? 0) === 0;
+  const vide = () => props.serveurs.length === 0 && [...(props.projet?.herites ?? []), ...(props.projet?.plugins ?? [])].length === 0;
   const Pied = (p: { valider: string; children?: JSX.Element }) => (
     <div class="groupe-pied">
       <Erreur />
@@ -271,6 +281,7 @@ export default function ServeursMcpSection(props: {
         <ul class="liste-reglages">
           <For each={props.projet?.herites ?? []}>{(s) => ligne(s, true)}</For>
           <For each={props.serveurs}>{(s) => ligne(s, false)}</For>
+          <For each={props.projet?.plugins ?? []}>{(s) => ligne(s, true, true)}</For>
           <Show when={vide()}>
             <li class="liste-vide">Aucun serveur ajouté.</li>
           </Show>

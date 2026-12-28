@@ -25,6 +25,7 @@ import {
   seMetAJour,
   listerContenu,
   nomVersion,
+  outilsDesPlugins,
   pluginsApi,
   pourquoiPas,
   signalerPlugins,
@@ -120,7 +121,7 @@ describe("les phrases", () => {
       { titre: "Flux", noms: ["Alerte"] },
       { titre: "Rôles", noms: ["Marin"] },
       { titre: "Méthodes, pas encore données aux agents", noms: ["lire-un-bulletin"] },
-      { titre: "Serveurs MCP, pas encore donnés aux agents", noms: ["radar"] },
+      { titre: "Outils pour les agents (serveurs MCP), dans leur conteneur", noms: ["radar"] },
     ]);
   });
 
@@ -361,4 +362,22 @@ describe("les appels", () => {
   test("l'icône se lit avec le jeton", () => {
     expect(adresseIcone(fiche({ nom: "a.b", empreinte: "e" }))).toBe(`/api/plugins/a.b/e/icone?token=${sessionToken()}`);
   });
+});
+
+test("les outils des plugins allumés, un par un", () => {
+  const p = (nom: string, change: Partial<DuProjet>): DuProjet => ({
+    nom,
+    version: "1",
+    empreinte: "e",
+    allume: true,
+    herite: false,
+    utilise: true,
+    etat: "pret",
+    fiche: fiche({ nom, serveurs: [`${nom}-1`, `${nom}-2`] }),
+    ...change,
+  });
+  const l = outilsDesPlugins([p("a", {}), p("b", { allume: false }), p("c", { etat: "en-attente" }), p("d", { fiche: undefined })]);
+  expect(l).toEqual(
+    ["a-1", "a-2"].map((name) => ({ name, everyone: true, kind: "command", command: "a", args: [], env: [] })),
+  );
 });
