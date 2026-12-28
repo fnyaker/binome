@@ -43,6 +43,8 @@ export interface Hote {
   historique(sujet: string, nombre: number): Promise<unknown>;
   /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
   appeler(sujet: string, donnees: unknown, options: { delai?: number; portee?: string }): Promise<unknown>;
+  /** Appelle une fonction du back-end de la carte (docs/back-end.md). */
+  appelerBackend(nom: string, donnees: unknown, delai?: number): Promise<unknown>;
   /** La réponse de la carte à la question `appel`. */
   repondre(appel: number, reponse: { donnees: unknown } | { erreur: string }): Promise<void>;
   /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
@@ -90,7 +92,7 @@ const MAX_ERREURS_PAR_CHARGEMENT = 50;
 const MAX_MESSAGE = 1000;
 const MAX_PILE = 2000;
 /** Ce que le moteur limite lui-même, selon le réglage busRate. */
-const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre"];
+const LIMITES_PAR_LE_MOTEUR = ["bus.emettre", "bus.appeler", "bus.repondre", "backend.appeler"];
 /** Les champs connus d'une erreur ; tout autre devient « page ». */
 const CHAMPS_ERREUR = ["js", "html", "bibliotheque"];
 
@@ -219,6 +221,11 @@ export function creerPontHote(
         const sujet = texteNonVide(a.sujet, "sujet");
         const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
         return hote.appeler(sujet, a.donnees ?? null, { delai, portee: lirePortee(a.portee) });
+      }
+      case "backend.appeler": {
+        const nom = texteNonVide(a.nom, "nom");
+        const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
+        return hote.appelerBackend(nom, a.donnees ?? null, delai);
       }
       case "bus.repondre": {
         const { erreur } = a;

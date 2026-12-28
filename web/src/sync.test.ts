@@ -373,6 +373,19 @@ describe("présence", () => {
     expect(vus).toHaveLength(1);
   });
 
+  it("annonce l'état du back-end d'une carte jusqu'au désabonnement", () => {
+    const { sync, ws } = connected();
+    const vus: unknown[] = [];
+    const fin = sync.surBackend((carte, etat) => vus.push([carte, etat]));
+    const etat = { phase: "echec", raison: "arrêté" };
+    ws.receive(JSON.stringify({ type: "backend", carte: "c1", etat }));
+    ws.receive(JSON.stringify({ type: "backend", carte: "c1", etat: null }));
+    expect(vus).toEqual([["c1", etat], ["c1", null]]);
+    fin();
+    ws.receive(JSON.stringify({ type: "backend", carte: "c1", etat }));
+    expect(vus).toHaveLength(2);
+  });
+
   it("journalise les erreurs du serveur", () => {
     const { ws } = connected();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

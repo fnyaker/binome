@@ -37,11 +37,15 @@ export interface ElementJSON {
   js?: string;
   /** Son module Rust, si elle en a un (docs/rust.md). */
   rust?: string;
+  /** Le programme de son back-end, si elle en a un (docs/back-end.md). */
+  backend?: string;
   manifeste?: unknown;
   etat?: Record<string, unknown>;
   createur?: string;
   reseauAccorde?: string[];
   reseauRefuse?: string[];
+  backendAccorde?: string[];
+  backendRefuse?: string[];
   couleursPropres?: string[];
   /** Son modèle et ses paramètres (docs/modeles.md), écrits par le moteur. */
   modele?: LienModele;
@@ -238,13 +242,15 @@ export function choisirFichier(doc: LoroDoc, id: string, chemin: string, titre: 
 export function appliquerCode(
   doc: LoroDoc,
   id: string,
-  code: { html: string; css: string; js: string; rust?: string },
+  code: { html: string; css: string; js: string; rust?: string; backend?: string },
   manifeste: unknown,
 ) {
   const e = child(doc, "elements", id);
-  // Une carte sans module Rust n'a pas son texte (docs/rust.md).
-  if (code.rust && !e.get("rust")) e.setContainer("rust", new LoroText());
-  if (e.get("rust")) childText(doc, "elements", id, "rust").update(code.rust ?? "");
+  // Une carte sans module Rust, ou sans back-end, n'a pas son texte.
+  for (const champ of ["rust", "backend"] as const) {
+    if (code[champ] && !e.get(champ)) e.setContainer(champ, new LoroText());
+    if (e.get(champ)) childText(doc, "elements", id, champ).update(code[champ] ?? "");
+  }
   for (const champ of ["html", "css", "js"] as const) childText(doc, "elements", id, champ).update(code[champ]);
   e.set("manifeste", manifeste as never);
 }
@@ -332,8 +338,8 @@ export function copier(p: ProjectJSON, ids: string[]): Copie[] {
 
 /** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
  * donnés à l'original (le réseau se redemande). */
-const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse"]);
-const TEXTES = new Set(["text", "html", "css", "js", "rust"]);
+const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse", "backendAccorde", "backendRefuse"]);
+const TEXTES = new Set(["text", "html", "css", "js", "rust", "backend"]);
 
 /** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. Une
  * copie va dans la copie de son cadre, sinon dans celui où elle tombe. */

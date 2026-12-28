@@ -1,0 +1,12 @@
+/* Le back-end d'une carte (docs/back-end.md). */
+.backend-etat { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.backend-etat p { display: flex; flex-wrap: wrap; gap: 0 var(--space-8); margin: 0; overflow-wrap: anywhere; }
+.backend-raison { min-width: 0; }
+.backend-journal { min-height: 84px; max-height: 180px; margin: 0; padding: var(--space-8); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-field); white-space: pre-wrap; overflow-wrap: anywhere; }
+.backend-gestes { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* Dans la carte : seul l'état est en rouge, le reste se lit. */
+.carte-erreurs.backend-etat { max-height: 75%; color: var(--text); }
+.onglet-code.avec-backend:not([hidden]) { flex-direction: column; gap: var(--space-8); }
+.avec-backend > .backend-etat { flex: none; max-height: 50%; overflow: auto; }
+.backend-depart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.backend-depart p { flex: 1 1 260px; margin: 0; color: var(--text-dim); }

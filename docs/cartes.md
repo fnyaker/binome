@@ -292,6 +292,7 @@ est la fenêtre de la carte, ou son parent).
 | `binome.historique(sujet, n)` | les `n` derniers événements du sujet, le plus ancien d'abord |
 | `binome.canal(sujet)` | une valeur partagée : `{ lire, ecrire, surChangement, fermer }` ([echanges.md](echanges.md) § 2) |
 | `binome.appeler(sujet, donnees?, { portee, delai }?)`, `binome.repondre(sujet, f)` | une question à une autre carte et sa réponse ([echanges.md](echanges.md) § 3) |
+| `binome.backend.appeler(nom, donnees?, { delai }?)` | une fonction du back-end de la carte et sa réponse ([back-end.md](back-end.md) § 3) |
 | `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
 | `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |

@@ -31,6 +31,7 @@ beforeEach(() => {
     retenir: vi.fn(async () => ({ id: "n1" })),
     historique: vi.fn(async () => [1, 2]),
     appeler: vi.fn(async () => ({ somme: 3 })),
+    appelerBackend: vi.fn(async () => ({ moyenne: 2 })),
     repondre: vi.fn(async () => {}),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
@@ -53,6 +54,17 @@ const ok = (n: number, valeur: unknown = null) => ({ binome: 1, n, ok: true, val
 const ko = (n: number, erreur: string) => ({ binome: 1, n, ok: false, erreur });
 
 describe("les appels de la carte", () => {
+  it("appelle son back-end", async () => {
+    const args = { nom: "analyser", donnees: { a: 1 }, delai: 500 };
+    expect(await appel(1, "backend.appeler", args)).toEqual(ok(1, { moyenne: 2 }));
+    expect(hote.appelerBackend).toHaveBeenLastCalledWith("analyser", { a: 1 }, 500);
+    await appel(2, "backend.appeler", { nom: "analyser" });
+    expect(hote.appelerBackend).toHaveBeenLastCalledWith("analyser", null, undefined);
+    expect(await appel(3, "backend.appeler", {})).toEqual(ko(3, "« nom » doit être un texte non vide."));
+    expect(await appel(4, "backend.appeler", { nom: "a", delai: 0 })).toEqual(ko(4, "« delai » doit être un entier positif."));
+    expect(hote.appelerBackend).toHaveBeenCalledTimes(2);
+  });
+
   it("écrit l'état au nom de l'humain, dans les limites", async () => {
     expect(await appel(1, "etat.ecrire", { cle: "n", valeur: { a: [1] } })).toEqual(ok(1));
     expect(hote.ecrireEtat).toHaveBeenCalledWith("n", { a: [1] });

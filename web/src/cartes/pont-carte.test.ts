@@ -411,6 +411,19 @@ describe("les échanges standard", () => {
     await expect(q).rejects.toThrow("Pas de réponse");
   });
 
+  it("appelle son back-end", async () => {
+    const p = pont.binome.backend.appeler("analyser", { a: 1 }, { delai: 500 });
+    const q = pont.binome.backend.appeler("analyser");
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "backend.appeler", args: { nom: "analyser", donnees: { a: 1 }, delai: 500 } },
+      { binome: 1, n: 2, op: "backend.appeler", args: { nom: "analyser", donnees: null, delai: undefined } },
+    ]);
+    repondre(1, 3);
+    refuser(2, "KeyError: 'a'");
+    await expect(p).resolves.toBe(3);
+    await expect(q).rejects.toThrow("KeyError: 'a'");
+  });
+
   it("répond aux questions du sujet, que les abonnés ordinaires ne voient pas", async () => {
     const abonne = vi.fn();
     void pont.binome.ecouter("calcul", abonne);

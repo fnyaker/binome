@@ -121,6 +121,8 @@ export interface Binome {
   /** Pose une question aux cartes qui répondent au sujet ; rend la première
    * réponse. `delai` en millisecondes (10 s par défaut). */
   appeler(sujet: string, donnees?: unknown, options?: { delai?: number; portee?: string }): Promise<unknown>;
+  /** Son back-end (docs/back-end.md) : la réponse de la fonction `nom`. */
+  backend: { appeler(nom: string, donnees?: unknown, options?: { delai?: number }): Promise<unknown> };
   /** Répond aux questions d'un sujet : ce que rend `f`, ou son erreur, part
    * vers la carte qui demande. Rend de quoi cesser de répondre. */
   repondre(sujet: string, f: Repondeur): Promise<() => void>;
@@ -468,6 +470,9 @@ export function installerPont(init: Init, env: Environnement) {
       );
       p.catch(() => {});
       return p;
+    },
+    backend: {
+      appeler: (nom, donnees, { delai } = {}) => appeler("backend.appeler", { nom, donnees: donnees ?? null, delai }),
     },
     rust: () => moduleRust(),
     memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },

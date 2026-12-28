@@ -11,6 +11,7 @@ import type { Preparation } from "./tournoi";
 import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
+import type { VueBackend } from "./backend";
 import type { CrateConnue, EtatRust } from "./rust";
 
 const TOKEN_KEY = "binome.token";
@@ -1051,6 +1052,8 @@ export interface CodeVersion extends VersionCarte {
   js: string;
   /** Son module Rust ; vide, elle n'en a pas. */
   rust: string;
+  /** Le programme de son back-end ; vide, elle n'en a pas. */
+  backend: string;
   /** Le manifeste en JSON. */
   manifest: string;
 }
@@ -1151,6 +1154,17 @@ export const carteApi = {
     appelCarte<{ donnees: unknown }>(routeCarte(projet, carte, "/appeler"), { sujet, donnees, ...options }).then(
       (r) => r.donnees,
     ),
+  /** `binome.backend.appeler` : la réponse du back-end de la carte. */
+  appelerBackend: (projet: string, carte: string, nom: string, donnees: unknown, delai?: number) =>
+    appelCarte<{ donnees: unknown }>(routeCarte(projet, carte, "/backend/appeler"), { nom, donnees, delai }).then(
+      (r) => r.donnees,
+    ),
+  /** Où en est son back-end, et ce qu'il affiche (docs/back-end.md). */
+  backend: (projet: string, carte: string) =>
+    appelCarte<VueBackend>(routeCarte(projet, carte, "/backend"), undefined, "GET"),
+  /** `vue` : la carte est affichée. */
+  gesteBackend: (projet: string, carte: string, geste: "vue" | "relancer" | "arreter") =>
+    appelCarte<VueBackend>(routeCarte(projet, carte, "/backend"), { geste }),
   /** `binome.repondre` : la réponse de la carte à une question. */
   repondre: (projet: string, carte: string, appel: number, reponse: { donnees: unknown } | { erreur: string }) =>
     appelCarte<void>(routeCarte(projet, carte, "/repondre"), { appel, ...reponse }),

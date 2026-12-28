@@ -286,6 +286,7 @@ describe("héritage à trois niveaux", () => {
       approbation("approvals.flow", "Approbation : flux créés par un agent"),
       approbation("approvals.card", "Approbation : écritures des cartes"),
       approbation("approvals.merge", "Approbation : travail rendu depuis une copie"),
+      approbation("approvals.backend", "Approbation : droits du back-end d'une carte"),
       { cle: "projectOptions", libelle: "Approbation : options ajoutées au projet", agent: true, sorte: "choix", choix: [
         { valeur: "demander", libelle: "demander à chaque fois" },
         { valeur: "autoriser", libelle: "automatique" },
@@ -449,7 +450,7 @@ describe("héritage à trois niveaux", () => {
       "approvals.network",
       "approvals.flow",
       "approvals.card",
-      "approvals.merge",
+      "approvals.merge", "approvals.backend",
       "projectOptions",
       "toolsOff",
       "commandBlock",

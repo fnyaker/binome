@@ -91,6 +91,11 @@ export interface Binome {
   /** Répond aux questions d'un sujet : la valeur (ou la promesse) que rend `f`. */
   repondre(sujet: string, f: (donnees: unknown, evenement: Evenement) => unknown): Promise<() => void>;
 
+  /** Le back-end de la carte : son programme Python ou JavaScript, dans son
+   * conteneur (`manifeste.backend`, docs/back-end.md). `appeler` attend la réponse
+   * de la fonction déclarée par `repondre_a(nom)` ; `delai` en millisecondes. */
+  backend: { appeler(nom: string, donnees?: unknown, options?: { delai?: number }): Promise<unknown> };
+
   /** Lance un flux nommé dans `manifeste.flux` et rend son résultat. */
   flux: { lancer(nom: string, entree?: unknown): Promise<unknown> };
 

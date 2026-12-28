@@ -2,9 +2,10 @@
 // cadre isolé sur l'origine des cartes, son pont, son chien de garde et les
 // marques de son en-tête.
 
-import { For, type JSX, Show, batch, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, type JSX, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import { type ModeleInfo, api } from "../api";
+import { type EtatBackend, backendEnDefaut, faireSigne, marqueBackend, suivreBackend } from "../backend";
 import { type ReseauCarte, libelleReseau, manifesteDe } from "../cartes/droits";
 import { creerGarde } from "../cartes/garde";
 import { joignable, voisinage } from "../cartes/voisinage";
@@ -20,6 +21,7 @@ import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import { PROPRIETES as PROPRIETES_ACCENT } from "../theme/accent";
 import ActionsCarte from "./ActionsCarte";
+import BackendCarte from "./BackendCarte";
 import RustCarte from "./RustCarte";
 
 /** Le thème de l'interface, tel qu'une carte le reçoit. */
@@ -94,6 +96,8 @@ export default function CarteVue(props: PropsCarte) {
   const [voirErreurs, setVoirErreurs] = createSignal(false);
   const [rust, setRust] = createSignal<EtatRust | null>(null);
   const [voirRust, setVoirRust] = createSignal(false);
+  const [backend, setBackend] = createSignal<EtatBackend | null>(null);
+  const [voirBackend, setVoirBackend] = createSignal(false);
   let cadre: HTMLIFrameElement | undefined;
   let chargements = 0;
   let pret = false;
@@ -147,6 +151,8 @@ export default function CarteVue(props: PropsCarte) {
     historique: (sujet, nombre) => api.carte.historique(sync.projectId, props.id, sujet, nombre).catch(refusDuBus),
     // Sans réponse, ce n'est pas une faute de la carte : à elle d'en décider.
     appeler: (sujet, donnees, options) => api.carte.appeler(sync.projectId, props.id, sujet, donnees, options),
+    // Comme une réponse absente, une erreur du back-end revient à la page.
+    appelerBackend: (nom, donnees, delai) => api.carte.appelerBackend(sync.projectId, props.id, nom, donnees, delai),
     repondre: (appel, reponse) => api.carte.repondre(sync.projectId, props.id, appel, reponse).catch(refusDuBus),
     erreur: (e) => {
       setErreurs((l) => [...l, e]);
@@ -250,6 +256,16 @@ export default function CarteVue(props: PropsCarte) {
     clearTimeout(attenteRust);
     attenteRust = setTimeout(() => rechargeRust(etat, rustDeLaPage) && recharger(), 300);
   });
+  // Une carte affichée garde son back-end en marche.
+  const aUnBackend = createMemo(() => !!(el()?.manifeste as { backend?: unknown } | undefined)?.backend);
+  const suivi = suivreBackend(setBackend);
+  createEffect(() => {
+    if (!aUnBackend()) return void setBackend(null);
+    const signe = () =>
+      void suivi.reponse(api.carte.gesteBackend(sync.projectId, props.id, "vue"));
+    onCleanup(faireSigne(signe, () => document.visibilityState === "visible"));
+  });
+  const finBackend = sync.surBackend((carte, etat) => carte === props.id && suivi.message(etat));
   const surMessage = (e: MessageEvent) => pont.recevoir(e);
   const surTheme = new MutationObserver(() => pret && pont.envoyerTheme(themeCourant()));
   const verification = setInterval(() => garde.verifier(), 1000);
@@ -266,6 +282,7 @@ export default function CarteVue(props: PropsCarte) {
     finBus();
     finFichiers();
     finRust();
+    finBackend();
     surTheme.disconnect();
     clearInterval(verification);
     clearTimeout(attente);
@@ -298,7 +315,7 @@ export default function CarteVue(props: PropsCarte) {
         />,
       )}
       <div class="carte-corps">
-        <Show when={marqueReseau() || demandeReseau() || couleurs().length > 0 || marque() || marqueRust(rust()) || erreurs().length > 0}>
+        <Show when={marqueReseau() || demandeReseau() || couleurs().length > 0 || marque() || marqueRust(rust()) || marqueBackend(backend()) || erreurs().length > 0}>
           <div class="carte-marques">
             <Show when={marqueReseau()}>
               <span class="carte-marque" title={reseau().origines.join(", ")}>
@@ -332,6 +349,18 @@ export default function CarteVue(props: PropsCarte) {
                 </button>
               )}
             </Show>
+            <Show when={marqueBackend(backend())}>
+              {(texte) => (
+                <button
+                  class="carte-marque"
+                  classList={{ danger: backendEnDefaut(backend()!) }}
+                  aria-expanded={voirBackend() ? "true" : "false"}
+                  onClick={() => setVoirBackend(!voirBackend())}
+                >
+                  {texte()}
+                </button>
+              )}
+            </Show>
             <Show when={erreurs().length > 0}>
               <button
                 class="carte-marque danger"
@@ -345,6 +374,9 @@ export default function CarteVue(props: PropsCarte) {
         </Show>
         <Show when={voirRust() && marqueRust(rust())}>
           <RustCarte class="carte-erreurs" projet={sync.projectId} carte={props.id} etat={rust()!} onCode={props.onCode} />
+        </Show>
+        <Show when={voirBackend() && marqueBackend(backend())}>
+          <BackendCarte class="carte-erreurs" projet={sync.projectId} carte={props.id} etat={backend()!} onCode={props.onCode} />
         </Show>
         <Show when={voirErreurs() && erreurs().length > 0}>
           <ul class="carte-erreurs" role="list">

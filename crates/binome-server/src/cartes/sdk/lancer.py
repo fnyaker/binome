@@ -15,7 +15,12 @@ def main():
     except SystemExit:
         raise
     except BaseException as e:
-        traceback.print_exc()
+        # Ce qui précède le code de la carte n'apprend rien : sa trace part de lui.
+        trace = e.__traceback__
+        while trace and trace.tb_frame.f_code.co_filename != PRINCIPAL:
+            trace = trace.tb_next
+        e = e.with_traceback(trace)
+        traceback.print_exception(e)
         binome._signaler(e)
         sys.exit(1)
     # Le code est fini ; ce qu'il a déclaré continue de répondre.

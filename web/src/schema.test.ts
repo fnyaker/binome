@@ -290,6 +290,27 @@ describe("cartes", () => {
     expect(json(doc).elements[id].rust).toBe("");
   });
 
+  it("le back-end n'est là que si on en écrit un, et se copie sans ses droits", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    const code = { html: "", css: "", js: "" };
+    S.appliquerCode(doc, id, { ...code, backend: "" }, {});
+    expect(json(doc).elements[id]).not.toHaveProperty("backend");
+    S.appliquerCode(doc, id, { ...code, backend: "import binome" }, {});
+    const e = doc.getMap("elements").get(id) as LoroMap;
+    expect(e.get("backend")).toBeInstanceOf(LoroText);
+    e.set("backendAccorde", ["reseau"]);
+    e.set("backendRefuse", ["projet:lire"]);
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [id]), 0, 0);
+    const vue = json(doc).elements[copie];
+    expect(vue.backend).toBe("import binome");
+    expect(vue).not.toHaveProperty("backendAccorde");
+    expect(vue).not.toHaveProperty("backendRefuse");
+    expect((doc.getMap("elements").get(copie) as LoroMap).get("backend")).toBeInstanceOf(LoroText);
+    S.appliquerCode(doc, id, code, {});
+    expect(json(doc).elements[id].backend).toBe("");
+  });
+
   it("l'humain choisit le fichier d'une carte Fichier", () => {
     const doc = project();
     const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);

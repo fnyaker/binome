@@ -52,9 +52,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|-t|--init|--read-only) shift ;;
     --name) nom="$2"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit) shift 2 ;;
     -v)
       case "$2" in
+        *:/run/carte:ro) carte="${2%:/run/carte:ro}" ;;
+        *:/donnees) donnees="${2%:/donnees}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/projet) host="${2%:/projet}" ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
@@ -82,6 +84,14 @@ case "$1" in
     printf '5 0 obj<</Length %s>>stream\n%s\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' "${#flux}" "$flux"
     exit 0 ;;
 esac
+# Le back-end d'une carte (docs/back-end.md) : le vrai programme, sur ce PC. Ses
+# chemins du conteneur sont remis à ceux d'ici.
+if [ -n "$carte" ]; then
+  export BINOME_CARTE="$carte" HOME="$racine" PATH="$(dirname "$BINOME_NODE"):$PATH"
+  shift; cd "$donnees" || exit 65
+  programme="$1"; shift
+  exec "$programme" "$carte${1#/run/carte}"
+fi
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)
