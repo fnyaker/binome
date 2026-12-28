@@ -122,8 +122,8 @@ l'accès d'un téléphone, par Tailscale ou sur le réseau local
 compte : `sudo tailscale set --operator=binome`.
 
 **Le jeton** ouvre tout Binome. Il est créé à l'installation et ne change pas au
-redémarrage. L'adresse complète ne va pas dans le journal du système : la sortie
-standard du moteur est coupée. Ne la colle ni dans un message ni dans un
+redémarrage. Il ne va ni dans le journal du système, ni dans l'environnement de ce
+que Binome lance. Ne la colle ni dans un message ni dans un
 script. Pour en changer, efface `/etc/binome/moteur.env` et relance
 l'installation avec le même programme, puis `sudo systemctl restart binome`.
 
@@ -146,9 +146,7 @@ Si le coffre est là sans sa clé, l'installation refuse d'en créer une neuve e
 dit. La clé n'est pas chiffrée par `systemd-creds` : elle serait liée à cette
 machine, et sa sauvegarde ne se relirait pas ailleurs. Chiffre plutôt le disque.
 
-> **Pas encore branché.** Le service pose déjà `BINOME_TROUSSEAU=fichier`,
-> `BINOME_COFFRE` et la clé, mais le moteur ne les comprend pas encore. D'ici là,
-> sur un serveur sans trousseau de bureau, les secrets ne se gardent pas.
+Le détail du fichier est dans [coffre-serveur.md](coffre-serveur.md).
 
 ## 6. Regarder, arrêter, retirer
 

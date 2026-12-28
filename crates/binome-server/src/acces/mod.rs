@@ -220,7 +220,7 @@ impl Acces {
         let appareils = self.appareils.lock().unwrap();
         appareils
             .as_ref()
-            .is_ok_and(|l| l.iter().any(|a| &a.id == id && a.terminal))
+            .is_ok_and(|l| l.iter().any(|a| &a.id == id && Droits::from(a).terminal))
     }
 
     /// D'où vient une requête reçue sur le port de l'interface ; `None` : elle
@@ -342,13 +342,16 @@ impl Acces {
 pub(crate) struct Droits {
     pub(crate) reglages: bool,
     pub(crate) terminal: bool,
+    /// L'appareil du propriétaire a aussi les deux autres droits.
+    pub(crate) proprietaire: bool,
 }
 
 impl From<&Appareil> for Droits {
     fn from(a: &Appareil) -> Self {
         Droits {
-            reglages: a.reglages,
-            terminal: a.terminal,
+            reglages: a.reglages || a.proprietaire,
+            terminal: a.terminal || a.proprietaire,
+            proprietaire: a.proprietaire,
         }
     }
 }
@@ -356,10 +359,21 @@ impl From<&Appareil> for Droits {
 /// Ce qu'un appareil n'a pas le droit de faire ; `None` : permis. `route` est
 /// le motif de la route, pas l'adresse demandée.
 pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<&'static str> {
-    // L'essai d'un serveur MCP lance un programme sur le PC.
-    let au_pc = ["/api/captures", "/api/serveurs-mcp/essai"].contains(&route);
-    if route.starts_with("/api/acces") || route.ends_with("/mcp") || au_pc {
-        return Some("Cela se fait seulement sur le PC.");
+    // Fermer l'accès de loin couperait celui qui le demande, sans retour.
+    let regler_l_acces = route == "/api/acces" && methode != Method::GET;
+    if regler_l_acces || route == "/api/captures" || route.ends_with("/mcp") {
+        return Some("Cela se fait seulement sur la machine où tourne Binome.");
+    }
+    if droits.proprietaire {
+        return None;
+    }
+    // Ce qui ouvre la porte à d'autres, ou lance un programme hors conteneur.
+    let a_lui_seul = route.starts_with("/api/acces")
+        || route == "/api/serveurs-mcp/essai"
+        || route.contains("/harnesses/{id}/installation")
+        || route.contains("/harnesses/{id}/connexion");
+    if a_lui_seul {
+        return Some("Cela se fait seulement sur le PC, ou depuis un appareil du propriétaire.");
     }
     if route.contains("/terminal") {
         return (!droits.terminal).then_some(
@@ -555,13 +569,18 @@ mod tests {
         let appareil = |id: &str, terminal| {
             let mut a = Appareil::nouveau(id, "x", "j", "2026-01-01T00:00:00Z");
             a.terminal = terminal;
+            a.proprietaire = id == "4";
             a
         };
-        a.changer(&s, |l| *l = vec![appareil("1", true), appareil("2", false)])
+        let ids = [("1", true), ("2", false), ("4", false)];
+        a.changer(&s, |l| *l = ids.map(|(id, t)| appareil(id, t)).into())
             .unwrap();
         let permis = |id: &str| a.permet_terminal(Some(&Associe(id.into())));
         assert!(a.permet_terminal(None), "depuis le PC");
-        assert!(permis("1") && !permis("2") && !permis("3"));
+        assert!(permis("1") && !permis("2") && !permis("3") && permis("4"));
+        let sien = Droits::from(&appareil("4", false));
+        assert!(sien.reglages && sien.terminal && sien.proprietaire);
+        assert_eq!(Droits::from(&appareil("2", false)), Droits::default());
     }
 
     #[test]
@@ -789,21 +808,37 @@ mod tests {
         const TOUT: Droits = Droits {
             reglages: true,
             terminal: true,
+            proprietaire: false,
+        };
+        const A_LUI: Droits = Droits {
+            proprietaire: true,
+            ..TOUT
         };
         let (get, put, post, del) = (Method::GET, Method::PUT, Method::POST, Method::DELETE);
         for (m, r) in [
-            (&get, "/api/acces"),
-            (&post, "/api/acces/code"),
+            (&put, "/api/acces"),
             (&post, "/api/projects/{id}/mcp"),
             (&post, "/api/captures"),
+        ] {
+            let refus = interdit(m, r, A_LUI).unwrap();
+            assert!(refus.contains("où tourne Binome"), "{r}");
+        }
+        for (m, r) in [
+            (&get, "/api/acces"),
+            (&post, "/api/acces/code"),
+            (&put, "/api/acces/appareils/{id}"),
+            (&del, "/api/acces/appareils/{id}"),
             (&post, "/api/serveurs-mcp/essai"),
+            (&post, "/api/harnesses/{id}/installation"),
+            (&del, "/api/harnesses/{id}/installation"),
+            (&post, "/api/harnesses/{id}/connexion"),
+            (&get, "/ws/harnesses/{id}/connexion"),
         ] {
             assert!(
-                interdit(m, r, TOUT)
-                    .unwrap()
-                    .contains("seulement sur le PC"),
+                interdit(m, r, TOUT).unwrap().contains("propriétaire"),
                 "{r}"
             );
+            assert_eq!(interdit(m, r, A_LUI), None, "{r}");
         }
         // Un terminal vaut plus que les réglages : il a son propre accord.
         for (m, r) in [

@@ -59,7 +59,6 @@ const GARDEES: &[&str] = &[
 /// par paquet npm, ou par identifiant pour un installeur. Un choix de l'humain
 /// sous la même clé l'emporte.
 const EPINGLEES: &[(&str, &str)] = &[
-    ("@earendil-works/pi-coding-agent", "1.12.0"),
     ("@github/copilot", "1.0.129"),
     ("@kilocode/cli", "7.11.3"),
     ("@xai-official/grok", "1.0.116"),
