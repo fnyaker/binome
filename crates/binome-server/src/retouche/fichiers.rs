@@ -117,7 +117,7 @@ fn chez_agent(
 ) -> Result<(std::path::PathBuf, bool, Chemin), Echec> {
     let chemin = Chemin::lire(brut).map_err(invalide)?;
     refuser_git(&chemin.relatif)?;
-    let racines = room.racines_de(Some(&qui.id)).map_err(invalide)?;
+    let racines = room.racines_agent(&qui.id).map_err(invalide)?;
     let (racine, ecriture) = racines
         .racine(&chemin.racine)
         .map_err(|e| refus(StatusCode::FORBIDDEN, e))?;

@@ -115,7 +115,7 @@ pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
 /// `docs/copies.md`).
 #[derive(Debug, Clone)]
 pub(crate) struct Ailleurs {
-    dossier: PathBuf,
+    pub(crate) dossier: PathBuf,
     agent: String,
 }
 

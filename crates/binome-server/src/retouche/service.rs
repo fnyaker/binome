@@ -410,11 +410,19 @@ mod tests {
             ((100, 120), Forme::Carre),
             ((130, 100), Forme::Paysage),
             ((100, 130), Forme::Portrait),
+            // Les bornes elles-mêmes restent carrées.
+            ((122, 100), Forme::Carre),
+            ((82, 100), Forme::Carre),
         ] {
             assert_eq!(Forme::de(taille), forme, "{taille:?}");
         }
         assert_eq!(Forme::Carre.proportions(), "1:1");
         assert_eq!(Forme::Portrait.taille(), "1024x1536");
+    }
+
+    #[test]
+    fn a_slow_local_model_has_a_quarter_of_an_hour() {
+        assert_eq!(DELAI, Duration::from_secs(900));
     }
 
     #[test]

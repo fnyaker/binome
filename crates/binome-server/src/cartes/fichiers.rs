@@ -101,6 +101,16 @@ impl Room {
         Racines::nouvelles(&travail, &dossiers)
     }
 
+    /// Les racines où travaille un agent : dans sa copie, il y lit et y écrit,
+    /// et le reste ne se change pas, comme dans sa session.
+    pub(crate) fn racines_agent(&self, agent: &str) -> Result<Racines, String> {
+        let racines = self.racines_de(Some(agent))?;
+        match self.ailleurs(agent) {
+            Some(copie) => racines.en_copie(&copie.dossier),
+            None => Ok(racines),
+        }
+    }
+
     /// Les cartes du projet qui lisent ou écrivent des fichiers, avec leurs racines.
     fn cartes_a_fichiers(&self) -> Vec<(Carte, Racines)> {
         self.read(bus::cartes_du_projet)

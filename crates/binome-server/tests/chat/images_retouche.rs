@@ -18,6 +18,8 @@ use super::securite::app_approval;
 use super::*;
 
 const CLE: &str = "sk-images-0123456789";
+/// La plus lourde réponse d'un service que Binome lit.
+const MAX_REPONSE: usize = 72 * 1024 * 1024;
 const ROUGE: [u8; 4] = [220, 30, 30, 255];
 const BLEU: [u8; 4] = [20, 60, 200, 255];
 
@@ -86,7 +88,23 @@ async fn repondre(
     if mot("lentement") {
         tokio::time::sleep(Duration::from_millis(600)).await;
     }
+    // Une réponse de cette taille au juste, avec une image dedans.
+    let pleine = |taille: usize| {
+        let debut = format!(r#"{{"data":[{{"b64_json":"{rouge}"}}],"bourre":""#);
+        let bourre = "x".repeat(taille - debut.len() - 2);
+        format!(r#"{debut}{bourre}"}}"#).into_response()
+    };
     match route.as_str() {
+        "/v1/images/generations" if mot("juste assez") => pleine(MAX_REPONSE),
+        "/v1/images/generations" if mot("bien trop") => pleine(MAX_REPONSE + 1024 * 1024),
+        "/v1/images/generations" if mot("code 401") => StatusCode::UNAUTHORIZED.into_response(),
+        "/v1/images/generations" if mot("code 403") => StatusCode::FORBIDDEN.into_response(),
+        "/v1/images/generations" if mot("code 429") => {
+            StatusCode::TOO_MANY_REQUESTS.into_response()
+        }
+        "/v1/images/generations" if mot("code 500") => {
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
         "/v1/models" => dit(json!({
             "data": [{ "id": "peintre" }, { "id": "bavard" }],
             "models": [{ "name": "models/nano-banana" }, { "name": "models/bavard" }]
@@ -539,6 +557,11 @@ async fn a_service_that_fails_says_why_and_never_the_key() {
         ("autre site", "sur un autre site"),
         ("rien", "« LOCAL » n'a pas rendu d'image."),
         ("charabia", "n'est pas une image"),
+        ("code 401", "« LOCAL » refuse cette clé (erreur 401)"),
+        ("code 403", "« LOCAL » refuse cette clé (erreur 403)"),
+        ("code 429", "« LOCAL » dit que la limite est atteinte"),
+        ("code 500", "« LOCAL » a rencontré une erreur"),
+        ("bien trop", "« LOCAL » a rendu une réponse trop lourde."),
     ] {
         let demande = json!({ "modele": "local", "description": mot, "format": "carre" });
         e.image_ok("creer", demande).await;
@@ -559,6 +582,17 @@ async fn a_service_that_fails_says_why_and_never_the_key() {
     e.image_ok("creer", demande).await;
     c.expect("l'image", est_fini).await;
     assert_eq!(lue(&e.image_ecrite("x.png")).dimensions(), (64, 32));
+    // La plus lourde réponse admise est lue.
+    let demande = json!({ "modele": "local", "description": "juste assez", "format": "carre", "vers": "y.png" });
+    e.image_ok("creer", demande).await;
+    let fin = c.expect("la réponse pleine", est_fini).await["travail"].clone();
+    assert_eq!(fin["etat"], "fini", "{}", fin["raison"]);
+    // Sans clé gardée, il en demande une.
+    e.regler_modeles(&[("nu", "openai", &p.adresse())]);
+    let demande = json!({ "modele": "nu", "description": "code 401", "format": "carre" });
+    e.image_ok("creer", demande).await;
+    let fin = c.expect("la clé", est_fini).await["travail"].clone();
+    assert_eq!(fin["raison"], "« NU » demande une clé (erreur 401)");
     // Éteint, il ne répond pas.
     e.regler_modeles(&[("local", "openai", "http://127.0.0.1:1/v1")]);
     let demande = json!({ "modele": "local", "description": "x", "format": "carre" });
@@ -740,9 +774,15 @@ async fn a_stopped_job_writes_nothing() {
     let lent = json!({ "modele": "local", "description": "lentement", "format": "carre" });
     let t = e.image_ok("creer", lent.clone()).await;
     let route = format!("travaux/{}", t["id"].as_str().unwrap());
-    while p.routes().is_empty() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // Si la demande ne part jamais, le test échoue au lieu d'attendre.
+    let partie = async {
+        while p.routes().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), partie)
+        .await
+        .expect("la demande n'est pas partie");
     assert_eq!(e.retouches("DELETE", &route, json!({})).await.0, 204);
     let fin = c.expect("l'arrêt", est_fini).await["travail"].clone();
     assert_eq!(
@@ -966,6 +1006,29 @@ async fn an_agent_retouches_with_exact_tools() {
 }
 
 #[tokio::test]
+async fn an_image_is_read_up_to_fifty_mebibytes() {
+    let (e, _, _c) = atelier().await;
+    const MAX: u64 = 50 * 1024 * 1024;
+    // Au-delà de 5 Mio, le fichier se lit du disque, et non d'un seul bloc.
+    for (nom, taille, statut, dit) in [
+        ("moyen.png", 6 * 1024 * 1024, 400, "n'est pas une image"),
+        ("plein.png", MAX, 400, "n'est pas une image"),
+        ("trop.png", MAX + 1, 413, "50 Mio au plus"),
+    ] {
+        e.ecrire_fichier(nom, "");
+        let f = std::fs::File::options()
+            .write(true)
+            .open(e.travail().join(nom))
+            .unwrap();
+        f.set_len(taille).unwrap();
+        let corps = json!({ "chemin": nom, "operations": [] });
+        let (s, t) = e.retouches("POST", "enregistrer", corps).await;
+        assert_eq!(s, statut, "{nom} : {t}");
+        assert!(t.contains(dit), "{nom} : {t}");
+    }
+}
+
+#[tokio::test]
 async fn an_agent_stays_in_its_folders_and_its_copy() {
     let docs = tempfile::tempdir().unwrap();
     std::fs::write(docs.path().join("a.png"), png(8, 8, BLEU)).unwrap();
@@ -1013,6 +1076,83 @@ async fn an_agent_stays_in_its_folders_and_its_copy() {
         )
         .await;
     assert!(t.contains("dans ta copie"), "{t}");
+}
+
+#[tokio::test]
+async fn an_agent_in_its_copy_retouches_there_and_not_in_the_project() {
+    let docs = tempfile::tempdir().unwrap();
+    std::fs::write(docs.path().join("d.png"), png(8, 8, BLEU)).unwrap();
+    let mut agents = two_agents();
+    agents[0]["workspace"] = json!("copy");
+    let e = env(agents.clone()).await;
+    let r = e
+        .put_project(
+            json!({ "agents": agents, "extraFolders": [{ "path": docs.path(), "name": "Docs", "write": true }] }),
+        )
+        .await;
+    assert!(r.status().is_success());
+    e.ecrire_fichier("a.png", png(40, 20, BLEU));
+    let copie = e.data.path().join(&e.project).join("copies/a1/travail");
+    let tourner = json!([{ "op": "tourner", "degres": 90 }]);
+    let vers = |de: &str, vers: &str| json!({ "chemin": de, "operations": tourner, "vers": vers });
+
+    // Sa copie n'est pas encore faite : rien ne se lit ni ne s'écrit ailleurs.
+    let t = e
+        .fails("a1", "retoucher_image", vers("a.png", "neuve.png"))
+        .await;
+    assert_eq!(t, "Ta copie de travail n'est pas prête.");
+    assert!(!copie.exists());
+
+    let mut c = e.join("Maître").await;
+    c.say("code:ecrit b.txt b\\n").await;
+    e.tour_fini(&mut c, "Assistant", "done").await;
+    // Le projet avance de son côté : c'est l'image de la copie qui se lit.
+    e.ecrire_fichier("a.png", png(10, 10, BLEU));
+    let (texte, _) = e
+        .outil_image("a1", "retoucher_image", vers("a.png", "neuve.png"))
+        .await;
+    assert_eq!(texte, "« neuve.png » est écrite : 20 × 40 pixels.");
+    assert!(copie.join("neuve.png").is_file());
+    assert!(!e.est_la("neuve.png"));
+    // Comme pour ses autres outils, le reste se lit sans s'écrire.
+    let (_, vue) = e
+        .outil_image(
+            "a1",
+            "retoucher_image",
+            vers("/dossiers/Docs/d.png", "d.png"),
+        )
+        .await;
+    assert_eq!(vue.dimensions(), (8, 8));
+    let t = e
+        .fails(
+            "a1",
+            "retoucher_image",
+            vers("a.png", "/dossiers/Docs/e.png"),
+        )
+        .await;
+    assert_eq!(
+        t,
+        "« /dossiers/Docs/e.png » est dans un dossier en lecture seule."
+    );
+    assert!(!docs.path().join("e.png").exists());
+}
+
+#[tokio::test]
+async fn an_agent_never_has_drawn_what_it_could_not_write() {
+    let docs = tempfile::tempdir().unwrap();
+    let (e, p, _c) = atelier().await;
+    let mut agents = two_agents();
+    agents[0]["folders"] = json!([]);
+    let r = e
+        .put_project(
+            json!({ "agents": agents, "extraFolders": [{ "path": docs.path(), "name": "Docs", "write": true }] }),
+        )
+        .await;
+    assert!(r.status().is_success());
+    // Ce dossier est au projet, pas à lui : le modèle n'est pas dérangé.
+    let args = json!({ "description": "Un phare", "chemin": "/dossiers/Docs/a.png" });
+    e.fails("a1", "creer_image", args).await;
+    assert!(p.routes().is_empty(), "{:?}", p.routes());
 }
 
 #[tokio::test]
