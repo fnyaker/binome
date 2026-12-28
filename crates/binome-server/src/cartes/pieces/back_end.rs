@@ -23,8 +23,8 @@ const SOCKET: &str = "documents.sock";
 /// Au plus autant d'échanges à la fois pour un conteneur ; les autres attendent.
 const ECHANGES: usize = 16;
 /// La ligne qui demande.
-const MAX_LIGNE: u64 = 64 * 1024;
-const MORCEAU: usize = 64 * 1024;
+const MAX_LIGNE: u64 = 65_536;
+const MORCEAU: usize = 65_536;
 
 /// La socket ouverte ; la lâcher coupe tous ses échanges et l'efface.
 pub(crate) struct Garde {

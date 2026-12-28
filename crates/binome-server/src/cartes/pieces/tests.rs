@@ -157,6 +157,14 @@ async fn a_deposit_that_stops_is_given_up() {
     assert!(noms(&r).is_empty());
 }
 
+#[test]
+fn a_folder_that_cannot_be_read_is_not_an_empty_one() {
+    let (_d, r) = etroit(10, 10);
+    assert!(r.tient(1, &[]).unwrap());
+    std::fs::write(r.projet.join(DOSSIER), "un fichier à sa place").unwrap();
+    assert!(r.tient(1, &[]).is_err());
+}
+
 #[tokio::test]
 async fn a_project_has_a_bounded_place() {
     let (_d, r) = etroit(10, 10);
@@ -300,6 +308,10 @@ async fn an_archived_project_takes_nothing_and_a_huge_document_is_refused_at_onc
     let mut muet = stream::pending::<Morceau>();
     let trop = room.deposer_piece(("a", ""), Some(BORNES.document + 1), &mut muet);
     assert_eq!(trop.await.err().unwrap().0, 413);
+    // La borne elle-même est permise : c'est le contenu qui manque.
+    let mut court = morceaux(&["a"]);
+    let juste = room.deposer_piece(("a", ""), Some(BORNES.document), &mut court);
+    assert_eq!(juste.await.err().unwrap().0, 400);
     b.s.store()
         .update_project(&b.projet, |p| p.archived = true)
         .unwrap();
