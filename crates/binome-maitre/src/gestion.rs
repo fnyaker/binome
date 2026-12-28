@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_agents::container::{BUILD_TIMEOUT, has_image, remove_command, selinux_enabled};
+use binome_agents::detect;
 use tempfile::TempDir;
 use tokio::process::Command;
 
@@ -95,8 +96,11 @@ async fn faire(commande: &Commande, duree: Duration) -> Result<String, String> {
     let mut c = Command::new(&commande.program);
     c.args(&commande.args)
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let sortie = tokio::time::timeout(duree, c.output())
+    let lire = async { detect::spawn(&mut c).await?.wait_with_output().await };
+    let sortie = tokio::time::timeout(duree, lire)
         .await
         .map_err(|_| format!("rien après {} secondes", duree.as_secs()))?
         .map_err(|e| format!("{} : {e}", commande.program.display()))?;
@@ -505,17 +509,17 @@ async fn copier(de: &Commande, vers: &Commande) -> Result<(), String> {
         cmd.args(&c.args).stderr(Stdio::piped()).kill_on_drop(true);
         cmd
     };
-    let mut de = commande(de)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(rate)?;
+    let mut de = commande(de);
+    de.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut de = detect::spawn(&mut de).await.map_err(rate)?;
     let tuyau = de.stdout.take().expect("demandée juste avant");
-    let vers = commande(vers)
+    let mut entrer = commande(vers);
+    entrer
         .stdin(TryInto::<Stdio>::try_into(tuyau).map_err(rate)?)
-        .stdout(Stdio::null())
-        .spawn()
-        .map_err(rate)?;
+        .stdout(Stdio::null());
+    let vers = detect::spawn(&mut entrer).await.map_err(rate)?;
+    // Elle garde le tuyau ouvert : `de` y écrirait sans fin après la mort de `vers`.
+    drop(entrer);
     let tout = async { tokio::try_join!(de.wait_with_output(), vers.wait_with_output()) };
     let (de, vers) = tokio::time::timeout(BUILD_TIMEOUT, tout)
         .await
