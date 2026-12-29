@@ -3637,8 +3637,10 @@ mod tests {
             .unwrap();
         discovery.scan_and_connect().await;
 
-        // Sur le PC : la commande ACP du harness détecté.
+        // Sur le PC : la commande ACP du harness détecté, dans le projet même.
+        assert!(chat.inner.machines.set(Default::default()).is_ok());
         let resolved = chat.inner.resolve(&inst("a1")).await.unwrap();
+        assert!(resolved.place.partage.is_none());
         match resolved.launch {
             Launch::Pc(command) => assert_eq!(command.args, ["acp"]),
             Launch::Container(_) => panic!("devait tourner sur le PC"),
