@@ -176,40 +176,42 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     return elements[0];
   };
   const [echecOuvrir, setEchecOuvrir] = createSignal<{ titre: string; texte: string } | null>(null);
-  let poseEnCours = false;
+  let derniere = Promise.resolve();
+  /** Une carte à la fois : une demande faite pendant une pose attend son tour,
+   * et trouve alors la carte au lieu d'en poser une seconde. */
+  const aSonTour = (f: () => Promise<void>) => (derniere = derniere.then(f));
   /** Montre une carte, trouvée ou posée par `trouver`, puis fait `ensuite`. */
-  const ouvrirCarte = async (trouver: () => string | null | Promise<string>, ensuite?: (id: string) => void) => {
-    if (poseEnCours) return;
-    poseEnCours = true;
-    try {
-      const id = (await trouver())!;
-      setCanvas(st.elements[id].canvas);
-      ensuite?.(id);
-      noterEndroit(cleLieu(props.projectId, "carte", id));
-      if (etroite()) {
-        setVue("cartes");
-        if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
-      } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
-    } catch (e) {
-      setEchecOuvrir({ titre: "Le fichier ne s'ouvre pas", texte: (e as Error).message });
-    } finally {
-      poseEnCours = false;
-    }
-  };
+  const ouvrirCarte = (trouver: () => string | null | Promise<string>, ensuite?: (id: string) => void) =>
+    aSonTour(async () => {
+      try {
+        const id = (await trouver())!;
+        setCanvas(st.elements[id].canvas);
+        ensuite?.(id);
+        noterEndroit(cleLieu(props.projectId, "carte", id));
+        if (etroite()) {
+          setVue("cartes");
+          if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
+        } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
+      } catch (e) {
+        setEchecOuvrir({ titre: "Le fichier ne s'ouvre pas", texte: (e as Error).message });
+      }
+    });
+  let equipeDemandee = false;
   /** La carte Équipe : elle s'ouvre, ou se pose d'abord. */
   const ouvrirEquipe = async () => {
-    if (poseEnCours) return;
-    poseEnCours = true;
-    try {
-      const id = carteEquipe(st.elements, currentCanvas()) ?? (await poserModele("equipe"));
-      const ouvrir = () => voirApercu({ canevas: st.elements[id].canvas, carte: id });
-      if (panneau()) couches.fermer(ouvrir);
-      else ouvrir();
-    } catch (e) {
-      setEchecOuvrir({ titre: "La carte Équipe ne s'ouvre pas", texte: (e as Error).message });
-    } finally {
-      poseEnCours = false;
-    }
+    if (equipeDemandee) return;
+    equipeDemandee = true;
+    await aSonTour(async () => {
+      try {
+        const id = carteEquipe(st.elements, currentCanvas()) ?? (await poserModele("equipe"));
+        const ouvrir = () => voirApercu({ canevas: st.elements[id].canvas, carte: id });
+        if (panneau()) couches.fermer(ouvrir);
+        else ouvrir();
+      } catch (e) {
+        setEchecOuvrir({ titre: "La carte Équipe ne s'ouvre pas", texte: (e as Error).message });
+      }
+    });
+    equipeDemandee = false;
   };
   const joindre = (items: ContextItem[], images: File[] = [], texte?: string) => {
     if (etroite()) allerA("fil");
