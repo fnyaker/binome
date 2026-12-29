@@ -1728,7 +1728,6 @@ impl Inner {
             self.set_state(&mut st, qui, AgentState::Starting, detail);
         }
         let cwd = key.place.workdir.clone();
-        std::fs::create_dir_all(&cwd).map_err(SessionError::Spawn)?;
         let (mut command, agent_cwd, cleanup, gate, suivi, place, chez, distance) = match launch {
             Launch::Pc(command) => (command, None, None, None, None, None, None, None),
             Launch::Container(plan) => {
