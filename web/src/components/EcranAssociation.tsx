@@ -38,7 +38,7 @@ export default function EcranAssociation(props: { code: string | null; retire: b
         </Show>
         <p class="muted">
           Il faut un code. Dans Binome, sur la machine où il tourne ou sur un appareil à toi déjà associé : Réglages,
-          « Appareils », « Associer un appareil ». Sur un serveur : <span class="mono">installer.sh --associer</span>.
+          « Appareils », « Associer un appareil ». Sur un serveur : <span class="mono">sudo binome serveur --associer</span>.
         </p>
         <label>
           Code

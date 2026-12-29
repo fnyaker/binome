@@ -120,19 +120,19 @@ async fn the_owner_pairs_a_device_from_the_server_and_only_https_leaves_it() {
     let (bon, dit) = associer(port, "faux", &[]);
     assert!(!bon && dit.contains("jeton"), "{dit}");
     let (bon, dit) = associer(port, "", &[]);
-    assert!(!bon && dit.contains("installer.sh --associer"), "{dit}");
+    assert!(!bon && dit.contains("binome serveur --associer"), "{dit}");
     let (bon, dit) = associer(1, JETON, &[]);
     assert!(!bon && dit.contains("ne répond pas"), "{dit}");
 
     // Tailscale refuse : son message, et comment le permettre.
     fs::write(bin.join("connecte"), "").unwrap();
     fs::write(bin.join("refus"), "").unwrap();
-    let (bon, dit) = associer(port, JETON, &[]);
+    let (bon, dit) = associer(port, JETON, &["--mode", "tailscale"]);
     assert!(!bon && dit.contains("Access denied"), "{dit}");
     assert!(dit.contains("--operator="), "{dit}");
     fs::remove_file(bin.join("refus")).unwrap();
 
-    let (bon, dit) = associer(port, JETON, &[]);
+    let (bon, dit) = associer(port, JETON, &["--mode", "tailscale"]);
     assert!(bon, "{dit}");
     let origine = format!("https://srv.exemple.ts.net:{port}");
     assert!(dit.contains(&origine) && dit.contains('█'), "{dit}");
@@ -157,7 +157,7 @@ async fn the_owner_pairs_a_device_from_the_server_and_only_https_leaves_it() {
 
     // Déjà ouvert : un autre code, sans rien rouvrir. Un choix qui ne marche pas
     // dit pourquoi, sans parler de Tailscale quand il n'y est pour rien.
-    let (bon, dit) = associer(port, JETON, &["--mode", "tailscale"]);
+    let (bon, dit) = associer(port, JETON, &[]);
     assert!(bon && dit.contains(&origine), "{dit}");
     assert!(!dit.contains("Ouverture"), "{dit}");
     let (bon, dit) = associer(port, JETON, &["--nom", "8.8.8.8"]);

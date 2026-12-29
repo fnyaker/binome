@@ -96,7 +96,7 @@ test("un worker s'ajoute avec une commande qui installe tout, au téléphone aus
   await section.getByRole("button", { name: "Ajouter un worker" }).click();
   const code = section.locator("code");
   // Le programme des essais, sans optimisation, est lent à relire en entier.
-  await expect(code).toContainText("sudo ./binome-worker worker 'https://pc.exemple.ts.net:", { timeout: 60_000 });
+  await expect(code).toContainText("sudo ./binome-worker worker --paquets 'https://pc.exemple.ts.net:", { timeout: 60_000 });
   const commande = await code.innerText();
   await page.screenshot({ path: info.outputPath("worker.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);

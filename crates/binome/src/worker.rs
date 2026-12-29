@@ -1,36 +1,23 @@
-//! `binome worker` : fait de cette machine un worker (`docs/workers.md`). Tout
-//! est dans le programme, téléchargé seul : il pose les scripts
-//! d'`installation/` dans un dossier privé et les lance.
+//! `binome worker` : fait de cette machine un worker (`docs/workers.md`), avec
+//! les scripts que porte le programme (`scripts`).
 
 use std::path::Path;
-use std::process::{Command, ExitStatus};
+use std::process::ExitStatus;
 
 use anyhow::Context;
 
-const SCRIPTS: [(&str, &str); 5] = [
-    (
-        INSTALLER,
-        include_str!("../../../installation/installer.sh"),
-    ),
-    (RETIRER, include_str!("../../../installation/retirer.sh")),
-    (
-        "verifier.sh",
-        include_str!("../../../installation/verifier.sh"),
-    ),
-    ("commun.sh", include_str!("../../../installation/commun.sh")),
-    (
-        "binome-worker.service",
-        include_str!("../../../installation/binome-worker.service"),
-    ),
-];
-const INSTALLER: &str = "installer.sh";
-const RETIRER: &str = "retirer.sh";
+use crate::scripts::{self, INSTALLER, RETIRER};
 
 #[derive(clap::Args)]
 pub struct Options {
     /// Montre ce qui serait fait, sans rien changer.
     #[arg(long)]
     essai: bool,
+
+    /// Installe d'abord ce qui manque (Podman…), avec les paquets de la
+    /// distribution.
+    #[arg(long, conflicts_with = "retirer")]
+    paquets: bool,
 
     /// Retire Binome de cette machine. Ce qui n'est pas parti au serveur reste,
     /// sauf avec --effacer-donnees-et-cle.
@@ -63,6 +50,7 @@ impl Options {
         }
         let mut mots = vec!["--binaire".into(), programme.display().to_string()];
         mots.extend(essai);
+        mots.extend(self.paquets.then(|| "--paquets".into()));
         mots.push("--worker".into());
         mots.extend(self.connecter);
         (INSTALLER, mots)
@@ -71,16 +59,8 @@ impl Options {
 
 pub fn lancer(options: Options) -> anyhow::Result<ExitStatus> {
     let ici = std::env::current_exe().context("chemin de binome introuvable")?;
-    let dossier = tempfile::tempdir().context("dossier temporaire")?;
-    for (nom, texte) in SCRIPTS {
-        std::fs::write(dossier.path().join(nom), texte)?;
-    }
     let (script, mots) = options.commande(&ici);
-    Command::new("bash")
-        .arg(dossier.path().join(script))
-        .args(mots)
-        .status()
-        .context("bash introuvable")
+    scripts::lancer(script, mots)
 }
 
 #[cfg(test)]
@@ -109,6 +89,10 @@ mod tests {
                 "--essai https://a.b#c --coeurs 4 --projets tous",
                 "installer.sh --binaire /b --essai --worker https://a.b#c --coeurs 4 --projets tous",
             ),
+            (
+                "--paquets https://a.b#c",
+                "installer.sh --binaire /b --paquets --worker https://a.b#c",
+            ),
             ("--retirer", "retirer.sh "),
             ("--retirer --essai", "retirer.sh --essai"),
             (
@@ -120,19 +104,7 @@ mod tests {
         }
         assert!(dit("--effacer-donnees-et-cle").is_err());
         assert!(dit("--retirer https://a.b#c").is_err());
-    }
-
-    /// Aucun script n'en appelle un autre qui manquerait.
-    #[test]
-    fn les_scripts_sont_au_complet() {
-        let noms: Vec<&str> = SCRIPTS.iter().map(|(nom, _)| *nom).collect();
-        for (_, texte) in SCRIPTS {
-            for mot in texte.split(['"', ' ', '/', '\n']) {
-                if mot.ends_with(".sh") && texte.contains(&format!("$ICI/{mot}")) {
-                    assert!(noms.contains(&mot), "{mot}");
-                }
-            }
-        }
+        assert!(dit("--retirer --paquets").is_err());
     }
 
     #[test]
@@ -140,6 +112,7 @@ mod tests {
         // Sans rien changer, donc sans être administrateur.
         let options = |retirer| Options {
             essai: true,
+            paquets: false,
             retirer,
             effacer_donnees_et_cle: false,
             connecter: vec![],

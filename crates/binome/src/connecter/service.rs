@@ -13,9 +13,10 @@ use binome_agents::container::{RuntimeChoice, find_runtimes, pick};
 use binome_agents::detect::{find_command, search_dirs};
 use binome_maitre::machine;
 
+use crate::scripts::DEPENDANCES;
+
 const NOM: &str = "binome-connecteur";
 const UNITE: &str = include_str!("../../../../installation/binome-connecteur.service");
-const DEPENDANCES: &str = include_str!("../../../../installation/dependances.sh");
 /// Le nom que lui donne la commande des Réglages.
 const TELECHARGE: &str = "binome-pc";
 /// Un programme qui ne convient pas tombe tout de suite.

@@ -425,7 +425,7 @@ t_installer_associer() {
   faux lance installer.sh --associer
   dit "n'est pas installé"
   vrai installer
-  dit 'installer.sh --associer'
+  dit 'binome serveur --associer'
   tait 'installer.sh --adresse'
   local jeton
   jeton=$(sed -n 's/^BINOME_TOKEN=//p' "$R/etc/binome/moteur.env")
@@ -606,6 +606,136 @@ t_retirer_essai() {
 t_retirer_sans_root() {
   FAUX_UID=1000 faux lance retirer.sh
   faux lance retirer.sh --inconnue
+}
+
+# --- Paquets ------------------------------------------------------------------
+
+# Une machine sans Podman, dont le seul gestionnaire de paquets est celui-là.
+sans_rien() { # sans_rien <gestionnaire>
+  rm -f "$R"/bin/{podman,newuidmap,newgidmap,pasta,node,npm,curl}
+  fausse "$1" ':'
+}
+t_paquets_deja_la() {
+  mkdir -p "$R/usr/lib/systemd/user"
+  : > "$R/usr/lib/systemd/user/dbus.socket"
+  fausse apt-get ':'
+  vrai lance dependances.sh
+  dit 'rien à installer'
+  ignore apt-get
+  # Un PC relié n'a pas besoin de Node.js, un serveur oui.
+  rm "$R/bin/npm"
+  vrai lance dependances.sh --pc
+  ignore apt-get
+  vrai lance dependances.sh
+  appelle 'install -y -q --no-install-recommends curl nodejs npm'
+}
+t_paquets_debian() {
+  sans_rien apt-get
+  fausse apt-cache 'printf "podman:\n  Candidate: %s\n" "${FAUX_CANDIDAT:-5.4.2+ds1-2}"'
+  vrai lance dependances.sh
+  appelle 'Lock::Timeout=300 update'
+  appelle 'install -y -q podman uidmap passt dbus-user-session'
+  : > "$R/appels"
+  FAUX_CANDIDAT=4.9.3+ds1-1ubuntu0.2 vrai lance dependances.sh --pc
+  appelle 'podman uidmap passt slirp4netns dbus-user-session'
+  ignore nodejs
+}
+t_paquets_autres_distributions() {
+  sans_rien dnf
+  vrai lance dependances.sh
+  appelle 'dnf install -y podman shadow-utils passt curl nodejs-npm'
+  printf 'ID="almalinux"\nID_LIKE="rhel centos fedora"\n' > "$R/etc/os-release"
+  vrai lance dependances.sh
+  appelle 'passt curl npm'
+  rm "$R/bin/dnf"
+  fausse pacman ':'
+  vrai lance dependances.sh --pc
+  grep -qxF 'pacman -S --needed --noconfirm podman shadow passt' "$R/appels" || rate 'pacman'
+  rm "$R/bin/pacman"
+  fausse zypper ':'
+  vrai lance dependances.sh
+  appelle 'install podman shadow passt curl nodejs-default npm-default'
+  rm "$R/bin/zypper"
+  faux lance dependances.sh
+  dit 'distribution inconnue'
+}
+t_paquets_essai_et_refus() {
+  sans_rien pacman
+  FAUX_UID=1000 vrai lance dependances.sh --essai --pc
+  dit 'sudo pacman -S'
+  ignore pacman
+  FAUX_UID=1000 faux lance dependances.sh --pc
+  dit 'sudo'
+  ignore pacman
+  fausse pacman 'exit 1'
+  faux lance dependances.sh
+  dit 'pacman -Syu'
+  : > "$R/run/ostree-booted"
+  faux lance dependances.sh
+  dit 'rpm-ostree install'
+}
+t_installer_avec_les_paquets() {
+  sans_rien apt-get
+  faux installer
+  # Les paquets d'abord : la machine ne convient qu'ensuite.
+  fausse apt-get 'case "$*" in *podman*) for o in newuidmap newgidmap pasta; do ln -sf nologin "$R/bin/$o"; done
+      printf "#!/bin/bash\\necho podman version 5.4.2\\n" > "$R/bin/podman"; chmod +x "$R/bin/podman" ;;
+      *curl*) ln -sf nologin "$R/bin/curl" ;; esac'
+  vrai installer --paquets --essai
+  dit 'sudo apt-get'
+  faux test -e "$R/usr/local/bin/binome"
+  vrai installer --paquets
+  vrai test -e "$R/usr/local/bin/binome"
+  dit 'sudo binome serveur --associer'
+}
+
+# --- La machine neuve ---------------------------------------------------------
+
+publie() { # une version publiée, où « serveur » dit ce qu'il reçoit
+  D=$R/depot/${1:-latest/download}
+  mkdir -p "$D"
+  printf '#!/bin/bash\necho "lance : $*"\n[ -z "$(cat)" ] || echo "a lu le script"\n' > "$D/binome-linux-x86_64"
+  (cd "$D" && sha256sum binome-linux-x86_64 > SHA256SUMS)
+  ln -sf "$(PATH=/usr/bin:/bin command -v sha256sum)" "$R/bin/sha256sum"
+  fausse uname 'case $1 in -s) echo Linux ;; *) echo "${FAUX_CPU:-x86_64}" ;; esac'
+  fausse curl 'while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done; cp "$1" "$o"'
+}
+neuve() { # comme « curl … | sudo bash -s -- … »
+  PATH=$R/bin BINOME_DEPOT=$R/depot bash -s -- "$@" < "$ICI/setup.sh" > "$R/sortie" 2>&1
+}
+t_setup() {
+  publie
+  vrai neuve
+  dit 'lance : serveur --paquets'
+  tait 'a lu le script'
+  FAUX_UID=1000 vrai neuve --essai
+  dit 'lance : serveur --paquets --essai'
+  faux neuve --version v0.2.0
+  dit 'impossible de prendre'
+  publie download/v0.2.0
+  vrai neuve --version 0.2.0
+  rm "$R/bin/curl"
+  faux neuve
+  dit 'curl ou wget'
+  fausse wget 'cp "$4" "$3"'
+  vrai neuve
+}
+t_setup_refuse() {
+  publie
+  FAUX_UID=1000 faux neuve
+  dit 'sudo bash'
+  FAUX_CPU=riscv64 faux neuve
+  dit 'riscv64'
+  FAUX_CPU=aarch64 faux neuve
+  faux neuve --inconnue
+  echo '# autre' >> "$D/binome-linux-x86_64"
+  faux neuve
+  dit 'est pas celui qui est publié'
+  tait 'lance :'
+  : > "$D/SHA256SUMS"
+  faux neuve
+  dit "l'empreinte"
+  tait 'lance :'
 }
 
 # --- Le service ---------------------------------------------------------------

@@ -344,7 +344,7 @@ async fn inviter(
     // Entre apostrophes : certains terminaux donnent un sens au « # ».
     let telecharge = telecharger.is_some();
     let (fichier, lancer) = if worker {
-        ("binome-worker", "sudo ./binome-worker worker")
+        ("binome-worker", "sudo ./binome-worker worker --paquets")
     } else {
         ("binome-pc", "./binome-pc connecter --installer")
     };

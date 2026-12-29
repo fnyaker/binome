@@ -115,7 +115,7 @@ async fn une_machine_recoit_le_programme_qui_tourne_ici() {
         (
             json!({ "worker": true }),
             "binome-worker",
-            " && sudo ./binome-worker worker ",
+            " && sudo ./binome-worker worker --paquets ",
         ),
     ] {
         let c = demande(corps).await;

@@ -4,7 +4,7 @@
 //! et le retour quand plus aucun appareil n'est au propriétaire.
 
 use std::io::IsTerminal;
-use std::net::IpAddr;
+use std::net::{IpAddr, UdpSocket};
 
 use anyhow::{Context, bail};
 use binome_store::acces::{AccesDistant, Mode};
@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 #[derive(clap::Args, Default)]
 pub struct Options {
-    /// Comment l'appareil joint cette machine. Par défaut : Tailscale s'il est
-    /// connecté, sinon un certificat si elle n'a qu'une adresse privée.
+    /// Comment l'appareil joint cette machine. Par défaut : le réseau local, avec
+    /// un certificat.
     #[arg(long, value_enum)]
     mode: Option<ModeVoulu>,
 
@@ -79,21 +79,29 @@ struct Code {
     secondes: u64,
 }
 
-const TAILSCALE: &str = "  Par Tailscale (conseillé, marche aussi dehors) : installe-le (https://tailscale.com/download),
+const TAILSCALE: &str = "  Par Tailscale, qui marche aussi dehors, avec --mode tailscale : installe-le (https://tailscale.com/download),
   connecte-le (sudo tailscale up), permets à Binome de s'en servir
   (sudo tailscale set --operator=binome), puis relance.";
 
-/// Les réglages d'accès à appliquer, ou les choix qui restent à l'humain.
-fn choisir(o: &Options, etat: &Etat) -> Result<AccesDistant, String> {
+/// L'adresse par où cette machine sort : celle de son réseau, parmi celles de
+/// ses conteneurs et de ses réseaux virtuels. Rien n'est envoyé.
+fn sortie() -> Option<String> {
+    let prise = UdpSocket::bind("0.0.0.0:0").ok()?;
+    prise.connect("192.0.2.1:9").ok()?;
+    Some(prise.local_addr().ok()?.ip().to_string())
+}
+
+/// Les réglages d'accès à appliquer, ou les choix qui restent à l'humain : le
+/// réseau local, sauf demande. `sortie` ne sert que si elle est privée.
+fn choisir(o: &Options, etat: &Etat, sortie: Option<&str>) -> Result<AccesDistant, String> {
     let seule = match &etat.adresses[..] {
         [seule] => Some(seule.clone()),
-        _ => None,
+        plusieurs => plusieurs
+            .iter()
+            .find(|a| Some(a.as_str()) == sortie)
+            .cloned(),
     };
-    let mode = o.mode().or(match (&etat.tailscale.nom, &seule) {
-        (Some(_), _) => Some(Mode::Tailscale),
-        (None, Some(_)) => Some(Mode::Certificat),
-        (None, None) => None,
-    });
+    let mode = o.mode().or(seule.is_some().then_some(Mode::Certificat));
     let trouve = match mode {
         Some(Mode::Tailscale) => etat.tailscale.nom.clone(),
         Some(Mode::Certificat) => seule,
@@ -109,15 +117,15 @@ fn choisir(o: &Options, etat: &Etat) -> Result<AccesDistant, String> {
     }
     let local = match (mode, &etat.adresses[..]) {
         (Some(Mode::Tailscale), _) => String::new(),
-        (_, []) => "\n\n  Par le réseau local : cette machine n'y a pas d'adresse privée.".into(),
+        (_, []) => "  Par le réseau local : cette machine n'y a pas d'adresse privée.\n\n".into(),
         (_, l) => format!(
-            "\n\n  Par le réseau local, avec un certificat à installer sur l'appareil : relance avec
-  --mode certificat --nom <adresse>, parmi {}.",
+            "  Par le réseau local, avec un certificat à installer sur l'appareil : relance avec
+  --mode certificat --nom <adresse>, parmi {}.\n\n",
             l.join(", ")
         ),
     };
     Err(format!(
-        "L'accès est fermé, et il faut choisir comment ton appareil joindra cette machine.\n\n{TAILSCALE}{local}"
+        "L'accès est fermé, et il faut choisir comment ton appareil joindra cette machine.\n\n{local}{TAILSCALE}"
     ))
 }
 
@@ -202,14 +210,14 @@ fn consignes(adresse: &str, mode: Mode, c: &Code, qr: &str) -> String {
 
 pub async fn lancer(options: Options, port: u16, jeton: Option<String>) -> anyhow::Result<()> {
     let jeton = jeton.filter(|j| !j.is_empty()).context(
-        "Il manque le jeton du moteur (BINOME_TOKEN). Sur un serveur installé par installer.sh, lance plutôt : sudo installation/installer.sh --associer",
+        "Il manque le jeton du moteur (BINOME_TOKEN). Sur un serveur, lance plutôt : sudo binome serveur --associer",
     )?;
     // Jamais par un proxy : le jeton reste sur la machine.
     let http = reqwest::Client::builder().no_proxy().build()?;
     let moteur = Moteur { http, port, jeton };
     let mut etat: Etat = moteur.demander(Method::GET, "", Value::Null).await?;
     if etat.adresse.is_none() || !options.conviennent(&etat.reglages) {
-        let voulu = choisir(&options, &etat).map_err(anyhow::Error::msg)?;
+        let voulu = choisir(&options, &etat, sortie().as_deref()).map_err(anyhow::Error::msg)?;
         println!("Ouverture de l'accès à {}…", voulu.nom);
         etat = match moteur.demander(Method::PUT, "", json!(voulu)).await {
             Err(e) if voulu.mode == Mode::Tailscale => bail!(
@@ -259,15 +267,23 @@ mod tests {
     fn the_mode_is_chosen_only_when_there_is_one_way() {
         use Mode::{Certificat, Tailscale};
         let choix = |o: &Options, e: &Etat| {
-            let r = choisir(o, e).unwrap();
+            let r = choisir(o, e, Some("10.0.0.2")).unwrap();
             assert!(r.actif && r.apercus == 1);
             (r.mode, r.nom)
         };
         let rien = Options::default();
         let (ts, ip) = (Some("srv.x.ts.net"), "192.168.1.9");
         let dit = |m, n: &str| (m, n.to_string());
+        // Le réseau local d'abord, même quand Tailscale est là.
+        assert_eq!(choix(&rien, &etat(ts, &[ip])), dit(Certificat, ip));
+        // Parmi plusieurs (conteneurs, réseaux virtuels), celle par où l'on sort.
         assert_eq!(
-            choix(&rien, &etat(ts, &[ip])),
+            choix(&rien, &etat(None, &["172.17.0.1", "10.0.0.2"])),
+            dit(Certificat, "10.0.0.2")
+        );
+        let tailscale = options(Some(ModeVoulu::Tailscale), None);
+        assert_eq!(
+            choix(&tailscale, &etat(ts, &[ip])),
             dit(Tailscale, "srv.x.ts.net")
         );
         assert_eq!(choix(&rien, &etat(None, &[ip])), dit(Certificat, ip));
@@ -284,7 +300,11 @@ mod tests {
             dit(Tailscale, "a.ts.net")
         );
 
-        let refus = |o: &Options, e: &Etat| choisir(o, e).expect_err("à l'humain de choisir");
+        // Une machine louée sort par une adresse publique : rien n'est deviné.
+        let refus = |o: &Options, e: &Etat| {
+            choisir(o, e, Some("203.0.113.7")).expect_err("à l'humain de choisir")
+        };
+        assert!(refus(&rien, &etat(ts, &[])).contains("--mode tailscale"));
         let e = refus(&rien, &etat(None, &[ip, "10.0.0.2"]));
         assert!(
             e.contains("parmi 192.168.1.9, 10.0.0.2") && e.contains("tailscale up"),
@@ -292,7 +312,6 @@ mod tests {
         );
         let e = refus(&certificat, &etat(ts, &[]));
         assert!(e.contains("pas d'adresse privée"), "{e}");
-        let tailscale = options(Some(ModeVoulu::Tailscale), None);
         let e = refus(&tailscale, &etat(None, &[ip]));
         assert!(e.contains("tailscale up") && !e.contains(ip), "{e}");
     }
