@@ -361,11 +361,8 @@ impl Default for HarnessPrefs {
     }
 }
 
-/// Nombre de messages que les agents peuvent s'échanger sans l'humain.
+/// Nombre de messages que les agents peuvent s'échanger dans un fil sans l'humain.
 pub const DEFAULT_RELAY_LIMIT: u32 = 8;
-
-/// Nombre maximal de sous-agents vivants qu'un même agent peut créer.
-pub const DEFAULT_SUBAGENT_LIMIT: u32 = 10;
 
 /// Raccourci de l'arrêt d'urgence : aucun navigateur ne s'en sert
 /// (`Shift+Échap` ouvre le gestionnaire de tâches de Chrome).
@@ -387,13 +384,11 @@ pub struct Settings {
     /// Harness qui fournit l'agent de chaque nouveau projet.
     pub default_harness: Option<String>,
     pub write_mode: WriteMode,
-    /// Garde-fou : messages d'agents remis à d'autres agents depuis le dernier
-    /// message humain, au-delà desquels on ne remet plus rien.
+    /// Garde-fou : messages d'agents remis à d'autres agents dans un même fil
+    /// depuis le dernier message humain, au-delà desquels on ne remet plus rien.
     pub relay_limit: u32,
     /// Moteur de conteneurs où tournent les agents.
     pub containers: ContainerPref,
-    /// Nombre maximal de sous-agents vivants créés par un même agent (0 : aucun).
-    pub subagent_limit: u32,
     /// Dossiers du PC partagés avec les agents de tous les projets (voir
     /// `docs/dossiers.md`).
     pub extra_folders: Vec<ExtraFolder>,
@@ -723,7 +718,6 @@ impl Default for Settings {
             write_mode: WriteMode::default(),
             relay_limit: DEFAULT_RELAY_LIMIT,
             containers: ContainerPref::default(),
-            subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
             image_models: Vec::new(),
@@ -867,20 +861,28 @@ pub struct ProjectAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// Les autres options de son harness qu'il change (mode, vitesse…) : l'id
+    /// de l'option et sa valeur.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
     /// La machine où il travaille ; absent : celle de son harness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<Choix>,
     /// L'id de son rôle (voir [`crate::roles`]) ; absent ou retiré : aucun.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// D'autres agents peuvent en créer des copies (sous-agents). Réglé par
-    /// l'humain ; jamais vrai pour un sous-agent.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub duplicable: bool,
-    /// L'agent qui a créé celui-ci : présent = c'est un sous-agent.
+    /// Dans combien de fils il travaille à la fois ; absent : voir
+    /// [`ProjectAgent::instances`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_instances: Option<u32>,
+    /// Les efforts qu'on peut lui demander dans un fil ; absent : tous.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efforts: Option<EffortRange>,
+    /// Ce pour quoi il est là le temps d'un travail (l'étape d'un flux, un
+    /// tournoi) ; absent : il est du projet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spawned_by: Option<String>,
-    /// L'agent dupliquable dont celui-ci est la copie.
+    /// L'agent dont un agent de passage est la copie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub based_on: Option<String>,
     /// Les dossiers supplémentaires que voit l'agent : absent, tous ; sinon
@@ -896,14 +898,26 @@ pub struct ProjectAgent {
     pub overrides: Overrides,
 }
 
-fn is_false(value: &bool) -> bool {
-    !*value
-}
+/// Dans combien de fils un agent travaille à la fois, sans réglage.
+pub const DEFAULT_INSTANCES: u32 = 4;
+/// Pareil, pour un modèle que sert le PC : il ne va pas plus vite à plusieurs.
+pub const DEFAULT_LOCAL_INSTANCES: u32 = 1;
 
 impl ProjectAgent {
-    /// Un sous-agent a été créé par un autre agent.
-    pub fn is_subagent(&self) -> bool {
+    /// Il n'est là que le temps d'un travail.
+    pub fn de_passage(&self) -> bool {
         self.spawned_by.is_some()
+    }
+
+    /// Dans combien de fils il travaille à la fois ; `local` : le PC sert son
+    /// modèle.
+    pub fn instances(&self, local: bool) -> u32 {
+        let defaut = if local {
+            DEFAULT_LOCAL_INSTANCES
+        } else {
+            DEFAULT_INSTANCES
+        };
+        self.max_instances.unwrap_or(defaut).max(1)
     }
 
     /// L'agent par défaut d'un nouveau projet, avec les préférences du harness.
@@ -917,13 +931,51 @@ impl ProjectAgent {
             // Laissée au harness : elle suit ce réglage quand il change.
             machine: None,
             role: None,
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,
             mcp: None,
             overrides: Overrides::default(),
         }
+    }
+}
+
+/// Les niveaux d'effort des harness, du plus petit au plus grand.
+const EFFORTS: &[&str] = &[
+    "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+];
+
+/// Une plage d'effort ; une borne absente ne borne pas.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EffortRange {
+    pub min: Option<String>,
+    pub max: Option<String>,
+    /// Hors de la plage, c'est refusé ; sinon, seulement déconseillé.
+    pub strict: bool,
+}
+
+impl EffortRange {
+    /// Cet effort est-il dans la plage ? `annonces` : les efforts du harness,
+    /// du plus petit au plus grand, pour des noms à lui. `None` : on ne sait
+    /// pas les ranger.
+    pub fn contains(&self, effort: &str, annonces: &[&str]) -> Option<bool> {
+        self.dedans(effort, EFFORTS)
+            .or_else(|| self.dedans(effort, annonces))
+    }
+
+    fn dedans(&self, effort: &str, ordre: &[&str]) -> Option<bool> {
+        let rang = |e: &str| ordre.iter().position(|x| *x == e);
+        let voulu = rang(effort)?;
+        let borne = |b: &Option<String>| match b {
+            Some(b) => rang(b).map(Some),
+            None => Some(None),
+        };
+        let (min, max) = (borne(&self.min)?, borne(&self.max)?);
+        Some(min.is_none_or(|m| voulu >= m) && max.is_none_or(|m| voulu <= m))
     }
 }
 
@@ -943,8 +995,11 @@ pub fn validate_agents(agents: &[ProjectAgent]) -> Result<(), String> {
         if a.harness.is_empty() {
             return Err(format!("l'agent « {} » doit avoir un harness", a.name));
         }
-        if a.duplicable && a.is_subagent() {
-            return Err("un sous-agent ne peut pas être dupliquable".into());
+        if a.max_instances == Some(0) {
+            return Err(format!(
+                "l'agent « {} » doit pouvoir travailler dans un fil",
+                a.name
+            ));
         }
         if !ids.insert(a.id.as_str()) {
             return Err("deux agents ont le même identifiant".into());
@@ -1264,20 +1319,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_subagent_limit_is_ten_by_default() {
-        assert_eq!(DEFAULT_SUBAGENT_LIMIT, 10);
-        assert_eq!(Settings::default().subagent_limit, 10);
-        assert_eq!(
-            serde_json::to_value(Settings::default()).unwrap()["subagentLimit"],
-            10
-        );
-        let none: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(none.subagent_limit, DEFAULT_SUBAGENT_LIMIT);
-        let custom: Settings = serde_json::from_str(r#"{"subagentLimit":0}"#).unwrap();
-        assert_eq!(custom.subagent_limit, 0);
-    }
-
     fn agent(id: &str, name: &str, harness: &str) -> ProjectAgent {
         ProjectAgent {
             id: id.into(),
@@ -1287,7 +1328,9 @@ mod tests {
             effort: None,
             machine: None,
             role: None,
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,
@@ -1327,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn the_subagent_fields_are_absent_from_the_json_when_they_have_their_default() {
+    fn what_an_agent_does_not_change_is_absent_from_the_json() {
         let plain = serde_json::to_value(agent("a1", "Rédacteur", "x")).unwrap();
         assert_eq!(
             plain,
@@ -1336,45 +1379,83 @@ mod tests {
             })
         );
         let mut full = agent("a2", "Copie", "x");
-        full.duplicable = true;
-        full.spawned_by = Some("a1".into());
+        full.max_instances = Some(2);
+        full.efforts = Some(plage(Some("low"), None, true));
+        full.spawned_by = Some("flux:1".into());
         full.based_on = Some("a3".into());
         let json = serde_json::to_value(&full).unwrap();
-        assert_eq!(json["duplicable"], true);
-        assert_eq!(json["spawnedBy"], "a1");
+        assert_eq!(json["maxInstances"], 2);
+        assert_eq!(
+            json["efforts"],
+            serde_json::json!({ "min": "low", "max": null, "strict": true })
+        );
+        assert_eq!(json["spawnedBy"], "flux:1");
         assert_eq!(json["basedOn"], "a3");
         // Et on les relit, avec leurs valeurs par défaut quand ils manquent.
         assert_eq!(serde_json::from_value::<ProjectAgent>(json).unwrap(), full);
+        // D'un projet d'avant les fils : le réglage qui n'existe plus s'oublie.
         let old: ProjectAgent =
-            serde_json::from_str(r#"{"id":"a","name":"n","harness":"h"}"#).unwrap();
-        assert!(!old.duplicable);
-        assert_eq!((old.spawned_by, old.based_on), (None, None));
+            serde_json::from_str(r#"{"id":"a","name":"n","harness":"h","duplicable":true}"#)
+                .unwrap();
+        assert_eq!(old, agent("a", "n", "h"));
     }
 
     #[test]
-    fn a_subagent_is_an_agent_with_a_creator() {
+    fn an_agent_of_a_step_is_not_of_the_project() {
         let mut a = agent("a1", "Copie", "x");
-        assert!(!a.is_subagent());
-        a.spawned_by = Some("a0".into());
-        assert!(a.is_subagent());
+        assert!(!a.de_passage());
+        a.spawned_by = Some("flux:1".into());
+        assert!(a.de_passage());
     }
 
     #[test]
-    fn a_subagent_cannot_be_duplicable() {
-        let mut copy = agent("a2", "Copie", "x");
-        copy.spawned_by = Some("a1".into());
+    fn an_agent_works_in_several_threads_and_a_local_model_in_one() {
+        let mut a = agent("a1", "Copie", "x");
+        assert_eq!((a.instances(false), a.instances(true)), (4, 1));
+        a.max_instances = Some(3);
+        assert_eq!((a.instances(false), a.instances(true)), (3, 3));
+        assert_eq!(validate_agents(std::slice::from_ref(&a)), Ok(()));
+        a.max_instances = Some(0);
+        assert_eq!(a.instances(false), 1);
         assert_eq!(
-            validate_agents(&[agent("a1", "Base", "x"), copy.clone()]),
-            Ok(())
+            validate_agents(&[a]).unwrap_err(),
+            "l'agent « Copie » doit pouvoir travailler dans un fil"
         );
-        copy.duplicable = true;
+    }
+
+    fn plage(min: Option<&str>, max: Option<&str>, strict: bool) -> EffortRange {
+        EffortRange {
+            min: min.map(String::from),
+            max: max.map(String::from),
+            strict,
+        }
+    }
+
+    #[test]
+    fn an_effort_range_holds_its_bounds() {
+        let r = plage(Some("low"), Some("high"), false);
+        let dedans = |r: &EffortRange| {
+            ["minimal", "low", "medium", "high", "xhigh"].map(|e| r.contains(e, &[]).unwrap())
+        };
+        assert_eq!(dedans(&r), [false, true, true, true, false]);
         assert_eq!(
-            validate_agents(&[copy]).unwrap_err(),
-            "un sous-agent ne peut pas être dupliquable"
+            dedans(&plage(None, Some("low"), true)),
+            [true, true, false, false, false]
         );
-        let mut base = agent("a1", "Base", "x");
-        base.duplicable = true;
-        assert_eq!(validate_agents(&[base]), Ok(()));
+        assert_eq!(
+            dedans(&plage(Some("xhigh"), None, true)),
+            [false, false, false, false, true]
+        );
+        assert_eq!(dedans(&EffortRange::default()), [true; 5]);
+        // Un nom inconnu ne se range pas.
+        assert_eq!(r.contains("turbo", &[]), None);
+        assert_eq!(plage(Some("turbo"), None, true).contains("low", &[]), None);
+        assert_eq!(plage(None, Some("turbo"), true).contains("low", &[]), None);
+        // Sauf dans l'ordre où son harness le range.
+        let eco = plage(None, Some("eco"), true);
+        let annonces = ["eco", "turbo"];
+        assert_eq!(eco.contains("eco", &annonces), Some(true));
+        assert_eq!(eco.contains("turbo", &annonces), Some(false));
     }
 
     #[test]
@@ -1434,7 +1515,6 @@ mod tests {
         assert!(!a.id.is_empty());
         assert_eq!(b.model.as_deref(), Some("m"));
         assert_eq!(b.effort.as_deref(), Some("high"));
-        assert!(!a.duplicable);
         assert_eq!((a.spawned_by, a.based_on), (None, None));
     }
 

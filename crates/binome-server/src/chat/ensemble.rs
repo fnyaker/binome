@@ -10,14 +10,29 @@ use binome_langue::tr;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{Active, Inner, MAIN_CHANNEL, present};
+use super::{Active, Inner, Instance, MAIN_CHANNEL, present};
 
-/// Messages manqués redonnés à un agent, au plus.
-const RATTRAPAGE_MAX: usize = 12;
-/// Messages relus pour les trouver.
+/// Messages relus pour trouver ceux qui ont manqué à un agent.
 const RELECTURE: usize = 60;
-/// Longueur d'un message manqué, en caractères.
-const MANQUE_MAX: usize = 800;
+/// Ce qu'on lui en redonne au plus : combien, et la longueur de chacun et du
+/// tout, en caractères.
+struct Dose {
+    messages: usize,
+    chacun: usize,
+    tout: usize,
+}
+const RATTRAPAGE: Dose = Dose {
+    messages: 12,
+    chacun: 800,
+    // Douze entiers.
+    tout: 9600,
+};
+/// Une session neuve reprend un fil : cette conversation est tout son contexte.
+const REPRISE: Dose = Dose {
+    messages: RELECTURE,
+    chacun: 8000,
+    tout: 40_000,
+};
 /// Ce qu'un outil montre, en caractères : son début et sa fin.
 const EXTRAIT_DEBUT: usize = 1000;
 const EXTRAIT_FIN: usize = 3000;
@@ -67,18 +82,18 @@ impl Vu {
 pub(super) fn demandeurs(
     batch: &[ChatMessage],
     retours: Option<&mut HashSet<String>>,
-) -> Vec<String> {
+) -> Vec<Instance> {
     let mut vide = HashSet::new();
     let retours = retours.unwrap_or(&mut vide);
-    let mut out: Vec<String> = Vec::new();
+    let mut out = Vec::new();
     for m in batch {
         let retour = retours.remove(&m.id);
-        if m.author_kind == ActorKind::Agent
+        if let Some(auteur) = Instance::auteur(m)
             && m.channel == MAIN_CHANNEL
             && !retour
-            && !out.contains(&m.author_id)
+            && !out.contains(&auteur)
         {
-            out.push(m.author_id.clone());
+            out.push(auteur);
         }
     }
     out
@@ -142,18 +157,26 @@ pub(super) fn extrait(text: &str) -> String {
 fn manques<'a>(
     recents: &'a [ChatMessage],
     connus: &HashSet<String>,
-    agent_id: &str,
+    qui: &Instance,
     neuve: bool,
     oubli: Option<OffsetDateTime>,
+    dose: &Dose,
 ) -> Vec<&'a ChatMessage> {
     let mut out: Vec<&ChatMessage> = recents
         .iter()
         .filter(|m| m.author_kind != ActorKind::System && m.status != MessageStatus::Streaming)
         .filter(|m| !m.text.trim().is_empty() && !connus.contains(&m.id))
         .filter(|m| oubli.is_none_or(|o| date(&m.at).is_some_and(|at| at > o)))
-        .filter(|m| neuve || m.author_id != agent_id)
+        .filter(|m| neuve || Instance::auteur(m).as_ref() != Some(qui))
         .collect();
-    out.drain(..out.len().saturating_sub(RATTRAPAGE_MAX));
+    let mut reste = dose.tout;
+    let gardes = out.iter().rev().take(dose.messages).take_while(|m| {
+        let taille = m.text.chars().count().min(dose.chacun);
+        let tient = taille <= reste;
+        reste = reste.saturating_sub(taille);
+        tient
+    });
+    out.drain(..out.len() - gardes.count());
     out
 }
 
@@ -163,14 +186,23 @@ fn date(at: &str) -> Option<OffsetDateTime> {
 }
 
 /// Un message manqué, raccourci et sans son contexte joint.
-fn resume(m: &ChatMessage, channel_name: &str) -> String {
+fn resume(m: &ChatMessage, channel_name: &str, longueur: usize) -> String {
     let mut m = m.clone();
     m.context.clear();
-    if let Some((fin, _)) = m.text.char_indices().nth(MANQUE_MAX) {
+    if let Some((fin, _)) = m.text.char_indices().nth(longueur) {
         m.text.truncate(fin);
         m.text.push('…');
     }
     present(&m, channel_name)
+}
+
+/// Une session neuve dans un autre fil que le principal y reprend tout.
+fn dose(neuve: bool, channel: &str) -> &'static Dose {
+    if neuve && channel != MAIN_CHANNEL {
+        &REPRISE
+    } else {
+        &RATTRAPAGE
+    }
 }
 
 impl Inner {
@@ -178,7 +210,7 @@ impl Inner {
     /// un agent appelé en cours de route répond à côté.
     pub(super) fn rattrapage(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         active: &Active,
         batch: &[ChatMessage],
         channel_name: &str,
@@ -187,7 +219,7 @@ impl Inner {
         // Ce qui l'attend lui sera remis à son tour.
         let (attendus, oubli) = {
             let st = self.state.lock().unwrap();
-            let rt = st.agents.get(agent_id)?;
+            let rt = st.agents.get(qui)?;
             let ids: Vec<String> = rt
                 .pending
                 .iter()
@@ -204,10 +236,11 @@ impl Inner {
             .unwrap_or_default();
         let mut vu = active.vu.lock().unwrap();
         let neuve = vu.canaux.insert(channel.clone());
+        let dose = dose(neuve, channel);
         vu.connus.extend(attendus);
-        let lignes: Vec<String> = manques(&recents, &vu.connus, agent_id, neuve, oubli)
+        let lignes: Vec<String> = manques(&recents, &vu.connus, qui, neuve, oubli, dose)
             .into_iter()
-            .map(|m| resume(m, channel_name))
+            .map(|m| resume(m, channel_name, dose.chacun))
             .collect();
         // Un message encore en cours sera redonné une fois fini.
         vu.connus.extend(
@@ -227,6 +260,11 @@ impl Inner {
 
 #[cfg(test)]
 mod tests {
+    use crate::chat::inst;
+    fn cles(de: Vec<super::Instance>) -> Vec<String> {
+        de.iter().map(super::Instance::cle).collect()
+    }
+
     use super::*;
     use crate::chat::new_message;
     use binome_core::Actor;
@@ -244,6 +282,15 @@ mod tests {
     }
 
     #[test]
+    fn only_a_new_session_in_a_thread_gets_it_whole() {
+        let messages = |neuve, fil| dose(neuve, fil).messages;
+        assert_eq!(messages(true, "c1"), REPRISE.messages);
+        assert_eq!(messages(false, "c1"), RATTRAPAGE.messages);
+        assert_eq!(messages(true, MAIN_CHANNEL), RATTRAPAGE.messages);
+        assert_eq!(messages(false, MAIN_CHANNEL), RATTRAPAGE.messages);
+    }
+
+    #[test]
     fn a_request_gets_its_answer_back_but_an_answer_does_not() {
         let mut prive = msg("4", ActorKind::Agent, "a4", "en privé");
         prive.channel = "c1".into();
@@ -254,9 +301,9 @@ mod tests {
             msg("5", ActorKind::Agent, "a2", "@Moi encore"),
             prive,
         ];
-        assert_eq!(demandeurs(&batch, None), ["a2", "a3"]);
+        assert_eq!(cles(demandeurs(&batch, None)), ["a2", "a3"]);
         let mut retours = HashSet::from(["3".to_string(), "9".to_string()]);
-        assert_eq!(demandeurs(&batch, Some(&mut retours)), ["a2"]);
+        assert_eq!(cles(demandeurs(&batch, Some(&mut retours))), ["a2"]);
         assert_eq!(retours, HashSet::from(["9".to_string()]), "consommé");
     }
 
@@ -351,7 +398,7 @@ mod tests {
         ];
         let ids = |connus: &[&str], neuve| -> Vec<String> {
             let connus = connus.iter().map(|s| s.to_string()).collect();
-            manques(&recents, &connus, "a1", neuve, None)
+            manques(&recents, &connus, &inst("a1"), neuve, None, &RATTRAPAGE)
                 .iter()
                 .map(|m| m.id.clone())
                 .collect()
@@ -362,26 +409,88 @@ mod tests {
         let beaucoup: Vec<_> = (0..20)
             .map(|i| msg(&i.to_string(), ActorKind::Human, "h", "x"))
             .collect();
-        let gardes = manques(&beaucoup, &HashSet::new(), "a1", true, None);
-        assert_eq!(gardes.len(), RATTRAPAGE_MAX);
+        let gardes = manques(
+            &beaucoup,
+            &HashSet::new(),
+            &inst("a1"),
+            true,
+            None,
+            &RATTRAPAGE,
+        );
+        assert_eq!(gardes.len(), RATTRAPAGE.messages);
         assert_eq!(gardes[0].id, "8");
         // Un contexte vidé le reste : seul ce qui suit est redonné.
         let mut apres = msg("20", ActorKind::Human, "h", "x");
         let oubli = date(&apres.at).unwrap();
         let pile = [apres.clone()];
-        assert!(manques(&pile, &HashSet::new(), "a1", true, Some(oubli)).is_empty());
+        assert!(
+            manques(
+                &pile,
+                &HashSet::new(),
+                &inst("a1"),
+                true,
+                Some(oubli),
+                &RATTRAPAGE
+            )
+            .is_empty()
+        );
         apres.at = "2999-01-01T00:00:00Z".into();
         let deux = [msg("1", ActorKind::Human, "h", "x"), apres];
         let oubli = oubli + time::Duration::hours(1);
-        let gardes = manques(&deux, &HashSet::new(), "a1", true, Some(oubli));
+        let gardes = manques(
+            &deux,
+            &HashSet::new(),
+            &inst("a1"),
+            true,
+            Some(oubli),
+            &RATTRAPAGE,
+        );
         assert_eq!(gardes.iter().map(|m| &m.id).collect::<Vec<_>>(), ["20"]);
     }
 
     #[test]
+    fn a_new_session_gets_the_end_of_the_talk_that_fits() {
+        let dose = Dose {
+            messages: 3,
+            chacun: 4,
+            tout: 9,
+        };
+        let dits = |textes: &[&str]| -> Vec<String> {
+            let recents: Vec<_> = textes
+                .iter()
+                .map(|t| msg(t, ActorKind::Human, "h", t))
+                .collect();
+            manques(&recents, &HashSet::new(), &inst("a1"), true, None, &dose)
+                .iter()
+                .map(|m| m.id.clone())
+                .collect()
+        };
+        assert_eq!(dits(&["a", "b", "c", "d"]), ["b", "c", "d"]);
+        // Un long message compte pour ce qu'on en garde.
+        assert_eq!(dits(&["a", "longue", "phrase"]), ["a", "longue", "phrase"]);
+        // Rien ne manque au milieu : on s'arrête au premier qui ne tient pas.
+        assert_eq!(
+            dits(&["a", "deux", "longue", "phrase"]),
+            ["longue", "phrase"]
+        );
+    }
+
+    #[test]
     fn a_missed_message_is_shortened() {
-        let court = msg("1", ActorKind::Human, "h", &"é".repeat(MANQUE_MAX));
-        assert_eq!(resume(&court, ""), format!("[fil] h : {}", court.text));
-        let long = msg("1", ActorKind::Human, "h", &"é".repeat(MANQUE_MAX + 1));
-        assert_eq!(resume(&long, ""), format!("[fil] h : {}…", court.text));
+        let court = msg("1", ActorKind::Human, "h", &"é".repeat(RATTRAPAGE.chacun));
+        assert_eq!(
+            resume(&court, "", RATTRAPAGE.chacun),
+            format!("[fil] h : {}", court.text)
+        );
+        let long = msg(
+            "1",
+            ActorKind::Human,
+            "h",
+            &"é".repeat(RATTRAPAGE.chacun + 1),
+        );
+        assert_eq!(
+            resume(&long, "", RATTRAPAGE.chacun),
+            format!("[fil] h : {}…", court.text)
+        );
     }
 }

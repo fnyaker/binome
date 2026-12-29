@@ -173,6 +173,15 @@ impl Machines {
         }
     }
 
+    /// Le dépôt où se réunit le travail d'un projet. Bloquant.
+    pub(crate) fn depot(
+        &self,
+        store: &Store,
+        projet: &str,
+    ) -> Result<Arc<binome_partage::Depot>, binome_partage::Echec> {
+        self.miroirs.depot(store, projet)
+    }
+
     /// Le projet est supprimé.
     pub(crate) fn oublier_projet(&self, store: &Store, projet: &str) {
         self.miroirs.oublier(store, projet);

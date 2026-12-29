@@ -29,6 +29,7 @@ use binome_store::Store;
 pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
 pub(crate) use outils::rapport;
 
+use crate::chat::Instance;
 use crate::room::{ENGINE_CONN, Room};
 use crate::surveillance::{Cible as Surveille, Surveillance};
 
@@ -117,11 +118,12 @@ pub(crate) fn dossiers_surveilles(travail: &Path) -> BTreeSet<Surveille> {
         .collect()
 }
 
-/// La copie de travail d'un agent, quand ses recettes y tournent (voir
-/// `docs/copies.md`).
+/// La copie de travail d'un agent (`docs/copies.md`) ou le dossier d'un fil
+/// (`docs/partage-fils.md`), quand ses recettes y tournent.
 #[derive(Debug, Clone)]
 pub(crate) struct Ailleurs {
     pub(crate) dossier: PathBuf,
+    /// Le nom de l'agent, ou du fil.
     agent: String,
 }
 
@@ -173,15 +175,19 @@ impl Table {
 }
 
 impl Room {
-    /// La copie où tournent les recettes de l'agent, s'il en a une.
-    pub(crate) fn ailleurs(&self, agent: &str) -> Option<Ailleurs> {
+    /// Où tournent les recettes de l'agent, si ce n'est pas dans le projet : sa
+    /// copie, ou le dossier de son fil.
+    pub(crate) fn ailleurs(&self, agent: &Instance) -> Option<Ailleurs> {
         let chat = self.chat();
+        if let Some((dossier, agent)) = chat.dossier_du_fil(agent) {
+            return Some(Ailleurs { dossier, agent });
+        }
         if !chat.en_copie(agent) {
             return None;
         }
         Some(Ailleurs {
-            dossier: chat.code().dossier_copie(agent).ok()?,
-            agent: chat.agent_name(agent),
+            dossier: chat.code().dossier_copie(&agent.cle()).ok()?,
+            agent: chat.nom_instance(agent),
         })
     }
 
@@ -190,7 +196,7 @@ impl Room {
     pub(crate) fn lancer_recette(
         &self,
         nom: &str,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
     ) -> Result<Arc<Execution>, String> {
         self.lancer_recette_dans(nom, agent, None)
     }
@@ -199,7 +205,7 @@ impl Room {
     pub(crate) fn lancer_recette_dans(
         &self,
         nom: &str,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
         ailleurs: Option<&Ailleurs>,
     ) -> Result<Arc<Execution>, String> {
         if self.lecture_seule() {
@@ -278,7 +284,9 @@ impl Room {
             let t = self.atelier.table.lock().unwrap();
             let en_copie = t.dernieres.values().filter(|e| e.ailleurs.is_some());
             en_copie
-                .filter(|e| !e.etat().finie() && e.agent.as_deref().is_some_and(&partent))
+                .filter(|e| {
+                    !e.etat().finie() && e.agent.as_ref().is_some_and(|a| partent(&a.cle()))
+                })
                 .map(|e| e.recette.clone())
                 .collect()
         };
@@ -399,7 +407,7 @@ impl Room {
                 v["avis"] = serde_json::json!(demande.map(|d| &d.question));
                 v["interlocuteur"] = avis::interlocuteur(&agents, demande, e).map_or(
                     serde_json::Value::Null,
-                    |a| serde_json::json!({ "id": a.id, "nom": a.name, "harness": a.harness }),
+                    |(_, a)| serde_json::json!({ "id": a.id, "nom": a.name, "harness": a.harness }),
                 );
                 v
             })
@@ -505,7 +513,7 @@ impl Room {
             );
             return;
         }
-        if let Err(erreur) = self.lancer_recette(&e.recette, e.agent.as_deref()) {
+        if let Err(erreur) = self.lancer_recette(&e.recette, e.agent.as_ref()) {
             e.noter(&erreur);
         }
     }

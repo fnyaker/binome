@@ -1,12 +1,73 @@
 # Partage des fichiers entre fils
 
-Chaque fil travaille dans son propre dossier. À chaque étape finie, son travail
-entre dans le projet, et il reçoit celui des autres. C'est Git qui réunit, dans
-un dépôt propre à Binome.
+Chaque fil autre que le principal travaille dans son propre dossier
+(`<projet>/fils/<id du fil>/`). À chaque tour, son travail entre dans le projet,
+et il reçoit celui des autres. C'est Git qui réunit, dans un dépôt propre à
+Binome (crate `binome-partage`, côté serveur `chat/partage.rs`). Le fil
+principal travaille directement dans le projet.
 
-État : la crate `binome-partage` est écrite et testée, pas encore branchée. Rien
-ne change dans l'application tant que les fils ne s'en servent pas ; les copies
-de travail ([copies.md](copies.md)) restent en place.
+## Dans l'application
+
+### Qui a un dossier
+
+Le réglage `workspace` de l'agent doit valoir `shared` (le défaut). Avec `copy`,
+l'agent a sa copie ([copies.md](copies.md)). Avec `project`, il reste dans le
+dossier du projet. Un agent dont le rôle est en lecture seule aussi : il n'a rien
+à isoler. Le dossier est préparé au lancement de la session du fil.
+
+### Quand il se partage
+
+- **Avant un tour**, le travail des autres arrive dans le dossier. L'agent
+  l'apprend au début de son tour, avec la liste des fichiers. Ce partage est
+  sauté tant qu'un autre membre du même fil travaille.
+- **Après un tour** réussi, avant que la réponse parte aux autres agents. Le
+  travail entre en une version au nom de l'agent. Un tour arrêté ou en erreur ne
+  partage rien à sa fin.
+- **Avec l'outil `partager`** (sans argument), tout de suite : quand un autre a
+  besoin de ce qui est fini, ou pour reprendre ce qu'il vient de faire. L'outil
+  répond ce qui est entré et ce qui est arrivé, ou ce qu'il faut régler.
+- **Avant les outils qui voient le projet** : `commiter`, `pousser`,
+  `recuperer`, `demander_avis`, `tester_version`, `diagnostics`, `deployer` et
+  `montrer_fichier`. Si le partage échoue ou rencontre un conflit, l'outil n'est
+  pas lancé et l'agent reçoit la raison.
+
+Les recettes d'un fil (voir [apercu.md](apercu.md)) tournent dans son dossier,
+sous le nom « recette · nom du fil ». La recherche dans les connaissances porte
+sur le projet : elle dit à l'agent que le travail de son fil depuis son dernier
+partage n'y est pas.
+
+### En cas de conflit
+
+À la fin d'un tour, l'agent est renvoyé **une fois** au travail avec la liste des
+fichiers à régler. Si le conflit reste, un message dans le fil le dit : « Le
+travail de « … » n'est pas encore entré dans le projet ». La réponse qui part aux
+autres agents le précise aussi. Une fois le conflit réglé, le travail entre au
+partage suivant.
+
+### Ranger et rouvrir un fil
+
+Ranger un fil ([fils.md](fils.md)) enregistre l'état de son dossier dans le dépôt
+puis efface le dossier. Un travail pas encore entré dans le projet n'y entre pas
+pour autant : il reste dans le dépôt. Un fil rouvert retrouve son dossier tel
+qu'il était.
+
+### Sans dossier
+
+Si Git manque, si le projet est trop gros ou si le dossier ne peut pas se faire,
+le fil travaille directement dans le projet. Un message le dit une fois dans le
+fil, avec la raison.
+
+### Ce qui manque dans le dossier d'un fil
+
+- Ce que `.gitignore` écarte : dépendances installées, `.env`, fichiers
+  fabriqués. L'agent les réinstalle.
+- L'historique Git du projet : `.git` n'est pas copié.
+- Les fichiers trop gros, secrets ou impossibles à partager (§ 2). L'agent est
+  prévenu quand un de ses fichiers reste dans le dossier du fil.
+
+Un agent qui travaille sur un autre PC (voir
+[conteneurs-distants.md](conteneurs-distants.md)) n'a pas de dossier par fil : il
+travaille là-bas dans un miroir du projet.
 
 ## 1. Ce que fait un partage
 
@@ -80,5 +141,6 @@ part en 475 octets.
   refait.
 - Lire et écrire sans suivre de lien existe aussi dans `binome-server`
   (`code/disque.rs`) : à réunir quand la fin du plan sera dans `main`.
-- Essayé entre deux dépôts d'une même machine, pas encore entre deux vraies.
+- Le passage d'un état d'un dépôt à l'autre (§ 3) est essayé sur une même
+  machine, pas encore entre deux vraies.
 - Il faut Git 2.38 ou plus.

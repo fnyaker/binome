@@ -25,6 +25,7 @@ use tokio::time::Instant;
 
 use crate::cartes::backend::Usage;
 use crate::cartes::tunnels::{Envoi, Interne, Reception, Recu};
+use crate::chat::Instance;
 use crate::reseau::Tache;
 use crate::room::Room;
 
@@ -172,7 +173,12 @@ impl Poste {
             d.usage = room.reveiller_backend(&self.carte).ok();
         }
         self.dire_etats(d);
-        let agents = d.partage.a_prevenir();
+        let agents: Vec<Instance> = d
+            .partage
+            .a_prevenir()
+            .iter()
+            .map(|a| Instance::de_cle(a))
+            .collect();
         if !agents.is_empty() {
             room.chat().deliver(
                 &Actor::system(),
@@ -328,9 +334,9 @@ impl Poste {
     // ---- Les agents
 
     /// Prend la main pour cet agent, ou dit qui l'a.
-    fn agir(&self, room: &Room, agent: &str) -> Result<(), Occupe> {
+    fn agir(&self, room: &Room, agent: &Instance) -> Result<(), Occupe> {
         let maintenant = self.maintenant();
-        self.changer(room, |d| d.partage.agir(agent, maintenant))
+        self.changer(room, |d| d.partage.agir(&agent.cle(), maintenant))
     }
 
     /// La taille de l'écran, si le bureau est ouvert.
@@ -339,9 +345,9 @@ impl Poste {
         self.ouvert().then(|| d.partage.taille()).flatten()
     }
 
-    fn servir(&self, room: &Room, agent: &str) {
+    fn servir(&self, room: &Room, agent: &Instance) {
         let maintenant = self.maintenant();
-        self.changer(room, |d| d.partage.servir(agent, maintenant));
+        self.changer(room, |d| d.partage.servir(&agent.cle(), maintenant));
     }
 
     /// Demande quelque chose au bureau, et attend sa réponse.

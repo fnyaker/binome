@@ -579,7 +579,7 @@ async fn observer_element_checks_its_arguments() {
         ),
         (
             json!({ "id": id, "action": "danser" }),
-            "Action inconnue : « danser ». Choisis notifier ou sous_agent.",
+            "Action inconnue : « danser ». Choisis notifier ou fil.",
         ),
         (
             json!({ "id": id }),
@@ -594,12 +594,12 @@ async fn observer_element_checks_its_arguments() {
             "Argument « delai » invalide : entre 0,1 et 3600 secondes.",
         ),
         (
-            json!({ "id": id, "action": "sous_agent" }),
-            "Donne base : le nom d'un agent dupliquable (voir lister_agents).",
+            json!({ "id": id, "action": "fil" }),
+            "Donne base : le nom de l'agent qui y travaillera (voir lister_agents).",
         ),
         (
-            json!({ "id": id, "action": "sous_agent", "base": "Critique" }),
-            "« Critique » n'est pas dupliquable. Aucun agent n'est dupliquable dans ce projet.",
+            json!({ "id": id, "action": "fil", "base": "Fantôme" }),
+            "Agent inconnu : « Fantôme ». Utilise lister_agents pour connaître les noms.",
         ),
     ] {
         assert_eq!(
@@ -625,95 +625,6 @@ async fn observer_element_checks_its_arguments() {
     assert_eq!(
         e.ok("a1", "ne_plus_observer", json!({ "id": id })).await,
         format!("Observation {first} retirée.")
-    );
-}
-
-#[tokio::test]
-async fn an_observation_can_send_a_subagent_within_the_limits() {
-    let mut relecteur = agent("a2", "Relecteur");
-    relecteur["duplicable"] = json!(true);
-    let e = env(vec![agent("a1", "Assistant"), relecteur]).await;
-    let id = note(&e, "Texte").await;
-    // Un dupliquable ne peut pas observer avec un sous-agent.
-    assert_eq!(
-        e.fails(
-            "a2",
-            "observer_element",
-            json!({ "id": id, "action": "sous_agent", "base": "Relecteur" })
-        )
-        .await,
-        "Tu es dupliquable : tu ne peux pas créer ni tuer de sous-agents."
-    );
-    let text = e
-        .ok(
-            "a1",
-            "observer_element",
-            json!({ "id": id, "action": "sous_agent", "base": "relecteur", "consigne": "Relis la note.", "delai": 0.2 }),
-        )
-        .await;
-    assert!(
-        text.ends_with(
-            ") : un sous-agent copie de « Relecteur » sera créé quand l'humain aura fini ses modifications (délai : 0,2 s)."
-        ),
-        "{text}"
-    );
-    let obs = text
-        .split("(observation ")
-        .nth(1)
-        .unwrap()
-        .split(')')
-        .next()
-        .unwrap()
-        .to_string();
-    let mut h = e.humain("Maître").await;
-    h.retype(&e, &id, "Texte modifié").await;
-    h.c.expect(
-        "création",
-        is_text("Assistant a créé le sous-agent « Relecteur 2 »"),
-    )
-    .await;
-    let mission =
-        h.c.expect("mission", |v| {
-            v["type"] == "message" && v["message"]["channel"] != "fil"
-        })
-        .await;
-    assert_eq!(mission["message"]["authorName"], "Assistant");
-    assert_eq!(
-        mission["message"]["text"],
-        format!(
-            "Relis la note.\n\n\
-             L'humain a fini de modifier la note {id} (observation {obs} de Assistant) :\n\n\
-             Canevas « Canevas principal » (id root) :\n\
-             - note {id} : texte modifié\n  avant : « Texte »\n  après : « Texte modifié »\n\n\
-             Rends compte à Assistant avec ecrire dans ce canal."
-        )
-    );
-    e.quiet().await;
-    let copy = e
-        .agents_now()
-        .into_iter()
-        .find(|a| a["name"] == "Relecteur 2")
-        .unwrap();
-    assert_eq!(copy["spawnedBy"], "a1");
-    assert_eq!(
-        e.ok("a1", "lister_observations", json!({})).await,
-        format!(
-            "- {obs} : la note {id} « Texte modifié », par Assistant (toi) → sous-agent copie de « Relecteur », délai 0,2 s, consigne : « Relis la note. »"
-        )
-    );
-
-    // La limite de sous-agents s'applique : à zéro, l'observation le dit.
-    let res = e
-        .put_project(json!({ "agents": e.agents_now(), "subagentLimit": 1 }))
-        .await;
-    assert_eq!(res.status(), 200);
-    h.retype(&e, &id, "Texte modifié deux fois").await;
-    let refused = h.c.expect("limite", is_text("L'observation")).await;
-    assert_eq!(
-        refused["message"]["text"],
-        format!(
-            "L'observation {obs} de Assistant n'a pas pu créer de sous-agent : Tu as déjà 1 sous-agents (limite 1) : tue ceux qui ont fini avec tuer_sous_agent."
-        )
     );
 }
 
@@ -786,46 +697,6 @@ async fn the_observation_tools_are_listed_for_every_agent() {
 }
 
 #[tokio::test]
-async fn a_busy_subagent_makes_its_observation_wait_and_a_stop_sends_none() {
-    let mut relecteur = agent("a2", "Relecteur");
-    relecteur["duplicable"] = json!(true);
-    let e = env(vec![agent("a1", "Assistant"), relecteur]).await;
-    let id = note(&e, "Texte").await;
-    // « lent » : le faux harness fait durer le tour du sous-agent.
-    e.observe(
-        "a1",
-        json!({ "id": id, "action": "sous_agent", "base": "Relecteur", "consigne": "Relis lentement.", "delai": 0.2 }),
-    )
-    .await;
-    let spawned = |e: &Env| {
-        e.agents_now()
-            .iter()
-            .filter(|a| a["spawnedBy"] == "a1")
-            .count()
-    };
-    let mut h = e.humain("Maître").await;
-    h.retype(&e, &id, "un").await;
-    h.c.expect(
-        "création",
-        is_text("Assistant a créé le sous-agent « Relecteur 2 »"),
-    )
-    .await;
-
-    // Le sous-agent travaille encore : l'observation attend, sans en créer
-    // un deuxième (l'agent qui observe, lui, ne fait rien).
-    h.retype(&e, &id, "deux").await;
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(spawned(&e), 1);
-
-    // Après l'arrêt d'urgence, le sous-agent est libre, mais rien ne repart.
-    h.c.send(json!({ "type": "emergencyStop" })).await;
-    h.c.expect("arrêt", is_text("Arrêt d'urgence")).await;
-    h.retype(&e, &id, "trois").await;
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(spawned(&e), 1);
-}
-
-#[tokio::test]
 async fn the_notify_button_speaks_for_the_human_after_a_stop_but_not_in_an_archive() {
     let e = env(two_agents()).await;
     let id = note(&e, "Idée").await;
@@ -892,4 +763,122 @@ async fn the_observation_of_an_agent_who_left_the_project_does_nothing() {
             .any(|m| m["text"].as_str().unwrap().contains("Observation")),
         "{quiet}"
     );
+}
+
+#[tokio::test]
+async fn an_observation_made_in_a_thread_comes_back_there() {
+    let e = env(two_agents()).await;
+    let id = note(&e, "Texte").await;
+    let mut h = e.humain("Maître").await;
+    let fil = h.c.open_channel(Some("Veille"), &["a2"]).await["id"].clone();
+    e.observe(
+        &format!("a2&fil={}", fil.as_str().unwrap()),
+        json!({ "id": id, "action": "notifier", "delai": 0.2 }),
+    )
+    .await;
+    h.retype(&e, &id, "Texte modifié").await;
+    let avis = h.c.expect("avis", is_text("@Critique Observation")).await;
+    assert_eq!(avis["message"]["channel"], fil);
+    let r = h.c.expect("réponse", is_message("Critique", "done")).await;
+    assert_eq!(r["message"]["channel"], fil);
+}
+
+#[tokio::test]
+async fn an_observation_can_open_a_thread() {
+    let e = env(vec![agent("a1", "Assistant"), agent("a2", "Relecteur")]).await;
+    let id = note(&e, "Texte").await;
+    let text = e
+        .ok(
+            "a1",
+            "observer_element",
+            json!({ "id": id, "action": "fil", "base": "relecteur", "consigne": "Relis la note.", "delai": 0.2 }),
+        )
+        .await;
+    assert!(
+        text.ends_with(
+            ") : un fil sera ouvert pour « Relecteur » quand l'humain aura fini ses modifications (délai : 0,2 s)."
+        ),
+        "{text}"
+    );
+    let obs = numero(&text);
+    let mut h = e.humain("Maître").await;
+    h.retype(&e, &id, "Texte modifié").await;
+    let fil = h.c.expect("fil", |v| v["type"] == "channel").await["channel"].clone();
+    assert_eq!(fil["members"], json!(["a2"]));
+    assert_eq!(
+        (&fil["createdBy"], &fil["parent"]),
+        (&json!("a1"), &json!("fil"))
+    );
+    let mission =
+        h.c.expect("mission", |v| {
+            v["type"] == "message" && v["message"]["channel"] == fil["id"]
+        })
+        .await;
+    assert_eq!(mission["message"]["authorName"], "Assistant");
+    assert_eq!(
+        mission["message"]["text"],
+        format!(
+            "Relis la note.\n\n\
+             L'humain a fini de modifier la note {id} (observation {obs} de Assistant) :\n\n\
+             Canevas « Canevas principal » (id root) :\n\
+             - note {id} : texte modifié\n  avant : « Texte »\n  après : « Texte modifié »"
+        )
+    );
+    e.quiet().await;
+    assert_eq!(
+        e.ok("a1", "lister_observations", json!({})).await,
+        format!(
+            "- {obs} : la note {id} « Texte modifié », par Assistant (toi) → fil pour « Relecteur », délai 0,2 s, consigne : « Relis la note. »"
+        )
+    );
+    // Ce fil-là est au repos : une autre modification en ouvre un nouveau.
+    h.retype(&e, &id, "Texte encore modifié").await;
+    let autre = h.c.expect("fil", |v| v["type"] == "channel").await["channel"].clone();
+    assert_ne!(autre["id"], fil["id"]);
+    e.quiet().await;
+    // Celui qui devait y travailler n'est plus là : on le dit.
+    e.set_agents(vec![agent("a1", "Assistant")]).await;
+    h.retype(&e, &id, "Encore").await;
+    let refus = h.c.expect("refus", is_text("L'observation")).await;
+    assert_eq!(
+        refus["message"]["text"],
+        format!(
+            "L'observation {obs} de Assistant n'a pas pu ouvrir de fil : Agent inconnu : « Relecteur ». Utilise lister_agents pour connaître les noms."
+        )
+    );
+}
+
+/// L'id d'une observation, dans la réponse de l'outil.
+pub(crate) fn numero(text: &str) -> String {
+    let apres = text.split("(observation ").nth(1).unwrap();
+    apres.split(')').next().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_busy_thread_makes_its_observation_wait_and_a_stop_opens_none() {
+    let e = env(vec![agent("a1", "Assistant"), agent("a2", "Relecteur")]).await;
+    let id = note(&e, "Texte").await;
+    // « lent » : le faux harness fait durer le tour.
+    e.observe(
+        "a1",
+        json!({ "id": id, "action": "fil", "base": "Relecteur", "consigne": "Relis lentement.", "delai": 0.2 }),
+    )
+    .await;
+    let mut h = e.humain("Maître").await;
+    h.retype(&e, &id, "un").await;
+    h.c.expect("il y travaille", |v| v["type"] == "chunk").await;
+    let ouverts = async || e.history().await["channels"].as_array().unwrap().len();
+    assert_eq!(ouverts().await, 1);
+
+    // On y travaille encore : l'observation attend, sans en ouvrir un second.
+    h.retype(&e, &id, "deux").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(ouverts().await, 1);
+
+    // Après l'arrêt d'urgence, plus personne n'y travaille, mais rien ne repart.
+    h.c.send(json!({ "type": "emergencyStop" })).await;
+    h.c.expect("arrêt", is_text("Arrêt d'urgence")).await;
+    h.retype(&e, &id, "trois").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(ouverts().await, 1);
 }

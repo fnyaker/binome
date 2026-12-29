@@ -15,8 +15,8 @@ Pour l'application, un projet ou un agent (rubrique « Apprentissage », ou
 | Essaie d'abord (`tryFirst`) | `false` | demander à l'humain sa proposition avant de donner la sienne |
 | Badge de confiance (`confidenceBadge`) | `false` | finir par une ligne : confiance, incertitude, sources (§ 5) |
 
-Un changement est dit à l'agent au message suivant. Un sous-agent et l'agent jetable
-d'un flux n'en reçoivent rien : ils répondent à un agent. Les textes sont dans
+Un changement est dit à l'agent au message suivant. L'agent jetable d'un flux
+n'en reçoit rien : il répond à un agent. Les textes sont dans
 `crates/binome-core/src/apprentissage.rs`.
 
 ## 2. Essaie d'abord et calibration : la carte Prédictions

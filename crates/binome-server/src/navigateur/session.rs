@@ -18,6 +18,7 @@ use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
 use super::page::{self, Taille};
+use crate::chat::Instance;
 use crate::chat::navigateur::{PolitiqueNavigateur, cle, retenir};
 use crate::reseau::{Tache, est_le_pc};
 use crate::room::Room;
@@ -310,7 +311,7 @@ impl Session {
                     // L'agent retiré du projet, le réglage coupé, ou personne.
                     let permis = room
                         .upgrade()
-                        .is_some_and(|r| r.chat().navigateur_ouvert(&self.agent));
+                        .is_some_and(|r| r.chat().navigateur_ouvert(&Instance::de_cle(&self.agent)));
                     let depuis = self.etat.lock().unwrap().usage.elapsed();
                     if !permis || oisif(depuis, self.vues.load(Ordering::SeqCst)) {
                         break;

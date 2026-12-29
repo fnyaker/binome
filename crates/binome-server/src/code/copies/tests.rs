@@ -539,7 +539,7 @@ fn only_an_untouched_copy_nobody_uses_is_erased() {
     b.ecrire_copie("a", "travail\n");
     std::fs::create_dir(b.d.path().join("copies/.en-cours-x")).unwrap();
     b.annonces();
-    b.code.trier_copies(&["utile".into()]);
+    b.code.trier_copies(|c| c == "utile");
     assert_eq!(b.restes(), [A, "utile"]);
     assert_eq!(b.annonces().len(), 1);
 }
@@ -576,7 +576,7 @@ fn a_closed_project_makes_no_copy() {
     assert_eq!(refus(b.code.preparer_copie("b2", "Bob")), ferme);
     assert_eq!(refus(b.code.effacer_copie(A)), ferme);
     assert_eq!(refus(b.code.ecarts(&b.p(""), &b.c(""))), ferme);
-    b.code.trier_copies(&[]);
+    b.code.trier_copies(|_| false);
     assert_eq!(b.restes(), [A]);
 }
 

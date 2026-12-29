@@ -18,6 +18,7 @@ use super::resultats::{Resultat, portees, reference_fichier};
 use super::sources::{
     self, CARTE, CONVERSATION, DOCUMENT, Donnees, FICHIER, GENRES, MEMOIRE, MESSAGE,
 };
+use crate::chat::Instance;
 use crate::chat::now_rfc3339;
 use crate::code::arbre;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
@@ -96,11 +97,11 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// modèle : hors de l'exécuteur.
 pub(crate) async fn call(
     room: &Room,
-    agent_id: &str,
+    agent_id: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
-    let f: fn(&Room, &str, &Value) -> Result<String, String> = match nom {
+    let f: fn(&Room, &Instance, &Value) -> Result<String, String> = match nom {
         "chercher" => chercher,
         "lire_source" => lire_source,
         "retenir" => return Some(retenir(room, agent_id, args)),
@@ -108,7 +109,7 @@ pub(crate) async fn call(
         _ => return None,
     };
     let room: Arc<Room> = room.me.upgrade()?;
-    let (agent, args) = (agent_id.to_string(), args.clone());
+    let (agent, args) = (agent_id.clone(), args.clone());
     let fait = tokio::task::spawn_blocking(move || {
         room.chat().caller(&agent)?;
         f(&room, &agent, &args)
@@ -136,7 +137,7 @@ fn debut_du_dossier(dossier: &str) -> Result<Option<String>, String> {
     Ok(Some(format!("fichier:{}/", Chemin::lire(net)?.texte())))
 }
 
-fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+fn chercher(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let question = text_arg(args, "question")?;
     if question.trim().is_empty() {
         return Err(tr!("Argument « question » vide.").into());
@@ -181,6 +182,11 @@ fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
     out += &reserves(&etat);
     if room.chat().en_copie(agent) {
         out += tr!("Les fichiers trouvés sont ceux du projet, pas ceux de ta copie de travail.\n");
+    }
+    if room.chat().a_son_dossier(agent) {
+        out += tr!(
+            "Les fichiers trouvés sont ceux du projet : le travail de ton fil depuis son dernier partage n'y est pas.\n"
+        );
     }
     if !trouves.is_empty() {
         out += tr!("Lis la suite avec lire_source.");
@@ -284,7 +290,7 @@ fn trouver_source(
     ))
 }
 
-fn lire_source(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+fn lire_source(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let reference = text_arg(args, "ref")?;
     let autour = entier(args, "autour", AUTOUR, 0, MAX_AUTOUR)?;
     let portees = portees(room, Some(agent));
@@ -395,7 +401,7 @@ fn montrer(s: &Source, endroit: Endroit, autour: usize) -> Result<String, String
 }
 
 /// L'agent peut-il écrire dans la mémoire ? (Un projet archivé est déjà écarté.)
-fn peut_retenir(room: &Room, agent: &str) -> Result<binome_core::Actor, String> {
+fn peut_retenir(room: &Room, agent: &Instance) -> Result<binome_core::Actor, String> {
     let (_, acteur) = room.chat().caller(agent)?;
     match room.chat().effective_agent(agent) {
         Some(e) if e.agent_memory => Ok(acteur),
@@ -409,7 +415,7 @@ fn id_de_note(brut: &str) -> &str {
     net.strip_prefix("memoire:").unwrap_or(net)
 }
 
-fn retenir(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+fn retenir(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let acteur = peut_retenir(room, agent)?;
     let masque = room.chat().masque();
     let titre = masque.mask(text_arg(args, "titre")?);
@@ -437,7 +443,7 @@ fn retenir(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
     ))
 }
 
-fn oublier(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+fn oublier(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let acteur = peut_retenir(room, agent)?;
     let id = id_de_note(text_arg(args, "id")?);
     let s = room

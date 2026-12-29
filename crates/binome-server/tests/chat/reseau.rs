@@ -459,7 +459,7 @@ async fn agent_actions_are_written_to_the_audit_log_and_read_back_filtered() {
         .await;
     c.expect("autorisé", is_message("Assistant", "done")).await;
     e.tool("a2", "lister_agents", json!({})).await;
-    let (_, error) = e.tool("a2", "lire_canal", json!({})).await;
+    let (_, error) = e.tool("a2", "lire_fil", json!({})).await;
     assert!(error);
 
     assert_eq!(
@@ -483,7 +483,7 @@ async fn agent_actions_are_written_to_the_audit_log_and_read_back_filtered() {
     assert_eq!(approvals[0]["detail"], "Autorisation du harness");
     let tools = e.audit("kind=tool&agent=a2").await;
     assert_eq!(tools.len(), 2);
-    assert_eq!(tools[0]["action"], "lire_canal");
+    assert_eq!(tools[0]["action"], "lire_fil");
     assert!(
         tools[0]["outcome"]
             .as_str()

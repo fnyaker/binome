@@ -8,7 +8,7 @@ canevas :
    notification **de cet agent** (question tranchée n° 1) ;
 2. **toute seule** : un agent demande à **observer** un élément ou un
    canevas ; quand l'humain a fini de le modifier, Binome prévient l'agent, ou
-   crée un sous-agent avec une mission.
+   ouvre un fil avec une mission.
 
 Tout le calcul est en Rust, dans le moteur (`binome-core::changes`) ;
 l'interface n'affiche que le compteur, le menu et les marques.
@@ -143,22 +143,21 @@ tel quel.
     `lire_canevas`) **ou** `sujet` (un sujet du bus des cartes,
     [cartes.md](cartes.md) § 12, publié ou non) ; aucun, ou plusieurs → « Donne
     id (un élément), canevas ou sujet : un seul des trois. » ;
-  - `action` : `notifier` (un message à l'agent qui observe) ou `sous_agent`
-    (Binome crée un sous-agent copie de `base`) ; autre → « Action inconnue :
-    « X ». Choisis notifier ou sous_agent. » ;
-  - `base` (avec `sous_agent`) : un agent dupliquable ; mêmes règles et mêmes
-    erreurs que `creer_sous_agent` (rôle de l'appelant, base inconnue, pas
-    dupliquable) ; absente → « Donne base : le nom d'un agent dupliquable
-    (voir lister_agents). » ;
+  - `action` : `notifier` (un message à l'agent qui observe) ou `fil` (Binome
+    ouvre un fil où travaille `base`, voir [fils.md](fils.md)) ; autre →
+    « Action inconnue : « X ». Choisis notifier ou fil. » ;
+  - `base` (avec `fil`) : le nom d'un agent du projet, l'appelant compris ;
+    absente → « Donne base : le nom de l'agent qui y travaillera (voir
+    lister_agents). » ;
   - `delai` : secondes de calme, de 0,1 à 3600 ; absent : le réglage
     `observationDelay` (§ 4) ;
-  - `consigne` : jointe au message, ou mission du sous-agent ;
+  - `consigne` : jointe au message, ou mission du fil ;
   - observer à nouveau la même chose (même agent, même élément ou canevas)
     met l'observation à jour, sans changer son id ni son point ;
   - réponse : `Tu observes la note {id} (observation {oid}) : tu recevras un
     message quand l'humain aura fini ses modifications (délai : 0,4 s).` ;
-    avec `sous_agent` : `… : un sous-agent copie de « {base} » sera créé quand
-    l'humain aura fini ses modifications (délai : réglage, 1 s).`
+    avec `fil` : `… : un fil sera ouvert pour « {base} » quand l'humain aura
+    fini ses modifications (délai : réglage, 1 s).`
 - `ne_plus_observer { id }` : l'id de l'observation, ou celui de l'élément ou
   du canevas que l'appelant observe. On ne retire que les siennes (« L'observation
   {oid} est celle de {nom} : tu ne peux retirer que les tiennes. ») ;
@@ -167,7 +166,7 @@ tel quel.
   retirée.`
 - `lister_observations {}` : une ligne par observation du projet, triées
   par id : `- {oid} : la note {id} « {texte court} », par {nom} (toi) →
-  notifier, délai 0,4 s, consigne : « … »` (`sous-agent copie de « B »` pour
+  notifier, délai 0,4 s, consigne : « … »` (`fil pour « B »` pour
   l'autre action ; `délai réglage, 1 s` sans délai propre). Aucune :
   `(aucune observation)`.
 
@@ -189,8 +188,8 @@ ils répondent l'erreur des outils d'écriture.
   de l'observation, réduits à son élément (ou aux éléments qui sont, ou
   étaient, sur son canevas). Rien → le point avance, rien ne part.
 - **Garde-fous** : pas plus d'un déclenchement en cours par observation : si
-  l'agent qui observe (`notifier`) travaille encore, ou si le dernier
-  sous-agent envoyé par l'observation (`sous_agent`) travaille encore,
+  l'agent qui observe (`notifier`) travaille encore, ou si quelqu'un travaille
+  encore dans le dernier fil ouvert par l'observation (`fil`),
   l'observation attend un nouveau délai. Un projet archivé ou arrêté
   d'urgence ne déclenche rien (le point ne bouge pas : les changements
   partiront au prochain déclenchement). Une observation retirée (par l'agent
@@ -214,9 +213,8 @@ ils répondent l'erreur des outils d'écriture.
 
   (ce que l'observation regarde : « la note X », « le portail X », « le
   canevas « Nom » (id X) », ou « l'élément X » s'il n'existe plus).
-- `sous_agent` : Binome appelle `creer_sous_agent` au nom de l'agent qui
-  observe (limite de sous-agents vivants, rôle et base vérifiés à nouveau),
-  avec pour mission :
+- `fil` : Binome ouvre un fil au nom de l'agent qui observe, comme
+  `ouvrir_fil`, avec pour mission :
 
   ```
   {consigne, ou « Regarde ces changements de l'humain. »}
@@ -224,15 +222,12 @@ ils répondent l'erreur des outils d'écriture.
   L'humain a fini de modifier la note a1b2c3 (observation 4c2d1e de Assistant) :
 
   {changements}
-
-  Rends compte à Assistant avec ecrire dans ce canal.
   ```
 
-  La mission arrive dans le canal privé du créateur et du sous-agent (comme
-  `creer_sous_agent`) : le sous-agent écrit à son créateur avec `ecrire`. Elle
-  compte dans le garde-fou d'échanges entre agents. Un refus (limite atteinte…)
-  est dit dans le fil : « L'observation {oid} de {nom} n'a pas pu créer de
-  sous-agent : {erreur} ».
+  La réponse revient à l'agent qui observe, là où il a posé l'observation. La
+  mission compte dans le garde-fou des relais. Un refus est dit dans le fil
+  principal : « L'observation {oid} de {nom} n'a pas pu ouvrir de fil :
+  {erreur} ».
 
 ### Observer un sujet du bus des cartes
 
@@ -258,16 +253,15 @@ Consigne : Recalcule.
 Lis-les avec lire_evenements (sujet « curseur », depuis 1766311200000).
 ```
 
-Avec `sous_agent`, la mission dit la même chose (« Regarde ces événements. »
-sans consigne), suivie de « Rends compte à {nom} avec ecrire dans ce
-canal. ». `lister_observations` écrit « le sujet « curseur » » ;
+Avec `fil`, la mission dit la même chose (« Regarde ces événements. »
+sans consigne). `lister_observations` écrit « le sujet « curseur » » ;
 `ne_plus_observer` accepte aussi le nom du sujet. Une observation de sujet n'a
 pas de marque sur le canevas.
 
 ### Interface
 
-- Une marque discrète « observé par {nom} » (« (sous-agent) » pour l'autre
-  action) au-dessus de l'élément observé, à droite ; « canevas observé par
+- Une marque discrète « observé par {nom} » (suivie de « (dans un nouveau fil) »
+  pour l'autre action) au-dessus de l'élément observé, à droite ; « canevas observé par
   {nom} » dans la barre du canevas observé.
 - Le petit × de la marque retire l'observation (une modification de l'humain
   dans le document) ; le moteur oublie son minuteur au prochain déclenchement.
@@ -289,10 +283,7 @@ observer_element (un élément ou un canevas : tu reçois un message quand il a
 fini de le modifier), ne_plus_observer, lister_observations. L'humain peut
 aussi t'envoyer ses changements avec le bouton « Notifier l'agent » : tu
 reçois ce qu'il a ajouté, supprimé, déplacé ou modifié depuis ta dernière
-notification. » Un agent ordinaire qui peut créer des sous-agents lit en plus,
-à la fin de sa phrase des sous-agents : « ; observer_element avec l'action
-sous_agent en envoie un quand l'humain a fini de modifier ce que tu
-observes. »
+notification. »
 
 ## Tests
 
@@ -302,8 +293,8 @@ observes. »
 | Unitaires (`binome-core`, `observations`) | rangement, remplacement, retrait, entrées illisibles |
 | Unitaires (`binome-store`) | pairs du moteur et points dans le journal ; `observationDelay` à trois niveaux et ses bornes |
 | Unitaires (`binome-server`, `calme`) | minuteur avec horloge simulée (`tokio::time::pause`) : réarmement, une seule fois, clés indépendantes, annulation |
-| Intégration (`tests/chat/bus.rs`) | observation d'un sujet : une rafale, un message, la liste, le retrait par le sujet, un sous-agent |
-| Intégration (`tests/chat/notifier.rs`) | bouton → message (agent par défaut, un autre, `@tous`, rien en attente), point gardé après réouverture, observation → notification après la frappe, observation de canevas avec le réglage, observation → sous-agent et limite, humain qui retire, arguments, deux observations et leurs points, sous-agent occupé, bouton après un arrêt et dans un projet archivé, agent parti, projet archivé et arrêt d'urgence |
+| Intégration (`tests/chat/bus.rs`) | observation d'un sujet : une rafale, un message, la liste, le retrait par le sujet, un fil |
+| Intégration (`tests/chat/notifier.rs`) | bouton → message (agent par défaut, un autre, `@tous`, rien en attente), point gardé après réouverture, observation → notification après la frappe, observation de canevas avec le réglage, observation → fil, humain qui retire, arguments, deux observations et leurs points, fil occupé, bouton après un arrêt et dans un projet archivé, agent parti, projet archivé et arrêt d'urgence |
 | Front (`notifier.ts`, `chat.ts`, `schema.ts`, `settings.ts`, `heritage.ts`) | menu, compteur, message, marques, retrait, réglage |
 | Navigateur (`e2e/notifier.spec.ts`) | l'agent observe une note, l'humain la modifie, la notification arrive ; le bouton envoie le reste ; l'humain retire l'observation |
 

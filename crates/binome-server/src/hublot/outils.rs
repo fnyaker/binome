@@ -16,6 +16,7 @@ use tokio::time::timeout;
 
 use super::Poste;
 use crate::cartes::backend::Usage;
+use crate::chat::Instance;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
 use crate::room::Room;
@@ -103,7 +104,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Un bureau allumé, et qui le reste pendant l'appel.
 struct Bureau<'a> {
     room: &'a Room,
-    agent: &'a str,
+    agent: &'a Instance,
     poste: Arc<Poste>,
     /// Sa vraie taille.
     ecran: (u32, u32),
@@ -134,7 +135,11 @@ fn choisir(room: &Room, args: &Value) -> Result<String, String> {
 }
 
 impl<'a> Bureau<'a> {
-    async fn ouvrir(room: &'a Room, agent: &'a str, args: &Value) -> Result<Bureau<'a>, String> {
+    async fn ouvrir(
+        room: &'a Room,
+        agent: &'a Instance,
+        args: &Value,
+    ) -> Result<Bureau<'a>, String> {
         let carte = choisir(room, args)?;
         let poste = room.poste(&carte)?;
         let usage = room.reveiller_backend(&carte)?;
@@ -206,7 +211,7 @@ impl<'a> Bureau<'a> {
         }
         Err(tr!(
             "{} se sert encore du bureau : réessaie plus tard, ou pose ta propre carte Hublot.",
-            self.room.chat().agent_name(&autre)
+            self.room.chat().nom_instance(&Instance::de_cle(&autre))
         ))
     }
 
@@ -311,7 +316,7 @@ impl<'a> Bureau<'a> {
 /// Répond à l'outil `nom` s'il est d'ici.
 pub(crate) async fn call(
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {
@@ -338,7 +343,8 @@ mod tests {
     async fn a_desk_that_cannot_start_says_why() {
         let dossier = tempfile::tempdir().unwrap();
         let (room, _) = projet_avec_bureau(dossier.path());
-        let r = Bureau::ouvrir(&room, "a1", &Value::Null).await;
+        let a1 = Instance::principale("a1");
+        let r = Bureau::ouvrir(&room, &a1, &Value::Null).await;
         let dit = r.err().unwrap();
         assert!(dit.starts_with("Le bureau ne s'ouvre pas : "), "{dit}");
         assert!(dit.contains("Podman ou Docker"), "{dit}");
@@ -349,6 +355,7 @@ mod tests {
         let dossier = tempfile::tempdir().unwrap();
         let (room, carte) = projet_avec_bureau(dossier.path());
         let poste = room.poste(&carte).unwrap();
+        let [a1, a2] = ["a1", "a2"].map(Instance::principale);
         let bureau = |agent| Bureau {
             room: &room,
             agent,
@@ -356,14 +363,14 @@ mod tests {
             ecran: (1280, 800),
             _usage: room.reveiller_backend(&carte).unwrap(),
         };
-        let (un, deux) = (bureau("a1"), bureau("a2"));
+        let (un, deux) = (bureau(&a1), bureau(&a2));
         assert_eq!(un.prendre().await, Ok(()));
         // Une minute sans geste, et la main est libre.
         assert_eq!(deux.prendre().await, Ok(()));
         // Tant que l'autre agit, elle ne l'est pas.
         let agit = async {
             loop {
-                let _ = poste.agir(&room, "a2");
+                let _ = poste.agir(&room, &a2);
                 tokio::time::sleep(Duration::from_secs(10)).await;
             }
         };

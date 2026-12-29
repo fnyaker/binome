@@ -112,6 +112,7 @@ mod tests {
             context: Vec::new(),
             images: Vec::new(),
             dictee: None,
+            thread: None,
         }
     }
 

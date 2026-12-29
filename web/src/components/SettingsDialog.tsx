@@ -4,7 +4,7 @@ import { CardNetwork, type ProjectOptions, Settings, api, localActor, setLocalNa
 import { MODES_RESEAU_CARTES } from "../cartes/droits";
 import { errorText } from "../dossiers";
 import { AIDE_COMMANDES, AIDE_DEMANDEES, AIDE_FAMILLES } from "../permissions";
-import { APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
+import { AIDE_DOSSIERS, APPLIS_GRAPHIQUES, DEPARTS_TESTS, DOSSIERS_DE_TRAVAIL, MODES_APPROBATION, MODES_OPTIONS } from "../heritage";
 import { MODES_NAVIGATEUR, MODES_RESEAU } from "../reseau";
 import { moi, relireMoi } from "../moi";
 import { rubriquesApplication } from "../rubriques";
@@ -21,7 +21,6 @@ import {
   withDropFolder,
   withObservationDelay,
   withRelayLimit,
-  withSubagentLimit,
 } from "../settings";
 import { definirAccents } from "../theme/accent";
 import AccentField from "./AccentField";
@@ -194,10 +193,7 @@ export default function SettingsDialog(props: {
             <ChampConsigne {...l} valeur={s().agentGuidance} onChange={(agentGuidance) => save({ ...s(), agentGuidance })} />
           )}
         </Ligne>
-        <Ligne
-          nom="Dossier de travail des agents"
-          aide="Dans sa copie, un agent ne gêne ni les autres ni toi : son travail revient dans le projet quand tu l'acceptes, depuis la carte Code."
-        >
+        <Ligne nom="Dossier de travail des agents" aide={AIDE_DOSSIERS}>
           {(l) => (
             <Choix
               {...l}
@@ -243,9 +239,6 @@ export default function SettingsDialog(props: {
         </Ligne>
         <Ligne nom="Échanges entre agents avant pause">
           {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
-        </Ligne>
-        <Ligne nom="Sous-agents par agent">
-          {(l) => <Nombre {...l} min={0} valeur={s().subagentLimit} onChange={(n) => save(withSubagentLimit(s(), n))} />}
         </Ligne>
         <Ligne nom="Délai des observations (ms)" aide="Calme attendu avant de prévenir l'agent.">
           {(l) => (

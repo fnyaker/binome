@@ -512,7 +512,7 @@ async fn an_agent_reading_a_channel_sees_that_images_were_joined() {
     c.send(dire("voici le plan", &[&image])).await;
     c.expect("la réponse", is_message("Assistant", "done"))
         .await;
-    let (lu, _) = e.tool("a2", "lire_canal", json!({ "canal": "fil" })).await;
+    let (lu, _) = e.tool("a2", "lire_fil", json!({ "fil": "fil" })).await;
     assert!(
         lu.contains("Maître : voici le plan (images jointes : plan.png)\n"),
         "{lu}"

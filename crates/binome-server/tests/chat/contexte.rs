@@ -424,7 +424,7 @@ async fn a_command_written_by_an_agent_is_only_a_message() {
     c.expect("Critique a sa session", is_message("Critique", "done"))
         .await;
     limit_relays(&e, 1);
-    // Dans un canal privé, seul Assistant lit la demande et écrit à Critique.
+    // Dans un tel fil, seul Assistant lit la demande et écrit à Critique.
     let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
     let id = channel["id"].as_str().unwrap();
     c.say_in(id, "outil:ecrire fil @Critique /compact").await;

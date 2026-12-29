@@ -20,6 +20,7 @@ use tokio::sync::watch;
 
 use super::apercu::{self, Cible};
 use super::services::EnMarche;
+use crate::chat::Instance;
 use crate::chat::recettes::Lancement;
 use crate::room::Room;
 
@@ -94,7 +95,7 @@ pub(crate) struct Execution {
     pub(crate) recette: String,
     pub(crate) definition: Recette,
     /// L'agent qui l'a lancée ; absent : l'humain.
-    pub(crate) agent: Option<String>,
+    pub(crate) agent: Option<Instance>,
     /// La copie de travail où elle tourne ; absente : le projet.
     pub(super) ailleurs: Option<PathBuf>,
     debut: Instant,
@@ -109,14 +110,14 @@ impl Execution {
     pub(super) fn nouvelle(
         nom: &str,
         definition: Recette,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
         ailleurs: Option<PathBuf>,
     ) -> Arc<Execution> {
         Arc::new(Execution {
             id: binome_core::new_id(),
             recette: nom.to_string(),
             definition,
-            agent: agent.map(String::from),
+            agent: agent.cloned(),
             ailleurs,
             debut: Instant::now(),
             vie: Mutex::new(Vie {
@@ -232,7 +233,7 @@ impl Execution {
             "ecran": self.definition.ecran,
             "bureau": self.bureau(),
             "services": self.definition.est_compose(),
-            "agent": self.agent,
+            "agent": self.agent.as_ref().map(Instance::cle),
             "etat": etat,
             "code": self.code(),
             "duree": self.duree().as_secs_f64(),
@@ -261,7 +262,7 @@ impl Execution {
     }
 
     /// L'agent à qui dire la fin, une seule fois ; pas après un arrêt voulu.
-    pub(super) fn a_prevenir(&self) -> Option<String> {
+    pub(super) fn a_prevenir(&self) -> Option<Instance> {
         let voulu = self.prevenir.swap(false, Ordering::SeqCst);
         self.agent
             .clone()
@@ -310,7 +311,7 @@ async fn vivre(
             a.finie().await;
         }
         let room = room.upgrade().ok_or(tr!("Le projet est fermé."))?;
-        let agent = e.agent.as_deref();
+        let agent = e.agent.as_ref();
         if e.definition.est_compose() {
             let plan = room.plan_services(&e.definition, agent)?;
             return room
@@ -566,6 +567,7 @@ fn suivre(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
 
     #[tokio::test]
     async fn a_removal_is_over_when_it_returns() {
@@ -698,7 +700,7 @@ mod tests {
     #[test]
     fn an_agent_is_told_once() {
         let d: Recette = serde_json::from_value(json!({ "commande": "x" })).unwrap();
-        let e = Execution::nouvelle("a", d.clone(), Some("a1"), None);
+        let e = Execution::nouvelle("a", d.clone(), Some(&inst("a1")), None);
         assert_eq!(e.a_prevenir(), None, "il attend encore");
         assert!(e.prevenir_a_la_fin());
         e.finir(Etat::Echouee, Some(2));
@@ -706,7 +708,7 @@ mod tests {
         assert_eq!(e.a_prevenir(), None);
         assert!(!e.prevenir_a_la_fin(), "déjà finie : il lit le résultat");
         // Un arrêt voulu ne réveille personne.
-        let e = Execution::nouvelle("a", d, Some("a1"), None);
+        let e = Execution::nouvelle("a", d, Some(&inst("a1")), None);
         assert!(e.prevenir_a_la_fin());
         e.finir(Etat::Arretee, None);
         assert_eq!(e.a_prevenir(), None);

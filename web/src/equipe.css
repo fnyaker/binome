@@ -11,16 +11,10 @@
 .equipe-note { overflow-wrap: anywhere; }
 .equipe-page > .equipe-note { margin-top: var(--space-16); }
 
-/* ---- L'arbre : un sous-agent sous son auteur, relié à lui ---- */
-.equipe-agent { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-4) var(--space-12); padding: var(--space-8) 0; }
-.equipe-agent:not(.sous) + .equipe-agent:not(.sous), .equipe-agent.sous + .equipe-agent:not(.sous) { border-top: 1px solid var(--line); }
+/* ---- Les agents ---- */
+.equipe-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-4) var(--space-12); padding: var(--space-8) 0; }
+.equipe-agent + .equipe-agent { border-top: 1px solid var(--line); }
 .equipe-agent > .dot { margin-top: 5px; }
-.equipe-agent.sous { margin-left: var(--space-24); }
-.equipe-agent.sous::before {
-  content: ""; position: absolute; left: calc(-1 * var(--space-24) + 3px); top: 0; width: calc(var(--space-24) - var(--space-8)); height: 18px;
-  border: solid var(--line-strong); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--radius-field);
-}
-.equipe-agent.sous:has(+ .sous)::after { content: ""; position: absolute; left: calc(-1 * var(--space-24) + 3px); top: 0; bottom: 0; border-left: 1px solid var(--line-strong); }
 .equipe-qui { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); min-width: 0; overflow-wrap: anywhere; }
 .equipe-qui > :is(.equipe-etat, .equipe-reserve, .reprise-agent, .error) { flex-basis: 100%; }
 .equipe-agent:is([data-state="waiting"], [data-state="needsAuth"]) .equipe-etat { color: var(--warning); }
@@ -47,9 +41,6 @@
 .equipe-mesure[data-alerte="true"] > span:nth-child(2) { color: var(--danger); font-weight: 600; }
 
 @container code (max-width: 440px) {
-  /* « Arrêter » ne tient plus à côté du nom. */
-  .equipe-agent.sous { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .sous > .equipe-gestes { grid-column: 2 / -1; justify-content: flex-end; }
   .equipe-mesure { grid-template-columns: minmax(0, 1fr); }
   .equipe-mesure > span:nth-child(2) { text-align: left; }
 }

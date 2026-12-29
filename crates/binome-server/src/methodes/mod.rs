@@ -15,6 +15,7 @@ use binome_core::protocol::ServerMsg;
 use binome_langue::tr;
 use binome_store::settings::KnowledgeModel;
 
+use crate::chat::Instance;
 use crate::connaissances::sens::{Modele, MoteurSens, Tenu};
 use crate::connaissances::verrou;
 use crate::room::{ENGINE_CONN, Room};
@@ -222,20 +223,20 @@ pub(crate) fn annoncer(room: &Room) {
 }
 
 /// L'agent a lu le texte de cette méthode.
-fn lue_par(room: &Room, agent: &str, l: &Lue) {
+fn lue_par(room: &Room, qui: &Instance, l: &Lue) {
     verrou(&room.methodes.seances)
-        .entry(agent.into())
+        .entry(qui.cle())
         .or_default()
         .lues
         .insert(l.nom.clone(), l.empreinte.clone());
-    let (nom, qui) = (l.nom.clone(), room.chat().agent_name(agent));
+    let (nom, lecteur) = (l.nom.clone(), room.chat().agent_name(qui));
     let noter = |s: Source| {
         s.suivre(|suivi| {
             let fois = suivi.servies.get(&nom).map_or(0, |s| s.fois);
             let servie = Servie {
                 fois: fois.saturating_add(1),
                 quand: crate::chat::now_rfc3339(),
-                agent: qui,
+                agent: lecteur,
             };
             suivi.servies.insert(nom, servie);
         })
@@ -247,10 +248,8 @@ fn lue_par(room: &Room, agent: &str, l: &Lue) {
     annoncer(room);
 }
 
-fn donnees(room: &Room, agent: &str) -> bool {
-    room.chat()
-        .effective_agent(agent)
-        .is_some_and(|e| e.methods)
+fn donnees(room: &Room, qui: &Instance) -> bool {
+    room.chat().effective_agent(qui).is_some_and(|e| e.methods)
 }
 
 fn courte(description: &str) -> String {
@@ -278,10 +277,10 @@ fn montrer(room: &Room, e: &Entree, f: &Fiche) -> String {
 
 /// Ce que la consigne du début de session ajoute : l'index. La session est
 /// neuve, ou vient d'être compactée : ce qu'elle avait lu est oublié.
-pub(crate) fn index(room: &Room, agent: &str, outils: bool) -> String {
+pub(crate) fn index(room: &Room, qui: &Instance, outils: bool) -> String {
     let mut seance = Seance::default();
     let mut out = String::new();
-    if outils && donnees(room, agent) {
+    if outils && donnees(room, qui) {
         let entrees = entrees(room);
         let mut tues = 0;
         for f in entrees.iter().filter_map(Entree::fiche) {
@@ -308,7 +307,7 @@ pub(crate) fn index(room: &Room, agent: &str, outils: bool) -> String {
             );
         }
     }
-    verrou(&room.methodes.seances).insert(agent.into(), seance);
+    verrou(&room.methodes.seances).insert(qui.cle(), seance);
     room.chat().masque().mask(&out)
 }
 
@@ -316,20 +315,20 @@ pub(crate) fn index(room: &Room, agent: &str, outils: bool) -> String {
 /// moins celles que la session connaît déjà.
 pub(crate) async fn signaler(
     room: &Arc<Room>,
-    agent: &str,
+    qui: &Instance,
     messages: impl Iterator<Item = &str>,
 ) -> Option<String> {
     // À qui l'on parle ne dit pas de quoi : « @Critique » n'est pas « critique ».
     let mots = messages.flat_map(str::split_whitespace);
     let mots: Vec<&str> = mots.filter(|m| !m.starts_with('@')).collect();
     let demande = mots.join(" ");
-    let (room, agent) = (Arc::clone(room), agent.to_string());
-    let fait = tokio::task::spawn_blocking(move || proches(&room, &agent, &demande));
+    let (room, qui) = (Arc::clone(room), qui.clone());
+    let fait = tokio::task::spawn_blocking(move || proches(&room, &qui, &demande));
     fait.await.ok().flatten()
 }
 
-fn proches(room: &Room, agent: &str, demande: &str) -> Option<String> {
-    if !donnees(room, agent) || demande.is_empty() {
+fn proches(room: &Room, qui: &Instance, demande: &str) -> Option<String> {
+    if !donnees(room, qui) || demande.is_empty() {
         return None;
     }
     let entrees = entrees(room);
@@ -342,7 +341,7 @@ fn proches(room: &Room, agent: &str, demande: &str) -> Option<String> {
     let combien = CITEES.min(fiches.len().div_ceil(2));
     let ordre = room.methodes.classer(room, demande, &fiches);
     let mut seances = verrou(&room.methodes.seances);
-    let seance = seances.entry(agent.into()).or_default();
+    let seance = seances.entry(qui.cle()).or_default();
     let citees: Vec<String> = ordre
         .into_iter()
         .take(combien)
@@ -366,15 +365,15 @@ fn proches(room: &Room, agent: &str, demande: &str) -> Option<String> {
 }
 
 /// Ce qui suit la réponse d'un outil que l'agent vient de réussir.
-pub(crate) async fn apres_outil(room: &Room, agent: &str, outil: &str) -> Option<String> {
+pub(crate) async fn apres_outil(room: &Room, qui: &Instance, outil: &str) -> Option<String> {
     let room: Arc<Room> = room.me.upgrade()?;
-    let (agent, outil) = (agent.to_string(), outil.to_string());
-    let fait = tokio::task::spawn_blocking(move || rappels(&room, &agent, &outil));
+    let (qui, outil) = (qui.clone(), outil.to_string());
+    let fait = tokio::task::spawn_blocking(move || rappels(&room, &qui, &outil));
     fait.await.ok().flatten()
 }
 
-fn rappels(room: &Room, agent: &str, outil: &str) -> Option<String> {
-    if !donnees(room, agent) {
+fn rappels(room: &Room, qui: &Instance, outil: &str) -> Option<String> {
+    if !donnees(room, qui) {
         return None;
     }
     let mut out = Vec::new();
@@ -384,19 +383,19 @@ fn rappels(room: &Room, agent: &str, outil: &str) -> Option<String> {
         };
         let connue = |lues: &HashMap<String, String>| lues.get(&f.nom) == Some(&e.lue.empreinte);
         let deja = verrou(&room.methodes.seances)
-            .get(agent)
+            .get(&qui.cle())
             .is_some_and(|s| connue(&s.lues));
         if deja {
             continue;
         }
         match f.rigueur {
             Rigueur::Rappeler => {
-                lue_par(room, agent, &e.lue);
+                lue_par(room, qui, &e.lue);
                 out.push(montrer(room, &e, f));
             }
             Rigueur::Proposer => {
                 let mut seances = verrou(&room.methodes.seances);
-                let seance = seances.entry(agent.into()).or_default();
+                let seance = seances.entry(qui.cle()).or_default();
                 if seance.proposees.insert(f.nom.clone()) {
                     out.push(room.chat().masque().mask(&tr!(
                         "Une méthode va avec cet outil : {} ({}). Lis-la avec lire_methode si elle s'applique.",

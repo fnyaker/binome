@@ -318,7 +318,7 @@ impl Code {
     }
 
     fn place(&self, cle: &str) -> Result<Place, Echec> {
-        let sure = |c: char| c.is_ascii_alphanumeric() || ['-', '_'].contains(&c);
+        let sure = |c: char| c.is_ascii_alphanumeric() || ['-', '_', '@'].contains(&c);
         if cle.is_empty() || !cle.chars().all(sure) {
             return Err(introuvable(tr!("Cette copie n'existe pas.")));
         }
@@ -538,7 +538,7 @@ impl Code {
         Ok(self.montrer_copie(&projet, cle.into()))
     }
 
-    fn cles(&self) -> Vec<String> {
+    pub(crate) fn cles(&self) -> Vec<String> {
         let entrees = std::fs::read_dir(self.dossier_copies());
         let noms = entrees.into_iter().flatten().filter_map(Result::ok);
         noms.filter_map(|e| e.file_name().into_string().ok())
@@ -620,7 +620,7 @@ impl Code {
             )));
         }
         let nom = place.fiche().nom;
-        let auteur = Auteur::agent(&r.cle, &nom);
+        let auteur = Auteur::agent(crate::chat::Instance::de_cle(&r.cle).agent(), &nom);
         let projet = self.agir_comme(auteur, r.message.clone(), |g| {
             let projet = g.r.racines.travail().to_path_buf();
             let suites = prevoir(g, &place, &nom, &choisis)?;
@@ -653,8 +653,8 @@ impl Code {
     }
 
     /// Efface les copies dont personne ne se sert plus, sauf si elles ont un
-    /// travail à reprendre. `utiles` : les agents qui ont encore la leur.
-    pub(crate) fn trier_copies(&self, utiles: &[String]) {
+    /// travail à reprendre. `utile` : celle-ci sert-elle encore ?
+    pub(crate) fn trier_copies(&self, utile: impl Fn(&str) -> bool) {
         let _seul = verrou(&self.copies);
         let restes = std::fs::read_dir(self.dossier_copies());
         for e in restes.into_iter().flatten().filter_map(Result::ok) {
@@ -662,7 +662,7 @@ impl Code {
                 let _ = std::fs::remove_dir_all(e.path());
             }
         }
-        for cle in self.cles().into_iter().filter(|c| !utiles.contains(c)) {
+        for cle in self.cles().into_iter().filter(|c| !utile(c)) {
             let place = Place(self.dossier_copies().join(cle));
             let ecarts = self.ecarts(&place.travail(), &place.base());
             if ecarts.is_ok_and(|e| e.is_empty()) {

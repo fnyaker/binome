@@ -3,6 +3,7 @@
 
 import { wsUrl } from "../api";
 import type { EtatBackend } from "../backend";
+import { agentDe } from "../chat";
 import type { CodeErreur, Transport } from "./flux";
 import type { Qualite } from "./messages";
 import { tr } from "../langues/langue";
@@ -134,8 +135,8 @@ export const occupant = (e: EtatLien): string | null => (e.main?.sorte === "agen
 
 export function direMain(e: EtatLien, nomDe: (agent: string) => string): string | null {
   if (e.main?.sorte === "humain") return e.main.moi ? tr("Tu as la main") : tr("{nom} a la main", { nom: e.main.nom });
-  if (e.main) return tr("{nomDe} a la main", { nomDe: nomDe(e.main.id) });
-  return e.agent === null ? null : tr("{nomDe} s'en sert", { nomDe: nomDe(e.agent) });
+  if (e.main) return tr("{nomDe} a la main", { nomDe: nomDe(agentDe(e.main.id)) });
+  return e.agent === null ? null : tr("{nomDe} s'en sert", { nomDe: nomDe(agentDe(e.agent)) });
 }
 
 /** Faut-il le direct maintenant ? */

@@ -716,6 +716,7 @@ mod tests {
             context: vec![],
             images: vec![],
             dictee: None,
+            thread: None,
         };
         let done = MessageStatus::Done;
         let b = du_message(&m("fil", ActorKind::Agent, done)).unwrap();

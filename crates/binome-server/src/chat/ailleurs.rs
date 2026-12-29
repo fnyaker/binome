@@ -140,7 +140,7 @@ impl Inner {
     /// dossier d'abord, puis l'image, que ce PC fabrique, et sa connexion.
     pub(super) async fn lancer_ailleurs(
         self: &Arc<Self>,
-        agent: &ProjectAgent,
+        (qui, agent): (&super::Instance, &ProjectAgent),
         plan: &ContainerPlan,
         project_dir: &Path,
         externes: &Externes,
@@ -152,7 +152,7 @@ impl Inner {
         let dire = |etape: &str| {
             let detail = tr!("Sur « {nom} » : {etape}");
             let mut st = self.state.lock().unwrap();
-            self.set_state(&mut st, &agent.id, AgentState::Starting, Some(detail));
+            self.set_state(&mut st, qui, AgentState::Starting, Some(detail));
         };
         let machines = self.machines.get();
         let rejointe =
@@ -180,7 +180,7 @@ impl Inner {
 
         // Le conteneur de projet n'a pas d'autre sortie que le filtre.
         let dossier = crate::reseau::socket_dir();
-        let (gate, network) = self.porte(agent, plan, externes, dossier).await?;
+        let (gate, network) = self.porte(qui, plan, externes, dossier).await?;
         let NetworkPlan::Filtered { dir, relays } = &network else {
             return Err(rate(
                 tr!("Un conteneur d'ailleurs demande un filtre.").into(),
@@ -334,6 +334,7 @@ mod tests {
             machine: Choix::Auto,
         };
         let mut place = Place {
+            partage: None,
             workdir: "/p".into(),
             folders: Vec::new(),
             lecture: false,
@@ -397,6 +398,7 @@ mod tests {
                 folders: vec![],
                 lecture: false,
                 copie: None,
+                partage: None,
                 retires: vec![],
             };
             choix(&plan, &place, &Externes::default())

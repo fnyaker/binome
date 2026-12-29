@@ -42,7 +42,7 @@ button.ghost { color: var(--text-dim); }
 .chip.connecting { color: var(--warning); border-color: currentColor; }
 .chip.failed { color: var(--danger); border-color: currentColor; }
 .project-agents li { flex-wrap: wrap; }
-.project-agents .subagent, .project-agents .duplicable { font-size: var(--size-12); color: var(--text-dim); font-style: italic; }
+.project-agents .subagent { font-size: var(--size-12); color: var(--text-dim); font-style: italic; }
 
 /* ---- Jauge du contexte (docs/contexte.md) : la barre prend l'accent au seuil ---- */
 .jauge-contexte {
@@ -108,15 +108,7 @@ button.ghost { color: var(--text-dim); }
   font-family: var(--font-mono); font-size: var(--size-11); line-height: 1; padding: var(--space-2) var(--space-8); font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.channel-form {
-  display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-8); padding: var(--space-12);
-  border: 1px solid var(--line); border-radius: var(--radius-cover); background: var(--surface-1);
-}
-.channel-form fieldset { border: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
-.channel-form legend { padding: 0; margin-bottom: var(--space-4); }
 .channel-agent { display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 600; }
-.channel-name { width: 100%; }
-.channel-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 .context-chips { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); }
 .context-chips.pending { margin: 0 0 var(--space-8); }
 .context-chip {

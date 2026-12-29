@@ -22,6 +22,7 @@ use super::page;
 use super::session::{REMPLIR, refus_d_ecrire};
 use crate::AppState;
 use crate::cartes::tunnels;
+use crate::chat::Instance;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
 use crate::room::Room;
@@ -793,7 +794,7 @@ async fn dans_un_navigateur(
 pub(super) async fn essayer(
     s: &AppState,
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     args: &Value,
 ) -> Result<Rendu, String> {
     let (_, acteur) = room.chat().caller(agent)?;

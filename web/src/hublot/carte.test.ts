@@ -139,6 +139,8 @@ describe("qui s'en sert", () => {
     expect(direMain(etat({ main: { sorte: "humain", nom: "Ada", moi: false } }), nom)).toBe("Ada a la main");
     expect(direMain(etat({ main: { sorte: "agent", id: "a1" }, agent: "a1" }), nom)).toBe("Nova a la main");
     expect(direMain(etat({ agent: "a1" }), nom)).toBe("Nova s'en sert");
+    expect(direMain(etat({ main: { sorte: "agent", id: "a1@f2" } }), nom)).toBe("Nova a la main");
+    expect(direMain(etat({ agent: "a1@f2" }), nom)).toBe("Nova s'en sert");
   });
   it("dit quel agent s'en sert", () => {
     expect(occupant(etat())).toBeNull();

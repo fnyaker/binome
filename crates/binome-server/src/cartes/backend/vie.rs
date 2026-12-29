@@ -20,6 +20,7 @@ use tokio::process::Command;
 use super::{Etat, Phase, Vivant, cle, droit_en_mots, droits_manquants, empreinte, messages};
 use crate::cartes::prise::Prise;
 use crate::cartes::{Erreur, pieces, tunnels};
+use crate::chat::Instance;
 use crate::chat::securite::refuse;
 use crate::recettes::execution::{retirer_conteneur, signaler};
 use crate::reseau::Tache;
@@ -264,7 +265,7 @@ async fn demander_les_droits(
         c.element.text.trim(),
         en_mots(&manquent)
     );
-    let agent = c.createur.clone().unwrap_or_default();
+    let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
     let reponse = salle
         .chat()
         .approve(&agent, ApprovalKind::Backend, &titre)
@@ -325,9 +326,10 @@ async fn preparer(
             tunnels::servir(&prise)?,
         ))
     };
+    let createur = c.createur.as_deref().map(Instance::principale);
     let (lancement, prise, (ecoute, documents, tunnels)) = salle
         .chat()
-        .preparer_backend(b, c.createur.as_deref(), &cle(&v.carte), ouvrir, |etape| {
+        .preparer_backend(b, createur.as_ref(), &cle(&v.carte), ouvrir, |etape| {
             dire(room, v, Phase::Preparation, etape)
         })
         .await?;

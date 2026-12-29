@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::lancer::{Commande, Git};
 use super::relecture::{DIFF_MAX, couper};
 use super::{Room, adresse, commit, lecture, reussie};
+use crate::chat::Instance;
 use crate::surveillance::Cible;
 
 /// La fin du journal de `HEAD` qui est lue : quelques centaines de lignes.
@@ -204,7 +205,7 @@ impl Room {
     }
 
     /// Un commit vient d'être fait dans Binome, par l'humain ou par `agent`.
-    pub(super) fn apres_commit(&self, id: &str, agent: Option<&str>) {
+    pub(super) fn apres_commit(&self, id: &str, agent: Option<&Instance>) {
         if let Some(suivi) = self.depot.suivi.lock().unwrap().as_mut() {
             suivi.dernier = Some(id.to_string());
         }
@@ -216,7 +217,7 @@ impl Room {
 
     /// Lance les flux qui attendent les commits. `de` absent : le commit a été
     /// fait ailleurs, peut-être par un flux qui travaille encore.
-    fn lancer_apres(&self, id: &str, de: Option<Option<&str>>) {
+    fn lancer_apres(&self, id: &str, de: Option<Option<&Instance>>) {
         let flux: Vec<String> = self
             .flux_en_attente(|d| matches!(d, Declencheur::ApresCommit {}))
             .into_iter()

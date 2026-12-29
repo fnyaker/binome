@@ -52,8 +52,8 @@ pub struct Room {
     pub(crate) engine_peers: Mutex<HashSet<u64>>,
     /// Les minuteurs du compteur et des observations (voir `docs/notifier.md`).
     pub(crate) calme: Calme,
-    /// Pour chaque observation `sous_agent`, le dernier sous-agent envoyé.
-    pub(crate) spawned: Mutex<HashMap<String, String>>,
+    /// Pour chaque observation qui ouvre un fil, le dernier ouvert.
+    pub(crate) ouverts: Mutex<HashMap<String, String>>,
     /// Les erreurs et les demandes des cartes (voir `docs/cartes.md`).
     pub(crate) cartes: crate::cartes::Suivi,
     /// Le bus d'événements des cartes : dernières valeurs, historique, débit.
@@ -177,7 +177,7 @@ impl Room {
             me: me.clone(),
             engine_peers: Mutex::new(engine_peers),
             calme: Calme::default(),
-            spawned: Mutex::new(HashMap::new()),
+            ouverts: Mutex::new(HashMap::new()),
             cartes: Default::default(),
             bus: Mutex::new(bus),
             questions: Default::default(),

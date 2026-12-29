@@ -799,6 +799,7 @@ dependencies = [
  "binome-maitre",
  "binome-miroir",
  "binome-partage",
+ "binome-prix",
  "binome-store",
  "binome-voix",
  "calamine",

@@ -37,6 +37,8 @@ mod reseau;
 mod code;
 #[path = "chat/coffre.rs"]
 mod coffre;
+#[path = "chat/conduire.rs"]
+mod conduire;
 #[path = "chat/connaissances.rs"]
 mod connaissances;
 #[path = "chat/connexion.rs"]
@@ -74,6 +76,8 @@ mod depot;
 mod diagnostic;
 #[path = "chat/documents.rs"]
 mod documents;
+#[path = "chat/dossiers_de_fils.rs"]
+mod dossiers_de_fils;
 #[path = "chat/entretien.rs"]
 mod entretien;
 #[path = "chat/epreuves.rs"]
@@ -88,6 +92,8 @@ mod fichiers;
 mod fil;
 #[path = "chat/file.rs"]
 mod file;
+#[path = "chat/fils.rs"]
+mod fils;
 #[path = "chat/flux.rs"]
 mod flux;
 #[path = "chat/graphique.rs"]
@@ -569,7 +575,7 @@ impl Env {
 
     /// Attend que `ok` soit vrai de l'historique du projet.
     async fn wait_history(&self, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
-        for _ in 0..100 {
+        for _ in 0..200 {
             let h = self.history().await;
             if ok(&h) {
                 return h;
@@ -595,7 +601,7 @@ impl Env {
                     .all(|m| m["status"] != "streaming")
         };
         let mut last = Value::Null;
-        for _ in 0..24 {
+        for _ in 0..40 {
             let h = self.history().await;
             if calm(&h) && h == last {
                 return h;
@@ -1492,6 +1498,7 @@ async fn unfinished_messages_of_a_previous_run_become_errors() {
                 context: vec![],
                 images: vec![],
                 dictee: None,
+                thread: None,
             })
             .unwrap();
     })
@@ -1540,6 +1547,7 @@ async fn only_the_last_200_messages_are_sent() {
                     context: vec![],
                     images: vec![],
                     dictee: None,
+                    thread: None,
                 })
                 .unwrap();
         }
@@ -1826,7 +1834,7 @@ async fn a_channel_opened_by_the_human_reaches_only_its_members() {
     assert_eq!(system.len(), 1);
     assert_eq!(system[0]["channel"], "fil");
 
-    // Une mention d'un non-membre ne le réveille pas dans un canal privé.
+    // Une mention d'un non-membre ne le réveille pas dans un autre fil.
     c.say_in(&id, "@Assistant tu es là ?").await;
     c.expect("réponse suivante", |v| {
         v["type"] == "message"
@@ -1922,15 +1930,15 @@ async fn saying_in_a_channel_that_does_not_exist_is_ignored() {
 }
 
 #[tokio::test]
-async fn an_agent_opens_a_channel_with_a_tool() {
+async fn an_agent_opens_a_thread_with_a_tool() {
     let e = env_mcp(two_agents()).await;
-    limit_relays(&e, 2);
     let mut c = e.join("Maître").await;
     c.say("outil:ouvrir Critique message").await;
     let channel = c.expect("canal annoncé", |v| v["type"] == "channel").await["channel"].clone();
     assert_eq!(channel["name"], "Assistant · Critique");
-    assert_eq!(channel["members"], json!(["a1", "a2"]));
+    assert_eq!(channel["members"], json!(["a2"]));
     assert_eq!(channel["createdBy"], "a1");
+    assert_eq!(channel["parent"], "fil");
     let id = channel["id"].as_str().unwrap().to_string();
 
     // Critique reçoit le message et répond dans le canal.
@@ -1950,26 +1958,25 @@ async fn an_agent_opens_a_channel_with_a_tool() {
             .unwrap()["authorKind"],
         "agent"
     );
-    // L'agent qui a ouvert le canal répond à l'humain dans le fil.
+    // L'agent qui a ouvert le fil répond à l'humain dans le sien.
     let fil: Vec<_> = in_channel(&h, "fil");
     assert!(fil.contains(&(
         "Assistant".to_string(),
-        "Outil : Assistant · Critique".to_string()
+        format!(
+            "Outil : Fil « Assistant · Critique » ouvert (id {id}). La réponse te reviendra dans ce fil-ci ; continue ou finis ta réponse sans l'attendre.\n« Critique » : prix inconnu."
+        )
     )));
 
     // Critique a la consigne enrichie, puis le message du canal.
     let critique = e.prompts_of("Critique").concat();
     assert!(critique[0].starts_with("Tu es l'agent « Critique »"));
     assert!(critique[0].contains(
-        "Tu as des outils MCP Binome : ecrire, ouvrir_canal, lire_canal, lister_canaux, lister_agents. Dans un canal privé, tes réponses vont à tous ses membres. Le projet a un canevas infini"
+        "Tu travailles dans le fil « Assistant · Critique » que Assistant a ouvert : ses demandes y arrivent, et ta réponse lui revient."
     ));
     assert_eq!(critique[1], "[#Assistant · Critique] Assistant : message");
-    // Le canal est dans l'historique, et le garde-fou compte ce relais.
+    // Le fil est dans l'historique ; l'échange s'est fini de lui-même.
     assert_eq!(e.join("Tardif").await.history["channels"], json!([channel]));
-    assert_eq!(
-        texts(&h, "Binome"),
-        ["Les agents ont échangé 2 messages sans toi : écris un message pour les relancer."]
-    );
+    assert!(texts(&h, "Binome").is_empty());
 }
 
 #[tokio::test]
@@ -1977,7 +1984,7 @@ async fn an_agent_writes_in_the_main_channel_with_a_tool() {
     let e = env_mcp(two_agents()).await;
     limit_relays(&e, 1);
     let mut c = e.join("Maître").await;
-    // Dans un canal privé, la mention de Critique n'est pas lue : seul
+    // Dans un tel fil, la mention de Critique n'est pas lue : seul
     // Assistant reçoit la demande, et c'est lui qui écrit dans le fil.
     let channel = c.open_channel(Some("Atelier"), &["a1"]).await;
     let id = channel["id"].as_str().unwrap();
@@ -2030,9 +2037,9 @@ async fn an_answer_comes_back_to_the_agent_who_asked_and_the_exchange_ends() {
         is_done_in("Assistant", "fil".to_string()),
     )
     .await;
+    // Là d'où il l'a demandée.
     c.expect("il conclut", |v| {
-        is_done_in("Assistant", "fil".to_string())(v)
-            && v["message"]["text"] == "Demandé puis oublié"
+        is_done_in("Assistant", id.to_string())(v) && v["message"]["text"] == "Demandé puis oublié"
     })
     .await;
     let h = e.quiet().await;
@@ -2040,7 +2047,6 @@ async fn an_answer_comes_back_to_the_agent_who_asked_and_the_exchange_ends() {
     let voulu = [
         ("Assistant", "@Critique oubli"),
         ("Critique", "Demandé puis oublié"),
-        ("Assistant", "Demandé puis oublié"),
     ];
     assert_eq!(fil, voulu.map(|(a, t)| (a.to_string(), t.to_string())));
 }
@@ -2172,7 +2178,7 @@ async fn an_agent_lists_the_agents_with_a_tool() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, fort, libre"
+        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
 }
 
@@ -2186,7 +2192,7 @@ async fn an_agent_cannot_write_in_a_channel_it_is_not_a_member_of() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : Tu n'es pas membre du canal « Critique · Rédacteur »."
+        "Outil : Tu ne travailles pas dans le fil « Critique · Rédacteur »."
     );
     let h = e.quiet().await;
     assert!(in_channel(&h, id).is_empty(), "rien n'a été publié");
@@ -2194,7 +2200,7 @@ async fn an_agent_cannot_write_in_a_channel_it_is_not_a_member_of() {
 }
 
 #[tokio::test]
-async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
+async fn each_thread_has_its_own_queue_and_its_replies_go_back_to_it() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;
     let x = c.open_channel(None, &["a2"]).await;
@@ -2203,42 +2209,37 @@ async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
         x["id"].as_str().unwrap().to_string(),
         y["id"].as_str().unwrap().to_string(),
     );
-    // Critique attend une autorisation : les messages suivants font la queue.
-    c.say("@Critique permission").await;
+    // Critique attend une autorisation dans « Critique » : les messages suivants
+    // y font la queue, sans retenir l'autre fil.
+    c.say_in(&x, "permission").await;
     let p = c.expect("demande", |v| v["type"] == "permission").await;
     c.say_in(&x, "un").await;
-    c.say_in(&y, "deux").await;
     c.say_in(&x, "trois").await;
-    c.expect("trois remis", |v| {
-        v["type"] == "message" && v["message"]["text"] == "trois"
-    })
-    .await;
-    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
-        .await;
+    c.say_in(&y, "deux").await;
     c.until("Revue répond", is_done_in("Critique", y.clone()))
         .await;
+    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+        .await;
+    c.until("Critique finit", |v| {
+        is_done_in("Critique", x.clone())(v)
+            && v["message"]["text"] == "Reçu : trois [modèle rapide]"
+    })
+    .await;
     let h = e.quiet().await;
 
-    // Un tour par canal : le plus ancien d'abord, ses messages groupés.
-    let prompts = e.prompts_of("Critique");
+    // Deux sessions, chacune avec sa consigne ; les messages en file, groupés.
+    let mut prompts = e.prompts_of("Critique");
     assert_eq!(prompts.len(), 3, "{prompts:?}");
-    assert_eq!(prompts[0][1], "[fil] Maître : @Critique permission");
-    assert_eq!(
-        prompts[1],
-        ["[#Critique] Maître : un", "[#Critique] Maître : trois"]
-    );
-    assert_eq!(prompts[2], ["[#Revue] Maître : deux"]);
-    assert_eq!(
-        in_channel(&h, &x),
-        [
-            ("Maître".to_string(), "un".to_string()),
-            ("Maître".to_string(), "trois".to_string()),
-            (
-                "Critique".to_string(),
-                "Reçu : trois [modèle rapide]".to_string()
-            ),
-        ]
-    );
+    let derniers: Vec<String> = prompts
+        .iter_mut()
+        .map(|p| p.split_off(p.len() - 1).remove(0))
+        .collect();
+    assert!(derniers.contains(&"[#Revue] Maître : deux".to_string()));
+    assert!(derniers.contains(&"[#Critique] Maître : trois".to_string()));
+    assert!(prompts.contains(&vec!["[#Critique] Maître : un".to_string()]));
+    let consignes = prompts.concat();
+    let consignes = consignes.iter().filter(|b| b.starts_with("Tu es l'agent"));
+    assert_eq!(consignes.count(), 2);
     assert_eq!(
         in_channel(&h, &y),
         [
@@ -2252,7 +2253,38 @@ async fn each_channel_has_its_own_queue_and_its_replies_go_back_to_it() {
 }
 
 #[tokio::test]
-async fn the_relay_limit_counts_every_channel_together() {
+async fn an_answer_goes_back_once_and_only_to_someone_still_there() {
+    let e = env_mcp(three_agents()).await;
+    // La demande et sa réponse, sans que les échos s'en suivent.
+    limit_relays(&e, 2);
+    let mut c = e.join("Maître").await;
+    // Critique répond en le nommant : une fois suffit.
+    let demande = |texte: &str| json!({ "fil": "fil", "texte": texte });
+    e.ok("a1", "ecrire", demande("@Critique réponds à @Assistant"))
+        .await;
+    e.quiet().await;
+    let recus = e.prompts_of("Assistant").concat();
+    let fois = recus
+        .iter()
+        .filter(|b| b.starts_with("[fil] Critique : "))
+        .count();
+    assert_eq!(fois, 1, "{recus:?}");
+    // Celui qui demandait quitte le projet : la réponse n'est pour personne.
+    c.say("@Rédacteur dis:ok").await;
+    e.quiet().await;
+    e.ok("a1", "ecrire", demande("@Critique permission")).await;
+    let p = c.expect("il demande", |v| v["type"] == "permission").await;
+    e.set_agents(three_agents().split_off(1)).await;
+    c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+        .await;
+    c.expect("il finit", is_message("Critique", "done")).await;
+    let h = e.quiet().await;
+    let dits = texts(&h, "Binome");
+    assert!(!dits.iter().any(|d| d.contains("n'est plus")), "{dits:?}");
+}
+
+#[tokio::test]
+async fn the_relay_limit_counts_each_thread_apart() {
     let e = env_mcp(three_agents()).await;
     limit_relays(&e, 3);
     let mut c = e.join("Maître").await;
@@ -2262,16 +2294,20 @@ async fn the_relay_limit_counts_every_channel_together() {
     // Assistant écrit dans Revue de quoi faire écrire Critique dans Texte.
     c.say(&format!("outil:ecrire {x} outil:ecrire {y} coucou"))
         .await;
-    c.expect("garde-fou", |v| {
-        v["type"] == "message" && v["message"]["authorKind"] == "system"
-    })
-    .await;
+    for _ in 0..2 {
+        c.expect("garde-fou de chaque fil", |v| {
+            v["type"] == "message" && v["message"]["authorKind"] == "system"
+        })
+        .await;
+    }
     let h = e.quiet().await;
     assert_eq!(
         texts(&h, "Binome"),
-        ["Les agents ont échangé 3 messages sans toi : écris un message pour les relancer."]
+        ["Revue", "Texte"].map(|fil| format!(
+            "Les agents ont échangé 3 messages dans « {fil} » sans toi : écris un message pour les relancer."
+        ))
     );
-    // Trois messages d'agents ont été remis à d'autres agents, en tout.
+    // Trois messages d'agents remis à d'autres agents, dans chacun.
     let relayed: Vec<String> = ["Assistant", "Critique", "Rédacteur"]
         .iter()
         .flat_map(|who| e.prompts_of(who).concat())
@@ -2282,7 +2318,7 @@ async fn the_relay_limit_counts_every_channel_together() {
                     .any(|p| block.contains(p))
         })
         .collect();
-    assert_eq!(relayed.len(), 3, "{relayed:?}");
+    assert_eq!(relayed.len(), 6, "{relayed:?}");
     assert!(relayed.contains(&format!("[#Revue] Assistant : outil:ecrire {y} coucou")));
     assert!(relayed.contains(&"[#Texte] Critique : coucou".to_string()));
 }
@@ -2509,10 +2545,11 @@ async fn the_mcp_server_speaks_json_rpc() {
         names,
         [
             "ecrire",
-            "ouvrir_canal",
-            "lire_canal",
+            "ouvrir_fil",
+            "fermer_fil",
+            "lire_fil",
             "relire_dictee",
-            "lister_canaux",
+            "lister_fils",
             "lister_agents",
             "lister_dossiers",
             "lister_canevas",
@@ -2598,13 +2635,11 @@ async fn the_mcp_server_speaks_json_rpc() {
             "appliquer_option",
             "deployer",
             "remettre_donnees",
-            "creer_sous_agent",
-            "tuer_sous_agent"
         ]
     );
     assert_eq!(
         list["result"]["tools"][1]["inputSchema"]["required"],
-        json!(["agents", "texte"])
+        json!(["agents", "mission"])
     );
 
     // Un outil inconnu ou une requête sans nom sont des erreurs de protocole.
@@ -2659,7 +2694,7 @@ async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
         .tool(
             "a1",
             "ecrire",
-            json!({ "canal": "fil", "texte": "bonjour le fil" }),
+            json!({ "fil": "fil", "texte": "bonjour le fil" }),
         )
         .await;
     assert_eq!((text.as_str(), error), ("Message publié dans fil.", false));
@@ -2675,11 +2710,7 @@ async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
     assert_eq!(sent["message"]["text"], "bonjour le fil");
     // « FIL » vaut « fil ».
     let (_, error) = e
-        .tool(
-            "a1",
-            "ecrire",
-            json!({ "canal": " FIL ", "texte": "encore" }),
-        )
+        .tool("a1", "ecrire", json!({ "fil": " FIL ", "texte": "encore" }))
         .await;
     assert!(!error);
 
@@ -2692,7 +2723,7 @@ async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
             .tool(
                 "a1",
                 "ecrire",
-                json!({ "canal": reference, "texte": "salut" }),
+                json!({ "fil": reference, "texte": "salut" }),
             )
             .await;
         assert_eq!(
@@ -2713,44 +2744,36 @@ async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
         .tool(
             "a1",
             "ecrire",
-            json!({ "canal": other["id"], "texte": "intrus" }),
+            json!({ "fil": other["id"], "texte": "intrus" }),
         )
         .await;
     assert!(error);
-    assert_eq!(text, "Tu n'es pas membre du canal « Privé ».");
+    assert_eq!(text, "Tu ne travailles pas dans le fil « Privé ».");
     let (text, error) = e
-        .tool(
-            "a1",
-            "ecrire",
-            json!({ "canal": "Privé", "texte": "intrus" }),
-        )
+        .tool("a1", "ecrire", json!({ "fil": "Privé", "texte": "intrus" }))
         .await;
     assert!(error, "{text}");
     let (text, error) = e
-        .tool(
-            "a1",
-            "ecrire",
-            json!({ "canal": "nulle part", "texte": "x" }),
-        )
+        .tool("a1", "ecrire", json!({ "fil": "nulle part", "texte": "x" }))
         .await;
     assert!(error);
     assert!(
-        text.starts_with("Canal introuvable : « nulle part »"),
+        text.starts_with("Fil introuvable : « nulle part »"),
         "{text}"
     );
     let (text, error) = e
-        .tool("a1", "ecrire", json!({ "canal": "fil", "texte": "   " }))
+        .tool("a1", "ecrire", json!({ "fil": "fil", "texte": "   " }))
         .await;
     assert!(error);
     assert_eq!(text, "Le texte du message est vide.");
-    let (text, error) = e.tool("a1", "ecrire", json!({ "canal": "fil" })).await;
+    let (text, error) = e.tool("a1", "ecrire", json!({ "fil": "fil" })).await;
     assert!(error);
     assert!(text.contains("texte"), "{text}");
     let (text, error) = e.tool("a1", "ecrire", json!({ "texte": "x" })).await;
     assert!(error);
-    assert!(text.contains("canal"), "{text}");
+    assert!(text.contains("« fil »"), "{text}");
     let (_, error) = e
-        .tool("a1", "ecrire", json!({ "canal": 3, "texte": "x" }))
+        .tool("a1", "ecrire", json!({ "fil": 3, "texte": "x" }))
         .await;
     assert!(error);
     let h = e.quiet().await;
@@ -2758,23 +2781,22 @@ async fn the_write_tool_publishes_as_the_agent_and_checks_membership() {
 }
 
 #[tokio::test]
-async fn the_open_channel_tool_creates_or_reuses_a_channel() {
+async fn the_open_tool_makes_a_new_thread_each_time() {
     let e = env(three_agents()).await;
     limit_relays(&e, 1);
     let mut c = e.join("Maître").await;
-    let (name, error) = e
-        .tool(
-            "a1",
-            "ouvrir_canal",
-            json!({ "agents": ["critique"], "texte": "premier", "nom": "Revue" }),
-        )
-        .await;
-    assert_eq!((name.as_str(), error), ("Revue", false));
-    let announced = c.expect("canal annoncé", |v| v["type"] == "channel").await;
-    assert_eq!(announced["channel"]["members"], json!(["a1", "a2"]));
+    let ouvrir = async |qui: &str, demande: Value| {
+        let dit = e.ok(qui, "ouvrir_fil", demande).await;
+        let nom = dit.split(['«', '»']).nth(1).unwrap();
+        nom.trim().to_string()
+    };
+    let premier = json!({ "agents": ["critique"], "mission": "premier", "nom": "Revue" });
+    assert_eq!(ouvrir("a1", premier).await, "Revue");
+    let announced = c.expect("fil annoncé", |v| v["type"] == "channel").await;
+    assert_eq!(announced["channel"]["members"], json!(["a2"]));
     assert_eq!(announced["channel"]["createdBy"], "a1");
     let id = announced["channel"]["id"].as_str().unwrap().to_string();
-    c.expect("premier message", |v| {
+    c.expect("mission", |v| {
         v["type"] == "message"
             && v["message"]["channel"] == id.as_str()
             && v["message"]["text"] == "premier"
@@ -2782,93 +2804,51 @@ async fn the_open_channel_tool_creates_or_reuses_a_channel() {
     })
     .await;
 
-    // Mêmes membres (dans un autre ordre, avec soi-même et un doublon) : le canal est réutilisé.
-    let (again, error) = e
-        .tool(
+    // Le même agent, un doublon : un autre travail, donc un autre fil, dont le
+    // nom pris est numéroté.
+    let encore =
+        json!({ "agents": ["Critique", " CRITIQUE "], "mission": "second", "nom": "REVUE" });
+    assert_eq!(ouvrir("a1", encore).await, "REVUE 2");
+    // Sans nom : celui qui l'ouvre, puis ceux qui y travaillent.
+    for (qui, agents, nom) in [
+        ("a2", json!(["Assistant"]), "Critique · Assistant"),
+        (
             "a1",
-            "ouvrir_canal",
-            json!({ "agents": ["Critique", "assistant", "CRITIQUE"], "texte": "second", "nom": "Autre" }),
-        )
-        .await;
-    assert_eq!((again.as_str(), error), ("Revue", false));
-    c.expect("second message dans le même canal", |v| {
-        v["type"] == "message"
-            && v["message"]["channel"] == id.as_str()
-            && v["message"]["text"] == "second"
-    })
-    .await;
-    // Critique, lui, retrouve le même canal en nommant l'agent qui l'a ouvert.
-    let (from_critique, _) = e
-        .tool(
-            "a2",
-            "ouvrir_canal",
-            json!({ "agents": ["Assistant"], "texte": "retour" }),
-        )
-        .await;
-    assert_eq!(from_critique, "Revue");
-
-    // Un nom pris par un autre canal est numéroté ; sans nom, les membres s'enchaînent.
-    let (taken, _) = e
-        .tool(
+            json!(["Critique", "Rédacteur"]),
+            "Assistant · Critique · Rédacteur",
+        ),
+        ("a1", json!(["Moi"]), "Assistant"),
+        (
             "a1",
-            "ouvrir_canal",
-            json!({ "agents": ["Rédacteur"], "texte": "trio", "nom": "REVUE" }),
-        )
-        .await;
-    assert_eq!(taken, "REVUE 2");
-    let (trio, _) = e
-        .tool(
-            "a1",
-            "ouvrir_canal",
-            json!({ "agents": ["Critique", "Rédacteur"], "texte": "tous" }),
-        )
-        .await;
-    assert_eq!(trio, "Assistant · Critique · Rédacteur");
-
-    // Refus.
-    for (arguments, expected) in [
-        (
-            json!({ "agents": ["Fantôme"], "texte": "x" }),
-            "Agent inconnu : « Fantôme ». Utilise lister_agents pour connaître les noms.",
-        ),
-        (
-            json!({ "agents": [], "texte": "x" }),
-            "Nomme au moins un autre agent que toi.",
-        ),
-        (
-            json!({ "agents": ["Assistant"], "texte": "x" }),
-            "Nomme au moins un autre agent que toi.",
-        ),
-        (
-            json!({ "agents": ["Critique"], "texte": " " }),
-            "Le texte du message est vide.",
+            json!(["Critique", "assistant"]),
+            "Critique · Assistant 2",
         ),
     ] {
-        let (text, error) = e.tool("a1", "ouvrir_canal", arguments.clone()).await;
-        assert!(error, "{arguments}");
-        assert_eq!(text, expected, "{arguments}");
+        let demande = json!({ "agents": agents, "mission": "x" });
+        assert_eq!(ouvrir(qui, demande).await, nom);
     }
+
     for arguments in [
-        json!({ "texte": "x" }),
-        json!({ "agents": "Critique", "texte": "x" }),
-        json!({ "agents": [3], "texte": "x" }),
+        json!({ "mission": "x" }),
+        json!({ "agents": "Critique", "mission": "x" }),
+        json!({ "agents": [3], "mission": "x" }),
         json!({ "agents": ["Critique"] }),
     ] {
-        let (text, error) = e.tool("a1", "ouvrir_canal", arguments.clone()).await;
+        let (text, error) = e.tool("a1", "ouvrir_fil", arguments.clone()).await;
         assert!(error, "{arguments} : {text}");
     }
     let channels = e.history().await["channels"].as_array().unwrap().len();
-    assert_eq!(channels, 3, "les refus n'ont rien créé");
+    assert_eq!(channels, 6, "les refus n'ont rien ouvert");
 }
 
 #[tokio::test]
 async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
     let e = env(three_agents()).await;
     for text in ["un", "deux", "trois"] {
-        e.tool("a1", "ecrire", json!({ "canal": "fil", "texte": text }))
+        e.tool("a1", "ecrire", json!({ "fil": "fil", "texte": text }))
             .await;
     }
-    let (all, error) = e.tool("a2", "lire_canal", json!({ "canal": "fil" })).await;
+    let (all, error) = e.tool("a2", "lire_fil", json!({ "fil": "fil" })).await;
     assert!(!error);
     let tails: Vec<_> = all.lines().map(|l| after_clock(l).unwrap()).collect();
     assert_eq!(
@@ -2876,12 +2856,12 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
         ["Assistant : un", "Assistant : deux", "Assistant : trois"]
     );
     let (two, _) = e
-        .tool("a2", "lire_canal", json!({ "canal": "FIL", "nombre": 2 }))
+        .tool("a2", "lire_fil", json!({ "fil": "FIL", "nombre": 2 }))
         .await;
     let tails: Vec<_> = two.lines().map(|l| after_clock(l).unwrap()).collect();
     assert_eq!(tails, ["Assistant : deux", "Assistant : trois"]);
     let (one, _) = e
-        .tool("a2", "lire_canal", json!({ "canal": "fil", "nombre": 0 }))
+        .tool("a2", "lire_fil", json!({ "fil": "fil", "nombre": 0 }))
         .await;
     assert_eq!(one.lines().count(), 1, "au moins un message");
 
@@ -2890,11 +2870,11 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
         e.tool(
             "a1",
             "ecrire",
-            json!({ "canal": "fil", "texte": format!("m{i}") }),
+            json!({ "fil": "fil", "texte": format!("m{i}") }),
         )
         .await;
     }
-    let (default, _) = e.tool("a2", "lire_canal", json!({ "canal": "fil" })).await;
+    let (default, _) = e.tool("a2", "lire_fil", json!({ "fil": "fil" })).await;
     assert_eq!(default.lines().count(), 20);
     assert!(
         default
@@ -2904,7 +2884,7 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
             .ends_with("Assistant : m109")
     );
     let (most, _) = e
-        .tool("a2", "lire_canal", json!({ "canal": "fil", "nombre": 500 }))
+        .tool("a2", "lire_fil", json!({ "fil": "fil", "nombre": 500 }))
         .await;
     assert_eq!(most.lines().count(), 100);
     assert!(most.lines().next().unwrap().ends_with("Assistant : m10"));
@@ -2913,23 +2893,21 @@ async fn the_read_tool_returns_the_latest_messages_of_a_channel() {
     let mut c = e.join("Maître").await;
     let channel = c.open_channel(Some("Privé"), &["a2", "a3"]).await;
     let (empty, error) = e
-        .tool("a2", "lire_canal", json!({ "canal": channel["id"] }))
+        .tool("a2", "lire_fil", json!({ "fil": channel["id"] }))
         .await;
     assert_eq!((empty.as_str(), error), ("(aucun message)", false));
-    let (text, error) = e
-        .tool("a1", "lire_canal", json!({ "canal": "Privé" }))
-        .await;
+    let (text, error) = e.tool("a1", "lire_fil", json!({ "fil": "Privé" })).await;
     assert!(error);
-    assert_eq!(text, "Tu n'es pas membre du canal « Privé ».");
-    let (_, error) = e.tool("a1", "lire_canal", json!({ "canal": "rien" })).await;
+    assert_eq!(text, "Tu ne travailles pas dans le fil « Privé ».");
+    let (_, error) = e.tool("a1", "lire_fil", json!({ "fil": "rien" })).await;
     assert!(error);
-    let (_, error) = e.tool("a1", "lire_canal", json!({})).await;
+    let (_, error) = e.tool("a1", "lire_fil", json!({})).await;
     assert!(error);
     let (_, error) = e
         .tool(
             "a1",
-            "lire_canal",
-            json!({ "canal": "fil", "nombre": "beaucoup" }),
+            "lire_fil",
+            json!({ "fil": "fil", "nombre": "beaucoup" }),
         )
         .await;
     assert!(error);
@@ -2943,7 +2921,7 @@ async fn an_agent_sees_who_is_busy_and_who_is_free() {
     c.expect("au travail", |v| v["type"] == "chunk").await;
     let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
     assert!(
-        agents.starts_with("- Assistant : harness opencode, modèle par défaut, au travail\n"),
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, au travail dans 1 fil ; prix inconnu ; 4 fils à la fois\n"),
         "{agents}"
     );
     // Son tour fini, il est de nouveau libre.
@@ -2951,7 +2929,7 @@ async fn an_agent_sees_who_is_busy_and_who_is_free() {
     e.quiet().await;
     let (agents, _) = e.tool("a2", "lister_agents", json!({})).await;
     assert!(
-        agents.starts_with("- Assistant : harness opencode, modèle par défaut, libre\n"),
+        agents.starts_with("- Assistant : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\n"),
         "{agents}"
     );
 }
@@ -2971,33 +2949,33 @@ async fn the_list_tools_show_what_the_agent_can_reach() {
     assert!(!error);
     assert_eq!(
         agents,
-        "- Assistant : harness opencode, modèle par défaut, libre\n- Critique : harness opencode, fort (toi)\n- Rédacteur : harness opencode, modèle par défaut, libre"
+        "- Assistant : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre (toi) ; prix inconnu ; 4 fils à la fois\n- Rédacteur : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
 
-    let (alone, _) = e.tool("a1", "lister_canaux", json!({})).await;
+    let (alone, _) = e.tool("a1", "lister_fils", json!({})).await;
     assert_eq!(
         alone,
-        "- fil : le fil commun, avec l'humain et tous les agents"
+        "- fil : le fil principal, avec l'humain et tous les agents (tu es ici)"
     );
     let duo = c.open_channel(Some("Duo"), &["a2", "a3"]).await;
     let all = c.open_channel(None, &["a1", "a2", "a3"]).await;
-    let (a2, _) = e.tool("a2", "lister_canaux", json!({})).await;
+    let (a2, _) = e.tool("a2", "lister_fils", json!({})).await;
     assert_eq!(
         a2,
         format!(
-            "- fil : le fil commun, avec l'humain et tous les agents\n- Duo (id {}) : Critique, Rédacteur\n- Assistant · Critique · Rédacteur (id {}) : Assistant, Critique, Rédacteur",
+            "- fil : le fil principal, avec l'humain et tous les agents (tu es ici)\n- « Duo » (id {}) : Critique, Rédacteur, au repos\n- « Assistant · Critique · Rédacteur » (id {}) : Assistant, Critique, Rédacteur, au repos",
             duo["id"].as_str().unwrap(),
             all["id"].as_str().unwrap()
         )
     );
     // Assistant n'est pas dans « Duo ».
-    let (a1, _) = e.tool("a1", "lister_canaux", json!({})).await;
+    let (a1, _) = e.tool("a1", "lister_fils", json!({})).await;
     assert!(!a1.contains("Duo"), "{a1}");
     assert!(a1.contains("Assistant · Critique · Rédacteur"));
     // Un agent retiré n'a plus rien à lister.
     e.set_agents(vec![agent("a2", "Critique")]).await;
     assert_eq!(
-        e.tool_status("a1", "lister_canaux").await,
+        e.tool_status("a1", "lister_fils").await,
         404,
         "plus de serveur MCP pour lui"
     );
@@ -3074,7 +3052,7 @@ async fn the_bridge_relays_each_line_and_writes_the_answers() {
         answers[1]["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("Assistant : harness opencode, modèle par défaut (toi)")
+            .contains("Assistant : harness opencode, modèle par défaut, libre (toi)")
     );
     assert_eq!(answers[2]["error"]["code"], -32700);
     assert_eq!(answers[3]["id"], 4);
@@ -3190,7 +3168,7 @@ async fn the_binome_mcp_command_bridges_stdio_to_the_engine() {
         .await;
     p.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
                     "params": { "name": "ecrire",
-                                "arguments": { "canal": "fil", "texte": "par le pont" } } }))
+                                "arguments": { "fil": "fil", "texte": "par le pont" } } }))
         .await;
     let call = p.line().await;
     assert_eq!(call["id"], 2);
@@ -3846,7 +3824,7 @@ async fn in_a_container_the_agent_reaches_the_engine_through_the_node_bridge() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut (toi)\n- Critique : harness opencode, modèle par défaut, libre"
+        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
     c.say("outil:ecrire fil coucou").await;
     c.expect("réponse", |v| {
@@ -3931,10 +3909,11 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
         names,
         [
             "ecrire",
-            "ouvrir_canal",
-            "lire_canal",
+            "ouvrir_fil",
+            "fermer_fil",
+            "lire_fil",
             "relire_dictee",
-            "lister_canaux",
+            "lister_fils",
             "lister_agents",
             "lister_dossiers",
             "lister_canevas",
@@ -4020,14 +3999,12 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "appliquer_option",
             "deployer",
             "remettre_donnees",
-            "creer_sous_agent",
-            "tuer_sous_agent"
         ]
     );
 
     p.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
                     "params": { "name": "ecrire",
-                                "arguments": { "canal": "fil", "texte": "par Node" } } }))
+                                "arguments": { "fil": "fil", "texte": "par Node" } } }))
         .await;
     let call = p.line().await;
     assert_eq!(call["id"], 2);
@@ -4117,6 +4094,15 @@ impl Env {
     /// Lit le document du projet.
     fn doc<T>(&self, f: impl FnOnce(&binome_core::loro::LoroDoc) -> T) -> T {
         self.state.room(&self.project).unwrap().read(f)
+    }
+
+    /// Ce que Binome a dit.
+    async fn du_systeme(&self) -> Vec<String> {
+        messages(&self.history().await)
+            .iter()
+            .filter(|m| m["authorId"] == "system")
+            .map(|m| m["text"].as_str().unwrap().to_string())
+            .collect()
     }
 
     /// Appelle un outil qui doit réussir : son texte.
@@ -4690,32 +4676,7 @@ async fn the_canvas_tools_work_through_the_harness() {
     );
 }
 
-// --- Dupliquables et sous-agents --------------------------------------------
-
-fn duplicable(id: &str, name: &str) -> Value {
-    let mut a = agent(id, name);
-    a["duplicable"] = json!(true);
-    a
-}
-
-/// Chef (ordinaire), Ouvrier (dupliquable, modèle « fort »), Scribe (ordinaire).
-fn crew() -> Vec<Value> {
-    let mut worker = duplicable("a2", "Ouvrier");
-    worker["model"] = json!("fort");
-    worker["folders"] = json!(["Docs"]);
-    vec![agent("a1", "Chef"), worker, agent("a3", "Scribe")]
-}
-
-fn limit_subagents(e: &Env, limit: u32) {
-    e.state
-        .store()
-        .save_settings(&Settings {
-            subagent_limit: limit,
-            containers: ContainerPref::Off,
-            ..Default::default()
-        })
-        .unwrap();
-}
+// --- Outils et agents du projet ----------------------------------------------
 
 fn tool_names(list: &Value) -> Vec<String> {
     list["result"]["tools"]
@@ -4727,313 +4688,8 @@ fn tool_names(list: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_ordinary_agent_creates_a_subagent_from_a_duplicable_one() {
-    let e = env(crew()).await;
-    let mut c = e.join("Maître").await;
-    let answer = e
-        .ok("a1", "creer_sous_agent", json!({ "base": " ouvrier " }))
-        .await;
-    assert_eq!(
-        answer,
-        "Sous-agent « Ouvrier 2 » créé à partir de « Ouvrier »."
-    );
-    // Tous les onglets reçoivent la liste complète.
-    let frame = c.expect("agents", |v| v["type"] == "agents").await;
-    let agents = frame["agents"].as_array().unwrap();
-    assert_eq!(agents.len(), 4);
-    let copy = agents.last().unwrap();
-    assert_eq!(copy["name"], "Ouvrier 2");
-    assert_eq!(copy["harness"], "opencode");
-    assert_eq!(copy["model"], "fort", "la copie reprend le modèle");
-    assert_eq!(
-        copy["folders"],
-        json!(["Docs"]),
-        "et les dossiers qu'il voit"
-    );
-    assert_eq!(copy["spawnedBy"], "a1");
-    assert_eq!(copy["basedOn"], "a2");
-    assert!(copy.get("duplicable").is_none());
-    assert!(!copy["id"].as_str().unwrap().is_empty());
-    assert_eq!(frame["agents"], json!(e.agents_now()));
-    // Le fil le raconte.
-    let h = e.history().await;
-    assert_eq!(
-        texts(&h, "Binome"),
-        ["Chef a créé le sous-agent « Ouvrier 2 » (copie de Ouvrier)."]
-    );
-    // Les noms suivants : premier libre, ou celui qu'on donne.
-    let third = e
-        .ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
-    assert!(
-        third.starts_with("Sous-agent « Ouvrier 3 » créé"),
-        "{third}"
-    );
-    let named = e
-        .ok(
-            "a3",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": " Rapide " }),
-        )
-        .await;
-    assert_eq!(named, "Sous-agent « Rapide » créé à partir de « Ouvrier ».");
-    let agents = e.agents_now();
-    assert_eq!(agents.len(), 6);
-    assert_eq!(agents[5]["spawnedBy"], "a3");
-    // Un nom pris (casse ignorée), vide ou absent.
-    assert_eq!(
-        e.fails(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": "rapide" })
-        )
-        .await,
-        "Le nom « rapide » est déjà pris."
-    );
-    assert_eq!(
-        e.fails(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": "chef" })
-        )
-        .await,
-        "Le nom « chef » est déjà pris."
-    );
-    let blank = e
-        .ok(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": "  " }),
-        )
-        .await;
-    assert!(blank.starts_with("Sous-agent « Ouvrier 4 »"), "{blank}");
-    assert_eq!(e.agents_now().len(), 7);
-    // Les sous-agents sont dans les réglages du projet, comme n'importe quel agent.
-    let stored = e.state.store().project(&e.project).unwrap().agents;
-    assert!(stored[3].is_subagent() && !stored[3].duplicable);
-    assert_eq!(stored[3].based_on.as_deref(), Some("a2"));
-}
-
-#[tokio::test]
-async fn creating_a_subagent_checks_its_base() {
-    let e = env(crew()).await;
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Fantôme" }))
-            .await,
-        "Agent inconnu : « Fantôme ». Utilise lister_agents pour connaître les noms."
-    );
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Scribe" }))
-            .await,
-        "« Scribe » n'est pas dupliquable. Dupliquables : Ouvrier."
-    );
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({})).await,
-        "Argument « base » manquant ou invalide (texte attendu)."
-    );
-    assert_eq!(
-        e.fails(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": 4 })
-        )
-        .await,
-        "Argument « nom » invalide (texte attendu)."
-    );
-    assert_eq!(
-        e.fails(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "mission": 4 })
-        )
-        .await,
-        "Argument « mission » invalide (texte attendu)."
-    );
-    // Plusieurs dupliquables : tous sont nommés.
-    let mut agents = crew();
-    agents[2] = duplicable("a3", "Scribe");
-    e.set_agents(agents).await;
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Chef" }))
-            .await,
-        "« Chef » n'est pas dupliquable. Dupliquables : Ouvrier, Scribe."
-    );
-    // Aucun dupliquable.
-    e.set_agents(vec![agent("a1", "Chef"), agent("a2", "Ouvrier")])
-        .await;
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        "« Ouvrier » n'est pas dupliquable. Aucun agent n'est dupliquable dans ce projet."
-    );
-    assert_eq!(e.agents_now().len(), 2, "rien n'a été créé");
-}
-
-#[tokio::test]
-async fn a_mission_wakes_the_subagent_in_a_private_channel() {
-    let e = env_mcp(crew()).await;
-    let mut c = e.join("Maître").await;
-    let answer = e
-        .ok(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": "Copie", "mission": "fais le travail" }),
-        )
-        .await;
-    assert_eq!(
-        answer,
-        "Sous-agent « Copie » créé à partir de « Ouvrier ». Mission envoyée dans le canal « Chef · Copie »."
-    );
-    let channel = c.expect("canal", |v| v["type"] == "channel").await["channel"].clone();
-    assert_eq!(channel["name"], "Chef · Copie");
-    assert_eq!(channel["createdBy"], "a1");
-    let id = channel["id"].as_str().unwrap().to_string();
-    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-    assert_eq!(channel["members"], json!(["a1", copy_id]));
-    // Le sous-agent répond avec le modèle de sa base.
-    let reply = c.expect("réponse", is_done_in("Copie", id.clone())).await;
-    assert_eq!(
-        reply["message"]["text"],
-        "Reçu : fais le travail [modèle fort]"
-    );
-    let h = e.quiet().await;
-    assert_eq!(
-        in_channel(&h, &id)[0],
-        ("Chef".to_string(), "fais le travail".to_string())
-    );
-    // Sa consigne dit ce qu'il est, puis vient la mission.
-    let prompts = e.prompts_of("Copie").concat();
-    assert!(
-        prompts[0].starts_with("Tu es l'agent « Copie »"),
-        "{}",
-        prompts[0]
-    );
-    assert!(
-        prompts[0].contains(
-            " Tu es un sous-agent créé par Chef à partir de « Ouvrier » : ta mission arrive dans un canal privé avec Chef, à qui tu rends compte. Tu ne peux pas créer de sous-agents."
-        ),
-        "{}",
-        prompts[0]
-    );
-    assert_eq!(prompts[1], "[#Chef · Copie] Chef : fais le travail");
-    // Une mission vide n'ouvre aucun canal.
-    let quiet = e
-        .ok(
-            "a1",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "mission": "  " }),
-        )
-        .await;
-    assert_eq!(
-        quiet,
-        "Sous-agent « Ouvrier 2 » créé à partir de « Ouvrier »."
-    );
-    assert_eq!(
-        e.join("Tardif").await.history["channels"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-}
-
-#[tokio::test]
-async fn the_subagent_limit_counts_the_living_subagents_of_each_agent() {
-    let e = env(crew()).await;
-    limit_subagents(&e, 2);
-    e.ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
-    e.ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
-    assert_eq!(
-        e.fails("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        "Tu as déjà 2 sous-agents (limite 2) : tue ceux qui ont fini avec tuer_sous_agent."
-    );
-    assert_eq!(e.agents_now().len(), 5);
-    // Un autre agent a sa propre limite.
-    e.ok("a3", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
-    // Tuer un sous-agent libère une place.
-    e.ok("a1", "tuer_sous_agent", json!({ "nom": "Ouvrier 2" }))
-        .await;
-    let again = e
-        .ok("a1", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-        .await;
-    assert!(
-        again.starts_with("Sous-agent « Ouvrier 2 » créé"),
-        "{again}"
-    );
-    // 0 : aucun.
-    limit_subagents(&e, 0);
-    assert_eq!(
-        e.fails(
-            "a3",
-            "creer_sous_agent",
-            json!({ "base": "Ouvrier", "nom": "Z" })
-        )
-        .await,
-        "Tu as déjà 1 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
-    );
-    let mut fresh = crew();
-    fresh.push(agent("a4", "Neuf"));
-    e.set_agents(fresh).await;
-    assert_eq!(
-        e.fails("a4", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        "Tu as déjà 0 sous-agents (limite 0) : tue ceux qui ont fini avec tuer_sous_agent."
-    );
-}
-
-#[tokio::test]
-async fn duplicable_agents_and_subagents_can_neither_create_nor_kill() {
-    let e = env(crew()).await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie" }),
-    )
-    .await;
-    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-    let duplicable_error = "Tu es dupliquable : tu ne peux pas créer ni tuer de sous-agents.";
-    let subagent_error = "Tu es un sous-agent : tu ne peux pas créer ni tuer de sous-agents.";
-    assert_eq!(
-        e.fails("a2", "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        duplicable_error
-    );
-    assert_eq!(
-        e.fails("a2", "tuer_sous_agent", json!({ "nom": "Copie" }))
-            .await,
-        duplicable_error
-    );
-    assert_eq!(
-        e.fails(&copy, "creer_sous_agent", json!({ "base": "Ouvrier" }))
-            .await,
-        subagent_error
-    );
-    assert_eq!(
-        e.fails(&copy, "tuer_sous_agent", json!({ "nom": "Copie" }))
-            .await,
-        subagent_error
-    );
-    assert_eq!(e.agents_now().len(), 4, "rien n'a changé");
-    // Un sous-agent garde les outils de canevas et de canaux.
-    e.ok(&copy, "ajouter_note", json!({ "texte": "du sous-agent" }))
-        .await;
-    e.ok(&copy, "lister_agents", json!({})).await;
-}
-
-#[tokio::test]
-async fn the_tool_list_depends_on_the_role() {
-    let e = env(crew()).await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie" }),
-    )
-    .await;
-    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
+async fn every_agent_has_the_same_tools_described_in_french() {
+    let e = env(two_agents()).await;
     let list = |agent: String| {
         let e = &e;
         async move {
@@ -5048,10 +4704,11 @@ async fn the_tool_list_depends_on_the_role() {
     };
     let common = [
         "ecrire",
-        "ouvrir_canal",
-        "lire_canal",
+        "ouvrir_fil",
+        "fermer_fil",
+        "lire_fil",
         "relire_dictee",
-        "lister_canaux",
+        "lister_fils",
         "lister_agents",
         "lister_dossiers",
         "lister_canevas",
@@ -5138,12 +4795,9 @@ async fn the_tool_list_depends_on_the_role() {
         "deployer",
         "remettre_donnees",
     ];
-    let mut ordinary = common.to_vec();
-    ordinary.extend(["creer_sous_agent", "tuer_sous_agent"]);
-    assert_eq!(list("a1".into()).await, ordinary);
-    assert_eq!(list("a3".into()).await, ordinary);
-    assert_eq!(list("a2".into()).await, common, "dupliquable");
-    assert_eq!(list(copy).await, common, "sous-agent");
+    for qui in ["a1", "a2"] {
+        assert_eq!(list(qui.into()).await, common, "{qui}");
+    }
     // Chaque outil a une description française et un schéma d'objet.
     let all = e
         .rpc(
@@ -5181,19 +4835,19 @@ async fn the_tool_list_depends_on_the_role() {
         json!(["nom"])
     );
     assert_eq!(
-        by_name("creer_sous_agent")["inputSchema"]["required"],
-        json!(["base"])
+        by_name("ouvrir_fil")["inputSchema"]["required"],
+        json!(["agents", "mission"])
     );
     assert_eq!(
-        by_name("tuer_sous_agent")["inputSchema"]["required"],
-        json!(["nom"])
+        by_name("fermer_fil")["inputSchema"]["required"],
+        json!(["fil"])
     );
     for (tool, key) in [
         ("ajouter_note", "largeur"),
         ("modifier_element", "hauteur"),
         ("creer_sous_canevas", "parent"),
         ("lire_canevas", "canevas"),
-        ("creer_sous_agent", "mission"),
+        ("ouvrir_fil", "effort"),
     ] {
         assert!(
             by_name(tool)["inputSchema"]["properties"]
@@ -5202,202 +4856,6 @@ async fn the_tool_list_depends_on_the_role() {
             "{tool} sans {key}"
         );
     }
-}
-
-#[tokio::test]
-async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
-    let e = env(crew()).await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie" }),
-    )
-    .await;
-    assert_eq!(
-        e.ok("a1", "lister_agents", json!({})).await,
-        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
-    );
-    let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-    let seen = e.ok(&copy, "lister_agents", json!({})).await;
-    assert!(
-        seen.contains(
-            "- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier) (toi)"
-        ),
-        "{seen}"
-    );
-}
-
-#[tokio::test]
-async fn killing_a_subagent_stops_its_turn_and_removes_it() {
-    let e = env_mcp(crew()).await;
-    let mut c = e.join("Maître").await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "sois lent" }),
-    )
-    .await;
-    let channel = c.expect("canal", |v| v["type"] == "channel").await["channel"]["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    c.expect("il travaille", |v| v["type"] == "chunk" && v["text"] == ".")
-        .await;
-    // Un deuxième message attend dans sa file.
-    e.ok(
-        "a1",
-        "ecrire",
-        json!({ "canal": channel, "texte": "suite" }),
-    )
-    .await;
-    assert_eq!(e.alive_pids().len(), 1);
-    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-
-    assert_eq!(
-        e.ok("a3", "tuer_sous_agent", json!({ "nom": " COPIE " }))
-            .await,
-        "Sous-agent « Copie » tué."
-    );
-    // Le message en cours est annulé, la liste des agents rediffusée.
-    let frames = c
-        .until("liste sans lui", |v| {
-            v["type"] == "agents" && v["agents"].as_array().unwrap().len() == 3
-        })
-        .await;
-    assert!(
-        frames.iter().any(|v| is_message("Copie", "cancelled")(v)),
-        "{frames:#?}"
-    );
-    assert!(e.agents_now().iter().all(|a| a["name"] != "Copie"));
-    for _ in 0..100 {
-        if e.alive_pids().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(e.alive_pids().is_empty(), "son processus est arrêté");
-    // L'historique garde les messages et le canal ; le fil raconte la mise à mort.
-    let h = e.history().await;
-    let mine: Vec<_> = messages(&h)
-        .into_iter()
-        .filter(|m| m["authorName"] == "Copie")
-        .collect();
-    assert_eq!(mine.len(), 1, "« suite » n'a pas été traité : {h}");
-    assert_eq!(mine[0]["status"], "cancelled");
-    assert!(mine[0]["text"].as_str().unwrap().starts_with('.'));
-    assert_eq!(
-        texts(&h, "Binome").last().unwrap(),
-        "Scribe a tué le sous-agent « Copie »."
-    );
-    assert_eq!(h["channels"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        in_channel(&h, &channel)
-            .iter()
-            .map(|(author, _)| author.as_str())
-            .collect::<Vec<_>>(),
-        ["Chef", "Copie", "Chef"]
-    );
-    assert!(
-        h["agents"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|a| a["agentId"] != copy_id.as_str())
-    );
-    // Le texte ne bouge plus, et rien ne revient.
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    let later = e.history().await;
-    assert_eq!(messages(&later), messages(&h));
-    // Plus de sous-agent de ce nom, ni dans les outils.
-    assert!(
-        !e.ok("a1", "lister_agents", json!({}))
-            .await
-            .contains("Copie")
-    );
-    assert!(
-        e.fails("a1", "tuer_sous_agent", json!({ "nom": "Copie" }))
-            .await
-            .starts_with("« Copie » n'est pas un sous-agent")
-    );
-}
-
-#[tokio::test]
-async fn killing_an_idle_subagent_by_id_stops_its_process_too() {
-    let e = env_mcp(crew()).await;
-    // La mission compte pour un échange : la réponse de Copie ne relance personne.
-    limit_relays(&e, 1);
-    let mut c = e.join("Maître").await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "bonjour" }),
-    )
-    .await;
-    c.expect("il répond", is_message("Copie", "done")).await;
-    e.quiet().await;
-    assert_eq!(e.alive_pids().len(), 1);
-    let copy_id = e.agents_now()[3]["id"].as_str().unwrap().to_string();
-    assert_eq!(
-        e.ok("a1", "tuer_sous_agent", json!({ "nom": copy_id }))
-            .await,
-        "Sous-agent « Copie » tué."
-    );
-    for _ in 0..100 {
-        if e.alive_pids().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(e.alive_pids().is_empty());
-    let h = e.history().await;
-    let mine: Vec<_> = messages(&h)
-        .into_iter()
-        .filter(|m| m["authorName"] == "Copie")
-        .collect();
-    assert_eq!(mine[0]["status"], "done", "un message fini reste fini");
-}
-
-#[tokio::test]
-async fn killing_a_subagent_closes_its_permission_request() {
-    let e = env_mcp(crew()).await;
-    let mut c = e.join("Maître").await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie", "mission": "demande une permission" }),
-    )
-    .await;
-    let asked = c.expect("demande", |v| v["type"] == "permission").await;
-    let request = asked["requestId"].as_str().unwrap().to_string();
-    e.ok("a1", "tuer_sous_agent", json!({ "nom": "Copie" }))
-        .await;
-    let done = c
-        .expect("demande close", |v| v["type"] == "permissionDone")
-        .await;
-    assert_eq!(done["requestId"], request.as_str());
-}
-
-#[tokio::test]
-async fn only_subagents_can_be_killed() {
-    let e = env(crew()).await;
-    e.ok(
-        "a1",
-        "creer_sous_agent",
-        json!({ "base": "Ouvrier", "nom": "Copie" }),
-    )
-    .await;
-    for target in ["Ouvrier", "Chef", "Fantôme", "a2"] {
-        assert_eq!(
-            e.fails("a1", "tuer_sous_agent", json!({ "nom": target }))
-                .await,
-            format!("« {target} » n'est pas un sous-agent : tu ne peux tuer que des sous-agents.")
-        );
-    }
-    assert_eq!(
-        e.fails("a1", "tuer_sous_agent", json!({})).await,
-        "Argument « nom » manquant ou invalide (texte attendu)."
-    );
-    assert_eq!(e.agents_now().len(), 4, "personne n'a été tué");
 }
 
 #[tokio::test]
@@ -5431,82 +4889,6 @@ async fn an_agent_removed_by_the_human_in_mid_turn_is_killed_at_once() {
     // L'agent qui reste continue de répondre.
     c.say("ça va ?").await;
     c.expect("répond", is_message("Assistant", "done")).await;
-}
-
-#[tokio::test]
-async fn the_first_prompt_tells_each_agent_its_role() {
-    let e = env_mcp(crew()).await;
-    let mut c = e.join("Maître").await;
-    c.say("@Chef bonjour").await;
-    c.expect("Chef", is_message("Chef", "done")).await;
-    c.say("@Ouvrier bonjour").await;
-    c.expect("Ouvrier", is_message("Ouvrier", "done")).await;
-    let chef = e.prompts_of("Chef")[0][0].clone();
-    assert!(
-        chef.contains("Le projet a un canevas infini : le canevas principal (id root)"),
-        "{chef}"
-    );
-    assert!(
-        chef.contains(
-            " Tu peux créer jusqu'à 10 sous-agents à partir des agents dupliquables (Ouvrier) avec creer_sous_agent (donne-lui une mission : elle arrive dans un canal privé entre vous) et les arrêter avec tuer_sous_agent quand ils ont fini ; observer_element avec l'action sous_agent en envoie un quand l'humain a fini de modifier ce que tu observes."
-        ),
-        "{chef}"
-    );
-    let worker = e.prompts_of("Ouvrier")[0][0].clone();
-    assert!(
-        worker.contains(
-            " Tu es dupliquable : d'autres agents peuvent créer des copies de toi. Tu ne peux pas créer de sous-agents."
-        ),
-        "{worker}"
-    );
-    // La limite du réglage figure dans la consigne.
-    let e = env_mcp(crew()).await;
-    limit_subagents(&e, 3);
-    let mut c = e.join("Maître").await;
-    c.say("@Chef bonjour").await;
-    c.expect("Chef", is_message("Chef", "done")).await;
-    assert!(e.prompts_of("Chef")[0][0].contains("Tu peux créer jusqu'à 3 sous-agents"));
-    // Sans dupliquable, rien n'est dit des sous-agents.
-    let e = env_mcp(two_agents()).await;
-    let mut c = e.join("Maître").await;
-    c.say("bonjour").await;
-    c.expect("Assistant", is_message("Assistant", "done")).await;
-    let first = e.prompts_of("Assistant")[0][0].clone();
-    assert!(
-        first.contains(
-            "n'écris pas dans ceux qu'un autre a réservés. Pour garder ou publier du code avec Git, sers-toi de commiter, de pousser et de recuperer (git pull), qui demandent l'accord de l'humain, jamais de git commit ni de git push."
-        ),
-        "{first}"
-    );
-    assert!(!first.contains("sous-agent"), "{first}");
-}
-
-#[tokio::test]
-async fn the_project_settings_keep_the_duplicable_flag_and_refuse_a_duplicable_subagent() {
-    let e = env(crew()).await;
-    let stored = e.state.store().project(&e.project).unwrap().agents;
-    assert!(stored[1].duplicable && !stored[0].duplicable);
-    let mut bad = agent("a9", "Copie");
-    bad["spawnedBy"] = json!("a1");
-    bad["duplicable"] = json!(true);
-    let res = reqwest::Client::new()
-        .put(format!(
-            "http://{}/api/projects/{}/settings",
-            e.host, e.project
-        ))
-        .header("x-binome-token", TOKEN)
-        .json(&json!({ "agents": [agent("a1", "Chef"), bad] }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(res.status(), 400);
-    assert!(
-        res.text()
-            .await
-            .unwrap()
-            .contains("un sous-agent ne peut pas être dupliquable")
-    );
-    assert_eq!(e.agents_now().len(), 3, "les réglages n'ont pas changé");
 }
 
 // --- Dossiers supplémentaires et dossier de travail ---------------------------

@@ -32,6 +32,7 @@ fn config(command: AcpCommand) -> SessionConfig {
         cleanup: None,
         model: None,
         effort: None,
+        options: Default::default(),
         mcp_servers: vec![],
         timeout: Duration::from_secs(5),
     }
@@ -1166,17 +1167,17 @@ async fn the_faux_harness_calls_the_mcp_tools_on_request() {
         (
             "[fil] Maître : outil:ecrire fil bonjour tout le monde",
             "ecrire",
-            serde_json::json!({ "canal": "fil", "texte": "bonjour tout le monde" }),
+            serde_json::json!({ "fil": "fil", "texte": "bonjour tout le monde" }),
         ),
         (
             "[#Canal] Maître : outil:ouvrir Critique,Rédacteur Un message",
-            "ouvrir_canal",
-            serde_json::json!({ "agents": ["Critique", "Rédacteur"], "texte": "Un message" }),
+            "ouvrir_fil",
+            serde_json::json!({ "agents": ["Critique", "Rédacteur"], "mission": "Un message" }),
         ),
         (
             "[fil] Maître : outil:lire abc123",
-            "lire_canal",
-            serde_json::json!({ "canal": "abc123" }),
+            "lire_fil",
+            serde_json::json!({ "fil": "abc123" }),
         ),
         (
             "[fil] Maître : outil:agents",
@@ -1646,4 +1647,83 @@ async fn the_faux_harness_can_compact_on_its_own() {
         Some("Résumé du harness.")
     );
     assert!(text_of(&events).starts_with("Reçu : compacte-seul"));
+}
+
+/// Le mode que voit le harness.
+async fn mode(session: &Session) -> String {
+    text_of(&turn(session, "quel mode").await.1)
+}
+
+#[tokio::test]
+async fn the_plan_mode_is_entered_and_left_for_the_usual_one() {
+    for flag in ["--modes", "--anciens-modes"] {
+        let mut c = config(faux(&[flag]));
+        let choix = [("mode", "libre"), ("inconnue", "x"), ("model", "inconnu")];
+        c.options = choix.map(|(k, v)| (k.into(), v.into())).into();
+        let session = Session::start(c).await.unwrap();
+        assert_eq!(mode(&session).await, "Mode : libre", "{flag}");
+        assert!(within(session.planifier(true)).await);
+        assert_eq!(mode(&session).await, "Mode : plan");
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : libre");
+        // Le harness change de mode seul : on n'y touche pas, sauf pour
+        // quitter le plan.
+        turn(&session, "change-mode:demande").await.0.unwrap();
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : demande", "{flag}");
+        turn(&session, "change-mode:plan").await.0.unwrap();
+        assert!(within(session.planifier(false)).await);
+        assert_eq!(mode(&session).await, "Mode : libre", "{flag}");
+    }
+}
+
+#[tokio::test]
+async fn a_harness_without_plan_mode_says_so() {
+    let session = start(&[]).await;
+    assert!(!within(session.planifier(true)).await);
+    assert!(!within(session.planifier(false)).await);
+    assert_eq!(session.model().as_deref(), Some("rapide"));
+}
+
+#[tokio::test]
+async fn a_request_carries_its_category_and_its_plan() {
+    let session = Arc::new(start(&["--modes"]).await);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let s = Arc::clone(&session);
+    let tour = tokio::spawn(async move { s.prompt(&["genre:switch_mode".into()], tx).await });
+    let p = permission(&mut rx).await;
+    assert_eq!(p.category.as_deref(), Some("switch_mode"));
+    assert_eq!(p.detail.as_deref(), Some("1. Lire\n2. Écrire"));
+    p.reply.send(Some("refuser".into())).unwrap();
+    assert_eq!(within(tour).await.unwrap().unwrap(), StopReason::Cancelled);
+}
+
+/// Ce harness ne répond plus après l'ouverture : demander une option de trop
+/// ferait échouer la session.
+#[tokio::test]
+async fn nothing_is_asked_for_a_value_already_there_or_not_proposed() {
+    const OUVERTE: &str = r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"mode","type":"select","currentValue":"libre","options":[{"value":"libre","name":"Libre"}]}]}}'
+sleep 30
+"#;
+    for voulu in ["libre", "inconnu"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = config(script(dir.path(), "muet", &format!("{INIT}{OUVERTE}")));
+        c.options = [("mode".into(), voulu.into())].into();
+        c.timeout = Duration::from_secs(2);
+        assert!(Session::start(c).await.is_ok(), "{voulu}");
+    }
+}
+
+#[tokio::test]
+async fn an_update_without_options_changes_none() {
+    const OUVERTE: &str = r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","configOptions":[{"id":"m","type":"select","category":"model","currentValue":"fort","options":[]}]}}'
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let vide = update(r#"{"sessionUpdate":"config_option_update"}"#);
+    let corps = format!("{INIT}{OUVERTE}{READ_PROMPT}echo '{vide}'\n{END}");
+    let session = Session::start(config(script(dir.path(), "vide", &corps)))
+        .await
+        .unwrap();
+    turn(&session, "x").await.0.unwrap();
+    assert_eq!(session.model().as_deref(), Some("fort"));
 }

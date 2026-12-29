@@ -31,8 +31,8 @@ Une commande n'est pas lue par un shell : l'interface la découpe en mots
 | Agent | `mcp` : liste de noms | seulement ceux-là ; absent, ceux donnés d'office |
 
 Dans l'interface, un serveur ajouté à un projet est donné d'office à ses
-agents ; un serveur ajouté aux réglages attend d'être coché. Un sous-agent
-reprend le choix de l'agent dont il est la copie. « Coller une configuration »
+agents ; un serveur ajouté aux réglages attend d'être coché. L'agent jetable
+d'un flux, fait d'après un agent, reprend son choix. « Coller une configuration »
 lit la forme que donnent les pages des serveurs MCP
 (`{ "mcpServers": { "nom": { "command": …, "args": … } } }`).
 

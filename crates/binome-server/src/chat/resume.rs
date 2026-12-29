@@ -49,7 +49,7 @@ impl Chat {
         let un = |a: &binome_store::ProjectAgent| EtatAgent {
             id: a.id.clone(),
             nom: a.name.clone(),
-            etat: st.agents.get(&a.id).map_or(AgentState::Idle, |r| r.state),
+            etat: st.etat_de(&a.id),
             pause: projet.pauses.get(&a.id).copied(),
         };
         projet.agents.iter().map(un).collect()

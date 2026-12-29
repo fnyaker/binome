@@ -37,7 +37,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 
 | Réglage (clé JSON) | Application (défaut) | Projet | Agent |
 | --- | --- | --- | --- |
-| Dossier de travail des agents (`workspace`, `shared` ou `copy`, voir [copies.md](copies.md)) | `shared` | oui | oui |
+| Dossier de travail des agents (`workspace`, `shared`, `project` ou `copy`, voir [copies.md](copies.md)) | `shared` | oui | oui |
 | Relances d'un harness qui plante (`harnessRestarts`, de 0 à 5, voir [pannes.md](pannes.md)) | 1 | oui | oui |
 | Modèles de secours (`modelFallback`, la liste entière) | `[]` | oui | oui |
 | Retour au premier modèle (`fallbackReturn`, minutes, 0 : à la demande) | 60 | oui | oui |
@@ -47,8 +47,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Fichier réservé : se libère après (`reserveMinutes`, 0 : jamais, voir [reserves.md](reserves.md)) | 60 | oui | non |
 | Modèles d'images (`imageModels` ; leur clé est dans le trousseau, voir [images.md](images.md) § 4) | aucun | non | non |
 | Conteneurs (`containers`) | `auto` | oui | oui |
-| Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du projet) |
-| Sous-agents par agent (`subagentLimit`) | 10 | oui | oui |
+| Échanges entre agents avant pause (`relayLimit`) | 8 | oui | non (le compteur est celui du fil) |
 | Processeurs par conteneur (`cpus`) | `auto` | oui | oui |
 | Mémoire par conteneur (`memory`) | `auto` | oui | oui |
 | Approbations (`approvals`, une valeur par catégorie) | `ask` pour chaque catégorie | oui, catégorie par catégorie | oui, catégorie par catégorie |
@@ -143,9 +142,8 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `projectOptions` : option d'un modèle de projet | l'outil MCP `appliquer_option` ; la carte montre ce qui s'ajoute. Elle n'est pas dans `approvals` : son réglage `projectOptions` sait aussi refuser (voir [modeles-de-projet.md](modeles-de-projet.md) § 4) |
 | `projectMethod`, `sharedMethod` : méthode écrite ou retirée par un agent | les outils MCP `ecrire_methode` et `retirer_methode` ; la carte montre le texte entier. Elles ne sont pas dans `approvals` non plus : leurs réglages `projectMethods` et `sharedMethods` savent aussi refuser (voir [methodes.md](methodes.md)) |
 
-`tuer_sous_agent` n'est pas une suppression au sens des approbations : rien ne
-se perd (les canaux et les messages restent), et un agent doit pouvoir arrêter
-les sous-agents qu'il a lancés sans attendre l'humain.
+`fermer_fil` n'est pas une suppression au sens des approbations : les messages
+restent, et un agent doit pouvoir ranger un fil sans attendre l'humain.
 
 Chaque catégorie a un mode (`ApprovalMode`), réglable à trois niveaux :
 
@@ -232,9 +230,8 @@ Une famille retirée n'est plus dans la liste d'outils de l'agent, un appel est
 refusé avec la raison, et sa consigne le lui dit. Un changement relance sa
 session. Cela s'ajoute à son rôle : un rôle en lecture seule garde ses propres
 refus ([roles.md](roles.md)). Restent toujours la conversation, `finir_tache`
-et les outils de sa copie de travail. Le navigateur (`browser`), les sous-agents
-(`subagentLimit`) et les options de projet (`projectOptions`) ont déjà leur
-réglage ; « Aucun navigateur » retire aussi ses outils de la liste. Retirer
+et les outils de sa copie de travail. Le navigateur (`browser`) et les options
+de projet (`projectOptions`) ont déjà leur réglage ; « Aucun navigateur » retire aussi ses outils de la liste. Retirer
 « Git » n'empêche pas `git commit` dans un terminal, ni retirer « Fichiers » de
 lire un fichier : ces familles ne règlent que les outils de Binome.
 
@@ -311,7 +308,7 @@ Un bouton toujours visible, « Arrêt d'urgence », et un raccourci clavier
 ne s'en sert, contrairement à `Shift+Échap` ou `Ctrl+Shift+Échap`, qui ouvrent
 un gestionnaire de tâches) arrêtent :
 
-- dans un projet : tous ses agents et sous-agents (tâches interrompues,
+- dans un projet : tous ses agents, dans tous leurs fils (tâches interrompues,
   processus tués, messages en cours `cancelled`, demandes d'autorisation
   closes, files vidées) et tous ses conteneurs, constructions d'image
   comprises ; ses recettes et son aperçu aussi, lancés par l'humain ou non, ses terminaux et ses serveurs de langage ;
@@ -327,8 +324,8 @@ Une construction d'image en cours est tuée avec la tâche de l'agent.
 
 **Rien ne repart seul** : après l'arrêt, les messages d'agents ne réveillent
 plus personne. Le premier message de l'humain relance la conversation
-normalement. Un message système le dit : « Arrêt d'urgence : agents,
-sous-agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour
+normalement. Un message système le dit : « Arrêt d'urgence : agents
+et conteneurs arrêtés. Rien ne repart seul : écris un message pour
 relancer. »
 
 Moteur :
@@ -360,15 +357,15 @@ n'est imposable : l'interface le dit.
 `archived: true` (Réglages du projet, « Archiver le projet » ; désactivé par
 défaut) :
 
-- les agents et sous-agents du projet sont arrêtés comme par l'arrêt
-  d'urgence (message système « Projet archivé : les agents et sous-agents
+- les agents du projet sont arrêtés comme par l'arrêt
+  d'urgence (message système « Projet archivé : les agents
   sont arrêtés. »), et plus aucun message ne les réveille ; un message de l'humain
   est gardé et reçoit une seule fois la réponse système « Ce projet est
   archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du
   projet pour les relancer. » ;
-- les outils MCP d'écriture (`ecrire`, `ouvrir_canal`, `ajouter_note`,
+- les outils MCP d'écriture (`ecrire`, `ouvrir_fil`, `fermer_fil`, `partager`, `ajouter_note`,
   `modifier_element`, `supprimer_element`, `creer_sous_canevas`, `creer_cadre`,
-  `modifier_cadre`, `ranger`, `creer_sous_agent`, `tuer_sous_agent`, `observer_element`,
+  `modifier_cadre`, `ranger`, `observer_element`,
   `ne_plus_observer`, `commiter`, `pousser`, `recuperer`, `retenir`, `oublier`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture
   restent ;
@@ -568,7 +565,7 @@ verrouillé. Détails dans [telephone.md](telephone.md).
 - Journal d'audit : les fichiers sont ceux que le harness cite avec ses outils
   (`locations`). Ceux qu'une commande change sans le dire n'y sont pas ; la
   carte Code les voit dans le dossier du projet ([code.md](code.md) § 2).
-- Secrets : les sous-agents ne reçoivent pas les secrets du projet réservés à
-  leur agent de base.
+- Secrets : l'agent jetable d'un flux ne reçoit pas les secrets du projet
+  réservés à l'agent dont il est la copie.
 - L'avis d'une demande d'accord dans le canevas se cache quand une carte est
   agrandie, ou pendant qu'on revoit le passé ; la demande reste dans le fil.

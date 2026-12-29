@@ -1,6 +1,7 @@
 // Réglages : règles pures partagées par les écrans de réglages et de projet.
 
 import type {
+  EffortRange,
   Role,
   ConfigOption,
   ContainerPref,
@@ -11,6 +12,7 @@ import type {
   Settings,
   Theme,
 } from "./api";
+import { lireBorne } from "./nombre";
 import { donnerRole } from "./roles";
 import { tr } from "./langues/langue";
 
@@ -78,13 +80,6 @@ export function containerStatus(runtimes: ContainerRuntime[]): string {
   return runtimes.map((r) => tr("{moteur} détecté : {chemin}", { moteur: name[r.kind], chemin: r.path })).join(" ; ");
 }
 
-/** Nouveaux réglages avec le plafond `subagentLimit` (entier ≥ 0) ; une valeur
- * non finie (saisie vide) laisse les réglages tels quels. */
-export function withSubagentLimit(s: Settings, value: number): Settings {
-  if (!Number.isFinite(value)) return s;
-  return { ...s, subagentLimit: Math.max(0, Math.floor(value)) };
-}
-
 /** Nouveaux réglages avec le délai des observations, en ms entières entre
  * 100 et 3 600 000 (une heure) ; une valeur non finie (saisie vide) laisse les
  * réglages tels quels. Miroir de `binome_store::heritage`. */
@@ -114,6 +109,23 @@ export function optionOf(h: Harness, category: string): ConfigOption | undefined
   return h.status.handshake.options.find((o) => o.category === category);
 }
 
+/** Les options d'un harness prêt autres que son modèle et son effort : mode de
+ * travail, vitesse… Le mode plan se demande avec un message, pas ici. */
+export function autresOptions(h: Harness | undefined): ConfigOption[] {
+  if (h?.status.state !== "ready") return [];
+  const modes = ["mode", "collaboration_mode"];
+  return h.status.handshake.options
+    .filter((o) => !["model", "thought_level"].includes(o.category!))
+    .map((o) => (modes.includes(o.category!) ? { ...o, values: o.values.filter((v) => v.value !== "plan") } : o))
+    .filter((o) => o.values.length > 1);
+}
+
+/** Ces options avec celle-ci changée ; `null` : celle du harness. */
+export function withOption(options: Record<string, string> | undefined, id: string, valeur: string | null): Record<string, string> {
+  const { [id]: _, ...autres } = options ?? {};
+  return valeur === null ? autres : { ...autres, [id]: valeur };
+}
+
 /** Nom de l'agent par défaut. Miroir de `binome_store::settings::DEFAULT_AGENT_NAME`. */
 export const DEFAULT_AGENT_NAME = tr("Assistant");
 
@@ -138,7 +150,7 @@ export function addAgent(
   role?: Role,
 ): ProjectAgent[] {
   const { model, effort } = harnessPrefs(s, harness);
-  const agent = { id: newId(), name: nextAgentName(list, role?.name.trim()), harness, model, effort, duplicable: false };
+  const agent = { id: newId(), name: nextAgentName(list, role?.name.trim()), harness, model, effort };
   // Le harness choisi l'emporte ; le modèle conseillé ne vaut que pour le sien.
   return [...list, role ? { ...agent, ...(role.advised?.harness === harness ? donnerRole(role) : { role: role.id }) } : agent];
 }
@@ -170,11 +182,38 @@ export function replaceAgent(list: ProjectAgent[], agent: ProjectAgent): Project
   return list.map((a) => (a.id === agent.id ? agent : a));
 }
 
-/** Bascule `duplicable` ; sans effet sur un sous-agent ou un agent inconnu. */
-export function toggleDuplicable(list: ProjectAgent[], id: string): ProjectAgent[] {
-  const a = list.find((x) => x.id === id);
-  if (!a || a.spawnedBy) return list;
-  return updateAgent(list, id, { duplicable: !a.duplicable });
+/** Les serveurs de modèles du PC, et les harness qui annoncent
+ * `fournisseur/modèle`. Miroir de `binome_prix::noms`. */
+const SERVEURS_DU_PC = ["omarchy", "ollama", "lm-studio", "llama-cpp", "lmstudio", "llama.cpp"];
+const AVEC_FOURNISSEUR = ["opencode", "pi"];
+
+/** Dans combien de fils un agent travaille à la fois, sans réglage : un seul
+ * pour un modèle que sert le PC. Miroir de `ProjectAgent::instances`. */
+export function instancesParDefaut({ harness, model }: Pick<ProjectAgent, "harness" | "model">): number {
+  if (!model) return 4;
+  const [serveur, nom] = AVEC_FOURNISSEUR.includes(harness) ? model.split(/\/(.*)/s) : [harness, model];
+  // Ollama relaie aussi des modèles distants (`…-cloud`).
+  return SERVEURS_DU_PC.includes(serveur) && nom && !nom.endsWith("cloud") ? 1 : 4;
+}
+
+/** Le nombre de fils saisi, entre 1 et 1000 ; `null` : le défaut. */
+export const lireInstances = (texte: string): number | null => lireBorne(texte, 1, 1000);
+
+/** Les niveaux d'effort des harness, du plus petit au plus grand. Miroir de
+ * `binome_store::settings::EFFORTS`. */
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+
+/** La plage d'effort avec ce changement ; `null` : sans borne, il n'y en a
+ * plus. Une borne qui passe l'autre l'emmène. `annonces` : les efforts du
+ * harness, pour ranger ceux que Binome ne connaît pas. */
+export function withEfforts(actuelle: EffortRange | null | undefined, change: Partial<EffortRange>, annonces: string[]): EffortRange | null {
+  const plage = { min: null, max: null, strict: false, ...actuelle, ...change };
+  if (!plage.min && !plage.max) return null;
+  // Une borne absente n'est dans aucun ordre.
+  const ordre = [EFFORTS, annonces].find((o) => o.includes(plage.min!) && o.includes(plage.max!));
+  if (!ordre || ordre.slice(ordre.indexOf(plage.min!)).includes(plage.max!)) return plage;
+  const choisie = change.min ?? plage.max;
+  return { ...plage, min: choisie, max: choisie };
 }
 
 /** Les deux listes ont les mêmes agents (mêmes ids, même ordre). */
@@ -182,17 +221,14 @@ export function sameIds(a: ProjectAgent[], b: ProjectAgent[]): boolean {
   return a.length === b.length && a.every((x, i) => x.id === b[i].id);
 }
 
-/** Libellé de rôle : « sous-agent de {créateur} » (son id s'il n'existe plus),
- * « dupliquable », ou `null`. */
-export function agentRole(list: ProjectAgent[], a: ProjectAgent): string | null {
+/** D'où vient un agent de passage, ou `null` pour un agent du projet. */
+export function agentRole(_agents: ProjectAgent[], a: ProjectAgent): string | null {
   if (a.spawnedBy?.startsWith("flux:tournoi-")) return tr("dans un tournoi");
-  if (a.spawnedBy?.startsWith("flux:")) return tr("créé par un flux");
-  if (a.spawnedBy) return tr("sous-agent de {nom}", { nom: list.find((x) => x.id === a.spawnedBy)?.name ?? a.spawnedBy });
-  return a.duplicable ? tr("dupliquable") : null;
+  return a.spawnedBy?.startsWith("flux:") ? tr("créé par un flux") : null;
 }
 
 /** Met `id` en tête : le premier agent est l'agent par défaut du projet.
- * Un sous-agent ne peut pas l'être. */
+ * Un agent de passage ne peut pas l'être. */
 export function makeDefaultAgent(list: ProjectAgent[], id: string): ProjectAgent[] {
   const a = list.find((x) => x.id === id);
   return a && !a.spawnedBy ? [a, ...list.filter((x) => x !== a)] : list;

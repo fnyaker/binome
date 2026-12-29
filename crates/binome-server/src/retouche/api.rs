@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::fichiers::{self, Cible, invalide, refus};
 use super::script::Langage;
 use super::service::{Forme, Service};
-use super::{Creation, Modification, QUALITE, Scripte, Travail};
+use super::{Creation, Modification, QUALITE, Qui, Scripte, Travail};
 use crate::code::Echec;
 use crate::code::api::Rendu;
 use crate::room::Room;
@@ -61,7 +61,7 @@ async fn apercu(
     Json(d): Json<Apercu>,
 ) -> Rendu<Response> {
     let room = projet(&s, &id)?;
-    let qui = acteur::humain();
+    let qui = Qui::humain(acteur::humain());
     let (octets, (l, h)) = sur(&room, move |room| {
         let pile = lire_pile(&d.operations).map_err(invalide)?;
         let lue = room
@@ -117,7 +117,7 @@ async fn enregistrer(
     Json(d): Json<Enregistrer>,
 ) -> Rendu<Json<Enregistree>> {
     let room = projet(&s, &id)?;
-    let qui = acteur::nomme(&d.nom);
+    let qui = Qui::humain(acteur::nomme(&d.nom));
     let e = sur(&room, move |room| {
         let pile = lire_pile(&d.operations).map_err(invalide)?;
         let qualite = d.qualite.unwrap_or(QUALITE);
@@ -165,7 +165,7 @@ async fn creer(
         vers: d.vers,
         carte: d.carte,
     };
-    let qui = acteur::humain();
+    let qui = Qui::humain(acteur::humain());
     Ok(Json(super::creer(&room, qui, service, c)?))
 }
 
@@ -204,7 +204,7 @@ async fn modifier(
         vers: d.vers,
         carte: d.carte,
     };
-    let qui = acteur::humain();
+    let qui = Qui::humain(acteur::humain());
     Ok(Json(super::modifier(&room, qui, service, m).await?))
 }
 
@@ -231,7 +231,9 @@ async fn script(
         vers: d.vers,
         carte: d.carte,
     };
-    Ok(Json(super::scripter(&room, acteur::humain(), d).await?))
+    Ok(Json(
+        super::scripter(&room, Qui::humain(acteur::humain()), d).await?,
+    ))
 }
 
 async fn travaux(State(s): State<AppState>, Path(id): Path<String>) -> Rendu<Json<Value>> {

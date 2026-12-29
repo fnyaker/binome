@@ -331,6 +331,7 @@ fn the_conversation_travels_only_when_asked() {
         context: vec![],
         images,
         dictee: None,
+        thread: None,
     };
     let journal = b.store.journal(&info.id).unwrap();
     journal
@@ -719,6 +720,7 @@ fn the_documents_of_the_cards_travel_with_what_cites_them() {
     let m = ChatMessage {
         id: "m1".into(),
         channel: "fil".into(),
+        thread: None,
         author_id: "h".into(),
         author_name: "Léa".into(),
         author_kind: ActorKind::Human,

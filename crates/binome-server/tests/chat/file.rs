@@ -147,6 +147,19 @@ async fn tasks_go_to_free_agents_one_each_and_the_next_when_done() {
 }
 
 #[tokio::test]
+async fn an_agent_busy_in_a_thread_gets_no_task() {
+    let e = env(two_agents()).await;
+    let k = e.file("").await;
+    let mut c = e.join("Maître").await;
+    let fil = c.open_channel(Some("Ailleurs"), &["a1"]).await;
+    c.say_in(fil["id"].as_str().unwrap(), "sois lent").await;
+    c.expect("il travaille", |v| v["type"] == "chunk").await;
+    e.poser_taches(&humain(), &k, &[("tache:1", tache("Un", "faire", 1))]);
+    e.attend(&k, "tache:1", "cours Critique attente").await;
+    c.send(json!({ "type": "stop" })).await;
+}
+
+#[tokio::test]
 async fn a_queue_with_a_role_waits_for_an_agent_that_has_it() {
     let e = env(two_agents()).await;
     let k = e.file("Relecteur").await;

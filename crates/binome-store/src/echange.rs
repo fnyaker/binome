@@ -107,6 +107,7 @@ mod tests {
             context: vec![],
             images: vec![],
             dictee: None,
+            thread: None,
         }
     }
 

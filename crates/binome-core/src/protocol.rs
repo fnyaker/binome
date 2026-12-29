@@ -60,7 +60,7 @@ pub enum ClientMsg {
     /// État de présence libre (canevas affiché, curseur, sélection…).
     Presence { state: serde_json::Value },
     /// L'humain écrit dans un canal de conversation (`"fil"` ou l'id d'un
-    /// canal privé), avec éventuellement des éléments du projet en contexte.
+    /// autre fil), avec éventuellement des éléments du projet en contexte.
     Say {
         channel: String,
         text: String,
@@ -70,24 +70,41 @@ pub enum ClientMsg {
         /// `docs/captures.md`), telles qu'il les a rendues.
         #[serde(default)]
         images: Vec<ImageRef>,
+        /// Corriger en route : les agents déjà au travail s'interrompent et
+        /// reprennent avec ce message, au lieu de finir leur tour d'abord.
+        #[serde(default)]
+        now: bool,
+        /// Mode plan : l'agent propose ce qu'il ferait et ne change rien.
+        #[serde(default)]
+        plan: bool,
     },
-    /// L'humain ouvre un canal privé entre des agents (ids ; au moins un).
+    /// L'humain repart d'un ancien message dans un nouveau fil : ce qui s'est
+    /// dit jusque-là y est recopié.
+    Fork { message: String },
+    /// L'humain ouvre un fil où travaillent des agents (ids ; au moins un).
     OpenChannel {
         #[serde(default)]
         name: Option<String>,
         members: Vec<String>,
+        #[serde(default)]
+        settings: ThreadSettings,
     },
-    /// Arrête le tour en cours d'un agent (`agent_id` absent : tous).
+    /// Range un fil fini : ce qui y tourne s'arrête. `closed: false` le rouvre.
+    CloseChannel { channel: String, closed: bool },
+    /// Arrête le tour en cours d'un agent (`agent_id` absent : tous), dans un
+    /// fil ou dans tous (`thread` absent).
     Stop {
         #[serde(default)]
         agent_id: Option<String>,
+        #[serde(default)]
+        thread: Option<String>,
     },
     /// Réponse à une demande d'autorisation (`option_id` nul : refuser).
     Permit {
         request_id: String,
         option_id: Option<String>,
     },
-    /// Arrêt d'urgence : tous les agents, sous-agents et conteneurs du projet,
+    /// Arrêt d'urgence : tous les agents et conteneurs du projet,
     /// ou de toute l'application (voir `docs/securite.md`).
     EmergencyStop {
         #[serde(default)]
@@ -246,7 +263,7 @@ pub enum ServerMsg {
         agents: Vec<AgentStatus>,
         permissions: Vec<Permission>,
     },
-    /// Un canal privé vient d'être créé (ou renommé).
+    /// Un fil vient d'être créé (ou renommé).
     Channel {
         channel: Channel,
     },
@@ -265,9 +282,11 @@ pub enum ServerMsg {
         message_id: String,
         activity: Activity,
     },
-    /// Un agent change d'état.
+    /// Un agent change d'état dans un de ses fils (absent : le principal).
     AgentState {
         agent_id: String,
+        #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+        thread: String,
         state: AgentState,
         detail: Option<String>,
     },
@@ -303,8 +322,8 @@ pub enum ServerMsg {
     PermissionDone {
         request_id: String,
     },
-    /// La liste complète des agents du projet a changé (sous-agent créé ou
-    /// tué). Les agents sont des `ProjectAgent` (crate `binome-store`, qui
+    /// La liste complète des agents du projet a changé (un flux en retire ou
+    /// ajoute). Les agents sont des `ProjectAgent` (crate `binome-store`, qui
     /// dépend de celui-ci) : ils voyagent en JSON tel quel.
     Agents {
         agents: Vec<serde_json::Value>,
@@ -312,11 +331,15 @@ pub enum ServerMsg {
     /// Le contexte d'un agent a changé (fin de tour, compactage, `/vider`).
     Context {
         agent_id: String,
+        #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+        thread: String,
         context: Option<AgentContext>,
     },
     /// Les commandes annoncées par le harness d'un agent ont changé.
     Commands {
         agent_id: String,
+        #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+        thread: String,
         commands: Vec<HarnessCommand>,
     },
     /// Nombre de changements de l'humain en attente pour chaque agent (id)
@@ -399,12 +422,16 @@ pub enum ServerMsg {
     /// session, on ne sait pas).
     AgentImages {
         agent_id: String,
+        #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+        thread: String,
         images: Option<bool>,
     },
     /// Un agent tourne sur un modèle de secours, ou est revenu au sien (voir
     /// `docs/pannes.md`).
     AgentFallback {
         agent_id: String,
+        #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+        thread: String,
         model: Option<String>,
     },
     /// Un agent est mis en pause, ou reprend.
@@ -478,6 +505,16 @@ pub struct ChatMessage {
     /// transcription exacte, que `text` peut avoir condensée.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dictee: Option<String>,
+    /// Le fil d'où l'agent l'a écrit, quand ce n'est pas celui-ci.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+}
+
+impl ChatMessage {
+    /// Le fil où travaille son auteur.
+    pub fn author_thread(&self) -> &str {
+        self.thread.as_deref().unwrap_or(&self.channel)
+    }
 }
 
 /// Une image jointe : ses octets sont dans le dossier du projet (voir
@@ -527,19 +564,60 @@ impl ContextKind {
     }
 }
 
-/// Un canal privé entre des agents (le canal `"fil"` n'en est pas un).
+/// Le fil principal : l'humain et tous les agents.
+pub const MAIN_THREAD: &str = "fil";
+
+fn main_thread() -> String {
+    MAIN_THREAD.into()
+}
+
+fn is_main_thread(thread: &str) -> bool {
+    thread == MAIN_THREAD
+}
+
+/// Un fil à part du principal (voir `docs/fils.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Channel {
     pub id: String,
     /// Unique dans le projet, sans tenir compte de la casse.
     pub name: String,
-    /// Ids des agents membres.
+    /// Ids des agents qui y travaillent, chacun avec un contexte à lui.
     pub members: Vec<String>,
     /// Id de l'acteur qui l'a ouvert.
     pub created_by: String,
+    /// Le fil d'où un agent l'a ouvert : ce qui s'y dit lui revient là-bas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     /// Date de création, RFC 3339.
     pub at: String,
+    /// Ce que ceux qui y travaillent y ont de particulier.
+    #[serde(default, skip_serializing_if = "ThreadSettings::is_empty")]
+    pub settings: ThreadSettings,
+    /// Fini : rangé à part, sans session. Y écrire le rouvre.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+}
+
+/// Ce qu'un fil change aux réglages des agents qui y travaillent ; absent :
+/// comme ailleurs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ThreadSettings {
+    /// L'id d'un rôle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// Dans une copie des fichiers à eux, ou directement dans le projet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<bool>,
+}
+
+impl ThreadSettings {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -662,6 +740,8 @@ pub enum AgentState {
 #[serde(rename_all = "camelCase")]
 pub struct AgentStatus {
     pub agent_id: String,
+    #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+    pub thread: String,
     pub state: AgentState,
     pub detail: Option<String>,
     /// Le contexte de sa session ; aucune session : `None`.
@@ -733,6 +813,9 @@ pub struct PermissionOption {
 pub struct Permission {
     pub request_id: String,
     pub agent_id: String,
+    /// Le fil où l'agent travaille.
+    #[serde(default = "main_thread", skip_serializing_if = "is_main_thread")]
+    pub thread: String,
     pub message_id: String,
     pub title: String,
     /// Ce qu'il faut lire avant de répondre, sur plusieurs lignes (les
@@ -936,12 +1019,37 @@ mod tests {
         let say: ClientMsg =
             serde_json::from_str(r#"{"type":"say","channel":"fil","text":"salut"}"#).unwrap();
         assert!(
-            matches!(say, ClientMsg::Say { ref channel, ref text, ref context, ref images } if channel == "fil" && text == "salut" && context.is_empty() && images.is_empty())
+            matches!(say, ClientMsg::Say { ref channel, ref text, ref context, ref images, now: false, plan: false } if channel == "fil" && text == "salut" && context.is_empty() && images.is_empty())
         );
+        let presse: ClientMsg = serde_json::from_str(
+            r#"{"type":"say","channel":"fil","text":"non","now":true,"plan":true}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            presse,
+            ClientMsg::Say {
+                now: true,
+                plan: true,
+                ..
+            }
+        ));
+        let fork: ClientMsg = serde_json::from_str(r#"{"type":"fork","message":"m1"}"#).unwrap();
+        assert!(matches!(fork, ClientMsg::Fork { ref message } if message == "m1"));
         let all: ClientMsg = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
-        assert!(matches!(all, ClientMsg::Stop { agent_id: None }));
+        assert!(matches!(
+            all,
+            ClientMsg::Stop {
+                agent_id: None,
+                thread: None
+            }
+        ));
         let one: ClientMsg = serde_json::from_str(r#"{"type":"stop","agentId":"a1"}"#).unwrap();
-        assert!(matches!(one, ClientMsg::Stop { agent_id: Some(ref a) } if a == "a1"));
+        assert!(
+            matches!(one, ClientMsg::Stop { agent_id: Some(ref a), thread: None } if a == "a1")
+        );
+        let la: ClientMsg =
+            serde_json::from_str(r#"{"type":"stop","agentId":"a1","thread":"c1"}"#).unwrap();
+        assert!(matches!(la, ClientMsg::Stop { thread: Some(ref t), .. } if t == "c1"));
         let yes: ClientMsg =
             serde_json::from_str(r#"{"type":"permit","requestId":"r1","optionId":"ok"}"#).unwrap();
         assert!(
@@ -979,6 +1087,7 @@ mod tests {
             context: vec![context_item()],
             images: Vec::new(),
             dictee: None,
+            thread: None,
         }
     }
 
@@ -1018,6 +1127,7 @@ mod tests {
         assert_eq!(
             json(&ServerMsg::AgentImages {
                 agent_id: "a1".into(),
+                thread: MAIN_THREAD.into(),
                 images: Some(false)
             }),
             parse(r#"{"type":"agentImages","agentId":"a1","images":false}"#)
@@ -1041,7 +1151,10 @@ mod tests {
             name: "Critique · Rédacteur".into(),
             members: vec!["a1".into(), "a2".into()],
             created_by: "Maître".into(),
+            parent: None,
             at: "2026-01-02T03:04:05Z".into(),
+            settings: ThreadSettings::default(),
+            closed: false,
         }
     }
 
@@ -1109,13 +1222,24 @@ mod tests {
                 .unwrap();
         assert!(matches!(
             open,
-            ClientMsg::OpenChannel { name: Some(ref n), ref members } if n == "Revue" && members == &["a1", "a2"]
+            ClientMsg::OpenChannel { name: Some(ref n), ref members, .. } if n == "Revue" && members == &["a1", "a2"]
         ));
         let unnamed: ClientMsg =
             serde_json::from_str(r#"{"type":"openChannel","members":["a1"]}"#).unwrap();
         assert!(matches!(
             unnamed,
-            ClientMsg::OpenChannel { name: None, ref members } if members == &["a1"]
+            ClientMsg::OpenChannel { name: None, ref members, ref settings }
+                if members == &["a1"] && settings.is_empty()
+        ));
+        let bas = r#"{"type":"openChannel","members":["a1"],"settings":{"effort":"low"}}"#;
+        assert!(matches!(
+            serde_json::from_str(bas).unwrap(),
+            ClientMsg::OpenChannel { settings: ThreadSettings { effort: Some(e), .. }, .. } if e == "low"
+        ));
+        let ferme = r#"{"type":"closeChannel","channel":"c1","closed":true}"#;
+        assert!(matches!(
+            serde_json::from_str(ferme).unwrap(),
+            ClientMsg::CloseChannel { channel, closed: true } if channel == "c1"
         ));
     }
 
@@ -1193,6 +1317,7 @@ mod tests {
         Permission {
             request_id: "r1".into(),
             agent_id: "a1".into(),
+            thread: MAIN_THREAD.into(),
             message_id: "m1".into(),
             title: "Écrire".into(),
             detail: String::new(),
@@ -1339,6 +1464,7 @@ mod tests {
                     channels: vec![channel()],
                     agents: vec![AgentStatus {
                         agent_id: "a1".into(),
+                        thread: MAIN_THREAD.into(),
                         state: AgentState::NeedsAuth,
                         detail: Some("connexion".into()),
                         context: None,
@@ -1375,6 +1501,7 @@ mod tests {
             (
                 ServerMsg::AgentState {
                     agent_id: "a1".into(),
+                    thread: MAIN_THREAD.into(),
                     state: AgentState::Idle,
                     detail: None,
                 },
@@ -1414,6 +1541,7 @@ mod tests {
         assert_eq!(
             json(&ServerMsg::Context {
                 agent_id: "a1".into(),
+                thread: MAIN_THREAD.into(),
                 context: Some(context),
             }),
             parse(
@@ -1423,6 +1551,7 @@ mod tests {
         assert_eq!(
             json(&ServerMsg::Context {
                 agent_id: "a1".into(),
+                thread: MAIN_THREAD.into(),
                 context: None,
             }),
             parse(r#"{"type":"context","agentId":"a1","context":null}"#)
@@ -1430,6 +1559,7 @@ mod tests {
         assert_eq!(
             json(&ServerMsg::Commands {
                 agent_id: "a1".into(),
+                thread: MAIN_THREAD.into(),
                 commands: vec![command.clone()],
             }),
             parse(
@@ -1438,6 +1568,7 @@ mod tests {
         );
         let status = AgentStatus {
             agent_id: "a1".into(),
+            thread: MAIN_THREAD.into(),
             state: AgentState::Idle,
             detail: None,
             context: Some(context),
@@ -1463,6 +1594,7 @@ mod tests {
             (
                 ServerMsg::AgentFallback {
                     agent_id: "a1".into(),
+                    thread: MAIN_THREAD.into(),
                     model: Some("fort (Codex)".into()),
                 },
                 r#"{"type":"agentFallback","agentId":"a1","model":"fort (Codex)"}"#,
@@ -1484,5 +1616,47 @@ mod tests {
         ] {
             assert_eq!(json(&message), parse(attendu));
         }
+    }
+
+    /// Un fil à part se dit partout ; le principal, jamais : un client
+    /// d'avant les fils le lit encore.
+    #[test]
+    fn a_thread_is_named_only_when_it_is_not_the_main_one() {
+        let etat = |thread: &str| ServerMsg::AgentState {
+            agent_id: "a1".into(),
+            thread: thread.into(),
+            state: AgentState::Idle,
+            detail: None,
+        };
+        assert_eq!(
+            json(&etat("c1")),
+            parse(
+                r#"{"type":"agentState","agentId":"a1","thread":"c1","state":"idle","detail":null}"#
+            )
+        );
+        assert_eq!(json(&etat(MAIN_THREAD)).get("thread"), None);
+        let lu: AgentStatus =
+            serde_json::from_str(r#"{"agentId":"a1","state":"idle","detail":null}"#).unwrap();
+        assert_eq!(lu.thread, MAIN_THREAD);
+
+        let mut c = channel();
+        let absents = |c: &Channel| {
+            let c = json(c);
+            ["parent", "settings", "closed"].map(|k| c.get(k).is_none())
+        };
+        assert_eq!(absents(&c), [true; 3]);
+        c.parent = Some(MAIN_THREAD.into());
+        c.closed = true;
+        c.settings.copy = Some(false);
+        assert_eq!(json(&c)["parent"], MAIN_THREAD);
+        assert_eq!(json(&c)["closed"], true);
+        assert_eq!(json(&c)["settings"], parse(r#"{"copy":false}"#));
+        let mut m = message();
+        assert_eq!(m.author_thread(), m.channel);
+        m.thread = Some("c1".into());
+        assert_eq!(
+            (m.author_thread(), &json(&m)["thread"]),
+            ("c1", &"c1".into())
+        );
     }
 }

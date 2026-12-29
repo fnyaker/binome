@@ -166,3 +166,49 @@ test("un harness peut fournir plusieurs agents, renommés et réglés dans le pr
   await expect(agents).toContainText("Critique");
   await expect(agents).toContainText("Fort");
 });
+
+test("un agent se règle pour ses fils : combien à la fois, et quels efforts", async ({ page }) => {
+  const entetes = { "x-binome-token": "e2e" };
+  const actuels = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  await page.request.put("/api/settings", { headers: entetes, data: { ...actuels, defaultHarness: "opencode" } });
+  await page.locator(".new-project input").fill("Fils réglés");
+  await page.locator(".new-project button").click();
+  await expect(page.locator(".project-agents")).toContainText("Assistant");
+  const projet = await reglagesProjet(page, "Agents");
+
+  const fils = projet.getByLabel("Travaux en parallèle de Assistant");
+  await expect(fils).toHaveValue("");
+  await expect(fils).toHaveAttribute("placeholder", "4 (par défaut)");
+  await fils.fill("0");
+  await fils.blur();
+  await expect(fils).toHaveValue("1");
+
+  const min = projet.getByLabel("Effort permis de Assistant, de");
+  const max = projet.getByLabel("Effort permis de Assistant, à");
+  const imposer = projet.getByLabel("Imposer la plage d'effort de Assistant");
+  await expect(imposer).toBeDisabled();
+  await max.selectOption({ label: "Bas" });
+  await imposer.check();
+  // Une borne qui passe l'autre l'emmène.
+  await min.selectOption({ label: "Haut" });
+  await expect(max).toHaveValue("haut");
+  await expect(projet.getByText("Enregistré automatiquement.")).toBeVisible();
+
+  // Tout est gardé, puis revient au défaut.
+  await page.reload();
+  const relu = await reglagesProjet(page, "Agents");
+  await expect(fils).toHaveValue("1");
+  await expect(min).toHaveValue("haut");
+  await expect(imposer).toBeChecked();
+  await fils.fill("");
+  await fils.blur();
+  await min.selectOption("");
+  await max.selectOption("");
+  await expect(imposer).toBeDisabled();
+  await expect(imposer).not.toBeChecked();
+  await expect(relu.getByText("Enregistré automatiquement.")).toBeVisible();
+  await page.reload();
+  await reglagesProjet(page, "Agents");
+  await expect(fils).toHaveValue("");
+  await expect(max).toHaveValue("");
+});

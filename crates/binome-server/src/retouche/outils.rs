@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use binome_core::Actor;
 use binome_core::protocol::ApprovalKind;
 use binome_images::{Format, MAX_OPERATIONS, lire_pile};
 use binome_langue::tr;
@@ -19,8 +18,9 @@ use tokio::time::Instant;
 use super::fichiers::{self, Cible};
 use super::script::MAX_SCRIPT;
 use super::service::Forme;
-use super::{Creation, Etat, Modification, QUALITE, Scripte, Travail, api, cible_de};
+use super::{Creation, Etat, Modification, QUALITE, Qui, Scripte, Travail, api, cible_de};
 use crate::AppState;
+use crate::chat::Instance;
 use crate::code::Echec;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::recettes::outils::Rendu;
@@ -128,19 +128,24 @@ fn dite(e: Echec) -> String {
 
 /// La carte à passer sur le résultat. Une copie n'est pas le projet : la carte
 /// y chercherait un fichier qui n'existe pas encore.
-fn carte(room: &Room, qui: &Actor, args: &Value) -> Result<Option<String>, String> {
+fn carte(room: &Room, qui: &Qui, args: &Value) -> Result<Option<String>, String> {
     let Some(id) = opt_text_arg(args, "carte")? else {
         return Ok(None);
     };
-    if room.chat().en_copie(&qui.id) {
-        return Err(tr!("Tu travailles dans ta copie du projet : la carte ne verrait pas ton image. Retouche sans « carte », puis rends ta copie.").into());
+    if let Some(i) = &qui.instance {
+        if room.chat().en_copie(i) {
+            return Err(tr!("Tu travailles dans ta copie du projet : la carte ne verrait pas ton image. Retouche sans « carte », puis rends ta copie.").into());
+        }
+        if room.ailleurs(i).is_some() {
+            return Err(tr!("Ce fil a son propre dossier : la carte ne verrait pas ton image tout de suite. Retouche sans « carte », puis montre-la avec montrer_fichier.").into());
+        }
     }
     super::carte_image(room, id).map_err(dite)?;
     Ok(Some(id.into()))
 }
 
 /// L'image écrite, réduite, avec ce qu'il faut en savoir.
-fn montrer(room: &Room, qui: &Actor, chemin: &str) -> Result<Rendu, String> {
+fn montrer(room: &Room, qui: &Qui, chemin: &str) -> Result<Rendu, String> {
     let source = fichiers::lire(room, qui, chemin).map_err(dite)?;
     let image = binome_images::lire(&source.octets)?.image;
     let (l, h) = image.dimensions();
@@ -160,7 +165,7 @@ fn montrer(room: &Room, qui: &Actor, chemin: &str) -> Result<Rendu, String> {
 /// Demande l'accord de l'humain, si le modèle n'est pas sur ce PC.
 async fn accord(
     room: &Room,
-    qui: &Actor,
+    qui: &Qui,
     m: &ModeleImage,
     titre: &str,
     envoi: Option<String>,
@@ -175,20 +180,18 @@ async fn accord(
     }
     detail.push_str(&tr!("\nConsigne : {}", consigne.trim()));
     let chat = room.chat();
-    chat.approve_detail(&qui.id, ApprovalKind::Image, titre, &detail)
+    let agent = qui.instance.as_ref().ok_or(tr!("Pas un agent."))?;
+    chat.approve_detail(agent, ApprovalKind::Image, titre, &detail)
         .await
 }
 
 /// Attend la fin d'un travail de cet agent, jusqu'à `avant`.
-async fn attendre(
-    room: &Arc<Room>,
-    qui: &Actor,
-    id: &str,
-    avant: Instant,
-) -> Result<Rendu, String> {
+async fn attendre(room: &Arc<Room>, qui: &Qui, id: &str, avant: Instant) -> Result<Rendu, String> {
     let absent = || tr!("Pas de travail « {id} » à toi : il a été arrêté, ou il est trop ancien.");
     loop {
-        let (t, mut change) = room.retouches.suivre(id, &qui.id).ok_or_else(absent)?;
+        let suivi = qui.instance.as_ref();
+        let suivi = suivi.and_then(|i| room.retouches.suivre(id, i));
+        let (t, mut change) = suivi.ok_or_else(absent)?;
         match (t.etat, t.chemin) {
             (Etat::Fini, Some(chemin)) => {
                 let (room, qui) = (Arc::clone(room), qui.clone());
@@ -213,7 +216,7 @@ async fn attendre(
 
 async fn suite(
     room: &Arc<Room>,
-    qui: &Actor,
+    qui: &Qui,
     lance: Result<Travail, Echec>,
     avant: Instant,
 ) -> Result<Rendu, String> {
@@ -228,7 +231,7 @@ fn vers(args: &Value, cle: &str) -> Result<String, String> {
 async fn creer(
     s: &AppState,
     room: &Arc<Room>,
-    qui: Actor,
+    qui: Qui,
     args: &Value,
     avant: Instant,
 ) -> Result<Rendu, String> {
@@ -260,7 +263,7 @@ async fn creer(
 async fn par_modele(
     s: &AppState,
     room: &Arc<Room>,
-    qui: Actor,
+    qui: Qui,
     args: &Value,
     avant: Instant,
 ) -> Result<Rendu, String> {
@@ -296,7 +299,7 @@ async fn par_modele(
 
 async fn retoucher(
     room: &Arc<Room>,
-    qui: Actor,
+    qui: Qui,
     args: &Value,
     avant: Instant,
 ) -> Result<Rendu, String> {
@@ -341,7 +344,7 @@ async fn retoucher(
 pub(crate) async fn call(
     s: &AppState,
     room: &Room,
-    agent_id: &str,
+    agent: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<Rendu, String>> {
@@ -349,8 +352,11 @@ pub(crate) async fn call(
         return None;
     }
     let avant = Instant::now() + PATIENCE;
-    let qui = match room.chat().caller(agent_id) {
-        Ok((_, qui)) => qui,
+    let qui = match room.chat().caller(agent) {
+        Ok((_, acteur)) => Qui {
+            acteur,
+            instance: Some(agent.clone()),
+        },
         Err(e) => return Some(Err(e)),
     };
     let room = &room.me.upgrade()?;

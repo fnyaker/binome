@@ -145,7 +145,7 @@ impl Room {
         let voulu = identifiant(reference);
         let (id, mut flux) = livres::livres().into_iter().find(|(id, _)| *id == voulu)?;
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
-        let premier = agents.iter().find(|a| !a.is_subagent());
+        let premier = agents.iter().find(|a| !a.de_passage());
         let noms: Vec<String> = premier.map(|a| a.name.clone()).into_iter().collect();
         livres::confier(&mut flux, &noms);
         Some(Fiche {
@@ -621,7 +621,7 @@ mod tests {
             serde_json::from_value(v).unwrap()
         };
         let agents = vec![agent("Aide", Some("Ada")), agent("Ada", None)];
-        assert!(agents[0].is_subagent() && !agents[1].is_subagent());
+        assert!(agents[0].de_passage() && !agents[1].de_passage());
         let store = room.chat().store();
         store
             .update_project(&room.id, |p| p.agents = agents)

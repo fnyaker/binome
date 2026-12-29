@@ -169,14 +169,14 @@ describe("en ce moment", () => {
   it("montre les agents au repos sans plus", () => {
     const vieux = msg({ status: "streaming" });
     expect(enCeMoment(agents, { ...emptyChat(), messages: [vieux], agents: { a1: { state: "idle", detail: null } } })).toEqual(
-      agents.map((a) => ({ id: a.id, nom: a.name, etat: "idle", actif: false, quoi: "prêt", plan: null, depuis: null, canal: null, attente: 0, pause: false, secours: null })),
+      agents.map((a) => ({ id: a.id, nom: a.name, etat: "idle", actif: false, quoi: "prêt", plan: null, depuis: null, canal: null, ailleurs: [], attente: 0, pause: false, secours: null })),
     );
   });
 
   it("dit ce que fait un agent, depuis quand, où, et ce qui l'attend", () => {
     const canal = { id: "c1", name: "Atelier", members: ["a2"], createdBy: "h", at: "" };
     const [a1, a2] = enCeMoment(agents, {
-      agents: { a1: { state: "thinking", detail: null }, a2: { state: "thinking", detail: null } },
+      agents: { a1: { state: "thinking", detail: null }, "a2@c1": { state: "thinking", detail: null } },
       channels: [canal],
       messages: [
         msg({ id: "vieux", status: "done", at: "hier" }),
@@ -200,11 +200,57 @@ describe("en ce moment", () => {
       plan: "Étape 1 sur 1 : E1",
       depuis: "2026-01-01T00:00:00Z",
       canal: { id: "fil", nom: "fil" },
+      ailleurs: [],
       attente: 2,
       pause: false,
       secours: null,
     });
-    expect(a2).toMatchObject({ quoi: "Réfléchit", canal: { id: "c1", nom: "Atelier" }, depuis: "midi", attente: 3, plan: null });
+    expect(a2).toMatchObject({ quoi: "Réfléchit", canal: { id: "c1", nom: "Atelier" }, depuis: "midi", attente: 1, plan: null });
+  });
+
+  it("sépare les fils d'un même agent : dans l'un, ou là où c'est le plus pressé", () => {
+    const chat = {
+      ...emptyChat(),
+      channels: ["c1", "c2", "c3", "c4", "c5"].map((id) => ({ id, name: id.toUpperCase(), members: ["a1"], createdBy: "h", at: "" })),
+      agents: {
+        a1: { state: "thinking" as const, detail: null },
+        "a1@c5": { state: "error" as const, detail: null },
+        "a1@c4": { state: "needsAuth" as const, detail: null },
+        "a1@c3": { state: "starting" as const, detail: null },
+        "a1@c1": { state: "waiting" as const, detail: null },
+        "a1@c2": { state: "idle" as const, detail: null },
+        "a2@c1": { state: "thinking" as const, detail: null },
+      },
+      fallbacks: { "a1@c1": "fort" },
+      messages: [
+        msg({ activities: [outil("a", 0, "in_progress")] }),
+        // Écrit dans le principal, d'un autre fil.
+        msg({ id: "d", thread: "c3", at: "tôt" }),
+        msg({ id: "m1", channel: "c1", at: "midi" }),
+        humain("ici", "c1"),
+      ],
+    };
+    const [partout] = enCeMoment(agents, chat);
+    expect(partout).toMatchObject({ etat: "waiting", canal: { id: "c1", nom: "C1" }, secours: "fort", attente: 1 });
+    expect(partout.ailleurs.map((f) => f.id)).toEqual(["fil", "c3", "c4", "c5"]);
+    expect(enCeMoment(agents, chat, "fil")[0]).toMatchObject({ quoi: "Outil a", canal: { id: "fil" }, secours: null, attente: 0 });
+    expect(enCeMoment(agents, chat, "c3")[0]).toMatchObject({ etat: "starting", depuis: "tôt" });
+    const repos = enCeMoment(agents, chat, "c2")[0];
+    expect(repos).toMatchObject({ actif: false, canal: null });
+    expect(repos.ailleurs[0]).toEqual({ id: "c1", nom: "C1" });
+  });
+
+  it("à deux dans un fil, chacun a son tour ; un message déjà fini n'est pas le tour en cours", () => {
+    const [a1, a2] = enCeMoment(agents, {
+      ...emptyChat(),
+      agents: { a1: { state: "thinking", detail: null }, a2: { state: "thinking", detail: null } },
+      messages: [
+        msg({ at: "tôt" }),
+        msg({ id: "m2", authorId: "a2", at: "midi" }),
+        msg({ id: "dit", at: "tard", status: "done" }),
+      ],
+    });
+    expect([a1.depuis, a2.depuis]).toEqual(["tôt", "midi"]);
   });
 
   it("dit ce que devient un message : l'agent s'y met, ou le lira", () => {

@@ -244,7 +244,7 @@ impl Room {
             "\nPour la faire avancer : modifier_carte sur {id} (voir lire_carte)."
         ));
         let de = acteur(id, titre);
-        let a = std::slice::from_ref(&agent.id);
+        let a = &[crate::chat::Instance::principale(&agent.id)];
         if actor.kind == ActorKind::Agent {
             self.chat().deliver_relais(&de, &texte, a);
         } else {
@@ -284,7 +284,11 @@ impl Room {
         runtime.spawn(async move {
             let reponse = room
                 .chat()
-                .approve(&agent, ApprovalKind::Network, &titre)
+                .approve(
+                    &crate::chat::Instance::principale(&agent),
+                    ApprovalKind::Network,
+                    &titre,
+                )
                 .await;
             let cle = match &reponse {
                 Ok(()) => Some("reseauAccorde"),

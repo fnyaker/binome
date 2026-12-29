@@ -28,6 +28,7 @@ use binome_store::settings::PreviewTests;
 
 use super::avis::Reponse;
 use super::execution::{self, Etat, Execution};
+use crate::chat::Instance;
 use crate::chat::now_rfc3339;
 use crate::room::{ENGINE_CONN, Room};
 
@@ -269,7 +270,7 @@ impl Room {
     /// id et ce que l'agent doit en savoir.
     pub(super) async fn montrer_version(
         &self,
-        agent: (&str, &str),
+        agent: (&Instance, &str),
         recette: &str,
         question: &str,
         variantes: Vec<Variante>,
@@ -282,7 +283,7 @@ impl Room {
             id: binome_core::new_id(),
             quand: now_rfc3339(),
             recette: recette.into(),
-            agent: agent.0.into(),
+            agent: agent.0.cle(),
             nom: agent.1.into(),
             question: question.into(),
             avis: None,
@@ -366,7 +367,7 @@ impl Room {
 
     /// Lance les tests sans que personne ne l'ait demandé. Sur le PC, une
     /// commande que l'humain n'a pas acceptée l'attend dans la carte.
-    async fn tester_seul(&self, id: &str, agent: &str) -> EtatTests {
+    async fn tester_seul(&self, id: &str, agent: &Instance) -> EtatTests {
         let permis = match self.chat().moteur_des_recettes(Some(agent)).await {
             Ok(moteur) => moteur.is_some() || self.chat().accorde(agent, ApprovalKind::Permission),
             Err(raison) => {
@@ -419,7 +420,12 @@ impl Room {
 
     /// Teste la version `id` sur une copie figée, pour `agent` ou pour
     /// l'humain. Les tests qui tournaient s'arrêtent.
-    fn lancer_epreuve(&self, id: &str, agent: Option<&str>, prevenir: bool) -> Result<(), String> {
+    fn lancer_epreuve(
+        &self,
+        id: &str,
+        agent: Option<&Instance>,
+        prevenir: bool,
+    ) -> Result<(), String> {
         if self.lecture_seule() {
             return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
@@ -455,7 +461,7 @@ impl Room {
         })?;
         let depart = Depart {
             version: id.into(),
-            agent: agent.map(String::from),
+            agent: agent.cloned(),
             recettes,
             recette,
             arret,
@@ -510,7 +516,7 @@ impl Room {
         // Compté comme un échange entre agents : un agent qui échoue et relance
         // sans fin finit par s'arrêter.
         self.chat()
-            .deliver_relais(&Actor::system(), &texte, &[v.agent]);
+            .deliver_relais(&Actor::system(), &texte, &[Instance::de_cle(&v.agent)]);
     }
 
     /// L'humain a donné son avis sur `recette` : il vaut pour toutes ses
@@ -578,7 +584,7 @@ impl Room {
             );
         }
         let etat = match v.tests.etat {
-            EtatTests::ApresAvis => self.tester_seul(&v.id, &v.agent).await,
+            EtatTests::ApresAvis => self.tester_seul(&v.id, &Instance::de_cle(&v.agent)).await,
             EtatTests::Reussis => {
                 self.eprouver_seul(&v.id);
                 EtatTests::Reussis
@@ -619,7 +625,7 @@ impl Room {
 
     /// Outil `tester_version` : l'agent a corrigé, les tests repartent sur le
     /// code d'aujourd'hui.
-    pub(super) async fn tester_version(&self, agent: &str) -> Result<String, String> {
+    pub(super) async fn tester_version(&self, agent: &Instance) -> Result<String, String> {
         let derniere = self.epreuves(|t| t.versions().first().cloned());
         let v = derniere.ok_or(tr!("Aucune version montrée : commence par demander_avis."))?;
         if v.avis.is_some() && !est_bonne(&v) {
@@ -711,7 +717,7 @@ pub(super) fn nom_apercu(recette: &str) -> String {
 /// Des tests prêts à partir.
 struct Depart {
     version: String,
-    agent: Option<String>,
+    agent: Option<Instance>,
     recettes: Recettes,
     recette: Recette,
     arret: Arc<AtomicBool>,
@@ -746,7 +752,7 @@ impl Depart {
         let e = Execution::nouvelle(
             TESTER,
             self.recette.sur(&changes.collect::<Vec<_>>()),
-            self.agent.as_deref(),
+            self.agent.as_ref(),
             Some(cible),
         );
         {

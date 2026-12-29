@@ -115,6 +115,7 @@ mod tests {
         j.add_message(&ChatMessage {
             id: "m".into(),
             channel: "fil".into(),
+            thread: None,
             author_id: "h".into(),
             author_name: "Léa".into(),
             author_kind: ActorKind::Human,

@@ -19,7 +19,7 @@ use binome_store::settings::ContainerPref;
 
 use super::recettes::RECETTES;
 use super::reseau::NetworkPolicy;
-use super::{Chat, resources, runtime_choice};
+use super::{Chat, Instance, resources, runtime_choice};
 use crate::cartes::prise::MONTAGE;
 use crate::depot::lancer::{dernieres, executer_au_plus};
 use crate::maitre::Chez;
@@ -137,7 +137,11 @@ impl Chat {
     }
 
     /// Le moteur de ce back-end, et d'où il part.
-    async fn chez_backend(&self, agent: Option<&str>, dire: impl Fn(&str)) -> Result<Chez, String> {
+    async fn chez_backend(
+        &self,
+        agent: Option<&Instance>,
+        dire: impl Fn(&str),
+    ) -> Result<Chez, String> {
         let (_, _, effective) = self.droits(agent)?;
         // Du code d'agent, sans personne devant : jamais sur le PC, même quand
         // les agents y travaillent.
@@ -160,7 +164,7 @@ impl Chat {
     pub(crate) async fn preparer_backend<G>(
         &self,
         b: &Backend,
-        createur: Option<&str>,
+        createur: Option<&Instance>,
         cle: &str,
         ouvrir: impl FnOnce(&Path) -> std::io::Result<G>,
         dire: impl Fn(&str),
@@ -195,7 +199,7 @@ impl Chat {
         let projet = match b.projet {
             AccesProjet::Aucun => garde("vide")?,
             AccesProjet::Lire | AccesProjet::Ecrire => {
-                let (travail, _) = self.lieux_carte(agent)?;
+                let (travail, _) = self.lieux_carte(agent.map(Instance::agent))?;
                 std::fs::create_dir_all(&travail).map_err(rate)?;
                 travail.canonicalize().map_err(rate)?
             }
@@ -206,7 +210,9 @@ impl Chat {
         let (network, porte) = if b.reseau {
             let policy = NetworkPolicy {
                 inner: Arc::downgrade(inner),
-                agent_id: agent.unwrap_or(RECETTES).to_string(),
+                qui: agent
+                    .cloned()
+                    .unwrap_or_else(|| Instance::principale(RECETTES)),
                 harness: String::new(),
                 session: Arc::default(),
                 mcp_hosts: Vec::new(),
@@ -229,7 +235,7 @@ impl Chat {
             network,
             ..Default::default()
         };
-        let mut demande = options.demande(Genre::Carte, agent, &image, b.vie);
+        let mut demande = options.demande(Genre::Carte, agent.map(Instance::agent), &image, b.vie);
         demande.machine = b.machine.clone();
         let attendre = |raison: &str| dire(&tr!("En attente d'une place : {raison}"));
         let place = inner.agents.places().prendre(demande, attendre).await?;

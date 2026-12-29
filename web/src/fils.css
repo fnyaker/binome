@@ -1,0 +1,46 @@
+/* Les fils du projet (components/Fils.tsx) : la liste, dans la barre latérale
+ * et sous le nom du fil affiché. */
+
+.fils { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.sidebar .fils li, .fils li { display: block; padding-left: calc(var(--rang, 0) * var(--space-12)); }
+.sidebar .fils button.fil-rang, .fils button.fil-rang {
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); width: 100%; min-height: 32px;
+  padding: var(--space-4) var(--space-8); color: var(--text-dim); text-align: left;
+}
+.fils button.fil-rang:is(:hover, .active) { color: var(--text); }
+.fil-membres { display: inline-flex; flex: none; gap: var(--space-2); }
+.fil-texte { flex: 1; min-width: 0; display: grid; }
+.fil-nom, .fil-quoi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fil-quoi { font-size: var(--size-12); font-weight: 400; color: var(--text-dim); }
+.fil-marque { flex: none; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-pill); background: var(--accent-ink); }
+.fil-marque[data-etat="accord"] { background: var(--warning); }
+.fil-marque[data-etat="panne"] { background: var(--danger); }
+.fils-replies > summary {
+  display: flex; align-items: center; gap: var(--space-8); min-height: 32px; padding: var(--space-4) var(--space-8);
+  list-style: none; cursor: pointer; font-size: var(--size-13); color: var(--text-dim);
+}
+.fils-replies > summary::-webkit-details-marker { display: none; }
+.fils-replies > summary .icone { transition: transform var(--duration-fast) var(--ease-standard); }
+.fils-replies[open] > summary .icone { transform: rotate(90deg); }
+.sidebar .fils ul, .fils ul { list-style: none; margin: 0; padding: 0 0 0 var(--space-12); }
+
+/* Le nom du fil affiché ouvre la liste. */
+.chat-fil { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.chat-fil .fil-choix { flex: 1 1 auto; min-width: 0; }
+.chat-fil .fil-choix > button {
+  max-width: 100%; min-width: 0; min-height: 30px; gap: var(--space-8); padding: 0 var(--space-8); border-color: transparent; background: none;
+  font-size: var(--size-14); font-weight: 600;
+}
+.chat-fil .fil-choix > button:hover { background: var(--hover); }
+.chat-fil .fil-choix > button .icone { flex: none; transform: rotate(90deg); }
+.chat-fil .menu-volet { left: 0; right: auto; width: min(320px, 88vw); max-height: min(60dvh, 480px); overflow-y: auto; }
+.chat-fil .replier { margin-left: auto; }
+.chat-fil > * { flex: none; }
+.fil-particulier { margin: 0; padding: 0 var(--space-8); font-size: var(--size-12); color: var(--text-dim); overflow-wrap: anywhere; }
+.fil-ferme { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+
+.nouveau-fil { display: grid; gap: var(--space-24); }
+.nouveau-fil-agents { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-16); }
+@media (pointer: coarse) { .fils button.fil-rang, .fils-replies > summary { min-height: 44px; } }
+/* Au téléphone, chaque réglage passe sous son nom, comme dans les réglages. */
+:root[data-vue="etroite"] .nouveau-fil { container: panneau / inline-size; }

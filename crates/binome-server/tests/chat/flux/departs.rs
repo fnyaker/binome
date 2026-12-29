@@ -338,26 +338,32 @@ async fn a_stopped_flow_leaves_the_agent_to_the_others() {
     let (long, court) = (flux("Long", "sois lent"), flux("Court", "dis:court"));
     let long = e.lancer(&long, json!({})).await;
     c.expect("premier point", |v| v["type"] == "chunk").await;
+    // Un autre flux ne l'attend pas : il a son fil.
     let court = e.lancer(&court, json!({})).await;
-    e.wait_history("la question attend", |h| {
-        !texts(h, "Flux « Court »").is_empty()
-    })
-    .await;
-    c.say("@Critique humain").await;
+    assert_eq!(e.fini(&court).await["sortie"], "court");
+    c.expect("réponse au flux", is_message("Critique", "done"))
+        .await;
+    assert_eq!(e.recit(&long).await["etat"], "en-cours");
+    // Dans le fil du flux, l'humain attend son tour ; arrêté, il lui laisse la
+    // place.
+    let ou = e.history().await["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Flux · Long")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    c.say_in(&ou, "humain").await;
     c.expect("message remis", |v| v["message"]["authorName"] == "Maître")
         .await;
-    // Une question retirée de la file ; l'autre tour continue.
-    e.arreter(&court).await;
-    e.fini(&court).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(e.recit(&long).await["etat"], "en-cours");
-    // Le tour du flux arrêté s'interrompt, et l'humain passe.
     e.arreter(&long).await;
     let r = c.expect("réponse", is_message("Critique", "done")).await;
     let dit = r["message"]["text"].as_str().unwrap();
     assert!(dit.contains("humain"), "{dit}");
     let h = e.quiet().await;
-    assert_eq!(texts(&h, "Critique").len(), 2, "{h}");
+    assert_eq!(texts(&h, "Critique").len(), 3, "{h}");
 }
 
 #[tokio::test]
@@ -408,16 +414,11 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
     let f = e.flux(suite(
         "Question",
         json!({}),
-        vec![demande("Dit", "Critique", "dis:x")],
+        vec![demande("Dit", "Critique", "sois lent")],
     ));
     for retirer in [false, true] {
-        c.say("@Critique sois lent").await;
-        c.expect("premier point", |v| v["type"] == "chunk").await;
         let x = e.lancer(&f, json!({})).await;
-        c.expect("question", |v| {
-            v["message"]["authorName"] == "Flux « Question »"
-        })
-        .await;
+        c.expect("premier point", |v| v["type"] == "chunk").await;
         if retirer {
             e.set_agents(vec![agent("a1", "Assistant")]).await;
         } else {
@@ -428,6 +429,49 @@ async fn a_flow_stops_waiting_for_an_agent_stopped_or_removed() {
         c.expect("annulé", is_message("Critique", "cancelled"))
             .await;
     }
+}
+
+#[tokio::test]
+async fn a_flow_keeps_its_place_when_another_agent_stops_or_leaves() {
+    let mut agents = vec![
+        agent("a1", "Assistant"),
+        agent("a2", "Critique"),
+        agent("a3", "Relecteur"),
+    ];
+    agents[1]["maxInstances"] = json!(1);
+    let e = env(agents.clone()).await;
+    let mut c = e.join("Maître").await;
+    c.say("@Assistant dis:prêt").await;
+    e.quiet().await;
+    c.say("@Critique @Relecteur sois lent").await;
+    e.wait_history("ils travaillent", |h| {
+        let agents = h["agents"].as_array().unwrap();
+        agents.iter().filter(|a| a["state"] == "thinking").count() == 2
+    })
+    .await;
+    // Critique est pris : la demande du flux attend dans sa file.
+    let f = e.flux(suite(
+        "Question",
+        json!({}),
+        vec![demande("Dit", "Critique", "dis:fini")],
+    ));
+    let x = e.lancer(&f, json!({})).await;
+    e.wait_history("il attend", |h| {
+        h["agents"].as_array().unwrap().iter().any(|a| {
+            a["detail"]
+                .as_str()
+                .is_some_and(|d| d.starts_with("En attente"))
+        })
+    })
+    .await;
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    agents.pop();
+    e.set_agents(agents).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(e.recit(&x).await["etat"], "en-cours");
+    c.send(json!({ "type": "stop", "agentId": "a2", "thread": "fil" }))
+        .await;
+    assert_eq!(e.fini(&x).await["sortie"], "fini");
 }
 
 #[tokio::test]
@@ -619,12 +663,17 @@ async fn at_the_start_projects_with_flows_open_unless_archived() {
                 let mut reste = p.agents[1].clone();
                 (reste.id, reste.name) = ("j".into(), "Reste".into());
                 reste.spawned_by = Some("flux:mort".into());
-                p.agents.retain(|a| a.id != "j");
-                p.agents.push(reste);
+                // Un sous-agent d'avant les fils.
+                let mut ancien = p.agents[1].clone();
+                (ancien.id, ancien.name) = ("s".into(), "Ancien".into());
+                ancien.spawned_by = Some("a1".into());
+                ancien.based_on = Some("a2".into());
+                p.agents.retain(|a| a.id != "j" && a.id != "s");
+                p.agents.extend([reste, ancien]);
             })
             .unwrap();
     };
-    let demarrer = || async {
+    let demarrer = async |archive: bool| {
         let search = Search {
             dirs: vec![],
             home: None,
@@ -634,24 +683,22 @@ async fn at_the_start_projects_with_flows_open_unless_archived() {
         let agents = Agents::with_search(store.root(), search);
         let autre = AppState::with_agents(store, TOKEN, agents);
         autre.init().await;
-        let noms: Vec<String> = autre
-            .store()
-            .project(&e.project)
-            .unwrap()
-            .agents
-            .into_iter()
-            .map(|a| a.name)
-            .collect();
+        let agents = autre.store().project(&e.project).unwrap().agents;
+        let noms: Vec<String> = agents.iter().map(|a| a.name.clone()).collect();
+        let ordinaires = agents
+            .iter()
+            .filter(|a| a.spawned_by.is_none() && a.based_on.is_none());
+        assert_eq!(ordinaires.count(), if archive { 2 } else { 3 });
         (salle_recit(&autre, &e.project, &x)["etat"].clone(), noms)
     };
     regler(true);
-    let (etat, noms) = demarrer().await;
+    let (etat, noms) = demarrer(true).await;
     assert_eq!(etat, "en-cours", "un projet archivé reste fermé");
-    assert_eq!(noms.len(), 3);
+    assert_eq!(noms.len(), 4);
     regler(false);
-    let (etat, noms) = demarrer().await;
+    let (etat, noms) = demarrer(false).await;
     assert_eq!(etat, "interrompue");
-    assert_eq!(noms, ["Assistant", "Critique"]);
+    assert_eq!(noms, ["Assistant", "Critique", "Ancien"]);
 }
 
 #[tokio::test]

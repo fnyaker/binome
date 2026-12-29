@@ -218,13 +218,19 @@ async fn a_method_follows_the_tool_that_calls_it_once() {
     // Un autre agent ne l'a pas lue ; un outil qui échoue n'apporte rien.
     let rate = e.reponse("a2", json!({})).await;
     assert!(!rate.contains("éthode"), "{rate}");
-    assert!(e.reponse("a2", note).await.contains("Sois bref."));
+    assert!(e.reponse("a2", note.clone()).await.contains("Sois bref."));
     let servie = &e.vue("projet", "poser").await["servie"];
     assert_eq!(
         (&servie["fois"], &servie["agent"]),
         (&json!(2), &json!("Critique"))
     );
     assert_eq!(e.vue("projet", "aligner").await["servie"], Value::Null);
+    // Dans un autre fil, le même agent ne l'a pas encore lue.
+    let mut c = e.join("Maître").await;
+    let fil = c.open_channel(Some("Ailleurs"), &["a1"]).await;
+    let la = format!("a1&fil={}", fil["id"].as_str().unwrap());
+    assert!(e.reponse(&la, note.clone()).await.contains("Sois bref."));
+    assert!(!e.reponse(&la, note).await.contains("éthode"));
 }
 
 #[tokio::test]

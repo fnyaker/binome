@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use super::api::{Refus, salle_et_carte};
 use crate::AppState;
 use crate::acces::Associe;
+use crate::chat::Instance;
 use crate::chat::securite::ARCHIVED_TOOL_TEXT;
 use crate::fichiers::{Contenu, Depot, Racines, deposer as copier_depot, lire_contenu};
 use crate::room::{ENGINE_CONN, Room};
@@ -110,9 +111,9 @@ impl Room {
         Racines::nouvelles(&travail, &dossiers)
     }
 
-    /// Les racines où travaille un agent : dans sa copie, il y lit et y écrit,
+    /// Les racines où travaille un agent : dans sa copie ou le dossier de son fil, il y lit et y écrit,
     /// et le reste ne se change pas, comme dans sa session.
-    pub(crate) fn racines_agent(&self, agent: &str) -> Result<Racines, String> {
+    pub(crate) fn racines_agent(&self, agent: &Instance) -> Result<Racines, String> {
         let racines = self.racines_de(Some(agent))?;
         match self.ailleurs(agent) {
             Some(copie) => racines.en_copie(&copie.dossier),
@@ -460,7 +461,7 @@ pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<Sta
     let confie = c.confies.contains(&chemin.texte())
         && room.read(|doc| binome_core::modeles::intacte(doc, c).is_some());
     if !confie {
-        let agent = c.createur.clone().unwrap_or_default();
+        let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
         room.chat()
             .approve(&agent, ApprovalKind::Card, &titre)
             .await

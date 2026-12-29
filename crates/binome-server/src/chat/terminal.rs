@@ -1,13 +1,15 @@
 //! Où s'ouvre un terminal de l'humain (voir `docs/terminal.md`) : le conteneur
 //! du projet, le même que celui des recettes, ou celui d'un agent qui tourne.
 
+use std::sync::Arc;
+
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_core::recettes::{Recette, Recettes};
 use binome_langue::tr;
 
 use super::recettes::Lancement;
-use super::{CONTAINER_WORKDIR, Chat};
+use super::{CONTAINER_WORKDIR, Chat, Instance};
 
 /// Ce que lance un terminal dans un conteneur : bash s'il y est.
 const SHELL: &str = "export TERM=xterm-256color COLORTERM=truecolor; command -v bash >/dev/null 2>&1 && exec bash -l; exec sh -l";
@@ -19,6 +21,8 @@ pub(crate) struct ConteneurAgent {
     pub(crate) nom: String,
     moteur: Engine,
     conteneur: String,
+    /// Tant qu'il vit, la session ne se ferme pas faute de travail.
+    _tenu: Arc<()>,
 }
 
 /// Un nom de fichier, d'après l'id d'une carte.
@@ -73,16 +77,20 @@ impl Chat {
             return Vec::new();
         };
         let st = inner.state.lock().unwrap();
-        let de = |a: binome_store::ProjectAgent| {
-            let s = st.agents.get(&a.id)?.session.as_ref()?;
+        let de = |(a, qui): (&binome_store::ProjectAgent, Instance)| {
+            let s = st.agents.get(&qui)?.session.as_ref()?;
             Some(ConteneurAgent {
                 moteur: s.chez.as_ref().filter(|_| s.session.is_alive())?.moteur(),
                 conteneur: s.conteneur.clone()?,
-                agent: a.id,
-                nom: a.name,
+                _tenu: s.tenu.clone(),
+                agent: qui.cle(),
+                nom: inner.nom_complet(&a.name, &qui),
             })
         };
-        projet.agents.into_iter().filter_map(de).collect()
+        let tous = projet.agents.iter();
+        tous.flat_map(|a| st.instances_de(&a.id).into_iter().map(move |i| (a, i)))
+            .filter_map(de)
+            .collect()
     }
 }
 
@@ -98,6 +106,7 @@ mod tests {
             nom: "Ada".into(),
             moteur: Engine::new(RuntimeKind::Podman, "/bin/podman".into()),
             conteneur: "binome-p-a1".into(),
+            _tenu: Arc::default(),
         };
         let (ouvrir, fermer) = c.commandes("7@12;rm -rf");
         assert_eq!(ouvrir.args[..4], ["exec", "-i", "-t", "-w"]);

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
 
 use super::Refus;
+use crate::chat::Instance;
 use crate::chat::roles::LECTURE_SEULE;
 use crate::code::disque::{self, Ouvert};
 use crate::code::refuser_git;
@@ -62,7 +63,7 @@ fn entiers(octets: &[u8]) -> &[u8] {
     }
 }
 
-async fn lire(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn lire(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let document = text_arg(args, "document")?.trim();
     let debut = match num_arg(args, "debut")? {
         None => 0,
@@ -84,7 +85,7 @@ async fn lire(room: &Room, agent: &str, args: &Value) -> Result<String, String> 
             .chat()
             .effective_project()
             .map_or_else(|| DEFAULT_DROP_FOLDER.to_string(), |e| e.drop_folder);
-        let racines = room.racines_de(Some(agent))?;
+        let racines = room.racines_agent(agent)?;
         let morceaux = ReaderStream::new(tokio::fs::File::from_std(f));
         let chemin = copier(&racines, &dossier, nom, morceaux, taille)
             .await
@@ -116,7 +117,7 @@ async fn lire(room: &Room, agent: &str, args: &Value) -> Result<String, String> 
     ))
 }
 
-async fn deposer(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
+async fn deposer(room: &Room, agent: &Instance, args: &Value) -> Result<String, String> {
     let sorte = opt_text_arg(args, "type")?.unwrap_or_default();
     let nom = opt_text_arg(args, "nom")?;
     let deux = (opt_text_arg(args, "chemin")?, opt_text_arg(args, "texte")?);
@@ -124,7 +125,7 @@ async fn deposer(room: &Room, agent: &str, args: &Value) -> Result<String, Strin
         (Some(chemin), None) => {
             let chemin = Chemin::lire(chemin)?;
             refuser_git(&chemin.relatif).map_err(|e| e.texte())?;
-            let racines = room.racines_de(Some(agent))?;
+            let racines = room.racines_agent(agent)?;
             let (racine, _) = racines.racine(&chemin.racine)?;
             let ouvert = disque::ouvrir(racine, &chemin.relatif);
             let f = match ouvert.map_err(|e| tr!("Lecture impossible : {e}."))? {
@@ -158,7 +159,7 @@ async fn deposer(room: &Room, agent: &str, args: &Value) -> Result<String, Strin
 /// Exécute l'outil s'il est d'ici.
 pub(crate) async fn call(
     room: &Room,
-    agent: &str,
+    agent: &Instance,
     name: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {

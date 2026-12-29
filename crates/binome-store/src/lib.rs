@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -41,6 +41,7 @@ pub mod contexte;
 pub mod dictees;
 pub mod echange;
 pub mod fil;
+mod fils;
 pub mod flux;
 pub mod flux_versions;
 pub mod folders;
@@ -69,8 +70,8 @@ pub use folders::ExtraFolder;
 pub use heritage::{ApprovalKind, ApprovalMode, Effective, Limit, Overrides};
 
 pub use settings::{
-    ContainerPref, DEFAULT_RELAY_LIMIT, DEFAULT_SUBAGENT_LIMIT, HarnessPrefs, ProjectAgent,
-    Settings, Speech, Theme, VoiceEngine, WriteMode,
+    ContainerPref, DEFAULT_RELAY_LIMIT, EffortRange, HarnessPrefs, ProjectAgent, Settings, Speech,
+    Theme, VoiceEngine, WriteMode,
 };
 
 const INDEX_FILE: &str = "project.json";
@@ -708,6 +709,7 @@ impl Journal {
         conn.execute_batch(bus::SCHEMA)?;
         conn.execute_batch(images::SCHEMA)?;
         conn.execute_batch(dictees::SCHEMA)?;
+        conn.execute_batch(fils::SCHEMA)?;
         conn.execute_batch(flux::SCHEMA)?;
         conn.execute_batch(flux_versions::SCHEMA)?;
         conn.execute_batch(bilan::SCHEMA)?;
@@ -907,49 +909,6 @@ impl Journal {
         Ok(out)
     }
 
-    /// Enregistre un nouveau canal privé.
-    pub fn add_channel(&self, c: &Channel) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO channels (id, name, members, created_by, at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                c.id,
-                c.name,
-                serde_json::to_string(&c.members)?,
-                c.created_by,
-                c.at
-            ],
-        )?;
-        Ok(())
-    }
-
-    /// Les canaux privés, du plus ancien au plus récent.
-    pub fn channels(&self) -> Result<Vec<Channel>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, members, created_by, at FROM channels ORDER BY rowid")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-            ))
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            let (id, name, members, created_by, at) = row?;
-            out.push(Channel {
-                id,
-                name,
-                members: serde_json::from_str(&members)?,
-                created_by,
-                at,
-            });
-        }
-        Ok(out)
-    }
-
     /// Le canal désigné par son id, ou à défaut par son nom (casse ignorée).
     pub fn find_channel(&self, reference: &str) -> Result<Option<Channel>> {
         let reference = reference.trim();
@@ -961,17 +920,6 @@ impl Journal {
                 .position(|c| c.name.to_lowercase() == wanted)
         });
         Ok(position.map(|i| channels[i].clone()))
-    }
-
-    /// Le canal qui a exactement ces membres, quel que soit l'ordre.
-    pub fn channel_with_members(&self, members: &[String]) -> Result<Option<Channel>> {
-        let mut wanted = members.to_vec();
-        wanted.sort();
-        Ok(self.channels()?.into_iter().find(|c| {
-            let mut have = c.members.clone();
-            have.sort();
-            have == wanted
-        }))
     }
 
     /// `wanted` si aucun canal ne le porte déjà (casse ignorée, et « fil » est
@@ -1001,18 +949,6 @@ impl Journal {
         Ok(out)
     }
 
-    /// L'id du dernier message de cet auteur, tous canaux confondus.
-    pub fn last_message_of(&self, author_id: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id FROM messages WHERE author_id = ?1 ORDER BY rowid DESC LIMIT 1",
-                [author_id],
-                |r| r.get(0),
-            )
-            .optional()?)
-    }
-
     /// Enregistre un nouveau message de la conversation.
     pub fn add_message(&self, m: &ChatMessage) -> Result<()> {
         self.conn.execute(
@@ -1034,6 +970,7 @@ impl Journal {
             ],
         )?;
         self.garder_dictee(m)?;
+        self.garder_fil(m)?;
         self.garder_images(m)
     }
 
@@ -1085,7 +1022,8 @@ impl Journal {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, channel, author_id, author_name, author_kind, text, thought, at, status, activities, context,
                     (SELECT images FROM message_images WHERE message_id = messages.id),
-                    (SELECT brut FROM message_dictees WHERE message_id = messages.id)
+                    (SELECT brut FROM message_dictees WHERE message_id = messages.id),
+                    (SELECT thread FROM message_threads WHERE message_id = messages.id)
              FROM messages {suite}"
         ))?;
         let rows: Vec<RawMessage> = stmt
@@ -1188,6 +1126,7 @@ fn raw_message(r: &rusqlite::Row) -> rusqlite::Result<RawMessage> {
             context: Vec::new(),
             images: Vec::new(),
             dictee: r.get(12)?,
+            thread: r.get(13)?,
         },
         (r.get(4)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?),
     ))
@@ -1415,6 +1354,7 @@ mod tests {
             context: Vec::new(),
             images: vec![],
             dictee: None,
+            thread: None,
         }
     }
 
@@ -1425,6 +1365,9 @@ mod tests {
             members: members.iter().map(|m| m.to_string()).collect(),
             created_by: "Maître".into(),
             at: "2026-01-02T03:04:05Z".into(),
+            parent: Some("fil".into()),
+            settings: Default::default(),
+            closed: false,
         }
     }
 
@@ -1524,32 +1467,6 @@ mod tests {
     }
 
     #[test]
-    fn a_channel_is_found_by_its_exact_members_whatever_the_order() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_, _, j) = journal_of(dir.path());
-        let duo = channel("c1", "Duo", &["a1", "a2"]);
-        let trio = channel("c2", "Trio", &["a1", "a2", "a3"]);
-        j.add_channel(&duo).unwrap();
-        j.add_channel(&trio).unwrap();
-        let ids = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            j.channel_with_members(&ids(&["a1", "a2"])).unwrap(),
-            Some(duo.clone())
-        );
-        assert_eq!(
-            j.channel_with_members(&ids(&["a2", "a1"])).unwrap(),
-            Some(duo)
-        );
-        assert_eq!(
-            j.channel_with_members(&ids(&["a3", "a1", "a2"])).unwrap(),
-            Some(trio)
-        );
-        assert_eq!(j.channel_with_members(&ids(&["a1"])).unwrap(), None);
-        assert_eq!(j.channel_with_members(&ids(&["a1", "a4"])).unwrap(), None);
-        assert_eq!(j.channel_with_members(&[]).unwrap(), None);
-    }
-
-    #[test]
     fn channel_names_are_made_unique_and_never_take_the_main_channel_name() {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, j) = journal_of(dir.path());
@@ -1592,7 +1509,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_message_of_an_author_is_found_in_any_channel() {
+    fn the_last_message_of_an_author_is_found_in_the_thread_it_works_in() {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, j) = journal_of(dir.path());
         for (id, auteur, canal) in [("m1", "a1", "fil"), ("m2", "a1", "c1"), ("m3", "a2", "fil")] {
@@ -1601,9 +1518,17 @@ mod tests {
             m.channel = canal.into();
             j.add_message(&m).unwrap();
         }
-        assert_eq!(j.last_message_of("a1").unwrap().as_deref(), Some("m2"));
-        assert_eq!(j.last_message_of("a2").unwrap().as_deref(), Some("m3"));
-        assert_eq!(j.last_message_of("a3").unwrap(), None);
+        // Écrit ailleurs, depuis le fil c1.
+        let mut m = chat_message("m4", "m4");
+        m.author_id = "a1".into();
+        m.thread = Some("c1".into());
+        j.add_message(&m).unwrap();
+        assert_eq!(j.recent_messages(1).unwrap(), [m]);
+        let dernier = |a, f| j.last_message_of(a, f).unwrap();
+        assert_eq!(dernier("a1", "fil").as_deref(), Some("m1"));
+        assert_eq!(dernier("a1", "c1").as_deref(), Some("m4"));
+        assert_eq!(dernier("a2", "fil").as_deref(), Some("m3"));
+        assert_eq!(dernier("a2", "c1"), None);
     }
 
     #[test]
@@ -2034,7 +1959,9 @@ mod tests {
             effort: None,
             machine: None,
             role: None,
-            duplicable: true,
+            max_instances: Some(2),
+            efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: Some(vec!["Docs".into()]),

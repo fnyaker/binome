@@ -4,6 +4,7 @@
 import { For, type JSX, Show, createSignal, onCleanup, onMount } from "solid-js";
 
 import { TAILLES } from "../apercu";
+import { nomInstance } from "../fils";
 import {
   type EtatNavigateurs,
   type Geste,
@@ -47,7 +48,7 @@ export default function NavigateurVue(props: {
 
   const vu = () => etat()?.vu ?? null;
   const humain = () => vu()?.humain ?? false;
-  const nomDe = (id: string) => props.agents.find((a) => a.id === id)?.name ?? tr("L'agent");
+  const nomDe = (id: string) => nomInstance(props.agents, props.sync.chat().channels, id);
   const agent = () => choisi() ?? parDefaut(props.agents, vu()?.agent ?? null);
 
   const lien = suivre(urlNavigateur(props.sync.projectId), {

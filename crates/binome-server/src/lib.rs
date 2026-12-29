@@ -123,7 +123,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::serve::{ListenerExt, TapIo};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
@@ -406,8 +406,8 @@ impl AppState {
     }
 
     /// Le jeton qu'un agent a reçu avec ses outils.
-    pub(crate) fn jeton_agent(&self, projet: &str, agent: &str) -> String {
-        self.inner.mcp.jeton(projet, agent)
+    pub(crate) fn jeton_agent(&self, projet: &str, qui: &chat::Instance) -> String {
+        self.inner.mcp.jeton(projet, qui)
     }
 
     /// Le jeton écrit sur le disque pour `binome capture` : il ne sert qu'à
@@ -670,7 +670,6 @@ pub fn router(state: AppState) -> Router {
             post(repartir),
         )
         .route("/api/projects/{id}/couts", get(couts))
-        .route("/api/projects/{id}/agents/{agent}", delete(tuer_agent))
         .route(
             "/api/projects/{id}/agents/{agent}/instantane",
             post(instantane),
@@ -1133,7 +1132,16 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
 #[derive(Deserialize)]
 pub(crate) struct McpQuery {
-    pub(crate) agent: Option<String>,
+    agent: Option<String>,
+    /// Le fil où il travaille ; absent : le principal.
+    fil: Option<String>,
+}
+
+impl McpQuery {
+    pub(crate) fn qui(&self) -> chat::Instance {
+        let fil = self.fil.as_deref().unwrap_or(chat::MAIN_CHANNEL);
+        chat::Instance::new(self.agent.as_deref().unwrap_or_default(), fil)
+    }
 }
 
 /// Serveur MCP d'un agent du projet : un message JSON-RPC par requête.
@@ -1144,12 +1152,13 @@ async fn mcp_endpoint(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let room = s.room(&id)?;
-    let agent = q.agent.unwrap_or_default();
-    if !s.store().project(&id)?.agents.iter().any(|a| a.id == agent) {
-        return Err(ApiError::NotFound(agent));
+    let qui = q.qui();
+    let agents = s.store().project(&id)?.agents;
+    if !agents.iter().any(|a| a.id == qui.agent()) || !room.chat().fil_existe(qui.fil()) {
+        return Err(ApiError::NotFound(qui.cle()));
     }
     let answer = match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(message) => mcp::handle(&s, &room, &agent, &message).await,
+        Ok(message) => mcp::handle(&s, &room, &qui, &message).await,
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,
@@ -1228,14 +1237,21 @@ async fn project_settings(
     Ok(Json(info))
 }
 
+/// Le fil où travaille un agent ; absent : le principal.
+#[derive(Deserialize)]
+struct DuFil {
+    fil: Option<String>,
+}
+
 /// Garde un instantané d'un agent (`docs/contexte.md`).
 async fn instantane(
     State(s): State<AppState>,
     Path((id, agent)): Path<(String, String)>,
+    Query(q): Query<DuFil>,
 ) -> Result<StatusCode, ApiError> {
     let room = s.room_prete(&id).await?;
     room.chat()
-        .instantane(&agent)
+        .instantane(&agent, q.fil.as_deref())
         .map_err(ApiError::BadRequest)?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -1245,6 +1261,9 @@ struct Repartir {
     /// Dans un nouvel agent, au lieu de celui qui a écrit le résumé.
     #[serde(default)]
     nouveau: bool,
+    /// Le fil où il repart ; absent, ou pour un nouvel agent : le principal.
+    #[serde(default)]
+    fil: Option<String>,
 }
 
 /// Repart d'un résumé gardé ; rend le nom de l'agent qui en repart.
@@ -1256,7 +1275,7 @@ async fn repartir(
     let room = s.room_prete(&id).await?;
     let nom = room
         .chat()
-        .repartir(&passation, r.nouveau)
+        .repartir(&passation, r.nouveau, r.fil.as_deref())
         .map_err(ApiError::BadRequest)?;
     Ok(Json(serde_json::json!({ "agent": nom })))
 }
@@ -1275,26 +1294,6 @@ async fn pauser_agent(
     let room = s.room_prete(&id).await?;
     room.chat()
         .pauser(&agent, p.pause)
-        .map_err(ApiError::BadRequest)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize)]
-struct ParQui {
-    /// Le nom de l'humain, pour le fil.
-    par: String,
-}
-
-/// L'humain tue un sous-agent.
-async fn tuer_agent(
-    State(s): State<AppState>,
-    Path((id, agent)): Path<(String, String)>,
-    Query(q): Query<ParQui>,
-) -> Result<StatusCode, ApiError> {
-    s.room_prete(&id)
-        .await?
-        .chat()
-        .tuer_sous_agent(&q.par, &agent)
         .map_err(ApiError::BadRequest)?;
     Ok(StatusCode::NO_CONTENT)
 }

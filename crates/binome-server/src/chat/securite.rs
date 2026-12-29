@@ -12,7 +12,7 @@ use binome_core::protocol::{
 use binome_store::heritage::{ApprovalMode, Effective, Overrides, default_agent_guidance};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 
-use super::{Chat, Inner, PendingPermission, State};
+use super::{Chat, Inner, Instance, PendingPermission, State};
 
 /// Délai de réponse de l'humain à une approbation de Binome : le pont MCP
 /// abandonne une requête à 120 secondes.
@@ -23,8 +23,8 @@ const ALLOW: &str = "autoriser";
 /// L'option qui la refuse.
 const REFUSE: &str = "refuser";
 
-pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents, sous-agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
-pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents et sous-agents sont arrêtés.";
+pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
+pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents sont arrêtés.";
 pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du projet pour les relancer.";
 pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
@@ -43,7 +43,7 @@ pub(crate) const WRITE_TOOLS: [&str; 52] = [
     "ecrire",
     "observer_element",
     "ne_plus_observer",
-    "ouvrir_canal",
+    "ouvrir_fil",
     "ajouter_note",
     "modifier_element",
     "supprimer_element",
@@ -51,8 +51,7 @@ pub(crate) const WRITE_TOOLS: [&str; 52] = [
     "creer_cadre",
     "modifier_cadre",
     "ranger",
-    "creer_sous_agent",
-    "tuer_sous_agent",
+    "fermer_fil",
     "creer_carte",
     "modifier_carte",
     "essayer_carte",
@@ -83,6 +82,7 @@ pub(crate) const WRITE_TOOLS: [&str; 52] = [
     "recuperer",
     "mettre_a_jour_copie",
     "rendre_copie",
+    "partager",
     "creer_flux",
     "modifier_flux",
     "lancer_flux",
@@ -151,9 +151,8 @@ impl Inner {
             Ok(p) => {
                 let e = self.effective(&p, Some(&agent.overrides));
                 let mut texte = e.agent_guidance;
-                // Un sous-agent ou l'agent d'un flux répond à un agent, pas à
-                // quelqu'un qui apprend.
-                let apprendre = if agent.is_subagent() {
+                // L'agent d'un flux ne répond pas à quelqu'un qui apprend.
+                let apprendre = if agent.de_passage() {
                     String::new()
                 } else {
                     e.apprentissage.consigne()
@@ -212,7 +211,7 @@ impl Inner {
     /// cours, demandes, files) ; plus rien ne repart sans l'humain. Rend le
     /// nombre d'agents qui travaillaient ou avaient une session.
     pub(super) fn stop_everything(&self, st: &mut State) -> usize {
-        let ids: Vec<String> = st.agents.keys().cloned().collect();
+        let ids: Vec<Instance> = st.agents.keys().cloned().collect();
         let mut stopped = 0;
         for id in ids {
             let Some(rt) = st.agents.get(&id) else {
@@ -225,7 +224,8 @@ impl Inner {
             self.stop_runtime(st, &id);
             if !calm {
                 self.emit(&ServerMsg::AgentState {
-                    agent_id: id.clone(),
+                    agent_id: id.to_string(),
+                    thread: id.fil().to_string(),
                     state: AgentState::Idle,
                     detail: None,
                 });
@@ -258,30 +258,30 @@ impl Chat {
     /// sa catégorie. `Err` : le texte à rendre à l'agent.
     pub(crate) async fn approve(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         kind: ApprovalKind,
         title: &str,
     ) -> Result<(), String> {
-        self.approve_detail(agent_id, kind, title, "").await
+        self.approve_detail(qui, kind, title, "").await
     }
 
     /// Comme [`Chat::approve`], avec ce que l'humain doit lire avant de
     /// répondre (`detail`, sur plusieurs lignes).
     pub(crate) async fn approve_detail(
         &self,
-        agent_id: &str,
+        qui: &Instance,
         kind: ApprovalKind,
         title: &str,
         detail: &str,
     ) -> Result<(), String> {
         let inner = &self.inner;
-        let mode = inner.approval_mode(agent_id, kind);
+        let mode = inner.approval_mode(qui, kind);
         let label = kind_label(kind);
-        if inner.granted(agent_id, kind, mode) {
-            inner.audit(agent_id, AuditKind::Approval, title, label, "automatique");
+        if inner.granted(qui, kind, mode) {
+            inner.audit(qui, AuditKind::Approval, title, label, "automatique");
             return Ok(());
         }
-        inner.audit(agent_id, AuditKind::Approval, title, label, "demandée");
+        inner.audit(qui, AuditKind::Approval, title, label, "demandée");
         let (tx, rx) = tokio::sync::oneshot::channel();
         let request_id = binome_core::new_id();
         {
@@ -293,11 +293,12 @@ impl Chat {
             let message_id = st
                 .in_flight
                 .values()
-                .find(|m| m.author_id == agent_id)
+                .find(|m| Instance::auteur(m).as_ref() == Some(qui))
                 .map(|m| m.id.clone());
             let info = Permission {
                 request_id: request_id.clone(),
-                agent_id: agent_id.to_string(),
+                agent_id: qui.to_string(),
+                thread: qui.fil().to_string(),
                 message_id: message_id.clone().unwrap_or_default(),
                 title: title.to_string(),
                 detail: inner.masque().mask(detail),
@@ -311,7 +312,7 @@ impl Chat {
                 reply: Some(tx),
             });
             if message_id.is_some() {
-                inner.set_state(&mut st, agent_id, AgentState::Waiting, None);
+                inner.set_state(&mut st, qui, AgentState::Waiting, None);
             }
         }
         match tokio::time::timeout(inner.approval_timeout, rx).await {
@@ -322,15 +323,15 @@ impl Chat {
                 let mut st = inner.state.lock().unwrap();
                 st.permissions.retain(|p| p.info.request_id != request_id);
                 inner.emit(&ServerMsg::PermissionDone { request_id });
-                inner.resume_after_answer(&mut st, agent_id);
+                inner.resume_after_answer(&mut st, qui);
                 drop(st);
-                inner.audit(agent_id, AuditKind::Approval, title, label, "sans réponse");
+                inner.audit(qui, AuditKind::Approval, title, label, "sans réponse");
                 Err("L'humain n'a pas répondu à temps.".into())
             }
         }
     }
 
-    /// Arrêt d'urgence du projet : tous ses agents et sous-agents. Les
+    /// Arrêt d'urgence du projet : tous ses agents. Les
     /// conteneurs sont retirés par [`sweep_containers`]. Rend le nombre
     /// d'agents arrêtés.
     pub fn emergency_stop(&self) -> usize {
@@ -367,13 +368,13 @@ impl Chat {
 impl Inner {
     /// Une demande vient d'être close : un agent qui l'attendait en plein tour
     /// se remet au travail.
-    pub(super) fn resume_after_answer(&self, st: &mut State, agent_id: &str) {
+    pub(super) fn resume_after_answer(&self, st: &mut State, qui: &Instance) {
         if st
             .agents
-            .get(agent_id)
+            .get(qui)
             .is_some_and(|rt| rt.state == AgentState::Waiting)
         {
-            self.set_state(st, agent_id, AgentState::Thinking, None);
+            self.set_state(st, qui, AgentState::Thinking, None);
         }
     }
 }
