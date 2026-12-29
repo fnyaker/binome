@@ -462,7 +462,41 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::chat_in;
     use super::*;
+
+    #[tokio::test]
+    async fn another_works_here_only_in_this_thread_and_during_its_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut st = chat.inner.state.lock().unwrap();
+        let moi = Instance::de_cle("a1@c1");
+        let mut en_tour = |cle: &str, running| {
+            let mut rt = super::super::Runtime::new();
+            rt.running = running;
+            st.agents.insert(Instance::de_cle(cle), rt);
+            Inner::un_autre_y_travaille(&st, &moi)
+        };
+        assert!(!en_tour("a1@c1", true), "lui-même");
+        assert!(!en_tour("a2@c2", true), "dans un autre fil");
+        assert!(!en_tour("a2@c1", false), "au repos");
+        assert!(en_tour("a2@c1", true));
+    }
+
+    #[tokio::test]
+    async fn the_main_thread_works_in_the_project_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = chat_in(dir.path(), vec![]);
+        let project = chat.inner.store.project(&id).unwrap();
+        assert!(chat.inner.machines.set(Default::default()).is_ok());
+        let qui = Instance::de_cle("a1");
+        assert!(chat.inner.channel_exists(qui.fil()));
+        assert!(
+            !chat
+                .inner
+                .dossier_a_part(&project, &qui, &project.agents[0])
+        );
+    }
 
     #[test]
     fn a_folder_that_cannot_be_made_leaves_the_store_as_it_was() {

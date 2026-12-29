@@ -620,6 +620,31 @@ async fn an_agent_can_work_in_a_copy_in_one_thread_only() {
 }
 
 #[tokio::test]
+async fn the_session_of_a_thread_closes_by_itself_after_a_rest() {
+    let e = env(two_agents()).await;
+    let salle = e.state.room(&e.project).unwrap();
+    salle.chat().regler_le_repos(Duration::from_millis(300));
+    let mut c = e.join("Maître").await;
+    let x = fil(&mut c, "Un", &["a2"]).await;
+    c.say("dis:ici").await;
+    c.say_in(&x, "dis:premier").await;
+    e.wait_history("les deux ont répondu", |h| {
+        texts(h, "Critique").contains(&"premier".to_string())
+            && texts(h, "Assistant").contains(&"ici".to_string())
+    })
+    .await;
+    for _ in 0..200 {
+        if e.alive_pids().len() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Celle du fil principal reste ouverte, même longtemps après.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(e.alive_pids().len(), 1);
+}
+
+#[tokio::test]
 async fn the_session_of_a_resting_thread_closes_and_starts_again() {
     let e = env(two_agents()).await;
     let mut c = e.join("Maître").await;

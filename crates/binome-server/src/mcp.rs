@@ -843,6 +843,17 @@ mod tests {
         mcp.set_command("/usr/bin/binome".into());
         assert_eq!(mcp.command(), Some(PathBuf::from("/usr/bin/binome")));
         assert_eq!(mcp.server("p1", &inst("a1"), false), None, "pas de port");
+        assert_eq!(mcp.service("mail", "p1", &inst("a1"), false), None);
+        mcp.set_port(4242);
+        let relais = mcp.service("mail", "p1", &inst("a1"), false).unwrap();
+        assert_eq!(relais["name"], "mail");
+        assert!(
+            relais["args"][2]
+                .as_str()
+                .unwrap()
+                .contains("/services/mail/mcp"),
+            "{relais}"
+        );
     }
 
     #[test]

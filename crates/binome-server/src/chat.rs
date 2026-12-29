@@ -128,6 +128,8 @@ struct Inner {
     mcp: Arc<McpLauncher>,
     /// Délai de réponse de l'humain à une approbation de Binome.
     approval_timeout: std::time::Duration,
+    /// Un fil où rien ne se passe depuis ce temps rend sa session.
+    repos: Mutex<std::time::Duration>,
     /// Le trousseau des secrets.
     coffre: Arc<Coffre>,
     /// Les conteneurs de projet de la machine.
@@ -421,6 +423,7 @@ impl Chat {
                 arrets: Default::default(),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
+                repos: Mutex::new(file::REPOS),
                 coffre,
                 maitres,
                 masque: Mutex::new(Arc::default()),
@@ -3450,6 +3453,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_agent_with_nothing_left_to_do_rests() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut rt = Runtime::new();
+        rt.running = true;
+        chat.inner
+            .state
+            .lock()
+            .unwrap()
+            .agents
+            .insert(inst("a1"), rt);
+        Arc::clone(&chat.inner).run_agent(inst("a1")).await;
+        let st = chat.inner.state.lock().unwrap();
+        assert!(!st.agents[&inst("a1")].running);
+        assert!(st.agents[&inst("a1")].repos.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_message_is_kept_and_puts_its_agent_to_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let humain = Actor {
+            kind: ActorKind::Human,
+            ..Actor::system()
+        };
+        chat.say(&humain, MAIN_CHANNEL, "bonjour", vec![], vec![]);
+        let ServerMsg::History { messages, .. } = chat.history() else {
+            panic!("un historique");
+        };
+        assert_eq!(messages.last().unwrap().text, "bonjour");
+
+        let mut st = chat.inner.state.lock().unwrap();
+        assert!(st.agents[&inst("a1")].running, "il est pour lui");
+        let qui = inst("a1@c1");
+        let message = new_message(&Actor::system(), "fil", "x", MessageStatus::Done);
+        chat.inner.enqueue(&mut st, &qui, message);
+        assert!(st.agents[&qui].running);
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_told_with_its_own_threads_and_its_flow() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        for cle in ["a1@c1", "a2@c1"] {
+            let mut st = chat.inner.state.lock().unwrap();
+            st.agents.insert(inst(cle), Runtime::new());
+        }
+        let ServerMsg::History { agents, .. } = chat.history() else {
+            panic!("un historique");
+        };
+        let dits: Vec<_> = agents.iter().map(|a| (&*a.agent_id, &*a.thread)).collect();
+        assert_eq!(dits, [("a1", "fil"), ("a1", "c1")]);
+
+        assert!(!chat.sert_un_flux("a1"), "aucun flux ne l'attend");
+        let mut st = chat.inner.state.lock().unwrap();
+        st.agents.get_mut(&inst("a1@c1")).unwrap().sert = Some("e1".into());
+        drop(st);
+        assert!(chat.sert_un_flux("a1"));
+        assert!(!chat.sert_un_flux("a2"));
+    }
+
+    #[tokio::test]
+    async fn threads_wait_for_a_place_in_their_order_of_arrival() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut st = chat.inner.state.lock().unwrap();
+        // « z » arrive avant « a », et y reste s'il redemande.
+        for (cle, rang) in [("a1@z", 1), ("a1@a", 2), ("a1@z", 1)] {
+            let qui = inst(cle);
+            st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
+            chat.inner.faire_attendre(&mut st, &qui, "Assistant", 1);
+            assert_eq!(st.agents[&qui].en_file, Some(rang), "{cle}");
+        }
+    }
+
+    #[tokio::test]
     async fn only_an_agent_waiting_for_an_answer_goes_back_to_work() {
         let dir = tempfile::tempdir().unwrap();
         let (chat, _, _) = chat_in(dir.path(), vec![]);
@@ -3576,8 +3655,10 @@ mod tests {
             .unwrap();
         discovery.scan_and_connect().await;
 
-        // Sur le PC : la commande ACP du harness détecté.
+        // Sur le PC : la commande ACP du harness détecté, dans le projet même.
+        assert!(chat.inner.machines.set(Default::default()).is_ok());
         let resolved = chat.inner.resolve(&inst("a1")).await.unwrap();
+        assert!(resolved.place.partage.is_none());
         match resolved.launch {
             Launch::Pc(command) => assert_eq!(command.args, ["acp"]),
             Launch::Container(_) => panic!("devait tourner sur le PC"),
