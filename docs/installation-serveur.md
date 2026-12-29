@@ -241,6 +241,9 @@ le tout d'un coup : `binome-linux-x86_64`, `binome-linux-aarch64`, `SHA256SUMS`,
 `setup.sh`, `compose.yaml` et `seccomp.json`. Une version publiée ne se remplace pas.
 À la première, rends l'image publique dans les réglages du paquet, sur GitHub.
 
+Une PR qui touche à ce fichier ou au `Containerfile` du serveur fait la même chose à
+blanc : tout se construit et se lance, rien n'est publié.
+
 ## 9. Tests
 
 ```sh
