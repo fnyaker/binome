@@ -213,6 +213,26 @@ for (const [largeur, hauteur] of [
       await expect(page.locator(".liste-cartes")).toBeVisible();
     });
 
+    test("« Retour » ferme une carte même rechargée", async ({ page }) => {
+      await projet(page, "Carte rechargée");
+      await outil(page, "creer_carte", { titre: "Compteur", html: "<p id='n'>quarante-deux</p>", x: 0, y: 0 });
+      await vue(page, "Cartes").tap();
+      await page.locator(".liste-cartes li").filter({ hasText: "Compteur" }).getByRole("button").first().tap();
+      const carte = page.getByRole("main", { name: "Carte ouverte" });
+      const chargee = (n: number) => expect(carte.locator("iframe")).toHaveAttribute("src", new RegExp(`v=${n}$`));
+      const lue = () => expect(carte.frameLocator("iframe").locator("#n")).toHaveText("quarante-deux");
+      await chargee(1);
+      await lue();
+      // Une page rechargée dans son cadre serait une étape de plus à défaire.
+      const etapes = await page.evaluate(() => history.length);
+      await carte.getByRole("button", { name: "Recharger" }).tap();
+      await chargee(2);
+      await lue();
+      expect(await page.evaluate(() => history.length)).toBe(etapes);
+      await page.getByRole("button", { name: "Retour à la liste" }).tap();
+      await expect(page.locator(".liste-cartes")).toBeVisible();
+    });
+
     test("un sous-canevas s'ouvre depuis la liste, et on en revient", async ({ page }) => {
       await projet(page, "Sous");
       await vue(page, "Canevas").tap();

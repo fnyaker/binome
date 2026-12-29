@@ -458,15 +458,19 @@ export default function CarteVue(props: PropsCarte) {
             </Show>
           }
         >
-          <Show when={adresse()}>
-            <iframe
-              ref={cadre}
-              class="carte-cadre"
-              title={el()?.text || "Carte"}
-              sandbox="allow-scripts allow-forms"
-              referrerpolicy="no-referrer"
-              src={adresse()!}
-            />
+          {/* Un cadre neuf à chaque chargement : changer l'adresse du même ajouterait
+              une étape à l'historique, et « retour » déferait le rechargement. */}
+          <Show when={adresse()} keyed>
+            {(src) => (
+              <iframe
+                ref={cadre}
+                class="carte-cadre"
+                title={el()?.text || "Carte"}
+                sandbox="allow-scripts allow-forms"
+                referrerpolicy="no-referrer"
+                src={src}
+              />
+            )}
           </Show>
         </Show>
       </div>
