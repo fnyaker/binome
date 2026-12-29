@@ -3432,6 +3432,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_agent_with_nothing_left_to_do_rests() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut rt = Runtime::new();
+        rt.running = true;
+        chat.inner
+            .state
+            .lock()
+            .unwrap()
+            .agents
+            .insert(inst("a1"), rt);
+        Arc::clone(&chat.inner).run_agent(inst("a1")).await;
+        let st = chat.inner.state.lock().unwrap();
+        assert!(!st.agents[&inst("a1")].running);
+        assert!(st.agents[&inst("a1")].repos.is_some());
+    }
+
+    #[tokio::test]
+    async fn threads_wait_for_a_place_in_their_order_of_arrival() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        let mut st = chat.inner.state.lock().unwrap();
+        // « z » arrive avant « a », et y reste s'il redemande.
+        for (cle, rang) in [("a1@z", 1), ("a1@a", 2), ("a1@z", 1)] {
+            let qui = inst(cle);
+            st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
+            chat.inner.faire_attendre(&mut st, &qui, "Assistant", 1);
+            assert_eq!(st.agents[&qui].en_file, Some(rang), "{cle}");
+        }
+    }
+
+    #[tokio::test]
     async fn only_an_agent_waiting_for_an_answer_goes_back_to_work() {
         let dir = tempfile::tempdir().unwrap();
         let (chat, _, _) = chat_in(dir.path(), vec![]);

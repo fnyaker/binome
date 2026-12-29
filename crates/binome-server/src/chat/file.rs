@@ -52,7 +52,7 @@ impl Inner {
         self.revoir_les_files();
     }
 
-    fn faire_attendre(&self, st: &mut State, qui: &Instance, nom: &str, max: usize) {
+    pub(super) fn faire_attendre(&self, st: &mut State, qui: &Instance, nom: &str, max: usize) {
         st.numero += 1;
         let numero = st.numero;
         if let Some(rt) = st.agents.get_mut(qui) {
