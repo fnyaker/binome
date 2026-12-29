@@ -98,6 +98,9 @@ describe("les cadres dans la liste", () => {
       "Cadre : Tri, 2 éléments", "Note : Sans titre, dans le cadre Tri", "Note : Loin",
     ]);
     expect(nommer(plie, "c")).toBe("Cadre : Tri, 2 éléments, plié");
+    const { a: _, ...seul } = plie;
+    expect(nommer(seul, "c")).toBe("Cadre : Tri, 1 élément, plié");
+    expect(nommer({ ...seul, c: elements.c }, "c")).toBe("Cadre : Tri, 1 élément");
   });
 });
 

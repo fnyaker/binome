@@ -24,6 +24,16 @@ const charger = async () => {
 };
 
 describe("les réglages en anglais", () => {
+  it("chaque touche a son nom anglais", async () => {
+    const { touches } = await charger();
+    const francais = "Maj+Espace, Suppr, Retour arrière, Entrée, Échap, Inser, Début, Fin, Page haut, Page bas";
+    expect(touches.dite(francais)).toBe("Shift+Space, Del, Backspace, Enter, Esc, Ins, Home, End, Page Up, Page Down");
+    expect(touches.dite("Flèche haut, Flèche bas, Flèche gauche, Flèche droite, Flèches")).toBe("Up Arrow, Down Arrow, Left Arrow, Right Arrow, Arrow keys");
+    expect(touches.dite("Maj+clic, Maj+glisser, Double-clic, Double-clic sur son en-tête, champ vide")).toBe(
+      "Shift+click, Shift+drag, Double-click, Double-click its header, empty field",
+    );
+  });
+
   it("le nom d'un réglage ne répète pas son thème", async () => {
     const { heritage } = await charger();
     const themes = heritage.parTheme("projet");
