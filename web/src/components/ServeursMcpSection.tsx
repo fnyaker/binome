@@ -2,12 +2,12 @@ import { For, Show, createSignal, type JSX, onCleanup } from "solid-js";
 
 import { type ProjectAgent, type ServeurMcp, api } from "../api";
 import { errorText } from "../dossiers";
-import { type Saisie, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe, sontOutils } from "../serveursMcp";
+import { type Saisie, type ServeurSaisi, ajouter, lireConfiguration, recoit, resume, saisieDe, saisieVide, serveurDe, sontOutils } from "../serveursMcp";
 import { Choix, Confirmer } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
 
-const GENRES: { valeur: ServeurMcp["kind"]; libelle: string }[] = [
+const GENRES: { valeur: Saisie["kind"]; libelle: string }[] = [
   { valeur: "command", libelle: "Commande" },
   { valeur: "http", libelle: "Adresse HTTP" },
   { valeur: "sse", libelle: "Adresse HTTP (ancien, SSE)" },
@@ -191,8 +191,8 @@ export default function ServeursMcpSection(props: {
             Essayer
           </button>
         </Show>
-        <Show when={!herite}>
-          <button class="petit discret" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s), s.name)}>
+        <Show when={!herite && s.kind !== "service"}>
+          <button class="petit discret" aria-label={`Modifier ${s.name}`} onClick={() => ouvrir(saisieDe(s as ServeurSaisi), s.name)}>
             Modifier
           </button>
           <Confirmer
@@ -253,7 +253,7 @@ export default function ServeursMcpSection(props: {
         aide={
           props.projet
             ? "Coche les agents qui reçoivent chaque serveur."
-            : "Proposés à tous les projets. Un serveur qui n'est pas « à tous les agents » se choisit dans les réglages de chaque projet."
+            : "Proposés à tous les projets. Ton mail, ton agenda ou Notion se relient dans « Services reliés », sans clé à copier. Un serveur qui n'est pas « à tous les agents » se choisit dans les réglages de chaque projet."
         }
         action={
           <Show when={saisie() === null && collage() === null}>
@@ -302,7 +302,7 @@ export default function ServeursMcpSection(props: {
                     {...l}
                     valeur={s().kind}
                     options={GENRES}
-                    onChange={(kind) => changer({ kind: kind as ServeurMcp["kind"] })}
+                    onChange={(kind) => changer({ kind: kind as Saisie["kind"] })}
                   />
                 )}
               </Ligne>

@@ -6,6 +6,9 @@ décrit au harness à l'ouverture de la session (`mcpServers` de `session/new`) 
 c'est le harness qui les lance ou les joint, et qui demande l'autorisation
 d'utiliser leurs outils.
 
+Un service en ligne qui a sa page de connexion (Google, Notion…) se relie sans
+clé : [services-relies.md](services-relies.md).
+
 ## Modèle
 
 | Champ | Rôle |

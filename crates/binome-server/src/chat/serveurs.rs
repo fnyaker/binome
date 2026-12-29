@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use binome_agents::container::fnv1a;
-use binome_store::serveurs_mcp::{ServeurMcp, effectifs, pour_agent};
+use binome_store::serveurs_mcp::{ServeurMcp, Transport, effectifs, pour_agent};
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use serde_json::Value;
 
@@ -21,6 +21,8 @@ pub(super) struct Externes {
     pub(super) hotes: Vec<String>,
     /// Les plugins dont il reçoit des outils : leur dossier, et où le monter.
     pub(super) plugins: Vec<(PathBuf, String)>,
+    /// Les services reliés, et s'il peut y écrire : le moteur les relaie.
+    pub(super) services: Vec<(String, bool)>,
     /// Les serveurs écartés : leur nom, et pourquoi.
     pub(super) ecartes: Vec<(String, String)>,
 }
@@ -53,6 +55,11 @@ impl Externes {
     }
 
     fn ajouter(&mut self, serveur: &ServeurMcp, valeurs: &[(String, String)]) {
+        if let Transport::Service { ecriture, .. } = &serveur.transport {
+            self.services.push((serveur.name.clone(), *ecriture));
+            self.noms.push(serveur.name.clone());
+            return;
+        }
         match serveur.description(valeurs) {
             Ok(description) => {
                 self.descriptions.push(description);
@@ -73,7 +80,8 @@ impl Externes {
 
     /// L'empreinte de ce que la session a reçu : un changement la relance.
     pub(super) fn empreinte(&self) -> u64 {
-        fnv1a(format!("{:?}{:?}{:?}", self.descriptions, self.ports, self.plugins).as_bytes())
+        let vu = (&self.descriptions, &self.ports, &self.services, &self.plugins);
+        fnv1a(format!("{vu:?}").as_bytes())
     }
 }
 
