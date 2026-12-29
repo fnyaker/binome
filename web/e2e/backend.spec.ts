@@ -47,7 +47,8 @@ test.describe("sur un PC", () => {
     const carte = page.locator(".element.carte");
     const cadre = page.frameLocator(".element.carte iframe");
     await cadre.locator("#calculer").click();
-    await expect(cadre.locator("#r")).toHaveText("moyenne 5");
+    // Son conteneur démarre : le premier de la suite prend son temps.
+    await expect(cadre.locator("#r")).toHaveText("moyenne 5", { timeout: 20_000 });
     await expect(carte.getByRole("button", { name: /^Back-end/ })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Code", exact: true }).click();
