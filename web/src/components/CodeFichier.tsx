@@ -29,6 +29,7 @@ import CodeLignes, { MotAUnAgent } from "./CodeLignes";
 import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
 import MenuBouton, { GesteMenu } from "./MenuBouton";
+import { tr } from "../langues/langue";
 
 /** Le texte envoyé avec une proposition : le moteur ne le rend pas. */
 export const motPropose = (projet: string, id: number) => champGarde(`proposition.${projet}.${id}`);
@@ -116,8 +117,8 @@ export default function CodeFichier(props: {
     if (!b) return;
     ctx.brouillons.effacer(chemin);
     setReunit(false);
-    ctx.dire("Tes changements sont écartés.", {
-      libelle: "Les reprendre",
+    ctx.dire(tr("Tes changements sont écartés."), {
+      libelle: tr("Les reprendre"),
       agir: () => {
         ctx.brouillons.ecrire(chemin, b.texte, b.base);
         ctx.ouvrirFichier(chemin);
@@ -135,7 +136,7 @@ export default function CodeFichier(props: {
     const reuni = depuisEditeur(resoudre(f, [])!, d.texte!);
     if (reuni === d.texte) ctx.brouillons.effacer(chemin);
     else ctx.brouillons.ecrire(chemin, reuni, disqueBase(d));
-    ctx.dire("Les deux versions sont réunies : relis, puis enregistre.");
+    ctx.dire(tr("Les deux versions sont réunies : relis, puis enregistre."));
   };
 
   // ---- Ce que le serveur de langage en dit --------------------------------------------
@@ -222,19 +223,19 @@ export default function CodeFichier(props: {
     const b = brouillon()!;
     return {
       cle: `moi${empreinteBloc("", chemin, [], [b.texte])}`,
-      titre: "Tes changements, pas enregistrés",
+      titre: tr("Tes changements, pas enregistrés"),
       lire: async () => ({ avant: b.base?.texte ?? null, apres: b.texte, garde: true }),
     };
   };
   const menu = (fermer: () => void) => (
     <>
       <Show when={brouillon()}>
-        <GesteMenu fermer={fermer} nom="Voir mes changements" agir={() => ctx.ouvrirDiff(chemin, mesChangements())} />
+        <GesteMenu fermer={fermer} nom={tr("Voir mes changements")} agir={() => ctx.ouvrirDiff(chemin, mesChangements())} />
       </Show>
-      <GesteMenu fermer={fermer} nom="Depuis le dernier commit" agir={() => ctx.ouvrirDiff(chemin, sourceGit(ctx, chemin))} />
+      <GesteMenu fermer={fermer} nom={tr("Depuis le dernier commit")} agir={() => ctx.ouvrirDiff(chemin, sourceGit(ctx, chemin))} />
       {ctx.menu(chemin, fermer)}
       <Show when={brouillon()}>
-        <GesteMenu fermer={fermer} nom="Abandonner mes changements" danger agir={abandonner} />
+        <GesteMenu fermer={fermer} nom={tr("Abandonner mes changements")} danger agir={abandonner} />
       </Show>
     </>
   );
@@ -244,20 +245,18 @@ export default function CodeFichier(props: {
       <TeteContenu
         ctx={ctx}
         chemin={chemin}
-        detail={brouillon() ? <span class="code-etat">Pas enregistré</span> : seule() && ouvert() ? "Lecture seule" : undefined}
+        detail={brouillon() ? <span class="code-etat">{tr("Pas enregistré")}</span> : seule() && ouvert() ? tr("Lecture seule") : undefined}
       >
         <Show when={brouillon() && !ctx.seule() && !reunit()}>
           <Show when={ctx.agents().length > 0 && !absent()}>
-            <button class="court" aria-expanded={propose()} onClick={() => setPropose((p) => !p)}>
-              Proposer
-            </button>
+            <button class="court" aria-expanded={propose()} onClick={() => setPropose((p) => !p)}>{tr("Proposer")}</button>
           </Show>
-          <button class="court primary" title="Enregistrer (Ctrl+S)" disabled={occupe()} onClick={garder}>
-            {occupe() ? "Un instant…" : "Enregistrer"}
+          <button class="court primary" title={tr("Enregistrer (Ctrl+S)")} disabled={occupe()} onClick={garder}>
+            {occupe() ? tr("Un instant…") : tr("Enregistrer")}
           </button>
         </Show>
         <Show when={disque() || brouillon()}>
-          <MenuBouton icone="points" libelle="Autres gestes sur ce fichier" taille={16}>
+          <MenuBouton icone="points" libelle={tr("Autres gestes sur ce fichier")} taille={16}>
             {menu}
           </MenuBouton>
         </Show>
@@ -265,23 +264,15 @@ export default function CodeFichier(props: {
 
       <Show when={!reunit()}>
         <Show when={absent() && brouillon()}>
-          <Bandeau texte="Ce fichier n'est plus sur le disque. Ton texte est ici.">
-            <button class="court" onClick={abandonner}>
-              Laisser tomber
-            </button>
-            <button class="court" onClick={garder}>
-              Le recréer
-            </button>
+          <Bandeau texte={tr("Ce fichier n'est plus sur le disque. Ton texte est ici.")}>
+            <button class="court" onClick={abandonner}>{tr("Laisser tomber")}</button>
+            <button class="court" onClick={garder}>{tr("Le recréer")}</button>
           </Bandeau>
         </Show>
         <Show when={depasse() && !absent()}>
-          <Bandeau texte="Le fichier a changé sur le disque pendant que tu écrivais.">
-            <button class="court" onClick={abandonner}>
-              Prendre le disque
-            </button>
-            <button class="court" onClick={reunir}>
-              Réunir les deux
-            </button>
+          <Bandeau texte={tr("Le fichier a changé sur le disque pendant que tu écrivais.")}>
+            <button class="court" onClick={abandonner}>{tr("Prendre le disque")}</button>
+            <button class="court" onClick={reunir}>{tr("Réunir les deux")}</button>
           </Bandeau>
         </Show>
       </Show>
@@ -291,9 +282,9 @@ export default function CodeFichier(props: {
           <MotAUnAgent
             ctx={ctx}
             nom={`proposer.${ctx.sync.projectId}.${chemin}`}
-            titre="Proposer tes changements"
-            invite="Un mot, si tu veux : pourquoi, ce qu'il faut vérifier…"
-            envoyer="Proposer"
+            titre={tr("Proposer tes changements")}
+            invite={tr("Un mot, si tu veux : pourquoi, ce qu'il faut vérifier…")}
+            envoyer={tr("Proposer")}
             agent={destinataire(disque()?.dernier ?? null, ctx.agents())}
             onFermer={() => setPropose(false)}
             onEnvoyer={async (commentaire, agent) => {
@@ -302,13 +293,13 @@ export default function CodeFichier(props: {
               motPropose(ctx.sync.projectId, p.id)[1](JSON.stringify(b));
               if (brouillon()?.texte === b.texte) ctx.brouillons.effacer(chemin);
               const nom = ctx.agents().find((a) => a.id === agent)?.name;
-              ctx.dire(`Proposé à ${nom}. Sa réponse s'affichera dans « Changements ».`);
+              ctx.dire(tr("Proposé à {nom}. Sa réponse s'affichera dans « Changements ».", { nom }));
             }}
           />
         </div>
       </Show>
 
-      <Switch fallback={<p class="code-attente">Chargement…</p>}>
+      <Switch fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
         <Match when={reunit() && ouvert() && brouillon()}>
           <CodeConflit
             fusion={fusion()}
@@ -335,12 +326,10 @@ export default function CodeFichier(props: {
         <Match when={absent()}>
           <div class="code-rien">
             <Icone nom="document" taille={22} />
-            <p>« {nomDe(chemin)} » n'est plus là.</p>
+            <p>{tr("« {nomDe} » n'est plus là.", { nomDe: nomDe(chemin) })}</p>
             <Show when={ctx.voirChangements}>
               {(voir) => (
-                <button class="court" onClick={() => voir()(chemin)}>
-                  Voir qui l'a changé
-                </button>
+                <button class="court" onClick={() => voir()(chemin)}>{tr("Voir qui l'a changé")}</button>
               )}
             </Show>
           </div>
@@ -357,7 +346,7 @@ const disqueBase = (f: Fichier | null): Base | null => f && { texte: f.texte ?? 
 
 export const sourceGit = (ctx: ContexteEdition, chemin: string): SourceDiff => ({
   cle: "git",
-  titre: "Depuis le dernier commit",
+  titre: tr("Depuis le dernier commit"),
   vivante: true,
   lire: () => ctx.api.paireGit(chemin),
   parBloc: true,
@@ -395,9 +384,9 @@ function SansTexte(props: { ctx: ContexteEdition; fichier: Fichier }) {
   );
   const mot = () =>
     ({
-      gros: "Ce fichier est trop gros pour s'ouvrir ici.",
-      binaire: "Ce fichier n'est pas du texte.",
-      image: "Cette image ne se lit pas.",
+      gros: tr("Ce fichier est trop gros pour s'ouvrir ici."),
+      binaire: tr("Ce fichier n'est pas du texte."),
+      image: tr("Cette image ne se lit pas."),
       texte: "",
     })[props.fichier.sorte ?? "binaire"];
   return (
@@ -407,9 +396,7 @@ function SansTexte(props: { ctx: ContexteEdition; fichier: Fichier }) {
         <div class="code-rien">
           <Icone nom={props.fichier.sorte === "image" ? "image" : "document"} taille={22} />
           <p>{mot()}</p>
-          <button class="court" onClick={() => liaisonDe(props.ctx.sync).enCarte(props.fichier.chemin)}>
-            Ouvrir en carte
-          </button>
+          <button class="court" onClick={() => liaisonDe(props.ctx.sync).enCarte(props.fichier.chemin)}>{tr("Ouvrir en carte")}</button>
         </div>
       }
     >

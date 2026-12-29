@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use binome_agents::acp::AcpCommand;
 use binome_core::recettes::{Recette, Recettes, resume};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -192,7 +193,7 @@ impl Execution {
         let v = self.vie.lock().unwrap();
         let mut out = String::with_capacity(v.journal.octets);
         if v.journal.perdues > 0 {
-            out.push_str(&format!(
+            out.push_str(&tr!(
                 "[Binome] {} lignes du début ne sont plus gardées.\n",
                 v.journal.perdues
             ));
@@ -308,7 +309,7 @@ async fn vivre(
         if let Some(a) = avant {
             a.finie().await;
         }
-        let room = room.upgrade().ok_or("Le projet est fermé.")?;
+        let room = room.upgrade().ok_or(tr!("Le projet est fermé."))?;
         let agent = e.agent.as_deref();
         if e.definition.est_compose() {
             let plan = room.plan_services(&e.definition, agent)?;
@@ -343,7 +344,7 @@ async fn vivre(
     let mut enfant = match ouvrir(&lancement) {
         Ok(enfant) => enfant,
         Err(erreur) => {
-            e.noter(&format!("Lancement impossible : {erreur}."));
+            e.noter(&tr!("Lancement impossible : {erreur}."));
             return (Etat::Echouee, None);
         }
     };
@@ -405,13 +406,13 @@ async fn vivre(
 fn trop(r: &Recette) -> String {
     let delai = r.delai;
     if r.ecran {
-        format!("Aucune fenêtre en {delai} s : l'application en ouvre-t-elle une ?")
+        tr!("Aucune fenêtre en {delai} s : l'application en ouvre-t-elle une ?")
     } else if r.est_compose() {
-        format!("Les services ne sont pas prêts après {delai} s (« delai » de la recette).")
+        tr!("Les services ne sont pas prêts après {delai} s (« delai » de la recette).")
     } else if r.serveur {
-        format!("Aucune réponse de l'application en {delai} s : écoute-t-elle bien le port $PORT ?")
+        tr!("Aucune réponse de l'application en {delai} s : écoute-t-elle bien le port $PORT ?")
     } else {
-        format!("Arrêtée après {delai} s (« delai » de la recette).")
+        tr!("Arrêtée après {delai} s (« delai » de la recette).")
     }
 }
 

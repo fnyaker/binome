@@ -14,6 +14,7 @@ import {
   creerGuet,
   nouveaux,
   prevenir,
+  sonnerieAllumee,
 } from "./notifications";
 
 const AVIS = { etiquette: "a1", texte: "Assistant a fini." };
@@ -54,6 +55,20 @@ describe("notifications système", () => {
     expect(localStorage.getItem("binome.notifications")).toBe("1");
     desactiverNotifications();
     expect(notificationsActives()).toBe(false);
+  });
+
+  it("se taisent ici quand le moteur prévient lui-même cet appareil", async () => {
+    FausseNotification.permission = "granted";
+    localStorage.setItem("binome.sonnerie", "1");
+    expect(sonnerieAllumee(), "éteintes, elles le sont toutes").toBe(false);
+    await activerNotifications();
+    expect(sonnerieAllumee()).toBe(true);
+    await prevenir(AVIS, "Projet", false);
+    expect(FausseNotification.envoyees).toEqual([]);
+    localStorage.removeItem("binome.sonnerie");
+    expect(sonnerieAllumee()).toBe(false);
+    await prevenir(AVIS, "Projet", false);
+    expect(FausseNotification.envoyees).toHaveLength(1);
   });
 
   it("restent éteintes si l'humain ferme la demande sans répondre", async () => {

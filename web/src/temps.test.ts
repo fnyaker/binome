@@ -145,6 +145,7 @@ describe("dire ce qu'on voit", () => {
   it("ce qui change, accordé ; rien si rien ne change", () => {
     expect(phraseVue(vue([element("neuf"), element("neuf"), element("change"), element("parti"), element(null)]))).toBe("2 ajoutés · 1 changé · 1 parti");
     expect(phraseVue(vue([element(null)]))).toBe("");
+    expect(phraseVue(vue([element("change"), element("change"), element("parti"), element("parti")]))).toBe("2 changés · 2 partis");
     expect(phraseVue(vue([element(null)], 3))).toBe("3 éléments de plus, non montrés");
     expect(phraseVue(vue([element("neuf")], 1))).toBe("1 ajouté · 1 élément de plus, non montré");
   });

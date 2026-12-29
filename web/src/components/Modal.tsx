@@ -4,6 +4,7 @@ import { etroite } from "../ecran";
 import { boucler, empiler } from "../fenetres";
 import { retours } from "../retours";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Fenêtre modale : titre fixe, corps qui défile, pied éventuel. Échap ou un
  * clic hors du cadre la ferme ; le focus revient à ce qui l'a ouverte. Sur téléphone,
@@ -55,7 +56,7 @@ export default function Modal(props: {
         <Show when={!props.tete} fallback={props.tete!(fermer)}>
           <header>
             <h2>{props.title}</h2>
-            <button class="icon" title="Fermer" onClick={fermer}>
+            <button class="icon" title={tr("Fermer")} onClick={fermer}>
               <Icone nom="fermer" />
             </button>
           </header>

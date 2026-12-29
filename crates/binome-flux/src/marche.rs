@@ -6,6 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use binome_langue::tr;
+
 use crate::modele::{Flux, Lien, Sorte};
 
 pub const ENCORE: &str = "encore";
@@ -93,7 +95,7 @@ pub fn gardees(
     depuis: &str,
 ) -> Result<BTreeMap<String, String>, String> {
     match flux.noeud(depuis) {
-        None => return Err("Cette étape n'existe plus dans le flux.".into()),
+        None => return Err(tr!("Cette étape n'existe plus dans le flux.").into()),
         Some(n) if n.sorte == Sorte::Depart => return Ok(BTreeMap::new()),
         Some(_) => {}
     }
@@ -105,7 +107,7 @@ pub fn gardees(
         .collect();
     if let Some((boucle, _)) = boucles.iter().find(|(_, c)| c.contains(depuis)) {
         let nom = flux.noeud(boucle).map_or("", |n| n.nom.as_str());
-        return Err(format!(
+        return Err(tr!(
             "Cette étape est répétée par « {nom} » : repars de la boucle."
         ));
     }

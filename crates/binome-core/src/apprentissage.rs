@@ -1,6 +1,7 @@
 //! Apprendre en travaillant, l'humain en juge (voir `docs/apprentissage.md`) :
 //! les réglages, et ce qu'ils ajoutent à la consigne d'un agent.
 
+use binome_langue::{dire, texte, tr};
 use serde::{Deserialize, Serialize};
 
 /// Le détail d'une justification ; éteint par défaut (une réponse plus longue
@@ -30,19 +31,29 @@ impl ExplainLevel {
 
     fn nom(self) -> &'static str {
         match self {
-            ExplainLevel::Off => "éteintes",
-            ExplainLevel::Short => "en une phrase",
-            ExplainLevel::Detailed => "détaillées",
-            ExplainLevel::Beginner => "pas à pas",
+            ExplainLevel::Off => tr!("éteintes"),
+            ExplainLevel::Short => tr!("en une phrase"),
+            ExplainLevel::Detailed => tr!("détaillées"),
+            ExplainLevel::Beginner => tr!("pas à pas"),
         }
     }
 }
 
-const COURTE: &str = "Explications : quand tu fais un choix (composant, valeur, bibliothèque, structure), dis pourquoi en une phrase.";
-const DETAILLEE: &str = "Explications : quand tu fais un choix (composant, valeur, bibliothèque, structure), dis la raison, l'autre option sérieuse et pourquoi tu l'écartes, et ce que ce choix coûte. Reste court.";
-const PAS_A_PAS: &str = "Explications : {humain} débute. Explique chaque choix pas à pas : définis un mot technique à sa première apparition, montre le calcul ou la ligne de code en cause, puis dis comment le vérifier soi-même (une mesure, un test). Un exemple tiré du projet vaut mieux qu'une généralité.";
-const ESSAIE: &str = "Essaie d'abord : {humain} veut chercher avant toi. Devant un choix ou un problème qui apprend quelque chose (une valeur, un composant, un algorithme, la cause d'une panne), demande-lui sa proposition avant de donner la tienne. Pose la question dans la carte « Prédictions » (modèle predictions ; lire_modele dit comment, crée-la si le projet n'en a pas), ou dans le fil si tu ne peux pas écrire dans une carte. Dis-le en une phrase, sans indice, puis finis ton tour. Si {humain} passe, dans la carte ou en écrivant « passe », réponds tout de suite, sans insister. Une tâche simple, urgente ou déjà tranchée se fait sans rien demander.";
-const CONFIANCE: &str = "Confiance : finis chaque réponse qui affirme quelque chose par une ligne de cette forme exacte : « Confiance : moyenne. Incertain : la valeur de C3. Sources : docs/alim.md:12 ; mesure de ce matin. » La confiance est haute, moyenne ou basse ; haute seulement si tu as vérifié. Écris « rien » s'il n'y a pas d'incertitude, « aucune » s'il n'y a pas de source. Jamais cette ligne quand on te demande une forme précise, comme du JSON.";
+const COURTE: &str = texte!(
+    "Explications : quand tu fais un choix (composant, valeur, bibliothèque, structure), dis pourquoi en une phrase."
+);
+const DETAILLEE: &str = texte!(
+    "Explications : quand tu fais un choix (composant, valeur, bibliothèque, structure), dis la raison, l'autre option sérieuse et pourquoi tu l'écartes, et ce que ce choix coûte. Reste court."
+);
+const PAS_A_PAS: &str = texte!(
+    "Explications : {humain} débute. Explique chaque choix pas à pas : définis un mot technique à sa première apparition, montre le calcul ou la ligne de code en cause, puis dis comment le vérifier soi-même (une mesure, un test). Un exemple tiré du projet vaut mieux qu'une généralité."
+);
+const ESSAIE: &str = texte!(
+    "Essaie d'abord : {humain} veut chercher avant toi. Devant un choix ou un problème qui apprend quelque chose (une valeur, un composant, un algorithme, la cause d'une panne), demande-lui sa proposition avant de donner la tienne. Pose la question dans la carte « Prédictions » (modèle predictions ; lire_modele dit comment, crée-la si le projet n'en a pas), ou dans le fil si tu ne peux pas écrire dans une carte. Dis-le en une phrase, sans indice, puis finis ton tour. Si {humain} passe, dans la carte ou en écrivant « passe », réponds tout de suite, sans insister. Une tâche simple, urgente ou déjà tranchée se fait sans rien demander."
+);
+const CONFIANCE: &str = texte!(
+    "Confiance : finis chaque réponse qui affirme quelque chose par une ligne de cette forme exacte : « Confiance : moyenne. Incertain : la valeur de C3. Sources : docs/alim.md:12 ; mesure de ce matin. » La confiance est haute, moyenne ou basse ; haute seulement si tu as vérifié. Écris « rien » s'il n'y a pas d'incertitude, « aucune » s'il n'y a pas de source. Jamais cette ligne quand on te demande une forme précise, comme du JSON."
+);
 
 /// Les réglages d'apprentissage qu'un modèle de projet peut allumer, et rien
 /// d'autre : aucun ne donne un droit. Absent : le projet garde le sien.
@@ -71,16 +82,16 @@ impl Reglages {
 
     /// Chaque réglage donné, en mots.
     pub fn en_mots(&self) -> Vec<String> {
-        let oui = |b: bool| if b { "allumé" } else { "éteint" };
+        let oui = |b: bool| if b { tr!("allumé") } else { tr!("éteint") };
         let mut out = Vec::new();
         if let Some(n) = self.explain_level {
-            out.push(format!("Explications des agents : {}", n.nom()));
+            out.push(tr!("Explications des agents : {}", n.nom()));
         }
         if let Some(b) = self.try_first {
-            out.push(format!("Essaie d'abord : {}", oui(b)));
+            out.push(tr!("Essaie d'abord : {}", oui(b)));
         }
         if let Some(b) = self.confidence_badge {
-            out.push(format!("Badge de confiance : {}", oui(b)));
+            out.push(tr!("Badge de confiance : {}", oui(b)));
         }
         out
     }
@@ -97,6 +108,7 @@ impl Reglages {
         textes
             .into_iter()
             .flatten()
+            .map(dire)
             .collect::<Vec<_>>()
             .join("\n\n")
     }
@@ -145,6 +157,22 @@ mod tests {
                 .iter()
                 .any(|m| m.id == "predictions" && m.nom == "Prédictions")
         );
+    }
+
+    /// `web/src/confiance.ts` lit cette ligne, dans les deux langues.
+    #[test]
+    fn the_confidence_line_has_the_words_the_page_reads() {
+        assert!(CONFIANCE.contains("« Confiance : moyenne. Incertain : "));
+        let anglais = binome_langue::traduit_en("en", CONFIANCE).unwrap();
+        for voulu in [
+            "“Confidence: medium. Uncertain: ",
+            ". Sources: ",
+            "high, medium or low",
+            "“nothing”",
+            "“none”",
+        ] {
+            assert!(anglais.contains(voulu), "{voulu}");
+        }
     }
 
     #[test]

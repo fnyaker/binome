@@ -12,17 +12,20 @@ repository = "https://github.com/fnyaker/binome"
 [workspace.dependencies]
 mutants = "0.0.4"
 binome-carte = { path = "crates/binome-carte" }
+binome-langue = { path = "crates/binome-langue" }
 binome-core = { path = "crates/binome-core" }
 binome-flux = { path = "crates/binome-flux" }
 binome-connaissances = { path = "crates/binome-connaissances", default-features = false }
 binome-store = { path = "crates/binome-store" }
+binome-images = { path = "crates/binome-images" }
 binome-server = { path = "crates/binome-server", default-features = false }
 binome-agents = { path = "crates/binome-agents" }
 binome-voix = { path = "crates/binome-voix", default-features = false }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `raw_value` : une conversation à la fois, dans une archive (docs/historique.md).
+serde_json = { version = "1", features = ["raw_value"] }
 # Schémas JSON des sujets du bus des cartes (docs/cartes.md § 12) : sans
 # résolution réseau ni fichier, un $ref externe est refusé.
 jsonschema = { version = "0.67", default-features = false }
@@ -52,7 +55,7 @@ rustix = { version = "1", features = ["fs", "param", "process"] }
 libc = "0.2"
 # Le terminal de la carte Terminal (docs/terminal.md).
 pty-process = { version = "0.5.4", features = ["async"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 open = "5"
 dirs = "7"
@@ -63,6 +66,8 @@ sha2 = "0.10"
 # Accès depuis un téléphone (docs/acces-distant.md) : certificat local, TLS
 # (déjà là par reqwest), QR d'association, adresses du PC.
 rcgen = "0.13"
+# Déjà là par rustls : le chiffrement des notifications (docs/sonner.md).
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -95,12 +100,33 @@ candle-nn = { version = "0.11", default-features = false }
 rayon = "1.12"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 base64 = "0.22"
+# Les adresses du parcours OAuth (docs/services-relies.md) : déjà là par reqwest.
+url = "2.5"
 hound = "3.5"
 toml = "0.9"
 serde_norway = "0.9.42"
 png = "0.18"
+# Retoucher une image par calcul (docs/images.md) : tout en Rust, sans AVIF.
+image = { version = "0.25", default-features = false, features = ["rayon", "png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 # Moteurs de transcription (voir docs/voix.md) : whisper.cpp compilé avec le
 # moteur, Parakeet sur ONNX Runtime chargé à l'exécution (rien n'est téléchargé
 # à la compilation).
 whisper-rs = "0.16"
 parakeet-rs = { version = "0.5", default-features = false, features = ["cpu", "load-dynamic", "api-24"] }
+
+# L'empreinte d'un programme de 1 Go (celui des essais) : 25 secondes sans cela.
+[profile.dev.package.sha2]
+opt-level = 3
+
+# De même, décoder, calculer et écrire une image de deux millions de points :
+# sans optimiser, une machine chargée y passe plus de 20 s.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.binome-images]
+opt-level = 1

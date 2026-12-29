@@ -1,7 +1,8 @@
 # Entretien : place, mises à jour, journal technique, hors ligne (chantier 19)
 
 Réglages, rubrique « Entretien ». Rien ne s'y efface et rien ne
-s'y installe sans un geste de l'humain.
+s'y installe sans un geste de l'humain, sauf la mise à jour des plugins que
+Binome propose (§ 2).
 
 ## 1. La place sur le disque
 
@@ -39,7 +40,8 @@ d'ici.
 
 ## 2. Les mises à jour
 
-Binome regarde s'il existe plus récent, prévient, et s'arrête là.
+Binome regarde s'il existe plus récent, prévient, et s'arrête là. Seuls les
+plugins de son catalogue se mettent à jour seuls.
 
 - **Binome** : la dernière version publiée sur `github.com/fnyaker/binome` ;
   tant qu'aucune ne l'est, la branche `main`, comparée au commit dont vient le
@@ -50,11 +52,18 @@ Binome regarde s'il existe plus récent, prévient, et s'arrête là.
   vérification a vue ; la prochaine session reconstruit l'image. « Version
   d'origine » revient à celle livrée avec Binome. L'ancienne image se retire
   dans la place sur le disque.
+- **Plugins** : le catalogue de la release `plugins` de Binome. Un plugin installé
+  de là passe à sa nouvelle version, sauf si elle demande plus de droits : elle
+  attend alors un accord ([plugins.md](plugins.md) § 7).
+
+Antigravity vient d'une archive, pas de npm : sa version et ses sommes changent avec
+Binome (`Archive`, `catalog.rs`, d'après le registre ACP), l'écran le dit « Non
+vérifié ».
 
 Réglage « Chercher des mises à jour » : une fois par jour (par défaut, la
 première deux minutes après le lancement) ou à la demande. Les demandes sont les
-mêmes chez tout le monde : le dépôt de Binome et **tous** les paquets du
-catalogue, sous le nom « binome », sans version, commit ni harness employé. GitHub
+mêmes chez tout le monde : le dépôt de Binome, le catalogue des plugins et **tous**
+les paquets npm des harness, sous le nom « binome », sans version, commit ni harness employé. GitHub
 et npm voient l'adresse IP, comme tout site.
 
 La cloche le dit une fois pour ce qui tourne ; d'autres versions publiées ensuite
@@ -73,7 +82,7 @@ cargo run --release -p binome
 **API** : `GET /api/mises-a-jour`, `POST /api/mises-a-jour/verifier`,
 `PUT /api/mises-a-jour/harness/{id}` `{ versions: { paquet: version } }` : la
 version d'origine, celle en place ou la dernière vue, rien d'autre.
-`BINOME_MAJ_NPM` et `BINOME_MAJ_GITHUB` remplacent les deux adresses.
+`BINOME_MAJ_NPM`, `BINOME_MAJ_GITHUB` et `BINOME_MAJ_PLUGINS` remplacent les adresses.
 
 **Limites** : un dépôt privé ne se lit pas sans compte, l'état est alors
 « Inconnu ». Le harness installé sur le PC (sans conteneur) garde sa propre mise

@@ -14,6 +14,18 @@ describe("le badge de confiance", () => {
     });
   });
 
+  it("se lit aussi en anglais, telle que la consigne anglaise la demande", () => {
+    expect(
+      extraire("Use 10 kΩ.\n\nConfidence: medium. Uncertain: the value of C3. Sources: docs/alim.md:12; this morning's measurement."),
+    ).toEqual({
+      texte: "Use 10 kΩ.",
+      badge: { niveau: "moyenne", incertain: "the value of C3", sources: ["docs/alim.md:12", "this morning's measurement"] },
+    });
+    expect(lu("**confidence: High**. Uncertain: Nothing. Sources: none.")).toEqual({ niveau: "haute", incertain: "", sources: [] });
+    expect(lu("Confidence: low. Source: a.rs:3")).toEqual({ niveau: "basse", incertain: "", sources: ["a.rs:3"] });
+    for (const t of ["Confidence: total.", "Confidence: high, I think.", "Confidence: haute.", "Confiance : high."]) expect(lu(t)).toBeNull();
+  });
+
   it("se passe de ce qui manque, et des mots « rien » et « aucune »", () => {
     expect(lu("Confiance : haute")).toEqual({ niveau: "haute", incertain: "", sources: [] });
     expect(lu("Confiance:haute")).toEqual({ niveau: "haute", incertain: "", sources: [] });

@@ -13,10 +13,12 @@ import {
   type Vu,
   aProposer,
   direContenu,
+  direEnPlus,
   direProjets,
   lignesDuProjet,
   nomVersion,
   pluginsApi,
+  seMetAJour,
   signalerPlugins,
   surPlugins,
   versionsDe,
@@ -27,6 +29,7 @@ import FichePlugin, { ContenuPlugin, DroitsPlugin, IconePlugin, OriginePlugin } 
 import FolderPicker from "./FolderPicker";
 import Ligne, { Groupe } from "./Ligne";
 import "../plugins.css";
+import { tr } from "../langues/langue";
 
 /** Un élément d'une liste qui se relit : sa ligne reste la même, focus et
  * détails ouverts compris ; retiré, elle garde sa dernière valeur. */
@@ -74,7 +77,7 @@ function Proposes(props: { liste: Propose[]; onExamen: (e: Examen) => void }) {
     setEnCours(null);
   };
   return (
-    <Groupe titre="Proposés par Binome" aide="Rien ne se télécharge avant que tu le demandes. Tu vois ensuite leur fiche, et tu acceptes ou non." nu>
+    <Groupe titre={tr("Proposés par Binome")} aide={tr("Rien ne se télécharge avant que tu le demandes. Tu vois ensuite leur fiche, et tu acceptes ou non.")} nu>
       <ul class="liste-reglages">
         <For each={props.liste.map((p) => p.nom)}>
           {(nom) => {
@@ -90,26 +93,19 @@ function Proposes(props: { liste: Propose[]; onExamen: (e: Examen) => void }) {
                     {p().titre} <span class="mono small muted">{p().version}</span>
                   </span>
                   <span class="small">{p().description}</span>
-                  <span class="small muted">
-                    {p().licence} · {direTaille(p().poids)} à télécharger
-                  </span>
+                  <span class="small muted">{tr("{licence} · {direTaille} à télécharger", { licence: p().licence, direTaille: direTaille(p().poids) })}</span>
+                  <Show when={direEnPlus(p())}>{(t) => <span class="small plugin-attention">{t()}</span>}</Show>
                 </div>
                 <Show
                   when={enCours() === nom}
                   fallback={
-                    <button class="petit" aria-label={`Télécharger et installer ${p().titre}`} disabled={enCours() !== null} onClick={() => void prendre(nom)}>
-                      Télécharger et installer
-                    </button>
+                    <button class="petit" aria-label={tr("Télécharger et installer {titre}", { titre: p().titre })} disabled={enCours() !== null} onClick={() => void prendre(nom)}>{tr("Télécharger et installer")}</button>
                   }
                 >
                   <div class="plugin-large plugin-manque">
-                    <p class="small" role="status">
-                      Téléchargement en cours ({direTaille(p().poids)}). Il peut durer plusieurs minutes.
-                    </p>
-                    <button class="petit" onClick={arreter}>
-                      Arrêter
-                    </button>
-                    <progress class="plugin-large" aria-label={`Téléchargement de ${p().titre}`} />
+                    <p class="small" role="status">{tr("Téléchargement en cours ({direTaille}). Il peut durer plusieurs minutes.", { direTaille: direTaille(p().poids) })}</p>
+                    <button class="petit" onClick={arreter}>{tr("Arrêter")}</button>
+                    <progress class="plugin-large" aria-label={tr("Téléchargement de {titre}", { titre: p().titre })} />
                   </div>
                 </Show>
                 <Show when={echec()?.nom === nom && echec()}>
@@ -149,11 +145,15 @@ function Installer(props: { projet?: Projet; onExamen: (e: Examen) => void }) {
   };
   return (
     <Groupe
-      titre="Installer un plugin"
-      aide={`Tu vois ce qu'il contient avant d'accepter. ${props.projet ? "Il sera allumé dans ce projet seulement." : "Il reste éteint tant que tu ne l'allumes pas."}`}
+      titre={tr("Installer un plugin")}
+      aide={
+        props.projet
+          ? tr("Tu vois ce qu'il contient avant d'accepter. Il sera allumé dans ce projet seulement.")
+          : tr("Tu vois ce qu'il contient avant d'accepter. Il reste éteint tant que tu ne l'allumes pas.")
+      }
     >
-      <Ligne nom="Un fichier" aide=".binome-plugin, ou .zip d'un dépôt." large sansChamp>
-        {() => <ChoixFichier accepte={ACCEPTE} occupe={occupe() !== null} enCours="Lecture…" onFichier={(f) => void examiner("fichier", () => pluginsApi.examiner(f))} />}
+      <Ligne nom={tr("Un fichier")} aide={tr(".binome-plugin, ou .zip d'un dépôt.")} large sansChamp>
+        {() => <ChoixFichier accepte={ACCEPTE} occupe={occupe() !== null} enCours={tr("Lecture…")} onFichier={(f) => void examiner("fichier", () => pluginsApi.examiner(f))} />}
       </Ligne>
       <form
         onSubmit={(e) => {
@@ -161,30 +161,30 @@ function Installer(props: { projet?: Projet; onExamen: (e: Examen) => void }) {
           if (adresse().trim() && !occupe()) void examiner("adresse", () => pluginsApi.adresse(adresse().trim()));
         }}
       >
-        <Ligne nom="Une adresse" aide="Celle de son fichier, en https." large>
+        <Ligne nom={tr("Une adresse")} aide={tr("Celle de son fichier, en https.")} large>
           {(l) => (
             <>
               <input {...l} class="mono" type="url" placeholder="https://exemple.fr/meteo.binome-plugin" value={adresse()} onInput={(e) => setAdresse(e.currentTarget.value)} />
               <button type="submit" disabled={occupe() !== null || !adresse().trim()}>
-                {occupe() === "adresse" ? "Téléchargement…" : "Examiner"}
+                {occupe() === "adresse" ? tr("Téléchargement…") : tr("Examiner")}
               </button>
             </>
           )}
         </Ligne>
       </form>
       <Show when={local}>
-        <Ligne nom="Un dossier de ce PC" aide="Pour essayer un plugin que tu écris : son dossier, avec plugin.json." large={dossier()} sansChamp>
+        <Ligne nom={tr("Un dossier de ce PC")} aide={tr("Pour essayer un plugin que tu écris : son dossier, avec plugin.json.")} large={dossier()} sansChamp>
           {() => (
             <Show
               when={dossier()}
               fallback={
                 <button type="button" disabled={occupe() !== null} onClick={() => setDossier(true)}>
-                  {occupe() === "dossier" ? "Lecture…" : "Choisir un dossier…"}
+                  {occupe() === "dossier" ? tr("Lecture…") : tr("Choisir un dossier…")}
                 </button>
               }
             >
               <FolderPicker
-                title="Choisir le dossier du plugin"
+                title={tr("Choisir le dossier du plugin")}
                 onPick={(chemin) => {
                   setDossier(false);
                   void examiner("dossier", () => pluginsApi.dossier(chemin));
@@ -280,7 +280,7 @@ export default function PluginsSection(props: {
       async () => {
         const ajoutes = await pluginsApi.roles(v.nom, v.empreinte);
         await props.onRoles?.();
-        return ajoutes.length === 0 ? "Ses rôles étaient déjà là." : `Ajoutés à tes rôles : ${ajoutes.join(", ")}.`;
+        return ajoutes.length === 0 ? tr("Ses rôles étaient déjà là.") : tr("Ajoutés à tes rôles : {ajoutes}.", { ajoutes: ajoutes.join(", ") });
       },
       false,
     );
@@ -298,33 +298,28 @@ export default function PluginsSection(props: {
             <span class="small">{v().description}</span>
           </Show>
           <span class="small muted">
-            {v().licence || "Sans licence"} · {direTaille(v().poids)} · {direProjets(v().projets)}
+            {v().licence || tr("Sans licence")} · {direTaille(v().poids)} · {direProjets(v().projets)}
           </span>
+          <Show when={seMetAJour(v(), vus())}>
+            <span class="small muted">{tr("Se met à jour seul, quand Binome cherche des mises à jour")}</span>
+          </Show>
         </div>
         <Case
-          nom={`${nom()} dans tous les projets`}
-          libelle="Dans tous les projets"
+          nom={tr("{nom} dans tous les projets", { nom: nom() })}
+          libelle={tr("Dans tous les projets")}
           cochee={v().partout}
           onChange={(oui) => void agir(v().empreinte, () => pluginsApi.partout(v().nom, oui ? v().empreinte : null))}
         />
         <div class="element-actions">
           <Show when={v().roles.length > 0}>
-            <button class="petit discret" aria-label={`Ajouter les rôles de ${nom()}`} disabled={occupe()} onClick={() => void ajouterRoles(v())}>
-              Ajouter ses rôles
-            </button>
+            <button class="petit discret" aria-label={tr("Ajouter les rôles de {nom}", { nom: nom() })} disabled={occupe()} onClick={() => void ajouterRoles(v())}>{tr("Ajouter ses rôles")}</button>
           </Show>
-          <button class="petit discret" aria-label={`Retirer ${nom()}`} disabled={occupe()} onClick={() => setARetirer(v().empreinte)}>
-            Retirer
-          </button>
+          <button class="petit discret" aria-label={tr("Retirer {nom}", { nom: nom() })} disabled={occupe()} onClick={() => setARetirer(v().empreinte)}>{tr("Retirer")}</button>
         </div>
         <Show when={aRetirer() === v().empreinte}>
-          <div class="plugin-large plugin-retrait" role="group" aria-label={`Retirer ${nom()} ?`}>
-            <p class="small">
-              Ses cartes gardent leur contenu dans tes projets, et montrent « Plugin manquant » jusqu'à ce qu'il revienne. {direProjets(v().projets)}.
-            </p>
-            <button class="petit" ref={(b) => queueMicrotask(() => b.focus())} onClick={() => setARetirer(null)}>
-              Annuler
-            </button>
+          <div class="plugin-large plugin-retrait" role="group" aria-label={tr("Retirer {nom} ?", { nom: nom() })}>
+            <p class="small">{tr("Ses cartes gardent leur contenu dans tes projets, et montrent « Plugin manquant » jusqu'à ce qu'il revienne. {direProjets}.", { direProjets: direProjets(v().projets) })}</p>
+            <button class="petit" ref={(b) => queueMicrotask(() => b.focus())} onClick={() => setARetirer(null)}>{tr("Annuler")}</button>
             <button
               class="petit danger"
               disabled={occupe()}
@@ -332,9 +327,7 @@ export default function PluginsSection(props: {
                 setARetirer(null);
                 void agir(v().empreinte, () => pluginsApi.retirer(v().nom, v().empreinte));
               }}
-            >
-              Retirer pour de bon
-            </button>
+            >{tr("Retirer pour de bon")}</button>
           </div>
         </Show>
         <Dit cle={v().empreinte} />
@@ -371,60 +364,56 @@ export default function PluginsSection(props: {
             <span class="small">{d().fiche!.description}</span>
           </Show>
           <span class="small muted">
-            {d().utilise ? "Des cartes ou des modèles du projet en viennent" : d().allume ? "Rien dans le projet n'en vient encore" : "Éteint dans ce projet"}
+            {d().utilise ? tr("Des cartes ou des modèles du projet en viennent") : d().allume ? tr("Rien dans le projet n'en vient encore") : tr("Éteint dans ce projet")}
           </span>
         </div>
         <Show when={d().herite}>
-          <span class="etat-herite">Allumé dans tous les projets</span>
+          <span class="etat-herite">{tr("Allumé dans tous les projets")}</span>
         </Show>
         <Show when={d().etat === "pret"}>
           <Show when={versions().length > 1}>
             <Choix
-              label={`Version de ${d().nom}`}
+              label={tr("Version de {nom}", { nom: d().nom })}
               valeur={d().empreinte}
               disabled={occupe()}
               options={versions().map((v) => ({ valeur: v.empreinte, libelle: nomVersion(v, vus()) }))}
               onChange={(empreinte) => void regler(d().allume, empreinte)}
             />
           </Show>
-          <Case nom={`${d().nom} dans ce projet`} libelle="Allumé" cochee={d().allume} onChange={(oui) => void regler(oui)} />
+          <Case nom={tr("{nom} dans ce projet", { nom: d().nom })} libelle={tr("Allumé")} cochee={d().allume} onChange={(oui) => void regler(oui)} />
         </Show>
         <Show when={d().dit && !d().herite && (partout(d().nom) || d().etat !== "pret")}>
           <div class="element-actions">
             <button class="petit discret" disabled={occupe()} onClick={() => void agir(d().nom, () => pluginsApi.suivre(props.projet!.id, d().nom))}>
-              {partout(d().nom) ? "Suivre l'application" : "Oublier"}
+              {partout(d().nom) ? tr("Suivre l'application") : tr("Oublier")}
               <span class="plugin-cache"> {d().nom}</span>
             </button>
           </div>
         </Show>
         <Show when={d().etat === "en-attente"}>
           <div class="plugin-large plugin-manque">
-            <p class="small">Arrivé avec le projet, il attend ton accord. D'ici là, ses cartes montrent « Plugin manquant ».</p>
+            <p class="small">{tr("Arrivé avec le projet, il attend ton accord. D'ici là, ses cartes montrent « Plugin manquant ».")}</p>
             <button
               class="petit"
-              aria-label={`Installer ${d().nom}`}
+              aria-label={tr("Installer {nom}", { nom: d().nom })}
               disabled={!d().fiche}
               onClick={() => setFiche({ plugins: [{ fiche: d().fiche! }], recus: true })}
-            >
-              Installer…
-            </button>
+            >{tr("Installer…")}</button>
           </div>
         </Show>
         <Show when={d().etat === "absent"}>
           <div class="plugin-large plugin-manque">
             <p class="small">
-              Il n'est pas sur ce PC : redonne son fichier{d().adresse ? ", ou reprends-le à son adresse" : ", ou son adresse plus bas"}.
+              {d().adresse ? tr("Il n'est pas sur ce PC : redonne son fichier, ou reprends-le à son adresse.") : tr("Il n'est pas sur ce PC : redonne son fichier, ou son adresse plus bas.")}
               <Show when={d().adresse}>
                 {" "}
                 <span class="mono muted chemin">{d().adresse}</span>
               </Show>
             </p>
             <Show when={d().adresse}>
-              <button class="petit" aria-label={`Reprendre ${d().nom} à son adresse`} disabled={occupe()} onClick={() => void examiner(d(), () => pluginsApi.adresse(d().adresse!))}>
-                Reprendre à son adresse
-              </button>
+              <button class="petit" aria-label={tr("Reprendre {nom} à son adresse", { nom: d().nom })} disabled={occupe()} onClick={() => void examiner(d(), () => pluginsApi.adresse(d().adresse!))}>{tr("Reprendre à son adresse")}</button>
             </Show>
-            <ChoixFichier accepte={ACCEPTE} occupe={occupe()} enCours="Lecture…" onFichier={(f) => void examiner(d(), () => pluginsApi.examiner(f))} />
+            <ChoixFichier accepte={ACCEPTE} occupe={occupe()} enCours={tr("Lecture…")} onFichier={(f) => void examiner(d(), () => pluginsApi.examiner(f))} />
           </div>
         </Show>
         <Dit cle={d().nom} />
@@ -437,29 +426,27 @@ export default function PluginsSection(props: {
     <section class="plugins">
       <Groupe
         nu
-        cle={props.projet ? "Plugins du projet" : "Plugins installés"}
+        cle={props.projet ? tr("Plugins du projet") : tr("Plugins installés")}
         aide={
           props.projet
-            ? "Allumé, un plugin ajoute ses modèles à ceux du projet, et ses cartes marchent."
-            : "Des cartes, des canevas, des flux et des rôles en plus. Installé, un plugin est éteint : allume-le ici partout, ou dans les réglages d'un projet."
+            ? tr("Allumé, un plugin ajoute ses modèles à ceux du projet, et ses cartes marchent.")
+            : tr("Des cartes, des canevas, des flux et des rôles en plus. Installé, un plugin est éteint : allume-le ici partout, ou dans les réglages d'un projet.")
         }
       >
         <Show when={panne()}>
           <div role="alert">
             <p class="error small">{errorText(panne())}</p>
-            <button class="petit" onClick={() => void relire()}>
-              Réessayer
-            </button>
+            <button class="petit" onClick={() => void relire()}>{tr("Réessayer")}</button>
           </div>
         </Show>
-        <Show when={pret()} fallback={<Show when={!panne()}>{<p class="liste-vide">Chargement…</p>}</Show>}>
+        <Show when={pret()} fallback={<Show when={!panne()}>{<p class="liste-vide">{tr("Chargement…")}</p>}</Show>}>
           <ul class="liste-reglages">
             <Show
               when={props.projet}
               fallback={
                 <For
                   each={vus().map((v) => v.empreinte)}
-                  fallback={<li class="liste-vide">Aucun plugin installé. Donne plus bas le fichier ou l'adresse d'un plugin pour ajouter ses cartes à Binome.</li>}
+                  fallback={<li class="liste-vide">{tr("Aucun plugin installé. Donne plus bas le fichier ou l'adresse d'un plugin pour ajouter ses cartes à Binome.")}</li>}
                 >
                   {installe}
                 </For>
@@ -467,7 +454,7 @@ export default function PluginsSection(props: {
             >
               <For
                 each={lignes().map((d) => d.nom)}
-                fallback={<li class="liste-vide">Aucun plugin. Donne plus bas le fichier ou l'adresse d'un plugin pour ajouter ses cartes à ce projet.</li>}
+                fallback={<li class="liste-vide">{tr("Aucun plugin. Donne plus bas le fichier ou l'adresse d'un plugin pour ajouter ses cartes à ce projet.")}</li>}
               >
                 {sien}
               </For>

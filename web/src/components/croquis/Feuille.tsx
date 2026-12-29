@@ -33,6 +33,7 @@ import { Bouton, toucheZoom } from "../fichier/Outils";
 import type { Croquis } from "./contexte";
 import { OUTILS } from "./Outils";
 import { courber, dessiner, simplifier } from "./trace";
+import { tr } from "../../langues/langue";
 
 const PAPIER: Taille = { w: LARGEUR, h: HAUTEUR };
 const MARGE = 24;
@@ -232,7 +233,7 @@ export function Feuille(props: { c: Croquis; titre: string }) {
       },
       finir: () => {
         const fait = bouge();
-        if (fait) c.changer(fait, parCoin ? "forme étirée" : "forme déplacée");
+        if (fait) c.changer(fait, parCoin ? tr("forme étirée") : tr("forme déplacée"));
         setBouge(null);
       },
       annuler: () => setBouge(null),
@@ -343,14 +344,14 @@ export function Feuille(props: { c: Croquis; titre: string }) {
     const texte = replier(s.texte.trim(), s.style.epais, LARGEUR - s.ou[0], c.mesurer);
     if (!avant) return void (texte && c.ajouter({ forme: "texte", x: s.ou[0], y: s.ou[1], texte }, s.style));
     if (!texte) c.effacer([avant.id]);
-    else if (avant.forme === "texte" && avant.texte !== texte) c.changer({ ...avant, texte }, "texte modifié");
+    else if (avant.forme === "texte" && avant.texte !== texte) c.changer({ ...avant, texte }, tr("texte modifié"));
   };
 
   // ---- Au clavier ------------------------------------------------------------------
 
   const suivante = (sens: 1 | -1) => {
     const l = c.traits();
-    if (l.length === 0) return c.annoncer("La feuille est vide.");
+    if (l.length === 0) return c.annoncer(tr("La feuille est vide."));
     const i = l.findIndex((t) => t.id === c.choisi()?.id);
     const t = l[i < 0 ? (sens > 0 ? 0 : l.length - 1) : (i + sens + l.length) % l.length];
     c.choisir(t.id);
@@ -365,7 +366,7 @@ export function Feuille(props: { c: Croquis; titre: string }) {
     if (o === "texte") return ecrire({ ou: auCentre(), texte: "", style: c.style() });
     const id = c.ajouter(poser(o, auCentre()));
     c.choisir(id);
-    if (c.choisi()) c.annoncer(`Posé. ${direTrait(c.choisi()!)}`);
+    if (c.choisi()) c.annoncer(tr("Posé. {direTrait}", { direTrait: direTrait(c.choisi()!) }));
   };
   const surTouche = (e: KeyboardEvent) => {
     if (e.target !== scene || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -386,7 +387,7 @@ export function Feuille(props: { c: Croquis; titre: string }) {
     else if (fleche && t)
       agir = () => {
         const fait = e.shiftKey ? etirer(t, ...fleche) : deplacer(t, ...fleche, c.mesurer);
-        if (fait !== t) c.changer(fait, e.shiftKey ? "forme étirée" : "forme déplacée", `croquis ${t.id}`);
+        if (fait !== t) c.changer(fait, e.shiftKey ? tr("forme étirée") : tr("forme déplacée"), `croquis ${t.id}`);
       };
     else if ((e.key === "Delete" || e.key === "Backspace") && t) agir = () => c.effacer([t.id]);
     else if (e.key === "Enter") agir = valider;
@@ -414,7 +415,7 @@ export function Feuille(props: { c: Croquis; titre: string }) {
         data-dessin=""
         data-outil={c.seule() ? "choisir" : c.outil()}
         role="application"
-        aria-label={`Feuille du croquis ${props.titre}`}
+        aria-label={tr("Feuille du croquis {titre}", { titre: props.titre })}
         aria-describedby={touches}
         tabindex="0"
         on:keydown={surTouche}
@@ -466,8 +467,8 @@ export function Feuille(props: { c: Croquis; titre: string }) {
                 <textarea
                   ref={(e) => queueMicrotask(() => (e.focus({ preventScroll: true }), e.select()))}
                   class="croquis-saisie"
-                  aria-label="Texte sur la feuille"
-                  title="Entrée pour garder, Maj+Entrée pour une autre ligne"
+                  aria-label={tr("Texte sur la feuille")}
+                  title={tr("Entrée pour garder, Maj+Entrée pour une autre ligne")}
                   maxLength={MAX_TEXTE}
                   value={s().texte}
                   rows={lignes().length}
@@ -494,28 +495,26 @@ export function Feuille(props: { c: Croquis; titre: string }) {
         </div>
       </div>
       <p class="croquis-touches small" id={touches}>
-        <Show when={!c.seule()} fallback={<>N forme suivante</>}>
-          N forme suivante, flèches déplacer, Maj+flèches étirer, Suppr effacer, Entrée poser ou écrire
-        </Show>
+        <Show when={!c.seule()} fallback={<>{tr("N forme suivante")}</>}>{tr("N forme suivante, flèches déplacer, Maj+flèches étirer, Suppr effacer, Entrée poser ou écrire")}</Show>
       </p>
       <div class="croquis-pied">
         <Show when={!c.seule() && !saisie() && c.choisi()}>
           {(t) => (
-            <span class="croquis-gestes" role="group" aria-label="Forme choisie">
+            <span class="croquis-gestes" role="group" aria-label={tr("Forme choisie")}>
               <Show when={t().forme === "texte"}>
-                <Bouton nom="crayon" libelle="Modifier le texte" onClick={() => modifier(t())} />
+                <Bouton nom="crayon" libelle={tr("Modifier le texte")} onClick={() => modifier(t())} />
               </Show>
-              <Bouton nom="supprimer" libelle="Effacer la forme" touche="Suppr" onClick={() => (c.effacer([t().id]), scene.focus({ preventScroll: true }))} />
+              <Bouton nom="supprimer" libelle={tr("Effacer la forme")} touche="Suppr" onClick={() => (c.effacer([t().id]), scene.focus({ preventScroll: true }))} />
             </span>
           )}
         </Show>
-        <span class="croquis-gestes croquis-zoom" role="group" aria-label="Zoom">
-          <Bouton nom="moins" libelle="Zoom arrière" touche="-" onClick={() => parCran(-1)} />
-          <button class="fichier-taux mono" aria-label="Taille réelle" title="Taille réelle (1)" onClick={() => regler(1)}>
+        <span class="croquis-gestes croquis-zoom" role="group" aria-label={tr("Zoom")}>
+          <Bouton nom="moins" libelle={tr("Zoom arrière")} touche="-" onClick={() => parCran(-1)} />
+          <button class="fichier-taux mono" aria-label={tr("Taille réelle")} title={tr("Taille réelle (1)")} onClick={() => regler(1)}>
             {Math.round(echelle() * 100)} %
           </button>
-          <Bouton nom="plus" libelle="Zoom avant" touche="+" onClick={() => parCran(1)} />
-          <Bouton nom="plein" libelle="Voir en entier" touche="0" actif={zoom() === "page"} onClick={() => regler("page")} />
+          <Bouton nom="plus" libelle={tr("Zoom avant")} touche="+" onClick={() => parCran(1)} />
+          <Bouton nom="plein" libelle={tr("Voir en entier")} touche="0" actif={zoom() === "page"} onClick={() => regler("page")} />
         </span>
       </div>
     </div>

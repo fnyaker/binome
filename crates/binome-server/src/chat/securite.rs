@@ -1,6 +1,7 @@
 //! Sécurité de la conversation : approbations, arrêt d'urgence, projet
 //! archivé. Les règles sont décrites dans `docs/securite.md`.
 
+use binome_langue::tr;
 use std::time::Duration;
 
 use binome_agents::Agents;
@@ -8,7 +9,7 @@ use binome_agents::container;
 use binome_core::protocol::{
     AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
-use binome_store::heritage::{ApprovalMode, DEFAULT_AGENT_GUIDANCE, Effective, Overrides};
+use binome_store::heritage::{ApprovalMode, Effective, Overrides, default_agent_guidance};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, PendingPermission, State};
@@ -29,7 +30,7 @@ pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 45] = [
+pub(crate) const WRITE_TOOLS: [&str; 48] = [
     "retenir",
     "oublier",
     "ecrire",
@@ -64,6 +65,9 @@ pub(crate) const WRITE_TOOLS: [&str; 45] = [
     "montrer_fichier",
     "repondre_annotation",
     "dessiner_croquis",
+    "creer_image",
+    "retoucher_image",
+    "retoucher_par_modele",
     "commiter",
     "pousser",
     "recuperer",
@@ -98,9 +102,10 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
         ApprovalKind::Merge => "Travail d'un agent à reprendre",
+        ApprovalKind::Image => "Image demandée à un service",
         ApprovalKind::ProjectOptions => "Option de projet",
-        ApprovalKind::ProjectMethod => "Méthode du projet",
-        ApprovalKind::SharedMethod => "Méthode de tous les projets",
+        ApprovalKind::ProjectMethod => tr!("Méthode du projet"),
+        ApprovalKind::SharedMethod => tr!("Méthode de tous les projets"),
     }
 }
 
@@ -151,7 +156,7 @@ impl Inner {
                 }
                 texte
             }
-            Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
+            Err(_) => default_agent_guidance().to_string(),
         };
         self.avec_limites(agent, self.avec_role(agent, travail))
     }
@@ -415,7 +420,8 @@ mod tests {
                 "Accès réseau nouveau",
                 "Flux créé par un agent",
                 "Écriture d'une carte",
-                "Travail d'un agent à reprendre"
+                "Travail d'un agent à reprendre",
+                "Image demandée à un service"
             ]
         );
     }

@@ -32,7 +32,7 @@ fn lancer(data: &Path) -> Child {
         .spawn()
         .unwrap();
     let sortie = BufReader::new(moteur.stdout.take().unwrap());
-    let pret = |l: std::io::Result<String>| l.unwrap().contains("Binome est prêt");
+    let pret = |l: std::io::Result<String>| l.unwrap().contains("/#token=");
     assert!(sortie.lines().any(pret));
     moteur
 }

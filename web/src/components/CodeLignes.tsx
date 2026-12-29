@@ -10,6 +10,7 @@ import { type Plage, liaisonDe } from "../liaisonCode";
 import { Choix } from "./Champs";
 import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 export default function CodeLignes(props: {
   ctx: ContexteEdition;
@@ -39,11 +40,11 @@ export default function CodeLignes(props: {
             fallback={
               <>
                 <Show when={props.dernier}>
-                  {(d) => <span class="code-dernier">Dernier changement : {auteurDe(d())}</span>}
+                  {(d) => <span class="code-dernier">{tr("Dernier changement : {auteur}", { auteur: auteurDe(d()) })}</span>}
                 </Show>
                 <Show when={ctx.habit ? !ctx.seule() : parler()}>
                   <span class="code-indice">
-                    {ctx.habit ? "Choisis un passage pour l'annoter ou le citer." : "Choisis des lignes pour les citer ou les commenter."}
+                    {ctx.habit ? tr("Choisis un passage pour l'annoter ou le citer.") : tr("Choisis des lignes pour les citer ou les commenter.")}
                   </span>
                 </Show>
               </>
@@ -56,7 +57,7 @@ export default function CodeLignes(props: {
                   <Show when={parler()}>
                     <button class="court" onClick={citerIci}>
                       <Icone nom="citer" taille={14} />
-                      Citer dans le fil
+                      {tr("Citer dans le fil")}
                     </button>
                   </Show>
                   <Show
@@ -65,7 +66,7 @@ export default function CodeLignes(props: {
                       <Show when={parler()}>
                         <button class="court" onClick={() => setCommente({ ...p() })}>
                           <Icone nom="fil" taille={14} />
-                          Commenter
+                          {tr("Commenter")}
                         </button>
                       </Show>
                     }
@@ -74,7 +75,7 @@ export default function CodeLignes(props: {
                       <Show when={!ctx.seule()}>
                         <button class="court" onClick={() => h().annoter({ ...p() }, citer(props.chemin, props.texte, p().de, p().a).text)}>
                           <Icone nom="crayon" taille={14} />
-                          Annoter
+                          {tr("Annoter")}
                         </button>
                       </Show>
                     )}
@@ -90,16 +91,16 @@ export default function CodeLignes(props: {
             ctx={ctx}
             nom={`commentaire.${ctx.sync.projectId}.${props.chemin}`}
             titre={compteLignes(p.de, p.a)}
-            invite="Pourquoi pas une boucle ici ?"
-            envoyer="Commenter"
+            invite={tr("Pourquoi pas une boucle ici ?")}
+            envoyer={tr("Commenter")}
             obligatoire
             agent={destinataire(props.dernier, ctx.agents())}
             onFermer={() => setCommente(null)}
             onEnvoyer={async (mot, agent) => {
               const nom = ctx.agents().find((a) => a.id === agent)!.name;
               if (!ctx.sync.say(`@${nom} ${mot}`, FIL, [citer(props.chemin, props.texte, p.de, p.a)]))
-                throw new Error("Pas envoyé : la connexion est coupée. Ton mot reste ici.");
-              ctx.dire(`Envoyé à ${nom}, dans le fil.`);
+                throw new Error(tr("Pas envoyé : la connexion est coupée. Ton mot reste ici."));
+              ctx.dire(tr("Envoyé à {nom}, dans le fil.", { nom }));
             }}
           />
         )}
@@ -147,7 +148,7 @@ export function MotAUnAgent(props: {
       <span class="mono">{props.titre}</span>
       <textarea
         ref={champ}
-        aria-label="Ton mot"
+        aria-label={tr("Ton mot")}
         rows={2}
         placeholder={props.invite}
         value={mot()}
@@ -165,19 +166,17 @@ export function MotAUnAgent(props: {
       <div class="code-mot-pied">
         <Show
           when={props.ctx.agents().length > 1}
-          fallback={<span>à {props.ctx.agents().find((a) => a.id === agent())?.name}</span>}
+          fallback={<span>{tr("à {nom}||destinataire", { nom: props.ctx.agents().find((a) => a.id === agent())?.name })}</span>}
         >
           <Choix
-            label="À quel agent"
+            label={tr("À quel agent")}
             valeur={agent()}
-            options={props.ctx.agents().map((a) => ({ valeur: a.id, libelle: `à ${a.name}` }))}
+            options={props.ctx.agents().map((a) => ({ valeur: a.id, libelle: tr("à {nom}||destinataire", { nom: a.name }) }))}
             onChange={setAgent}
           />
         </Show>
         <span class="code-pied-gestes">
-          <button class="court" type="button" onClick={props.onFermer}>
-            Annuler
-          </button>
+          <button class="court" type="button" onClick={props.onFermer}>{tr("Annuler")}</button>
           <button class="court primary" type="submit" disabled={!pret()}>
             {props.envoyer}
           </button>

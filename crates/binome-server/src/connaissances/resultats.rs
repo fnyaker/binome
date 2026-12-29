@@ -4,6 +4,7 @@
 use binome_connaissances::extrait::extraire;
 use binome_connaissances::index::Trouve;
 use binome_core::fichiers::Racine;
+use binome_core::historique::Service;
 use binome_store::coffre::Masque;
 use serde::Serialize;
 
@@ -52,7 +53,9 @@ impl Resultat {
         let chemin = t.cle.strip_prefix("fichier:").map(String::from);
         let reference = match (&chemin, &d.cible) {
             (Some(c), _) => reference_fichier(c, t.passage.lignes, t.passage.page),
-            (None, Some(id)) => sources::cle(&t.genre, id),
+            (None, Some(id)) => {
+                reference_fichier(&sources::cle(&t.genre, id), None, t.passage.page)
+            }
             (None, None) => t.cle.clone(),
         };
         let titre = match &chemin {
@@ -97,9 +100,19 @@ pub(super) fn portees(room: &Room, agent: Option<&str>) -> Vec<String> {
                 .map(|r| sources::portee_racine(&r)),
         );
     }
+    out.extend(services_lisibles(room, agent.is_some()).map(sources::portee_service));
     let canaux = room.chat().canaux_prives(agent);
     out.extend(canaux.iter().map(|c| sources::portee_canal(c)));
     out
+}
+
+/// Les conversations importées : toutes pour l'humain ; pour un agent, celles
+/// que l'humain a ouvertes.
+fn services_lisibles(room: &Room, agent: bool) -> impl Iterator<Item = Service> {
+    let base = room.chat().store().historique(&room.id).ok().flatten();
+    let services = base.and_then(|h| h.services().ok()).unwrap_or_default();
+    let lisibles = services.into_iter().filter(move |s| !agent || s.agents);
+    lisibles.map(|s| s.service)
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 
 import type { NomIcone } from "./components/Icone";
 import { REGLAGES } from "./heritage";
+import { LANGUE_DE_BINOME } from "./langues/langue";
 import { APPROVAL_KINDS } from "./securite";
 
 export interface ReglageCite {
@@ -29,7 +30,7 @@ const APPLICATION: Rubrique[] = [
     id: "general",
     nom: "Général",
     icone: "reglages",
-    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
+    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: LANGUE_DE_BINOME, mots: "language english français anglais traduction" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
   },
   {
     id: "agents",
@@ -37,7 +38,7 @@ const APPLICATION: Rubrique[] = [
     icone: "agent",
     reglages: [
       { nom: "Harness", mots: "modèle effort contexte max compacter détection par défaut claude codex opencode se connecter compte connexion abonnement login" },
-      { nom: "Installer un harness", mots: "ajouter télécharger npm claude codex gemini cursor copilot qwen grok kimi goose devin kilo pi serveur" },
+      { nom: "Installer un harness", mots: "ajouter télécharger npm claude codex antigravity google gemini cursor copilot qwen grok kimi goose devin kilo pi serveur" },
       { nom: "Consigne des agents", mots: "prompt instructions façon de travailler règles" },
       { nom: "Dossier de travail des agents", mots: "copie séparée worktree isoler parallèle" },
       { nom: "Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)", mots: "verrou réservation cadenas" },
@@ -86,6 +87,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
       { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
+      { nom: "Barrière renforcée", mots: "gvisor sécurité isolation méfiance bac à sable noyau" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },
@@ -103,6 +105,12 @@ const APPLICATION: Rubrique[] = [
   },
   { id: "secrets", nom: "Secrets", icone: "cle", reglages: [{ nom: "Secrets de l'application", mots: "jeton clé api token mot de passe" }] },
   { id: "mcp", nom: "Serveurs MCP", icone: "prise", reglages: [{ nom: "Serveurs MCP", mots: "outils commande adresse" }] },
+  {
+    id: "services",
+    nom: "Services reliés",
+    icone: "reunion",
+    reglages: [{ nom: "Services reliés", mots: "google gmail mail courriel agenda calendrier drive notion linear compte connexion connecteur oauth relier" }],
+  },
   {
     id: "plugins",
     nom: "Plugins",
@@ -204,6 +212,7 @@ const APPLICATION: Rubrique[] = [
     nom: "Images et captures",
     icone: "image",
     reglages: [
+      { nom: "Modèles d'images", mots: "créer générer retoucher openai gemini google stable diffusion localai clé api service" },
       { nom: "Taille d'une image (Mo)" },
       { nom: "Images par message" },
       { nom: "Clip : durée (secondes)", mots: "vidéo" },
@@ -269,17 +278,21 @@ const APPLICATION: Rubrique[] = [
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
       { nom: "Défilement sur le canevas", mots: "molette touchpad pavé tactile souris trackpad zoom pincer deux doigts" },
       { nom: "Me prévenir quand les agents ont fini ou m'attendent", mots: "notification alerte approbation accord avis navigateur" },
+      { nom: "Même quand Binome est fermé", mots: "notification push sonner téléphone prévenir alerte écran verrouillé" },
       { nom: "Résumé à mon retour", mots: "absence nouveautés notifications bilan pause" },
       ACCES,
     ],
   },
 ];
 
-/** Les rubriques des Réglages ; l'accès d'un téléphone et les machines reliées
- * ne se montrent qu'au propriétaire, sur la machine ou sur un appareil à lui
+/** Ce qu'un appareil invité ne peut ni voir ni changer. */
+const AU_PROPRIETAIRE = ["machines", "services"];
+
+/** Les rubriques des Réglages ; l'accès d'un téléphone, les machines et les
+ * services reliés ne se montrent qu'au propriétaire, sur la machine ou sur un appareil à lui
  * (moi.ts). */
 export const rubriquesApplication = (proprietaire: boolean): Rubrique[] =>
-  APPLICATION.filter((r) => proprietaire || r.id !== "machines").map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
+  APPLICATION.filter((r) => proprietaire || !AU_PROPRIETAIRE.includes(r.id)).map((r) => ({ ...r, reglages: r.reglages.filter((x) => proprietaire || x !== ACCES) }));
 
 /** Un réglage hérité se cherche avec les mêmes mots qu'à l'application. */
 const motsDe = (nom: string) => APPLICATION.flatMap((r) => r.reglages).find((x) => x.nom === nom)?.mots ?? "";

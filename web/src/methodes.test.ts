@@ -196,10 +196,10 @@ describe("écrire une méthode", () => {
     expect(refusMethode({ ...bon, description: " \n" }, [])).toBe("Dis en une phrase à quoi elle sert : c'est ce que l'agent lit d'abord.");
     expect(refusMethode({ ...bon, texte: " " }, [])).toBe("Écris comment s'y prendre.");
     expect(refusMethode({ ...bon, description: "é".repeat(1024) }, [])).toBeNull();
-    expect(refusMethode({ ...bon, description: "é".repeat(1025) }, [])).toBe("Description trop longue : 1024 caractères au plus.");
+    expect(refusMethode({ ...bon, description: "é".repeat(1025) }, [])).toBe("Description trop longue : 1\u202f024 caractères au plus.");
     // Un caractère hors du plan de base compte pour un.
     expect(refusMethode({ ...bon, texte: "\u{1D54F}".repeat(40_000) }, [])).toBeNull();
-    expect(refusMethode({ ...bon, texte: "a".repeat(40_001) }, [])).toBe("Texte trop long : 40000 caractères au plus.");
+    expect(refusMethode({ ...bon, texte: "a".repeat(40_001) }, [])).toBe("Texte trop long : 40\u202f000 caractères au plus.");
     const mots = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`).join(",");
     expect(refusMethode({ ...bon, mots: mots(100) }, [])).toBeNull();
     expect(refusMethode({ ...bon, mots: mots(101) }, [])).toBe("Trop de mots : 100 au plus.");

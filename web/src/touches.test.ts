@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { combinaisons, ariaDe, ecritUnSigne, normale, pressee, refusDe } from "./touches";
+import { combinaisons, ariaDe, ecritUnSigne, normale, pressee } from "./touches";
+import { dite, refusDe } from "./touches-dites";
+import { choisirLangue } from "./langues/langue";
 
 const t = (key: string, plus: Partial<KeyboardEvent> = {}) => ({ key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...plus });
 
@@ -129,5 +131,16 @@ describe("chaque touche qui a un nom", () => {
     // Un chiffre est un code « Digit » et un seul chiffre, rien autour.
     for (const code of ["Digit12", "xDigit1"]) expect(combinaisons(t("a", { code })), code).toEqual(["A"]);
     for (const c of ["a?", "?a", "xSuppr", "Finale", "F1x", "Tabulation"]) expect(refusDe(c), c).toContain("seule sert à écrire");
+  });
+});
+
+describe("les touches dans une autre langue", () => {
+  afterEach(() => choisirLangue("fr", {}));
+
+  it("se disent dans celle de l'interface", () => {
+    expect(dite("Ctrl+Maj+Suppr")).toBe("Ctrl+Maj+Suppr");
+    choisirLangue("en", { "Maj||touche": "Shift", "Suppr||touche": "Del", "« {touches} » sert déjà à circuler, à valider ou à copier.": "“{touches}” is taken." });
+    expect(["Ctrl+Maj+Suppr", "Maj++", "F2"].map(dite)).toEqual(["Ctrl+Shift+Del", "Shift++", "F2"]);
+    expect(refusDe("Maj+Entrée")).toBe("“Shift+Entrée” is taken.");
   });
 });

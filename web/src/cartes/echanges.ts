@@ -1,6 +1,8 @@
 // Les échanges entre cartes vus de l'interface (docs/echanges.md) : les sujets
 // déjà utilisés dans le projet, et les cartes reliées à une carte.
 
+import { tr } from "../langues/langue";
+
 export interface ElementEchange {
   kind: string;
   text?: string;
@@ -33,7 +35,7 @@ export function declares(el: ElementEchange | undefined, cle: "publie" | "ecoute
   return new Map(Object.entries(Object(v)).map(([s, t]) => [s, typeof t === "string" ? t : ""]));
 }
 
-const titre = (el: ElementEchange) => el.text?.trim() || "Sans titre";
+const titre = (el: ElementEchange) => el.text?.trim() || tr("Sans titre");
 
 export function sujetsDuProjet(elements: Record<string, ElementEchange>): SujetProjet[] {
   const sujets = new Map<string, SujetProjet>();
@@ -53,7 +55,7 @@ export function sujetsDuProjet(elements: Record<string, ElementEchange>): SujetP
 
 /** Un sujet en une ligne, pour en choisir un : « table · publié par Brochage ». */
 export function libelleSujet(s: SujetProjet): string {
-  const qui = s.publie.length > 0 ? `publié par ${s.publie.join(", ")}` : `écouté par ${s.ecoute.join(", ")}`;
+  const qui = s.publie.length > 0 ? tr("publié par {publie}", { publie: s.publie.join(", ") }) : tr("écouté par {ecoute}", { ecoute: s.ecoute.join(", ") });
   return s.type ? `${s.type} · ${qui}` : qui;
 }
 
@@ -84,7 +86,7 @@ export function liensDe(elements: Record<string, ElementEchange>, id: string): L
 /** Un échange en mots. */
 export function dire(l: Lien): string {
   const cartes = l.cartes.join(", ");
-  if (l.sens === "publie") return cartes ? `Envoie à ${cartes}` : "Envoie, mais aucune carte n'écoute encore";
-  if (l.sens === "ecoute") return cartes ? `Reçoit de ${cartes}` : "Attend : aucune carte ne publie encore";
-  return cartes ? `Partage avec ${cartes}` : "Partagé, mais aucune autre carte ne s'en sert encore";
+  if (l.sens === "publie") return cartes ? tr("Envoie à {cartes}", { cartes }) : tr("Envoie, mais aucune carte n'écoute encore");
+  if (l.sens === "ecoute") return cartes ? tr("Reçoit de {cartes}", { cartes }) : tr("Attend : aucune carte ne publie encore");
+  return cartes ? tr("Partage avec {cartes}", { cartes }) : tr("Partagé, mais aucune autre carte ne s'en sert encore");
 }

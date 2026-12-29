@@ -5,6 +5,7 @@
 mod adresse;
 pub(crate) mod api;
 mod apres;
+pub(crate) mod github;
 pub(crate) mod lancer;
 mod lecture;
 pub(crate) mod outils;
@@ -24,6 +25,7 @@ use std::time::Duration;
 use binome_agents::container;
 use binome_core::fichiers::{Chemin, est_texte};
 use binome_core::protocol::ServerMsg;
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 use binome_store::settings::GitIdentity;
 use serde::{Deserialize, Serialize};
@@ -45,9 +47,9 @@ const MESSAGE_MAX: usize = 20_000;
 /// fait pas attendre plus longtemps que cela.
 const ATTENTE_IMAGE: Duration = Duration::from_secs(20);
 
-const ABSENT: &str = "Ce dossier n'a pas encore de dépôt Git.";
+const ABSENT: &str = texte!("Ce dossier n'a pas encore de dépôt Git.");
 const SANS_IDENTITE: &str =
-    "Git ne sait pas qui est l'auteur : donne ton nom et ton adresse e-mail.";
+    texte!("Git ne sait pas qui est l'auteur : donne ton nom et ton adresse e-mail.");
 
 /// Le Git d'une salle : ce qui écrit passe à son tour.
 #[derive(Default)]
@@ -190,6 +192,12 @@ fn paire(avant: Contenu, apres: Contenu) -> Paire {
     }
 }
 
+/// Un contenu venu d'ailleurs, avant et après ; `None` : pas de fichier.
+pub(crate) fn paire_d_octets(avant: Option<Vec<u8>>, apres: Option<Vec<u8>>) -> Paire {
+    let lire = |o: Option<Vec<u8>>| o.map_or(Contenu::Absent, Contenu::de);
+    paire(lire(avant), lire(apres))
+}
+
 /// Le fichier du disque, dans `travail` seulement : un dossier qui est un lien
 /// ne mène pas dehors, et un lien se montre comme Git le garde, par sa cible.
 fn sur_le_disque(travail: &Path, relatif: &[u8]) -> Contenu {
@@ -225,37 +233,46 @@ fn expliquer(s: &Sortie) -> String {
     let connus = [
         (
             ".lock': File exists",
-            "Un autre Git travaille dans ce dossier : réessaie dans un instant.",
+            tr!("Un autre Git travaille dans ce dossier : réessaie dans un instant."),
         ),
         (
             "during a merge",
-            "Une fusion est en cours dans ce dépôt : demande à un agent de la finir, ou finis-la dans un terminal.",
+            tr!(
+                "Une fusion est en cours dans ce dépôt : demande à un agent de la finir, ou finis-la dans un terminal."
+            ),
         ),
         (
             "dubious ownership",
-            "Ce dépôt appartient à un autre compte du PC : Git refuse d'y toucher.",
+            tr!("Ce dépôt appartient à un autre compte du PC : Git refuse d'y toucher."),
         ),
         (
             "would be overwritten by checkout",
-            "Des fichiers changés seraient perdus en changeant de branche : fais d'abord un commit.",
+            tr!(
+                "Des fichiers changés seraient perdus en changeant de branche : fais d'abord un commit."
+            ),
         ),
         (
             "You have not concluded your",
-            "Une fusion est en cours dans ce dépôt : demande à un agent de la finir, ou finis-la dans un terminal.",
+            tr!(
+                "Une fusion est en cours dans ce dépôt : demande à un agent de la finir, ou finis-la dans un terminal."
+            ),
         ),
-        ("already exists", "Cette branche existe déjà."),
-        ("invalid reference", "Cette branche n'existe pas."),
-        ("nothing to commit", "Rien n'a changé dans ces fichiers."),
+        ("already exists", tr!("Cette branche existe déjà.")),
+        ("invalid reference", tr!("Cette branche n'existe pas.")),
+        (
+            "nothing to commit",
+            tr!("Rien n'a changé dans ces fichiers."),
+        ),
         (
             "no changes added to commit",
-            "Rien n'a changé dans ces fichiers.",
+            tr!("Rien n'a changé dans ces fichiers."),
         ),
     ];
     connus
         .iter()
         .find(|(motif, _)| dit.contains(motif))
         .map_or_else(
-            || format!("Git a refusé : {}", adresse::sans_secret(&dernieres(&dit))),
+            || tr!("Git a refusé : {}", adresse::sans_secret(&dernieres(&dit))),
             |(_, texte)| texte.to_string(),
         )
 }
@@ -294,9 +311,7 @@ fn choisir<'a>(changes: &'a [Fichier], chemins: &[String]) -> Result<Vec<&'a Fic
             }
         }
         if !trouve {
-            return Err(format!(
-                "« {voulu} » n'a pas changé depuis le dernier commit."
-            ));
+            return Err(tr!("« {voulu} » n'a pas changé depuis le dernier commit."));
         }
     }
     let gardes = changes.iter().zip(choisis).filter(|(_, c)| *c);
@@ -347,9 +362,9 @@ async fn image(room: &Room, conteneur: &Conteneur, attente: Duration) -> Result<
         image
     });
     match tokio::time::timeout(attente, construction).await {
-        Ok(fin) => fin.map_err(|e| format!("Image des conteneurs : {e}."))?,
+        Ok(fin) => fin.map_err(|e| tr!("Image des conteneurs : {e}."))?,
         Err(_) => Err(
-            "Le conteneur de Git se prépare (quelques minutes, la première fois) : réessaie ensuite."
+            tr!("Le conteneur de Git se prépare (quelques minutes, la première fois) : réessaie ensuite.")
                 .into(),
         ),
     }
@@ -358,12 +373,12 @@ async fn image(room: &Room, conteneur: &Conteneur, attente: Duration) -> Result<
 impl Room {
     /// Refuse d'écrire dans le dépôt d'un projet archivé, fermé ou plus récent
     /// que Binome.
-    fn depot_modifiable(&self) -> Result<(), String> {
+    pub(crate) fn depot_modifiable(&self) -> Result<(), String> {
         if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
+            return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err("Le projet est archivé : son dépôt Git ne change plus.".into());
+            return Err(tr!("Le projet est archivé : son dépôt Git ne change plus.").into());
         }
         Ok(())
     }
@@ -380,7 +395,7 @@ impl Room {
         let mut conteneur = self.chat().conteneur_git()?;
         if let Some(c) = &mut conteneur {
             c.image = image(self, c, ATTENTE_IMAGE).await?;
-            let rate = |e: std::io::Error| format!("Conteneur de Git : {e}.");
+            let rate = |e: std::io::Error| tr!("Conteneur de Git : {e}.");
             std::fs::create_dir_all(&c.home).map_err(rate)?;
             c.home = c.home.canonicalize().map_err(rate)?;
         }
@@ -402,7 +417,7 @@ impl Room {
     /// Git, s'il y a un dépôt.
     async fn git_du_depot(&self) -> Result<Git, String> {
         if !self.a_un_depot()? {
-            return Err(ABSENT.into());
+            return Err(dire(ABSENT).into());
         }
         self.git().await
     }
@@ -451,7 +466,7 @@ impl Room {
         self.depot_modifiable()?;
         let _tour = self.depot.verrou.lock().await;
         if self.a_un_depot()? {
-            return Err("Ce dossier a déjà un dépôt Git.".into());
+            return Err(tr!("Ce dossier a déjà un dépôt Git.").into());
         }
         let init = Commande::nouvelle(["init", "-q", "--template=", "-b", "main"]);
         reussie(vec![self.git().await?.une(init).await?])?;
@@ -463,7 +478,7 @@ impl Room {
     pub(crate) async fn changer_branche(&self, nom: &str, creer: bool) -> Result<(), String> {
         self.depot_modifiable()?;
         if !adresse::branche_valide(nom) {
-            return Err(format!("« {nom} » n'est pas un nom de branche."));
+            return Err(tr!("« {nom} » n'est pas un nom de branche."));
         }
         let _tour = self.depot.verrou.lock().await;
         let sorte = if creer { "--create" } else { "--no-guess" };
@@ -487,7 +502,7 @@ impl Room {
         let Some(f) = statut.fichiers.iter().find(|f| f.chemin == chemin) else {
             // Rien n'a changé : les deux côtés sont le dernier commit.
             return match blob(sorties.first()) {
-                Contenu::Absent => Err(format!("Fichier introuvable : « {chemin} ».")),
+                Contenu::Absent => Err(tr!("Fichier introuvable : « {chemin} ».")),
                 c => Ok(paire(c.clone(), c)),
             };
         };
@@ -554,7 +569,7 @@ impl Room {
         let f = fichiers
             .into_iter()
             .find(|f| f.chemin == chemin)
-            .ok_or_else(|| format!("Ce commit ne change pas « {chemin} »."))?;
+            .ok_or_else(|| tr!("Ce commit ne change pas « {chemin} »."))?;
         let ids: Vec<&String> = [&f.ids.0, &f.ids.1].into_iter().flatten().collect();
         let commandes: Vec<_> = ids.iter().map(|id| contenu_de(id).facultative()).collect();
         let mut contenus = git.suite(&commandes).await?.into_iter();
@@ -578,15 +593,15 @@ impl Room {
         self.depot_modifiable()?;
         let message = message.trim();
         if message.is_empty() {
-            return Err("Écris le message du commit.".into());
+            return Err(tr!("Écris le message du commit.").into());
         }
         if message.chars().count() > MESSAGE_MAX || message.contains('\0') {
-            return Err(format!(
+            return Err(tr!(
                 "Le message du commit est trop long : {MESSAGE_MAX} caractères au plus."
             ));
         }
         if chemins.is_empty() {
-            return Err("Choisis au moins un fichier.".into());
+            return Err(tr!("Choisis au moins un fichier.").into());
         }
         let auteur = match identite {
             Some(d) => {
@@ -595,7 +610,7 @@ impl Room {
                 i
             }
             None => {
-                let i = self.identite().await.ok_or(SANS_IDENTITE)?;
+                let i = self.identite().await.ok_or(dire(SANS_IDENTITE))?;
                 GitIdentity::new(&i.nom, &i.email)?
             }
         };
@@ -605,7 +620,7 @@ impl Room {
         let statut = lecture::statut(&statut.sortie);
         let choisis = choisir(&statut.fichiers, chemins)?;
         if let Some(f) = choisis.iter().find(|f| f.genre == Genre::Conflit) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est en conflit : une fusion est en cours, à finir d'abord.",
                 f.chemin
             ));
@@ -706,11 +721,11 @@ async fn lire(git: &Git) -> Result<Lu, String> {
         .await?;
     let sorties = reussie_sauf_facultatives(sorties)?;
     let [statut, refs, config, log, restent, compte] = &sorties[..] else {
-        return Err("Réponse de Git incomplète.".into());
+        return Err(tr!("Réponse de Git incomplète.").into());
     };
     if statut.coupee {
         return Err(
-            "Trop de fichiers changés pour les montrer : écarte les dossiers fabriqués avec un .gitignore."
+            tr!("Trop de fichiers changés pour les montrer : écarte les dossiers fabriqués avec un .gitignore.")
                 .into(),
         );
     }
@@ -739,7 +754,7 @@ async fn lire(git: &Git) -> Result<Lu, String> {
         etat: EtatGit {
             etat: Etat::Pret,
             raison: trop.then(|| {
-                format!(
+                tr!(
                     "Plus de {FICHIERS_MAX} fichiers changés : seuls les premiers sont listés. Écarte les dossiers fabriqués avec un .gitignore."
                 )
             }),
@@ -815,7 +830,7 @@ fn commit(id: &str) -> Result<&str, String> {
 }
 
 fn commit_inconnu(id: &str) -> String {
-    format!("Commit introuvable : « {id} ».")
+    tr!("Commit introuvable : « {id} ».")
 }
 
 /// Les fichiers d'un commit, comparé à son premier parent.

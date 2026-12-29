@@ -4,6 +4,7 @@
 //! `appareils.json` est à côté de `reglages.json`. Il ne garde qu'une
 //! empreinte de chaque jeton : le lire ne donne pas accès au moteur.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -21,10 +22,10 @@ pub const NOM_MAX: usize = 60;
 pub enum Mode {
     /// Tailscale Serve fournit le nom et le certificat, dans le réseau privé
     /// de l'humain ; le moteur n'écoute toujours que sur le PC.
-    #[default]
     Tailscale,
     /// Le moteur écoute sur une adresse du réseau local, avec un certificat
     /// fait ici, à installer sur l'appareil.
+    #[default]
     Certificat,
 }
 
@@ -56,32 +57,32 @@ impl AccesDistant {
     /// Vérifie les réglages et normalise le nom.
     pub fn valider(mut self) -> Result<Self, String> {
         if self.apercus > APERCUS_MAX {
-            return Err(format!("au plus {APERCUS_MAX} aperçus à distance"));
+            return Err(tr!("au plus {APERCUS_MAX} aperçus à distance"));
         }
         let saisi = self.nom.trim();
         if saisi.is_empty() {
             if self.actif {
-                return Err("il faut le nom ou l'adresse du PC".into());
+                return Err(tr!("il faut le nom ou l'adresse du PC").into());
             }
             self.nom = String::new();
             return Ok(self);
         }
-        let nom = normalize_host(saisi)
-            .ok_or_else(|| format!("« {saisi} » n'est pas un nom de machine"))?;
+        let nom =
+            normalize_host(saisi).ok_or_else(|| tr!("« {saisi} » n'est pas un nom de machine"))?;
         let ip = nom.parse::<std::net::IpAddr>().ok();
         if nom == "localhost" || nom.ends_with(".localhost") || ip.is_some_and(|i| i.is_loopback())
         {
-            return Err(format!("« {nom} » désigne ce PC pour lui-même"));
+            return Err(tr!("« {nom} » désigne ce PC pour lui-même"));
         }
         match (self.mode, ip) {
             (Mode::Certificat, None) => {
-                return Err("en mode certificat, donne l'adresse IP du PC".into());
+                return Err(tr!("en mode certificat, donne l'adresse IP du PC").into());
             }
             (Mode::Certificat, Some(ip)) if !est_privee(ip) => {
-                return Err(format!("« {nom} » n'est pas une adresse de réseau privé"));
+                return Err(tr!("« {nom} » n'est pas une adresse de réseau privé"));
             }
             (Mode::Tailscale, Some(_)) => {
-                return Err("avec Tailscale, donne le nom du PC, pas son adresse".into());
+                return Err(tr!("avec Tailscale, donne le nom du PC, pas son adresse").into());
             }
             _ => {}
         }
@@ -156,7 +157,7 @@ impl Appareil {
         Self {
             id: id.into(),
             nom: if nom.is_empty() {
-                "Appareil".into()
+                tr!("Appareil").into()
             } else {
                 nom
             },
@@ -218,7 +219,7 @@ mod tests {
         let a: AccesDistant = serde_json::from_str("{}").unwrap();
         assert_eq!(a, AccesDistant::default());
         assert!(!a.actif);
-        assert_eq!((a.mode, a.apercus), (Mode::Tailscale, 3));
+        assert_eq!((a.mode, a.apercus), (Mode::Certificat, 3));
         assert!(a.valider().is_ok(), "sans nom tant qu'il est fermé");
     }
 

@@ -7,6 +7,7 @@ use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
 use binome_core::{Actor, ActorKind};
+use binome_langue::tr;
 
 /// Un [`Actor`] en JSON, sans autre caractère que l'ASCII.
 const ENTETE: &str = "x-binome-acteur";
@@ -31,7 +32,7 @@ pub(crate) fn humain() -> Actor {
         .flatten()
         .unwrap_or_else(|| Actor {
             id: "humain".into(),
-            name: "Humain".into(),
+            name: tr!("Humain").into(),
             kind: ActorKind::Human,
         })
 }
@@ -54,7 +55,7 @@ pub(crate) fn assainir(mut a: Actor) -> Actor {
     a.name = mots.join(" ").chars().take(64).collect();
     a.id = a.id.chars().take(64).collect();
     if a.name.is_empty() {
-        a.name = "Humain".into();
+        a.name = tr!("Humain").into();
     }
     a
 }

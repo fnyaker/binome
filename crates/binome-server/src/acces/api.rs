@@ -7,6 +7,7 @@ use axum::extract::{Extension, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::{Json, http::HeaderMap};
+use binome_langue::tr;
 use binome_store::acces::{AccesDistant, Appareil, Mode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -89,9 +90,9 @@ pub(crate) async fn regler(
     let anciens = s.ports_acces(&avant).unwrap_or_default();
     let nouveaux = s.ports_acces(&voulu).map_err(ApiError::Conflict)?;
     if par_tailscale(&voulu) {
-        let outil = outil
-            .as_ref()
-            .ok_or_else(|| ApiError::Conflict("Tailscale n'est pas installé sur ce PC.".into()))?;
+        let outil = outil.as_ref().ok_or_else(|| {
+            ApiError::Conflict(tr!("Tailscale n'est pas installé sur ce PC.").into())
+        })?;
         tailscale::publier(outil, &nouveaux)
             .await
             .map_err(ApiError::Conflict)?;
@@ -139,7 +140,7 @@ pub(crate) async fn code(
     let actif = s
         .acces()
         .actif()
-        .ok_or_else(|| ApiError::Conflict("L'accès distant est fermé.".into()))?;
+        .ok_or_else(|| ApiError::Conflict(tr!("L'accès distant est fermé.").into()))?;
     let code = s
         .acces()
         .demander_code(proprietaire, de.map(|Extension(a)| a));
@@ -173,11 +174,12 @@ pub(crate) async fn associer(
 ) -> Result<Json<Value>, ApiError> {
     if provenance == Provenance::Local {
         return Err(ApiError::BadRequest(
-            "Cette machine n'a pas besoin d'être associée.".into(),
+            tr!("Cette machine n'a pas besoin d'être associée.").into(),
         ));
     }
-    let refus =
-        || ApiError::BadRequest("Ce code n'est pas ou plus valable. Demandes-en un autre.".into());
+    let refus = || {
+        ApiError::BadRequest(tr!("Ce code n'est pas ou plus valable. Demandes-en un autre.").into())
+    };
     let code = s.acces().accepter(&corps.code).ok_or_else(refus)?;
     let jeton = random_token();
     let mut a = Appareil::nouveau(&binome_core::new_id(), &corps.nom, &jeton, &maintenant())
@@ -238,7 +240,8 @@ pub(crate) async fn revoquer(
     let auteur = de.as_ref().map(|Extension(a)| a);
     s.acces()
         .changer_par(s.store(), auteur, |l| l.retain(|a| a.id != id))?;
-    let _ = s.acces().coupures.send(Some(id));
+    let _ = s.acces().coupures.send(Some(id.clone()));
+    s.sonnerie().oublier_appareil(&id)?;
     etat(&s, &de).await
 }
 

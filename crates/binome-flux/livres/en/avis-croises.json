@@ -1,0 +1,14 @@
+{
+  "Avis croisés": "Two opinions",
+  "Deux agents répondent chacun de leur côté, en même temps ; un troisième compare et tranche.": "Two agents each answer on their own, at the same time; a third compares and decides.",
+  "Deux avis ont été donnés sans se consulter. Dis où ils s'accordent, où ils divergent, puis tranche.\n\nQuestion : {{ entree.question }}\n\nPremier avis :\n{{ premier-avis.sortie }}\n\nSecond avis :\n{{ second-avis.sortie }}": "Two opinions were given without consulting each other. Say where they agree, where they differ, then decide.\n\nQuestion: {{ entree.question }}\n\nFirst opinion:\n{{ premier-avis.sortie }}\n\nSecond opinion:\n{{ second-avis.sortie }}",
+  "Départ": "Start",
+  "Les deux avis": "Both opinions",
+  "Note": "Note",
+  "Premier avis": "First opinion",
+  "Réponds à cette question en cherchant d'abord ce qui pourrait être faux dans la réponse évidente.\n\n{{ entree.question }}": "Answer this question by first looking for what could be wrong in the obvious answer.\n\n{{ entree.question }}",
+  "Réponds à cette question, avec tes raisons et ce dont tu n'es pas sûr.\n\n{{ entree.question }}": "Answer this question, with your reasons and what you are not sure about.\n\n{{ entree.question }}",
+  "Résultat": "Result",
+  "Second avis": "Second opinion",
+  "Synthèse": "Summary"
+}

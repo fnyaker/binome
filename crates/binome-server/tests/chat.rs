@@ -27,6 +27,8 @@ mod resume;
 mod roles;
 #[path = "chat/securite.rs"]
 mod securite;
+#[path = "chat/sonner.rs"]
+mod sonner;
 
 #[path = "chat/reseau.rs"]
 mod reseau;
@@ -41,11 +43,15 @@ mod connaissances;
 mod connexion;
 #[path = "chat/copies.rs"]
 mod copies;
+#[path = "chat/github.rs"]
+mod github;
 
 #[path = "chat/acces.rs"]
 mod acces;
 #[path = "chat/apprentissage.rs"]
 mod apprentissage;
+#[path = "chat/barriere.rs"]
+mod barriere;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]
@@ -84,8 +90,12 @@ mod flux;
 mod graphique;
 #[path = "chat/harness.rs"]
 mod harness;
+#[path = "chat/historique.rs"]
+mod historique;
 #[path = "chat/images.rs"]
 mod images;
+#[path = "chat/images_retouche.rs"]
+mod images_retouche;
 #[path = "chat/instantanes.rs"]
 mod instantanes;
 #[path = "chat/langages.rs"]
@@ -120,6 +130,8 @@ mod reserves;
 mod rust;
 #[path = "chat/serveurs.rs"]
 mod serveurs;
+#[path = "chat/services.rs"]
+mod services;
 #[path = "chat/terminal.rs"]
 mod terminal;
 #[path = "chat/tournois.rs"]
@@ -183,6 +195,8 @@ fn install_engine(bin: &Path, name: &str) {
     let script = r#"#!/bin/sh
 d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
+# Les options d'avant la commande (docs/barriere.md).
+while :; do case "$1" in --cgroup-manager|--runtime|--runtime-flag) shift 2 ;; *) break ;; esac; done
 case "$1" in
   images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
   image)
@@ -228,6 +242,7 @@ while [ $# -gt 0 ]; do
         *:/projet:ro) host="${2%:/projet:ro}" ;;
         *:/root) racine="${2%:/root}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
+        *:/image:ro) dossier_image="${2%:/image:ro}"; dossier_sortie=$(mktemp -d) ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
         *:/run/binome) sockets="${2%:/run/binome}"; export BINOME_PROXY_SOCKET="$sockets/proxy.sock" ;;
       esac
@@ -251,6 +266,14 @@ case "$1" in
     sleep 0.05; echo fin >> "$d/documents.log"
     [ -e "$d/document-casse" ] && { echo "Error: illisible" >&2; exit 1; }
     printf '%%PDF-1.7 '; exec cat "$document"/* ;;
+  binome-images*)
+    # Une retouche (docs/images.md § 3) : le vrai script, sur le PC.
+    [ -e "$d/script-lent" ] && { echo $$ > "$d/script.pid"; exec sleep 30; }
+    ENTREE="$dossier_image/entree.png" SORTIE="$dossier_sortie/sortie.${SORTIE##*.}"
+    export ENTREE SORTIE
+    prog="$4"; prog="${prog%% *}"
+    "$prog" "$dossier_image/script" >&2 && cat "$SORTIE"; code=$?
+    rm -rf "$dossier_sortie"; exit $code ;;
   binome-recettes*)
     # Une recette : le vrai relais, avec la seule entrée vers l'application.
     shift
@@ -2522,6 +2545,10 @@ async fn the_mcp_server_speaks_json_rpc() {
             "annotations",
             "repondre_annotation",
             "dessiner_croquis",
+            "creer_image",
+            "retoucher_image",
+            "retoucher_par_modele",
+            "suivre_image",
             "chercher",
             "lire_source",
             "retenir",
@@ -3934,6 +3961,10 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "annotations",
             "repondre_annotation",
             "dessiner_croquis",
+            "creer_image",
+            "retoucher_image",
+            "retoucher_par_modele",
+            "suivre_image",
             "chercher",
             "lire_source",
             "retenir",
@@ -5041,6 +5072,10 @@ async fn the_tool_list_depends_on_the_role() {
         "annotations",
         "repondre_annotation",
         "dessiner_croquis",
+        "creer_image",
+        "retoucher_image",
+        "retoucher_par_modele",
+        "suivre_image",
         "chercher",
         "lire_source",
         "retenir",
@@ -5141,7 +5176,7 @@ async fn the_agent_list_shows_who_is_duplicable_and_who_is_a_subagent() {
     .await;
     assert_eq!(
         e.ok("a1", "lister_agents", json!({})).await,
-        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable."
+        "- Chef : harness opencode, modèle par défaut (toi)\n- Ouvrier : harness opencode, fort — dupliquable, libre\n- Scribe : harness opencode, modèle par défaut, libre\n- Copie : harness opencode, fort — sous-agent de Chef (copie de Ouvrier), libre\nRôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
     let copy = e.agents_now()[3]["id"].as_str().unwrap().to_string();
     let seen = e.ok(&copy, "lister_agents", json!({})).await;

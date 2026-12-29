@@ -8,6 +8,7 @@ use axum::http::{HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use binome_langue::tr;
 use binome_store::versions::{MAX_VERSIONS, Proposition, Version};
 use serde::{Deserialize, Serialize};
 
@@ -73,7 +74,7 @@ pub(crate) async fn sur<T: Send + 'static>(
     Ok(fait.unwrap_or_else(|e| {
         Err(Echec::Refus(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Le moteur a rencontré une erreur : {e}."),
+            tr!("Le moteur a rencontré une erreur : {e}."),
         ))
     })?)
 }
@@ -271,7 +272,7 @@ async fn proposer(
     let agent = agents
         .into_iter()
         .find(|a| a.id == p.agent)
-        .ok_or_else(|| invalide("Cet agent n'est plus dans le projet."))?;
+        .ok_or_else(|| invalide(tr!("Cet agent n'est plus dans le projet.")))?;
     let auteur = crate::acteur::nomme(&p.nom);
     let ids = [agent.id.clone()];
     let (proposition, message) = sur(&room, move |c| {
@@ -361,7 +362,7 @@ fn copie_au_repos(room: &Room, agent: &str) -> Result<(), Echec> {
     }
     Err(Echec::Refus(
         StatusCode::CONFLICT,
-        format!(
+        tr!(
             "{} travaille dans cette copie : attends la fin de son tour, ou arrête-le.",
             room.chat().agent_name(agent)
         ),
@@ -387,11 +388,11 @@ async fn reprendre_copie(
             cle: copie.clone(),
             chemins: r.chemins,
             sceau: r.sceau,
-            resume: "Repris depuis sa copie".into(),
+            resume: tr!("Repris depuis sa copie").into(),
             message,
             essai: false,
         })?;
-        let avis = format!(
+        let avis = tr!(
             "L'humain a repris dans le projet, depuis ta copie : {}.",
             noms(&faits)
         );

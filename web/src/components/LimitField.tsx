@@ -4,6 +4,7 @@ import { Limit } from "../api";
 import { limitChoice, limitFrom } from "../securite";
 import { Choix, Nombre } from "./Champs";
 import type { Lien } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Une limite de conteneur : automatique, aucune, ou une valeur (au moins `min`). */
 export default function LimitField(
@@ -26,13 +27,13 @@ export default function LimitField(
         valeur={choice()}
         options={[
           { valeur: "auto", libelle: props.auto },
-          { valeur: "none", libelle: "Aucune limite" },
-          { valeur: "value", libelle: "Valeur" },
+          { valeur: "none", libelle: tr("Aucune limite") },
+          { valeur: "value", libelle: tr("Valeur") },
         ]}
         onChange={(v) => props.onChange(limitFrom(v as "auto" | "none" | "value", number(), props.min))}
       />
       <Show when={choice() === "value"}>
-        <Nombre label={`${props.label} : valeur`} min={props.min} valeur={number()} onChange={props.onChange} />
+        <Nombre label={tr("{label} : valeur", { label: props.label })} min={props.min} valeur={number()} onChange={props.onChange} />
       </Show>
     </>
   );

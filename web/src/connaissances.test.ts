@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type EtatConnaissances,
   type Resultat,
+  SOURCES,
   TEXTE_MAX,
   TITRE_MAX,
   absente,
@@ -57,6 +58,17 @@ const etat = (p: Partial<EtatConnaissances> = {}): EtatConnaissances => ({
 });
 
 describe("la carte", () => {
+  it("nomme et dessine chaque sorte de source", () => {
+    expect(SOURCES.map((s) => [s.type, s.nom, s.icone])).toEqual([
+      ["fichier", "Fichiers", "document"],
+      ["carte", "Cartes", "carte"],
+      ["document", "Documents", "journal"],
+      ["message", "Messages", "fil"],
+      ["memoire", "Mémoire", "idee"],
+      ["conversation", "ChatGPT et Claude", "fil"],
+    ]);
+  });
+
   it("se reconnaît à son manifeste", () => {
     expect(estConnaissances({ manifeste: { connaissances: true } })).toBe(true);
     expect(estConnaissances({ manifeste: { connaissances: "oui" } })).toBe(false);
@@ -136,6 +148,14 @@ describe("où vit un résultat", () => {
   it("une note de la mémoire : qui l'a écrite", () => {
     expect(place({ type: "memoire", cible: "n1", auteur: "Bob" })).toBe("Mémoire · Bob");
   });
+  it("une conversation importée : son service et sa date", () => {
+    expect(place({ type: "conversation", cible: "7", auteur: "Claude", quand: "2026-12-26T11:55:00Z" })).toBe("Claude · il y a 5 min");
+    expect(place({ type: "conversation", cible: "7", auteur: "Claude", quand: "" })).toBe("Claude");
+    expect(cibleDe(r({ type: "conversation", cible: "7", page: 12 }))).toEqual({ t: "conversation", id: "7", message: 12 });
+    expect(cibleDe(r({ type: "conversation", cible: "7" }))).toEqual({ t: "conversation", id: "7", message: 1 });
+    expect(cibleDe(r({ type: "conversation" }))).toBeNull();
+    expect(SOURCES.at(-1)).toEqual({ type: "conversation", nom: "ChatGPT et Claude", icone: "fil" });
+  });
 });
 
 describe("ouvrir la source", () => {
@@ -194,6 +214,8 @@ describe("l'état de l'index", () => {
     expect(phraseEtat(etat({ passages: 12, reste: 3 }))).toBe("12 passages, lecture en cours (reste 3)");
     expect(phraseEtat(etat({ passages: 0, reste: 1 }))).toBe("Lecture du projet en cours (reste 1)");
     expect(phraseEtat(etat({ plein: true }))).toBe("12 passages, index plein");
+    expect(phraseEtat(etat({ passages: 1, plein: true }))).toBe("1 passage, index plein");
+    expect(phraseEtat(etat({ passages: 1, reste: 3 }))).toBe("1 passage, lecture en cours (reste 3)");
     expect(phraseEtat(etat({ plein: true, reste: 2 }))).toBe("12 passages, index plein");
   });
   it("dit où en est la recherche par le sens", () => {

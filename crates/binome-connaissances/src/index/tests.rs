@@ -305,3 +305,11 @@ fn an_index_that_cannot_be_removed_says_why() {
     std::fs::create_dir(d.path().join(BASE)).unwrap();
     assert!(matches!(Index::ouvrir(d.path()), Err(Erreur::Disque(_))));
 }
+
+#[test]
+fn an_error_says_what_failed() {
+    let base = Erreur::from(rusqlite::Error::InvalidQuery);
+    assert!(base.to_string().starts_with("index illisible : "));
+    let disque = Erreur::from(std::io::Error::other("plein"));
+    assert_eq!(disque.to_string(), "index : plein");
+}

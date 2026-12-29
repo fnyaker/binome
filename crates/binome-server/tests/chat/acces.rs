@@ -136,7 +136,7 @@ impl Loin {
     }
 
     /// De même, avec un code du propriétaire.
-    async fn associer_le_sien(&self, nom: &str) -> String {
+    pub(super) async fn associer_le_sien(&self, nom: &str) -> String {
         let voulu = json!({ "proprietaire": true });
         let (_, c) = self.pc("POST", "/code", voulu).await;
         self.echanger(&c, nom).await.expect("associé")
@@ -314,7 +314,7 @@ async fn the_owner_right_comes_from_the_code_and_opens_what_the_pc_does() {
     assert_eq!(dits(&etat, "proprietaire"), [false, true]);
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     assert_eq!(dits(&etat, "cetAppareil"), [false, false]);
-    let ferme = json!({ "actif": false, "nom": NOM });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM });
     assert_eq!(l.api(&sien, "PUT", "/api/acces", ferme).await.0, 403);
     let voulu = json!({ "proprietaire": true });
     let (code, c) = l.api(&sien, "POST", "/api/acces/code", voulu.clone()).await;
@@ -528,7 +528,7 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
         l.retain(|l| l.ends_with(" off"));
         l
     };
-    let voulu = |n: u8| json!({ "actif": true, "nom": NOM, "apercus": n });
+    let voulu = |n: u8| json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": n });
     l.pc("PUT", "", voulu(0)).await;
     let fin = format!("serve --https={} off", l.cartes + 1);
     assert_eq!(retires(), [fin.as_str()]);
@@ -538,7 +538,7 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     let mut reste = l.ws(&autre).await.unwrap();
 
     // Fermer l'accès coupe tout le monde et ne publie plus rien.
-    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM, "apercus": 1 });
     let (_, etat) = l.pc("PUT", "", ferme).await;
     assert_eq!(etat["adresse"], Value::Null);
     assert!(se_ferme(&mut reste).await);
@@ -565,7 +565,7 @@ async fn a_slow_opening_never_undoes_a_later_closing() {
         l.pc(
             "PUT",
             "",
-            json!({ "actif": actif, "nom": NOM, "apercus": 1 }),
+            json!({ "actif": actif, "mode": "tailscale", "nom": NOM, "apercus": 1 }),
         )
     };
     let suite = async {
@@ -636,7 +636,7 @@ async fn an_opening_that_fails_leaves_no_port_open() {
 async fn a_tailscale_refusal_reaches_the_human_and_nothing_opens() {
     let l = loin().await;
     std::fs::write(l.e.bin.path().join("refus"), "").unwrap();
-    let voulu = json!({ "actif": true, "nom": NOM });
+    let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM });
     let (code, texte) = l.pc("PUT", "", voulu.clone()).await;
     assert_eq!(code, 409);
     assert!(
@@ -917,7 +917,7 @@ async fn revoking_or_closing_ends_what_a_device_knew_and_nothing_else() {
     assert!(le_pc_continue().await && relais_pc.repond().await);
 
     // Le port de l'aperçu se ferme : seule l'origine des cartes répond encore.
-    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM, "apercus": 1 });
     assert_eq!(l.pc("PUT", "", ferme).await.0, 200);
     for chemin in [&b.page, &b.fichier] {
         let r = l.depuis("GET", l.cartes, chemin).send().await.unwrap();
@@ -1091,4 +1091,61 @@ async fn the_local_certificate_serves_https_only_after_a_restart_too() {
         .header("host", format!("127.0.0.1:{port}"))
         .header("x-binome-token", TOKEN);
     assert_eq!(triche.send().await.unwrap().status(), 403);
+}
+
+#[tokio::test]
+async fn a_paired_device_keeps_its_own_subscription_until_it_is_removed() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let autre = l.associer("Tablette").await;
+    let abonnement = |n: u8| {
+        json!({
+            "adresse": format!("https://web.push.apple.com/{n}"),
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+        })
+    };
+    let siens = async |jeton: &str| {
+        let (code, r) = l.api(jeton, "GET", "/api/sonnerie", Value::Null).await;
+        assert_eq!(code, 200, "{r}");
+        let l = json_de(&r)["abonnements"].as_array().unwrap().clone();
+        l.iter()
+            .map(|a| a["adresse"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    // Sans droit sur les réglages : c'est son propre téléphone. Un seul
+    // abonnement par appareil, le dernier.
+    for (j, n) in [(&jeton, 1), (&jeton, 2), (&autre, 3)] {
+        assert_eq!(l.api(j, "PUT", "/api/sonnerie", abonnement(n)).await.0, 204);
+    }
+    assert_eq!(siens(&jeton).await, ["https://web.push.apple.com/2"]);
+    assert_eq!(siens(&autre).await, ["https://web.push.apple.com/3"]);
+    // Il ne touche pas à celui d'un autre.
+    let sien = json!({ "adresse": "https://web.push.apple.com/3" });
+    assert_eq!(
+        l.api(&jeton, "DELETE", "/api/sonnerie", sien.clone())
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        l.api(&jeton, "POST", "/api/sonnerie/essai", sien).await.0,
+        409
+    );
+    assert_eq!(siens(&autre).await.len(), 1);
+    // Retiré, il est oublié ; l'autre reste.
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    let id = etat["appareils"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        l.pc("DELETE", &format!("/appareils/{id}"), json!(null))
+            .await
+            .0,
+        200
+    );
+    let garde = std::fs::read_to_string(l.e.data.path().join(".sonnerie.json")).unwrap();
+    assert!(
+        !garde.contains("apple.com/2") && garde.contains("apple.com/3"),
+        "{garde}"
+    );
 }

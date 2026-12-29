@@ -32,7 +32,7 @@ function questions() {
 /** Une demande à l'agent ; ce qui empêche se lit sous les boutons. */
 async function demander(texte, dit) {
   $("refus").textContent = "";
-  $("etat").textContent = "Envoi...";
+  $("etat").textContent = binome.texte("Envoi...");
   try {
     await binome.demander(texte, agent || undefined);
     $("etat").textContent = dit;
@@ -44,11 +44,7 @@ async function demander(texte, dit) {
   }
 }
 
-const quiz = (sur) =>
-  demander(
-    `Écris ${combien} question${combien > 1 ? "s" : ""} ${sur}, dans cette carte (${binome.carte.id}) : lire_carte en donne la forme.`,
-    "Demandé : les questions arrivent ici.",
-  );
+const quiz = (question) => demander(question, binome.texte("Demandé : les questions arrivent ici."));
 
 async function repondre(q, su, choisi) {
   courante = { ...q, su, choisi };
@@ -61,7 +57,7 @@ function source(texte) {
   const [, chemin, ligne] = /^(.+?)(?::(\d+))?$/.exec(String(texte).trim()) ?? [];
   if (!chemin) return "";
   const b = bouton(texte, () => binome.emettre("projet/fichier", ligne ? { chemin, ligne: Number(ligne) } : { chemin }), "discret mono");
-  b.title = "Montrer dans la carte Code";
+  b.title = binome.texte("Montrer dans la carte Code");
   return b;
 }
 
@@ -75,7 +71,7 @@ function montrer(q) {
     vue.push(
       element(
         "div",
-        { className: "choix", role: "group", ariaLabel: "Réponses" },
+        { className: "choix", role: "group", ariaLabel: binome.texte("Réponses") },
         ...q.choix.map((c, i) => {
           const bonne = i === Number(q.bonne) - 1;
           const b = element("button", { type: "button", disabled: jugee, onclick: () => repondre(q, bonne, i) }, element("span", {}, ...riche(c)));
@@ -86,11 +82,11 @@ function montrer(q) {
       ),
     );
   else if (!jugee && !q.vue) {
-    const champ = element("textarea", { id: "essai", rows: 2, value: brouillon, placeholder: "Ta réponse d'abord, même incertaine" });
-    champ.setAttribute("aria-label", "Ta réponse");
+    const champ = element("textarea", { id: "essai", rows: 2, value: brouillon, placeholder: binome.texte("Ta réponse d'abord, même incertaine") });
+    champ.setAttribute("aria-label", binome.texte("Ta réponse"));
     champ.oninput = () => (brouillon = champ.value);
     const voir = bouton(
-      "Voir la réponse",
+      binome.texte("Voir la réponse"),
       () => {
         courante = { ...q, vue: true };
         dessiner();
@@ -103,15 +99,15 @@ function montrer(q) {
   if (!jugee && !q.vue) return vue;
   if (jugee) {
     const quand = Apprendre.dansCombien(Apprendre.reviser(q.revision, q.su, Apprendre.jour(), attentes).prochaine, Apprendre.jour());
-    vue.push(element("p", { className: `verdict ${q.su ? "su" : "pas-su"}`, textContent: `${q.su ? "Juste." : "Pas encore."} Elle revient ${quand}.` }));
-  } else if (brouillon.trim()) vue.push(element("p", { className: "aide", textContent: `Tu as répondu : ${brouillon.trim()}` }));
+    vue.push(element("p", { className: `verdict ${q.su ? "su" : "pas-su"}`, textContent: q.su ? binome.texte("Juste. Elle revient {quand}.", { quand }) : binome.texte("Pas encore. Elle revient {quand}.", { quand }) }));
+  } else if (brouillon.trim()) vue.push(element("p", { className: "aide", textContent: binome.texte("Tu as répondu : {reponse}", { reponse: brouillon.trim() }) }));
   vue.push(element("p", {}, ...riche(q.reponse)));
   if (q.source) vue.push(element("div", {}, source(q.source)));
   const actions = element("div", { className: "actions" });
   if (jugee)
     actions.append(
       bouton(
-        "Suivante",
+        binome.texte("Suivante"),
         () => {
           courante = null;
           brouillon = "";
@@ -120,19 +116,22 @@ function montrer(q) {
         },
         "primaire suivante",
       ),
-      bouton("Explique-moi", () =>
+      bouton(binome.texte("Explique-moi"), () =>
         demander(
-          `Explique-moi autrement, avec un exemple du projet : « ${String(q.question).slice(0, 800)} »${brouillon.trim() ? ` J'avais répondu : « ${brouillon.trim().slice(0, 800)} »` : ""}`,
-          "Demandé : l'explication arrive dans le fil.",
+          brouillon.trim()
+            ? binome.texte("Explique-moi autrement, avec un exemple du projet : « {question} » J'avais répondu : « {reponse} »", {
+                question: String(q.question).slice(0, 800),
+                reponse: brouillon.trim().slice(0, 800),
+              })
+            : binome.texte("Explique-moi autrement, avec un exemple du projet : « {question} »", { question: String(q.question).slice(0, 800) }),
+          binome.texte("Demandé : l'explication arrive dans le fil."),
         ),
       ),
     );
-  else actions.append(bouton("Je savais", () => repondre(q, true)), bouton("Pas encore", () => repondre(q, false)));
+  else actions.append(bouton(binome.texte("Je savais"), () => repondre(q, true)), bouton(binome.texte("Pas encore"), () => repondre(q, false)));
   vue.push(actions);
   return vue;
 }
-
-const accorder = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 const dessiner = () => Apprendre.garderFocus(document.body, redessiner);
 
@@ -145,38 +144,52 @@ function redessiner() {
   const b = Apprendre.bilan(liste, jour, attentes);
   const suite = b.prochaine ? Apprendre.dansCombien(b.prochaine, jour) : "";
   $("bilan").hidden = liste.length === 0;
-  $("bilan").textContent = `${b.aRevoir} à revoir, ${b.enCours} en cours, ${accorder(b.acquises, "acquise")}`;
+  $("bilan").textContent = binome.accord(b.acquises, "{aRevoir} à revoir, {enCours} en cours, {n} acquise", "{aRevoir} à revoir, {enCours} en cours, {n} acquises", b);
   $("zone").replaceChildren(
     ...(q
       ? montrer(q)
       : liste.length
-        ? [element("p", { textContent: `Rien à revoir aujourd'hui. Prochaine question ${suite}.` })]
+        ? [element("p", { textContent: binome.texte("Rien à revoir aujourd'hui. Prochaine question {quand}.", { quand: suite }) })]
         : [
-            element("p", { textContent: "Pas encore de question." }),
-            element("p", { className: "aide", textContent: "Un agent en écrit sur ce qu'il vient de coder, ou sur une notion. Tu réponds, et chacune revient quand tu risques de l'oublier." }),
+            element("p", { textContent: binome.texte("Pas encore de question.") }),
+            element("p", { className: "aide", textContent: binome.texte("Un agent en écrit sur ce qu'il vient de coder, ou sur une notion. Tu réponds, et chacune revient quand tu risques de l'oublier.") }),
           ]),
   );
   $("toutes").hidden = liste.length === 0;
-  $("toutes").querySelector("summary").textContent = `Toutes les questions (${liste.length})`;
+  $("toutes").querySelector("summary").textContent = binome.texte("Toutes les questions ({n})", { n: liste.length });
   $("toutes")
     .querySelector("ul")
     .replaceChildren(
       ...liste.map((x) => {
-        const quand = x.revision ? Apprendre.dansCombien(x.revision.prochaine, jour) : "nouvelle";
-        const score = x.revision ? `, ${x.revision.reussis} sur ${x.revision.essais}` : "";
-        const effacer = bouton("Effacer", () => Promise.all([`question:${x.id}`, `revision:${x.id}`].map((c) => binome.etat.ecrire(c, null))));
-        effacer.setAttribute("aria-label", `Effacer : ${x.question}`);
+        const quand = x.revision ? Apprendre.dansCombien(x.revision.prochaine, jour) : binome.texte("nouvelle");
+        const score = x.revision ? binome.texte(", {reussis} sur {essais}", x.revision) : "";
+        const effacer = bouton(binome.texte("Effacer"), () => Promise.all([`question:${x.id}`, `revision:${x.id}`].map((c) => binome.etat.ecrire(c, null))));
+        effacer.setAttribute("aria-label", binome.texte("Effacer : {question}", { question: x.question }));
         return element("li", {}, element("div", {}, element("p", {}, ...riche(x.question)), element("p", { className: "aide", textContent: quand + score })), effacer);
       }),
     );
 }
 
-$("recent").onclick = () => quiz("sur le code que tu viens d'écrire, ou à défaut sur le dernier changement du projet");
+$("recent").onclick = () =>
+  quiz(
+    binome.accord(
+      combien,
+      "Écris {n} question sur le code que tu viens d'écrire, ou à défaut sur le dernier changement du projet, dans cette carte ({carte}) : lire_carte en donne la forme.",
+      "Écris {n} questions sur le code que tu viens d'écrire, ou à défaut sur le dernier changement du projet, dans cette carte ({carte}) : lire_carte en donne la forme.",
+      { carte: binome.carte.id },
+    ),
+  );
 $("demande").onsubmit = async (e) => {
   e.preventDefault();
   const notion = $("notion").value.trim();
   if (!notion) return $("notion").focus();
-  if (await quiz(`sur cette notion, avec des exemples du projet : « ${notion.slice(0, 500)} »`)) $("notion").value = "";
+  const demande = binome.accord(
+    combien,
+    "Écris {n} question sur cette notion, avec des exemples du projet : « {notion} », dans cette carte ({carte}) : lire_carte en donne la forme.",
+    "Écris {n} questions sur cette notion, avec des exemples du projet : « {notion} », dans cette carte ({carte}) : lire_carte en donne la forme.",
+    { notion: notion.slice(0, 500), carte: binome.carte.id },
+  );
+  if (await quiz(demande)) $("notion").value = "";
 };
 binome.etat.surChangement(() => {
   if (Object.keys(binome.etat.lire()).length) $("etat").textContent = "";

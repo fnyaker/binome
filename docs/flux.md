@@ -16,10 +16,10 @@ nomme les étapes par leur nom.
 | Étape (`sorte`) | Ce qu'elle fait | Sorties |
 | --- | --- | --- |
 | `depart` | ce que le flux demande (`champs`) et ce qui le lance (`declencheurs`) | `sortie` |
-| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) | `sortie`, `erreur` |
+| `agent` | un agent du projet, ou un agent jetable (`neuf`), reçoit une consigne ; avec `copie`, il est jetable et travaille dans sa propre copie des fichiers ([copies.md](copies.md)) ; avec `role`, une copie de l'agent tient ce rôle ([roles.md](roles.md)) | `sortie`, `erreur` |
 | `modele` | un modèle seul, sans outil ni mémoire | `sortie`, `erreur` |
 | `script` | du shell, du Python ou du JavaScript, dans les mêmes conteneurs que les recettes ; du Rust, que Binome compile ([rust.md](rust.md) § 5) ; ou des recettes du projet | `sortie`, `erreur` |
-| `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite | `sortie`, `erreur` |
+| `afficher` | écrit dans une note ou dans l'état d'une carte ; sans élément choisi, pose une note et la reprend ensuite, ou, avec `modele`, une carte neuve de ce modèle, dont l'état reçoit aussi `execution` | `sortie`, `erreur` |
 | `lire` | un élément, un document ou un fichier texte (1 Mio au plus) | `sortie`, `erreur` |
 | `publier` | un événement sur le bus des cartes ([cartes.md](cartes.md) § 12) | `sortie`, `erreur` |
 | `saisie` | attend que l'humain remplisse un formulaire | `sortie`, `erreur` |
@@ -71,7 +71,7 @@ du projet, ce qui tourne (avec « Arrêter »), les dernières exécutions, et d
 commencer : un flux vide, ou un modèle : du projet, commun à tous, livré.
 
 Modèles livrés : écrire puis critiquer, avis croisés, tester puis corriger,
-relire les réponses d'un agent, relire avant l'envoi de code, un autre regard (un
+relire les réponses d'un agent, recherche approfondie ([recherche.md](recherche.md)), relire avant l'envoi de code, un autre regard (un
 agent testeur, voir [qualite.md](qualite.md) § 5), point du matin, départager (le
 juge d'un tournoi, [tournoi.md](tournoi.md)), juges avant de finir
 (trois juges à la fin d'un tour, un refus remet l'agent au travail), vérifier après

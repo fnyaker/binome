@@ -7,6 +7,7 @@ use std::io::IsTerminal;
 use std::net::{IpAddr, UdpSocket};
 
 use anyhow::{Context, bail};
+use binome_langue::{dire, texte, tr};
 use binome_store::acces::{AccesDistant, Mode};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
@@ -79,9 +80,9 @@ struct Code {
     secondes: u64,
 }
 
-const TAILSCALE: &str = "  Par Tailscale, qui marche aussi dehors, avec --mode tailscale : installe-le (https://tailscale.com/download),
+const TAILSCALE: &str = texte!("  Par Tailscale, qui marche aussi dehors, avec --mode tailscale : installe-le (https://tailscale.com/download),
   connecte-le (sudo tailscale up), permets à Binome de s'en servir
-  (sudo tailscale set --operator=binome), puis relance.";
+  (sudo tailscale set --operator=binome), puis relance.");
 
 /// L'adresse par où cette machine sort : celle de son réseau, parmi celles de
 /// ses conteneurs et de ses réseaux virtuels. Rien n'est envoyé.
@@ -117,15 +118,18 @@ fn choisir(o: &Options, etat: &Etat, sortie: Option<&str>) -> Result<AccesDistan
     }
     let local = match (mode, &etat.adresses[..]) {
         (Some(Mode::Tailscale), _) => String::new(),
-        (_, []) => "  Par le réseau local : cette machine n'y a pas d'adresse privée.\n\n".into(),
-        (_, l) => format!(
+        (_, []) => {
+            tr!("  Par le réseau local : cette machine n'y a pas d'adresse privée.\n\n").into()
+        }
+        (_, l) => tr!(
             "  Par le réseau local, avec un certificat à installer sur l'appareil : relance avec
   --mode certificat --nom <adresse>, parmi {}.\n\n",
             l.join(", ")
         ),
     };
-    Err(format!(
-        "L'accès est fermé, et il faut choisir comment ton appareil joindra cette machine.\n\n{local}{TAILSCALE}"
+    Err(tr!(
+        "L'accès est fermé, et il faut choisir comment ton appareil joindra cette machine.\n\n{local}{}",
+        dire(TAILSCALE)
     ))
 }
 
@@ -152,11 +156,14 @@ impl Moteur {
             .send()
             .await
             .with_context(|| {
-                format!("Binome ne répond pas sur 127.0.0.1:{port} : lance-le (sudo systemctl start binome), ou corrige BINOME_PORT.")
+                tr!("Binome ne répond pas sur 127.0.0.1:{port} : lance-le (sudo systemctl start binome), ou corrige BINOME_PORT.")
             })?;
         if r.status() == StatusCode::UNAUTHORIZED {
             bail!(
-                "Binome refuse ce jeton : BINOME_TOKEN n'est pas celui du moteur qui tourne. Après un changement : sudo systemctl restart binome."
+                "{}",
+                tr!(
+                    "Binome refuse ce jeton : BINOME_TOKEN n'est pas celui du moteur qui tourne. Après un changement : sudo systemctl restart binome."
+                )
             );
         }
         if !r.status().is_success() {
@@ -185,15 +192,15 @@ fn qr(url: &str, terminal: bool) -> anyhow::Result<String> {
 fn consignes(adresse: &str, mode: Mode, c: &Code, qr: &str) -> String {
     let avant = match mode {
         Mode::Tailscale => {
-            "Sur ton appareil, installe Tailscale et connecte-le au même compte.".into()
+            tr!("Sur ton appareil, installe Tailscale et connecte-le au même compte.").into()
         }
-        Mode::Certificat => format!(
+        Mode::Certificat => tr!(
             "Sur ton appareil, relié au même réseau, ouvre {adresse}/certificat-binome.crt malgré
      l'avertissement, et installe ce certificat dans ses réglages de sécurité (une seule fois)."
         ),
     };
     let (debut, fin) = c.code.split_at(5.min(c.code.len()));
-    format!(
+    tr!(
         "
   1. {avant}
   2. Lis ce QR, ou ouvre {adresse} et tape ce code :
@@ -210,7 +217,7 @@ fn consignes(adresse: &str, mode: Mode, c: &Code, qr: &str) -> String {
 
 pub async fn lancer(options: Options, port: u16, jeton: Option<String>) -> anyhow::Result<()> {
     let jeton = jeton.filter(|j| !j.is_empty()).context(
-        "Il manque le jeton du moteur (BINOME_TOKEN). Sur un serveur, lance plutôt : sudo binome serveur --associer",
+        tr!("Il manque le jeton du moteur (BINOME_TOKEN). Sur un serveur, lance plutôt : sudo binome serveur --associer"),
     )?;
     // Jamais par un proxy : le jeton reste sur la machine.
     let http = reqwest::Client::builder().no_proxy().build()?;
@@ -218,17 +225,20 @@ pub async fn lancer(options: Options, port: u16, jeton: Option<String>) -> anyho
     let mut etat: Etat = moteur.demander(Method::GET, "", Value::Null).await?;
     if etat.adresse.is_none() || !options.conviennent(&etat.reglages) {
         let voulu = choisir(&options, &etat, sortie().as_deref()).map_err(anyhow::Error::msg)?;
-        println!("Ouverture de l'accès à {}…", voulu.nom);
+        println!("{}", tr!("Ouverture de l'accès à {}…", voulu.nom));
         etat = match moteur.demander(Method::PUT, "", json!(voulu)).await {
             Err(e) if voulu.mode == Mode::Tailscale => bail!(
-                "{e:#}\nSi Tailscale refuse à Binome de publier : sudo tailscale set --operator=<le compte qui fait tourner Binome, « binome » sur un serveur>, puis relance."
+                "{}",
+                tr!(
+                    "{e:#}\nSi Tailscale refuse à Binome de publier : sudo tailscale set --operator=<le compte qui fait tourner Binome, « binome » sur un serveur>, puis relance."
+                )
             ),
             r => r?,
         };
     }
     let adresse = etat.adresse.with_context(|| {
         let dit = etat.erreur.unwrap_or_default();
-        format!("L'accès ne s'ouvre pas : {dit}")
+        tr!("L'accès ne s'ouvre pas : {dit}")
     })?;
     let voulu = json!({ "proprietaire": true });
     let code: Code = moteur.demander(Method::POST, "/code", voulu).await?;
@@ -325,6 +335,7 @@ mod tests {
     #[test]
     fn an_open_access_stays_unless_another_is_asked() {
         let ouvert = AccesDistant {
+            mode: Mode::Tailscale,
             nom: "srv.x.ts.net".into(),
             ..Default::default()
         };

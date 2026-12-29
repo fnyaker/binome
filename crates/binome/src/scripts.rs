@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use anyhow::Context;
+use binome_langue::tr;
 
 pub const INSTALLER: &str = "installer.sh";
 pub const RETIRER: &str = "retirer.sh";
@@ -40,7 +41,7 @@ pub fn lancer(script: &str, mots: Vec<String>) -> anyhow::Result<ExitStatus> {
         .arg(dossier.path().join(script))
         .args(mots)
         .status()
-        .context("bash introuvable")
+        .context(tr!("bash introuvable"))
 }
 
 #[derive(clap::Args)]
@@ -71,7 +72,7 @@ impl Serveur {
     }
 
     pub fn lancer(self) -> anyhow::Result<ExitStatus> {
-        let ici = std::env::current_exe().context("chemin de binome introuvable")?;
+        let ici = std::env::current_exe().context(tr!("chemin de binome introuvable"))?;
         let (script, mots) = self.commande(&ici);
         lancer(script, mots)
     }

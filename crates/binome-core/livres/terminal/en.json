@@ -1,0 +1,5 @@
+{
+  "Elle donne à l'humain un terminal dans le conteneur du projet. Toi, tu ne peux ni l'ouvrir, ni y écrire, ni lire ce qui s'y passe : tes commandes se voient déjà dans le fil. Ne la pose que si l'humain le demande.": "It gives the human a terminal in the project's container. You can neither open it, nor write in it, nor read what happens there: your commands already show in the thread. Place it only if the human asks for it.",
+  "Terminal": "Terminal",
+  "Un terminal pour l'humain, dans le conteneur du projet ou celui d'un agent.": "A terminal for the human, in the project's container or an agent's."
+}

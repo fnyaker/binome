@@ -81,14 +81,38 @@ impl McpLauncher {
     /// (`container`), le pont est le script Node `binome-mcp` de l'image, qui ne
     /// demande que le port.
     pub fn server(&self, project: &str, agent: &str, container: bool) -> Option<Value> {
+        self.pont("binome", "mcp", project, agent, container)
+    }
+
+    /// De même pour le relais d'un service relié (`docs/services-relies.md`) :
+    /// tout harness sait lancer le pont, et l'accès reste au moteur.
+    pub(crate) fn service(
+        &self,
+        service: &str,
+        project: &str,
+        agent: &str,
+        container: bool,
+    ) -> Option<Value> {
+        let route = format!("services/{}/mcp", percent_encode(service));
+        self.pont(service, &route, project, agent, container)
+    }
+
+    fn pont(
+        &self,
+        nom: &str,
+        route: &str,
+        project: &str,
+        agent: &str,
+        container: bool,
+    ) -> Option<Value> {
         let port = self.port.load(Ordering::SeqCst);
         if port == 0 {
             return None;
         }
-        let url = endpoint(port, project, agent);
+        let url = endpoint(port, project, route, agent);
         if container {
             return Some(json!({
-                "name": "binome",
+                "name": nom,
                 "command": "binome-mcp",
                 "args": [url, self.jeton(project, agent)],
                 "env": []
@@ -96,7 +120,7 @@ impl McpLauncher {
         }
         let command = self.command()?;
         Some(json!({
-            "name": "binome",
+            "name": nom,
             "command": command.to_string_lossy(),
             "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
             "env": []
@@ -105,9 +129,9 @@ impl McpLauncher {
 }
 
 /// L'adresse du serveur MCP d'un agent.
-fn endpoint(port: u16, project: &str, agent: &str) -> String {
+fn endpoint(port: u16, project: &str, route: &str, agent: &str) -> String {
     format!(
-        "http://127.0.0.1:{port}/api/projects/{}/mcp?agent={}",
+        "http://127.0.0.1:{port}/api/projects/{}/{route}?agent={}",
         percent_encode(project),
         percent_encode(agent)
     )
@@ -205,6 +229,7 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
     tools.extend(crate::croquis::tool_list());
+    tools.extend(crate::retouche::outils::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
     tools.extend(crate::methodes::outils::tool_list());
     tools.extend(depot::tool_list());
@@ -221,7 +246,7 @@ fn tool_list(ordinary: bool) -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-pub(crate) const LIBELLES: [(&str, &str); 85] = [
+pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_canal", "Parle à d'autres agents"),
     ("lire_canal", "Relit la conversation"),
@@ -285,6 +310,10 @@ pub(crate) const LIBELLES: [(&str, &str); 85] = [
     ("liberer_fichier", "Libère des fichiers"),
     ("diagnostics", "Cherche les erreurs du code"),
     ("dessiner_croquis", "Dessine sur un croquis"),
+    ("creer_image", "Crée une image"),
+    ("retoucher_image", "Retouche une image"),
+    ("retoucher_par_modele", "Fait redessiner une image"),
+    ("suivre_image", "Attend une image"),
     ("commiter", "Fait un commit"),
     ("pousser", "Pousse les commits"),
     ("recuperer", "Récupère les commits du distant"),
@@ -656,6 +685,9 @@ async fn call_tool(
                     rendu = navigateur::call(s, room, agent_id, other, args).await;
                 }
                 if rendu.is_none() {
+                    rendu = crate::retouche::outils::call(s, room, agent_id, other, args).await;
+                }
+                if rendu.is_none() {
                     let copie = chat.outil_copie(agent_id, other, args).await;
                     rendu = copie.map(|r| r.map(Into::into));
                 }
@@ -706,7 +738,7 @@ async fn call_tool(
 }
 
 /// Le début d'un texte, au plus `max` caractères (`…` s'il est coupé).
-fn short(text: &str, max: usize) -> String {
+pub(crate) fn short(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_string(),
@@ -866,7 +898,7 @@ mod tests {
         assert_eq!(percent_encode("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(percent_encode("é"), "%C3%A9");
         assert_eq!(
-            endpoint(80, "p", "agent 1"),
+            endpoint(80, "p", "mcp", "agent 1"),
             "http://127.0.0.1:80/api/projects/p/mcp?agent=agent%201"
         );
     }
@@ -941,10 +973,10 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap().to_string())
                 .collect()
         };
-        assert_eq!(names(false).len(), 80);
-        assert_eq!(names(true).len(), 82);
-        assert_eq!(names(true)[..80], names(false)[..]);
-        assert_eq!(names(true)[80..], ["creer_sous_agent", "tuer_sous_agent"]);
+        assert_eq!(names(false).len(), 84);
+        assert_eq!(names(true).len(), 86);
+        assert_eq!(names(true)[..84], names(false)[..]);
+        assert_eq!(names(true)[84..], ["creer_sous_agent", "tuer_sous_agent"]);
         assert_eq!(
             names(false)[16..22],
             [
@@ -998,6 +1030,10 @@ mod tests {
                 "annotations",
                 "repondre_annotation",
                 "dessiner_croquis",
+                "creer_image",
+                "retoucher_image",
+                "retoucher_par_modele",
+                "suivre_image",
                 "chercher",
                 "lire_source",
                 "retenir",

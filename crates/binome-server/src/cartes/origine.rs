@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use binome_core::cartes::{self, CardNetwork, Page};
 use binome_core::plugins::PART;
+use binome_langue::langue;
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -298,6 +299,7 @@ async fn page(
         theme,
         bibliotheques: &bibliotheques,
         rust: module.as_ref(),
+        textes: carte.manifeste.textes.get(langue().code),
         plugin: plugin.as_ref(),
     });
     let mut r = corps.into_response();
@@ -378,8 +380,8 @@ fn plugin_de(room: &Room, carte: &cartes::Carte) -> Option<(String, String, Path
 }
 
 /// `GET /p/{jeton}/{empreinte}/{chemin}` : un fichier du plugin d'une carte
-/// (`docs/plugins.md` § 3), tant qu'il est allumé dans ce projet, dans cette
-/// version. Tout refus répond 404.
+/// (`docs/plugins.md` § 3), tant qu'il est allumé dans ce projet. Une page ouverte
+/// avant une mise à jour garde la version qu'elle a chargée. Tout refus répond 404.
 async fn fichier_de_plugin(
     State(s): State<AppState>,
     Path((jeton, empreinte, chemin)): Path<(String, String, String)>,
@@ -392,7 +394,8 @@ async fn fichier_de_plugin(
     };
     let Some(reel) = s.room(&projet).ok().and_then(|room| {
         let carte = room.read(|doc| cartes::lire(doc, &id)).ok()?;
-        let (_, _, dossier) = plugin_de(&room, &carte).filter(|(_, e, _)| *e == empreinte)?;
+        let (nom, ..) = plugin_de(&room, &carte)?;
+        let dossier = Depot::de(s.store()).contenu(&nom, &empreinte)?;
         Some(
             dossier
                 .join(PART)

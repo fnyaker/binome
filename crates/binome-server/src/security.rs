@@ -7,10 +7,13 @@
 //! - `require_token` exige le jeton généré au lancement, ou celui d'un
 //!   appareil associé.
 
+use std::collections::HashMap;
+
 use axum::extract::{MatchedPath, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 
 use crate::acces::{Associe, Provenance, de_l_exterieur, interdit};
 use crate::{AppState, McpQuery};
@@ -26,7 +29,7 @@ pub async fn local_only(State(state): State<AppState>, mut req: Request, next: N
             req.extensions_mut().insert(p);
             next.run(req).await
         }
-        None => (StatusCode::FORBIDDEN, "origine non locale refusée").into_response(),
+        None => (StatusCode::FORBIDDEN, tr!("origine non locale refusée")).into_response(),
     }
 }
 
@@ -71,7 +74,7 @@ pub async fn require_capture_token(
 /// routes refusent : un agent n'agit jamais comme l'humain.
 pub(crate) async fn require_agent_token(
     State(state): State<AppState>,
-    Path(projet): Path<String>,
+    Path(chemin): Path<HashMap<String, String>>,
     Query(q): Query<McpQuery>,
     req: Request,
     next: Next,
@@ -79,18 +82,19 @@ pub(crate) async fn require_agent_token(
     if req.extensions().get() == Some(&Provenance::Distante) {
         return (
             StatusCode::FORBIDDEN,
-            "Cela se fait seulement sur la machine où tourne Binome.",
+            tr!("Cela se fait seulement sur la machine où tourne Binome."),
         )
             .into_response();
     }
-    let jeton = state.jeton_agent(&projet, &q.agent.unwrap_or_default());
+    let projet = chemin.get("id").map_or("", String::as_str);
+    let jeton = state.jeton_agent(projet, &q.agent.unwrap_or_default());
     exiger(&[&jeton, state.token()], req, next).await
 }
 
 pub(crate) fn refus_jeton() -> Response {
     (
         StatusCode::UNAUTHORIZED,
-        "jeton de session manquant ou invalide",
+        tr!("jeton de session manquant ou invalide"),
     )
         .into_response()
 }

@@ -25,6 +25,7 @@ import { type MethodesApi, enregistrerMethode } from "../../methodesApi";
 import { Confirmer } from "../Champs";
 import Icone from "../Icone";
 import { Segments } from "../fichier/Outils";
+import { tr } from "../../langues/langue";
 
 export default function Editeur(props: {
   api: MethodesApi;
@@ -84,7 +85,7 @@ export default function Editeur(props: {
   onMount(() => premier.focus({ preventScroll: true }));
   const restants = () => props.etat.outils.filter((o) => !b().outils.includes(o.nom));
   const nomOutil = (o: string) => props.etat.outils.find((x) => x.nom === o)?.libelle ?? o;
-  const titre = () => (neuve ? "Nouvelle méthode" : `Modifier ${b().nom}`);
+  const titre = () => (neuve ? tr("Nouvelle méthode") : tr("Modifier {nom}", { nom: b().nom }));
 
   return (
     <section
@@ -101,7 +102,7 @@ export default function Editeur(props: {
         <span class="code-titre">
           <strong>{titre()}</strong>
           <Show when={!neuve && b().source !== "projet"}>
-            <span class="muted small">{b().source === "commun" ? "Elle change pour tous les projets." : "Ta version vaudra pour ce projet ; celle de Binome reste."}</span>
+            <span class="muted small">{b().source === "commun" ? tr("Elle change pour tous les projets.") : tr("Ta version vaudra pour ce projet ; celle de Binome reste.")}</span>
           </Show>
         </span>
       </header>
@@ -109,36 +110,34 @@ export default function Editeur(props: {
         <Show when={conflit()}>{(c) => <Conflit autre={c().autre} />}</Show>
         <Show when={neuve}>
           <div class="meth-champ">
-            <span class="meth-label">Pour</span>
+            <span class="meth-label">{tr("Pour")}</span>
             <Segments
-              libelle="Pour"
+              libelle={tr("Pour")}
               valeur={b().source}
               options={[
-                { id: "projet", libelle: "Ce projet" },
-                { id: "commun", libelle: "Tous les projets" },
+                { id: "projet", libelle: tr("Ce projet") },
+                { id: "commun", libelle: tr("Tous les projets") },
               ]}
               onChange={(source) => changer({ source, empreinte: null })}
             />
           </div>
           <div class="meth-champ">
-            <label for={`${id}-nom`}>Nom</label>
+            <label for={`${id}-nom`}>{tr("Nom")}</label>
             <input
               ref={(e) => (premier = e)}
               id={`${id}-nom`}
               class="mono"
               aria-describedby={`${id}-nom-aide`}
-              placeholder="corriger-un-bug"
+              placeholder={tr("corriger-un-bug")}
               value={b().nom}
               onInput={(e) => changer({ nom: e.currentTarget.value, empreinte: null })}
               onChange={(e) => changer({ nom: nomDepuis(e.currentTarget.value) })}
             />
-            <p id={`${id}-nom-aide`} class="meth-aide">
-              Des minuscules, des chiffres et des tirets, {NOM_MAX} au plus. Il ne change plus ensuite.
-            </p>
+            <p id={`${id}-nom-aide`} class="meth-aide">{tr("Des minuscules, des chiffres et des tirets, {NOM_MAX} au plus. Il ne change plus ensuite.", { NOM_MAX })}</p>
           </div>
         </Show>
         <div class="meth-champ">
-          <label for={`${id}-description`}>À quoi elle sert</label>
+          <label for={`${id}-description`}>{tr("À quoi elle sert")}</label>
           <textarea
             ref={(e) => {
               if (!neuve) premier = e;
@@ -146,52 +145,48 @@ export default function Editeur(props: {
             id={`${id}-description`}
             rows={2}
             aria-describedby={`${id}-description-aide`}
-            placeholder="Trouver la cause d'un bug avant de le corriger."
+            placeholder={tr("Trouver la cause d'un bug avant de le corriger.")}
             value={b().description}
             onInput={(e) => changer({ description: e.currentTarget.value })}
           />
-          <p id={`${id}-description-aide`} class="meth-aide">
-            L'agent choisit d'après cette phrase.
-          </p>
+          <p id={`${id}-description-aide`} class="meth-aide">{tr("L'agent choisit d'après cette phrase.")}</p>
         </div>
         <div class="meth-champ">
-          <label for={`${id}-mots`}>Ce qu'on dit en la demandant</label>
+          <label for={`${id}-mots`}>{tr("Ce qu'on dit en la demandant")}</label>
           <textarea
             id={`${id}-mots`}
             rows={2}
             aria-describedby={`${id}-mots-aide`}
-            placeholder="ça plante, ne marche plus, erreur"
+            placeholder={tr("ça plante, ne marche plus, erreur")}
             value={b().mots}
             onInput={(e) => changer({ mots: e.currentTarget.value })}
           />
-          <p id={`${id}-mots-aide`} class="meth-aide">
-            Séparés par des virgules, les plus parlants d'abord.
-          </p>
+          <p id={`${id}-mots-aide`} class="meth-aide">{tr("Séparés par des virgules, les plus parlants d'abord.")}</p>
         </div>
         <div class="meth-champ">
-          <label for={`${id}-texte`}>Comment s'y prendre</label>
+          <label for={`${id}-texte`}>{tr("Comment s'y prendre")}</label>
           <textarea
             id={`${id}-texte`}
             class="mono"
             rows={12}
-            placeholder={"1. Refais le bug.\n2. Trouve sa cause.\n3. Écris un test qui échoue, puis corrige."}
+            placeholder={tr("1. Refais le bug.\n2. Trouve sa cause.\n3. Écris un test qui échoue, puis corrige.")}
             value={b().texte}
             onInput={(e) => changer({ texte: e.currentTarget.value })}
           />
         </div>
         <Show when={b().outils.length > 0 || restants().length > 0}>
           <div class="meth-champ">
-            <label for={`${id}-outils`}>La donner aussi quand l'agent se sert de</label>
+            <label for={`${id}-outils`}>{tr("La donner aussi quand l'agent se sert de")}</label>
             <Show when={b().outils.length > 0}>
-              <ul class="meth-outils" role="list" aria-label="Outils choisis">
+              <ul class="meth-outils" role="list" aria-label={tr("Outils choisis")}>
                 <For each={b().outils}>
                   {(o) => (
                     <li>
                       {nomOutil(o)}
                       <button
                         class="icon"
-                        aria-label={`Retirer ${nomOutil(o)}`}
-                        title={`Retirer ${nomOutil(o)}`}
+                        aria-label={tr("Retirer {nomOutil}", { nomOutil: nomOutil(o) })}
+                        title={tr("Retirer {nomOutil}", { nomOutil: nomOutil(o) })}
                         onClick={() => changer({ outils: b().outils.filter((x) => x !== o) })}
                       >
                         <Icone nom="fermer" taille={12} />
@@ -210,20 +205,20 @@ export default function Editeur(props: {
                 if (nom) changer({ outils: [...b().outils, nom] });
               }}
             >
-              <option value="">Choisir un outil de Binome…</option>
+              <option value="">{tr("Choisir un outil de Binome…")}</option>
               <For each={restants()}>{(o) => <option value={o.nom}>{o.libelle}</option>}</For>
             </select>
           </div>
         </Show>
         <Show when={b().outils.length > 0}>
           <div class="meth-champ">
-            <span class="meth-label">Après cet outil</span>
+            <span class="meth-label">{tr("Après cet outil")}</span>
             <Segments
-              libelle="Après cet outil"
+              libelle={tr("Après cet outil")}
               valeur={b().rigueur}
               options={[
-                { id: "rappeler", libelle: "Donner son texte" },
-                { id: "proposer", libelle: "Dire son nom" },
+                { id: "rappeler", libelle: tr("Donner son texte") },
+                { id: "proposer", libelle: tr("Dire son nom") },
               ]}
               onChange={(rigueur) => changer({ rigueur })}
             />
@@ -239,16 +234,12 @@ export default function Editeur(props: {
         <Show
           when={garde()}
           fallback={
-            <button class="court" onClick={abandonner}>
-              Annuler
-            </button>
+            <button class="court" onClick={abandonner}>{tr("Annuler")}</button>
           }
         >
-          <Confirmer nom="Annuler" confirme="Perdre ce que j'ai écrit" onOui={abandonner} />
+          <Confirmer nom={tr("Annuler")} confirme={tr("Perdre ce que j'ai écrit")} onOui={abandonner} />
         </Show>
-        <button class="court primary" title="Enregistrer (Ctrl+Entrée)" disabled={occupe()} onClick={() => void enregistrer()}>
-          Enregistrer
-        </button>
+        <button class="court primary" title={tr("Enregistrer (Ctrl+Entrée)")} disabled={occupe()} onClick={() => void enregistrer()}>{tr("Enregistrer")}</button>
       </footer>
     </section>
   );
@@ -261,19 +252,19 @@ export default function Editeur(props: {
           when={p.autre}
           fallback={
             <p>
-              <strong>Elle a été retirée pendant que tu écrivais.</strong> Ta saisie est toujours là ; l'enregistrer la recrée.
+              <strong>{tr("Elle a été retirée pendant que tu écrivais.")}</strong> {tr("Ta saisie est toujours là ; l'enregistrer la recrée.")}
             </p>
           }
         >
           {(autre) => (
             <>
               <p>
-                <strong>{neuve ? "Une méthode de ce nom existe déjà." : "Elle a changé pendant que tu écrivais."}</strong> Rien n'est enregistré, et ta saisie est
-                toujours là.
-                <Show when={different().length > 0}> Ce qui diffère : {enListe(different())}.</Show>
+                <strong>{neuve ? tr("Une méthode de ce nom existe déjà.") : tr("Elle a changé pendant que tu écrivais.")}</strong>{" "}
+                {tr("Rien n'est enregistré, et ta saisie est toujours là.")}
+                <Show when={different().length > 0}>{" "}{tr("Ce qui diffère : {enListe}.", { enListe: enListe(different()) })}</Show>
               </p>
-              <Show when={different().includes("le texte")}>
-                <p class="meth-aide">En rouge, ce que tu enlèverais de l'autre ; en vert, ce que tu y mettrais.</p>
+              <Show when={different().includes(tr("le texte"))}>
+                <p class="meth-aide">{tr("En rouge, ce que tu enlèverais de l'autre ; en vert, ce que tu y mettrais.")}</p>
                 <Difference avant={autre().texte} apres={b().texte} />
               </Show>
             </>
@@ -283,14 +274,10 @@ export default function Editeur(props: {
           when={p.autre?.aRelire && p.autre}
           fallback={
             <span class="meth-gestes">
-              <button class="court primary" onClick={() => garderLaMienne(p.autre)}>
-                Garder la mienne
-              </button>
+              <button class="court primary" onClick={() => garderLaMienne(p.autre)}>{tr("Garder la mienne")}</button>
               <Show when={p.autre}>
                 {(autre) => (
-                  <button class="court" onClick={() => (garder(""), props.onVoir(autre()))}>
-                    Prendre l'autre
-                  </button>
+                  <button class="court" onClick={() => (garder(""), props.onVoir(autre()))}>{tr("Prendre l'autre")}</button>
                 )}
               </Show>
             </span>
@@ -299,10 +286,8 @@ export default function Editeur(props: {
           {/* L'enregistrer accepterait aussi ses fichiers, que personne n'a lus. */}
           {(autre) => (
             <>
-              <p>Elle a été changée sans passer par Binome : relis-la d'abord. Ce que tu as écrit t'attend dans « Modifier ».</p>
-              <button class="court primary" onClick={() => props.onVoir(autre())}>
-                La relire
-              </button>
+              <p>{tr("Elle a été changée sans passer par Binome : relis-la d'abord. Ce que tu as écrit t'attend dans « Modifier ».")}</p>
+              <button class="court primary" onClick={() => props.onVoir(autre())}>{tr("La relire")}</button>
             </>
           )}
         </Show>
@@ -321,14 +306,14 @@ function Difference(props: { avant: string; apres: string }) {
     return rangees(avant, apres, blocs(avant, apres), CONTEXTE, new Set()).filter((r) => r.t !== "bloc");
   };
   return (
-    <div class="diff-lignes meth-diff" tabindex="0" role="region" aria-label="Ce qui diffère">
+    <div class="diff-lignes meth-diff" tabindex="0" role="region" aria-label={tr("Ce qui diffère")}>
       <For each={vues()}>
         {(r) =>
           r.t === "pli" ? (
             <p class="muted">…</p>
           ) : (
             <div class={`diff-ligne ${r.t}`}>
-              <span class="diff-signe" aria-label={{ egal: undefined, moins: "Dans l'autre", plus: "Dans la mienne" }[r.t]}>
+              <span class="diff-signe" aria-label={{ egal: undefined, moins: tr("Dans l'autre"), plus: tr("Dans la mienne") }[r.t]}>
                 {{ egal: "", moins: "−", plus: "+" }[r.t]}
               </span>
               <span class="diff-texte">{r.texte}</span>

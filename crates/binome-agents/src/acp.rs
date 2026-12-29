@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use binome_langue::{tr, trn};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -69,21 +70,33 @@ pub struct Choice {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AcpError {
-    #[error("impossible de lancer l'agent : {0}")]
     Spawn(std::io::Error),
-    #[error("l'agent n'a pas répondu dans les {0} secondes")]
     Timeout(u64),
-    #[error("l'agent s'est arrêté sans répondre{0}")]
     Exited(String),
-    #[error("l'agent a refusé : {0}")]
     Rejected(String),
-    #[error("entrée/sortie : {0}")]
     Io(#[from] std::io::Error),
 }
 
 /// Ce que répond `session/new` (erreur -32000) tant qu'aucun compte n'est
 /// connecté.
 const SANS_COMPTE: &str = "Authentication required";
+
+impl std::fmt::Display for AcpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let dit = match self {
+            AcpError::Spawn(e) => tr!("impossible de lancer l'agent : {e}"),
+            AcpError::Timeout(n) => trn!(
+                *n,
+                "l'agent n'a pas répondu dans les {n} secondes",
+                "l'agent n'a pas répondu dans les {n} secondes"
+            ),
+            AcpError::Exited(detail) => tr!("l'agent s'est arrêté sans répondre{detail}"),
+            AcpError::Rejected(e) => tr!("l'agent a refusé : {e}"),
+            AcpError::Io(e) => tr!("entrée/sortie : {e}"),
+        };
+        f.write_str(&dit)
+    }
+}
 
 /// Lance l'agent, fait la poignée de main et l'arrête.
 pub async fn handshake(
@@ -146,7 +159,7 @@ pub async fn handshake(
         Ok(Err(e)) => Err(AcpError::Io(e)),
         Ok(Ok(Some(Err(message)))) => Err(AcpError::Rejected(message)),
         Ok(Ok(Some(Ok(result)))) => {
-            parse(&result).ok_or_else(|| AcpError::Rejected("réponse illisible".into()))
+            parse(&result).ok_or_else(|| AcpError::Rejected(tr!("réponse illisible").into()))
         }
         Ok(Ok(None)) => {
             let _ = child.kill().await;
@@ -237,7 +250,7 @@ pub(crate) fn parse_options(result: &Value) -> Vec<ConfigOption> {
     match models["availableModels"].as_array() {
         Some(list) => vec![ConfigOption {
             id: "model".into(),
-            name: "Modèle".into(),
+            name: tr!("Modèle").into(),
             category: Some("model".into()),
             current_value: models["currentModelId"]
                 .as_str()
@@ -591,5 +604,24 @@ pub(crate) mod tests {
             .unwrap();
         assert!(h.options.is_empty());
         assert!(start.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn une_erreur_se_lit() {
+        let absent = || std::io::Error::other("absent");
+        for (erreur, dit) in [
+            (
+                AcpError::Spawn(absent()),
+                "impossible de lancer l'agent : absent",
+            ),
+            (
+                AcpError::Timeout(1),
+                "l'agent n'a pas répondu dans les 1 secondes",
+            ),
+            (AcpError::Rejected("non".into()), "l'agent a refusé : non"),
+            (AcpError::from(absent()), "entrée/sortie : absent"),
+        ] {
+            assert_eq!(erreur.to_string(), dit);
+        }
     }
 }

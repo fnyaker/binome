@@ -5,8 +5,8 @@ import { localActor } from "./api";
 import { routesCode } from "./codeApi";
 import type { NomIcone } from "./components/Icone";
 import { iconeModele } from "./modeles";
-import { compter } from "./mots";
 import type { Versions } from "./sync";
+import { tr, trn } from "./langues/langue";
 
 /** Une modification du journal. */
 export interface Moment {
@@ -127,21 +127,22 @@ export const VITESSES = [
   { nom: "×4", ms: 300 },
 ] as const;
 
-export const MARQUES = { neuf: "Ajouté", change: "Changé", parti: "Parti" } as const;
+export const MARQUES = { neuf: tr("Ajouté"), change: tr("Changé"), parti: tr("Parti") } as const;
 
 /** Ce qui change à ce moment, en mots. */
 export function phraseVue(v: VuePassee): string {
-  if (v.canevas === null) return "Ce canevas n'existait pas encore.";
-  if (v.elements.length === 0) return "Le canevas était vide.";
+  if (v.canevas === null) return tr("Ce canevas n'existait pas encore.");
+  if (v.elements.length === 0) return tr("Le canevas était vide.");
   const n = (marque: ElementPasse["marque"]) => v.elements.filter((e) => e.marque === marque).length;
-  const parts = [
-    [n("neuf"), "ajouté"],
-    [n("change"), "changé"],
-    [n("parti"), "parti"],
-  ] as const;
-  const dits = parts.filter(([k]) => k > 0).map(([k, mot]) => compter(k, mot));
-  const reste = v.reste > 0 ? [`${compter(v.reste, "élément")} de plus, non montré${v.reste > 1 ? "s" : ""}`] : [];
-  return [...dits, ...reste].join(" · ");
+  const [neufs, changes, partis] = [n("neuf"), n("change"), n("parti")];
+  return [
+    neufs > 0 && trn(neufs, "{n} ajouté", "{n} ajoutés"),
+    changes > 0 && trn(changes, "{n} changé", "{n} changés"),
+    partis > 0 && trn(partis, "{n} parti", "{n} partis"),
+    v.reste > 0 && trn(v.reste, "{n} élément de plus, non montré", "{n} éléments de plus, non montrés"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function iconePassee(e: Pick<ElementPasse, "genre" | "modele">): NomIcone {

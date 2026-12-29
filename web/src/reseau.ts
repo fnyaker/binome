@@ -4,18 +4,19 @@
 // pour répondre tout de suite à la saisie.
 
 import type { AuditKind, BrowserAccess, NetworkCatalog, NetworkMode } from "./api";
+import { tr } from "./langues/langue";
 
 export const MODES_RESEAU: { valeur: NetworkMode; libelle: string }[] = [
-  { valeur: "allowlist", libelle: "liste blanche : domaines cochés" },
-  { valeur: "blocklist", libelle: "liste noire : sauf les bloqués" },
-  { valeur: "unlimited", libelle: "illimité : réseau du PC" },
+  { valeur: "allowlist", libelle: tr("liste blanche : domaines cochés") },
+  { valeur: "blocklist", libelle: tr("liste noire : sauf les bloqués") },
+  { valeur: "unlimited", libelle: tr("illimité : réseau du PC") },
 ];
 
 /** Le navigateur que pilotent les agents (docs/navigateur.md). */
 export const MODES_NAVIGATEUR: { valeur: BrowserAccess; libelle: string }[] = [
-  { valeur: "rules", libelle: "règles du réseau, ou sur demande" },
-  { valeur: "open", libelle: "Internet, sauf PC et réseau local" },
-  { valeur: "off", libelle: "pas de navigateur" },
+  { valeur: "rules", libelle: tr("règles du réseau, ou sur demande") },
+  { valeur: "open", libelle: tr("Internet, sauf PC et réseau local") },
+  { valeur: "off", libelle: tr("pas de navigateur") },
 ];
 
 export interface ListeAffichee {
@@ -29,7 +30,7 @@ export interface ListeAffichee {
 export function groupesDe(c: NetworkCatalog, harness?: string): { groupe: string; listes: ListeAffichee[] }[] {
   const fournisseur =
     harness === undefined ? [...new Set(Object.values(c.provider.harnesses).flat())].sort() : (c.provider.harnesses[harness] ?? []);
-  const groupes = [{ groupe: "Fournisseur", listes: [{ id: c.provider.id, name: c.provider.name, domains: fournisseur }] }];
+  const groupes = [{ groupe: tr("Fournisseur"), listes: [{ id: c.provider.id, name: c.provider.name, domains: fournisseur }] }];
   for (const l of c.lists) {
     const g = groupes.find((x) => x.groupe === l.group);
     const liste = { id: l.id, name: l.name, domains: l.domains };
@@ -87,9 +88,9 @@ const RESERVEES = ["PATH", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NOD
 /** Le nom d'un secret est celui d'une variable d'environnement. */
 export function nomSecretErreur(nom: string): string | null {
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(nom))
-    return `« ${nom} » n'est pas un nom de variable (lettres, chiffres et _, sans chiffre au début)`;
+    return tr("« {nom} » n'est pas un nom de variable (lettres, chiffres et _, sans chiffre au début)", { nom });
   const haut = nom.toUpperCase();
-  if (RESERVEES.includes(haut) || haut.startsWith("BINOME_")) return `la variable ${nom} est réglée par Binome`;
+  if (RESERVEES.includes(haut) || haut.startsWith("BINOME_")) return tr("la variable {nom} est réglée par Binome", { nom });
   return null;
 }
 
@@ -99,7 +100,7 @@ const LONGUEUR_MIN = 4;
 /** Une valeur vide garde l'ancienne ; sinon, assez longue pour être masquée. */
 export function valeurSecretErreur(valeur: string): string | null {
   return valeur !== "" && [...valeur].length < LONGUEUR_MIN
-    ? `un secret fait au moins ${LONGUEUR_MIN} caractères : plus court, il ne pourrait pas être masqué`
+    ? tr("un secret fait au moins {LONGUEUR_MIN} caractères : plus court, il ne pourrait pas être masqué", { LONGUEUR_MIN })
     : null;
 }
 
@@ -110,9 +111,9 @@ interface Nomme {
 
 /** Qui reçoit un secret du projet (absent : tous les agents). */
 export function agentsDuSecret(agents: string[] | undefined, roster: Nomme[]): string {
-  if (agents === undefined) return "tous les agents";
+  if (agents === undefined) return tr("tous les agents");
   const noms = roster.filter((a) => agents.includes(a.id)).map((a) => a.name);
-  return noms.length === 0 ? "aucun agent" : noms.join(", ");
+  return noms.length === 0 ? tr("aucun agent") : noms.join(", ");
 }
 
 /** Coche ou décoche un agent ; tous cochés redevient « tous » (`undefined`). */
@@ -124,11 +125,11 @@ export function basculerAgent(agents: string[] | undefined, id: string, roster: 
 }
 
 export const AUDIT_KINDS: { kind: AuditKind; label: string }[] = [
-  { kind: "tool", label: "Outil MCP" },
-  { kind: "command", label: "Commande" },
-  { kind: "file", label: "Fichier" },
-  { kind: "network", label: "Réseau" },
-  { kind: "approval", label: "Approbation" },
+  { kind: "tool", label: tr("Outil MCP") },
+  { kind: "command", label: tr("Commande") },
+  { kind: "file", label: tr("Fichier") },
+  { kind: "network", label: tr("Réseau") },
+  { kind: "approval", label: tr("Approbation") },
 ];
 
 export const auditKindLabel = (k: AuditKind): string => AUDIT_KINDS.find((x) => x.kind === k)!.label;

@@ -2,6 +2,8 @@
 // vérifié dans l'état de la carte comme le fait le moteur
 // (crates/binome-core/src/croquis.rs), et les gestes sur ses formes.
 
+import { tr } from "./langues/langue";
+
 export const LARGEUR = 1200;
 export const HAUTEUR = 800;
 export const MAX_TRAITS = 5000;
@@ -10,11 +12,11 @@ export const MAX_TEXTE = 500;
 const PREFIXE = "trait:";
 
 export const COULEURS = [
-  { id: "encre", nom: "Encre" },
-  { id: "rouge", nom: "Rouge" },
-  { id: "bleu", nom: "Bleu" },
-  { id: "vert", nom: "Vert" },
-  { id: "ambre", nom: "Ambre" },
+  { id: "encre", nom: tr("Encre") },
+  { id: "rouge", nom: tr("Rouge") },
+  { id: "bleu", nom: tr("Bleu") },
+  { id: "vert", nom: tr("Vert") },
+  { id: "ambre", nom: tr("Ambre") },
 ] as const;
 export type Couleur = (typeof COULEURS)[number]["id"];
 /** La variable de croquis.css : la feuille se lit dans les deux thèmes. */
@@ -295,21 +297,28 @@ export function replier(texte: string, epais: boolean, place: number, mesurer: M
 // ---- Dire --------------------------------------------------------------------
 
 const NOMS = {
-  stylo: "Trait",
-  ligne: "Ligne",
-  fleche: "Flèche",
-  rectangle: "Rectangle",
-  ellipse: "Ellipse",
-  texte: "Texte",
+  stylo: tr("Trait"),
+  ligne: tr("Ligne"),
+  fleche: tr("Flèche"),
+  rectangle: tr("Rectangle"),
+  ellipse: tr("Ellipse"),
+  texte: tr("Texte"),
 } as const;
+
+/** Le tiers de la feuille où elle est : de haut en bas, puis de gauche à droite. */
+const LIEUX = [
+  [tr("en haut à gauche"), tr("en haut"), tr("en haut à droite")],
+  [tr("au milieu à gauche"), tr("au milieu"), tr("au milieu à droite")],
+  [tr("en bas à gauche"), tr("en bas"), tr("en bas à droite")],
+] as const;
 
 /** Une forme pour qui n'en voit rien : ce qu'elle est et où. */
 export function direTrait(t: Forme & Style): string {
   const { x, y, l, h } = boite(t);
   const [cx, cy] = [(x + l / 2) / LARGEUR, (y + h / 2) / HAUTEUR];
-  const haut = cy < 1 / 3 ? "en haut" : cy < 2 / 3 ? "au milieu" : "en bas";
-  const ou = cx < 1 / 3 ? " à gauche" : cx < 2 / 3 ? "" : " à droite";
-  const quoi = t.forme === "texte" ? `Texte « ${t.texte.replaceAll("\n", " ")} »` : NOMS[t.forme];
-  const couleur = t.couleur === "encre" ? "" : `, ${t.couleur}`;
-  return `${quoi}${couleur}, ${haut}${ou}`;
+  const tiers = (c: number) => (c < 1 / 3 ? 0 : c < 2 / 3 ? 1 : 2);
+  const ou = LIEUX[tiers(cy)][tiers(cx)];
+  const quoi = t.forme === "texte" ? tr("Texte « {texte} »", { texte: t.texte.replaceAll("\n", " ") }) : NOMS[t.forme];
+  const couleur = t.couleur === "encre" ? "" : `, ${COULEURS.find((c) => c.id === t.couleur)!.nom.toLowerCase()}`;
+  return `${quoi}${couleur}, ${ou}`;
 }

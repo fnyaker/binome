@@ -9,6 +9,7 @@ import { langueDe } from "../code";
 import { type Constat, placer } from "../constats";
 import { changements } from "../differences";
 import type { Plage } from "../liaisonCode";
+import { tr } from "../langues/langue";
 import { PHRASES, chargerEditeur, chargerLangue } from "./editeurCode";
 
 /** Ce qui vient de changer reste marqué ce temps-là. */
@@ -94,7 +95,7 @@ export default function CodeEditeur(props: {
         prose ? EditorView.lineWrapping : [],
         etat.EditorState.phrases.of(PHRASES),
         seule.of(etat.EditorState.readOnly.of(props.lectureSeule)),
-        EditorView.contentAttributes.of({ "aria-label": `Texte de ${props.chemin}`, spellcheck: "false" }),
+        EditorView.contentAttributes.of({ "aria-label": tr("Texte de {chemin}", { chemin: props.chemin }), spellcheck: "false" }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !u.transactions.some((t) => t.annotation(dAilleurs))) props.onChange(u.state.doc.toString());
           if (u.docChanged || u.selectionSet) {
@@ -153,9 +154,9 @@ export default function CodeEditeur(props: {
   return (
     <div class="code-editeur">
       <Show when={!vue()}>
-        <Show when={echec()} fallback={<p class="code-attente">Chargement…</p>}>
+        <Show when={echec()} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
           <p class="code-attente" role="alert">
-            L'éditeur ne s'est pas chargé. Recharge la page.
+            {tr("L'éditeur ne s'est pas chargé. Recharge la page.")}
           </p>
         </Show>
       </Show>

@@ -33,6 +33,7 @@ const h = (id: string, change: Partial<HarnessConnu> = {}): HarnessConnu => ({
   connexion: false,
   voies: [],
   note: null,
+  avis: null,
   abonnement: null,
   prudence: false,
   ...change,

@@ -5,17 +5,18 @@ const p = binome.parametres.lire();
 
 /** Conductivité (W/mK), masse volumique (kg/m³), chaleur massique (J/kgK). */
 const MATERIAUX = {
-  aluminium: { nom: "aluminium", conductivite: 200, densite: 2700, capacite: 900 },
-  cuivre: { nom: "cuivre", conductivite: 390, densite: 8930, capacite: 385 },
-  acier: { nom: "acier", conductivite: 45, densite: 7850, capacite: 470 },
+  aluminium: { nom: binome.texte("aluminium"), conductivite: 200, densite: 2700, capacite: 900 },
+  cuivre: { nom: binome.texte("cuivre"), conductivite: 390, densite: 8930, capacite: 385 },
+  acier: { nom: binome.texte("acier"), conductivite: 45, densite: 7850, capacite: 470 },
   // Deux faces de 35 µm de cuivre dans 1,6 mm de résine, dans le plan.
-  fr4: { nom: "circuit imprimé", conductivite: 17, densite: 2100, capacite: 950 },
-  plastique: { nom: "plastique", conductivite: 0.2, densite: 1240, capacite: 1500 },
+  fr4: { nom: binome.texte("circuit imprimé"), conductivite: 17, densite: 2100, capacite: 950 },
+  plastique: { nom: binome.texte("plastique"), conductivite: 0.2, densite: 1240, capacite: 1500 },
 };
 const materiau = MATERIAUX[p.materiau] ?? MATERIAUX.aluminium;
-const dixieme = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const nombre = (v) => String(v).replace(".", ",");
-const DEPART = { nom: "Source", x: p.largeur / 2, y: p.hauteur / 2, cote: 10, puissance: 5 };
+const dixieme = new Intl.NumberFormat(binome.region, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Dans un champ : la virgule en français, sans séparer les milliers. */
+const nombre = (v) => (binome.langue === "fr" ? String(v).replace(".", ",") : String(v));
+const DEPART = { nom: binome.texte("Source"), x: p.largeur / 2, y: p.hauteur / 2, cote: 10, puissance: 5 };
 
 let module = null;
 let grille = null;
@@ -32,10 +33,10 @@ function sources() {
   const borne = (v, min, max, defaut) => (Number.isFinite(+v) ? Math.min(max, Math.max(min, +v)) : defaut);
   return Object.entries(binome.etat.lire())
     .filter(([c, s]) => c.startsWith("source:") && s && typeof s === "object")
-    .sort(([a], [b]) => a.localeCompare(b, "fr", { numeric: true }))
+    .sort(([a], [b]) => a.localeCompare(b, binome.langue, { numeric: true }))
     .map(([cle, s]) => ({
       cle,
-      nom: String(s.nom ?? "Source"),
+      nom: String(s.nom ?? binome.texte("Source")),
       x: borne(s.x, 0, p.largeur, DEPART.x),
       y: borne(s.y, 0, p.hauteur, DEPART.y),
       cote: borne(s.cote, 0.1, Math.max(p.largeur, p.hauteur), DEPART.cote),
@@ -100,16 +101,19 @@ function peindre() {
   $("froide").textContent = `${dixieme.format(p.ambiante)} °C`;
   $("chaude").textContent = `${dixieme.format(p.ambiante + etendue)} °C`;
   const temps = m.temps < 90 ? `${dixieme.format(m.temps)} s` : `${dixieme.format(m.temps / 60)} min`;
-  const lecture = `${temps} · max ${dixieme.format(m.max)} °C · moyenne ${dixieme.format(m.moyenne)} °C`;
-  $("lecture").textContent = m.stable && m.temps > 0 ? `${lecture} · stable` : lecture;
-  toile.setAttribute("aria-label", `Plaque en ${materiau.nom}, ${lecture}, le plus chaud à ${Math.round(m.x)} mm du bord gauche et ${Math.round(m.y)} mm du haut.`);
+  const lecture = binome.texte("{temps} · max {max} °C · moyenne {moyenne} °C", { temps, max: dixieme.format(m.max), moyenne: dixieme.format(m.moyenne) });
+  $("lecture").textContent = m.stable && m.temps > 0 ? binome.texte("{lecture} · stable", { lecture }) : lecture;
+  toile.setAttribute(
+    "aria-label",
+    binome.texte("Plaque en {materiau}, {lecture}, le plus chaud à {x} mm du bord gauche et {y} mm du haut.", { materiau: materiau.nom, lecture, x: Math.round(m.x), y: Math.round(m.y) }),
+  );
   // Plus rien ne bouge : inutile de calculer encore.
   if (m.stable && marche) arreter();
 }
 
 function arreter() {
   marche = false;
-  $("lancer").textContent = "Lancer";
+  $("lancer").textContent = binome.texte("Lancer");
 }
 
 function tourner(maintenant) {
@@ -131,7 +135,7 @@ function montrer() {
     b.style.top = `${(s.y / p.hauteur) * 100}%`;
     b.style.width = `${(s.cote / p.largeur) * 100}%`;
     b.style.height = `${(s.cote / p.hauteur) * 100}%`;
-    b.setAttribute("aria-label", `${s.nom}, ${nombre(s.puissance)} W, à ${Math.round(s.x)} et ${Math.round(s.y)} mm. Flèches pour la déplacer.`);
+    b.setAttribute("aria-label", binome.texte("{nom}, {puissance} W, à {x} et {y} mm. Flèches pour la déplacer.", { nom: s.nom, puissance: nombre(s.puissance), x: Math.round(s.x), y: Math.round(s.y) }));
     b.querySelector("span").textContent = s.nom;
     cadrer(b, s);
   });
@@ -139,7 +143,7 @@ function montrer() {
     for (const champ of li.querySelectorAll("input")) {
       if (champ !== document.activeElement) champ.value = champ.name === "nom" ? s.nom : nombre(s[champ.name]);
     }
-    li.querySelector("button").setAttribute("aria-label", `Retirer ${s.nom}`);
+    li.querySelector("button").setAttribute("aria-label", binome.texte("Retirer {nom}", { nom: s.nom }));
   });
 }
 
@@ -205,13 +209,21 @@ function poignee(cle) {
 
 function ligne(cle) {
   const li = document.createElement("li");
-  li.innerHTML = `<input name="nom" aria-label="Nom de la source" maxlength="40">
-    <label>Puissance (W) <input name="puissance" inputmode="decimal"></label>
-    <label>Côté (mm) <input name="cote" inputmode="decimal"></label>
-    <button type="button">Retirer</button>`;
+  const champ = (name, props) => Object.assign(document.createElement("input"), { name, ...props });
+  const etiquete = (texte, name) => {
+    const label = document.createElement("label");
+    label.append(texte, " ", champ(name, { inputMode: "decimal" }));
+    return label;
+  };
+  li.append(
+    champ("nom", { maxLength: 40, ariaLabel: binome.texte("Nom de la source") }),
+    etiquete(binome.texte("Puissance (W)"), "puissance"),
+    etiquete(binome.texte("Côté (mm)"), "cote"),
+    Object.assign(document.createElement("button"), { type: "button", textContent: binome.texte("Retirer") }),
+  );
   li.addEventListener("change", (e) => {
     const { name, value } = e.target;
-    const v = name === "nom" ? value.trim() || "Source" : Number(value.replace(",", "."));
+    const v = name === "nom" ? value.trim() || binome.texte("Source") : Number(value.replace(",", "."));
     if (name === "nom" || (Number.isFinite(v) && v >= 0 && value.trim())) void ranger({ ...source(cle), [name]: v });
     e.target.blur();
     suivre();
@@ -232,7 +244,7 @@ function suivre() {
 $("lancer").addEventListener("click", () => {
   if (marche) return arreter();
   marche = true;
-  $("lancer").textContent = "Pause";
+  $("lancer").textContent = binome.texte("Pause");
   derniere = performance.now();
   requestAnimationFrame(tourner);
 });
@@ -242,7 +254,7 @@ $("froid").addEventListener("click", () => {
 });
 $("ajouter").addEventListener("click", () => {
   const n = sources().reduce((m, s) => Math.max(m, Number(s.cle.slice(7)) || 0), 0) + 1;
-  void ranger({ cle: `source:${n}`, ...DEPART, nom: `Source ${n}` });
+  void ranger({ cle: `source:${n}`, ...DEPART, nom: binome.texte("Source {n}", { n }) });
   suivre();
   $("sources").lastElementChild.querySelector("input").focus();
 });

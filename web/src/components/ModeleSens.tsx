@@ -8,6 +8,7 @@ import { modeleSens } from "../connaissances";
 import { errorText } from "../dossiers";
 import { applyProgress } from "../voix";
 import Modeles, { suivreProgression } from "./Modeles";
+import { tr } from "../langues/langue";
 
 export default function ModeleSens() {
   const [erreur, setErreur] = createSignal<string | null>(null);
@@ -35,7 +36,7 @@ export default function ModeleSens() {
           </p>
         )}
       </Show>
-      <Show when={modele()} fallback={<Show when={lu()}><p class="muted small">Ce Binome n'a pas de modèle de sens : la recherche se fait par mots.</p></Show>}>
+      <Show when={modele()} fallback={<Show when={lu()}><p class="muted small">{tr("Ce Binome n'a pas de modèle de sens : la recherche se fait par mots.")}</p></Show>}>
         {(m) => <Modeles models={[m()]} onInstall={(id) => agir(() => api.installModel(id))} onRemove={(id) => agir(() => api.removeModel(id))} />}
       </Show>
     </>

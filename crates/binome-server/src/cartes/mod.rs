@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use binome_core::modeles::Taches;
 use binome_core::{Actor, ActorKind};
+use binome_langue::tr;
 
 /// Au plus 50 erreurs distinctes gardées par carte.
 pub(crate) const MAX_ERREURS: usize = 50;
@@ -65,7 +66,7 @@ impl Erreur {
     pub(crate) fn lieu(&self) -> String {
         let mut lieu = self.champ.clone().unwrap_or_default();
         if let Some(l) = self.ligne {
-            lieu = format!("{lieu} ligne {l}").trim_start().to_string();
+            lieu = tr!("{lieu} ligne {l}").trim_start().to_string();
             if let Some(c) = self.colonne {
                 lieu.push_str(&format!(", colonne {c}"));
             }
@@ -117,7 +118,7 @@ fn couper(texte: &str, max: usize) -> String {
 pub(crate) fn acteur(id: &str, titre: &str) -> Actor {
     Actor {
         id: format!("carte:{id}"),
-        name: format!("carte « {} »", titre.trim()),
+        name: tr!("carte « {} »", titre.trim()),
         kind: ActorKind::System,
     }
 }

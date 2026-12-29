@@ -1,0 +1,39 @@
+{
+  "Broches": "Pins",
+  "Bus": "Buses",
+  "Ce DXF est binaire : enregistre-le en DXF texte (ASCII).": "This DXF is binary: save it as a text DXF (ASCII).",
+  "Ce DXF ne contient rien que Binome sache dessiner.": "This DXF contains nothing Binome can draw.",
+  "Ce fichier KiCad est abîmé : une parenthèse de trop.": "This KiCad file is damaged: one parenthesis too many.",
+  "Ce fichier KiCad est incomplet : il s'arrête au milieu.": "This KiCad file is incomplete: it stops in the middle.",
+  "Ce fichier n'est ni un schéma ni un circuit de KiCad.": "This file is neither a KiCad schematic nor a KiCad board.",
+  "Ce fichier n'est pas un DXF lisible : il n'a pas de section ENTITIES.": "This file is not a readable DXF: it has no ENTITIES section.",
+  "Ce schéma vient de KiCad 5 : ouvre-le et enregistre-le avec KiCad 6 ou plus.": "This schematic comes from KiCad 5: open it and save it with KiCad 6 or later.",
+  "DXF illisible à la ligne {n} : un code de groupe est attendu.": "Unreadable DXF at line {n}: a group code is expected.",
+  "Dessin coupé à {n} trait.": {
+    "one": "Drawing cut off at {n} stroke.",
+    "other": "Drawing cut off at {n} strokes."
+  },
+  "Empreinte": "Footprint",
+  "Feuilles": "Sheets",
+  "Fils": "Wires",
+  "Fonds": "Backgrounds",
+  "Le dessin est coupé à {n} trait.": {
+    "one": "The drawing is cut off at {n} stroke.",
+    "other": "The drawing is cut off at {n} strokes."
+  },
+  "Les images du schéma ne sont pas montrées.": "The images in the schematic are not shown.",
+  "Non montré : {liste}.": "Not shown: {liste}.",
+  "Notes": "Notes",
+  "Numéros des pastilles": "Pad numbers",
+  "Perçages": "Drill holes",
+  "Quantité": "Quantity",
+  "Repères": "References",
+  "Repères et valeurs": "References and values",
+  "Symboles": "Symbols",
+  "Traversants": "Through-holes",
+  "Valeur": "Value",
+  "pi": "ft",
+  "po": "in",
+  "{couche}, plans": "{couche}, planes",
+  "Étiquettes": "Labels"
+}

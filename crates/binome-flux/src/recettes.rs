@@ -2,6 +2,7 @@
 //! recettes du projet (voir `docs/apercu.md`), une par ligne, dans l'ordre.
 
 use binome_core::recettes::{DEPLOYER, est_nom};
+use binome_langue::tr;
 
 /// Le langage d'un script fait de recettes.
 pub const LANGAGE: &str = "recette";
@@ -20,7 +21,7 @@ pub struct Voulue {
 }
 
 pub fn pas_deployer() -> String {
-    format!("« {DEPLOYER} » publie le projet : elle ne se lance pas depuis un flux.")
+    tr!("« {DEPLOYER} » publie le projet : elle ne se lance pas depuis un flux.")
 }
 
 /// Lit une recette par ligne ; « tester? » : seulement si le projet l'a.
@@ -32,7 +33,7 @@ pub fn lire(code: &str) -> Result<Vec<Voulue>, String> {
             return Err(pas_deployer());
         }
         if !est_nom(nom) {
-            return Err(format!(
+            return Err(tr!(
                 "« {nom} » n'est pas un nom de recette : une par ligne, comme « tester »."
             ));
         }
@@ -49,7 +50,7 @@ pub fn lire(code: &str) -> Result<Vec<Voulue>, String> {
 pub fn une(code: &str) -> Result<Option<String>, String> {
     let mut lues = lire(code)?;
     if lues.len() > 1 {
-        return Err("Une seule recette de services à la fois.".into());
+        return Err(tr!("Une seule recette de services à la fois.").into());
     }
     Ok(lues.pop().map(|v| v.nom))
 }

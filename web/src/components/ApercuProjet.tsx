@@ -8,11 +8,12 @@ import { errorText } from "../dossiers";
 import { type Apports, type Plan, direAbsents, feuilles, iconeBoite, placer, resumer } from "../projets";
 import { projetsApi } from "../projetsApi";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 const GENRES = { note: "note", carte: "carte", canevas: "sous-canevas", cadre: "cadre" };
 
 function Dessin(props: { nom: string; plan: Plan }) {
-  const dit = () => props.plan.boites.map((b) => `${GENRES[b.genre]} ${b.titre || "sans titre"}`).join(", ");
+  const dit = () => props.plan.boites.map((b) => `${GENRES[b.genre]} ${b.titre || tr("sans titre")}`).join(", ");
   const ratio = () => props.plan.largeur / props.plan.hauteur;
   return (
     <figure class="plan">
@@ -53,9 +54,9 @@ export default function ApercuProjet(props: { modele: string; options: string[];
   const absents = () => (reglages() && !reglages()!.defaultHarness ? direAbsents(props.apports.agents) : "");
   const plan = () => (lecture.error ? undefined : lecture.latest);
   return (
-    <section class="projet-apercu" aria-label="Aperçu du canevas" aria-busy={lecture.loading}>
+    <section class="projet-apercu" aria-label={tr("Aperçu du canevas")} aria-busy={lecture.loading}>
       <header>
-        <h3 class="etiquette">Aperçu</h3>
+        <h3 class="etiquette">{tr("Aperçu")}</h3>
         <p role="status">{plan() ? resumer(plan()!, props.apports) : ""}</p>
       </header>
       <Show when={absents()}>
@@ -67,15 +68,13 @@ export default function ApercuProjet(props: { modele: string; options: string[];
         when={!lecture.error}
         fallback={
           <div class="erreur" role="alert">
-            <strong>L'aperçu ne se dessine pas</strong>
+            <strong>{tr("L'aperçu ne se dessine pas")}</strong>
             <p>{errorText(lecture.error)}</p>
-            <button type="button" onClick={() => void refetch()}>
-              Réessayer
-            </button>
+            <button type="button" onClick={() => void refetch()}>{tr("Réessayer")}</button>
           </div>
         }
       >
-        <Show when={plan()} fallback={<p class="projet-attente">Dessin de l'aperçu…</p>}>
+        <Show when={plan()} fallback={<p class="projet-attente">{tr("Dessin de l'aperçu…")}</p>}>
           {(p) => (
             <div class="plans">
               <For each={feuilles(p())}>{(f) => <Dessin nom={f.nom} plan={f.plan} />}</For>

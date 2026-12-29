@@ -30,6 +30,7 @@ use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use axum::http::StatusCode;
 use binome_core::protocol::ServerMsg;
+use binome_langue::tr;
 use binome_store::StoreError;
 use binome_store::versions::Historique;
 use serde::Serialize;
@@ -105,7 +106,7 @@ impl Echec {
     pub(crate) fn texte(&self) -> String {
         match self {
             Echec::Refus(_, t) => t.clone(),
-            Echec::Conflit(_) => "le fichier a changé entre-temps, au même endroit".into(),
+            Echec::Conflit(_) => tr!("le fichier a changé entre-temps, au même endroit").into(),
         }
     }
 }
@@ -126,7 +127,7 @@ impl From<StoreError> for Echec {
     fn from(e: StoreError) -> Self {
         let texte = match e {
             StoreError::Io(e) => return e.into(),
-            e => format!("Versions illisibles : {e}."),
+            e => tr!("Versions illisibles : {e}."),
         };
         Echec::Refus(StatusCode::INTERNAL_SERVER_ERROR, texte)
     }
@@ -136,11 +137,11 @@ impl From<std::io::Error> for Echec {
     fn from(e: std::io::Error) -> Self {
         use std::io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
         match e.kind() {
-            NotFound | NotADirectory => introuvable("Fichier introuvable."),
-            PermissionDenied => interdit("Le PC refuse l'accès à ce fichier."),
+            NotFound | NotADirectory => introuvable(tr!("Fichier introuvable.")),
+            PermissionDenied => interdit(tr!("Le PC refuse l'accès à ce fichier.")),
             _ => Echec::Refus(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Le disque a répondu : {e}."),
+                tr!("Le disque a répondu : {e}."),
             ),
         }
     }
@@ -183,7 +184,7 @@ impl Code {
 
     fn reglages(&self) -> Result<Reglages, Echec> {
         if self.est_ferme() {
-            return Err(interdit("Le projet est fermé."));
+            return Err(interdit(tr!("Le projet est fermé.")));
         }
         (self.source)().map_err(interdit)
     }
@@ -214,7 +215,7 @@ impl Code {
         let mut garde = verrou(&self.historique);
         // Fermé pendant l'attente : le dossier du projet n'est peut-être plus.
         if self.est_ferme() {
-            return Err(interdit("Le projet est fermé."));
+            return Err(interdit(tr!("Le projet est fermé.")));
         }
         if garde.is_none() {
             *garde = Some(Historique::ouvrir(&self.dossier)?);

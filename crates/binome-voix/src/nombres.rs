@@ -1,7 +1,9 @@
 //! Les nombres écrits en lettres, pour Supertonic : il lit mal les chiffres en
-//! français (« 214 » devient « deux cent kacar »), et bien les mots.
+//! français (« 214 » devient « deux cent kacar »), et bien les mots. Seul le
+//! français passe par ici : ces mots se disent, ils ne se traduisent pas.
 
 const PETITS: [&str; 20] = [
+    // pas-un-texte : prononcé en français
     "zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze",
     "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf",
 ];
@@ -16,6 +18,7 @@ fn dizaines(n: usize) -> String {
     }
     match n {
         60..=79 if n != 71 => liaison("soixante", n - 60),
+        // pas-un-texte : prononcé en français
         71 => "soixante et onze".into(),
         80.. => match n - 80 {
             0 => "quatre-vingts".into(),
@@ -28,6 +31,7 @@ fn dizaines(n: usize) -> String {
 fn liaison(dizaine: &str, reste: usize) -> String {
     match reste {
         0 => dizaine.into(),
+        // pas-un-texte : prononcé en français
         1 => format!("{dizaine} et un"),
         _ => format!("{dizaine}-{}", PETITS[reste]),
     }
@@ -37,7 +41,9 @@ fn liaison(dizaine: &str, reste: usize) -> String {
 fn centaines(n: usize) -> String {
     let debut = match n / 100 {
         0 => return dizaines(n),
+        // pas-un-texte : prononcé en français
         1 => "cent".to_string(),
+        // pas-un-texte : prononcé en français
         c => format!("{} cent", PETITS[c]),
     };
     match n % 100 {
@@ -51,12 +57,15 @@ fn nombre(n: usize) -> String {
     let mut mots = Vec::new();
     match n / 1_000_000 {
         0 => {}
+        // pas-un-texte : prononcé en français
         1 => mots.push("un million".to_string()),
+        // pas-un-texte : prononcé en français
         m => mots.push(format!("{} millions", centaines(m))),
     }
     match n / 1000 % 1000 {
         0 => {}
         1 => mots.push("mille".into()),
+        // pas-un-texte : prononcé en français
         m => mots.push(format!("{} mille", centaines(m))),
     }
     let reste = n % 1000;
@@ -69,6 +78,7 @@ fn nombre(n: usize) -> String {
 /// Une suite de chiffres : les zéros de tête se disent (« 05 »).
 fn chiffres(suite: &str) -> String {
     let utile = suite.trim_start_matches('0');
+    // pas-un-texte : prononcé en français
     let mut mots = vec!["zéro".to_string(); suite.len() - utile.len()];
     if utile.len() > CHIFFRES_MAX {
         mots.extend(
@@ -88,6 +98,7 @@ fn ordinal(mot: &str) -> String {
     let seul = mot.trim_end_matches(|c: char| !c.is_alphanumeric());
     match seul {
         "1er" => mot.replace(seul, "premier"),
+        // pas-un-texte : prononcé en français
         "1re" => mot.replace(seul, "première"),
         _ => mot.into(),
     }
@@ -136,8 +147,10 @@ pub fn en_lettres(texte: &str) -> String {
             '.' if entre => " point ",
             ':' | '-' | '/' if entre => " ",
             '-' if est(i + 1) && !dit.ends_with(char::is_alphanumeric) => "moins ",
+            // pas-un-texte : prononcé en français
             '%' => " pour cent",
             '€' => " euros",
+            // pas-un-texte : prononcé en français
             '=' => " égale ",
             '+' => " plus ",
             '&' => " et ",

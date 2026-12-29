@@ -11,6 +11,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use binome_agents::container::{RuntimeChoice, find_runtimes, pick};
 use binome_agents::detect::{find_command, search_dirs};
+use binome_langue::{dire, texte, tr};
 use binome_maitre::machine;
 
 use crate::scripts::DEPENDANCES;
@@ -21,7 +22,9 @@ const UNITE: &str = include_str!("../../../../installation/binome-connecteur.ser
 const TELECHARGE: &str = "binome-pc";
 /// Un programme qui ne convient pas tombe tout de suite.
 const TENIR: Duration = Duration::from_secs(3);
-const SANS_SESSION: &str = "Ta session n'est pas tenue par systemd : Binome ne peut pas s'y relancer seul. Lance cette commande depuis ta session, sans sudo ; sinon, « binome connecter » relie ce PC tant qu'elle tourne.";
+const SANS_SESSION: &str = texte!(
+    "Ta session n'est pas tenue par systemd : Binome ne peut pas s'y relancer seul. Lance cette commande depuis ta session, sans sudo ; sinon, « binome connecter » relie ce PC tant qu'elle tourne."
+);
 
 /// Ce qu'il manque à ce PC pour lancer des conteneurs sans administrateur.
 fn manques(dossiers: &[PathBuf]) -> Vec<&'static str> {
@@ -40,52 +43,64 @@ fn completer(manques: &[&str], reponse: &mut dyn BufRead) -> anyhow::Result<()> 
     let dossier = tempfile::tempdir().context("dossier temporaire")?;
     let script = dossier.path().join("dependances.sh");
     std::fs::write(&script, DEPENDANCES)?;
-    println!("Il manque à ce PC : {}. À lancer :", manques.join(", "));
+    println!(
+        "{}",
+        tr!("Il manque à ce PC : {}. À lancer :", manques.join(", "))
+    );
     let montre = Command::new("bash")
         .arg(&script)
         .args(["--essai", "--pc"])
         .status()
-        .context("bash introuvable")?;
+        .context(tr!("bash introuvable"))?;
     if montre.success() {
-        println!("Le faire maintenant, avec sudo ? Tape « oui » :");
+        println!("{}", tr!("Le faire maintenant, avec sudo ? Tape « oui » :"));
         let mut dit = String::new();
         reponse.read_line(&mut dit)?;
-        if matches!(dit.trim().to_lowercase().as_str(), "o" | "oui") {
+        if matches!(
+            dit.trim().to_lowercase().as_str(),
+            "o" | "oui" | "y" | "yes"
+        ) {
             let fait = Command::new("sudo")
                 .arg("bash")
                 .arg(&script)
                 .arg("--pc")
                 .status()
-                .context("sudo introuvable")?;
+                .context(tr!("sudo introuvable"))?;
             if fait.success() {
                 return Ok(());
             }
         }
     }
-    bail!("Installe ce qui manque, puis relance. Rien d'autre n'a été changé.")
+    bail!(
+        "{}",
+        tr!("Installe ce qui manque, puis relance. Rien d'autre n'a été changé.")
+    )
 }
 
 /// Refuse, avant tout changement, un PC où ça ne marcherait pas.
 pub fn verifier(reponse: &mut dyn BufRead) -> anyhow::Result<()> {
     if !cfg!(target_os = "linux") {
-        bail!("--installer ne marche que sous Linux : lance « binome connecter », sans lui.");
+        bail!(
+            "{}",
+            tr!("--installer ne marche que sous Linux : lance « binome connecter », sans lui.")
+        );
     }
     if systemctl(&["show-environment"]).is_err() {
-        bail!(SANS_SESSION);
+        bail!(dire(SANS_SESSION));
     }
     let absents = manques(&search_dirs());
     if !absents.is_empty() {
         completer(&absents, reponse)?;
         let absents = manques(&search_dirs());
         if !absents.is_empty() {
-            bail!("Il manque toujours : {}.", absents.join(", "));
+            bail!("{}", tr!("Il manque toujours : {}.", absents.join(", ")));
         }
     }
     let moteur = pick(&find_runtimes(&search_dirs()), RuntimeChoice::Auto);
     let moteur = moteur
         .ok()
         .flatten()
-        .context("aucun moteur de conteneurs")?;
+        .context(tr!("aucun moteur de conteneurs"))?;
     let question = machine::demander(&moteur);
     let dit = Command::new(&question.program)
         .args(&question.args)
@@ -95,11 +110,17 @@ pub fn verifier(reponse: &mut dyn BufRead) -> anyhow::Result<()> {
     match machine::lire(moteur.kind, &reponse) {
         Ok(_) => Ok(()),
         Err(machine::Refus::Illisible) => bail!(
-            "Le moteur de conteneurs ne répond pas : {}",
-            String::from_utf8_lossy(&dit.stderr).trim()
+            "{}",
+            tr!(
+                "Le moteur de conteneurs ne répond pas : {}",
+                String::from_utf8_lossy(&dit.stderr).trim()
+            )
         ),
         Err(e @ machine::Refus::TropVieux { .. }) => bail!(
-            "{e} Mets la distribution à jour : Debian 13, Ubuntu 25.04, Fedora 41 ou plus récent."
+            "{}",
+            tr!(
+                "{e} Mets la distribution à jour : Debian 13, Ubuntu 25.04, Fedora 41 ou plus récent."
+            )
         ),
         Err(e) => bail!(e),
     }
@@ -111,12 +132,15 @@ fn systemctl(mots: &[&str]) -> anyhow::Result<String> {
         .arg("--user")
         .args(mots)
         .output()
-        .context("systemctl introuvable")?;
+        .context(tr!("systemctl introuvable"))?;
     if !fait.status.success() {
         bail!(
-            "« systemctl --user {} » a échoué : {}",
-            mots.join(" "),
-            String::from_utf8_lossy(&fait.stderr).trim()
+            "{}",
+            tr!(
+                "« systemctl --user {} » a échoué : {}",
+                mots.join(" "),
+                String::from_utf8_lossy(&fait.stderr).trim()
+            )
         );
     }
     Ok(String::from_utf8_lossy(&fait.stdout).trim().into())
@@ -131,7 +155,7 @@ fn effacer(chemin: &Path) -> anyhow::Result<()> {
     };
     match fait {
         Err(e) if e.kind() != ErrorKind::NotFound => {
-            Err(e).with_context(|| format!("{} impossible à effacer", chemin.display()))
+            Err(e).with_context(|| tr!("{} impossible à effacer", chemin.display()))
         }
         _ => Ok(()),
     }
@@ -148,7 +172,7 @@ fn poser(contenu: &[u8], ou: &Path, mode: u32) -> anyhow::Result<()> {
         f.persist(ou)?;
         std::io::Result::Ok(())
     };
-    ecrire().with_context(|| format!("{} impossible à écrire", ou.display()))
+    ecrire().with_context(|| tr!("{} impossible à écrire", ou.display()))
 }
 
 /// Le service de ce PC, posé ou non.
@@ -204,7 +228,7 @@ impl Service {
     /// Pose ce programme et son service, et le démarre. L'ancien revient si le
     /// nouveau ne tient pas.
     pub fn installer(&self) -> anyhow::Result<()> {
-        let ici = std::env::current_exe().context("chemin de binome introuvable")?;
+        let ici = std::env::current_exe().context(tr!("chemin de binome introuvable"))?;
         let neuf = std::fs::read(&ici).with_context(|| ici.display().to_string())?;
         let avant = std::fs::read(self.programme())
             .and_then(|p| Ok((p, std::fs::read(&self.unite)?)))
@@ -215,17 +239,26 @@ impl Service {
             anyhow::Ok(self.tient())
         };
         if !changer(&neuf, UNITE.as_bytes())? {
-            let journal = format!("Pour comprendre : journalctl --user -u {NOM} -n 50");
+            let journal = tr!("Pour comprendre : journalctl --user -u {NOM} -n 50");
             let Some((programme, unite)) = avant else {
                 systemctl(&["stop", NOM])?;
-                bail!("Le service ne démarre pas ; il est arrêté. {journal}");
+                bail!(
+                    "{}",
+                    tr!("Le service ne démarre pas ; il est arrêté. {journal}")
+                );
             };
             if changer(&programme, &unite)? {
                 bail!(
-                    "La nouvelle version ne démarre pas : l'ancienne est revenue, et ce PC est relié. {journal}"
+                    "{}",
+                    tr!(
+                        "La nouvelle version ne démarre pas : l'ancienne est revenue, et ce PC est relié. {journal}"
+                    )
                 );
             }
-            bail!("La nouvelle version ne démarre pas, et l'ancienne non plus. {journal}");
+            bail!(
+                "{}",
+                tr!("La nouvelle version ne démarre pas, et l'ancienne non plus. {journal}")
+            );
         }
         systemctl(&["enable", NOM])?;
         // Une commande à l'humain, s'il n'a pas déjà la sienne.
@@ -241,7 +274,10 @@ impl Service {
         let programme = self.programme();
         let p = programme.display();
         println!(
-            "Ce PC est relié, et le sera à chaque ouverture de ta session. Tu peux fermer ce terminal.\n  Avant de l'éteindre, au besoin : {p} connecter --eteindre\n  Pour tout défaire : {p} connecter --retirer"
+            "{}",
+            tr!(
+                "Ce PC est relié, et le sera à chaque ouverture de ta session. Tu peux fermer ce terminal.\n  Avant de l'éteindre, au besoin : {p} connecter --eteindre\n  Pour tout défaire : {p} connecter --retirer"
+            )
         );
         Ok(())
     }
@@ -268,12 +304,18 @@ impl Service {
         ] {
             effacer(&self.dossier.join(nom))?;
         }
-        println!("Ce PC n'est plus relié. Retire-le aussi dans Binome : Réglages, « Machines ».");
+        println!(
+            "{}",
+            tr!("Ce PC n'est plus relié. Retire-le aussi dans Binome : Réglages, « Machines ».")
+        );
         let projets = self.dossier.join("projets");
         if projets.exists() {
             println!(
-                "Restent les copies des projets, à effacer si tout est bien arrivé au serveur : {}",
-                projets.display()
+                "{}",
+                tr!(
+                    "Restent les copies des projets, à effacer si tout est bien arrivé au serveur : {}",
+                    projets.display()
+                )
             );
         }
         Ok(())

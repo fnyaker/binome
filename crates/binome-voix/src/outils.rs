@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use binome_agents::detect;
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
@@ -169,7 +170,7 @@ fn read_shortcut(home: &Path, t: &ShortcutToml) -> Option<String> {
 /// Démarre ou arrête l'enregistrement de l'outil.
 pub async fn toggle(tool: &Tool) -> Result<(), String> {
     let Some(args) = &tool.toggle else {
-        return Err(format!(
+        return Err(tr!(
             "{} ne se déclenche pas depuis Binome : utilise son raccourci",
             tool.name
         ));
@@ -186,7 +187,7 @@ pub async fn toggle(tool: &Tool) -> Result<(), String> {
         .map_err(|e| failed(e.to_string()))?;
     let out = tokio::time::timeout(Duration::from_secs(5), child.wait_with_output())
         .await
-        .map_err(|_| failed("pas de réponse en 5 secondes".into()))?
+        .map_err(|_| failed(tr!("pas de réponse en 5 secondes").into()))?
         .map_err(|e| failed(e.to_string()))?;
     if out.status.success() {
         return Ok(());
@@ -197,7 +198,7 @@ pub async fn toggle(tool: &Tool) -> Result<(), String> {
     } else {
         err
     };
-    Err(format!("{} a échoué : {why}", tool.name))
+    Err(tr!("{} a échoué : {why}", tool.name))
 }
 
 #[cfg(test)]

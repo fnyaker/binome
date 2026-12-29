@@ -9,6 +9,7 @@ import type { ContexteFichier } from "./contexte";
 import { dessiner } from "./dessinMermaid";
 import { Loupe } from "./Image";
 import { Rien } from "./Outils";
+import { tr } from "../../langues/langue";
 
 /** Le calme attendu avant de redessiner ce qui se tape. */
 const CALME_MS = 250;
@@ -63,9 +64,9 @@ export default function VueMermaid(props: { f: ContexteFichier; texte: string })
       <Show
         when={d.adresse()}
         fallback={
-          <Show when={!props.texte.trim()} fallback={<Show when={!d.erreur()}><p class="code-attente">Dessin…</p></Show>}>
-            <Rien icone="flux" titre="Ce diagramme est vide.">
-              <p>Écris-le dans « Source » : par exemple « flowchart LR », puis « A --&gt; B ».</p>
+          <Show when={!props.texte.trim()} fallback={<Show when={!d.erreur()}><p class="code-attente">{tr("Dessin…")}</p></Show>}>
+            <Rien icone="flux" titre={tr("Ce diagramme est vide.")}>
+              <p>{tr("Écris-le dans « Source » : par exemple « flowchart LR », puis « A --> B ».")}</p>
             </Rien>
           </Show>
         }
@@ -87,8 +88,8 @@ export function DessinDansDocument(props: { texte: string }) {
   const d = creerDessin(() => props.texte);
   return (
     <figure class="md-dessin">
-      <Show when={d.adresse()} fallback={<Show when={!d.erreur()}><p class="code-attente">Dessin…</p></Show>}>
-        {(src) => <img src={src()} alt="Diagramme" />}
+      <Show when={d.adresse()} fallback={<Show when={!d.erreur()}><p class="code-attente">{tr("Dessin…")}</p></Show>}>
+        {(src) => <img src={src()} alt={tr("Diagramme")} />}
       </Show>
       <Show when={d.erreur()}>{(e) => <ErreurDessin texte={e()} />}</Show>
     </figure>

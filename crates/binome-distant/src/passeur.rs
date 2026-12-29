@@ -4,6 +4,7 @@
 use std::io;
 use std::path::Path;
 
+use binome_langue::tr;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::sync::Semaphore;
@@ -27,7 +28,7 @@ pub async fn passer(
     let (code, raison) = match fin {
         Ok(Ok(code)) => return code,
         Ok(Err(refus)) => (ECHEC, refus),
-        Err(_) => (ECHEC, "La liaison avec le PC a été coupée.".into()),
+        Err(_) => (ECHEC, tr!("La liaison avec le PC a été coupée.").into()),
     };
     let _ = erreurs.write_all(format!("{raison}\n").as_bytes()).await;
     let _ = erreurs.flush().await;

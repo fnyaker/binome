@@ -6,14 +6,15 @@ import { COULEURS, encreDe } from "../../croquis";
 import type { NomIcone } from "../Icone";
 import { Bouton } from "../fichier/Outils";
 import type { Croquis, Outil } from "./contexte";
+import { tr } from "../../langues/langue";
 
 export const OUTILS: { id: Outil; icone: NomIcone; nom: string; touche: string }[] = [
-  { id: "choisir", icone: "curseur", nom: "Choisir", touche: "C" },
-  { id: "stylo", icone: "crayon", nom: "Stylo", touche: "S" },
-  { id: "gomme", icone: "gomme", nom: "Gomme", touche: "G" },
-  { id: "fleche", icone: "fleche", nom: "Flèche", touche: "F" },
-  { id: "rectangle", icone: "rectangle", nom: "Rectangle", touche: "R" },
-  { id: "texte", icone: "texte", nom: "Texte", touche: "T" },
+  { id: "choisir", icone: "curseur", nom: tr("Choisir"), touche: "C" },
+  { id: "stylo", icone: "crayon", nom: tr("Stylo"), touche: "S" },
+  { id: "gomme", icone: "gomme", nom: tr("Gomme"), touche: "G" },
+  { id: "fleche", icone: "fleche", nom: tr("Flèche"), touche: "F" },
+  { id: "rectangle", icone: "rectangle", nom: tr("Rectangle"), touche: "R" },
+  { id: "texte", icone: "texte", nom: tr("Texte"), touche: "T" },
 ];
 
 /** Une barre d'outils : un seul arrêt de Tab, puis les flèches. */
@@ -39,13 +40,13 @@ export function Outils(props: { c: Croquis }) {
   const couleur = () => c.choisi()?.couleur ?? c.style().couleur;
   const epais = () => c.choisi()?.epais ?? c.style().epais;
   return (
-    <div class="croquis-outils" role="toolbar" aria-label="Dessiner" ref={parLesFleches}>
-      <span class="croquis-groupe" role="group" aria-label="Outil">
+    <div class="croquis-outils" role="toolbar" aria-label={tr("Dessiner")} ref={parLesFleches}>
+      <span class="croquis-groupe" role="group" aria-label={tr("Outil")}>
         <For each={OUTILS}>
           {(o) => <Bouton nom={o.icone} libelle={o.nom} touche={o.touche} actif={c.outil() === o.id} onClick={() => c.setOutil(o.id)} />}
         </For>
       </span>
-      <span class="croquis-groupe" role="group" aria-label="Couleur">
+      <span class="croquis-groupe" role="group" aria-label={tr("Couleur")}>
         <For each={COULEURS}>
           {(o) => (
             <button class="icon croquis-couleur" aria-label={o.nom} title={o.nom} aria-pressed={couleur() === o.id} onClick={() => c.setStyle({ couleur: o.id })}>
@@ -54,13 +55,13 @@ export function Outils(props: { c: Croquis }) {
           )}
         </For>
       </span>
-      <span class="croquis-groupe" role="group" aria-label="Épaisseur">
+      <span class="croquis-groupe" role="group" aria-label={tr("Épaisseur")}>
         <For each={[false, true]}>
           {(gros) => (
             <button
               class="icon croquis-epaisseur"
-              aria-label={gros ? "Épais" : "Fin"}
-              title={gros ? "Épais" : "Fin"}
+              aria-label={gros ? tr("Épais") : tr("Fin")}
+              title={gros ? tr("Épais") : tr("Fin")}
               aria-pressed={epais() === gros}
               onClick={() => c.setStyle({ epais: gros })}
             >

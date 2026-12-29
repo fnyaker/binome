@@ -12,6 +12,7 @@ use binome_core::Actor;
 use binome_core::defauts::{self, Defaut};
 use binome_core::essais;
 use binome_core::recettes::{Recette, Recettes, TESTER};
+use binome_langue::{dire, texte, tr};
 use binome_store::apercus::{Detection, EtatDetection, EtatTests};
 use binome_store::heritage::DEFECT_MINUTES;
 use similar::{ChangeTag, TextDiff};
@@ -23,7 +24,7 @@ use crate::recettes::execution::{self, Etat, Execution};
 const DEFAUTS_MAX: usize = 50;
 pub(super) const FICHIERS_MAX: usize = 50;
 /// Quand aucune ligne changée ne se prête à un défaut.
-const RIEN: &str = "Rien à essayer dans les lignes changées depuis le dernier commit.";
+const RIEN: &str = texte!("Rien à essayer dans les lignes changées depuis le dernier commit.");
 /// Un défaut peut faire tourner les tests sans fin : au-delà de trois fois leur
 /// durée et de ce délai, il est attrapé.
 const MARGE: Duration = Duration::from_secs(5);
@@ -85,7 +86,7 @@ pub(super) fn a_eprouver(chemin: &str) -> bool {
 
 /// Les défauts à glisser dans la copie.
 fn preparer(cible: &Path, avant: &[(String, String)], max: usize) -> Result<Vec<Defaut>, String> {
-    let tests = releve::relever(cible).map_err(|e| format!("Copie illisible : {e}."))?;
+    let tests = releve::relever(cible).map_err(|e| tr!("Copie illisible : {e}."))?;
     let mut par_ligne = Vec::new();
     for (fichier, avant) in avant {
         // Un fichier de tests n'est pas à éprouver ; en Rust, les tests sont
@@ -114,13 +115,16 @@ fn a_l_agent(d: &Detection) -> String {
         .survivants
         .iter()
         .map(|s| {
-            format!(
+            tr!(
                 "- {} ligne {} : `{}` devenu `{}`",
-                s.fichier, s.ligne, s.avant, s.apres
+                s.fichier,
+                s.ligne,
+                s.avant,
+                s.apres
             )
         })
         .collect();
-    format!(
+    tr!(
         "Binome a glissé {} petits défauts, un à un, dans une copie du code changé ; aucun test n'a vu ceux-ci :\n{}\n\nÉcris ou renforce un test qui les attrape, d'après ce que l'humain a demandé, puis relance avec tester_version. Si l'un d'eux ne change vraiment rien, dis-le en une phrase.",
         d.essayes,
         liste.join("\n")
@@ -161,27 +165,30 @@ impl Room {
 
     fn lancer_detection(&self, id: &str, minutes: u32, seul: bool) -> Result<(), String> {
         if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
+            return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err(crate::recettes::ARCHIVE.into());
+            return Err(dire(crate::recettes::ARCHIVE).into());
         }
         let (recettes, recette) = self.recette_tester()?;
         let arret = Arc::new(AtomicBool::new(false));
         let essai = self.changer_epreuves(|t| {
             let avant = t.avant.clone().filter(|(v, _)| v == id);
-            let (_, avant) =
-                avant.ok_or("Le code de cette version n'est plus là : relance ses tests.")?;
+            let (_, avant) = avant.ok_or(tr!(
+                "Le code de cette version n'est plus là : relance ses tests."
+            ))?;
             if seul && avant.is_err() {
-                return Err("Sans dépôt Git, rien ne dit ce qui a changé.");
+                return Err(tr!("Sans dépôt Git, rien ne dit ce qui a changé."));
             }
             if t.eprouvee.is_some() {
-                return Err("Ses tests sont déjà à l'épreuve.");
+                return Err(tr!("Ses tests sont déjà à l'épreuve."));
             }
             let v = t.trouver(id).filter(|v| v.tests.etat == EtatTests::Reussis);
-            let v = v.ok_or("Ses tests doivent d'abord réussir.")?;
+            let v = v.ok_or(tr!("Ses tests doivent d'abord réussir."))?;
             if v.tests.commande != recette.commande {
-                return Err("La recette « tester » a changé : relance d'abord les tests.");
+                return Err(tr!(
+                    "La recette « tester » a changé : relance d'abord les tests."
+                ));
             }
             v.detection = Some(Detection {
                 etat: EtatDetection::EnCours,
@@ -228,7 +235,7 @@ impl Room {
         let d = self.changer_epreuves(|t| {
             t.la_mienne(&essai.arret)?;
             t.eprouvee = None;
-            if essai.seul && fini.as_ref().is_err_and(|r| r == RIEN) {
+            if essai.seul && fini.as_ref().is_err_and(|r| r == dire(RIEN)) {
                 t.trouver(&essai.version)?.detection = None;
                 return None;
             }
@@ -278,13 +285,13 @@ impl Essai {
         let debut = Instant::now();
         let max = combien(self.budget, self.duree);
         if max == 0 {
-            return Err("Les tests durent plus longtemps que le temps donné à cet essai (Réglages, Versions montrées).".into());
+            return Err(tr!("Les tests durent plus longtemps que le temps donné à cet essai (Réglages, Versions montrées).").into());
         }
         let cible = self.cible.clone();
         let prets = tokio::task::spawn_blocking(move || preparer(&cible, &avant, max));
         let prets = prets.await.map_err(|e| e.to_string())??;
         if prets.is_empty() {
-            return Err(RIEN.into());
+            return Err(dire(RIEN).into());
         }
         self.noter(me, |d| d.prevus = prets.len() as u32);
         for d in prets {
@@ -293,7 +300,7 @@ impl Essai {
             }
             let ecrire = |t: &str| {
                 copie::reecrire(&self.cible, &d.fichier, t)
-                    .map_err(|e| format!("La copie ne s'écrit pas : {e}."))
+                    .map_err(|e| tr!("La copie ne s'écrit pas : {e}."))
             };
             let Ok(texte) = copie::lire(&self.cible, &d.fichier) else {
                 continue;
@@ -335,21 +342,21 @@ impl Essai {
             Some(self.cible.clone()),
         );
         {
-            let room = me.upgrade().ok_or("Le projet est fermé.")?;
+            let room = me.upgrade().ok_or(tr!("Le projet est fermé."))?;
             let mien = room.epreuves(|t| {
                 let x = t.la_mienne(&self.arret);
                 x.map(|x| x.execution = Some(Arc::clone(&e))).is_some()
             });
             // Arrêté entre deux défauts : l'essai finit là.
             if !mien {
-                return Err("Arrêté.".into());
+                return Err(tr!("Arrêté.").into());
             }
             execution::demarrer(me.clone(), Arc::clone(&e), self.recettes.clone(), None);
         }
         let delai = patience(self.duree);
         borner(&e, delai).await;
         ont_vu(e.etat(), e.code().is_some())
-            .ok_or_else(|| format!("Les tests ne partent plus : {}", e.resume()))
+            .ok_or_else(|| tr!("Les tests ne partent plus : {}", e.resume()))
     }
 }
 

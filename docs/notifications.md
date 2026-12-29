@@ -15,7 +15,7 @@ Binome lui-même y a sa ligne quand une version plus récente existe, de lui ou 
 
 Toucher une ligne y mène, dans un autre projet aussi. Seuls les projets ouverts depuis le démarrage du moteur y sont : dans les autres, rien ne tourne. L'interface relit le centre toutes les 20 secondes, et tout de suite quand le projet ouvert change.
 
-Les notifications **du système** (`docs/telephone.md`) préviennent pour le projet ouvert, et pour les autres dès qu'une chose nouvelle y attend ou y échoue. Elles sont éteintes par défaut.
+Les notifications **du système** (`docs/telephone.md`) préviennent pour le projet ouvert, et pour les autres dès qu'une chose nouvelle y attend ou y échoue. Elles sont éteintes par défaut. Un appareil peut aussi être prévenu Binome fermé ([sonner.md](sonner.md)).
 
 ## 2. Le résumé d'un projet
 

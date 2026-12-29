@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 /// Une ligne de la page est coupée à tant de caractères.
@@ -82,11 +83,9 @@ pub(super) fn noeud(reference: &str, document: u64) -> Result<i64, String> {
         .trim_matches(['[', ']'])
         .split_once('e')
         .and_then(|(d, n)| Some((d.parse::<u64>().ok()?, n.parse::<i64>().ok()?)))
-        .ok_or_else(|| {
-            format!("« {reference} » n'est pas une référence (voir lire_page : [1e42]).")
-        })?;
+        .ok_or_else(|| tr!("« {reference} » n'est pas une référence (voir lire_page : [1e42])."))?;
     if doc != document {
-        return Err("La page a changé depuis : relis-la avec lire_page.".into());
+        return Err(tr!("La page a changé depuis : relis-la avec lire_page.").into());
     }
     Ok(noeud)
 }
@@ -118,15 +117,15 @@ impl<'a> Arbre<'a> {
             e.push(format!("niveau {niveau}"));
         }
         for (nom, mot) in [
-            ("disabled", "désactivé"),
+            ("disabled", tr!("désactivé")),
             ("required", "obligatoire"),
             ("readonly", "lecture seule"),
             ("invalid", "invalide"),
             ("expanded", "ouvert"),
             ("selected", "choisi"),
-            ("pressed", "enfoncé"),
-            ("checked", "coché"),
-            ("focused", "a le curseur"),
+            ("pressed", tr!("enfoncé")),
+            ("checked", tr!("coché")),
+            ("focused", tr!("a le curseur")),
         ] {
             if vrai(nom) {
                 e.push(mot.to_string());
@@ -285,9 +284,7 @@ pub(super) fn adresse(texte: &str) -> Result<reqwest::Url, String> {
         .filter(|u| matches!(u.scheme(), "http" | "https"))
         .filter(|u| u.host_str().is_some() && u.username().is_empty() && u.password().is_none())
         .ok_or_else(|| {
-            format!(
-                "« {t} » n'est pas une adresse de site (http:// ou https://, sans mot de passe)."
-            )
+            tr!("« {t} » n'est pas une adresse de site (http:// ou https://, sans mot de passe).")
         })
 }
 
@@ -327,7 +324,7 @@ pub(super) fn taille(nom: &str) -> Result<Taille, String> {
     TAILLES
         .into_iter()
         .find(|t| t.nom == nom)
-        .ok_or_else(|| "« taille » vaut pc, tablette ou telephone.".into())
+        .ok_or_else(|| tr!("« taille » vaut pc, tablette ou telephone.").into())
 }
 
 /// Les touches qui ont un nom : leur code Windows, que Chromium attend.
@@ -354,7 +351,7 @@ const MODIFICATEURS: [(&str, u32); 4] = [("Alt", 1), ("Control", 2), ("Meta", 4)
 pub(super) fn touche(texte: &str) -> Result<[Value; 2], String> {
     let refus = || {
         let noms: Vec<&str> = TOUCHES.iter().map(|(n, _)| *n).collect();
-        format!(
+        tr!(
             "Touche inconnue : « {texte} ». Un caractère, ou {}, avec Control+, Shift+, Alt+ ou Meta+ devant.",
             noms.join(", ")
         )

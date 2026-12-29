@@ -5,15 +5,17 @@
 
 import { type LoroDoc, UndoManager } from "loro-crdt";
 import { createSignal } from "solid-js";
+import { tr } from "./langues/langue";
 
 /** Deux écritures d'une même suite, plus rapprochées, font une étape. */
 const FUSION_MS = 800;
 const ETAPES = 300;
 
-/** Une étape faite par le moteur. `sommet` : l'étape de Loro juste dessous. */
+/** Une étape faite par le moteur. `sommet` : l'étape de Loro juste dessous, ou,
+ * sans `agir`, celle qu'elle accompagne. */
 interface Pas {
   sommet: number;
-  agir: () => void;
+  agir?: () => void;
   dehors?: Dehors;
 }
 
@@ -50,6 +52,11 @@ export class Annulation {
     this.loro.clearRedo();
     this.suite = undefined;
     this.dire();
+  }
+
+  /** Attache au geste qui vient d'être fait ce qui a changé avec lui hors du document. */
+  joindre(dehors: Dehors) {
+    this.passes.push({ sommet: this.sommet(true), dehors });
   }
 
   /** Fait un geste : une étape à part, sauf s'il continue la même `suite` que
@@ -89,10 +96,16 @@ export class Annulation {
     try {
       // Dit au journal. Rien à faire : le message irait au geste suivant.
       if (annuler ? this.canUndo() : this.canRedo())
-        this.doc.setNextCommitMessage(annuler ? "annulation" : "rétablissement");
+        this.doc.setNextCommitMessage(annuler ? tr("annulation") : tr("rétablissement"));
       const pas = de.at(-1);
       if (!pas || this.sommet(annuler) > pas.sommet) return annuler ? this.loro.undo() : this.loro.redo();
       de.pop();
+      if (!pas.agir) {
+        const fait = annuler ? this.loro.undo() : this.loro.redo();
+        vers.push({ sommet: this.sommet(!annuler), dehors: pas.dehors });
+        pas.dehors!(annuler);
+        return fait;
+      }
       const avant = this.doc.frontiers();
       this.loro.pause();
       pas.agir();

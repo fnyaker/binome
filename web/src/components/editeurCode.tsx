@@ -6,6 +6,7 @@ import type { Extension } from "@codemirror/state";
 
 import type { Langue } from "../code";
 import { lignes } from "../differences";
+import { tr } from "../langues/langue";
 
 /** L'éditeur, sa coloration et son thème. */
 export async function chargerEditeur() {
@@ -65,30 +66,30 @@ export async function chargerLangue(langue: Langue | null): Promise<LanguageSupp
 
 /** Les mots du panneau de recherche, qui parle anglais d'origine. */
 export const PHRASES = {
-  Find: "Chercher dans le fichier",
-  Replace: "Remplacer par",
-  next: "Suivant",
-  previous: "Précédent",
-  all: "Tout choisir",
-  "match case": "Casse",
-  "by word": "Mot entier",
-  regexp: "Expression",
-  replace: "Remplacer",
-  "replace all": "Tout remplacer",
-  close: "Fermer",
-  "current match": "résultat courant",
-  "replaced $ matches": "$ remplacements",
-  "replaced match on line $": "remplacé à la ligne $",
-  "on line": "à la ligne",
-  "Go to line": "Aller à la ligne",
-  go: "Aller",
-  "Folded lines": "Lignes repliées",
-  "Unfolded lines": "Lignes dépliées",
-  "folded code": "code replié",
-  unfold: "déplier",
-  "Fold line": "Replier",
-  "Unfold line": "Déplier",
-  "Selection deleted": "Sélection supprimée",
+  Find: tr("Chercher dans le fichier"),
+  Replace: tr("Remplacer par"),
+  next: tr("Suivant"),
+  previous: tr("Précédent"),
+  all: tr("Tout choisir"),
+  "match case": tr("Casse"),
+  "by word": tr("Mot entier"),
+  regexp: tr("Expression"),
+  replace: tr("Remplacer"),
+  "replace all": tr("Tout remplacer"),
+  close: tr("Fermer"),
+  "current match": tr("résultat courant"),
+  "replaced $ matches": tr("$ remplacements"),
+  "replaced match on line $": tr("remplacé à la ligne $"),
+  "on line": tr("à la ligne"),
+  "Go to line": tr("Aller à la ligne"),
+  go: tr("Aller"),
+  "Folded lines": tr("Lignes repliées"),
+  "Unfolded lines": tr("Lignes dépliées"),
+  "folded code": tr("code replié"),
+  unfold: tr("déplier"),
+  "Fold line": tr("Replier"),
+  "Unfold line": tr("Déplier"),
+  "Selection deleted": tr("Sélection supprimée"),
 };
 
 /** Un morceau de ligne et sa classe de couleur. */

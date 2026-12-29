@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { ProjectInfo } from "./api";
+import { choisirLangue } from "./langues/langue";
 import * as P from "./projets";
 import type { ModeleProjet, OptionProjet, Plan } from "./projets";
 import type { ElementJSON } from "./schema";
@@ -189,5 +190,19 @@ describe("ajouter au projet", () => {
     expect(P.avecAgents({ ...info, projectOptions: null, accent: undefined, archived: undefined, workdir: undefined, extraFolders: undefined, mcpServers: undefined }, [])).toEqual({
       agents: [], accent: null, archived: false, workdir: null, extraFolders: [], mcpServers: [],
     });
+  });
+});
+
+describe("en anglais", () => {
+  afterEach(() => choisirLangue("fr", {}));
+
+  it("les listes et les comptes suivent la langue", () => {
+    choisirLangue("en", {
+      "{n} agent": { one: "{n} agent", other: "{n} agents" },
+      "{n} flux": { one: "{n} flow", other: "{n} flows" },
+      "{n} réglage": { one: "{n} setting", other: "{n} settings" },
+      "Ajouté : {options} ({plus}).": "Added: {options} ({plus}).",
+    });
+    expect(P.phraseAjout(["Q"], { agents: ["A"], flux: ["F", "G"], reglages: ["r"] })).toBe("Added: Q (1 agent, 2 flows, and 1 setting).");
   });
 });

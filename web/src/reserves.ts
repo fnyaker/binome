@@ -3,6 +3,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import { codeApi } from "./codeApi";
+import { tr } from "./langues/langue";
 import type { ProjectSync } from "./sync";
 
 export interface Reserve {
@@ -19,7 +20,8 @@ export interface Reserve {
 export const reserveDe = (reserves: Reserve[], chemin: string): Reserve | undefined =>
   reserves.find((r) => r.chemin === chemin || chemin.startsWith(`${r.chemin}/`));
 
-export const phraseReserve = (r: Reserve): string => `Réservé par ${r.nom}${r.pourquoi ? ` : ${r.pourquoi}` : ""}`;
+export const phraseReserve = (r: Reserve): string => 
+  r.pourquoi ? tr("Réservé par {nom} : {pourquoi}", { nom: r.nom, pourquoi: r.pourquoi }) : tr("Réservé par {nom}", { nom: r.nom });
 
 /** Les réservations du projet, relues quand elles changent. Une lecture
  * manquée garde les précédentes : ce n'est qu'une indication. */

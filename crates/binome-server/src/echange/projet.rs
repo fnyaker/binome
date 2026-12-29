@@ -25,6 +25,7 @@ use binome_core::plugins::{Retenu, est_empreinte, est_nom};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{ActorKind, new_id};
 use binome_flux::Flux;
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use binome_store::echange::{Apport, Preparation};
 use binome_store::roles::{self, Role};
@@ -202,6 +203,7 @@ fn peut_lancer(chemin: &str) -> bool {
     // Où qu'il soit : un agent se lance aussi dans un sous-dossier.
     let noms = [
         ".binome",
+        ".agents",
         ".claude",
         ".codex",
         ".gemini",
@@ -283,6 +285,9 @@ pub(super) fn exporter<W: Write + Seek>(
     }
     z.json(DOCUMENT, &marque)?;
 
+    if s.store.historique(&s.info.id).is_ok_and(|h| h.is_some()) {
+        ecarts.dire("Les conversations importées de ChatGPT et de Claude restent ici");
+    }
     if choix.conversation {
         exporter_conversation(s, z, &mut ecarts).map_err(|e| dit(&e))?;
     }
@@ -292,7 +297,7 @@ pub(super) fn exporter<W: Write + Seek>(
     for (r, contenu) in s.plugins {
         match contenu {
             Some(d) => exporter_plugin(&r.nom, d, z)?,
-            None => ecarts.dire(format!(
+            None => ecarts.dire(tr!(
                 "Plugin « {} » : seuls son nom et sa version sont dans le fichier",
                 r.nom
             )),
@@ -307,7 +312,7 @@ fn exporter_plugin<W: Write + Seek>(
     dossier: &Path,
     z: &mut Ecriture<W>,
 ) -> Result<(), String> {
-    let panne = |e: &dyn std::fmt::Display| format!("Plugin « {nom} » illisible : {e}.");
+    let panne = |e: &dyn std::fmt::Display| tr!("Plugin « {nom} » illisible : {e}.");
     for e in WalkDir::new(dossier).min_depth(1).sort_by_file_name() {
         let e = e.map_err(|e| panne(&e))?;
         if !e.file_type().is_file() {
@@ -759,7 +764,7 @@ fn lire_plugins<R: Read + Seek>(
             && !r.version.chars().any(char::is_control)
             && !gardes.iter().any(|g| g.nom == r.nom);
         if !bon {
-            ecarts.dire("Un plugin mal nommé");
+            ecarts.dire(tr!("Un plugin mal nommé"));
             continue;
         }
         r.allume = true;
@@ -771,20 +776,21 @@ fn lire_plugins<R: Read + Seek>(
             match depot.examiner_part(a, &dossier, r.adresse.clone()) {
                 Ok(f) if f.empreinte == r.empreinte && f.nom == r.nom => {
                     if depot.deja(&f) == Some(Deja::AutreContenu) {
-                        attention.push(format!(
+                        attention.push(tr!(
                             "Plugin « {} » : tu as déjà la version {}, avec un autre contenu.",
-                            f.nom, f.version
+                            f.nom,
+                            f.version
                         ));
                     }
                 }
                 Ok(f) => {
                     depot.oublier(&f.empreinte);
-                    ecarts.dire(format!(
+                    ecarts.dire(tr!(
                         "Plugin « {} » : son contenu n'est pas celui annoncé",
                         r.nom
                     ));
                 }
-                Err(e) => ecarts.dire(format!("Plugin « {} » : {e}", r.nom)),
+                Err(e) => ecarts.dire(tr!("Plugin « {} » : {e}", r.nom)),
             }
         }
         gardes.push(r);
@@ -853,6 +859,7 @@ mod tests {
             "a/b/.vscode/tasks.json",
             "sous/.envrc",
             "opencode.json",
+            ".agents/hooks.json",
         ] {
             assert!(peut_lancer(oui), "{oui}");
         }

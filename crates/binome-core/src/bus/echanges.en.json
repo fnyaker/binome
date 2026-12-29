@@ -1,0 +1,14 @@
+{
+  "Broche": "Pin",
+  "Compilation": "Build",
+  "Signal": "Signal",
+  "Température": "Temperature",
+  "ce que l'humain a choisi, à montrer partout ; ids vide : plus rien": "what the human selected, to be shown everywhere; ids empty: nothing any more",
+  "des lignes entières, remplacées à chaque envoi : brochage, cotes, nomenclature, résultats": "whole rows, replaced each time they are sent: pinout, dimensions, bill of materials, results",
+  "flowchart LR\n  A --> B": "flowchart LR\n  A --> B",
+  "où en est un travail long ; progression de 0 à 1": "where a long job stands; progression from 0 to 1",
+  "un fichier à ouvrir ou à montrer, à une ligne ou une page": "a file to open or to show, at a line or a page",
+  "un point d'un flux continu, une valeur par série ; t en millisecondes depuis 1970": "one point of a continuous stream, one value per series; t in milliseconds since 1970",
+  "un texte entier ; format : texte, markdown, mermaid, json…": "a whole text; format: texte, markdown, mermaid, json…",
+  "une valeur seule : curseur, bouton, capteur, réglage": "a single value: slider, button, sensor, setting"
+}

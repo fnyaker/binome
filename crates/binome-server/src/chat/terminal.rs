@@ -4,6 +4,7 @@
 use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_core::recettes::{Recette, Recettes};
+use binome_langue::tr;
 
 use super::recettes::Lancement;
 use super::{CONTAINER_WORKDIR, Chat};
@@ -59,7 +60,7 @@ impl Chat {
             .preparer_recette(recettes, &shell, None, None, ports, etape)
             .await?;
         if l.retirer.is_none() {
-            return Err("Le projet n'a pas de conteneur.".into());
+            return Err(tr!("Le projet n'a pas de conteneur.").into());
         }
         l.programme = container::avec_terminal(l.programme);
         Ok(l)

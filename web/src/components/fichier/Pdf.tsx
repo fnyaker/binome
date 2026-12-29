@@ -17,6 +17,7 @@ import { Attente } from "./Image";
 import { BarreOutils, Bouton, CommandesZoom, Rien, Telecharger, toucheZoom } from "./Outils";
 import { chargerPdfjs, ouvrirPdf } from "./pdfjs";
 import { BoutonAnnoter, InviteTrace, Zones, creerTrace } from "./Zones";
+import { tr } from "../../langues/langue";
 
 /** Une zone se découpe à cette échelle : assez pour lire les petits caractères. */
 const NETTETE = 3;
@@ -93,7 +94,7 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
       const nom = (e as Error).name;
       // Un PDF à moitié écrit : l'ancien reste à l'écran jusqu'au prochain changement.
       if (nom === "InvalidPDFException") {
-        if (tache) f.dire("Ce PDF est en train de changer : tu vois encore le précédent.");
+        if (tache) f.dire(tr("Ce PDF est en train de changer : tu vois encore le précédent."));
         else setAbime(true);
       } else setErreur((e as Error).message);
     }
@@ -273,13 +274,13 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
     <>
       <BarreOutils f={f}>
         <Show when={pages() > 0}>
-          <span class="fichier-pages" role="group" aria-label="Pages">
+          <span class="fichier-pages" role="group" aria-label={tr("Pages")}>
             <span class="fichier-retourne">
-              <Bouton nom="chevron" libelle="Page précédente" disabled={page() <= 1} onClick={() => allerPage(page() - 1)} />
+              <Bouton nom="chevron" libelle={tr("Page précédente")} disabled={page() <= 1} onClick={() => allerPage(page() - 1)} />
             </span>
             <input
               class="mono"
-              aria-label="Page"
+              aria-label={tr("Page")}
               inputmode="numeric"
               value={page()}
               onFocus={(e) => e.currentTarget.select()}
@@ -290,10 +291,10 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
               }}
             />
             <span class="muted mono">/ {pages()}</span>
-            <Bouton nom="chevron" libelle="Page suivante" disabled={page() >= pages()} onClick={() => allerPage(page() + 1)} />
+            <Bouton nom="chevron" libelle={tr("Page suivante")} disabled={page() >= pages()} onClick={() => allerPage(page() + 1)} />
           </span>
           <CommandesZoom echelle={echelle()} zoom={zoom()} onCran={parCran} onZoom={regler} />
-          <Bouton nom="recherche" libelle="Chercher dans le texte" touche="Ctrl+F" actif={cherche()} onClick={() => (cherche() ? fermerRecherche() : ouvrirRecherche())} />
+          <Bouton nom="recherche" libelle={tr("Chercher dans le texte")} touche="Ctrl+F" actif={cherche()} onClick={() => (cherche() ? fermerRecherche() : ouvrirRecherche())} />
           <BoutonAnnoter f={f} />
         </Show>
       </BarreOutils>
@@ -307,8 +308,8 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
                 queueMicrotask(() => e.focus());
               }}
               type="search"
-              aria-label="Chercher dans le PDF"
-              placeholder="Chercher"
+              aria-label={tr("Chercher dans le PDF")}
+              placeholder={tr("Chercher")}
               value={q()}
               onInput={(e) => setQ(e.currentTarget.value)}
               on:keydown={(e: KeyboardEvent) => {
@@ -320,29 +321,29 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
             />
           </span>
           <span class="muted small" role="status">
-            {!q().trim() ? "" : trouve().total > 0 ? `${trouve().current} sur ${trouve().total}` : enCours() ? "Recherche…" : "Rien"}
+            {!q().trim() ? "" : trouve().total > 0 ? tr("{current} sur {total}", { current: trouve().current, total: trouve().total }) : enCours() ? tr("Recherche…") : tr("Rien")}
           </span>
           <span class="fichier-retourne">
-            <Bouton nom="chevron" libelle="Précédent" touche="Maj+Entrée" disabled={trouve().total === 0} onClick={() => chercher("again", true)} />
+            <Bouton nom="chevron" libelle={tr("Précédent")} touche="Maj+Entrée" disabled={trouve().total === 0} onClick={() => chercher("again", true)} />
           </span>
-          <Bouton nom="chevron" libelle="Suivant" touche="Entrée" disabled={trouve().total === 0} onClick={() => chercher("again")} />
-          <Bouton nom="fermer" libelle="Fermer la recherche" onClick={fermerRecherche} />
+          <Bouton nom="chevron" libelle={tr("Suivant")} touche="Entrée" disabled={trouve().total === 0} onClick={() => chercher("again")} />
+          <Bouton nom="fermer" libelle={tr("Fermer la recherche")} onClick={fermerRecherche} />
         </div>
       </Show>
       <AvisFormulaire formulaire={formulaire} />
-      <InviteTrace f={f} tout="Toute la page" lieu={() => ({ page: page() })} />
+      <InviteTrace f={f} tout={tr("Toute la page")} lieu={() => ({ page: page() })} />
       <Show when={erreur()}>
         <Attente erreur={erreur()} onReessayer={() => void ouvrir()} />
       </Show>
       <Show when={abime()}>
-        <Rien icone="document" titre="Ce PDF ne se lit pas.">
-          <p>Il est peut-être abîmé, ou encore en train de s'écrire.</p>
+        <Rien icone="document" titre={tr("Ce PDF ne se lit pas.")}>
+          <p>{tr("Il est peut-être abîmé, ou encore en train de s'écrire.")}</p>
           <Telecharger f={f} />
         </Rien>
       </Show>
       <Show when={secret()}>{(s) => <MotDePasse refuse={s().refuse} donner={s().donner} />}</Show>
       <Show when={pages() === 0 && !erreur() && !abime() && !secret()}>
-        <p class="code-attente">Chargement…</p>
+        <p class="code-attente">{tr("Chargement…")}</p>
       </Show>
       {/* La visionneuse veut un conteneur posé en absolu, toujours là. */}
       <div class="fichier-pdf" hidden={pages() === 0}>
@@ -351,7 +352,7 @@ export default function VuePdf(props: { f: ContexteFichier; adresse?: string }) 
           class="fichier-scene"
           classList={{ trace: f.annoter.trace() }}
           role="region"
-          aria-label={`Pages de ${nomDe(f.chemin)}`}
+          aria-label={tr("Pages de {nomDe}", { nomDe: nomDe(f.chemin) })}
           tabindex="0"
           on:keydown={surTouche}
           on:input={formulaire.saisie}
@@ -386,16 +387,12 @@ function MotDePasse(props: { refuse: boolean; donner: (mot: string) => void }) {
       }}
     >
       <Icone nom="document" taille={26} />
-      <strong>Ce PDF demande un mot de passe.</strong>
-      <input ref={champ} type="password" aria-label="Mot de passe du PDF" autocomplete="off" aria-invalid={props.refuse} />
+      <strong>{tr("Ce PDF demande un mot de passe.")}</strong>
+      <input ref={champ} type="password" aria-label={tr("Mot de passe du PDF")} autocomplete="off" aria-invalid={props.refuse} />
       <Show when={props.refuse}>
-        <p class="error small" role="alert">
-          Ce n'est pas le bon.
-        </p>
+        <p class="error small" role="alert">{tr("Ce n'est pas le bon.")}</p>
       </Show>
-      <button class="court primary" type="submit">
-        Ouvrir
-      </button>
+      <button class="court primary" type="submit">{tr("Ouvrir")}</button>
     </form>
   );
 }

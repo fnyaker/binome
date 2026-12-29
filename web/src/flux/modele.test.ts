@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { choisirLangue } from "../langues/langue";
 import type { ProjectJSON } from "../schema";
 import {
   APPORTE,
@@ -223,6 +224,7 @@ describe("les étapes", () => {
     expect(dire("validation", { texte: "Bon ?" })).toBe("Bon ?");
     expect(dire("boucle")).toBe("10 tours au plus");
     expect(dire("boucle", { tours: 3 })).toBe("3 tours au plus");
+    expect(dire("boucle", { tours: 1 })).toBe("1 tour au plus");
     expect(dire("boucle", { liste: "{{ x }}" })).toBe("Pour chaque élément de {{ x }}");
     expect(dire("sous_flux", { flux: "Autre" })).toBe("Autre");
     expect(dire("resultat")).toBe("La dernière réponse");
@@ -419,4 +421,32 @@ it("trouve le départ où qu'il soit, et nomme l'étape citée", () => {
   expect(entreeDe(f([a, d])).map((c) => c.nom)).toEqual(["q"]);
   expect(sources(f([a, deux, b, d]), b)).toEqual([{ cle: "Deux", libelle: "Donné par « Deux »" }]);
   expect(sources(f([a]), n("s", "script", { code: "x" }))).toEqual([{ cle: "precedent", libelle: "L'étape d'avant" }]);
+});
+
+describe("en anglais", () => {
+  afterEach(() => choisirLangue("fr", {}));
+
+  it("la consigne d'un flux neuf cite le champ du départ, sous son nom traduit", () => {
+    choisirLangue("en", { "demande||nom d'un champ, en un mot": "request" });
+    const x = fluxNeuf("F", "Zoé");
+    expect(entreeDe(x)).toEqual([{ nom: "request", type: "texte_long" }]);
+    expect(x.noeuds[1].params.consigne).toBe("{{ entree.request }}");
+  });
+
+  it("les tests d'une condition se joignent dans la langue affichée", () => {
+    choisirLangue("en", { "{debut} ou {suite}": "{debut} or {suite}", "{debut} et {suite}": "{debut} and {suite}" });
+    const tests = ["a", "b", "c"].map((valeur) => ({ valeur, test: "est_vrai" }));
+    const dit = (params: Noeud["params"]) => resumeEtape({ id: "c", sorte: "condition", nom: "", x: 0, y: 0, params }, String, "F");
+    expect(dit({ tests })).toBe("a est vrai and b est vrai and c est vrai");
+    expect(dit({ tests, un_seul: true })).toBe("a est vrai or b est vrai or c est vrai");
+    expect(dit({})).toBe("");
+  });
+
+  it("une étape et sa consigne se séparent à la façon de la langue", () => {
+    choisirLangue("en", { "{debut} : {suite}": "{debut}: {suite}" });
+    const dit = (params: Noeud["params"]) => resumeEtape({ id: "a", sorte: "agent", nom: "", x: 0, y: 0, params }, String, "F");
+    expect(dit({ agent: "Zoé", consigne: "relis" })).toBe("Zoé: relis");
+    expect(dit({ agent: "Zoé" })).toBe("Zoé");
+    expect(dit({ consigne: "relis" })).toBe("relis");
+  });
 });

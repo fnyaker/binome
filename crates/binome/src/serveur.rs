@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use binome_langue::tr;
 use binome_store::coffre::{self, TrousseauMemoire};
 use binome_store::coffre_fichier::{CleCoffre, TrousseauFichier};
 
@@ -47,19 +48,19 @@ impl Trousseau {
                 Ok(Some(Arc::new(TrousseauMemoire::default())))
             }
             Some("fichier") => {
-                let chemin = self.coffre.ok_or(
-                    "BINOME_TROUSSEAU=fichier demande BINOME_COFFRE, le chemin du coffre.",
-                )?;
+                let chemin = self.coffre.ok_or(tr!(
+                    "BINOME_TROUSSEAU=fichier demande BINOME_COFFRE, le chemin du coffre."
+                ))?;
                 let cle = match (self.cle, self.systemd) {
                     (Some(cle), _) => CleCoffre::lire(&cle)?,
                     (None, Some(dossier)) => CleCoffre::du_service(&dossier)?,
                     (None, None) => {
-                        return Err("Il manque la clé du coffre : le secret systemd « coffre-cle », ou BINOME_COFFRE_CLE, le chemin d'un fichier (docs/coffre-serveur.md).".into());
+                        return Err(tr!("Il manque la clé du coffre : le secret systemd « coffre-cle », ou BINOME_COFFRE_CLE, le chemin d'un fichier (docs/coffre-serveur.md).").into());
                     }
                 };
                 Ok(Some(Arc::new(TrousseauFichier::new(chemin, cle))))
             }
-            Some(autre) => Err(format!(
+            Some(autre) => Err(tr!(
                 "BINOME_TROUSSEAU vaut « {autre} » : « fichier » ou « memoire » attendu."
             )),
         }

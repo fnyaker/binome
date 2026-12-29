@@ -1,7 +1,7 @@
 // Le Rust des cartes et des flux vu de l'interface (docs/rust.md) : où en est un
 // module, ce qu'en dit la carte, les crates permises.
 
-import { compter } from "./mots";
+import { tr, trn } from "./langues/langue";
 
 /** Une erreur du compilateur. */
 export interface DiagnosticRust {
@@ -35,11 +35,11 @@ export interface CrateConnue {
 export function marqueRust(e: EtatRust | null): string | null {
   switch (e?.phase) {
     case "compile":
-      return "Rust : compilation…";
+      return tr("Rust : compilation…");
     case "echec":
-      return `Rust : ${compter(e.erreurs?.length ?? 0, "erreur")}`;
+      return trn(e.erreurs?.length ?? 0, "Rust : {n} erreur", "Rust : {n} erreurs");
     case "impossible":
-      return "Rust : pas compilé";
+      return tr("Rust : pas compilé");
     default:
       return null;
   }
@@ -47,7 +47,7 @@ export function marqueRust(e: EtatRust | null): string | null {
 
 /** « lib.rs, ligne 3, colonne 5 », ce qu'on en sait. */
 export const lieuRust = (d: DiagnosticRust): string =>
-  ["lib.rs", d.ligne && `ligne ${d.ligne}`, d.ligne && d.colonne && `colonne ${d.colonne}`].filter(Boolean).join(", ");
+  ["lib.rs", d.ligne && tr("ligne {ligne}", { ligne: d.ligne }), d.ligne && d.colonne && tr("colonne {colonne}", { colonne: d.colonne })].filter(Boolean).join(", ");
 
 /** Cet état donne-t-il une autre page que celle chargée avec l'état `page` ? Une
  * carte qui a déjà ce module n'a pas à se recharger. */
@@ -98,9 +98,10 @@ function lireManifeste(texte: string): Record<string, unknown> | null {
 }
 
 /** Le premier module d'une carte qui n'en a pas : de quoi compiler et essayer. */
+// pas-un-texte : du code, son commentaire est traduit
 export const DEPART_RUST = `use binome::Json;
 
-// Dans l'onglet JS : const module = await binome.rust(); module.calculer({ valeur: 2 })
+// ${tr("Dans l'onglet JS :")} const module = await binome.rust(); module.calculer({ valeur: 2 })
 fn calculer(entree: Json) -> f64 {
     entree["valeur"].nombre().unwrap_or(0.0) * 2.0
 }
@@ -110,7 +111,7 @@ binome::exporter!(calculer);
 
 /** Le premier programme d'une étape de flux. */
 export const DEPART_PROGRAMME = `fn main() {
-    // Ce que reçoit l'étape : entree, precedent, et ce qu'a donné chaque étape.
+    // ${tr("Ce que reçoit l'étape : entree, precedent, et ce qu'a donné chaque étape.")}
     let entree = binome::entree();
     binome::rendre(entree["precedent"].clone());
 }

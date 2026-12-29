@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use binome_agents::container::{BUILD_TIMEOUT, has_image, remove_command, selinux_enabled};
 use binome_agents::detect;
+use binome_langue::tr;
 use tempfile::TempDir;
 use tokio::process::Command;
 
@@ -102,7 +103,7 @@ async fn faire(commande: &Commande, duree: Duration) -> Result<String, String> {
     let lire = async { detect::spawn(&mut c).await?.wait_with_output().await };
     let sortie = tokio::time::timeout(duree, lire)
         .await
-        .map_err(|_| format!("rien après {} secondes", duree.as_secs()))?
+        .map_err(|_| tr!("rien après {} secondes", duree.as_secs()))?
         .map_err(|e| format!("{} : {e}", commande.program.display()))?;
     let texte = |octets: &[u8]| String::from_utf8_lossy(octets).trim().to_string();
     if sortie.status.success() {
@@ -174,13 +175,13 @@ impl Maitres {
                 return Ok(bail(ouvert));
             }
             if Arc::strong_count(ouvert) > 1 {
-                return Err("Les dossiers de ce projet ont changé, et son conteneur ne peut les recevoir qu'en se rouvrant : arrête ce qui y tourne (agents, recettes, terminaux), puis recommence.".into());
+                return Err(tr!("Les dossiers de ce projet ont changé, et son conteneur ne peut les recevoir qu'en se rouvrant : arrête ce qui y tourne (agents, recettes, terminaux), puis recommence.").into());
             }
             ouvert.fermer().await;
         }
         *case = None;
         let ouvert = self.demarrer(moteur, demande, image, limites).await;
-        let ouvert = Arc::new(ouvert.map_err(|e| format!("Conteneur du projet : {e}"))?);
+        let ouvert = Arc::new(ouvert.map_err(|e| tr!("Conteneur du projet : {e}"))?);
         *case = Some(Arc::clone(&ouvert));
         Ok(bail(&ouvert))
     }
@@ -195,13 +196,15 @@ impl Maitres {
             let machine = machine::lire(moteur.kind, &reponse).map_err(|e| e.to_string())?;
             let podman = Podman::pour(machine.cgroups_v2);
             if !has_image(moteur, &image::etiquette(podman)).await? {
-                dire("Fabrication du conteneur de projet : quelques minutes, une seule fois…");
+                dire(tr!(
+                    "Fabrication du conteneur de projet : quelques minutes, une seule fois…"
+                ));
                 let contexte = tempfile::tempdir().map_err(|e| e.to_string())?;
                 image::ecrire(contexte.path(), podman).map_err(|e| e.to_string())?;
                 let fabriquer = image::construire(moteur, podman, contexte.path());
                 faire(&fabriquer, BUILD_TIMEOUT)
                     .await
-                    .map_err(|e| format!("L'image du conteneur de projet a échoué : {e}"))?;
+                    .map_err(|e| tr!("L'image du conteneur de projet a échoué : {e}"))?;
             }
             machines.insert(moteur.path.clone(), machine);
         }
@@ -444,7 +447,7 @@ impl Bail {
         if has_image(&dedans, image).await? {
             return Ok(());
         }
-        dire("Copie de l'image dans la réserve des projets…");
+        dire(tr!("Copie de l'image dans la réserve des projets…"));
         let vide = tempfile::tempdir().map_err(|e| e.to_string())?;
         let dehors = &self.ouvert().moteur;
         let demande = Ouverture {
@@ -457,15 +460,13 @@ impl Bail {
         let entrer = reserve.moteur().commande(vec!["load".into()]);
         copier(&sortir, &entrer)
             .await
-            .map_err(|e| format!("Copie de l'image {image} : {e}"))?;
+            .map_err(|e| tr!("Copie de l'image {image} : {e}"))?;
         // Son dossier disparaît : elle se ferme avant.
         reserve.fermer_maintenant().await;
         if has_image(&dedans, image).await? {
             Ok(())
         } else {
-            Err(format!(
-                "L'image {image} n'est pas arrivée dans la réserve."
-            ))
+            Err(tr!("L'image {image} n'est pas arrivée dans la réserve."))
         }
     }
 

@@ -9,6 +9,11 @@ Vérifié dans les docs officielles et essayé pour de vrai le 28 décembre 2026
 Ubuntu 24.04 (glibc 2.39, x64), Node 22.24, dans un compte neuf et sans droits.
 Aucun compte n'a été connecté : l'essai s'arrête à l'adresse ou au code affiché.
 
+**Gemini CLI ou Antigravity ?** Depuis le 18 juin 2026, Google ne sert plus Gemini CLI
+aux comptes personnels (gratuit, AI Pro, AI Ultra) : il faut une clé d'API payante ou
+une licence d'entreprise. Son remplaçant est Antigravity CLI (`agy`). Gemini CLI reste
+au catalogue, en dernier, avec cet avertissement dans la liste et avant la connexion.
+
 ## 1. Installer
 
 | Harness | Moyen | Version | Il faut | Disque | Essayé |
@@ -19,6 +24,7 @@ Aucun compte n'a été connecté : l'essai s'arrête à l'adresse ou au code aff
 | opencode | npm `opencode-ai` | celle de Binome (1.19.6) | Node 18 | 410 Mo | oui |
 | Qwen Code | npm `@qwen-code/qwen-code` | celle de Binome (0.32.0) | Node 22 | 320 Mo | oui |
 | Gemini CLI | npm `@google/gemini-cli` | celle de Binome (0.74.1) | Node 20 | 120 Mo | oui |
+| Antigravity | `https://antigravity.google/cli/install.sh` | la dernière (1.6.4) | bash, curl, tar | 360 Mo | oui |
 | GitHub Copilot | npm `@github/copilot` | 1.0.129 | Node 22 | 250 Mo | oui |
 | Kilo | npm `@kilocode/cli` | 7.11.3 | Node 18 | 730 Mo | oui |
 | Grok Build | npm `@xai-official/grok` | 1.0.116 | Node 20 | 270 Mo | oui |
@@ -28,14 +34,14 @@ Aucun compte n'a été connecté : l'essai s'arrête à l'adresse ou au code aff
 | Devin | `https://cli.devin.ai/install.sh` | la dernière (3000.18.13) | bash, curl, tar | 280 Mo | oui |
 
 Chaque installation prend de 4 à 18 secondes sur une bonne connexion. Les treize
-ensemble : 6,2 Go, dont 1,4 Go de cache npm (`~/.npm`, qui peut s'effacer).
+autres qu'Antigravity, ensemble : 6,2 Go, dont 1,4 Go de cache npm (`~/.npm`, qui peut s'effacer).
 
 - **Sans root.** npm installe avec `--prefix ~/.npm-global` ; les installeurs
   déposent dans `~/.local/bin`. `detect.rs` cherche déjà dans les deux.
 - **Version.** `Recette::version` prend le choix de l'humain, sinon celle de
-  `versions.rs`, sinon celle d'`EPINGLEES` (`installer.rs`). Cursor et Devin
-  donnent toujours leur dernière version : leur installeur n'en accepte pas
-  d'autre.
+  `versions.rs`, sinon celle d'`EPINGLEES` (`installer.rs`). Cursor, Devin et
+  Antigravity donnent toujours leur dernière version : leur installeur n'en accepte
+  pas d'autre.
 - **Node.** Le minimum tient compte de l'adaptateur ACP : `claude-agent-acp`
   demande Node 22, alors que Claude Code se contente de 18. Binome n'installe pas
   Node lui-même.
@@ -53,13 +59,19 @@ ensemble : 6,2 Go, dont 1,4 Go de cache npm (`~/.npm`, qui peut s'effacer).
   erreur alors que tout est en place : la recette se fie à sa ligne « Installed
   devin v… », puis vérifie la commande.
 
+- **Antigravity** : son installeur ajoute `~/.local/bin` au `PATH` dans les
+  `~/.bashrc` et `~/.profile` qui existent, même s'il y est déjà ; il refuse
+  l'option `--skip-path` que donne la doc. S'il est déjà là, il ne fait rien :
+  `agy` se met à jour tout seul (`AGY_CLI_DISABLE_AUTO_UPDATE=true` l'en empêche).
+  Il demande la glibc : pas d'Alpine.
+
 ### Comment cela se passe
 
 1. Node (ou les outils de l'installeur) est vérifié d'abord.
 2. Un installeur est téléchargé en HTTPS seulement, redirections comprises, dans un
    dossier privé (0700) effacé à la fin ; s'il ne commence pas par `#!`, il n'est
    pas lancé. Il n'y a pas de somme à vérifier : aucun éditeur n'en publie pour son
-   script. Cursor, Kimi et Devin vérifient ensuite eux-mêmes le programme qu'ils
+   script. Cursor, Kimi, Devin et Antigravity vérifient ensuite eux-mêmes le programme qu'ils
    téléchargent ; goose, non.
 3. L'installeur ne reçoit que `HOME`, `PATH`, la langue, le proxy et les
    certificats : aucune variable `BINOME_*`, aucune clé d'API.
@@ -89,7 +101,8 @@ n'enregistre et ne journalise rien de ce qui s'y tape ou s'y affiche.
 | pi | `pi auth login openai-codex --no-browser`, `pi auth login github-copilot --no-browser`, ou `pi` puis `/login` | une adresse et un code à taper sur la page | le code (ChatGPT) ; la question du domaine (Copilot) |
 | opencode | `opencode auth login --provider openai --method "ChatGPT Pro/Plus (headless)"`, ou `opencode auth login` | une adresse et un code à taper sur la page ; sinon un menu | le code |
 | Qwen Code | `qwen`, « Qwen Account with Subscription » | une adresse à ouvrir, rien à recopier | l'adresse |
-| Gemini CLI | `NO_BROWSER=true gemini`, « Sign in with Google » | une adresse ; la page donne un code à coller | l'adresse |
+| Antigravity | `SSH_CONNECTION=binome agy login --no-browser` | une adresse ; la page donne un code à coller | l'adresse, et le refus d'un faux code |
+| Gemini CLI | `NO_BROWSER=true gemini`, « Use Gemini API Key » (« Sign in with Google » : licence d'entreprise) | un menu, puis la clé à coller | l'adresse de « Sign in with Google » |
 | GitHub Copilot | `copilot login --device-code` | une adresse et un code à taper sur la page | pas essayé : l'hôte est filtré sur la machine d'essai |
 | Cursor | `NO_OPEN_BROWSER=1 cursor-agent login` | une adresse à ouvrir (ou `q` pour un QR), rien à recopier | l'adresse |
 | goose | `goose configure`, « Manual Configuration » | un menu, puis la clé d'API du fournisseur | le menu des fournisseurs |
@@ -110,6 +123,10 @@ où il tourne : les commandes ci-dessus l'évitent. goose y revient pour OpenRou
   ChatGPT, ou par l'administrateur de l'espace de travail.
 - Copilot : sans trousseau de bureau, il demande s'il peut garder le jeton en clair
   dans `~/.copilot/` ; sans un oui, la connexion n'est pas gardée.
+- Antigravity : `SSH_CONNECTION` lui fait ranger le compte dans un fichier plutôt que
+  dans le trousseau, qu'un conteneur ne voit pas ([conteneurs.md](conteneurs.md)).
+  Une clé d'API demande en plus `"modelProvider": "gemini"` dans
+  `~/.gemini/antigravity-cli/settings.json`.
 - pi : laisser vide le domaine GitHub Enterprise pour github.com.
 - Kilo : l'adresse affichée est sur `uts.kiloapps.io`. `kilo account login` n'est
   pas dans la doc en ligne ; c'est la commande elle-même qui y renvoie quand on
@@ -119,10 +136,15 @@ où il tourne : les commandes ci-dessus l'évitent. goose y revient pour OpenRou
 
 | | |
 | --- | --- |
-| Oui | Codex (ChatGPT), Qwen, Copilot, Cursor, Kimi, Kilo, Devin, Grok |
+| Oui | Codex (ChatGPT), Antigravity, Qwen, Copilot, Cursor, Kimi, Kilo, Devin, Grok |
 | Oui, à soi seul | Claude Code : chacun se connecte lui-même au vrai Claude Code. Mais Anthropic demande une clé d'API aux produits bâtis sur l'Agent SDK, ce qu'emploie l'adaptateur ACP : à trancher avant d'ouvrir Binome à d'autres |
-| Dans le doute, une clé | Gemini : Google interdit d'atteindre son service par un logiciel tiers avec la connexion de Gemini CLI. Binome lance Gemini CLI lui-même, sans toucher à ses jetons ; la doc ne tranche pas |
+| Non | Gemini CLI : plus aucun compte personnel depuis le 18 juin 2026 |
 | Selon le fournisseur | pi, opencode, goose |
+
+Les conditions d'Antigravity le disent en toutes lettres : lancer `agy` non modifié
+derrière l'interface d'un autre, par ACP, est permis ; prendre ses jetons pour les
+employer hors de lui, s'en servir de simple relais vers un modèle, ou partager un
+compte entre plusieurs personnes ne l'est pas.
 
 pi propose aussi « Anthropic » avec un compte : aucune voie n'y mène ici, sa doc ne
 le compte pas parmi les abonnements pris en charge.
@@ -144,7 +166,7 @@ commande.
 
 | Harness | D'après |
 | --- | --- |
-| Claude Code, Codex, Kilo | le code de sortie de `claude auth status`, `codex login status`, `kilo account status` |
+| Claude Code, Codex, Kilo, Antigravity | le code de sortie de `claude auth status`, `codex login status`, `kilo account status`, `agy login --status` |
 | Cursor | `cursor-agent status --format json`, `isAuthenticated` |
 | Devin, Kimi | l'absence de « Not logged in », « No providers configured » dans `devin auth status`, `kimi provider list` |
 | pi, opencode, Grok, Gemini | un fichier de comptes présent et non vide, jamais ouvert (`~/.pi/agent/auth.json`, `~/.local/share/opencode/auth.json`, `~/.grok/auth.json`, `~/.gemini/oauth_creds.json` ou `gemini-credentials.json`) |
@@ -190,6 +212,10 @@ Interface : `web/src/harness.ts`, `HarnessInstaller.tsx`, `HarnessConnexion.tsx`
 - Un fichier de comptes présent peut contenir une connexion finie ; seul un message
   à l'agent le dira. Une clé donnée par une variable n'est pas vue pour pi, opencode,
   Grok, Gemini et goose.
+- Gemini CLI : un compte personnel connecté avant le 18 juin 2026 a laissé son
+  fichier, et se voit donc encore « connecté ».
+- `agy login --status` interroge Google quand le jeton d'une heure est fini : sans
+  réseau, il répond « non connecté ».
 - Un processus qui efface son environnement **et** change de groupe échappe à
   l'arrêt. Linux seulement (`/proc`).
 - Le `PATH` du service de Binome doit contenir `node` : les commandes de Codex, pi,
@@ -207,7 +233,8 @@ Lues le 28 décembre 2026, avec les scripts d'installation et le registre npm.
 - pi : [fournisseurs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md), [abonnements](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/subscriptions.md)
 - opencode : [introduction](https://opencode.ai/docs), [fournisseurs](https://opencode.ai/docs/providers)
 - Qwen Code : [connexion](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
-- Gemini CLI : [connexion](https://github.com/google-gemini/gemini-cli/blob/main/docs/get-started/authentication.mdx), [questions](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/faq.md), [conditions](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md)
+- Antigravity : [installation](https://antigravity.google/docs/getting-started), [connexion](https://antigravity.google/docs/cli/install/), [ACP](https://antigravity.google/docs/cli/acp/), [dépannage](https://antigravity.google/docs/cli/troubleshooting/), [conditions](https://antigravity.google/terms), [questions](https://antigravity.google/docs/faq/), [journal](https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md), [registre ACP](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json), [jetons de Google](https://developers.google.com/identity/protocols/oauth2/native-app)
+- Gemini CLI : [arrêt pour les particuliers](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/), [connexion](https://github.com/google-gemini/gemini-cli/blob/main/docs/get-started/authentication.mdx), [questions](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/faq.md), [conditions](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md)
 - Copilot : [connexion](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
 - goose : [installation](https://github.com/aaif-goose/goose/blob/main/documentation/docs/getting-started/installation.md), [fournisseurs](https://github.com/aaif-goose/goose/blob/main/documentation/docs/getting-started/providers.md), [réglages](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/config-files.md)
 - Kimi Code : [démarrer](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/guides/getting-started.md), [commandes](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/reference/kimi-command.md)

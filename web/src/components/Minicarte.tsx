@@ -6,6 +6,7 @@ import { createMemo, createSignal } from "solid-js";
 import { type Elements, boiteDe, estCadre } from "../cadres";
 import type { Boite, Point } from "../gestes";
 import { TAILLE, bornes, pousser, tracer, versMonde } from "../minicarte";
+import { tr } from "../langues/langue";
 
 export default function Minicarte(props: {
   elements: Elements;
@@ -47,7 +48,7 @@ export default function Minicarte(props: {
     <svg
       class="minicarte"
       role="application"
-      aria-label="Minicarte : les flèches déplacent la vue, Début montre tout"
+      aria-label={tr("Minicarte : les flèches déplacent la vue, Début montre tout")}
       tabindex="0"
       width={TAILLE.w}
       height={TAILLE.h}

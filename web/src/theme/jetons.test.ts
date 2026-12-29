@@ -124,7 +124,7 @@ describe("couleurs", () => {
     expect(() => evaluer("bleu", j, "encre")).toThrow(/non prise en charge : bleu/);
     expect(() => evaluer("0 var(--p)", j, "encre")).toThrow(/non prise en charge/);
     expect(() => evaluer("var(--p) 0", j, "encre")).toThrow(/non prise en charge/);
-    expect(() => evaluer("var(--absent)", j, "encre")).toThrow(/absent/);
+    expect(() => evaluer("var(--absent)", j, "encre")).toThrow(/^jeton absent : (--)?absent$/);
     expect(() => evaluer("rgb(0 0 0)", j, "encre")).toThrow(/rgb/);
   });
 });

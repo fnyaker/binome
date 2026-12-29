@@ -1,6 +1,8 @@
 //! Les images jointes aux messages (voir `docs/captures.md`) : leur type se lit
 //! dans leur contenu, jamais dans leur nom ni dans ce qu'annonce l'expéditeur.
 
+use binome_langue::tr;
+
 /// Un type d'image accepté : ceux que les modèles lisent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sorte {
@@ -60,9 +62,9 @@ pub fn reconnaitre(octets: &[u8]) -> Result<Sorte, String> {
     }
     let debut = String::from_utf8_lossy(&octets[..octets.len().min(1024)]).to_lowercase();
     Err(if debut.contains("<svg") {
-        "Image SVG refusée : elle peut contenir du code. Convertis-la en PNG.".into()
+        tr!("Image SVG refusée : elle peut contenir du code. Convertis-la en PNG.").into()
     } else {
-        "Ce fichier n'est pas une image PNG, JPEG, GIF ou WebP.".into()
+        tr!("Ce fichier n'est pas une image PNG, JPEG, GIF ou WebP.").into()
     })
 }
 

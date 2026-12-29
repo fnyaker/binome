@@ -2,6 +2,7 @@
 //! un en-tête YAML, puis le texte. Ce que Binome ne connaît pas de l'en-tête
 //! est gardé tel quel.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_norway::{Mapping, Value};
 
@@ -51,7 +52,7 @@ pub(super) fn verifier_nom(nom: &str) -> Result<(), String> {
         && !nom.ends_with('-')
         && !nom.contains("--");
     bon.then_some(()).ok_or_else(|| {
-        format!("Nom de méthode invalide : « {nom} ». Il faut 1 à {MAX_NOM} minuscules sans accent, chiffres ou tirets, sans tiret au bord ni doublé.")
+        tr!("Nom de méthode invalide : « {nom} ». Il faut 1 à {MAX_NOM} minuscules sans accent, chiffres ou tirets, sans tiret au bord ni doublé.")
     })
 }
 
@@ -85,12 +86,12 @@ impl Fiche {
                 r.split_once("\n---\n")
                     .or(r.strip_suffix("\n---").map(|e| (e, "")))
             })
-            .ok_or("Il manque l'en-tête, entre deux lignes « --- ».")?;
-        let entete: Mapping = serde_norway::from_str(entete)
-            .map_err(|e| format!("L'en-tête ne se lit pas : {e}."))?;
+            .ok_or(tr!("Il manque l'en-tête, entre deux lignes « --- »."))?;
+        let entete: Mapping =
+            serde_norway::from_str(entete).map_err(|e| tr!("L'en-tête ne se lit pas : {e}."))?;
         let champ = |cle: &str| entete.get(cle).and_then(Value::as_str).unwrap_or_default();
         if champ("name") != nom {
-            return Err(format!(
+            return Err(tr!(
                 "Son nom (name) doit être celui de son dossier, « {nom} »."
             ));
         }
@@ -129,7 +130,7 @@ impl Fiche {
             .iter()
             .find(|o| crate::mcp::libelle_de(o).is_none())
         {
-            return Err(format!("Outil de Binome inconnu : « {o} »."));
+            return Err(tr!("Outil de Binome inconnu : « {o} »."));
         }
         self.verifier()
     }
@@ -137,20 +138,22 @@ impl Fiche {
     fn verifier(&self) -> Result<(), String> {
         verifier_nom(&self.nom)?;
         if self.description.is_empty() {
-            return Err("Il manque la description : à quoi sert cette méthode, et quand.".into());
+            return Err(
+                tr!("Il manque la description : à quoi sert cette méthode, et quand.").into(),
+            );
         }
         if self.texte.is_empty() {
-            return Err("Il manque le texte : comment s'y prendre.".into());
+            return Err(tr!("Il manque le texte : comment s'y prendre.").into());
         }
         let trop = [
             (self.description.chars().count() > MAX_DESCRIPTION)
-                .then(|| format!("La description fait {MAX_DESCRIPTION} caractères au plus.")),
+                .then(|| tr!("La description fait {MAX_DESCRIPTION} caractères au plus.")),
             (self.texte.chars().count() > MAX_TEXTE)
-                .then(|| format!("Le texte fait {MAX_TEXTE} caractères au plus : mets le détail dans un fichier à côté.")),
-            (self.mots.len() > MAX_MOTS).then(|| format!("{MAX_MOTS} mots ou expressions au plus.")),
+                .then(|| tr!("Le texte fait {MAX_TEXTE} caractères au plus : mets le détail dans un fichier à côté.")),
+            (self.mots.len() > MAX_MOTS).then(|| tr!("{MAX_MOTS} mots ou expressions au plus.")),
             (self.mots.iter().any(|m| m.chars().count() > MAX_MOT))
-                .then(|| format!("Un mot ou une expression fait {MAX_MOT} caractères au plus.")),
-            (self.outils.len() > MAX_OUTILS).then(|| format!("{MAX_OUTILS} outils au plus.")),
+                .then(|| tr!("Un mot ou une expression fait {MAX_MOT} caractères au plus.")),
+            (self.outils.len() > MAX_OUTILS).then(|| tr!("{MAX_OUTILS} outils au plus.")),
         ];
         trop.into_iter().flatten().next().map_or(Ok(()), Err)
     }

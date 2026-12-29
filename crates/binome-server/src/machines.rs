@@ -24,6 +24,7 @@ use binome_connecteur::{
     depuis_messages,
 };
 use binome_distant::{Comptoir, Distant, ETEINDRE, Offre, SOCKET};
+use binome_langue::tr;
 use binome_machines::Coeurs;
 use binome_store::Store;
 use futures_util::{SinkExt, StreamExt, future};
@@ -80,9 +81,7 @@ impl Machines {
             return Ok(a.clone());
         }
         let illisible = |quoi: &str, e: &dyn std::fmt::Display| {
-            ApiError::Unavailable(format!(
-                "La liste des machines est illisible ({quoi}) : {e}"
-            ))
+            ApiError::Unavailable(tr!("La liste des machines est illisible ({quoi}) : {e}"))
         };
         let registre = Registre::ouvrir(store.root().join("machines.json"))
             .map_err(|e| illisible("machines.json", &e))?;
@@ -326,7 +325,7 @@ async fn inviter(
     let accueil = s.machines().accueil(s.store())?;
     let adresse = adresse(&s).ok_or_else(|| {
         ApiError::Conflict(
-            "Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».".into(),
+            tr!("Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».").into(),
         )
     })?;
     let worker = corps.is_some_and(|Json(c)| c.worker);
@@ -399,9 +398,9 @@ async fn demander_arret(
     let machines = accueil.machines();
     let m = machines.iter().find(|m| m.active() && m.id == id);
     let m = m.ok_or_else(|| ApiError::NotFound(id.clone()))?;
-    let lien = accueil.lien(&id).ok_or_else(|| {
-        ApiError::Conflict(format!("« {} » n'est pas reliée en ce moment.", m.nom))
-    })?;
+    let lien = accueil
+        .lien(&id)
+        .ok_or_else(|| ApiError::Conflict(tr!("« {} » n'est pas reliée en ce moment.", m.nom)))?;
     let forcer = corps.is_some_and(|Json(c)| c.forcer);
     eteindre(&s, m, &lien, forcer);
     Ok(etat(&s, &accueil))
@@ -446,7 +445,7 @@ pub(crate) async fn lien(
         Provenance::Distante => s
             .acces()
             .fermeture()
-            .ok_or_else(|| ApiError::Forbidden("L'accès distant est fermé.".into()))?,
+            .ok_or_else(|| ApiError::Forbidden(tr!("L'accès distant est fermé.").into()))?,
     };
     let ws = ws.max_message_size(MESSAGE_MAX).max_frame_size(MESSAGE_MAX);
     Ok(ws.on_upgrade(async move |ws| {

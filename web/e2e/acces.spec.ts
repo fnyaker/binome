@@ -1,4 +1,4 @@
-import { type Page, devices, expect, test } from "@playwright/test";
+import { type Locator, type Page, devices, expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -55,6 +55,11 @@ async function ouvrirReglages(page: Page) {
   return page.locator("section.acces");
 }
 
+/** Le réseau local est proposé d'abord ; ces essais passent par Tailscale. */
+async function parTailscale(section: Locator) {
+  await section.getByLabel("Comment le téléphone joint Binome").selectOption("tailscale");
+}
+
 test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est retiré", async ({ page, browser }) => {
   const reglages = await (await page.request.get("/api/settings", { headers: entetes })).json();
   await page.request.put("/api/settings", { headers: entetes, data: { ...reglages, defaultHarness: "opencode" } });
@@ -72,7 +77,10 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
     JSON.stringify({ version: 1, recettes: { montrer: { commande: "exec node appli.js", serveur: true } } }),
   );
 
+  await page.request.put("/api/acces", { headers: entetes, data: { actif: false } });
   const section = await ouvrirReglages(page);
+  await expect(section.getByLabel("Adresse de cette machine sur le réseau")).toBeVisible();
+  await parTailscale(section);
   await expect(section.getByLabel("Nom de cette machine dans Tailscale")).toHaveValue(NOM);
   await section.getByLabel("Aperçus d'applications à la fois").fill("1");
   await section.getByLabel("Aperçus d'applications à la fois").blur();
@@ -182,6 +190,7 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
 
 test("mon téléphone associe et retire comme la machine, sans pouvoir fermer l'accès", async ({ page, browser }) => {
   const section = await ouvrirReglages(page);
+  await parTailscale(section);
   await section.getByLabel("Aperçus d'applications à la fois").fill("1");
   await section.getByLabel("Aperçus d'applications à la fois").blur();
   await section.getByRole("button", { name: "Ouvrir l'accès" }).click();
@@ -284,6 +293,7 @@ test("sans Tailscale, les étapes s'affichent et « vérifier » débloque l'ouv
     await r.fulfill({ json: etat });
   });
   const section = await ouvrirReglages(page);
+  await parTailscale(section);
   await expect(section.getByRole("link", { name: "tailscale.com/download" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Ouvrir l'accès" })).toBeDisabled();
   installe = true;

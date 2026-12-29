@@ -1,0 +1,143 @@
+{
+  "nom": "Recherche approfondie",
+  "description": "Répond à une question en cherchant sur le web : trois agents cherchent en même temps, un autre recoupe, et une carte garde la réponse avec ses sources. Avec « rapide », un seul agent cherche.",
+  "noeuds": [
+    { "nom": "Départ", "sorte": "depart", "params": {
+      "champs": [
+        {"nom": "question", "type": "texte_long", "aide": "Ce que tu veux savoir"},
+        {"nom": "rapide", "type": "case", "aide": "Un seul agent, sans recoupement : plus court et moins cher", "facultatif": true},
+        {"nom": "carte", "type": "texte", "aide": "La carte Recherche qui attend (elle le remplit seule)", "facultatif": true}
+      ],
+      "declencheurs": [{"genre": "commande"}, {"genre": "outil"}]
+    } },
+    { "nom": "Carte", "sorte": "afficher", "params": {
+      "element": "{{ entree.carte }}",
+      "modele": "recherche",
+      "titre": "{{ entree.question }}",
+      "texte": "{\"recherche:demande\": {{ entree }}, \"recherche:plan\": null, \"recherche:rapport\": null}"
+    } },
+    { "nom": "En une fois", "sorte": "condition", "params": {
+      "tests": [{"valeur": "{{ entree.rapide }}", "test": "est_vrai"}]
+    } },
+    { "nom": "Réponse rapide", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "delai": 600,
+      "consigne": "Réponds à cette question en cherchant sur le web. Ouvre et lis au moins deux pages, les plus proches de l'origine de l'information.\n\n{{ entree.question }}",
+      "champs": [
+        {"nom": "reponse", "type": "texte_long", "aide": "La réponse directe, en trois phrases au plus, avec ses numéros de sources"},
+        {"nom": "rapport", "type": "texte_long", "aide": "Le détail en Markdown, 1 200 mots au plus. Chaque fait porte le numéro de sa source entre crochets : [1]"},
+        {"nom": "sources", "type": "json", "aide": "La liste des sources citées, dans l'ordre de leur numéro : [{\"titre\", \"url\", \"date\": celle de la page ou vide, \"verifiee\": true si une autre source indépendante dit la même chose}]"},
+        {"nom": "limites", "type": "texte_long", "aide": "Ce qui reste incertain, contesté ou introuvable ; vide si rien", "facultatif": true},
+        {"nom": "confiance", "type": "choix", "choix": ["forte", "moyenne", "faible"]}
+      ]
+    } },
+    { "nom": "Plan", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "consigne": "Prépare une recherche sur le web : trois agents la mèneront en même temps, sans se parler et sans voir ce message. Découpe la question en trois pistes qui se complètent sans se répéter ; l'une d'elles cherche ce qui contredirait la réponse évidente. Si la question parle du projet, lis ce qu'il faut pour que chaque piste se comprenne seule, sans y mettre de donnée privée. Ne cherche pas toi-même.\n\nQuestion : {{ entree.question }}",
+      "champs": [
+        {"nom": "comprise", "type": "texte", "aide": "La question telle que tu la comprends, en une phrase"},
+        {"nom": "piste_1", "type": "texte_long"},
+        {"nom": "piste_2", "type": "texte_long"},
+        {"nom": "piste_3", "type": "texte_long"}
+      ]
+    } },
+    { "nom": "Montrer le plan", "sorte": "afficher", "params": {
+      "element": "{{ carte.sortie.element }}",
+      "texte": "{\"recherche:plan\": {{ plan.sortie }}}"
+    } },
+    { "nom": "Piste 1", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "delai": 900,
+      "consigne": "Cherche sur le web de quoi répondre à cette piste, et à elle seule : d'autres agents suivent les autres. Ouvre et lis de trois à six pages, les plus proches de l'origine de l'information.\n\nTa piste : {{ plan.sortie.piste_1 }}\n\nLa question d'ensemble : {{ entree.question }}",
+      "champs": [
+        {"nom": "constats", "type": "json", "aide": "La liste de ce que tu as trouvé : [{\"fait\", \"url\": la page où tu l'as lu, \"titre\", \"date\": celle de la page ou vide, \"extrait\": la phrase exacte}]"},
+        {"nom": "manques", "type": "texte_long", "aide": "Ce que tu n'as pas trouvé, ou pas pu ouvrir", "facultatif": true}
+      ]
+    } },
+    { "nom": "Piste 2", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "delai": 900,
+      "consigne": "Cherche sur le web de quoi répondre à cette piste, et à elle seule : d'autres agents suivent les autres. Ouvre et lis de trois à six pages, les plus proches de l'origine de l'information.\n\nTa piste : {{ plan.sortie.piste_2 }}\n\nLa question d'ensemble : {{ entree.question }}",
+      "champs": [
+        {"nom": "constats", "type": "json", "aide": "La liste de ce que tu as trouvé : [{\"fait\", \"url\": la page où tu l'as lu, \"titre\", \"date\": celle de la page ou vide, \"extrait\": la phrase exacte}]"},
+        {"nom": "manques", "type": "texte_long", "aide": "Ce que tu n'as pas trouvé, ou pas pu ouvrir", "facultatif": true}
+      ]
+    } },
+    { "nom": "Piste 3", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "delai": 900,
+      "consigne": "Cherche sur le web de quoi répondre à cette piste, et à elle seule : d'autres agents suivent les autres. Ouvre et lis de trois à six pages, les plus proches de l'origine de l'information.\n\nTa piste : {{ plan.sortie.piste_3 }}\n\nLa question d'ensemble : {{ entree.question }}",
+      "champs": [
+        {"nom": "constats", "type": "json", "aide": "La liste de ce que tu as trouvé : [{\"fait\", \"url\": la page où tu l'as lu, \"titre\", \"date\": celle de la page ou vide, \"extrait\": la phrase exacte}]"},
+        {"nom": "manques", "type": "texte_long", "aide": "Ce que tu n'as pas trouvé, ou pas pu ouvrir", "facultatif": true}
+      ]
+    } },
+    {"nom": "Les pistes", "sorte": "reunir"},
+    { "nom": "Quelque chose de trouvé", "sorte": "condition", "params": {
+      "tests": [{"valeur": "{{ piste-1.sortie }}{{ piste-2.sortie }}{{ piste-3.sortie }}", "test": "n_est_pas_vide"}]
+    } },
+    { "nom": "Recoupement", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "delai": 900,
+      "consigne": "Trois agents ont cherché chacun de leur côté. Recoupe ce qu'ils rapportent avant qu'on s'en serve : prends les cinq à huit faits qui comptent le plus pour la question, rouvre leur page pour voir si elle dit bien cela, puis cherche une autre source, indépendante, qui le confirme ou le contredit. Deux pages qui se recopient n'en font qu'une.\n\nQuestion : {{ entree.question }}\n\nPiste 1 :\n{{ piste-1.sortie }}\n\nPiste 2 :\n{{ piste-2.sortie }}\n\nPiste 3 :\n{{ piste-3.sortie }}",
+      "champs": [
+        {"nom": "verifies", "type": "json", "aide": "[{\"fait\", \"verdict\": \"confirmé\", \"contredit\" ou \"non vérifié\", \"urls\": les pages lues, \"titres\", \"note\"}]"},
+        {"nom": "contradictions", "type": "texte_long", "aide": "Ce sur quoi les sources ne sont pas d'accord", "facultatif": true}
+      ]
+    } },
+    { "nom": "Synthèse", "sorte": "agent", "params": {
+      "neuf": true,
+      "role": "Chercheur",
+      "consigne": "Écris la réponse à cette question, dans la langue où elle est posée, d'après les seuls résultats ci-dessous. N'ajoute aucun fait qui n'est pas dans ce qui t'est donné, ni aucune adresse. Une source ne compte qu'une fois. Écarte ce que le recoupement contredit, et dis ce qu'il n'a pas pu vérifier. Si le recoupement est vide, il a échoué : aucune source n'est vérifiée et la confiance n'est pas forte. Ne cherche plus rien.\n\nQuestion : {{ entree.question }}\n\nPiste 1 :\n{{ piste-1.sortie }}\n\nPiste 2 :\n{{ piste-2.sortie }}\n\nPiste 3 :\n{{ piste-3.sortie }}\n\nRecoupement :\n{{ recoupement.sortie }}",
+      "champs": [
+        {"nom": "reponse", "type": "texte_long", "aide": "La réponse directe, en trois phrases au plus, avec ses numéros de sources"},
+        {"nom": "rapport", "type": "texte_long", "aide": "Le détail en Markdown, 1 200 mots au plus. Chaque fait porte le numéro de sa source entre crochets : [1]"},
+        {"nom": "sources", "type": "json", "aide": "La liste des sources citées, dans l'ordre de leur numéro : [{\"titre\", \"url\", \"date\": celle de la page ou vide, \"verifiee\": true si une autre source indépendante dit la même chose}]"},
+        {"nom": "limites", "type": "texte_long", "aide": "Ce qui reste incertain, contesté ou introuvable ; vide si rien", "facultatif": true},
+        {"nom": "confiance", "type": "choix", "choix": ["forte", "moyenne", "faible"]}
+      ]
+    } },
+    { "nom": "La réponse", "sorte": "afficher", "params": {
+      "element": "{{ carte.sortie.element }}",
+      "texte": "{\"recherche:rapport\": {{ precedent }}}"
+    } },
+    { "nom": "Résultat", "sorte": "resultat", "params": {
+      "valeur": "{{ reponse-rapide.sortie.reponse }}{{ synthese.sortie.reponse }}\n\n{{ reponse-rapide.sortie.rapport }}{{ synthese.sortie.rapport }}\n\nSources :\n{{ reponse-rapide.sortie.sources }}{{ synthese.sortie.sources }}\n\nLimites : {{ reponse-rapide.sortie.limites }}{{ synthese.sortie.limites }}"
+    } },
+    { "nom": "Rien de trouvé", "sorte": "resultat", "params": {
+      "refus": true,
+      "valeur": "Aucune piste n'a abouti. {{ piste-1.erreur }} {{ piste-2.erreur }} {{ piste-3.erreur }}"
+    } }
+  ],
+  "liens": [
+    {"de": "Départ", "vers": "Carte"},
+    {"de": "Carte", "vers": "En une fois"},
+    {"de": "En une fois", "sortie": "oui", "vers": "Réponse rapide"},
+    {"de": "En une fois", "sortie": "non", "vers": "Plan"},
+    {"de": "Plan", "vers": "Montrer le plan"},
+    {"de": "Montrer le plan", "vers": "Piste 1"},
+    {"de": "Montrer le plan", "vers": "Piste 2"},
+    {"de": "Montrer le plan", "vers": "Piste 3"},
+    {"de": "Piste 1", "vers": "Les pistes"},
+    {"de": "Piste 1", "sortie": "erreur", "vers": "Les pistes"},
+    {"de": "Piste 2", "vers": "Les pistes"},
+    {"de": "Piste 2", "sortie": "erreur", "vers": "Les pistes"},
+    {"de": "Piste 3", "vers": "Les pistes"},
+    {"de": "Piste 3", "sortie": "erreur", "vers": "Les pistes"},
+    {"de": "Les pistes", "vers": "Quelque chose de trouvé"},
+    {"de": "Quelque chose de trouvé", "sortie": "oui", "vers": "Recoupement"},
+    {"de": "Quelque chose de trouvé", "sortie": "non", "vers": "Rien de trouvé"},
+    {"de": "Recoupement", "vers": "Synthèse"},
+    {"de": "Recoupement", "sortie": "erreur", "vers": "Synthèse"},
+    {"de": "Synthèse", "vers": "La réponse"},
+    {"de": "Réponse rapide", "vers": "La réponse"},
+    {"de": "La réponse", "vers": "Résultat"},
+    {"de": "La réponse", "sortie": "erreur", "vers": "Résultat"}
+  ]
+}

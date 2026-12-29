@@ -52,6 +52,8 @@ test("les polices sont embarquées et la feuille des cartes est servie", async (
     if (!r.url().startsWith("http://127.0.0.1")) externes.push(r.url());
   });
   await page.reload();
+  // La langue se charge avant l'interface : les polices ne sont demandées qu'une fois celle-ci là.
+  await expect(page.locator(".new-project")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const chargees = await page.evaluate(() =>
     ["Instrument Sans", "Bricolage Grotesque", "JetBrains Mono"].map((f) =>

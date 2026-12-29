@@ -124,6 +124,7 @@ impl Serveur {
                 .env("BINOME_DATA", &data)
                 .env("BINOME_TROUSSEAU", "memoire")
                 .env("PATH", chemins)
+                .env("LC_ALL", "fr_FR.UTF-8")
                 .env("HOME", dossier.path().join("chez-lui"))
                 .args(["--port", "0", "--no-open", "--token", JETON])
                 .args(options),
@@ -179,6 +180,7 @@ fn connecter(maison: &Path, args: &[&str]) -> Lance {
         Command::new(env!("CARGO_BIN_EXE_binome"))
             .arg("connecter")
             .args(args)
+            .env("LC_ALL", "fr_FR.UTF-8")
             .env("HOME", maison),
     )
 }
@@ -356,6 +358,7 @@ impl Pc {
         // Rien de ce PC-ci : il peut avoir ou non son propre Podman.
         let chemins = format!("{}:/usr/bin:/bin", self.outils.display());
         c.args(args)
+            .env("LC_ALL", "fr_FR.UTF-8")
             .env("HOME", &self.maison)
             .env("PATH", chemins)
             .stdin(Stdio::null());
@@ -590,6 +593,7 @@ async fn les_projets_acceptes_se_disent_et_demandent_un_moteur() {
             Command::new(env!("CARGO_BIN_EXE_binome"))
                 .arg("connecter")
                 .args(args)
+                .env("LC_ALL", "fr_FR.UTF-8")
                 .env("HOME", &maison)
                 .env("PATH", ou),
         )
@@ -873,6 +877,7 @@ impl Monde {
             Command::new(env!("CARGO_BIN_EXE_binome"))
                 .arg("connecter")
                 .args(args)
+                .env("LC_ALL", "fr_FR.UTF-8")
                 .env("HOME", &self.maison)
                 .env("PATH", &self.chemins),
         )

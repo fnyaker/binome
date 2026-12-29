@@ -12,6 +12,7 @@ use axum::{Json, Router};
 use binome_connaissances::mots::cherches;
 use binome_core::memoire::{self, Note, Souvenir};
 use binome_core::{Actor, CoreError, ops};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use super::resultats::{Resultat, portees};
@@ -43,7 +44,7 @@ pub(crate) async fn sur<T: Send + 'static>(
     f: impl FnOnce(&Room) -> Rendu<T> + Send + 'static,
 ) -> Rendu<T> {
     let room: Arc<Room> = s.room_prete(id).await.map_err(|e| match e {
-        ApiError::NotFound(_) => Refus(StatusCode::NOT_FOUND, "Projet introuvable.".into()),
+        ApiError::NotFound(_) => Refus(StatusCode::NOT_FOUND, tr!("Projet introuvable.").into()),
         e => e.into(),
     })?;
     tokio::task::spawn_blocking(move || f(&room))
@@ -74,7 +75,7 @@ pub(super) fn lire_types<'a>(types: impl Iterator<Item = &'a str>) -> Result<Vec
             GENRES
                 .contains(&t)
                 .then(|| t.to_string())
-                .ok_or_else(|| format!("Type inconnu : « {t} ». Types : {}.", GENRES.join(", ")))
+                .ok_or_else(|| tr!("Type inconnu : « {t} ». Types : {}.", GENRES.join(", ")))
         })
         .collect()
 }
@@ -173,8 +174,8 @@ fn proposer(room: &Room) -> Vec<String> {
     // Deux README.md font une seule question.
     let mut vus = HashSet::new();
     fichiers.retain(|(_, nom)| vus.insert(nom.clone()));
-    let mut fichiers = fichiers.into_iter().map(|(_, n)| format!("Que dit {n} ?"));
-    let mut titres = titres.into_iter().map(|t| format!("Où en est « {t} » ?"));
+    let mut fichiers = fichiers.into_iter().map(|(_, n)| tr!("Que dit {n} ?"));
+    let mut titres = titres.into_iter().map(|t| tr!("Où en est « {t} » ?"));
     // Un de chaque, tant qu'il y en a.
     let tour_a_tour = (0..QUESTIONS).flat_map(|_| [fichiers.next(), titres.next()]);
     let masque = room.chat().masque();
@@ -219,7 +220,7 @@ pub(crate) fn ouvert(room: &Room) -> Rendu<()> {
     }
     if room.lecture_seule() {
         let texte =
-            "Ce projet vient d'une version plus récente de Binome : il est en lecture seule.";
+            tr!("Ce projet vient d'une version plus récente de Binome : il est en lecture seule.");
         return Err(Refus(StatusCode::FORBIDDEN, texte.into()));
     }
     Ok(())
@@ -237,7 +238,7 @@ fn connue(room: &Room, id: &str) -> Rendu<()> {
     if room.read(|doc| memoire::souvenir(doc, id)).is_some() {
         return Ok(());
     }
-    let texte = "Cette note n'est plus dans la mémoire.";
+    let texte = tr!("Cette note n'est plus dans la mémoire.");
     Err(Refus(StatusCode::NOT_FOUND, texte.into()))
 }
 
@@ -261,7 +262,7 @@ async fn ecrire_memoire(
             auteur: &acteur.name,
             quand: &quand,
         };
-        room.edit(&acteur, "mémoire : note écrite", |doc| {
+        room.edit(&acteur, tr!("mémoire : note écrite"), |doc| {
             memoire::retenir(doc, &note, false)
         })
         .map(Json)
@@ -278,7 +279,7 @@ async fn effacer_memoire(
     sur(&s, &projet, move |room| {
         ouvert(room)?;
         connue(room, &id)?;
-        room.edit(&humain(&q.nom), "mémoire : note oubliée", |doc| {
+        room.edit(&humain(&q.nom), tr!("mémoire : note oubliée"), |doc| {
             memoire::oublier(doc, &id, false)
         })
         .map_err(refuse)?;

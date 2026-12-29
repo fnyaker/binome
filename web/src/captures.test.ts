@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { choisirLangue } from "./langues/langue";
 import {
   BLOC_FLOU,
   adresser,
@@ -286,4 +287,14 @@ it("met à plat les listes de noms", () => {
   expect(aPlat([A])).toBe("Assistant");
   expect(aPlat([A, B])).toBe("Assistant et Œil");
   expect(aPlat([A, B, C])).toBe("Assistant, Œil et Critique");
+});
+
+describe("une liste de noms", () => {
+  afterEach(() => choisirLangue("fr", {}));
+  it("s'écrit à la façon de la langue", () => {
+    const trois = ["A", "B", "C"].map((name) => ({ id: name, name }));
+    expect([0, 1, 2, 3].map((n) => aPlat(trois.slice(0, n)))).toEqual(["", "A", "A et B", "A, B et C"]);
+    choisirLangue("en", {});
+    expect(aPlat(trois)).toBe("A, B, and C");
+  });
 });

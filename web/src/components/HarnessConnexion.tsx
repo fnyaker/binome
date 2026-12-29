@@ -11,6 +11,7 @@ import { type HarnessConnu, adresses, codeMontre, direCompte, direFin, site, tex
 import type { EtatTerminal } from "../terminal";
 import BoutonCopier from "./BoutonCopier";
 import "../harness.css";
+import { fragments, tr } from "../langues/langue";
 
 // xterm pèse lourd : il ne se charge qu'avec la première connexion.
 const TerminalEcran = lazy(() => import("./TerminalEcran"));
@@ -34,18 +35,19 @@ export default function CompteHarness(props: { h: HarnessConnu; peut: boolean; r
           <button
             class="petit"
             classList={{ primary: props.h.compte === "nonConnecte", discret: connecte() }}
-            aria-label={`${connecte() ? "Changer de compte" : "Se connecter"} : ${props.h.nom}`}
+            aria-label={`${connecte() ? tr("Changer de compte") : tr("Se connecter")} : ${props.h.nom}`}
             onClick={() => setDemande(true)}
           >
-            {connecte() ? "Changer de compte" : "Se connecter"}
+            {connecte() ? tr("Changer de compte") : tr("Se connecter")}
           </button>
         </Show>
       </div>
       <Show when={props.h.masqueePar}>
         {(chemin) => (
           <p class="groupe-avertissement">
-            Une autre copie passe avant celle que Binome vient d'installer : <span class="mono">{chemin()}</span>. C'est elle qui sera lancée ; la
-            retirer pour employer la nouvelle.
+            {fragments(
+              tr("Une autre copie passe avant celle que Binome vient d'installer : <code>{chemin}</code>. C'est elle qui sera lancée ; la retirer pour employer la nouvelle.", { chemin: chemin() }),
+            ).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte))}
           </p>
         )}
       </Show>
@@ -110,7 +112,7 @@ function Connexion(props: { h: HarnessConnu; relire: () => unknown; onFini: () =
       <Show when={!lancee() || fini()}>
         <Show when={voies.length > 1}>
           <fieldset class="connexion-voies">
-            <legend>Avec quel compte ?</legend>
+            <legend>{tr("Avec quel compte ?")}</legend>
             <For each={voies}>
               {(v) => (
                 <label>
@@ -126,38 +128,36 @@ function Connexion(props: { h: HarnessConnu; relire: () => unknown; onFini: () =
         <p>{voie().explication}</p>
       </Show>
       <Show when={!lancee()}>
-        <Show when={props.h.note || props.h.abonnement || voie().retour}>
+        <Show when={props.h.avis || props.h.note || props.h.abonnement || voie().retour}>
           <div class="connexion-savoir" classList={{ prudence: props.h.prudence }}>
-            <strong>À savoir avant</strong>
-            <For each={[props.h.note, props.h.abonnement, voie().retour]}>{(t) => <Show when={t}>{<p>{t}</p>}</Show>}</For>
+            <strong>{tr("À savoir avant")}</strong>
+            <For each={[props.h.avis, props.h.note, props.h.abonnement, voie().retour]}>{(t) => <Show when={t}>{<p>{t}</p>}</Show>}</For>
           </div>
         </Show>
-        <p class="small muted">Le terminal est celui de {props.h.nom} : Binome n'enregistre ni ce que tu y tapes, ni ce qui s'y affiche.</p>
+        <p class="small muted">{tr("Le terminal est celui de {nom} : Binome n'enregistre ni ce que tu y tapes, ni ce qui s'y affiche.", { nom: props.h.nom })}</p>
       </Show>
       <Show when={lancee() && !fini()}>
         <div class="connexion-acces">
           <For each={montre().adresses}>
             {(adresse) => (
               <span>
-                <a class="connexion-lien" href={adresse} target="_blank" rel="noopener noreferrer">
-                  Ouvrir {site(adresse)}
-                </a>
-                <BoutonCopier texte={() => adresse} libelle="Copier l'adresse" />
+                <a class="connexion-lien" href={adresse} target="_blank" rel="noopener noreferrer">{tr("Ouvrir {site}", { site: site(adresse) })}</a>
+                <BoutonCopier texte={() => adresse} libelle={tr("Copier l'adresse")} />
               </span>
             )}
           </For>
           <Show when={voie().parcours !== "codeAColler" && montre().code}>
             {(code) => (
               <span>
-                Code <strong class="mono">{code()}</strong>
-                <BoutonCopier texte={code} libelle="Copier le code" />
+                {tr("Code")} <strong class="mono">{code()}</strong>
+                <BoutonCopier texte={code} libelle={tr("Copier le code")} />
               </span>
             )}
           </Show>
         </div>
       </Show>
       <Show when={lancee()}>
-        <Suspense fallback={<p class="muted small">Ouverture du terminal…</p>}>
+        <Suspense fallback={<p class="muted small">{tr("Ouverture du terminal…")}</p>}>
           <TerminalEcran
             class="connexion-terminal"
             url={urlConnexion(props.h.id)}
@@ -179,25 +179,19 @@ function Connexion(props: { h: HarnessConnu; relire: () => unknown; onFini: () =
       <Switch>
         <Match when={!lancee()}>
           <div class="connexion-gestes">
-            <button class="primary" disabled={occupe()} onClick={() => void ouvrir()}>
-              Ouvrir la connexion
-            </button>
-            <button onClick={props.onFini}>Annuler</button>
+            <button class="primary" disabled={occupe()} onClick={() => void ouvrir()}>{tr("Ouvrir la connexion")}</button>
+            <button onClick={props.onFini}>{tr("Annuler")}</button>
           </div>
         </Match>
         <Match when={fini()}>
           <p role="status">{direFin(props.h)}</p>
           <div class="connexion-gestes">
-            <button class="primary" disabled={occupe()} onClick={() => void ouvrir()}>
-              Recommencer
-            </button>
-            <button disabled={occupe()} onClick={() => void fermer()}>
-              Fermer
-            </button>
+            <button class="primary" disabled={occupe()} onClick={() => void ouvrir()}>{tr("Recommencer")}</button>
+            <button disabled={occupe()} onClick={() => void fermer()}>{tr("Fermer")}</button>
           </div>
         </Match>
         <Match when={vientDeSeConnecter()}>
-          <p class="compte-etat connecte">Le compte est connecté : ce terminal peut se fermer.</p>
+          <p class="compte-etat connecte">{tr("Le compte est connecté : ce terminal peut se fermer.")}</p>
         </Match>
       </Switch>
     </div>

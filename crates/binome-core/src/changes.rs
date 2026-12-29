@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use binome_langue::tr;
 use loro::{
     ContainerID, Frontiers, IdSpan, Index, LoroDoc, PeerID, VersionVector,
     json::{JsonOpContent, MapOp},
@@ -195,7 +196,7 @@ pub fn human_changes(
 ) -> Result<Vec<Change>> {
     let from = doc
         .frontiers_to_vv(since)
-        .ok_or_else(|| CoreError::NotFound("version de l'historique".into()))?;
+        .ok_or_else(|| CoreError::NotFound(tr!("version de l'historique").into()))?;
     let to = doc.oplog_vv();
     let touches = touched(doc, &from, &to, engine);
     if touches.is_empty() {
@@ -305,7 +306,7 @@ pub fn describe(changes: &[Change]) -> String {
             if current.is_some() {
                 lines.push(String::new());
             }
-            lines.push(format!("Canevas « {} » (id {canvas}) :", c.canvas_name));
+            lines.push(tr!("Canevas « {} » (id {canvas}) :", c.canvas_name));
             current = Some(canvas);
         }
         lines.push(line(c));
@@ -313,80 +314,88 @@ pub fn describe(changes: &[Change]) -> String {
     lines.join("\n")
 }
 
-/// La ligne d'un élément changé.
+/// La ligne d'un élément changé : une phrase par genre, une note est féminine.
 fn line(c: &Change) -> String {
     let e = c.latest();
-    let titled = e.kind == kind::PORTAL || e.kind == kind::CADRE;
-    let (what, ending) = match e.kind.as_str() {
-        kind::PORTAL => ("portail", ""),
-        kind::CADRE => ("cadre", ""),
-        _ => ("note", "e"),
-    };
+    let id = &c.id;
     match (&c.before, &c.after) {
-        (None, Some(a)) => format!(
-            "- {what} {} ajouté{ending} en ({}, {}), {}×{} : {}",
-            c.id,
-            whole(a.x),
-            whole(a.y),
-            whole(a.w),
-            whole(a.h),
-            quote(&a.text)
-        ),
-        (Some(b), None) => format!("- {what} {} supprimé{ending} : {}", c.id, quote(&b.text)),
+        (None, Some(a)) => {
+            let (ou, taille, texte) = (point(a), size(a), quote(&a.text));
+            match e.kind.as_str() {
+                kind::PORTAL => tr!("- portail {id} ajouté en {ou}, {taille} : {texte}"),
+                kind::CADRE => tr!("- cadre {id} ajouté en {ou}, {taille} : {texte}"),
+                _ => tr!("- note {id} ajoutée en {ou}, {taille} : {texte}"),
+            }
+        }
+        (Some(b), None) => {
+            let texte = quote(&b.text);
+            match e.kind.as_str() {
+                kind::PORTAL => tr!("- portail {id} supprimé : {texte}"),
+                kind::CADRE => tr!("- cadre {id} supprimé : {texte}"),
+                _ => tr!("- note {id} supprimée : {texte}"),
+            }
+        }
         (Some(b), Some(a)) => {
-            let mut parts = Vec::new();
-            if c.canvas {
-                parts.push(format!(
-                    "venu{ending} du canevas « {} »",
-                    c.from_canvas_name.as_deref().unwrap_or_default()
-                ));
+            let quoi = what_changed(c, b, a).join(", ");
+            let ligne = match e.kind.as_str() {
+                kind::PORTAL => tr!("- portail {id} : {quoi}"),
+                kind::CADRE => tr!("- cadre {id} : {quoi}"),
+                _ => tr!("- note {id} : {quoi}"),
+            };
+            if !c.text {
+                return ligne;
             }
-            if c.moved {
-                parts.push(format!(
-                    "déplacé{ending} de ({}, {}) à ({}, {})",
-                    whole(b.x),
-                    whole(b.y),
-                    whole(a.x),
-                    whole(a.y)
-                ));
-            }
-            if c.resized {
-                parts.push(format!(
-                    "redimensionné{ending} de {}×{} à {}×{}",
-                    whole(b.w),
-                    whole(b.h),
-                    whole(a.w),
-                    whole(a.h)
-                ));
-            }
-            if c.frame {
-                parts.push(match &a.cadre {
-                    Some(id) => format!("mis{ending} dans le cadre {id}"),
-                    None => format!("sorti{ending} de son cadre"),
-                });
-            }
-            if c.text {
-                parts.push(
-                    if titled {
-                        "titre modifié"
-                    } else {
-                        "texte modifié"
-                    }
-                    .into(),
-                );
-            }
-            let mut text = format!("- {what} {} : {}", c.id, parts.join(", "));
-            if c.text {
-                text.push_str(&format!(
-                    "\n  avant : {}\n  après : {}",
-                    quote(&b.text),
-                    quote(&a.text)
-                ));
-            }
-            text
+            let (avant, apres) = (quote(&b.text), quote(&a.text));
+            tr!("{ligne}\n  avant : {avant}\n  après : {apres}")
         }
         (None, None) => unreachable!("un changement a un avant ou un après"),
     }
+}
+
+/// Ce qui a changé d'un élément resté là, accordé à son genre.
+fn what_changed(c: &Change, b: &ElementInfo, a: &ElementInfo) -> Vec<String> {
+    let note = a.kind != kind::PORTAL && a.kind != kind::CADRE;
+    let mut parts = Vec::new();
+    if c.canvas {
+        let nom = c.from_canvas_name.as_deref().unwrap_or_default();
+        parts.push(if note {
+            tr!("venue du canevas « {nom} »")
+        } else {
+            tr!("venu du canevas « {nom} »")
+        });
+    }
+    if c.moved {
+        let (de, vers) = (point(b), point(a));
+        parts.push(if note {
+            tr!("déplacée de {de} à {vers}")
+        } else {
+            tr!("déplacé de {de} à {vers}")
+        });
+    }
+    if c.resized {
+        let (de, vers) = (size(b), size(a));
+        parts.push(if note {
+            tr!("redimensionnée de {de} à {vers}")
+        } else {
+            tr!("redimensionné de {de} à {vers}")
+        });
+    }
+    if c.frame {
+        parts.push(match (&a.cadre, note) {
+            (Some(id), true) => tr!("mise dans le cadre {id}"),
+            (Some(id), false) => tr!("mis dans le cadre {id}"),
+            (None, true) => tr!("sortie de son cadre").into(),
+            (None, false) => tr!("sorti de son cadre").into(),
+        });
+    }
+    if c.text {
+        parts.push(if note {
+            tr!("texte modifié").into()
+        } else {
+            tr!("titre modifié").into()
+        });
+    }
+    parts
 }
 
 /// Un texte cité sur une ligne : retours à la ligne en ` / `, tronqué à
@@ -399,7 +408,15 @@ fn quote(text: &str) -> String {
     } else {
         ""
     };
-    format!("« {short}{more} »")
+    tr!("« {short}{more} »")
+}
+
+fn point(e: &ElementInfo) -> String {
+    format!("({}, {})", whole(e.x), whole(e.y))
+}
+
+fn size(e: &ElementInfo) -> String {
+    format!("{}×{}", whole(e.w), whole(e.h))
 }
 
 /// Un nombre sans décimale.
@@ -788,6 +805,23 @@ mod tests {
                  - note {c} : déplacée de (2000, 0) à (2000, 9)"
             )
         );
+        let point = moteur.oplog_frontiers();
+        let g = ops::create_element(
+            &humain,
+            schema::ROOT_CANVAS,
+            kind::CADRE,
+            1.0,
+            2.0,
+            300.0,
+            200.0,
+            "H",
+        )
+        .unwrap();
+        humain.commit();
+        sync(&humain, &moteur);
+        let changes = human_changes(&moteur, &point, &engine).unwrap();
+        let ligne = format!("- cadre {g} ajouté en (1, 2), 300×200 : « H »");
+        assert!(describe(&changes).ends_with(&ligne), "{changes:?}");
     }
 
     #[test]

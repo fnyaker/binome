@@ -3,6 +3,7 @@ import { Show, createSignal } from "solid-js";
 import { SANS_NOM, actorColor, setLocalName } from "../api";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Soi-même dans les présents : son nom se change là, sans quitter le projet
  * (docs/acces-distant.md, « À plusieurs »). */
@@ -24,14 +25,12 @@ export default function MonNom(props: { sync: ProjectSync }) {
         when={saisie() !== null}
         fallback={
           <>
-            <span class="mon-nom-texte">{nom()} (toi)</span>
-            <button class="icon" title="Changer ton nom" aria-label="Changer ton nom" onClick={ouvrir}>
+            <span class="mon-nom-texte">{tr("{nom} (toi)", { nom: nom() })}</span>
+            <button class="icon" title={tr("Changer ton nom")} aria-label={tr("Changer ton nom")} onClick={ouvrir}>
               <Icone nom="crayon" taille={14} />
             </button>
             <Show when={inconnu()}>
-              <button class="link mon-nom-aide" onClick={ouvrir}>
-                Dis ton nom aux autres
-              </button>
+              <button class="link mon-nom-aide" onClick={ouvrir}>{tr("Dis ton nom aux autres")}</button>
             </Show>
           </>
         }
@@ -39,7 +38,7 @@ export default function MonNom(props: { sync: ProjectSync }) {
         <form onSubmit={garder}>
           <input
             ref={(el) => queueMicrotask(() => el.focus())}
-            aria-label="Ton nom"
+            aria-label={tr("Ton nom")}
             maxLength={60}
             value={saisie()!}
             onInput={(e) => setSaisie(e.currentTarget.value)}
@@ -49,9 +48,7 @@ export default function MonNom(props: { sync: ProjectSync }) {
               setSaisie(null);
             }}
           />
-          <button type="submit" class="petit">
-            Garder
-          </button>
+          <button type="submit" class="petit">{tr("Garder")}</button>
         </form>
       </Show>
     </li>

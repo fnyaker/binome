@@ -15,6 +15,7 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use binome_agents::LocalServer;
 use binome_core::{Actor, ActorKind};
+use binome_langue::tr;
 use binome_store::heritage::Effective;
 use binome_store::settings::{VoiceBusy, VoiceEngine, VoiceSensitivity};
 use binome_voix::Prefs;
@@ -186,7 +187,8 @@ fn reglages(s: &AppState, e: &Effective, condenser: bool) -> Result<Reglages, St
             arret: mots.stop,
             attente: mots.wait,
             annulation: mots.cancel,
-        },
+        }
+        .pour_la_langue(&e.voice_language),
     })
 }
 
@@ -211,17 +213,19 @@ async fn session(socket: &mut WebSocket, room: &Arc<Room>, state: &AppState) -> 
         mode,
     }) = serde_json::from_str(&t)
     else {
-        return Err("Premier message inattendu.".into());
+        return Err(tr!("Premier message inattendu.").into());
     };
     if !(8_000..=192_000).contains(&frequence) {
-        return Err(format!("Fréquence du micro inattendue : {frequence} Hz."));
+        return Err(tr!("Fréquence du micro inattendue : {frequence} Hz."));
     }
     let e = room
         .chat()
         .effective_project()
-        .ok_or("Le projet n'est pas lisible.")?;
+        .ok_or(tr!("Le projet n'est pas lisible."))?;
     if e.voice_engine != VoiceEngine::Binome {
-        return Err("La conversation demande la transcription par Binome (Réglages, Voix).".into());
+        return Err(
+            tr!("La conversation demande la transcription par Binome (Réglages, Voix).").into(),
+        );
     }
     let prefs = Prefs {
         engine: e.voice_engine,
@@ -277,7 +281,7 @@ async fn session(socket: &mut WebSocket, room: &Arc<Room>, state: &AppState) -> 
             "type": "pret",
             "pause": e.voice_pause,
             "delai": e.voice_delay,
-            "avis": absent.then(|| format!(
+            "avis": absent.then(|| tr!(
                 "Le condenseur « {} » ne répond pas : tes phrases partent telles quelles.",
                 e.voice_condenser
             )),
@@ -424,7 +428,7 @@ impl Session<'_> {
                 let entendu = r.as_deref().unwrap_or_default();
                 let r = if self.lecture.est_echo(entendu) {
                     messages.push(json!({ "type": "avis", "texte":
-                        "Le micro a entendu la lecture, pas toi : rien n'est parti. Un casque l'évite."
+                        tr!("Le micro a entendu la lecture, pas toi : rien n'est parti. Un casque l'évite.")
                     }));
                     // Comme un bruit : la conversation l'oublie.
                     Ok(String::new())
@@ -438,7 +442,7 @@ impl Session<'_> {
                         }
                     }
                     Err(e) if self.conversation.echouee() => {
-                        messages.push(json!({ "type": "avis", "texte": format!(
+                        messages.push(json!({ "type": "avis", "texte": tr!(
                             "Une phrase n'a pas pu être transcrite ({e}) : redis-la, ou envoie la demande sans elle."
                         ) }));
                     }
@@ -526,7 +530,7 @@ impl Session<'_> {
             .chat()
             .dire(&self.acteur, &self.canal, texte, brut, self.interrompre)
             .await
-            .ok_or_else(|| format!("Message non envoyé, le canal n'existe plus : « {texte} »"))
+            .ok_or_else(|| tr!("Message non envoyé, le canal n'existe plus : « {texte} »"))
     }
 }
 
@@ -535,7 +539,7 @@ async fn condenser(serveur: &LocalServer, modele: &str, brut: &str) -> Option<St
     let demande = format!("<dictee>{brut}</dictee>");
     let reponse = tokio::time::timeout(
         DELAI_CONDENSEUR,
-        binome_agents::local::demander(serveur, modele, CONSIGNE, &demande),
+        binome_agents::local::demander(serveur, modele, binome_langue::dire(CONSIGNE), &demande),
     )
     .await;
     match reponse {

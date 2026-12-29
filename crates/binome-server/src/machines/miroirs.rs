@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use binome_agents::SessionError;
 use binome_distant::Distant;
+use binome_langue::{tr, trn};
 use binome_miroir::{Echange, Erreur, echanger, sur_un_flux};
 use binome_partage::{Depot, Limites, Motif, Reunion};
 use binome_store::Store;
@@ -170,7 +171,7 @@ impl Distance {
 
     /// Ce que la consigne d'un agent dit de son lieu de travail.
     pub(crate) fn consigne(&self) -> String {
-        format!(
+        tr!(
             " Tu travailles sur un autre ordinateur, « {} », dans une copie du dossier du projet : Binome échange les changements avec le projet au début et à la fin de chaque tour, et chaque minute entre les deux. Les outils de Binome lisent le projet : ils peuvent avoir une minute de retard sur toi. Les fichiers ignorés par Git et les secrets ne sont pas dans cette copie, ni l'historique Git : installe toi-même les dépendances.",
             self.machine
         )
@@ -179,11 +180,15 @@ impl Distance {
 
 fn liste(chemins: &[String]) -> String {
     const MAX: usize = 20;
-    let mut texte = chemins[..chemins.len().min(MAX)].join(", ");
-    if chemins.len() > MAX {
-        texte.push_str(&format!(" et {} autres", chemins.len() - MAX));
+    let fichiers = chemins[..chemins.len().min(MAX)].join(", ");
+    if chemins.len() <= MAX {
+        return fichiers;
     }
-    texte
+    trn!(
+        chemins.len() - MAX,
+        "{fichiers} et {n} autre",
+        "{fichiers} et {n} autres"
+    )
 }
 
 /// Ce que cet échange demande à l'agent. `dits` : les fichiers restés sur le PC
@@ -194,22 +199,22 @@ fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
         Reunion::Rien | Reunion::Faite(_) => {}
         Reunion::Conflits(c) => {
             avis.push(
-                "Message de Binome : le projet a changé en même temps que toi, aux mêmes endroits. Ton travail n'y entrera qu'une fois cela réglé.".into(),
+                tr!("Message de Binome : le projet a changé en même temps que toi, aux mêmes endroits. Ton travail n'y entrera qu'une fois cela réglé.").into(),
             );
             if !c.marques.is_empty() {
-                avis.push(format!(
+                avis.push(tr!(
                     "Les deux versions sont entre des marques (<<<<<<<, >>>>>>>) dans : {}. Garde ce qui convient et retire les marques.",
                     liste(&c.marques)
                 ));
             }
             if !c.gardes.is_empty() {
-                avis.push(format!(
+                avis.push(tr!(
                     "Impossibles à mélanger, ta version est gardée : {}. Vérifie qu'elle convient.",
                     liste(&c.gardes)
                 ));
             }
         }
-        Reunion::Marques(chemins) => avis.push(format!(
+        Reunion::Marques(chemins) => avis.push(tr!(
             "Message de Binome : ton travail n'entre pas dans le projet tant qu'il reste des marques de conflit (<<<<<<<, >>>>>>>) dans : {}.",
             liste(chemins)
         )),
@@ -220,7 +225,7 @@ fn avis(fait: &Echange, dits: &mut BTreeSet<String>) -> Vec<String> {
         .map(|e| e.chemin.clone())
         .collect();
     if !neufs.is_empty() {
-        avis.push(format!(
+        avis.push(tr!(
             "Message de Binome : ces fichiers restent sur l'ordinateur où tu travailles et n'entrent pas dans le projet (trop gros, secrets, ou d'un genre qui ne se partage pas) : {}.",
             liste(&neufs)
         ));

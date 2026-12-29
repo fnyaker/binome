@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use binome_connecteur::Machine;
 use binome_distant::{Gel, Trame};
+use binome_langue::{tr, trn};
 use binome_miroir::Echange;
 use binome_partage::{Motif, Reunion};
 use futures_util::future::BoxFuture;
@@ -75,11 +76,16 @@ impl Reste {
     fn dit(&self) -> String {
         let mut texte = format!("{} : {}", self.projet, self.raison);
         if self.nombre > 0 {
-            texte.push_str(&format!(" ({}", self.fichiers.join(", ")));
-            if self.nombre > self.fichiers.len() {
-                texte.push_str(&format!(" et {} autres", self.nombre - self.fichiers.len()));
-            }
-            texte.push(')');
+            let fichiers = self.fichiers.join(", ");
+            let dits = match self.nombre - self.fichiers.len() {
+                0 => fichiers,
+                autres => trn!(
+                    autres,
+                    "{fichiers} et {n} autre",
+                    "{fichiers} et {n} autres"
+                ),
+            };
+            texte.push_str(&format!(" ({dits})"));
         }
         texte
     }
@@ -178,7 +184,7 @@ impl Arret {
                 Box::pin(async {
                     let secrets = match s.room_prete(&id).await {
                         Ok(room) => room.chat().secrets(),
-                        Err(_) => return Err("ce projet ne s'ouvre plus".into()),
+                        Err(_) => return Err(tr!("ce projet ne s'ouvre plus").into()),
                     };
                     chez.dernier("Binome", secrets).await
                 })
@@ -188,7 +194,9 @@ impl Arret {
                 Some(e) => restes(&nom, e),
                 None => vec![Reste::nouveau(
                     &nom,
-                    "le dernier envoi n'a pas fini : ce travail reviendra quand ce PC sera rallumé",
+                    tr!(
+                        "le dernier envoi n'a pas fini : ce travail reviendra quand ce PC sera rallumé"
+                    ),
                     &[],
                 )],
             };
@@ -229,7 +237,7 @@ impl Arret {
                         }
                         continue;
                     };
-                    let ligne = format!(
+                    let ligne = tr!(
                         "Dernier envoi du projet « {projet} » ({} sur {})…",
                         vu.faits + 1,
                         vu.total
@@ -242,7 +250,7 @@ impl Arret {
                 Etape::Bloque(raison) => return Trame::Refus(raison.clone()).ecrire(flux).await,
                 Etape::Pret => {
                     for r in &vu.restes {
-                        let ligne = format!("Reste sur ce PC : {}", r.dit());
+                        let ligne = tr!("Reste sur ce PC : {}", r.dit());
                         Trame::Etape(ligne).ecrire(flux).await?;
                     }
                     return Trame::Fin(0).ecrire(flux).await;
@@ -251,7 +259,7 @@ impl Arret {
             tokio::select! {
                 change = etat.changed() => if change.is_err() { return Ok(()) },
                 () = self.fin.cancelled() => {
-                    let dit = "Arrêt annulé depuis Binome : ce PC continue à travailler.";
+                    let dit = tr!("Arrêt annulé depuis Binome : ce PC continue à travailler.");
                     return Trame::Refus(dit.into()).ecrire(flux).await;
                 }
             }
@@ -276,7 +284,7 @@ fn restes(projet: &str, fait: &Echange) -> Vec<Reste> {
     if !conflits.is_empty() {
         restes.push(Reste::nouveau(
             projet,
-            "ce travail touche aux mêmes endroits que des changements faits ailleurs, et attend d'être mélangé à la main",
+            tr!("ce travail touche aux mêmes endroits que des changements faits ailleurs, et attend d'être mélangé à la main"),
             &conflits,
         ));
     }
@@ -285,14 +293,14 @@ fn restes(projet: &str, fait: &Echange) -> Vec<Reste> {
     if !ecarts.is_empty() {
         restes.push(Reste::nouveau(
             projet,
-            "trop gros, secrets, ou d'un genre qui ne se partage pas",
+            tr!("trop gros, secrets, ou d'un genre qui ne se partage pas"),
             &ecarts,
         ));
     }
     if !fait.remis.is_empty() {
         restes.push(Reste::nouveau(
             projet,
-            "changeaient encore pendant l'envoi",
+            tr!("changeaient encore pendant l'envoi"),
             &fait.remis,
         ));
     }

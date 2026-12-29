@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const { fichier, publie } = binome.parametres.lire();
 const sortie = publie ? binome.canal(publie, "projet") : null;
 const toile = $("toile").getContext("2d");
-const nombre = (v) => v.toLocaleString("fr-FR", { maximumSignificantDigits: 5 });
+const nombre = (v) => v.toLocaleString(binome.region, { maximumSignificantDigits: 5 });
 
 /** Le dessin montré : { boite, unite, scene?, element?, couches }. */
 let dessin = null;
@@ -32,7 +32,8 @@ $("tout").onclick = () => vue.cadrer();
 /** L'échelle réglée à la main, sinon l'unité du fichier. */
 function echelle() {
   const e = binome.etat.lire("echelle");
-  if (e && e.parUnite > 0) return { parUnite: e.parUnite, unite: String(e.unite ?? "") };
+  // « po » se garde tel quel dans l'état : le même dessin se lit dans les deux langues.
+  if (e && e.parUnite > 0) return { parUnite: e.parUnite, unite: e.unite === "po" ? binome.texte("po") : String(e.unite ?? "") };
   return { parUnite: 1, unite: dessin?.unite ?? (dessin?.scene ? "" : "px") };
 }
 
@@ -98,7 +99,7 @@ function coter(v, densite, police) {
     toile.fillText(texte, mx, my + 1);
   };
   const ecrire = (m) => `${nombre(longueur(m))} ${echelle().unite}`.trim();
-  for (const m of mesures()) trait(m.a, m.b, m.nom ? `${m.nom} : ${ecrire(m)}` : ecrire(m));
+  for (const m of mesures()) trait(m.a, m.b, m.nom ? binome.texte("{nom} : {valeur}", { nom: m.nom, valeur: ecrire(m) }) : ecrire(m));
   if (aCalibrer) trait(aCalibrer.a, aCalibrer.b, "?");
   if (!geste) return;
   if (depart && survol) trait(depart, survol, geste === "calibrer" ? "?" : ecrire({ a: depart, b: survol }));
@@ -123,7 +124,7 @@ function commencer(quoi) {
   $("mesurer").setAttribute("aria-pressed", String(quoi === "mesurer"));
   $("vue").classList.toggle("mesure", quoi !== null);
   $("consigne").hidden = quoi === null;
-  $("consigne").textContent = quoi === "calibrer" ? "Clique les deux bouts d'une longueur que tu connais." : "Clique le premier point.";
+  $("consigne").textContent = quoi === "calibrer" ? binome.texte("Clique les deux bouts d'une longueur que tu connais.") : binome.texte("Clique le premier point.");
   dessiner();
 }
 $("mesurer").onclick = () => commencer(geste === "mesurer" ? null : "mesurer");
@@ -134,7 +135,7 @@ function cliquer(x, y) {
   const point = accroche([x, y]);
   if (!depart) {
     depart = point;
-    if (geste === "mesurer") $("consigne").textContent = "Clique le second point.";
+    if (geste === "mesurer") $("consigne").textContent = binome.texte("Clique le second point.");
     return dessiner();
   }
   const m = { a: depart, b: point };
@@ -147,7 +148,7 @@ function cliquer(x, y) {
     return dessiner();
   }
   depart = null;
-  $("consigne").textContent = "Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.";
+  $("consigne").textContent = binome.texte("Mesure ajoutée. Clique un autre premier point, ou « Mesurer » pour finir.");
   const ordre = (mesures().at(-1)?.ordre ?? 0) + 1;
   void binome.etat.ecrire(`mesure:${Math.random().toString(36).slice(2, 10)}`, { nom: "", ordre, ...m });
   ouvrirPanneau(true);
@@ -163,7 +164,7 @@ $("echelle").onsubmit = (e) => {
   e.preventDefault();
   const reelle = Number($("longueur").value.trim().replace(",", "."));
   if (!(reelle > 0)) {
-    $("longueur").setCustomValidity("Un nombre plus grand que zéro.");
+    $("longueur").setCustomValidity(binome.texte("Un nombre plus grand que zéro."));
     $("longueur").reportValidity();
     return;
   }
@@ -195,21 +196,23 @@ function listerMesures() {
   if (!$("mesures").contains(document.activeElement)) {
     $("mesures").replaceChildren(
       ...liste.map((m, i) => {
-        const nom = el("input", { value: m.nom, placeholder: `Mesure ${i + 1}`, onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
-        nom.setAttribute("aria-label", `Nom de la mesure ${i + 1}`);
-        const x = el("button", { type: "button", textContent: "×", title: "Supprimer la mesure", onclick: () => void binome.etat.ecrire(m.cle, null) });
-        x.setAttribute("aria-label", `Supprimer la mesure ${i + 1}`);
+        const nom = el("input", { value: m.nom, placeholder: binome.texte("Mesure {n}", { n: i + 1 }), onchange: () => void binome.etat.ecrire(m.cle, { nom: nom.value.trim(), ordre: m.ordre, a: m.a, b: m.b }) });
+        nom.setAttribute("aria-label", binome.texte("Nom de la mesure {n}", { n: i + 1 }));
+        const x = el("button", { type: "button", textContent: "×", title: binome.texte("Supprimer la mesure"), onclick: () => void binome.etat.ecrire(m.cle, null) });
+        x.setAttribute("aria-label", binome.texte("Supprimer la mesure {n}", { n: i + 1 }));
         return el("li", {}, nom, el("b", { textContent: `${nombre(longueur(m))} ${echelle().unite}` }), x);
       }),
     );
   }
   if (!sortie || !dessin) return;
-  const lignes = liste.map((m, i) => ({ Cote: m.nom || `Mesure ${i + 1}`, Valeur: Number(longueur(m).toPrecision(6)), Unité: echelle().unite }));
+  // Les lignes portent le nom de leur colonne, dans la langue de la carte.
+  const [cote, valeur, enUnite] = [binome.texte("Cote"), binome.texte("Valeur"), binome.texte("Unité")];
+  const lignes = liste.map((m, i) => ({ [cote]: m.nom || binome.texte("Mesure {n}", { n: i + 1 }), [valeur]: Number(longueur(m).toPrecision(6)), [enUnite]: echelle().unite }));
   const cle = JSON.stringify(lignes);
   // Le premier passage sans mesure ne vide pas ce que d'autres montrent.
   if (cle === envoyees || (envoyees === "" && lignes.length === 0)) return;
   envoyees = cle;
-  sortie.ecrire({ colonnes: ["Cote", "Valeur", "Unité"], lignes });
+  sortie.ecrire({ colonnes: [cote, valeur, enUnite], lignes });
 }
 
 function listerCouches() {
@@ -231,7 +234,7 @@ function listerCouches() {
 function nettoyer(texte) {
   const doc = new DOMParser().parseFromString(texte, "image/svg+xml");
   const svg = doc.documentElement;
-  if (doc.querySelector("parsererror") || svg.localName !== "svg") throw new Error("Ce SVG ne se lit pas.");
+  if (doc.querySelector("parsererror") || svg.localName !== "svg") throw new Error(binome.texte("Ce SVG ne se lit pas."));
   for (const e of [...svg.querySelectorAll("script, foreignObject, iframe, animate[attributeName=href], set[attributeName=href]")]) e.remove();
   for (const e of [svg, ...svg.querySelectorAll("*")])
     for (const a of [...e.attributes])
@@ -274,12 +277,12 @@ async function ouvrir() {
     try {
       await element.decode();
     } catch {
-      throw new Error("Cette image ne se lit pas.");
+      throw new Error(binome.texte("Cette image ne se lit pas."));
     }
     $("fond").replaceChildren(element);
     return { element, boite: [0, 0, element.naturalWidth, element.naturalHeight], unite: null, couches: [] };
   }
-  throw new Error("Ce genre de fichier ne se montre pas ici : prends un DXF, un SVG, un PNG, un JPEG ou un WebP.");
+  throw new Error(binome.texte("Ce genre de fichier ne se montre pas ici : prends un DXF, un SVG, un PNG, un JPEG ou un WebP."));
 }
 
 function dire(texte, erreur) {
@@ -300,7 +303,7 @@ async function charger() {
   } catch (e) {
     if (moi !== tour) return;
     dessin = null;
-    return dire(`« ${fichier} » : ${e.message}`, true);
+    return dire(binome.texte("« {fichier} » : {erreur}", { fichier, erreur: e.message }), true);
   }
   if (moi !== tour) return;
   // Relu : ce qu'on regarde et les couches éteintes restent.
@@ -311,7 +314,7 @@ async function charger() {
   if (lu.scene) $("fond").replaceChildren();
   rendu = lu.scene ? Plan.preparer(lu.scene) : null;
   dire("");
-  $("toile").setAttribute("aria-label", `Dessin ${fichier}`);
+  $("toile").setAttribute("aria-label", binome.texte("Dessin {fichier}", { fichier }));
   $("calibrer").hidden = lu.unite !== null;
   $("remarques").textContent = (lu.remarques ?? []).join("\n");
   listerCouches();
@@ -327,8 +330,8 @@ binome.etat.surChangement(() => {
   dessiner();
 });
 if (fichier) {
-  dire("Lecture du fichier…");
+  dire(binome.texte("Lecture du fichier…"));
   $("regler").hidden = false;
   void binome.fichiers.surChangement(fichier, () => void charger());
   void charger();
-} else dire("Aucun dessin.\nDonne un DXF, un SVG ou une image, ou dépose un DXF sur le canevas.");
+} else dire(binome.texte("Aucun dessin.\nDonne un DXF, un SVG ou une image, ou dépose un DXF sur le canevas."));

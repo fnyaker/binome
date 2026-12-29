@@ -96,16 +96,16 @@ function pdfjs(): Plugin {
 }
 
 // Ce que le pont partage avec l'interface est copié dans /pont.js, au lieu
-// d'un fichier à part qu'un script classique ne pourrait pas importer.
-const COPIES_DU_PONT = ["../defiler", "../touches"];
-
+// d'un fichier à part qu'un script classique ne pourrait pas importer : tout ce
+// qu'il importe, de proche en proche.
 function pontSeul(): Plugin {
   return {
     name: "binome-pont-seul",
     apply: "build",
     enforce: "pre",
     async resolveId(source, importer) {
-      if (!COPIES_DU_PONT.includes(source) || !importer?.endsWith("/cartes/pont-carte.ts")) return null;
+      // Un catalogue n'a que lui pour lecteur : rien à copier.
+      if (!/^\.(?!.*\.json$)/.test(source) || !/\/cartes\/pont-entree\.ts$|\?pont$/.test(importer ?? "")) return null;
       const r = await this.resolve(source, importer, { skipSelf: true });
       return r && `${r.id}?pont`;
     },

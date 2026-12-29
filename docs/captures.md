@@ -81,7 +81,7 @@ notification (`notify-send`, s'il est là). Avec un autre dossier de projets, lu
 donner le même `--data` qu'au moteur.
 
 Les outils sont une donnée, `crates/binome-agents/src/outils-capture.json` : screencapture
-(macOS), grim et slurp, Spectacle, gnome-screenshot, xfce4-screenshooter, maim,
+(macOS), grim + slurp, Spectacle, gnome-screenshot, xfce4-screenshooter, maim,
 scrot. Le premier installé qui sert la session (Wayland ou X11) est pris. En
 ajouter un : son `id`, les `commands` nécessaires, et ses commandes `zone` et
 `ecran`, où `{fichier}` est l'image à écrire. Si aucun n'est installé, la commande

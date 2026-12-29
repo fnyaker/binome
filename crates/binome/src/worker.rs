@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitStatus;
 
 use anyhow::Context;
+use binome_langue::tr;
 
 use crate::scripts::{self, INSTALLER, RETIRER};
 
@@ -58,7 +59,7 @@ impl Options {
 }
 
 pub fn lancer(options: Options) -> anyhow::Result<ExitStatus> {
-    let ici = std::env::current_exe().context("chemin de binome introuvable")?;
+    let ici = std::env::current_exe().context(tr!("chemin de binome introuvable"))?;
     let (script, mots) = options.commande(&ici);
     scripts::lancer(script, mots)
 }

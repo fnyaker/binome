@@ -1,7 +1,7 @@
 {
   "id": "electronique",
   "nom": "Électronique",
-  "version": 1,
+  "version": 2,
   "description": "Un schéma ou un circuit imprimé de KiCad à parcourir : couches, feuilles, recherche d'un composant, nomenclature.",
   "aide": "La carte montre un .kicad_sch ou un .kicad_pcb (KiCad 6 et plus) et le suit quand il change ; pour le modifier, change le fichier. Une carte pour le schéma et une pour le circuit se répondent : un composant choisi part par son repère sur le sujet selection ({ \"ids\": [\"R12\"], \"sorte\": \"composant\" }), et un repère choisi ailleurs s'y éclaire, sur sa feuille. Avec publie, la nomenclature part en table (Repères, Quantité, Valeur, Empreinte) à chaque lecture : un Tableau qui écoute ce sujet la montre. Sur un circuit, « Mesurer » écrit dans l'état \"mesure:<id>\" : { \"nom\": \"Entraxe\", \"a\": [x, y], \"b\": [x, y] }, en millimètres.",
   "largeur": 700,

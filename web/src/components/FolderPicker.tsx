@@ -5,6 +5,7 @@ import { errorText } from "../dossiers";
 import Icone from "./Icone";
 
 import "../reglages.css";
+import { tr } from "../langues/langue";
 
 /** Sélecteur de dossier servi par le moteur : parcourt le dossier personnel
  * (sans dossiers cachés) et rend le dossier choisi. */
@@ -24,7 +25,7 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
           {errorText(listing.error)}
         </p>
       </Show>
-      <Show when={lu()} fallback={<Show when={!listing.error}>{<p class="muted small">Chargement…</p>}</Show>}>
+      <Show when={lu()} fallback={<Show when={!listing.error}>{<p class="muted small">{tr("Chargement…")}</p>}</Show>}>
         {(l) => (
           <>
             <p class="mono small picker-path">{l().path}</p>
@@ -34,19 +35,19 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
                   <li>
                     <button onClick={() => setPath(parent())}>
                       <Icone nom="retour" taille={16} />
-                      Dossier parent
+                      {tr("Dossier parent")}
                     </button>
                   </li>
                 )}
               </Show>
-              <For each={l().entries} fallback={<li class="muted small">Aucun sous-dossier.</li>}>
+              <For each={l().entries} fallback={<li class="muted small">{tr("Aucun sous-dossier.")}</li>}>
                 {(e) => (
                   <li>
                     <button title={e.refused ?? undefined} onClick={() => setPath(e.path)}>
                       <Icone nom="dossier" taille={16} />
                       {e.name}
                       <Show when={e.refused}>
-                        <span class="muted small"> — refusé</span>
+                        <span class="muted small">{" "}{tr("— refusé")}</span>
                       </Show>
                     </button>
                   </li>
@@ -55,27 +56,25 @@ export default function FolderPicker(props: { title: string; onPick: (path: stri
             </ul>
             <Show when={l().refused}>
               {/* Au dossier personnel, on n'a encore rien choisi : ce n'est pas une erreur. */}
-              <p class="muted small">{l().parent ? `${l().refused}.` : "Ouvre le dossier à choisir."}</p>
+              <p class="muted small">{l().parent ? `${l().refused}.` : tr("Ouvre le dossier à choisir.")}</p>
             </Show>
           </>
         )}
       </Show>
       <div class="picker-actions">
-        <button onClick={props.onCancel}>Annuler</button>
+        <button onClick={props.onCancel}>{tr("Annuler")}</button>
         <Show
           when={lu()}
           fallback={
             <Show when={listing.error}>
               <button onClick={() => (path() === undefined ? refetch() : setPath(undefined))}>
-                {path() === undefined ? "Réessayer" : "Revenir au dossier personnel"}
+                {path() === undefined ? tr("Réessayer") : tr("Revenir au dossier personnel")}
               </button>
             </Show>
           }
         >
           {(l) => (
-            <button class="primaire" disabled={!!l().refused} onClick={() => props.onPick(l().path)}>
-              Choisir ce dossier
-            </button>
+            <button class="primaire" disabled={!!l().refused} onClick={() => props.onPick(l().path)}>{tr("Choisir ce dossier")}</button>
           )}
         </Show>
       </div>

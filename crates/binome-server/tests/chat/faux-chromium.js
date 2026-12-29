@@ -131,7 +131,7 @@ async function repondre({ method, params, sessionId }) {
       return { object: { objectId: `o${params.backendNodeId}` } };
     case "Runtime.callFunctionOn": {
       const v = params.arguments[0].value;
-      const value = v === "refusé" ? "non:Pas d'option « refusé »." : v === "liste" ? "fait" : "taper";
+      const value = v === "refusé" ? "non:option:a, b" : v === "liste" ? "fait" : "taper";
       return { result: { value } };
     }
     case "Runtime.evaluate":
