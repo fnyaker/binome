@@ -74,7 +74,7 @@ test("un même agent travaille dans deux fils à la fois, sans les mélanger", a
   await capture(page, "fils-bureau");
 
   // Bras finit de son côté : le compteur le dit, ici rien n'a bougé.
-  await expect(rang(page, "Bras").getByLabel(/non lus/)).toBeVisible({ timeout: 20_000 });
+  await expect(rang(page, "Bras").getByLabel(/non lus?/)).toBeVisible({ timeout: 20_000 });
   await expect(messages(page)).toHaveCount(0);
   await ecrire(page, "Bonjour");
   await expect(agent(page).locator(".md")).toContainText("Reçu : Bonjour", { timeout: 15_000 });
@@ -82,7 +82,7 @@ test("un même agent travaille dans deux fils à la fois, sans les mélanger", a
   await rang(page, "Bras").click();
   await expect(affiche(page)).toHaveText("Bras");
   await expect(agent(page)).toHaveCount(1);
-  await expect(rang(page, "Bras").getByLabel(/non lus/)).toHaveCount(0);
+  await expect(rang(page, "Bras").getByLabel(/non lus?/)).toHaveCount(0);
   await rang(page, "Fil principal").click();
   await expect(messages(page)).toHaveCount(0);
 
