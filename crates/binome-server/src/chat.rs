@@ -3464,16 +3464,31 @@ mod tests {
 
         let mut st = chat.inner.state.lock().unwrap();
         let qui = inst("a1");
-        let mut rt = Runtime::new();
-        rt.pending.push(new_message(
-            &Actor::system(),
-            "fil",
-            "x",
-            MessageStatus::Done,
-        ));
-        st.agents.insert(qui.clone(), rt);
-        chat.inner.reveiller(&mut st, &qui);
+        let message = new_message(&Actor::system(), "fil", "x", MessageStatus::Done);
+        chat.inner.enqueue(&mut st, &qui, message);
         assert!(st.agents[&qui].running);
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_told_with_its_own_threads_and_its_flow() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = chat_in(dir.path(), vec![]);
+        for cle in ["a1@c1", "a2@c1"] {
+            let mut st = chat.inner.state.lock().unwrap();
+            st.agents.insert(inst(cle), Runtime::new());
+        }
+        let ServerMsg::History { agents, .. } = chat.history() else {
+            panic!("un historique");
+        };
+        let dits: Vec<_> = agents.iter().map(|a| (&*a.agent_id, &*a.thread)).collect();
+        assert_eq!(dits, [("a1", "fil"), ("a1", "c1")]);
+
+        assert!(!chat.sert_un_flux("a1"), "aucun flux ne l'attend");
+        let mut st = chat.inner.state.lock().unwrap();
+        st.agents.get_mut(&inst("a1@c1")).unwrap().sert = Some("e1".into());
+        drop(st);
+        assert!(chat.sert_un_flux("a1"));
+        assert!(!chat.sert_un_flux("a2"));
     }
 
     #[tokio::test]
