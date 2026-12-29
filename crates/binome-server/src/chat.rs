@@ -3456,14 +3456,19 @@ mod tests {
     async fn a_message_is_kept_and_puts_its_agent_to_work() {
         let dir = tempfile::tempdir().unwrap();
         let (chat, _, _) = chat_in(dir.path(), vec![]);
-        chat.say(&Actor::system(), MAIN_CHANNEL, "bonjour", vec![], vec![]);
+        let humain = Actor {
+            kind: ActorKind::Human,
+            ..Actor::system()
+        };
+        chat.say(&humain, MAIN_CHANNEL, "bonjour", vec![], vec![]);
         let ServerMsg::History { messages, .. } = chat.history() else {
             panic!("un historique");
         };
         assert_eq!(messages.last().unwrap().text, "bonjour");
 
         let mut st = chat.inner.state.lock().unwrap();
-        let qui = inst("a1");
+        assert!(st.agents[&inst("a1")].running, "il est pour lui");
+        let qui = inst("a1@c1");
         let message = new_message(&Actor::system(), "fil", "x", MessageStatus::Done);
         chat.inner.enqueue(&mut st, &qui, message);
         assert!(st.agents[&qui].running);
