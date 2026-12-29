@@ -178,6 +178,19 @@ mod tests {
     }
 
     #[test]
+    fn the_most_pressing_state_speaks_for_the_agent() {
+        let etats = [
+            AgentState::Idle,
+            AgentState::Starting,
+            AgentState::Thinking,
+            AgentState::Error,
+            AgentState::NeedsAuth,
+            AgentState::Waiting,
+        ];
+        assert!(etats.is_sorted_by(|a, b| urgence(*a) < urgence(*b)));
+    }
+
+    #[test]
     fn what_comes_from_another_thread_names_it() {
         let i = Instance::new("a1", "c1");
         assert_eq!(i.ailleurs_que("c1"), None);
