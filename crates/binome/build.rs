@@ -1,5 +1,6 @@
 // Garde dans le programme l'état du dépôt dont il vient, pour dire s'il existe
-// plus récent (docs/entretien.md § 2). Hors d'un dépôt : vide.
+// plus récent (docs/entretien.md § 2). Hors d'un dépôt : ce que disent
+// BINOME_COMMIT et BINOME_COMMIT_DATE (conteneurs/serveur/Containerfile), ou vide.
 use std::process::Command;
 
 fn git(args: &[&str]) -> String {
@@ -10,15 +11,18 @@ fn git(args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+fn dire(nom: &str, args: &[&str]) {
+    println!("cargo:rerun-if-env-changed={nom}");
+    let donne = std::env::var(nom).ok().filter(|v| !v.is_empty());
+    println!(
+        "cargo:rustc-env={nom}={}",
+        donne.unwrap_or_else(|| git(args))
+    );
+}
+
 fn main() {
-    println!(
-        "cargo:rustc-env=BINOME_COMMIT={}",
-        git(&["rev-parse", "HEAD"])
-    );
-    println!(
-        "cargo:rustc-env=BINOME_COMMIT_DATE={}",
-        git(&["log", "-1", "--format=%cI"])
-    );
+    dire("BINOME_COMMIT", &["rev-parse", "HEAD"]);
+    dire("BINOME_COMMIT_DATE", &["log", "-1", "--format=%cI"]);
     println!("cargo:rerun-if-changed=build.rs");
     // Il change à chaque commit, à chaque `git pull` et à chaque branche.
     let journal = git(&["rev-parse", "--git-path", "logs/HEAD"]);

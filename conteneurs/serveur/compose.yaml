@@ -1,0 +1,43 @@
+# Binome sur un serveur, avec Docker 29.7 ou plus récent (docs/compose.md).
+#
+#   docker compose up -d
+#   docker compose exec binome binome associer    donne l'accès à ton téléphone ou à ton ordinateur
+#
+# seccomp.json doit être à côté de ce fichier.
+name: binome
+services:
+  binome:
+    image: ghcr.io/fnyaker/binome:latest
+    # Pour le construire toi-même, depuis le dépôt : docker compose build
+    # build: { context: ../.., dockerfile: conteneurs/serveur/Containerfile }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    # Les règles d'accès de Binome valent alors telles quelles : il n'écoute que
+    # sur cette machine, puis, si tu l'ouvres, sur une adresse de réseau privé.
+    # N'y mets pas de « ports: ».
+    network_mode: host
+    environment:
+      BINOME_PORT: "7070"
+    volumes:
+      - donnees:/var/lib/binome
+      # La clé du coffre et le jeton, à part des données : à sauvegarder ailleurs.
+      - cle:/etc/binome
+    tmpfs:
+      - /run
+      - /tmp
+    # Podman tourne dedans, sans administrateur. Ce qu'il lui faut, et rien de
+    # plus : ni « privileged », ni la socket de Docker.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID, SYS_CHROOT]
+    security_opt:
+      - seccomp=./seccomp.json
+      - apparmor=unconfined
+      - systempaths=unconfined
+      - writable-cgroups=true
+    devices:
+      - /dev/net/tun
+
+volumes:
+  donnees:
+  cle:
