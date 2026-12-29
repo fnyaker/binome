@@ -26,6 +26,15 @@ pub(crate) fn en_plus(depot: &Depot, p: &Propose) -> Vec<String> {
         .map_or(Vec::new(), |(avant, neuf)| neuf.droits_en_plus(&avant))
 }
 
+/// Cette version peut-elle venir seule ? Il faut avoir lu ses droits : pendant
+/// que la page reprend le même paquet, il n'est un instant plus là.
+pub(crate) fn sans_accord(depot: &Depot, p: &Propose) -> bool {
+    depot
+        .remplacee_par(p)
+        .zip(depot.en_attente(&p.empreinte))
+        .is_some_and(|(avant, neuf)| neuf.droits_en_plus(&avant).is_empty())
+}
+
 /// Installe un paquet mis de côté ; s'il en remplace un, ses projets le suivent.
 pub(crate) fn installer(
     depot: &Depot,
@@ -112,7 +121,7 @@ impl AppState {
         if depot.en_attente(&p.empreinte).is_none() {
             prendre(self, p.clone()).await?;
         }
-        if en_plus(&depot, p).is_empty() {
+        if sans_accord(&depot, p) {
             installer(&depot, std::slice::from_ref(p), &p.empreinte)?;
         }
         Ok(())

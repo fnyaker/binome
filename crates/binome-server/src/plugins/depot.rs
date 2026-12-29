@@ -176,7 +176,10 @@ impl<'a> Depot<'a> {
         fs::write(pret.join(FICHE), texte).map_err(panne)?;
         let place = attente.join(&fiche.empreinte);
         let _ = fs::remove_dir_all(&place);
-        fs::rename(pret, place).map_err(panne)?;
+        // Un autre l'a rangé entre-temps : même empreinte, même contenu.
+        fs::rename(pret, &place)
+            .or_else(|e| place.join(FICHE).is_file().then_some(()).ok_or(e))
+            .map_err(panne)?;
         Ok(fiche)
     }
 
@@ -931,6 +934,26 @@ mod tests {
                 f.version
             );
         }
+    }
+
+    #[test]
+    fn a_version_comes_alone_only_once_its_rights_are_read() {
+        use super::super::maj::sans_accord;
+        let b = Banc::new();
+        let depot = b.depot();
+        let mettre = |version: &str| {
+            let adresse = Some(format!("https://a.fr/p/meteo-{version}.zip"));
+            let z = zipper(&plugin("meteo", version), "");
+            depot.examiner_zip(z, adresse).unwrap()
+        };
+        let un = mettre("1.0.0");
+        depot.installer(&un.empreinte, "2026".into()).unwrap();
+        let deux = mettre("1.1.0");
+        let p = propose("1.1.0", &deux.empreinte, deux.adresse.as_deref().unwrap());
+        assert!(sans_accord(&depot, &p));
+        depot.oublier(&deux.empreinte);
+        assert!(depot.remplacee_par(&p).is_some());
+        assert!(!sans_accord(&depot, &p));
     }
 
     #[test]
