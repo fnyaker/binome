@@ -120,7 +120,7 @@ test("une carte vide propose les récents et cherche ; un lien ouvre la carte de
 test("un texte pas enregistré survit à ce qu'écrit l'agent ; le rendu suit la source", async ({ page }) => {
   const p = await projet(page, "Fichier texte", { "a.md": "# Un\n\ndeux\n\ntrois\n" });
   const c = await poser(page, p.id, "a.md");
-  await c.getByRole("button", { name: "Les deux" }).click();
+  await c.getByRole("button", { name: "Les deux", exact: true }).click();
   await c.locator(".cm-line").first().click();
   await page.keyboard.press("End");
   await page.keyboard.type(" de moi");

@@ -82,8 +82,10 @@ test("un texte pas enregistré survit au rechargement, et se réunit avec le dis
   // Au bouton : Ctrl+S est déjà essayé plus haut, et la touche se perd parfois,
   // l'éditeur qui la reçoit s'en allant pour laisser choisir.
   await carte(page).getByRole("button", { name: "Enregistrer" }).click();
-  const lesDeux = carte(page).getByRole("button", { name: "Les deux" });
+  // Le nom exact : « Réunir les deux » est encore là tant que le moteur n'a pas répondu.
+  const lesDeux = carte(page).getByRole("button", { name: "Les deux", exact: true });
   await lesDeux.click();
+  await expect(lesDeux).toHaveAttribute("aria-pressed", "true");
   // Le disque passe par un autre état, comme un fichier vidé puis récrit : le
   // choix tient pour le même passage, pas pour un autre.
   const voulu = disque();
