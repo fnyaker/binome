@@ -341,7 +341,9 @@ export default function ChatPanel(props: {
   const enVue = (choisi: () => boolean) => (li: HTMLLIElement) =>
     createEffect(() => choisi() && queueMicrotask(() => li.scrollIntoView({ block: "nearest" })));
   const [dismissed, setDismissed] = createSignal(false);
-  const [unsent, setUnsent] = createSignal(false);
+  /** Le message n'est pas parti ; « attente » : il part dès que le projet, à
+   * peine ouvert, est relié, sauf si l'humain y retouche. */
+  const [unsent, setUnsent] = createSignal<false | "attente" | "horsLigne">(false);
   const completion = createMemo(() => (dismissed() ? null : completeMention(text(), caret(), scope())));
   const to = createMemo(() => {
     const c = currentChannel();
@@ -509,11 +511,11 @@ export default function ChatPanel(props: {
   const realiser = () => {
     const parti = sync.say(tr("Le plan me va : réalise-le."), current());
     if (parti) planifier(false);
-    setUnsent(!parti);
+    setUnsent(parti ? false : "horsLigne");
   };
   const repartir = (m: ChatMessage) => {
     const parti = props.fils.repartir(m.id);
-    setUnsent(!parti);
+    setUnsent(parti ? false : "horsLigne");
     // Son message est à réécrire : il revient dans le champ.
     if (parti && m.authorKind === "human") reprendre(m.text);
     if (parti) input?.focus();
@@ -539,8 +541,9 @@ export default function ChatPanel(props: {
       }
       setUnsent(false);
       descendre();
-    } else setUnsent(true);
+    } else setUnsent(autre === undefined && !sync.ready() ? "attente" : "horsLigne");
   };
+  createEffect(on(sync.ready, (pret) => pret && unsent() === "attente" && void send(), { defer: true }));
   const onKeyDown = (e: KeyboardEvent) => {
     const c = completion();
     const cmd = commandMenu();
@@ -880,7 +883,8 @@ export default function ChatPanel(props: {
                 </button>
               </div>
             </div>
-            <Show when={unsent()}><p class="error small">{tr("Hors ligne : message non envoyé.")}</p></Show>
+            <Show when={unsent() === "horsLigne"}><p class="error small">{tr("Hors ligne : message non envoyé.")}</p></Show>
+            <Show when={unsent() === "attente"}><p class="muted small" role="status">{tr("Le projet s'ouvre : ton message part dans un instant.")}</p></Show>
           </Show>
         </footer>
       </Show>

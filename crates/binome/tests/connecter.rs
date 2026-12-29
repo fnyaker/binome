@@ -393,6 +393,15 @@ impl Pc {
         self.maison.join("Binome/connecteur").join(reste)
     }
 
+    /// Le service a pu à peine démarrer : son journal se remplit ensuite.
+    async fn journal_dit(&self, attendu: &str) {
+        attendre(attendu, async || {
+            let log = std::fs::read_to_string(self.outils.join("service.log"));
+            log.unwrap().contains(attendu)
+        })
+        .await;
+    }
+
     fn unite(&self) -> std::path::PathBuf {
         let nom = ".config/systemd/user/binome-connecteur.service";
         self.maison.join(nom)
@@ -437,14 +446,12 @@ async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
     let apres = s.machines().await;
     assert_eq!((apres.len(), &apres[0]["id"]), (1, &m["id"]));
     s.reliee(0).await;
-    let log = std::fs::read_to_string(pc.outils.join("service.log")).unwrap();
-    assert!(log.contains("conteneurs de : p1."), "{log}");
+    pc.journal_dit("conteneurs de : p1.").await;
     assert!(std::fs::metadata(pc.chez("binome")).unwrap().len() > 5);
     // Sans invitation aussi, avec un autre choix.
     let (bien, dit) = pc.installer(&["--projets", "aucun"]);
     assert!(bien, "{dit}");
-    let log = std::fs::read_to_string(pc.outils.join("service.log")).unwrap();
-    assert!(log.contains("aucun conteneur"), "{log}");
+    pc.journal_dit("aucun conteneur").await;
 
     // Une invitation qui ne vaut rien ne l'arrête pas.
     let (_, secret) = premiere.split_once('#').unwrap();
