@@ -28,7 +28,8 @@
 //! - un message qui contient `oubli` demande une autorisation puis finit son
 //!   tour sans attendre la réponse ;
 //! - `permission:<outil>` demande l'autorisation d'utiliser cet outil, nommé à
-//!   part de son titre ; tout autre message avec `permission` celle d'écrire un
+//!   part de son titre (`permission:<outil>|<titre>` choisit le titre) ; tout
+//!   autre message avec `permission` celle d'écrire un
 //!   fichier ;
 //! - `commande:<ligne>` demande l'autorisation de lancer cette commande, avec
 //!   « Autoriser », « Toujours autoriser » et « Refuser » ;
@@ -957,8 +958,13 @@ fn wait_answer(shared: &Shared) -> &'static str {
     "end_turn"
 }
 
+/// `outil|titre`, ou l'outil seul, qui sert alors de titre.
 fn request_permission(shared: &Shared, tool: Option<&str>) {
-    let mut call = json!({ "toolCallId": "t-perm", "title": tool.unwrap_or("Écrire un fichier") });
+    let (tool, titre) = match tool.map(|t| t.split_once('|').unwrap_or((t, t))) {
+        Some((outil, titre)) => (Some(outil), titre),
+        None => (None, "Écrire un fichier"),
+    };
+    let mut call = json!({ "toolCallId": "t-perm", "title": titre });
     if let Some(tool) = tool {
         call["name"] = json!(tool);
     }

@@ -5,6 +5,7 @@ import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
 import type { ModeleImage } from "./image";
 import type { Diagnostic } from "./diagnostic";
+import { sonnerieAllumee } from "./notifications";
 import type { Catalogue } from "./harness";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
@@ -202,6 +203,7 @@ export interface Overrides {
   nestedPodman?: boolean | null;
   /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
   projectContainer?: boolean | null;
+  strongBarrier?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -458,6 +460,8 @@ export interface ContainerRuntime {
 }
 
 export interface Settings {
+  /** Le code de la langue ; absent : celle du premier navigateur. */
+  language?: string;
   theme: Theme;
   /** Accent de l'application (`#rrggbb`) ; `null` : le citron vert du thème. */
   accent: string | null;
@@ -501,6 +505,7 @@ export interface Settings {
   nestedPodman: boolean;
   /** Tout ce qui tourne en conteneur part dans celui du projet. */
   projectContainer: boolean;
+  strongBarrier: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;
@@ -693,13 +698,15 @@ export interface EtatAcces {
   reglages: AccesDistant;
 }
 
-/** Un PC relié à ce Binome (docs/connecteur.md). */
+/** Un PC ou un worker relié à ce Binome (docs/connecteur.md). */
 export interface Machine {
   id: string;
   nom: string;
   inscriteLe: string;
   vueLe: string;
   reliee: boolean;
+  /** Installée pour servir Binome, sans personne devant (docs/workers.md). */
+  worker: boolean;
   /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
   moyens: { coeurs: number; memoireMo: number };
   /** Il rend son travail pour s'éteindre (docs/eteindre.md). */
@@ -764,8 +771,10 @@ export interface LiaisonVoulue {
 }
 
 export interface CodeMachine {
-  /** À coller sur le PC à relier. */
+  /** À coller sur la machine à relier. */
   commande: string;
+  /** Celui de ce Binome : un worker, qui le télécharge, doit avoir le même. */
+  processeur: string;
   invitation: string;
   secondes: number;
 }
@@ -1104,6 +1113,20 @@ export interface Discovery {
   scanning: boolean;
 }
 
+/** Les abonnements de cet appareil aux notifications (docs/sonner.md). */
+export interface EtatSonnerie {
+  /** La clé de Binome, à donner au navigateur. */
+  cle: string;
+  /** `erreur` : ce que le service a répondu au dernier envoi raté. */
+  abonnements: { adresse: string; erreur: string | null }[];
+}
+
+export interface AbonnementSonnerie {
+  adresse: string;
+  p256dh: string;
+  auth: string;
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -1295,6 +1318,10 @@ export const fluxApi = {
   /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
   deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
     appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
+  /** Une recherche depuis sa carte ; `web` : l'humain laisse ses chercheurs lire
+   * le web sans demander chaque site (docs/recherche.md § 3). */
+  rechercher: (projet: string, carte: string, nom: string, entree: unknown, web: boolean): Lancee =>
+    appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree, web }),
   /** Exécute une seule étape, avec des valeurs d'exemple. */
   essayer: (projet: string, flux: string, etape: string, exemple: { entree: unknown; precedent: unknown; etapes: Record<string, unknown> }): Lancee =>
     appelCarte(routeFlux(projet, `/${flux}/etapes/${etape}/essayer`), exemple),
@@ -1503,7 +1530,19 @@ export const api = {
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
   diagnostic: () => call<Diagnostic>("/api/diagnostic"),
-  notifications: () => call<DuProjet[]>("/api/notifications"),
+  notifications: () => {
+    // Cet appareil ne sonne pas tant qu'il montre Binome (docs/sonner.md).
+    const regarde = document.visibilityState === "visible" && document.hasFocus();
+    return call<DuProjet[]>(`/api/notifications${sonnerieAllumee() ? `?regarde=${regarde}` : ""}`);
+  },
+  sonnerie: {
+    etat: () => call<EtatSonnerie>("/api/sonnerie"),
+    abonner: (a: AbonnementSonnerie) => call<void>("/api/sonnerie", { method: "PUT", body: JSON.stringify(a) }),
+    desabonner: (adresse: string) => call<void>("/api/sonnerie", { method: "DELETE", body: JSON.stringify({ adresse }) }),
+    essayer: (adresse: string) => call<void>("/api/sonnerie/essai", { method: "POST", body: JSON.stringify({ adresse }) }),
+    /** L'écran s'éteint ou montre autre chose : la page n'attend pas de réponse. */
+    partir: () => void call("/api/notifications?regarde=false", { keepalive: true }).catch(() => undefined),
+  },
   /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
   resume: (id: string, depuis?: string) => {
     const { id: moi, name } = localActor();
@@ -1618,9 +1657,9 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
-  /** Les PC reliés (docs/connecteur.md). */
+  /** Les machines reliées (docs/connecteur.md). */
   machines: () => call<EtatMachines>("/api/machines"),
-  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  codeMachine: (worker: boolean) => call<CodeMachine>("/api/machines/code", { method: "POST", body: JSON.stringify({ worker }) }),
   eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
   garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
   retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),

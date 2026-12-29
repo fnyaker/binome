@@ -3,15 +3,15 @@
 const $ = (id) => document.getElementById(id);
 const { fichier, ecoute, selection } = binome.parametres.lire();
 const choix = selection ? binome.canal(selection) : null;
-const EXEMPLES = {
-  Organigramme: "flowchart LR\n  debut([Début]) --> choix{Tout est prêt ?}\n  choix -- oui --> livrer[Livrer]\n  choix -- non --> corriger[Corriger]\n  corriger --> choix",
-  Séquence: "sequenceDiagram\n  participant A as Application\n  participant S as Serveur\n  A->>S: Demande\n  S-->>A: Réponse\n  Note over A,S: Tout est en direct",
-  États: "stateDiagram-v2\n  [*] --> Repos\n  Repos --> Mesure: bouton\n  Mesure --> Repos: fini\n  Mesure --> Erreur: capteur absent\n  Erreur --> Repos: relancer",
-  Gantt: "gantt\n  dateFormat YYYY-MM-DD\n  axisFormat %d/%m\n  section Conception\n  Schéma      :a, 2026-01-05, 5d\n  Routage     :b, after a, 6d\n  section Fabrication\n  Commande    :c, after b, 10d",
-  Classes: "classDiagram\n  class Capteur {\n    +nom\n    +lire() nombre\n  }\n  class Température\n  Capteur <|-- Température",
-  "Base de données": "erDiagram\n  CLIENT ||--o{ COMMANDE : passe\n  COMMANDE ||--|{ LIGNE : contient\n  CLIENT {\n    int id\n    string nom\n  }",
-  "Carte mentale": "mindmap\n  root((Projet))\n    Électronique\n      Schéma\n      Routage\n    Logiciel\n      Firmware\n    Mécanique",
-};
+const EXEMPLES = [
+  [binome.texte("Organigramme"), binome.texte("flowchart LR\n  debut([Début]) --> choix{Tout est prêt ?}\n  choix -- oui --> livrer[Livrer]\n  choix -- non --> corriger[Corriger]\n  corriger --> choix")],
+  [binome.texte("Séquence"), binome.texte("sequenceDiagram\n  participant A as Application\n  participant S as Serveur\n  A->>S: Demande\n  S-->>A: Réponse\n  Note over A,S: Tout est en direct")],
+  [binome.texte("États"), binome.texte("stateDiagram-v2\n  [*] --> Repos\n  Repos --> Mesure: bouton\n  Mesure --> Repos: fini\n  Mesure --> Erreur: capteur absent\n  Erreur --> Repos: relancer")],
+  [binome.texte("Gantt"), binome.texte("gantt\n  dateFormat YYYY-MM-DD\n  axisFormat %d/%m\n  section Conception\n  Schéma      :a, 2026-01-05, 5d\n  Routage     :b, after a, 6d\n  section Fabrication\n  Commande    :c, after b, 10d")],
+  [binome.texte("Classes"), binome.texte("classDiagram\n  class Capteur {\n    +nom\n    +lire() nombre\n  }\n  class Température\n  Capteur <|-- Température")],
+  [binome.texte("Base de données"), binome.texte("erDiagram\n  CLIENT ||--o{ COMMANDE : passe\n  COMMANDE ||--|{ LIGNE : contient\n  CLIENT {\n    int id\n    string nom\n  }")],
+  [binome.texte("Carte mentale"), binome.texte("mindmap\n  root((Projet))\n    Électronique\n      Schéma\n      Routage\n    Logiciel\n      Firmware\n    Mécanique")],
+];
 
 /** Le texte montré, et celui du fichier tel qu'on l'a lu. */
 let source = "";
@@ -76,10 +76,10 @@ function expliquer(e) {
   const lu = /^Error at line (\d+), column (\d+): (.*)\n([^]*)$/.exec(brut);
   if (lu) {
     const extrait = lu[4].split("\n").slice(0, 2).join("\n");
-    return `Erreur à la ligne ${lu[1]}, colonne ${lu[2]} :\n${extrait}\nMermaid dit : ${lu[3]}`;
+    return binome.texte("Erreur à la ligne {ligne}, colonne {colonne} :\n{extrait}\nMermaid dit : {message}", { ligne: lu[1], colonne: lu[2], extrait, message: lu[3] });
   }
-  if (brut.startsWith("No diagram type")) return "La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…";
-  return `Ce diagramme ne se dessine pas. Mermaid dit : ${brut}`;
+  if (brut.startsWith("No diagram type")) return binome.texte("La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…");
+  return binome.texte("Ce diagramme ne se dessine pas. Mermaid dit : {message}", { message: brut });
 }
 
 /** Dessine le texte. Le dernier bon dessin reste tant que le nouveau a une erreur. */
@@ -158,7 +158,7 @@ choix?.surChangement((d) => {
 function ouvrirEcriture(oui) {
   ecrit = oui;
   $("ecrire").setAttribute("aria-pressed", String(oui));
-  $("ecrire").textContent = oui ? "Fermer le texte" : "Modifier";
+  $("ecrire").textContent = oui ? binome.texte("Fermer le texte") : binome.texte("Modifier");
   $("source").hidden = !oui;
   $("source").value = source;
   if (oui) $("source").focus();
@@ -188,23 +188,23 @@ $("source").onblur = () => {
 function marquerFichier() {
   const change = source !== duDisque;
   $("enregistrer").hidden = !change;
-  $("message").textContent = change ? "Pas encore enregistré dans le fichier." : "";
+  $("message").textContent = change ? binome.texte("Pas encore enregistré dans le fichier.") : "";
 }
 $("enregistrer").onclick = async () => {
   const texte = source;
-  $("message").textContent = "Enregistrement…";
+  $("message").textContent = binome.texte("Enregistrement…");
   try {
     await binome.fichiers.ecrire(fichier, texte);
     duDisque = texte;
     marquerFichier();
-    if (source === texte) $("message").textContent = "Fichier enregistré.";
+    if (source === texte) $("message").textContent = binome.texte("Fichier enregistré.");
   } catch (e) {
     $("message").textContent = e.message;
   }
 };
 
 $("exemples").append(
-  ...Object.entries(EXEMPLES).map(([nom, texte]) =>
+  ...EXEMPLES.map(([nom, texte]) =>
     Object.assign(document.createElement("button"), {
       type: "button",
       textContent: nom,
@@ -220,7 +220,7 @@ $("exemples").append(
 
 async function lireFichier() {
   if (source !== duDisque) {
-    $("message").textContent = "Le fichier a changé sur le disque : enregistrer le remplacera.";
+    $("message").textContent = binome.texte("Le fichier a changé sur le disque : enregistrer le remplacera.");
     return;
   }
   let texte = "";
@@ -242,7 +242,7 @@ regler();
 if (ecoute) {
   $("ecrire").hidden = true;
   $("exemples").hidden = true;
-  $("attente").textContent = `En attente d'un diagramme sur « ${ecoute} ».`;
+  $("attente").textContent = binome.texte("En attente d'un diagramme sur « {sujet} ».", { sujet: ecoute });
   void binome.ecouter(ecoute, (d) => recevoir(String(d?.texte ?? "")));
 } else if (fichier) {
   void binome.fichiers.surChangement(fichier, () => void lireFichier());

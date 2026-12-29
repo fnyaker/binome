@@ -6,7 +6,7 @@
   "author": {
     "name": "ArtCraft Team and the WordCraft contributors"
   },
-  "license": "MIT OR Apache-2.0",
+  "license": "(MIT OR Apache-2.0) AND AGPL-3.0-only",
   "repository": "https://github.com/storytold/wordcraft",
   "keywords": [
     "document",

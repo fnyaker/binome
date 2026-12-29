@@ -16,6 +16,7 @@ use binome_core::projets::{
 use binome_core::protocol::{ApprovalKind, Version};
 use binome_core::schema::ROOT_CANVAS;
 use binome_flux::{Flux, doc as doc_flux, livres};
+use binome_langue::tr;
 use binome_store::heritage::{MAX_AGENT_GUIDANCE, ProjectOptions};
 use binome_store::{ProjectAgent, ProjectInfo, Settings, Store};
 use serde::{Deserialize, Serialize};
@@ -69,7 +70,7 @@ fn trouver(store: &Store, id: &str) -> Option<ModeleDeProjet> {
 }
 
 fn modele_ou_404(store: &Store, id: &str) -> Result<ModeleDeProjet, ApiError> {
-    trouver(store, id).ok_or_else(|| ApiError::NotFound(format!("modèle de projet « {id} »")))
+    trouver(store, id).ok_or_else(|| ApiError::NotFound(tr!("modèle de projet « {id} »")))
 }
 
 /// Les flux que nomme une composition du modèle, moins ceux dont le projet a
@@ -185,7 +186,7 @@ pub(crate) async fn creer(
     let info = match d.modele {
         None if d.options.as_ref().is_some_and(|o| !o.is_empty()) => {
             return Err(ApiError::BadRequest(
-                "Choisis le modèle dont viennent les options.".into(),
+                tr!("Choisis le modèle dont viennent les options.").into(),
             ));
         }
         None => s.store().create_project_avec(&d.name, agents, |_| Ok(()))?,
@@ -251,7 +252,7 @@ impl From<Refus> for ApiError {
             Refus::Demande(t) => ApiError::BadRequest(t),
             Refus::Deja(t) => ApiError::Conflict(t),
             Refus::Ferme => ApiError::Forbidden(
-                "Ce projet est archivé ou en lecture seule : rien ne s'y ajoute.".into(),
+                tr!("Ce projet est archivé ou en lecture seule : rien ne s'y ajoute.").into(),
             ),
             Refus::Panne(t) => ApiError::Internal(anyhow::anyhow!(t)),
         }
@@ -279,13 +280,13 @@ fn a_poser(
     encore: bool,
 ) -> Result<Vec<String>, Refus> {
     if voulues.is_empty() {
-        return Err(Refus::Demande("Choisis au moins une option.".into()));
+        return Err(Refus::Demande(tr!("Choisis au moins une option.").into()));
     }
     let mut options = modele.choisir(voulues, posees).map_err(Refus::Demande)?;
     options.retain(|o| encore || !posees.contains(o));
     if options.is_empty() {
         let quoi = voulues.join(", ");
-        return Err(Refus::Deja(format!("Le projet a déjà : {quoi}.")));
+        return Err(Refus::Deja(tr!("Le projet a déjà : {quoi}.")));
     }
     Ok(options)
 }
@@ -321,7 +322,7 @@ impl Room {
         self.accepte_des_options()?;
         let posees = self.read(|d| projets::posees(d, &modele.id));
         let options = a_poser(modele, voulues, &posees, encore)?;
-        let panne = |e: &dyn std::fmt::Display| Refus::Panne(format!("Ajout impossible : {e}"));
+        let panne = |e: &dyn std::fmt::Display| Refus::Panne(tr!("Ajout impossible : {e}"));
         let c = modele.composer(&options, false);
         let store = self.chat().store();
         let projet = store.project(&self.id).map_err(|e| panne(&e))?;
@@ -339,7 +340,7 @@ impl Room {
         let voulus = c.reglages.clone();
         let acteur = agent.cloned().unwrap_or_else(humain);
         let (elements, avant, apres) = self
-            .edit_entre(&acteur, "options de projet ajoutées", |doc| {
+            .edit_entre(&acteur, tr!("options de projet ajoutées"), |doc| {
                 poser(doc, modele, &options, c, &flux, agent)
             })
             .map_err(|e| panne(&e))?;
@@ -446,7 +447,7 @@ pub(crate) async fn effacer(
 ) -> Result<StatusCode, ApiError> {
     if projets::livres().iter().any(|m| m.id == id) {
         return Err(ApiError::Forbidden(
-            "Les modèles livrés ne s'effacent pas.".into(),
+            tr!("Les modèles livrés ne s'effacent pas.").into(),
         ));
     }
     s.store().effacer_modele_de_projet(&id)?;
@@ -475,12 +476,12 @@ pub(crate) async fn garder(
     let nom = d.nom.trim();
     let id = identifiant(nom);
     if id.is_empty() || nom.chars().count() > MAX_NOM {
-        return Err(ApiError::BadRequest(format!(
+        return Err(ApiError::BadRequest(tr!(
             "Donne au modèle un nom de {MAX_NOM} caractères au plus, avec une lettre ou un chiffre."
         )));
     }
     if projets::livres().iter().any(|m| m.id == id) {
-        return Err(ApiError::BadRequest(format!(
+        return Err(ApiError::BadRequest(tr!(
             "« {nom} » est le nom d'un modèle livré avec Binome : choisis-en un autre."
         )));
     }
@@ -516,17 +517,17 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "lister_options",
-            "description": "Les options qu'on peut ajouter au projet (des cartes, des sous-canevas, des agents ou des flux prêts à servir) : celles de son modèle de projet et des autres, et celles qu'il a déjà.",
+            "description": tr!("Les options qu'on peut ajouter au projet (des cartes, des sous-canevas, des agents ou des flux prêts à servir) : celles de son modèle de projet et des autres, et celles qu'il a déjà."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "appliquer_option",
-            "description": "Propose à l'humain d'ajouter au projet une option de lister_options. Pose seulement ce qui manque, à une place libre.",
+            "description": tr!("Propose à l'humain d'ajouter au projet une option de lister_options. Pose seulement ce qui manque, à une place libre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "option": { "type": "string", "description": "L'option, par exemple electronique ou electronique/rf." },
-                    "modele": { "type": "string", "description": "Le modèle dont elle vient (par défaut, celui du projet)." }
+                    "option": { "type": "string", "description": tr!("L'option, par exemple electronique ou electronique/rf.") },
+                    "modele": { "type": "string", "description": tr!("Le modèle dont elle vient (par défaut, celui du projet).") }
                 },
                 "required": ["option"]
             }
@@ -553,29 +554,29 @@ pub(crate) async fn call(
 
 fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
     let mut out = match recu {
-        Some(r) => format!("Ce projet vient du modèle « {} » ({}).\n", r.nom, r.id),
-        None => "Ce projet ne vient d'aucun modèle.\n".into(),
+        Some(r) => tr!("Ce projet vient du modèle « {} » ({}).\n", r.nom, r.id),
+        None => tr!("Ce projet ne vient d'aucun modèle.\n").into(),
     };
     for (_, m) in modeles {
-        out += &format!("\nModèle « {} » ({}) : {}\n", m.nom, m.id, m.description);
+        out += &tr!("\nModèle « {} » ({}) : {}\n", m.nom, m.id, m.description);
         for (reference, o, _) in m.chaque() {
             let deja = recu.is_some_and(|r| r.options_de(&m.id).contains(&reference));
-            out += &format!("- {reference} : {}. {}", o.nom, o.description);
+            out += &tr!("- {reference} : {}. {}", o.nom, o.description);
             if !o.agents.is_empty() {
                 let noms: Vec<&str> = o.agents.iter().map(|a| a.nom.as_str()).collect();
-                out += &format!(" Agents : {}.", noms.join(", "));
+                out += &tr!(" Agents : {}.", noms.join(", "));
             }
             if !o.flux.is_empty() {
-                out += &format!(
+                out += &tr!(
                     " Flux : {}.",
                     noms_des_flux(&o.flux, &flux_de(m)).join(", ")
                 );
             }
             if !o.reglages.est_vide() {
-                out += &format!(" Réglages : {}.", o.reglages.en_mots().join(", "));
+                out += &tr!(" Réglages : {}.", o.reglages.en_mots().join(", "));
             }
             out += if deja {
-                " Déjà dans le projet.\n"
+                tr!(" Déjà dans le projet.\n")
             } else {
                 "\n"
             };
@@ -592,19 +593,21 @@ async fn appliquer(
     let (_, acteur) = room.chat().caller(agent_id)?;
     let reglage = room.chat().effective_agent(agent_id);
     if reglage.is_none_or(|e| e.project_options == ProjectOptions::Refuser) {
-        return Err("L'humain ne laisse pas les agents ajouter d'options à ce projet (réglage) : propose-la-lui dans le fil.".into());
+        return Err(tr!("L'humain ne laisse pas les agents ajouter d'options à ce projet (réglage) : propose-la-lui dans le fil.").into());
     }
     let option = text_arg(args, "option")?.trim().to_string();
     let id = match opt_text_arg(args, "modele")? {
         Some(m) => m.to_string(),
         None => {
             room.read(projets::recu)
-                .ok_or("Ce projet ne vient d'aucun modèle : donne modele (voir lister_options).")?
+                .ok_or(tr!(
+                    "Ce projet ne vient d'aucun modèle : donne modele (voir lister_options)."
+                ))?
                 .id
         }
     };
     let modele = trouver(room.chat().store(), &id).ok_or_else(|| {
-        format!("Modèle de projet introuvable : « {id} ». Utilise lister_options pour les voir.")
+        tr!("Modèle de projet introuvable : « {id} ». Utilise lister_options pour les voir.")
     })?;
     let voulues = [option];
     let posees = room.read(|d| projets::posees(d, &modele.id));
@@ -615,7 +618,7 @@ async fn appliquer(
         .into_iter()
         .find(|(r, ..)| *r == voulues[0])
         .map_or_else(String::new, |(_, o, _)| o.nom.clone());
-    let titre = format!("Ajouter « {nom} » au projet ({})", modele.nom);
+    let titre = tr!("Ajouter « {nom} » au projet ({})", modele.nom);
     let detail = decrire_composition(&modele, &c);
     room.chat()
         .approve_detail(agent_id, ApprovalKind::ProjectOptions, &titre, &detail)
@@ -624,21 +627,21 @@ async fn appliquer(
     let ajout = room
         .ajouter_options(&modele, &voulues, false, Some(&acteur))
         .map_err(Refus::texte)?;
-    let mut texte = format!(
+    let mut texte = tr!(
         "« {nom} » ajouté : {} éléments (voir lister_canevas).",
         ajout.elements.len()
     );
     if !ajout.agents.is_empty() {
-        texte += &format!(" Agents : {}.", ajout.agents.join(", "));
+        texte += &tr!(" Agents : {}.", ajout.agents.join(", "));
     }
     if !ajout.flux.is_empty() {
-        texte += &format!(
+        texte += &tr!(
             " Flux : {} (voir lister_flux ; l'humain peut avoir à les valider).",
             ajout.flux.join(", ")
         );
     }
     if !ajout.reglages.is_empty() {
-        texte += &format!(" Réglages : {}.", ajout.reglages.join(", "));
+        texte += &tr!(" Réglages : {}.", ajout.reglages.join(", "));
     }
     Ok(texte)
 }
@@ -647,13 +650,13 @@ async fn appliquer(
 fn decrire_composition(modele: &ModeleDeProjet, c: &Composition) -> String {
     let mut texte = decrire_contenu(&c.contenu, "");
     for a in &c.agents {
-        texte += &format!("- agent « {} » : {}\n", a.nom, a.consigne);
+        texte += &tr!("- agent « {} » : {}\n", a.nom, a.consigne);
     }
     for f in noms_des_flux(&c.flux, &flux_de(modele)) {
-        texte += &format!("- flux « {f} »\n");
+        texte += &tr!("- flux « {f} »\n");
     }
     for r in c.reglages.en_mots() {
-        texte += &format!("- réglage « {r} », si le projet n'en a pas choisi un autre\n");
+        texte += &tr!("- réglage « {r} », si le projet n'en a pas choisi un autre\n");
     }
     texte
 }

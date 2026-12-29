@@ -8,6 +8,7 @@ use axum::http::{StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -193,7 +194,7 @@ async fn coller(
 ) -> Result<Json<Value>, ApiError> {
     let illisible = || {
         ApiError::BadRequest(
-            "Ce n'est pas l'adresse de la page de retour : copie-la en entier, de http:// jusqu'au bout.".into(),
+            tr!("Ce n'est pas l'adresse de la page de retour : copie-la en entier, de http:// jusqu'au bout.").into(),
         )
     };
     let u: Uri = c.adresse.trim().parse().map_err(|_| illisible())?;
@@ -216,10 +217,10 @@ pub(crate) async fn retour(State(s): State<AppState>, Query(r): Query<Reponse>) 
     let (code, titre, suite) = match s.conclure(r).await {
         Ok(nom) => (
             StatusCode::OK,
-            format!("{nom} est relié"),
-            "Tu peux fermer cet onglet et revenir à Binome.".to_string(),
+            tr!("{nom} est relié"),
+            tr!("Tu peux fermer cet onglet et revenir à Binome.").to_string(),
         ),
-        Err(e) => (StatusCode::BAD_REQUEST, "Rien n'est relié".into(), e),
+        Err(e) => (StatusCode::BAD_REQUEST, tr!("Rien n'est relié").into(), e),
     };
     let page = format!(
         "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\">\

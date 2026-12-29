@@ -241,7 +241,7 @@ impl Acces {
     }
 
     /// Cet appareil est-il encore associé, et l'accès ouvert ?
-    fn admet(&self, id: &str) -> bool {
+    pub(crate) fn admet(&self, id: &str) -> bool {
         let appareils = self.appareils.lock().unwrap();
         self.actif().is_some()
             && appareils
@@ -469,9 +469,9 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Qui a cette adresse lance le flux sans être associé.
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
+                    "/api/github",
                     // Les clés des modèles d'images, et leur essai.
                     "/api/images",
-                    "/api/github",
                     "/api/sauvegardes",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
@@ -1097,12 +1097,12 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
-            (&get, "/api/images/modeles"),
-            (&post, "/api/projects/{id}/images/modifier"),
             (
                 &post,
                 "/api/projects/{id}/code/github/{proprietaire}/{nom}/demandes/{n}/fusionner",
             ),
+            (&get, "/api/images/modeles"),
+            (&post, "/api/projects/{id}/images/modifier"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/moi"),

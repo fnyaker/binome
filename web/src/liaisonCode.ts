@@ -9,6 +9,7 @@ import { type Cible, type Resultat, absente, cibleDe } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { Avec } from "./plugins";
 import type { ProjectSync } from "./sync";
+import { tr } from "./langues/langue";
 
 export interface Plage {
   de: number;
@@ -34,7 +35,7 @@ interface Branches {
   sansHistorique: () => boolean;
   /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
   enCarte: (chemin: string, endroit?: Endroit) => void;
-  /** Va à une carte, un document, un message ou une note de mémoire du projet. */
+  /** Va à une carte, un document, un message, une note de mémoire ou une conversation importée. */
   aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
@@ -61,6 +62,7 @@ function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
   const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
   const [noteVoulue, setNoteVoulue] = createSignal<{ carte: string; id: string } | null>(null);
+  const [conversationVoulue, setConversationVoulue] = createSignal<{ carte: string; id: string; message: number } | null>(null);
   const [aChercher, setAChercher] = createSignal<string | null>(null);
   let branches: Branches | null = null;
   return {
@@ -76,6 +78,9 @@ function creerLiaison() {
     /** La note de mémoire qu'une carte Connaissances doit montrer ; `null` : aucune. */
     noteVoulue,
     montrerNote: (n: { carte: string; id: string } | null) => setNoteVoulue(n),
+    /** La conversation importée qu'une carte Connaissances doit ouvrir ; `null` : aucune. */
+    conversationVoulue,
+    montrerConversation: (c: { carte: string; id: string; message: number } | null) => setConversationVoulue(c),
     brancher(b: Branches) {
       branches = b;
     },
@@ -98,7 +103,7 @@ function creerLiaison() {
 export function raisonFermee(sync: ProjectSync, r: Resultat): string | null {
   const c = cibleDe(r);
   const { elements, documents } = sync.state;
-  return c ? absente(c, { elements, documents }) : "Cette source ne s'ouvre pas d'ici.";
+  return c ? absente(c, { elements, documents }) : tr("Cette source ne s'ouvre pas d'ici.");
 }
 
 /** Va à la source d'un résultat. */

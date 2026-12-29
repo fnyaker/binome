@@ -9,6 +9,7 @@ import type { Boite } from "../gestes";
 import { type Fil, faireVivre, filsDuCanevas, milieuVisible, nommer, relations, tracer } from "../liens";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Combien de temps un échange fait vivre son trait. */
 const VIE_MS = 1000;
@@ -120,9 +121,9 @@ export default function Liens(props: {
               >
                 <For each={montres().ailleurs.filter((a) => a.de === de)}>
                   {(a) => (
-                    <button title={`Échange ${a.sujets.join(", ")}`} onClick={() => props.onAller(a.vers)}>
+                    <button title={tr("Échange {sujets}", { sujets: a.sujets.join(", ") })} onClick={() => props.onAller(a.vers)}>
                       <Icone nom="lien" taille={14} />
-                      {st.canvases[a.canevas]?.name || "Sans nom"}
+                      {st.canvases[a.canevas]?.name || tr("Sans nom")}
                       <span class="mono">{nommer(a.sujets)}</span>
                     </button>
                   )}

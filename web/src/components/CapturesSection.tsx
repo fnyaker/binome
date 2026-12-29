@@ -4,12 +4,13 @@ import { Settings } from "../api";
 import { BORNES_IMAGES, ReglageImages } from "../captures";
 import { AIDE_RACCOURCI, Nombre, Raccourci } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 const CHAMPS: { cle: ReglageImages; libelle: string }[] = [
-  { cle: "imageMaxMb", libelle: "Taille d'une image (Mo)" },
-  { cle: "imageMaxCount", libelle: "Images par message" },
-  { cle: "clipSeconds", libelle: "Clip : durée (secondes)" },
-  { cle: "clipFrames", libelle: "Clip : images gardées" },
+  { cle: "imageMaxMb", libelle: tr("Taille d'une image (Mo)") },
+  { cle: "imageMaxCount", libelle: tr("Images par message") },
+  { cle: "clipSeconds", libelle: tr("Clip : durée (secondes)") },
+  { cle: "clipFrames", libelle: tr("Clip : images gardées") },
 ];
 
 /** Rubrique « Images et captures » des réglages de l'application (voir
@@ -18,7 +19,7 @@ export default function CapturesSection(props: { settings: Settings; save: (s: S
   const s = () => props.settings;
   return (
     <section class="captures">
-      <Groupe titre="Images jointes et captures">
+      <Groupe titre={tr("Images jointes et captures")}>
         <For each={CHAMPS}>
           {(c) => (
             <Ligne nom={c.libelle}>
@@ -34,11 +35,11 @@ export default function CapturesSection(props: { settings: Settings; save: (s: S
             </Ligne>
           )}
         </For>
-        <Ligne nom="Capturer l'écran partagé" aide={AIDE_RACCOURCI}>
+        <Ligne nom={tr("Capturer l'écran partagé")} aide={AIDE_RACCOURCI}>
           {(l) => (
             <Raccourci
               {...l}
-              label="Raccourci de capture"
+              label={tr("Raccourci de capture")}
               valeur={s().captureShortcut}
               onChange={(captureShortcut) => props.save({ ...s(), captureShortcut })}
             />

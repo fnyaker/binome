@@ -2,6 +2,7 @@
 //! abonnements (voir `docs/couts.md`). Un seul fichier pour toute
 //! l'application : une dépense reste comptée quand son projet est supprimé.
 
+use binome_langue::{texte, tr};
 use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -441,7 +442,7 @@ impl Budget {
             .flatten()
         {
             if !(1..=MAX).contains(&n) {
-                return Err("un plafond de budget est plus grand que zéro".into());
+                return Err(tr!("un plafond de budget est plus grand que zéro").into());
             }
         }
         Ok(())
@@ -476,14 +477,14 @@ impl Conso {
 }
 
 pub const COST_ALERT: Borne = Borne {
-    quoi: "le montant qui prévient (en centimes)",
+    quoi: texte!("le montant qui prévient (en centimes)"),
     defaut: 100,
     min: 0,
     max: 100_000_000,
 };
 /// Éteint tant que l'humain ne choisit pas de seuil.
 pub const ECONOMY_AT: Borne = Borne {
-    quoi: "le seuil du mode économie (en %)",
+    quoi: texte!("le seuil du mode économie (en %)"),
     defaut: 0,
     min: 0,
     max: 100,

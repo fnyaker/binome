@@ -25,6 +25,8 @@ pub struct Inscription {
     pub adresse: Adresse,
     pub serveur: Empreinte,
     pub nom: String,
+    /// Une machine sans personne devant.
+    pub worker: bool,
     pub(crate) identite: Identite,
     /// Tant que le serveur n'a pas dit oui.
     pub(crate) code: Option<Code>,
@@ -35,6 +37,8 @@ struct Garde {
     adresse: Adresse,
     serveur: Empreinte,
     nom: String,
+    #[serde(default)]
+    worker: bool,
     pem: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     code: Option<Code>,
@@ -47,8 +51,18 @@ impl Inscription {
             adresse: invitation.adresse,
             serveur: invitation.serveur,
             nom: nom.into(),
+            worker: false,
             identite: Identite::nouvelle()?,
             code: Some(invitation.code),
+        })
+    }
+
+    /// Une invitation neuve du même serveur : `elle` revient avec sa clé, à la
+    /// nouvelle adresse. `None` : un autre serveur, ou elle n'est jamais entrée.
+    pub fn retrouvee(&self, elle: &Self) -> Option<Self> {
+        (elle.confirmee() && elle.serveur == self.serveur).then(|| Self {
+            adresse: self.adresse.clone(),
+            ..elle.clone()
         })
     }
 
@@ -62,6 +76,7 @@ impl Inscription {
             adresse: self.adresse.clone(),
             serveur: self.serveur,
             nom: self.nom.clone(),
+            worker: self.worker,
             pem: self.identite.pem().into(),
             code: self.code.clone(),
         };
@@ -75,6 +90,7 @@ impl Inscription {
             adresse: g.adresse,
             serveur: g.serveur,
             nom: g.nom,
+            worker: g.worker,
             identite: Identite::depuis_pem(g.pem)?,
             code: g.code,
         })
@@ -313,7 +329,7 @@ mod tests {
     fn l_inscription_se_garde() {
         let d = tempfile::tempdir().unwrap();
         let chemin = d.path().join("machine.json");
-        let i = Inscription::nouvelle(
+        let mut i = Inscription::nouvelle(
             Invitation {
                 adresse: "https://a.b".parse().unwrap(),
                 serveur: Empreinte::de(b"s"),
@@ -322,7 +338,8 @@ mod tests {
             "PC",
         )
         .unwrap();
-        assert!(!i.confirmee());
+        assert!(!i.confirmee() && !i.worker);
+        i.worker = true;
         i.garder(&chemin).unwrap();
         let mut relue = Inscription::lire(&chemin).unwrap();
         assert_eq!(relue.adresse, i.adresse);
@@ -332,7 +349,18 @@ mod tests {
         assert_eq!(relue.code, i.code);
         relue.code = None;
         relue.garder(&chemin).unwrap();
-        assert!(Inscription::lire(&chemin).unwrap().confirmee());
+        let lue = Inscription::lire(&chemin).unwrap();
+        assert!(lue.confirmee() && lue.worker);
+
+        // Une invitation neuve garde la clé, sauf si elle vient d'ailleurs.
+        i.adresse = "https://c.d".parse().unwrap();
+        let elle = i.retrouvee(&lue).unwrap();
+        assert_eq!(elle.adresse, i.adresse);
+        assert_eq!(elle.identite.empreinte(), lue.identite.empreinte());
+        assert!(elle.confirmee());
+        assert!(lue.retrouvee(&i).is_none());
+        i.serveur = Empreinte::de(b"autre");
+        assert!(i.retrouvee(&lue).is_none());
         assert!(!std::fs::read_to_string(&chemin).unwrap().contains("code"));
     }
 }

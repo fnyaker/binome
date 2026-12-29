@@ -39,7 +39,12 @@ impl Env {
         (r.status().as_u16(), r.text().await.unwrap())
     }
 
-    async fn conn_json(&self, methode: &str, reste: &str, corps: Option<Value>) -> Value {
+    pub(super) async fn conn_json(
+        &self,
+        methode: &str,
+        reste: &str,
+        corps: Option<Value>,
+    ) -> Value {
         let (statut, texte) = self.conn(methode, reste, corps).await;
         assert_eq!(statut, 200, "{methode} {reste} : {texte}");
         json_de(&texte)
@@ -53,14 +58,14 @@ impl Env {
         v["resultats"].as_array().unwrap().clone()
     }
 
-    async fn refs(&self, q: &str) -> Vec<String> {
+    pub(super) async fn refs(&self, q: &str) -> Vec<String> {
         let trouves = self.trouver(q).await;
         let refs = trouves.iter().map(|r| r["ref"].as_str().unwrap().into());
         refs.collect()
     }
 
     /// Attend que l'état soit comme il faut.
-    async fn etat_quand(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    pub(super) async fn etat_quand(&self, quoi: &str, ok: impl Fn(&Value) -> bool) -> Value {
         self.etat_avant(PATIENCE, quoi, ok).await
     }
 
@@ -83,7 +88,7 @@ impl Env {
 
     /// Attend que l'humain trouve quelque chose dont la référence commence par
     /// `debut`.
-    async fn attendre_ref(&self, q: &str, debut: &str) -> Value {
+    pub(super) async fn attendre_ref(&self, q: &str, debut: &str) -> Value {
         self.attendre_ref_avant(PATIENCE, q, debut).await
     }
 
@@ -106,7 +111,7 @@ impl Env {
     }
 
     /// Attend que plus rien ne réponde à `q`.
-    async fn attendre_rien(&self, q: &str) {
+    pub(super) async fn attendre_rien(&self, q: &str) {
         let fin = tokio::time::Instant::now() + PATIENCE;
         loop {
             let v = self.refs(q).await;
@@ -127,7 +132,7 @@ impl Env {
     }
 
     /// Tout ce que l'index a écrit sur le disque.
-    fn octets_index(&self) -> String {
+    pub(super) fn octets_index(&self) -> String {
         let mut out = String::new();
         for f in std::fs::read_dir(self.dossier_index()).unwrap() {
             let octets = std::fs::read(f.unwrap().path()).unwrap();
@@ -136,7 +141,7 @@ impl Env {
         out
     }
 
-    async fn reglages_du_projet(&self, champs: Value) {
+    pub(super) async fn reglages_du_projet(&self, champs: Value) {
         let mut corps = json!({ "agents": two_agents() });
         for (k, v) in champs.as_object().unwrap() {
             corps[k] = v.clone();
@@ -146,7 +151,7 @@ impl Env {
     }
 
     /// Tout ce qui est écrit est rangé : ce qui suit arrive un par un.
-    async fn repos(&self) -> Value {
+    pub(super) async fn repos(&self) -> Value {
         self.etat_quand("tout est rangé", |v| v["reste"] == 0).await
     }
 

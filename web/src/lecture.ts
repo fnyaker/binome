@@ -6,6 +6,7 @@ import { etapes, texteDe } from "./activite";
 import type { Speech, VoiceName } from "./api";
 import type { ChatMessage } from "./chat";
 import { type Block, type Inline, parseMarkdown } from "./markdown";
+import { tr, trn } from "./langues/langue";
 
 /** Au-delà, une phrase se coupe : le modèle lit mal les textes longs. */
 export const PHRASE_MAX = 280;
@@ -68,7 +69,7 @@ function texteInline(noeuds: Inline[]): string {
           return n.text;
         case "a": {
           const dit = texteInline(n.children);
-          return /^https?:/.test(dit) ? "un lien" : dit;
+          return /^https?:/.test(dit) ? tr("un lien") : dit;
         }
         default:
           // Stryker disable next-line ConditionalExpression,StringLiteral: une image ou un retour à la ligne ne vient que d'un document, jamais d'un message.
@@ -87,8 +88,6 @@ const dicible = (texte: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const s = (n: number) => (n > 1 ? "s" : "");
-
 function phrasesDe(bloc: Block): string[] {
   switch (bloc.t) {
     case "p":
@@ -100,9 +99,9 @@ function phrasesDe(bloc: Block): string[] {
     case "ol":
       return bloc.items.flatMap((i) => i.blocs.flatMap(phrasesDe));
     case "code":
-      return ["Bloc de code."];
+      return [tr("Bloc de code.")];
     case "table":
-      return [`Tableau de ${bloc.lignes.length} ligne${s(bloc.lignes.length)}.`];
+      return [trn(bloc.lignes.length, "Tableau de {n} ligne.", "Tableau de {n} lignes.")];
     case "hr":
       return [];
   }
@@ -260,9 +259,9 @@ export const modeDe = (projet: Speech, agent: { speech?: Speech | null } | undef
  * choisie si elle a disparu. */
 export function choixDeVoix(voix: VoiceName[], choisie: string): { valeur: string; libelle: string }[] {
   const trouvees = voix.map((v) => ({ valeur: v.id, libelle: `${v.name}, ${v.source}` }));
-  const auto = { valeur: "auto", libelle: "automatique (la première en français)" };
+  const auto = { valeur: "auto", libelle: tr("automatique (la première en français)") };
   if (choisie === "auto" || voix.some((v) => v.id === choisie)) return [auto, ...trouvees];
-  return [auto, ...trouvees, { valeur: choisie, libelle: `${choisie} (introuvable)` }];
+  return [auto, ...trouvees, { valeur: choisie, libelle: tr("{voix} (introuvable)", { voix: choisie }) }];
 }
 
 const CHAMPS = 'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type]), input[type="text"], input[type="search"]';

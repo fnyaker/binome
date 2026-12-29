@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Retire Binome de cette machine. Garde les projets, le coffre et sa clé.
+# Retire Binome de cette machine, serveur ou worker. Garde les projets, le coffre
+# et sa clé.
 #
 #   sudo ./retirer.sh [--essai] [--effacer-donnees-et-cle]
 #
@@ -22,11 +23,12 @@ while [ $# -gt 0 ]; do
 done
 exiger_root
 
-if [ -e "$UNITE" ]; then
-  faire systemctl disable --now "$SERVICE"
-  faire rm -f "$UNITE"
+for service in binome.service binome-worker.service; do
+  [ -e "$UNITES/$service" ] || continue
+  faire systemctl disable --now "$service"
+  faire rm -f "$UNITES/$service"
   faire systemctl daemon-reload
-fi
+done
 faire rm -f "$PROGRAMME"
 faire rm -rf "$RESERVE"
 
@@ -42,6 +44,13 @@ if [ -n "$EFFACER" ]; then
   dire "Binome, ses données et sa clé sont effacés."
 else
   dire "Binome est retiré. Restent, pour une réinstallation :"
+  if [ -e "$INSCRIPTION" ]; then
+    dire "  /var/lib/binome            l'inscription de ce worker, et ce qui n'est pas parti au serveur"
+    dire "  le compte $COMPTE, à qui ces fichiers appartiennent"
+    dire "Retire aussi ce worker dans Binome : Réglages, « Machines »."
+    [ -z "$ESSAI" ] || dire "Essai seulement : rien n'a changé."
+    exit 0
+  fi
   dire "  /var/lib/binome            les projets, les sauvegardes et le coffre"
   dire "  /etc/binome/coffre.cle     la clé du coffre : sans elle, il est illisible"
   dire "  le compte $COMPTE, à qui ces fichiers appartiennent"

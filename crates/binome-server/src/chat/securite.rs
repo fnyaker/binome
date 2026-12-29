@@ -1,6 +1,7 @@
 //! Sécurité de la conversation : approbations, arrêt d'urgence, projet
 //! archivé. Les règles sont décrites dans `docs/securite.md`.
 
+use binome_langue::tr;
 use std::time::Duration;
 
 use binome_agents::Agents;
@@ -8,7 +9,7 @@ use binome_agents::container;
 use binome_core::protocol::{
     AgentState, ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
-use binome_store::heritage::{ApprovalMode, DEFAULT_AGENT_GUIDANCE, Effective, Overrides};
+use binome_store::heritage::{ApprovalMode, Effective, Overrides, default_agent_guidance};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 
 use super::{Chat, Inner, Instance, PendingPermission, State};
@@ -103,8 +104,8 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Merge => "Travail d'un agent à reprendre",
         ApprovalKind::Image => "Image demandée à un service",
         ApprovalKind::ProjectOptions => "Option de projet",
-        ApprovalKind::ProjectMethod => "Méthode du projet",
-        ApprovalKind::SharedMethod => "Méthode de tous les projets",
+        ApprovalKind::ProjectMethod => tr!("Méthode du projet"),
+        ApprovalKind::SharedMethod => tr!("Méthode de tous les projets"),
     }
 }
 
@@ -154,7 +155,7 @@ impl Inner {
                 }
                 texte
             }
-            Err(_) => DEFAULT_AGENT_GUIDANCE.to_string(),
+            Err(_) => default_agent_guidance().to_string(),
         };
         self.avec_limites(agent, self.avec_role(agent, travail))
     }

@@ -5,6 +5,7 @@ import { For, Show, createSignal, createUniqueId } from "solid-js";
 
 import { type Constat, type RapportCode, bilanConstats } from "../constats";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 export default function CodeConstats(props: {
   rapport: RapportCode;
@@ -19,18 +20,16 @@ export default function CodeConstats(props: {
   const mot = () => {
     const bilan = bilanConstats(constats());
     if (props.rapport.etat !== "analyse") return bilan;
-    return constats().length > 0 ? `${bilan}, analyse en cours…` : "Analyse en cours…";
+    return constats().length > 0 ? tr("{bilan}, analyse en cours…", { bilan }) : tr("Analyse en cours…");
   };
   return (
-    <section class="code-constats small" aria-label="Diagnostics">
+    <section class="code-constats small" aria-label={tr("Diagnostics")}>
       <Show
         when={!props.rapport.raison}
         fallback={
           <p class="code-constats-tete">
             <span role="status">{props.rapport.raison}</span>
-            <button class="court" onClick={props.onReessayer}>
-              Réessayer
-            </button>
+            <button class="court" onClick={props.onReessayer}>{tr("Réessayer")}</button>
           </p>
         }
       >
@@ -39,7 +38,7 @@ export default function CodeConstats(props: {
             <Icone nom="chevron" taille={14} />
             <span role="status">{mot()}</span>
             <Show when={props.change}>
-              <span class="code-constats-note">avant tes changements</span>
+              <span class="code-constats-note">{tr("avant tes changements")}</span>
             </Show>
           </button>
           <ul id={id} hidden={!ouvert()}>

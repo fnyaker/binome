@@ -13,6 +13,7 @@ import CodeDiff from "./CodeDiff";
 import CodeLignes from "./CodeLignes";
 import type { ContexteEdition } from "./CodeVue";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 export interface SourceDiff {
   /** Ce qui la distingue : `v12`, `git`, `c<commit>`. */
@@ -40,7 +41,7 @@ export interface SourceDiff {
   pied?: (p: { choix: () => Plage | null; texte: () => string; fermer: () => void }) => JSX.Element;
 }
 
-const DEPASSE = "Ces lignes ont encore changé depuis. Ouvre le fichier pour les reprendre à la main.";
+const DEPASSE = tr("Ces lignes ont encore changé depuis. Ouvre le fichier pour les reprendre à la main.");
 
 export default function CodeDifference(props: { ctx: ContexteEdition; chemin: string; source: SourceDiff }) {
   const { ctx, chemin, source } = props;
@@ -88,7 +89,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
       const connu = rejeter(avant, apres, l, rejetes);
       const voulu = rejeter(avant, apres, l, defait ? rejetes.filter((i) => i !== bloc) : [...rejetes, bloc]);
       const disque = await ctx.relire(chemin).catch((e) => {
-        throw introuvable(e) ? new Error("Ce fichier n'est plus sur le disque. « Remettre » le ramène en entier.") : e;
+        throw introuvable(e) ? new Error(tr("Ce fichier n'est plus sur le disque. « Remettre » le ramène en entier.")) : e;
       });
       const base = { texte: disque.texte ?? "", empreinte: disque.empreinte };
       const texte = resoudre(fusionner(connu, voulu, versEditeur(base.texte)), []);
@@ -111,7 +112,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
           {(r) => (
             <button
               class="court"
-              title="Remet tout le fichier comme il était avant"
+              title={tr("Remet tout le fichier comme il était avant")}
               disabled={occupe() || !paire()}
               onClick={() => faire(async () => (await r().agir(), await lire()))}
             >
@@ -124,25 +125,23 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
           {(r) => (
             <button
               class="court primary"
-              title="Fait entrer ce fichier dans le projet"
+              title={tr("Fait entrer ce fichier dans le projet")}
               disabled={occupe() || !paire() || paire()!.avant === paire()!.apres}
               onClick={() => faire(async () => (await r()(), await lire()))}
-            >
-              Reprendre ce fichier
-            </button>
+            >{tr("Reprendre ce fichier")}</button>
           )}
         </Show>
         {/* Un fichier qui n'est que dans une copie ne s'ouvre pas dans le projet. */}
         <Show when={!source.ailleurs && (!source.auteur || paire()?.avant != null)}>
           <button class="court" onClick={() => ctx.ouvrirFichier(chemin)}>
-            {ctx.habit ? "Fermer" : "Ouvrir"}
+            {ctx.habit ? tr("Fermer") : tr("Ouvrir")}
           </button>
         </Show>
       </TeteContenu>
       <Show
         when={paire()}
         fallback={
-          <Show when={erreur()} fallback={<p class="code-attente">Chargement…</p>}>
+          <Show when={erreur()} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
             <Echec texte={erreur()!} onReessayer={lire} />
           </Show>
         }
@@ -152,7 +151,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
             fallback={
               <>
                 <Show when={p().avant === null || p().apres === null}>
-                  <p class="code-note small">{p().avant === null ? "Fichier créé." : "Fichier supprimé."}</p>
+                  <p class="code-note small">{p().avant === null ? tr("Fichier créé.") : tr("Fichier supprimé.")}</p>
                 </Show>
                 <CodeDiff
                   chemin={chemin}
@@ -188,7 +187,7 @@ export default function CodeDifference(props: { ctx: ContexteEdition; chemin: st
             <Match when={!p().garde || (p().avant === null && p().apres === null)}>
               <div class="code-rien">
                 <Icone nom="document" taille={22} />
-                <p>Ce changement est noté, mais pas son contenu : le fichier est trop gros, ou ce n'est pas du texte.</p>
+                <p>{tr("Ce changement est noté, mais pas son contenu : le fichier est trop gros, ou ce n'est pas du texte.")}</p>
               </div>
             </Match>
           </Switch>
@@ -205,7 +204,7 @@ export function TeteContenu(props: { ctx: ContexteEdition; chemin: string; detai
   return (
     <header class="code-tete">
       <Show when={props.ctx.etroit()}>
-        <button class="icon" aria-label="Fermer le fichier" title="Fermer le fichier" onClick={() => props.ctx.fermerContenu()}>
+        <button class="icon" aria-label={tr("Fermer le fichier")} title={tr("Fermer le fichier")} onClick={() => props.ctx.fermerContenu()}>
           <Icone nom="retour" taille={16} />
         </button>
       </Show>
@@ -224,9 +223,7 @@ export function Echec(props: { texte: string; onReessayer: () => void }) {
   return (
     <div class="code-erreur" role="alert">
       <p class="small">{props.texte}</p>
-      <button class="court" onClick={props.onReessayer}>
-        Réessayer
-      </button>
+      <button class="court" onClick={props.onReessayer}>{tr("Réessayer")}</button>
     </div>
   );
 }

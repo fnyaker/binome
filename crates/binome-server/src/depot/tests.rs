@@ -951,6 +951,22 @@ async fn a_container_that_fails_says_why() {
 }
 
 #[tokio::test]
+async fn git_goes_behind_the_barrier_or_nowhere() {
+    let b = banc(true);
+    let moteur = || b.salle.chat().conteneur_git().map(|c| c.unwrap().moteur);
+    assert_eq!(moteur().unwrap().barriere, None);
+    let store = b.etat.store();
+    let mut reglages = store.settings().unwrap();
+    reglages.strong_barrier = true;
+    store.save_settings(&reglages).unwrap();
+    assert!(moteur().unwrap_err().contains("binome barriere"));
+    for outil in ["runsc", "systemd-run"] {
+        executable(&b.chemin("bin").join(outil), "#!/bin/sh\n");
+    }
+    assert!(moteur().unwrap().barriere.is_some());
+}
+
+#[tokio::test]
 async fn the_image_is_prepared_without_making_everyone_wait() {
     let b = banc(true);
     std::fs::write(b.chemin("bin/lent"), "").unwrap();

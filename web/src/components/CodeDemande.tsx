@@ -31,7 +31,6 @@ import {
 } from "../github";
 import type { Verdict } from "../githubApi";
 import { type Plage, liaisonDe } from "../liaisonCode";
-import { compter } from "../mots";
 import { ilYA } from "../quand";
 import { Choix } from "./Champs";
 import { Genre } from "./CodeChangements";
@@ -43,6 +42,7 @@ import type { ContexteCode } from "./CodeVue";
 import Icone, { type NomIcone } from "./Icone";
 import Markdown from "./Markdown";
 import Modal from "./Modal";
+import { tr, trn } from "../langues/langue";
 
 /** Les journaux joints à une correction : la fin de chacun, pour les premiers tests. */
 const JOURNAUX = 3;
@@ -82,7 +82,7 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
   const cleVu = (f: FichierDemande) => `${lus().tete} ${f.chemin}`;
   const source = (f: FichierDemande): SourceDiff => ({
     cle: `demande ${n}`,
-    titre: `Demande #${n}`,
+    titre: tr("Demande #{n}", { n }),
     lire: () => g.depot().paire(n, f, lus().base, lus().tete),
     version: () => lus().tete,
     ailleurs: true,
@@ -111,16 +111,16 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
   // ---- La fusion ------------------------------------------------------------------
 
   const [aFusionner, setAFusionner] = createSignal(false);
-  const passerSur = () => faire(() => g.depot().branche(n, props.d.vers), `Le projet est sur « ${props.d.vers} », à jour.`);
+  const passerSur = () => faire(() => g.depot().branche(n, props.d.vers), tr("Le projet est sur « {vers} », à jour.", { vers: props.d.vers }));
   const fusionner = (methode: Methode, effacer: boolean) =>
     faire(async () => {
       const { avis } = await g.depot().fusionner(n, methode, props.d.tete, effacer);
-      const geste = ctx.seule() ? undefined : { libelle: `Passer sur « ${props.d.vers} »`, agir: () => void passerSur() };
-      ctx.dire(`La demande ${n} est fusionnée dans « ${props.d.vers} ». ${avis ?? ""}`.trim(), geste);
+      const geste = ctx.seule() ? undefined : { libelle: tr("Passer sur « {vers} »", { vers: props.d.vers }), agir: () => void passerSur() };
+      ctx.dire(tr("La demande {n} est fusionnée dans « {vers} ». {valeur}", { n, vers: props.d.vers, valeur: avis ?? "" }).trim(), geste);
     });
   const fermer = () =>
-    faire(() => g.depot().fermer(n, true), `La demande ${n} est fermée, sans être fusionnée.`, {
-      libelle: "Annuler",
+    faire(() => g.depot().fermer(n, true), tr("La demande {n} est fermée, sans être fusionnée.", { n }), {
+      libelle: tr("Annuler"),
       agir: () => void faire(() => g.depot().fermer(n, false)),
     });
 
@@ -135,19 +135,17 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
       <div class="gh-retour">
         <button class="court" onClick={() => g.ouvrir(null)}>
           <Icone nom="retour" taille={14} />
-          Toutes les demandes
+          {tr("Toutes les demandes")}
         </button>
         <a class="gh-lien small" href={props.d.adresse} target="_blank" rel="noopener noreferrer">
-          Sur GitHub
+          {tr("Sur GitHub")}
           <Icone nom="fleche" taille={13} />
         </a>
       </div>
       <div class="gh-demande-tete">
         <h4 class="gh-titre">{props.d.titre}</h4>
         <EtatDemande d={props.d} />
-        <p class="small muted">
-          #{n}, de {props.d.auteur}, {ilYA(props.d.quand, Date.now())}
-        </p>
+        <p class="small muted">{tr("#{n}, de {auteur}, {ilYA}", { n, auteur: props.d.auteur, ilYA: ilYA(props.d.quand, Date.now()) })}</p>
         <p class="gh-trajet mono small">
           <span title={props.d.de}>{props.d.de}</span>
           <Icone nom="avancer" taille={13} />
@@ -162,26 +160,22 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
             <Show when={fusion().possible}>
               <button classList={{ primary: !aCorrigerDAbord() }} disabled={occupe()} onClick={() => setAFusionner(true)}>
                 <Icone nom="reunion" taille={15} />
-                Fusionner
+                {tr("Fusionner")}
               </button>
             </Show>
             <Show when={fusion().suite === "prete"}>
               <button
                 class="primary"
                 disabled={occupe()}
-                onClick={() => faire(() => g.depot().prete(n), "La demande est prête à être relue et fusionnée.")}
-              >
-                Dire qu'elle est prête
-              </button>
+                onClick={() => faire(() => g.depot().prete(n), tr("La demande est prête à être relue et fusionnée."))}
+              >{tr("Dire qu'elle est prête")}</button>
             </Show>
             <Show when={fusion().suite === "miseAJour"}>
               <button
                 class="primary"
                 disabled={occupe()}
-                onClick={() => faire(() => g.depot().mettreAJour(n, props.d.tete), `« ${props.d.de} » reçoit ce que « ${props.d.vers} » a de neuf.`)}
-              >
-                Mettre à jour la branche
-              </button>
+                onClick={() => faire(() => g.depot().mettreAJour(n, props.d.tete), tr("« {de} » reçoit ce que « {vers} » a de neuf.", { de: props.d.de, vers: props.d.vers }))}
+              >{tr("Mettre à jour la branche")}</button>
             </Show>
           </Show>
         </div>
@@ -193,7 +187,7 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
 
       <Show when={visible(props.d.corps)}>
         {(t) => (
-          <Section titre="Description" ouverte>
+          <Section titre={tr("Description")} ouverte>
             <div class="gh-texte">
               <Markdown text={t()} />
             </div>
@@ -201,18 +195,18 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
         )}
       </Show>
 
-      <Section titre="Tests" note={tests().texte} ton={tests().ton} ouverte={tests().ton !== "bien"}>
+      <Section titre={tr("Tests")} note={tests().texte} ton={tests().ton} ouverte={tests().ton !== "bien"}>
         <Show when={props.d.testsCaches}>
-          {(p) => <p class="gh-note small">Les tests de GitHub ne se lisent pas : {p()}</p>}
+          {(p) => <p class="gh-note small">{tr("Les tests de GitHub ne se lisent pas : {p}", { p: p() })}</p>}
         </Show>
-        <For each={trierTests(props.d.tests)} fallback={<p class="gh-note small">Rien ne teste ce dépôt pour l'instant.</p>}>
+        <For each={trierTests(props.d.tests)} fallback={<p class="gh-note small">{tr("Rien ne teste ce dépôt pour l'instant.")}</p>}>
           {(t) => <UnTest ctx={ctx} t={t} />}
         </For>
       </Section>
 
       <Section
-        titre={compter(props.d.fichiersEnTout, "fichier")}
-        note={combienLus() > 0 ? `${combienLus()} sur ${props.d.fichiers.length} ouverts` : undefined}
+        titre={trn(props.d.fichiersEnTout, "{n} fichier", "{n} fichiers")}
+        note={combienLus() > 0 ? tr("{combienLus} sur {length} ouverts", { combienLus: combienLus(), length: props.d.fichiers.length }) : undefined}
         bilan={<Bilan plus={props.d.plus} moins={props.d.moins} />}
         ouverte
       >
@@ -221,14 +215,14 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
             <button
               class="code-ligne sous"
               classList={{ actif: affiche(f.chemin), lue: vus().has(cleVu(f)) }}
-              title={f.de ? `${f.de} devenu ${f.chemin}` : f.chemin}
+              title={f.de ? tr("{de} devenu {chemin}", { de: f.de, chemin: f.chemin }) : f.chemin}
               onClick={() => montrer(f)}
             >
               <Genre genre={f.genre} />
               <Nom chemin={f.chemin} />
               <Bilan plus={f.plus} moins={f.moins} />
               <Show when={vus().has(cleVu(f))}>
-                <span class="gh-lu" role="img" aria-label="Déjà ouvert">
+                <span class="gh-lu" role="img" aria-label={tr("Déjà ouvert")}>
                   <Icone nom="coche" taille={13} />
                 </span>
               </Show>
@@ -236,12 +230,12 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
           )}
         </For>
         <Show when={props.d.fichiersEnTout > props.d.fichiers.length}>
-          <p class="gh-note small">Les autres se relisent sur GitHub.</p>
+          <p class="gh-note small">{tr("Les autres se relisent sur GitHub.")}</p>
         </Show>
       </Section>
 
       <Show when={props.d.fils.length > 0}>
-        <Section titre="Remarques sur des lignes" note={enCours() > 0 ? `${enCours()} à traiter` : "Toutes réglées"} ouverte={enCours() > 0}>
+        <Section titre={tr("Remarques sur des lignes")} note={enCours() > 0 ? tr("{enCours} à traiter", { enCours: enCours() }) : tr("Toutes réglées")} ouverte={enCours() > 0}>
           <For each={props.d.fils}>
             {(f) => <UnFil ctx={ctx} f={f} faire={faire} onAller={() => montrerChemin(f.chemin)} />}
           </For>
@@ -249,10 +243,10 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
       </Show>
 
       <Show when={props.d.conversation.length > 0}>
-        <Section titre="Conversation" note={String(props.d.conversation.length)} ouverte>
+        <Section titre={tr("Conversation")} note={String(props.d.conversation.length)} ouverte>
           <For each={props.d.conversation}>{(m) => <UnMot m={m} />}</For>
           <Show when={props.d.tronque}>
-            <p class="gh-note small">Les plus récentes sont sur GitHub.</p>
+            <p class="gh-note small">{tr("Les plus récentes sont sur GitHub.")}</p>
           </Show>
         </Section>
       </Show>
@@ -264,9 +258,9 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
             <button
               class="court"
               disabled={occupe()}
-              onClick={() => (ouverte() ? fermer() : faire(() => g.depot().fermer(n, false), `La demande ${n} est rouverte.`))}
+              onClick={() => (ouverte() ? fermer() : faire(() => g.depot().fermer(n, false), tr("La demande {n} est rouverte.", { n })))}
             >
-              {ouverte() ? "Fermer sans fusionner" : "Rouvrir la demande"}
+              {ouverte() ? tr("Fermer sans fusionner") : tr("Rouvrir la demande")}
             </button>
           </Show>
         </div>
@@ -308,10 +302,10 @@ function Section(props: { titre: string; note?: string; ton?: string; bilan?: JS
 }
 
 const ISSUES: Record<Test["issue"], { icone: NomIcone; mot: string }> = {
-  echoue: { icone: "fermer", mot: "En échec" },
-  attente: { icone: "historique", mot: "En cours" },
-  reussi: { icone: "coche", mot: "Réussi" },
-  ignore: { icone: "moins", mot: "Pas lancé" },
+  echoue: { icone: "fermer", mot: tr("En échec") },
+  attente: { icone: "historique", mot: tr("En cours") },
+  reussi: { icone: "coche", mot: tr("Réussi") },
+  ignore: { icone: "moins", mot: tr("Pas lancé") },
 };
 
 function UnTest(props: { ctx: ContexteCode; t: Test }) {
@@ -352,20 +346,20 @@ function UnTest(props: { ctx: ContexteCode; t: Test }) {
       <button
         class="code-ligne sous"
         classList={{ actif: affiche() }}
-        title={`Lire le journal de ${props.t.nom}`}
+        title={tr("Lire le journal de {nom}", { nom: props.t.nom })}
         onClick={() => {
           const id = props.t.id!;
           ctx.ouvrirJournal(props.t.nom, id, () => ctx.github.depot().journal(id));
         }}
       >
         {interieur()}
-        <span class="code-mention">Journal</span>
+        <span class="code-mention">{tr("Journal")}</span>
       </button>
     </Show>
   );
 }
 
-const AVIS = { approuve: "approuve", changements: "demande des changements" };
+const AVIS = { approuve: "approuve", changements: tr("demande des changements") };
 
 function UnMot(props: { m: Mot }) {
   return (
@@ -399,17 +393,17 @@ function UnFil(props: { ctx: ContexteCode; f: Fil; faire: Faire; onAller?: () =>
   return (
     <div class="gh-fil" classList={{ regle: props.f.regle }}>
       <div class="gh-fil-tete small">
-        <Show when={props.onAller} fallback={<span class="muted">{props.f.regle ? "Réglé" : "Remarque"}</span>}>
-          <button class="lien-fichier mono" title="Voir ces lignes" onClick={() => props.onAller!()}>
+        <Show when={props.onAller} fallback={<span class="muted">{props.f.regle ? tr("Réglé") : tr("Remarque")}</span>}>
+          <button class="lien-fichier mono" title={tr("Voir ces lignes")} onClick={() => props.onAller!()}>
             {ouDe(nomDe(props.f.chemin), props.f.ligne, props.f.debut)}
           </button>
         </Show>
         <Show when={props.onAller && props.f.ligne === null}>
-          <span class="muted">sur une version d'avant</span>
+          <span class="muted">{tr("sur une version d'avant")}</span>
         </Show>
         <Show when={props.f.regle}>
           <button class="petit" aria-expanded={deplie()} onClick={() => setDeplie((x) => !x)}>
-            {deplie() ? "Replier" : "Réglé, revoir"}
+            {deplie() ? tr("Replier") : tr("Réglé, revoir")}
           </button>
         </Show>
       </div>
@@ -420,19 +414,17 @@ function UnFil(props: { ctx: ContexteCode; f: Fil; faire: Faire; onAller?: () =>
             when={repond()}
             fallback={
               <div class="gh-gestes">
-                <button class="court" onClick={() => setRepond(true)}>
-                  Répondre
-                </button>
+                <button class="court" onClick={() => setRepond(true)}>{tr("Répondre")}</button>
                 <button class="court" disabled={occupe()} onClick={regler}>
-                  {props.f.regle ? "Rouvrir" : "C'est réglé"}
+                  {props.f.regle ? tr("Rouvrir") : tr("C'est réglé")}
                 </button>
               </div>
             }
           >
             <MotCourt
               nom={`fil.${props.f.id}`}
-              label="Ta réponse"
-              envoyer="Répondre"
+              label={tr("Ta réponse")}
+              envoyer={tr("Répondre")}
               onFermer={() => setRepond(false)}
               onEnvoyer={(t) => props.faire(() => ctx.github.depot().repondre(props.f.id, t))}
             />
@@ -491,9 +483,7 @@ function MotCourt(props: {
         <button class="court primary" type="submit" disabled={occupe() || !mot().trim()}>
           {props.envoyer}
         </button>
-        <button class="court" type="button" onClick={props.onFermer}>
-          Annuler
-        </button>
+        <button class="court" type="button" onClick={props.onFermer}>{tr("Annuler")}</button>
       </div>
     </form>
   );
@@ -521,17 +511,17 @@ function EnAttente(props: { ctx: ContexteCode; r: Remarque; onAller?: () => void
     const { r } = props;
     const avant = g.relecture()!;
     g.poserRelecture(sansRemarque(avant, r));
-    props.ctx.dire("Remarque retirée.", { libelle: "Annuler", agir: () => g.poserRelecture(avecRemarque(g.relecture(), avant, r)) });
+    props.ctx.dire(tr("Remarque retirée."), { libelle: tr("Annuler"), agir: () => g.poserRelecture(avecRemarque(g.relecture(), avant, r)) });
   };
   return (
     <div class="gh-fil attente">
       <div class="gh-fil-tete small">
-        <Show when={props.onAller} fallback={<span class="muted">Pas encore envoyée</span>}>
-          <button class="lien-fichier mono" title="Voir ces lignes" onClick={() => props.onAller!()}>
+        <Show when={props.onAller} fallback={<span class="muted">{tr("Pas encore envoyée")}</span>}>
+          <button class="lien-fichier mono" title={tr("Voir ces lignes")} onClick={() => props.onAller!()}>
             {ouDe(nomDe(props.r.chemin), props.r.a, props.r.de)}
           </button>
         </Show>
-        <button class="icon" aria-label="Retirer la remarque" title="Retirer la remarque" onClick={retirer}>
+        <button class="icon" aria-label={tr("Retirer la remarque")} title={tr("Retirer la remarque")} onClick={retirer}>
           <Icone nom="supprimer" taille={14} />
         </button>
       </div>
@@ -564,12 +554,12 @@ function PiedRelecture(props: {
             when={props.choix()}
             fallback={
               <>
-                <span class="code-indice">{agir() ? "Appuie sur un numéro de ligne pour la commenter." : ""}</span>
+                <span class="code-indice">{agir() ? tr("Appuie sur un numéro de ligne pour la commenter.") : ""}</span>
                 <Show when={props.onSuivant()}>
                   {(s) => (
                     <span class="code-pied-gestes">
                       <button class="court" title={s().nom} onClick={() => s().agir()}>
-                        Fichier suivant
+                        {tr("Fichier suivant")}
                         <Icone nom="avancer" taille={14} />
                       </button>
                     </span>
@@ -588,18 +578,18 @@ function PiedRelecture(props: {
                       onClick={() => liaisonDe(ctx.sync).citer(citer(props.f.chemin, props.texte(), p().de, p().a))}
                     >
                       <Icone nom="citer" taille={14} />
-                      Citer dans le fil
+                      {tr("Citer dans le fil")}
                     </button>
                   </Show>
                   <Show when={agir()}>
                     <button
                       class="court primary"
                       disabled={!commentable(props.f, p())}
-                      title={commentable(props.f, p()) ? undefined : "GitHub n'accepte une remarque que près d'un changement"}
+                      title={commentable(props.f, p()) ? undefined : tr("GitHub n'accepte une remarque que près d'un changement")}
                       onClick={() => setCommente({ ...p() })}
                     >
                       <Icone nom="fil" taille={14} />
-                      Commenter
+                      {tr("Commenter")}
                     </button>
                   </Show>
                 </span>
@@ -614,8 +604,8 @@ function PiedRelecture(props: {
             <MotCourt
               nom={`remarque.${ctx.sync.projectId}.${g.numero()}.${props.f.chemin}`}
               depart={deja(p)}
-              label="Ta remarque"
-              envoyer="Ajouter à ta relecture"
+              label={tr("Ta remarque")}
+              envoyer={tr("Ajouter à ta relecture")}
               onFermer={() => (setCommente(null), props.fermer())}
               onEnvoyer={(texte) => {
                 g.poserRelecture(avecRemarque(g.relecture(), g.detail()!, { chemin: props.f.chemin, de: p.de, a: p.a, texte }));
@@ -646,37 +636,33 @@ function TaRelecture(props: { ctx: ContexteCode; d: Detail; faire: Faire; occupe
   const avis = () => props.d.etat === "ouverte" && !props.d.moi;
   return (
     <section class="gh-relecture">
-      <h5>{props.d.etat === "ouverte" ? "Ta relecture" : "Ajouter un mot"}</h5>
+      <h5>{props.d.etat === "ouverte" ? tr("Ta relecture") : tr("Ajouter un mot")}</h5>
       <Show when={g.relecture() && g.relecture()!.tete !== props.d.tete}>
-        <p class="small gh-attention">
-          La demande a avancé depuis tes remarques. Les fichiers restent comme tu les as lus jusqu'à ce que tu les envoies.
-        </p>
+        <p class="small gh-attention">{tr("La demande a avancé depuis tes remarques. Les fichiers restent comme tu les as lus jusqu'à ce que tu les envoies.")}</p>
       </Show>
       <For each={remarques()}>{(r) => <EnAttente ctx={props.ctx} r={r} onAller={() => props.onAller(r.chemin)} />}</For>
       <textarea
-        aria-label="Ton avis sur la demande"
-        placeholder={remarques().length > 0 ? "Un mot sur l'ensemble (facultatif)" : "Un mot sur la demande"}
+        aria-label={tr("Ton avis sur la demande")}
+        placeholder={remarques().length > 0 ? tr("Un mot sur l'ensemble (facultatif)") : tr("Un mot sur la demande")}
         rows={2}
         value={mot()}
         onInput={(e) => setMot(e.currentTarget.value)}
       />
       <div class="gh-gestes">
         <Show when={avis()}>
-          <button class="court primary" disabled={props.occupe} onClick={() => envoyer("approuver", "La demande est approuvée.")}>
+          <button class="court primary" disabled={props.occupe} onClick={() => envoyer("approuver", tr("La demande est approuvée."))}>
             <Icone nom="coche" taille={14} />
-            Approuver
+            {tr("Approuver")}
           </button>
           <button
             class="court"
             disabled={props.occupe || !mot().trim()}
-            title={mot().trim() ? undefined : "Dis en un mot ce qui doit changer"}
-            onClick={() => envoyer("changements", "Les changements sont demandés.")}
-          >
-            Demander des changements
-          </button>
+            title={mot().trim() ? undefined : tr("Dis en un mot ce qui doit changer")}
+            onClick={() => envoyer("changements", tr("Les changements sont demandés."))}
+          >{tr("Demander des changements")}</button>
         </Show>
-        <button class="court" disabled={props.occupe || rien()} onClick={() => envoyer("commenter", "Envoyé sur GitHub.")}>
-          {remarques().length > 0 ? `Envoyer ${compter(remarques().length, "remarque")}` : "Commenter"}
+        <button class="court" disabled={props.occupe || rien()} onClick={() => envoyer("commenter", tr("Envoyé sur GitHub."))}>
+          {remarques().length > 0 ? trn(remarques().length, "Envoyer {n} remarque", "Envoyer {n} remarques") : tr("Commenter")}
         </button>
       </div>
     </section>
@@ -700,12 +686,12 @@ function Correction(props: { ctx: ContexteCode; d: Detail; git: EtatGit | null; 
       const joints = await Promise.all(
         lus.map(async (t): Promise<ContextItem[]> => {
           const texte = await g.depot().journal(t.id!).catch(() => "");
-          return texte ? [{ id: `journal ${t.id}`, kind: "code", title: `Journal : ${t.nom}`, text: texte.slice(-JOURNAL_MAX) }] : [];
+          return texte ? [{ id: `journal ${t.id}`, kind: "code", title: tr("Journal : {nom}", { nom: t.nom }), text: texte.slice(-JOURNAL_MAX) }] : [];
         }),
       );
       const texte = demandeCorrection(nom, d, c, "", props.git?.distant?.nom ?? "origin");
-      if (!ctx.sync.say(texte, FIL, joints.flat())) throw new Error("Pas envoyé : la connexion est coupée. Rien n'est perdu, réessaie.");
-      ctx.dire(`${nom} s'en occupe : la demande se mettra à jour quand il aura poussé.`, { libelle: "Voir le fil", agir: ctx.parler });
+      if (!ctx.sync.say(texte, FIL, joints.flat())) throw new Error(tr("Pas envoyé : la connexion est coupée. Rien n'est perdu, réessaie."));
+      ctx.dire(tr("{nom} s'en occupe : la demande se mettra à jour quand il aura poussé.", { nom }), { libelle: tr("Voir le fil"), agir: ctx.parler });
     });
     if (parti) g.poserRelecture(null);
   };
@@ -714,20 +700,20 @@ function Correction(props: { ctx: ContexteCode; d: Detail; git: EtatGit | null; 
       {(bilan) => (
         <div class="gh-correction">
           <p>
-            <strong>À corriger :</strong> {bilan()}.
+            <strong>{tr("À corriger :")}</strong> {bilan()}.
           </p>
           <Show
             when={!props.d.ailleurs}
-            fallback={<p class="small muted">Cette branche est chez {props.d.auteur} : c'est à son auteur de la corriger. Envoie-lui tes remarques.</p>}
+            fallback={<p class="small muted">{tr("Cette branche est chez {auteur} : c'est à son auteur de la corriger. Envoie-lui tes remarques.", { auteur: props.d.auteur })}</p>}
           >
-            <Show when={ctx.agents().length > 0} fallback={<p class="small muted">Ajoute un agent au projet pour lui confier la correction.</p>}>
+            <Show when={ctx.agents().length > 0} fallback={<p class="small muted">{tr("Ajoute un agent au projet pour lui confier la correction.")}</p>}>
               <Show when={props.git && props.git.branche !== props.d.de}>
-                <p class="small muted">Le projet passera de « {props.git!.branche} » à « {props.d.de} ».</p>
+                <p class="small muted">{tr("Le projet passera de « {branche} » à « {de} ».", { branche: props.git!.branche, de: props.d.de })}</p>
               </Show>
               <div class="gh-gestes">
                 <Show when={ctx.agents().length > 1}>
                   <Choix
-                    label="Agent qui corrige"
+                    label={tr("Agent qui corrige")}
                     valeur={agent().id}
                     options={ctx.agents().map((a) => ({ valeur: a.id, libelle: a.name }))}
                     onChange={setAgent}
@@ -735,7 +721,7 @@ function Correction(props: { ctx: ContexteCode; d: Detail; git: EtatGit | null; 
                 </Show>
                 <button class="court" classList={{ primary: props.dAbord }} disabled={props.occupe} onClick={confier}>
                   <Icone nom="agent" taille={14} />
-                  Faire corriger par {ctx.agents().length > 1 ? "cet agent" : agent().name}
+                  {ctx.agents().length > 1 ? tr("Faire corriger par cet agent") : tr("Faire corriger par {nom}", { nom: agent().name })}
                 </button>
               </div>
             </Show>
@@ -754,14 +740,12 @@ function Fusionner(props: { d: Detail; onFermer: () => void; onFusionner: (m: Me
   const tests = () => bilanTests(props.d.tests);
   return (
     <Modal
-      title={`Fusionner dans « ${props.d.vers} » ?`}
+      title={tr("Fusionner dans « {vers} » ?", { vers: props.d.vers })}
       onClose={props.onFermer}
       pied={
         <>
-          <button onClick={props.onFermer}>Annuler</button>
-          <button class="primary" autofocus onClick={() => (garder(methode()), props.onFusionner(methode(), effacer()))}>
-            Fusionner
-          </button>
+          <button onClick={props.onFermer}>{tr("Annuler")}</button>
+          <button class="primary" autofocus onClick={() => (garder(methode()), props.onFusionner(methode(), effacer()))}>{tr("Fusionner")}</button>
         </>
       }
     >
@@ -770,7 +754,11 @@ function Fusionner(props: { d: Detail; onFermer: () => void; onFusionner: (m: Me
           <strong>{props.d.titre}</strong>
           <br />
           <span class="muted small">
-            {compter(props.d.commits, "commit")} de « {props.d.de} », {compter(props.d.fichiersEnTout, "fichier")}. Une fusion ne s'annule pas d'un clic.
+            {tr("{commits} de « {de} », {fichiers}. Une fusion ne s'annule pas d'un clic.", {
+              commits: trn(props.d.commits, "{n} commit", "{n} commits"),
+              de: props.d.de,
+              fichiers: trn(props.d.fichiersEnTout, "{n} fichier", "{n} fichiers"),
+            })}
           </span>
         </p>
         <Show when={tests().ton === "mal" || tests().ton === "attention"}>
@@ -779,7 +767,7 @@ function Fusionner(props: { d: Detail; onFermer: () => void; onFusionner: (m: Me
           </p>
         </Show>
         <fieldset>
-          <legend class="small muted">Dans l'histoire de « {props.d.vers} »</legend>
+          <legend class="small muted">{tr("Dans l'histoire de « {vers} »", { vers: props.d.vers })}</legend>
           <For each={props.d.methodes}>
             {(m) => (
               <label>
@@ -795,7 +783,7 @@ function Fusionner(props: { d: Detail; onFermer: () => void; onFusionner: (m: Me
         <Show when={!props.d.ailleurs && !props.d.effaceSeul}>
           <label>
             <input type="checkbox" checked={effacer()} onChange={(e) => setEffacer(e.currentTarget.checked)} />
-            <span>Effacer « {props.d.de} » sur GitHub ensuite</span>
+            <span>{tr("Effacer « {de} » sur GitHub ensuite", { de: props.d.de })}</span>
           </label>
         </Show>
       </div>

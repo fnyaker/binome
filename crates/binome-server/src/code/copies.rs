@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use axum::http::StatusCode;
 use binome_core::fichiers::{Chemin, Racine, est_texte};
+use binome_langue::tr;
 use binome_store::versions::{Auteur, Changement, Genre, MAX_OBJET, empreinte};
 use serde::{Deserialize, Serialize};
 
@@ -129,7 +130,7 @@ pub(crate) fn noms(chemins: &[String]) -> String {
     let vus: Vec<String> = chemins.iter().take(MAX_NOMS).cloned().collect();
     match chemins.len().saturating_sub(MAX_NOMS) {
         0 => vus.join(", "),
-        n => format!("{}… et {n} de plus", vus.join(", ")),
+        n => tr!("{}… et {n} de plus", vus.join(", ")),
     }
 }
 
@@ -141,24 +142,28 @@ impl MiseAJour {
     /// Pour l'agent.
     pub(crate) fn texte(&self) -> String {
         if self.est_vide() {
-            return "Ta copie est déjà à jour avec le projet.".into();
+            return tr!("Ta copie est déjà à jour avec le projet.").into();
         }
-        let mut out = vec!["Ta copie est à jour avec le projet.".to_string()];
+        let mut out = vec![tr!("Ta copie est à jour avec le projet.").to_string()];
         let mut dire = |quoi: &str, chemins: &[String]| {
             if !chemins.is_empty() {
                 out.push(format!("{quoi} : {}.", noms(chemins)));
             }
         };
         dire(
-            "Repris du projet, relis-les avant d'y toucher",
+            tr!("Repris du projet, relis-les avant d'y toucher"),
             &self.repris,
         );
         dire(
-            "Changés des deux côtés au même endroit, règle toi-même les conflits marqués dans ces fichiers",
+            tr!(
+                "Changés des deux côtés au même endroit, règle toi-même les conflits marqués dans ces fichiers"
+            ),
             &self.conflits,
         );
         dire(
-            "Changés des deux côtés sans fusion possible, ta version est gardée et remplacera celle du projet",
+            tr!(
+                "Changés des deux côtés sans fusion possible, ta version est gardée et remplacera celle du projet"
+            ),
             &self.gardes,
         );
         out.join("\n")
@@ -172,9 +177,9 @@ fn conflit(texte: String) -> Echec {
 fn arbre_entier(racine: &Path) -> Result<Arbre, Echec> {
     let a = arbre::parcourir(racine, "")?;
     if a.tronque {
-        return Err(invalide(
-            "Le projet a trop de fichiers, ou des dossiers illisibles : une copie serait incomplète. Mets ce qui se fabrique dans .gitignore, ou fais travailler l'agent dans le dossier du projet.",
-        ));
+        return Err(invalide(tr!(
+            "Le projet a trop de fichiers, ou des dossiers illisibles : une copie serait incomplète. Mets ce qui se fabrique dans .gitignore, ou fais travailler l'agent dans le dossier du projet."
+        )));
     }
     Ok(a)
 }
@@ -315,7 +320,7 @@ impl Code {
     fn place(&self, cle: &str) -> Result<Place, Echec> {
         let sure = |c: char| c.is_ascii_alphanumeric() || ['-', '_', '@'].contains(&c);
         if cle.is_empty() || !cle.chars().all(sure) {
-            return Err(introuvable("Cette copie n'existe pas."));
+            return Err(introuvable(tr!("Cette copie n'existe pas.")));
         }
         Ok(Place(self.dossier_copies().join(cle)))
     }
@@ -325,7 +330,7 @@ impl Code {
         if p.existe() {
             return Ok(p);
         }
-        Err(introuvable("Cette copie n'existe pas."))
+        Err(introuvable(tr!("Cette copie n'existe pas.")))
     }
 
     /// Où travaille l'agent `cle` quand il a sa copie, faite ou non.
@@ -336,7 +341,7 @@ impl Code {
     /// Un projet qui se ferme n'attend pas la fin d'une copie.
     fn continuer(&self) -> Result<(), Echec> {
         if self.est_ferme() {
-            return Err(interdit("Le projet est fermé."));
+            return Err(interdit(tr!("Le projet est fermé.")));
         }
         Ok(())
     }
@@ -471,7 +476,7 @@ impl Code {
                 aligner(projet, &travail, &relatif)?;
                 out.repris.push(relatif.clone());
             } else if !disque::pareils(&travail, projet, &relatif)? {
-                let (ici, la) = ((&*travail, "ta copie"), (projet, "le projet"));
+                let (ici, la) = ((&*travail, tr!("ta copie")), (projet, tr!("le projet")));
                 match reunir(&base, ici, la, &relatif)? {
                     None => out.gardes.push(relatif.clone()),
                     Some(f) => {
@@ -579,7 +584,7 @@ impl Code {
         let place = self.place_existante(cle)?;
         let chemin = Chemin::lire(chemin).map_err(invalide)?;
         if chemin.racine != Racine::Travail {
-            return Err(invalide("Une copie n'a que les fichiers du projet."));
+            return Err(invalide(tr!("Une copie n'a que les fichiers du projet.")));
         }
         refuser_git(&chemin.relatif)?;
         let avant = texte(&place.base(), &chemin.relatif)?;
@@ -600,17 +605,19 @@ impl Code {
         let mut choisis = self.ecarts(&travail, &base)?;
         if r.sceau.is_some() && r.sceau != Some(sceller(&travail, &choisis)?) {
             return Err(conflit(
-                "La copie a changé entre-temps : regarde à nouveau avant d'accepter.".into(),
+                tr!("La copie a changé entre-temps : regarde à nouveau avant d'accepter.").into(),
             ));
         }
         if let Some(voulus) = &r.chemins {
             if let Some(c) = voulus.iter().find(|c| !choisis.contains(c)) {
-                return Err(introuvable(format!("La copie n'a pas changé « {c} ».")));
+                return Err(introuvable(tr!("La copie n'a pas changé « {c} ».")));
             }
             choisis.retain(|c| voulus.contains(c));
         }
         if choisis.is_empty() {
-            return Err(invalide("Rien à reprendre : la copie n'a rien changé."));
+            return Err(invalide(tr!(
+                "Rien à reprendre : la copie n'a rien changé."
+            )));
         }
         let nom = place.fiche().nom;
         let auteur = Auteur::agent(crate::chat::Instance::de_cle(&r.cle).agent(), &nom);
@@ -733,7 +740,7 @@ fn prevoir(
                 Lu::Absent => Some(Suite::Supprimer),
                 Lu::Fichier(..) => Some(Suite::Prendre),
                 Lu::Autre => {
-                    return Err(invalide(format!(
+                    return Err(invalide(tr!(
                         "« {relatif} » n'est plus un fichier dans la copie : Binome ne reprend que des fichiers."
                     )));
                 }
@@ -741,7 +748,7 @@ fn prevoir(
         } else if disque::pareils(projet, &travail, &relatif)? {
             Some(Suite::Rien)
         } else {
-            reunir(&base, (projet, "le projet"), (&travail, nom), &relatif)?
+            reunir(&base, (projet, tr!("le projet")), (&travail, nom), &relatif)?
                 .filter(|f| f.conflits == 0)
                 .map(|f| Suite::Ecrire(f.texte))
         };
@@ -751,14 +758,14 @@ fn prevoir(
         }
     }
     if !marques.is_empty() {
-        return Err(conflit(format!(
+        return Err(conflit(tr!(
             "Des conflits restent à régler dans la copie : {}.",
             noms(&marques)
         )));
     }
     if !heurts.is_empty() {
         heurts.sort();
-        return Err(conflit(format!(
+        return Err(conflit(tr!(
             "Le projet a changé au même endroit depuis : {}. Mets d'abord la copie à jour, puis règle les conflits.",
             noms(&heurts)
         )));

@@ -533,6 +533,7 @@ dependencies = [
  "binome-agents",
  "binome-connecteur",
  "binome-distant",
+ "binome-langue",
  "binome-maitre",
  "binome-miroir",
  "binome-partage",
@@ -561,6 +562,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-core",
+ "binome-langue",
  "binome-machines",
  "dirs",
  "futures-util",
@@ -586,6 +588,7 @@ dependencies = [
 name = "binome-connaissances"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "candle-core",
  "candle-nn",
  "rusqlite",
@@ -603,6 +606,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "binome-langue",
  "bytes",
  "futures-util",
  "mutants",
@@ -629,14 +633,17 @@ name = "binome-core"
 version = "0.1.0"
 dependencies = [
  "binome-carte",
+ "binome-langue",
  "jsonschema",
  "loro",
+ "mutants",
  "regex",
  "serde",
  "serde_json",
  "serde_norway",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "time",
  "uuid",
 ]
 
@@ -646,6 +653,7 @@ version = "0.1.0"
 dependencies = [
  "binome-agents",
  "binome-connecteur",
+ "binome-langue",
  "binome-maitre",
  "futures-util",
  "mutants",
@@ -663,6 +671,7 @@ name = "binome-flux"
 version = "0.1.0"
 dependencies = [
  "binome-core",
+ "binome-langue",
  "serde",
  "serde_json",
 ]
@@ -679,15 +688,38 @@ dependencies = [
 name = "binome-images"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "image",
  "rayon",
  "serde_json",
 ]
 
 [[package]]
+name = "binome-langue"
+version = "0.1.0"
+dependencies = [
+ "binome-langue-macro",
+ "proc-macro2",
+ "serde_json",
+ "syn 2.0.119",
+ "walkdir",
+]
+
+[[package]]
+name = "binome-langue-macro"
+version = "0.1.0"
+dependencies = [
+ "binome-langue",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "binome-machines"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "serde",
  "serde_json",
 ]
@@ -697,6 +729,7 @@ name = "binome-maitre"
 version = "0.1.0"
 dependencies = [
  "binome-agents",
+ "binome-langue",
  "binome-machines",
  "mutants",
  "serde",
@@ -711,6 +744,7 @@ dependencies = [
 name = "binome-miroir"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "binome-partage",
  "serde",
  "serde_json",
@@ -724,6 +758,7 @@ dependencies = [
 name = "binome-partage"
 version = "0.1.0"
 dependencies = [
+ "binome-langue",
  "ignore",
  "memchr",
  "mutants",
@@ -757,6 +792,7 @@ dependencies = [
  "binome-distant",
  "binome-flux",
  "binome-images",
+ "binome-langue",
  "binome-machines",
  "binome-maitre",
  "binome-miroir",
@@ -785,6 +821,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reqwest",
+ "ring",
  "rust-embed",
  "rustix",
  "rustls",
@@ -811,6 +848,7 @@ name = "binome-store"
 version = "0.1.0"
 dependencies = [
  "binome-core",
+ "binome-langue",
  "binome-machines",
  "chacha20poly1305",
  "flate2",
@@ -834,6 +872,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "binome-agents",
+ "binome-langue",
  "binome-store",
  "futures-util",
  "hound",

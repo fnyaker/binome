@@ -7,7 +7,9 @@ mod couleurs;
 mod doc;
 mod page;
 mod remplacements;
+mod textes;
 
+use binome_langue::tr;
 use std::collections::HashSet;
 
 use loro::{LoroDoc, LoroValue, ValueOrContainer};
@@ -23,6 +25,7 @@ pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
+pub use textes::{Textes, resumer as resumer_textes};
 
 /// Taille par défaut d'une carte.
 pub const LARGEUR: f64 = 360.0;
@@ -153,6 +156,9 @@ pub struct Manifest {
     pub connaissances: bool,
     /// La carte tient les méthodes du projet (`docs/methodes.md`).
     pub methodes: bool,
+    /// La carte pose une question au web et garde la réponse
+    /// (`docs/recherche.md`).
+    pub recherche: bool,
     /// La carte montre ce que valent les tests (`docs/qualite.md`).
     pub qualite: bool,
     /// L'interface y dessine l'équipe : agents, coûts, abonnements (voir
@@ -173,6 +179,8 @@ pub struct Manifest {
     pub editeur_flux: bool,
     /// La carte pose la question d'une étape : l'exécution et l'étape.
     pub demande_flux: Option<(String, String)>,
+    /// Les textes de la carte dans d'autres langues.
+    pub textes: Textes,
     /// Le plugin dont la carte joint les fichiers (`docs/plugins.md` § 3).
     pub plugin: Option<String>,
 }
@@ -226,7 +234,12 @@ impl Manifest {
                 "methodes" => {
                     m.methodes = valeur
                         .as_bool()
-                        .ok_or("manifeste.methodes vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.methodes vaut true ou false."))?;
+                }
+                "recherche" => {
+                    m.recherche = valeur
+                        .as_bool()
+                        .ok_or("manifeste.recherche vaut true ou false.")?;
                 }
                 "qualite" => {
                     m.qualite = valeur
@@ -270,13 +283,14 @@ impl Manifest {
                     m.demande_flux =
                         Some(deux.ok_or("manifeste.demandeFlux nomme execution et etape.")?);
                 }
+                "textes" => m.textes = textes::lire(valeur)?,
                 "plugin" => {
                     let nom = valeur.as_str().filter(|n| crate::plugins::est_nom(n));
-                    m.plugin = Some(nom.ok_or("manifeste.plugin nomme un plugin.")?.into());
+                    m.plugin = Some(nom.ok_or(tr!("manifeste.plugin nomme un plugin."))?.into());
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
                     ));
                 }
             }
@@ -334,6 +348,9 @@ impl Manifest {
         if self.methodes {
             o.insert("methodes".into(), json!(true));
         }
+        if self.recherche {
+            o.insert("recherche".into(), json!(true));
+        }
         if self.qualite {
             o.insert("qualite".into(), json!(true));
         }
@@ -360,6 +377,9 @@ impl Manifest {
                 "demandeFlux".into(),
                 json!({ "execution": execution, "etape": etape }),
             );
+        }
+        if !self.textes.is_empty() {
+            o.insert("textes".into(), json!(self.textes));
         }
         if let Some(nom) = &self.plugin {
             o.insert("plugin".into(), json!(nom));
@@ -1006,7 +1026,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),

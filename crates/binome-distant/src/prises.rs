@@ -5,6 +5,7 @@ use std::io;
 use std::sync::Arc;
 
 use binome_connecteur::{Entete, Lien};
+use binome_langue::tr;
 use binome_maitre::nom_valable;
 use serde_json::json;
 use tempfile::TempDir;
@@ -39,7 +40,7 @@ impl Prises {
         let places = Arc::new(Semaphore::new(CONNEXIONS));
         for nom in noms {
             if !nom_valable(nom) {
-                let dit = format!("« {nom} » n'est pas un nom de socket");
+                let dit = tr!("« {nom} » n'est pas un nom de socket");
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, dit));
             }
             let ecoute = UnixListener::bind(dossier.path().join(nom))?;

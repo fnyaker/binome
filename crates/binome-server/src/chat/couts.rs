@@ -8,6 +8,7 @@ use std::time::Duration;
 use binome_agents::Limite;
 use binome_core::ActorKind;
 use binome_core::protocol::{ChatMessage, Pause, ServerMsg};
+use binome_langue::tr;
 use binome_store::conso::{Budget, Conso, Ligne, Periode, Plafond, Portee, Somme, Tour};
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use serde::Serialize;
@@ -57,21 +58,21 @@ pub(super) fn dollars(millioniemes: u64) -> String {
 
 fn depense(p: Plafond) -> String {
     match p {
-        Plafond::Cout(n, max) => format!("{} sur {}", dollars(n), dollars(max * 10_000)),
-        Plafond::Jetons(n, max) => format!("{} jetons sur {}", nombre(n), nombre(max)),
+        Plafond::Cout(n, max) => tr!("{} sur {}", dollars(n), dollars(max * 10_000)),
+        Plafond::Jetons(n, max) => tr!("{} jetons sur {}", nombre(n), nombre(max)),
         Plafond::Duree(n, max) => {
             let d = |m: u64| duree(u32::try_from(m).unwrap_or(u32::MAX));
-            format!("{} de travail sur {}", d(n), d(max))
+            tr!("{} de travail sur {}", d(n), d(max))
         }
     }
 }
 
 fn sur(p: Periode) -> &'static str {
     match p {
-        Periode::Day => "en 24 heures",
-        Periode::Week => "en 7 jours",
-        Periode::Month => "en 30 jours",
-        Periode::Total => "depuis le début",
+        Periode::Day => tr!("en 24 heures"),
+        Periode::Week => tr!("en 7 jours"),
+        Periode::Month => tr!("en 30 jours"),
+        Periode::Total => tr!("depuis le début"),
     }
 }
 
@@ -79,13 +80,13 @@ fn sur(p: Periode) -> &'static str {
 fn annonce_budget(portee: Portee, budget: &Budget, plafond: Plafond, agent: &str) -> String {
     let combien = format!("{} {}", depense(plafond), sur(budget.period));
     match portee {
-        Portee::Agent(..) => format!(
+        Portee::Agent(..) => tr!(
             "« {agent} » a atteint son budget : {combien}. Il attend. « Reprendre » remet le compteur à zéro ; le budget se change dans les réglages du projet, « Comportement »."
         ),
-        Portee::Projet(_) => format!(
+        Portee::Projet(_) => tr!(
             "Le projet a atteint son budget : {combien}. « {agent} » attend. « Reprendre » remet le compteur à zéro ; le budget se change dans les réglages du projet, « Comportement »."
         ),
-        Portee::Application => format!(
+        Portee::Application => tr!(
             "Binome a atteint son budget : {combien}. « {agent} » attend. « Reprendre » remet le compteur à zéro ; le budget se change dans les Réglages, « Coûts »."
         ),
     }
@@ -253,7 +254,7 @@ impl Inner {
         if avant < seuil && total >= seuil {
             self.post_system(
                 &mut self.state.lock().unwrap(),
-                &format!(
+                &tr!(
                     "Tes agents ont dépensé {} en tout. Avec un abonnement, c'est l'équivalent au prix de l'API, pas une facture. La carte « Équipe » montre le détail, et les Réglages, « Coûts », fixent un budget.",
                     dollars(total)
                 ),
@@ -339,7 +340,7 @@ impl Inner {
             Some(t) => {
                 self.attendre_le_renouvellement(&agent.id, t.jusqua - la);
                 let minutes = (t.jusqua - la).whole_seconds().unsigned_abs().div_ceil(60);
-                let dit = format!(
+                let dit = tr!(
                     "Mode économie : l'abonnement qu'utilise « {} » est à {} %. Il te répond toujours ; ce que les autres agents lui demandent attend le renouvellement, dans {}.",
                     agent.name,
                     t.utilise.floor(),
@@ -386,14 +387,14 @@ impl Inner {
         let abonnement = harness(&agent.harness);
         match encore {
             None => {
-                let texte = format!(
+                let texte = tr!(
                     "L'abonnement ({abonnement}) est renouvelé : « {} » reprend.",
                     agent.name
                 );
                 self.post_system(&mut st, &texte);
             }
             Some(Pause::Economy) => {
-                let texte = format!(
+                let texte = tr!(
                     "L'abonnement ({abonnement}) est renouvelé. « {} » a du travail en attente : « Reprendre » le relance.",
                     agent.name
                 );

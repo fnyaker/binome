@@ -10,6 +10,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 
 use super::Provenance;
 use crate::AppState;
@@ -102,7 +103,13 @@ pub(super) fn router(state: AppState, i: usize) -> Router {
 }
 
 async fn servir(s: &AppState, i: usize, req: Request) -> Response {
-    let refus = || (StatusCode::FORBIDDEN, "Rouvre cet aperçu depuis Binome.").into_response();
+    let refus = || {
+        (
+            StatusCode::FORBIDDEN,
+            tr!("Rouvre cet aperçu depuis Binome."),
+        )
+            .into_response()
+    };
     let Some(actif) = s.acces().actif() else {
         return refus();
     };

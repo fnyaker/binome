@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use binome_agents::container::{PROXY_SOCKET, relay_socket};
+use binome_langue::tr;
 use binome_store::reseau::normalize_host;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpStream, UnixListener};
@@ -134,7 +135,7 @@ impl Upstream {
         if remote.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "adresse du PC ou du réseau local",
+                tr!("adresse du PC ou du réseau local"),
             ));
         }
         TcpStream::connect(&remote[..]).await
@@ -212,28 +213,30 @@ enum Target {
 /// La destination d'une requête, ou la raison de la refuser (400).
 fn target_of(req: &Request) -> Result<Target, &'static str> {
     if req.method.eq_ignore_ascii_case("CONNECT") {
-        let (host, port) = host_port(&req.target, 443).ok_or("adresse illisible")?;
+        let (host, port) = host_port(&req.target, 443).ok_or(tr!("adresse illisible"))?;
         return Ok(Target::Tunnel { host, port });
     }
     let header = req
         .header("host")
-        .map(|h| host_port(h, 80).ok_or("en-tête Host illisible"))
+        .map(|h| host_port(h, 80).ok_or(tr!("en-tête Host illisible")))
         .transpose()?;
     let (host, port, path) = if let Some(rest) = req.target.strip_prefix("http://") {
         let (authority, path) = match rest.find('/') {
             Some(i) => (&rest[..i], rest[i..].to_string()),
             None => (rest, "/".to_string()),
         };
-        let (host, port) = host_port(authority, 80).ok_or("adresse illisible")?;
+        let (host, port) = host_port(authority, 80).ok_or(tr!("adresse illisible"))?;
         if header.as_ref().is_some_and(|(h, _)| *h != host) {
-            return Err("l'en-tête Host ne correspond pas à l'adresse");
+            return Err(tr!("l'en-tête Host ne correspond pas à l'adresse"));
         }
         (host, port, path)
     } else if req.target.starts_with('/') {
-        let (host, port) = header.ok_or("en-tête Host manquant")?;
+        let (host, port) = header.ok_or(tr!("en-tête Host manquant"))?;
         (host, port, req.target.clone())
     } else {
-        return Err("seuls CONNECT et les adresses http:// passent par le proxy");
+        return Err(tr!(
+            "seuls CONNECT et les adresses http:// passent par le proxy"
+        ));
     };
     Ok(Target::Http { host, port, path })
 }
@@ -390,7 +393,7 @@ where
     };
     let Some((head, rest)) = head else {
         return client
-            .write_all(&answer("400 Bad Request", "Requête illisible."))
+            .write_all(&answer("400 Bad Request", tr!("Requête illisible.")))
             .await;
     };
     let request = parse_head(&head);
@@ -398,15 +401,12 @@ where
         Some(Ok(target)) => target,
         Some(Err(why)) => {
             return client
-                .write_all(&answer(
-                    "400 Bad Request",
-                    &format!("Requête refusée : {why}."),
-                ))
+                .write_all(&answer("400 Bad Request", &tr!("Requête refusée : {why}.")))
                 .await;
         }
         None => {
             return client
-                .write_all(&answer("400 Bad Request", "Requête illisible."))
+                .write_all(&answer("400 Bad Request", tr!("Requête illisible.")))
                 .await;
         }
     };
@@ -414,7 +414,7 @@ where
         Target::Tunnel { host, port } | Target::Http { host, port, .. } => (host.clone(), *port),
     };
     if let Err(why) = policy.decide(&host, port) {
-        let body = format!(
+        let body = tr!(
             "Binome a refusé l'accès à {host} : {why}. L'humain peut autoriser ce domaine depuis le fil ; réessaie ensuite."
         );
         return client.write_all(&answer("403 Forbidden", &body)).await;
@@ -422,7 +422,7 @@ where
     let server = match upstream.connect(&host, port).await {
         Ok(s) => s,
         Err(e) => {
-            let body = format!("Binome n'a pas pu joindre {host}:{port} : {e}.");
+            let body = tr!("Binome n'a pas pu joindre {host}:{port} : {e}.");
             return client.write_all(&answer("502 Bad Gateway", &body)).await;
         }
     };

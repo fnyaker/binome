@@ -9,7 +9,5 @@
   ],
   "exemple": "un document (.docx, .odt, .rtf)",
   "memoire": 450,
-  "commit": "3930d1e6f1eca68819695dd225d43c4ca0687220",
-  "i18n": "02f5956811881daad9ea25c87501671b1e140a97",
-  "wasmBindgen": "0.2.129"
+  "commit": "e059dd7ec2d5477a367195d7789ad085a39a8368"
 }

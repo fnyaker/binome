@@ -2,6 +2,7 @@
 
 use std::io::Cursor;
 
+use binome_langue::tr;
 use image::codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder};
 use image::metadata::Orientation;
 use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, RgbaImage};
@@ -38,16 +39,14 @@ impl Format {
             Some("png") => Ok(Format::Png),
             Some("jpg" | "jpeg") => Ok(Format::Jpeg(qualite.clamp(1, 100))),
             Some("webp") => Ok(Format::Webp),
-            _ => Err(format!(
-                "« {nom} » : une image s'écrit en .png, .jpg ou .webp."
-            )),
+            _ => Err(tr!("« {nom} » : une image s'écrit en .png, .jpg ou .webp.")),
         }
     }
 }
 
 pub(crate) fn trop_grande(largeur: u64, hauteur: u64) -> Result<(), String> {
     if largeur * hauteur > MAX_PIXELS {
-        return Err(format!(
+        return Err(tr!(
             "Image trop grande : {largeur} × {hauteur} pixels, {} millions au plus.",
             MAX_PIXELS / 1_000_000
         ));
@@ -64,14 +63,16 @@ fn profil_utile(profil: Vec<u8>) -> Option<Vec<u8>> {
 /// Lit une image, dans le bon sens.
 pub fn lire(octets: &[u8]) -> Result<Lue, String> {
     if octets.len() > MAX_OCTETS {
-        return Err("Image trop lourde : 50 Mio au plus.".into());
+        return Err(tr!("Image trop lourde : 50 Mio au plus.").into());
     }
-    let illisible = |e: image::ImageError| format!("Cette image ne se lit pas : {e}.");
+    let illisible = |e: image::ImageError| tr!("Cette image ne se lit pas : {e}.");
     let lecteur = ImageReader::new(Cursor::new(octets))
         .with_guessed_format()
-        .map_err(|e| format!("Cette image ne se lit pas : {e}."))?;
+        .map_err(|e| tr!("Cette image ne se lit pas : {e}."))?;
     if lecteur.format().is_none() {
-        return Err("Ce fichier n'est pas une image PNG, JPEG, WebP, GIF, BMP ou TIFF.".into());
+        return Err(
+            tr!("Ce fichier n'est pas une image PNG, JPEG, WebP, GIF, BMP ou TIFF.").into(),
+        );
     }
     // La mémoire permise au décodeur (512 Mio) reste celle de la bibliothèque.
     let mut decodeur = lecteur.into_decoder().map_err(illisible)?;
@@ -121,7 +122,7 @@ pub fn ecrire(image: &RgbaImage, profil: Option<&[u8]>, format: Format) -> Resul
         Format::Jpeg(q) => coder(JpegEncoder::new_with_quality(&mut octets, q), profil, quoi),
         Format::Webp => coder(WebPEncoder::new_lossless(&mut octets), profil, quoi),
     }
-    .map_err(|e| format!("Image impossible à écrire : {e}."))?;
+    .map_err(|e| tr!("Image impossible à écrire : {e}."))?;
     Ok(octets)
 }
 

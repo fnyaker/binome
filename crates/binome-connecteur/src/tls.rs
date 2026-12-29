@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use binome_langue::tr;
 use rustls::client::Resumption;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, aws_lc_rs, verify_tls13_signature};
@@ -255,7 +256,7 @@ where
         .1
         .peer_certificates()
         .and_then(|c| c.first())
-        .ok_or_else(|| rate("la machine n'a pas montré son certificat"))?;
+        .ok_or_else(|| rate(tr!("la machine n'a pas montré son certificat")))?;
     Ok((Empreinte::de(montre), flux))
 }
 

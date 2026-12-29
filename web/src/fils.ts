@@ -1,11 +1,12 @@
 // Les fils du projet (docs/fils.md) : leur ordre, leur état et leurs mots.
 
+import { tr, trn } from "./langues/langue";
 import { enCeMoment } from "./activite";
 import { type Channel, type ChatMessage, type ChatState, FIL, type Mentionable, agentDe, filDe } from "./chat";
 
 /** Le nom montré du fil principal. */
 // Stryker disable next-line StringLiteral: un libellé, montré par les composants seulement.
-export const PRINCIPAL = "Fil principal";
+export const PRINCIPAL = () => tr("Fil principal");
 
 export interface FilRange {
   fil: Channel;
@@ -60,7 +61,7 @@ export const etatDes = (chat: Pick<ChatState, "agents" | "permissions">, fils: s
 export function quoiDansLeFil(agents: Mentionable[], chat: ChatState, fil: string): string | null {
   const l = enCeMoment(agents, chat, fil).filter((a) => a.actif);
   if (l.length === 0) return null;
-  if (l.length > 1) return `${l.length} agents au travail`;
+  if (l.length > 1) return trn(l.length, "{n} agent au travail", "{n} agents au travail");
   return `${l[0].nom} : ${l[0].quoi}`;
 }
 
@@ -71,7 +72,7 @@ export function agentsDuFil<A extends Mentionable>(agents: A[], fil: Channel | u
 
 /** Le nom d'un agent là où il travaille : « Assistant », « Assistant · Bras ». */
 export function nomInstance(agents: Mentionable[], channels: Channel[], cle: string): string {
-  const agent = agents.find((a) => a.id === agentDe(cle))?.name ?? "L'agent";
+  const agent = agents.find((a) => a.id === agentDe(cle))?.name ?? tr("L'agent");
   const fil = channels.find((c) => c.id === filDe(cle))?.name;
   return fil ? `${agent} · ${fil}` : agent;
 }

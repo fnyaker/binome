@@ -7,6 +7,7 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use binome_core::recettes::{DONNEES, MONTRER, Recettes};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -221,7 +222,7 @@ fn lancee(room: &Room, nom: &str) -> Result<Arc<Execution>, Refus> {
     room.derniere_execution(nom).ok_or_else(|| {
         Refus(
             StatusCode::NOT_FOUND,
-            format!("« {nom} » n'a pas encore été lancée."),
+            tr!("« {nom} » n'a pas encore été lancée."),
         )
     })
 }

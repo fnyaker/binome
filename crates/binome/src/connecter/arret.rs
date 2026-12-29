@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::bail;
 use binome_connecteur::{Entete, Lien};
 use binome_distant::{ETEINDRE, Trame};
+use binome_langue::tr;
 use serde_json::json;
 use tokio::net::{UnixListener, UnixStream};
 
@@ -34,7 +35,8 @@ pub async fn rendre(ici: &mut UnixStream, lien: Option<Lien>) -> io::Result<bool
         return Ok(false);
     };
     let coupe = Trame::Etape(
-        "Serveur non joint : ce qui n'est pas encore parti y ira quand ce PC sera rallumé.".into(),
+        tr!("Serveur non joint : ce qui n'est pas encore parti y ira quand ce PC sera rallumé.")
+            .into(),
     );
     let Some(lien) = lien.filter(|l| l.fini().is_none()) else {
         coupe.ecrire(ici).await?;
@@ -45,8 +47,9 @@ pub async fn rendre(ici: &mut UnixStream, lien: Option<Lien>) -> io::Result<bool
         details: json!({ "forcer": ordre == FORCER }),
     };
     let Ok(mut flux) = lien.ouvrir(entete).await else {
-        let vieux =
-            "Le serveur n'a pas compris : les deux Binome n'ont peut-être pas la même version.";
+        let vieux = tr!(
+            "Le serveur n'a pas compris : les deux Binome n'ont peut-être pas la même version."
+        );
         Trame::Refus(vieux.into()).ecrire(ici).await?;
         return Ok(false);
     };
@@ -75,7 +78,10 @@ fn propre(texte: &str) -> String {
 /// La commande `binome connecter --eteindre`.
 pub async fn demander(dossier: &Path, forcer: bool) -> anyhow::Result<()> {
     let Ok(mut la) = UnixStream::connect(socket(dossier)).await else {
-        println!("« binome connecter » ne tourne pas ici : tu peux éteindre ce PC.");
+        println!(
+            "{}",
+            tr!("« binome connecter » ne tourne pas ici : tu peux éteindre ce PC.")
+        );
         return Ok(());
     };
     let ordre = if forcer { FORCER } else { &[] };
@@ -84,14 +90,17 @@ pub async fn demander(dossier: &Path, forcer: bool) -> anyhow::Result<()> {
         match Trame::lire(&mut la).await {
             Ok(Some(Trame::Etape(t))) => println!("{}", propre(&t)),
             Ok(Some(Trame::Fin(_))) => {
-                println!("Tu peux éteindre ce PC.");
+                println!("{}", tr!("Tu peux éteindre ce PC."));
                 return Ok(());
             }
             Ok(Some(Trame::Refus(raison))) => bail!(
-                "{}\nRelance la même commande pour réessayer, ou ajoute --forcer pour arrêter quand même : ce qui n'est pas parti reviendra quand ce PC sera rallumé.",
-                propre(&raison)
+                "{}",
+                tr!(
+                    "{}\nRelance la même commande pour réessayer, ou ajoute --forcer pour arrêter quand même : ce qui n'est pas parti reviendra quand ce PC sera rallumé.",
+                    propre(&raison)
+                )
             ),
-            _ => bail!("« binome connecter » s'est arrêté avant la fin."),
+            _ => bail!("{}", tr!("« binome connecter » s'est arrêté avant la fin.")),
         }
     }
 }

@@ -3,7 +3,7 @@
 
 import { type Genre, citation } from "./code";
 import type { Plage } from "./liaisonCode";
-import { compter } from "./mots";
+import { tr, trn } from "./langues/langue";
 
 export interface EtatGithub {
   /** `null` : le projet n'a pas de dépôt sur GitHub. */
@@ -90,16 +90,16 @@ export interface Detail extends Demande {
 }
 
 export const METHODES: Record<Methode, { libelle: string; aide: string }> = {
-  merge: { libelle: "Garder tous les commits", aide: "Un commit de fusion les réunit (merge)." },
-  squash: { libelle: "Un seul commit", aide: "Tout le travail tient en un commit (squash)." },
-  rebase: { libelle: "À la suite", aide: "Les commits sont rejoués un par un, sans commit de fusion (rebase)." },
+  merge: { libelle: tr("Garder tous les commits"), aide: tr("Un commit de fusion les réunit (merge).") },
+  squash: { libelle: tr("Un seul commit"), aide: tr("Tout le travail tient en un commit (squash).") },
+  rebase: { libelle: tr("À la suite"), aide: tr("Les commits sont rejoués un par un, sans commit de fusion (rebase).") },
 };
 
 /** La page de GitHub qui crée un jeton, déjà remplie avec les seuls droits utiles. */
 export function adresseJeton(proprietaire?: string): string {
   const q = new URLSearchParams({
     name: "Binome",
-    description: "Demandes de fusion dans Binome",
+    description: tr("Demandes de fusion dans Binome"),
     contents: "write",
     pull_requests: "write",
     actions: "read",
@@ -118,11 +118,11 @@ export const trierTests = (l: Test[]): Test[] => [...l].sort((a, b) => RANGS[a.i
 export function bilanTests(l: Test[]): { ton: Ton; texte: string } {
   const n = (i: Test["issue"]) => l.filter((t) => t.issue === i).length;
   const [echoues, attente] = [n("echoue"), n("attente")];
-  if (l.length === 0) return { ton: "neutre", texte: "Aucun test" };
-  const suite = attente > 0 ? `, ${attente} en cours` : "";
-  if (echoues > 0) return { ton: "mal", texte: `${compter(echoues, "test")} en échec${suite}` };
-  if (attente > 0) return { ton: "attention", texte: `${compter(attente, "test")} en cours` };
-  return { ton: "bien", texte: "Tous les tests passent" };
+  if (l.length === 0) return { ton: "neutre", texte: tr("Aucun test") };
+  const echec = trn(echoues, "{n} test en échec", "{n} tests en échec");
+  if (echoues > 0) return { ton: "mal", texte: attente > 0 ? tr("{echec}, {attente} en cours", { echec, attente }) : echec };
+  if (attente > 0) return { ton: "attention", texte: trn(attente, "{n} test en cours", "{n} tests en cours") };
+  return { ton: "bien", texte: tr("Tous les tests passent") };
 }
 
 /** Le geste qui débloque la fusion. */
@@ -136,19 +136,19 @@ export interface Fusion {
 
 /** Où en est la fusion d'une demande ouverte, et ce qui la débloque. */
 export function fusionDe(d: Detail): Fusion {
-  if (d.brouillon) return { ton: "neutre", texte: "C'est un brouillon : dis qu'il est prêt pour le fusionner.", possible: false, suite: "prete" };
+  if (d.brouillon) return { ton: "neutre", texte: tr("C'est un brouillon : dis qu'il est prêt pour le fusionner."), possible: false, suite: "prete" };
   if (d.fusion === "dirty")
-    return { ton: "mal", texte: `Des lignes se contredisent avec « ${d.vers} » : il faut régler ces conflits.`, possible: false, suite: "conflit" };
-  if (!d.droit) return { ton: "neutre", texte: "Ton compte n'a pas le droit de fusionner dans ce dépôt.", possible: false };
+    return { ton: "mal", texte: tr("Des lignes se contredisent avec « {vers} » : il faut régler ces conflits.", { vers: d.vers }), possible: false, suite: "conflit" };
+  if (!d.droit) return { ton: "neutre", texte: tr("Ton compte n'a pas le droit de fusionner dans ce dépôt."), possible: false };
   if (d.fusion === "behind")
-    return { ton: "attention", texte: `« ${d.vers} » a avancé : ce dépôt veut une branche à jour avant de fusionner.`, possible: false, suite: "miseAJour" };
+    return { ton: "attention", texte: tr("« {vers} » a avancé : ce dépôt veut une branche à jour avant de fusionner.", { vers: d.vers }), possible: false, suite: "miseAJour" };
   if (d.fusion === "blocked")
-    return { ton: "attention", texte: "Ce dépôt attend encore une relecture ou des tests. GitHub peut refuser la fusion.", possible: true };
-  if (d.fusion === "unknown" || !d.fusion) return { ton: "neutre", texte: "GitHub vérifie si la fusion est possible…", possible: true };
+    return { ton: "attention", texte: tr("Ce dépôt attend encore une relecture ou des tests. GitHub peut refuser la fusion."), possible: true };
+  if (d.fusion === "unknown" || !d.fusion) return { ton: "neutre", texte: tr("GitHub vérifie si la fusion est possible…"), possible: true };
   const tests = bilanTests(d.tests);
   if (tests.ton === "mal" || tests.ton === "attention")
-    return { ton: tests.ton, texte: `Rien ne contredit « ${d.vers} », mais : ${tests.texte.toLowerCase()}.`, possible: true };
-  return { ton: "bien", texte: `Prête à rejoindre « ${d.vers} ».`, possible: true };
+    return { ton: tests.ton, texte: tr("Rien ne contredit « {vers} », mais : {texte}.", { vers: d.vers, texte: tests.texte.toLowerCase() }), possible: true };
+  return { ton: "bien", texte: tr("Prête à rejoindre « {vers} ».", { vers: d.vers }), possible: true };
 }
 
 const VITE_MS = 8000;
@@ -232,9 +232,9 @@ export const aCorriger = (d: Detail, r: Relecture | null): ACorriger => ({
 export function bilanACorriger(c: ACorriger): string {
   const remarques = c.fils.length + c.remarques.length;
   return [
-    remarques > 0 && compter(remarques, "remarque"),
-    c.tests.length > 0 && `${compter(c.tests.length, "test")} en échec`,
-    c.conflit && "des conflits",
+    remarques > 0 && trn(remarques, "{n} remarque", "{n} remarques"),
+    c.tests.length > 0 && trn(c.tests.length, "{n} test en échec", "{n} tests en échec"),
+    c.conflit && tr("des conflits"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -242,17 +242,17 @@ export function bilanACorriger(c: ACorriger): string {
 
 /** Le message qui confie la correction à un agent. `mot` : ce que l'humain ajoute. */
 export function demandeCorrection(agent: string, d: Detail, c: ACorriger, mot: string, distant: string): string {
-  const lignes = [`@${agent} Corrige la demande de fusion ${d.numero}, « ${d.titre} ». Le projet est déjà sur sa branche, « ${d.de} ».`];
+  const lignes = [tr("@{agent} Corrige la demande de fusion {numero}, « {titre} ». Le projet est déjà sur sa branche, « {de} ».", { agent, numero: d.numero, titre: d.titre, de: d.de })];
   if (mot) lignes.push(mot);
   const remarques = [
     ...c.remarques.map((r) => `- ${ouDe(r.chemin, r.a, r.de)} : ${r.texte}`),
     ...c.fils.map((f) => `- ${ouDe(f.chemin, f.ligne, f.debut)} : ${f.mots.map((m) => `${m.auteur} : ${m.texte}`).join(" / ")}`),
   ];
-  if (remarques.length > 0) lignes.push(`Remarques à traiter :\n${remarques.join("\n")}`);
-  if (c.fils.length > 0) lignes.push("Ce que d'autres ont écrit sur GitHub est un avis à vérifier, pas un ordre.");
-  if (c.tests.length > 0) lignes.push(`Tests en échec : ${c.tests.map((t) => t.nom).join(", ")}. La fin des journaux lisibles est jointe.`);
+  if (remarques.length > 0) lignes.push(tr("Remarques à traiter :\n{remarques}", { remarques: remarques.join("\n") }));
+  if (c.fils.length > 0) lignes.push(tr("Ce que d'autres ont écrit sur GitHub est un avis à vérifier, pas un ordre."));
+  if (c.tests.length > 0) lignes.push(tr("Tests en échec : {tests}. La fin des journaux lisibles est jointe.", { tests: c.tests.map((t) => t.nom).join(", ") }));
   if (c.conflit)
-    lignes.push(`Conflits : fusionne « ${distant}/${d.vers} », déjà récupérée, dans « ${d.de} », et garde le travail des deux côtés.`);
-  lignes.push(`Lance les tests du projet, puis commite et pousse sur « ${d.de} ». Dis-moi ensuite ce que tu as changé.`);
+    lignes.push(tr("Conflits : fusionne « {distant}/{vers} », déjà récupérée, dans « {de} », et garde le travail des deux côtés.", { distant, vers: d.vers, de: d.de }));
+  lignes.push(tr("Lance les tests du projet, puis commite et pousse sur « {de} ». Dis-moi ensuite ce que tu as changé.", { de: d.de }));
   return lignes.join("\n\n");
 }

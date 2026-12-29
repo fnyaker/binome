@@ -4,6 +4,7 @@
 
 use std::net::IpAddr;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::serveurs_mcp::{Adresse, adresse};
@@ -51,35 +52,35 @@ impl ModeleImage {
     /// Le même, remis au propre, ou ce qui n'y va pas.
     pub fn valide(&self) -> Result<ModeleImage, String> {
         let nom = self.nom.trim();
-        let ici = |texte: &str| format!("Modèle d'images « {nom} » : {texte}");
+        let ici = |texte: &str| tr!("Modèle d'images « {nom} » : {texte}");
         if nom.is_empty() || nom.chars().count() > MAX_NOM {
-            return Err(format!(
+            return Err(tr!(
                 "Un modèle d'images a un nom de 1 à {MAX_NOM} caractères."
             ));
         }
         let id_net = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
         if self.id.is_empty() || self.id.len() > MAX_ID || !self.id.chars().all(id_net) {
-            return Err(ici(
-                "son id n'a que des minuscules, des chiffres et des tirets.",
-            ));
+            return Err(ici(tr!(
+                "son id n'a que des minuscules, des chiffres et des tirets."
+            )));
         }
         let base = self.adresse.trim().trim_end_matches('/');
         let lue = (base.len() <= MAX_ADRESSE && !base.contains(['?', '#', ' ', '\\']))
             .then(|| adresse(base))
             .flatten();
         let Some(lue) = lue else {
-            return Err(ici(
-                "l'adresse commence par https:// (ou http:// sur ce PC et le réseau local), sans « ? » ni « # ».",
-            ));
+            return Err(ici(tr!(
+                "l'adresse commence par https:// (ou http:// sur ce PC et le réseau local), sans « ? » ni « # »."
+            )));
         };
         if !base.to_ascii_lowercase().starts_with("https:") && !est_proche(&lue) {
-            return Err(ici(
-                "http:// n'est permis que vers ce PC ou le réseau local ; ailleurs, prends https://.",
-            ));
+            return Err(ici(tr!(
+                "http:// n'est permis que vers ce PC ou le réseau local ; ailleurs, prends https://."
+            )));
         }
         let modele = self.modele.trim();
         if modele.chars().count() > MAX_MODELE || modele.contains(char::is_control) {
-            return Err(ici("ce nom de modèle est trop long, ou illisible."));
+            return Err(ici(tr!("ce nom de modèle est trop long, ou illisible.")));
         }
         Ok(ModeleImage {
             id: self.id.clone(),
@@ -118,20 +119,20 @@ fn est_proche(a: &Adresse) -> bool {
 /// La liste remise au propre, ou ce qui n'y va pas.
 pub fn valider(modeles: &[ModeleImage]) -> Result<Vec<ModeleImage>, String> {
     if modeles.len() > MAX_MODELES {
-        return Err(format!("{MAX_MODELES} modèles d'images au plus."));
+        return Err(tr!("{MAX_MODELES} modèles d'images au plus."));
     }
     let mut out: Vec<ModeleImage> = Vec::with_capacity(modeles.len());
     for m in modeles {
         let m = m.valide()?;
         if m.modele.is_empty() {
-            return Err(format!(
+            return Err(tr!(
                 "Modèle d'images « {} » : dis quel modèle prendre.",
                 m.nom
             ));
         }
         // Un agent le choisit par l'un ou l'autre.
         if out.iter().any(|x| x.id == m.id || x.nom == m.nom) {
-            return Err(format!(
+            return Err(tr!(
                 "Deux modèles d'images s'appellent « {} » : change un nom.",
                 m.nom
             ));

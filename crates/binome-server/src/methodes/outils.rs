@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use binome_core::Actor;
 use binome_core::protocol::ApprovalKind;
+use binome_langue::tr;
 use binome_store::heritage::ProjectOptions;
 use serde_json::{Value, json};
 
@@ -20,44 +21,45 @@ use crate::room::Room;
 const TROUVEES: usize = 10;
 
 pub(crate) fn tool_list() -> Vec<Value> {
-    let nom = json!({ "type": "string", "description": "Le nom de la méthode (corriger-un-bug)." });
-    let pour = json!({ "type": "string", "enum": ["projet", "tous"], "default": "projet", "description": "Pour ce projet, ou pour tous les projets de l'humain." });
+    let nom =
+        json!({ "type": "string", "description": tr!("Le nom de la méthode (corriger-un-bug).") });
+    let pour = json!({ "type": "string", "enum": ["projet", "tous"], "default": "projet", "description": tr!("Pour ce projet, ou pour tous les projets de l'humain.") });
     let textes =
         |quoi: &str| json!({ "type": "array", "items": { "type": "string" }, "description": quoi });
     vec![
         json!({
             "name": "chercher_methode",
-            "description": "Trouve les méthodes (manières de faire à suivre ici) qui conviennent à une tâche. Sans question : toutes.",
+            "description": tr!("Trouve les méthodes (manières de faire à suivre ici) qui conviennent à une tâche. Sans question : toutes."),
             "inputSchema": {
                 "type": "object",
-                "properties": { "question": { "type": "string", "description": "Ce que tu as à faire, avec les mots de la demande." } }
+                "properties": { "question": { "type": "string", "description": tr!("Ce que tu as à faire, avec les mots de la demande.") } }
             }
         }),
         json!({
             "name": "lire_methode",
-            "description": "Lit une méthode, à suivre pour la tâche en cours. Avec fichier, lit un des fichiers qui l'accompagnent.",
+            "description": tr!("Lit une méthode, à suivre pour la tâche en cours. Avec fichier, lit un des fichiers qui l'accompagnent."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "nom": nom,
-                    "fichier": { "type": "string", "description": "Un de ses fichiers (references/exemples.md)." }
+                    "fichier": { "type": "string", "description": tr!("Un de ses fichiers (references/exemples.md).") }
                 },
                 "required": ["nom"]
             }
         }),
         json!({
             "name": "ecrire_methode",
-            "description": "Crée une méthode, ou change celle de ce nom : ce que tu ne donnes pas reste. Pour une manière de faire qui resservira, courte et générale ; une décision va dans la mémoire (retenir). Si une méthode utile n'avait pas été citée avec la demande, complète ses mots avec ajouter_mots. N'y mets jamais de secret.",
+            "description": tr!("Crée une méthode, ou change celle de ce nom : ce que tu ne donnes pas reste. Pour une manière de faire qui resservira, courte et générale ; une décision va dans la mémoire (retenir). Si une méthode utile n'avait pas été citée avec la demande, complète ses mots avec ajouter_mots. N'y mets jamais de secret."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "nom": { "type": "string", "description": "Minuscules sans accent, chiffres et tirets : presenter-un-cours." },
-                    "description": { "type": "string", "description": "À quoi elle sert et quand s'en servir, en une phrase." },
-                    "texte": { "type": "string", "description": "Comment s'y prendre, en Markdown : des étapes, ce qu'il faut éviter. Une page au plus." },
-                    "mots": textes("Les mots et bouts de phrases qu'on emploie en demandant cela, les plus parlants d'abord. Remplace la liste."),
-                    "ajouter_mots": textes("Des mots à ajouter à la liste."),
-                    "outils": textes("Les outils de Binome qui la déclenchent (creer_carte) : elle arrive avec leur réponse. Le plus souvent, aucun."),
-                    "rigueur": { "type": "string", "enum": ["rappeler", "proposer"], "description": "Avec un outil : rappeler donne son texte (défaut), proposer son nom seulement." },
+                    "nom": { "type": "string", "description": tr!("Minuscules sans accent, chiffres et tirets : presenter-un-cours.") },
+                    "description": { "type": "string", "description": tr!("À quoi elle sert et quand s'en servir, en une phrase.") },
+                    "texte": { "type": "string", "description": tr!("Comment s'y prendre, en Markdown : des étapes, ce qu'il faut éviter. Une page au plus.") },
+                    "mots": textes(tr!("Les mots et bouts de phrases qu'on emploie en demandant cela, les plus parlants d'abord. Remplace la liste.")),
+                    "ajouter_mots": textes(tr!("Des mots à ajouter à la liste.")),
+                    "outils": textes(tr!("Les outils de Binome qui la déclenchent (creer_carte) : elle arrive avec leur réponse. Le plus souvent, aucun.")),
+                    "rigueur": { "type": "string", "enum": ["rappeler", "proposer"], "description": tr!("Avec un outil : rappeler donne son texte (défaut), proposer son nom seulement.") },
                     "pour": pour
                 },
                 "required": ["nom"]
@@ -65,7 +67,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "retirer_methode",
-            "description": "Retire une méthode qui ne sert plus, ou qui se trompe. L'humain peut la remettre.",
+            "description": tr!("Retire une méthode qui ne sert plus, ou qui se trompe. L'humain peut la remettre."),
             "inputSchema": {
                 "type": "object",
                 "properties": { "nom": nom, "pour": pour },
@@ -120,25 +122,25 @@ fn chercher(room: &Room, qui: &Instance, args: &Value) -> Result<String, String>
     }
     if trouvees.is_empty() {
         return Ok(match fiches.len() {
-            0 => "Il n'y a pas encore de méthode ici.".into(),
-            n => format!(
-                "Aucune des {n} méthodes ne s'en approche. Sans question, je les donne toutes."
-            ),
+            0 => tr!("Il n'y a pas encore de méthode ici.").into(),
+            n => {
+                tr!("Aucune des {n} méthodes ne s'en approche. Sans question, je les donne toutes.")
+            }
         });
     }
     let mut seances = verrou(&room.methodes.seances);
     let presentees = &mut seances.entry(qui.cle()).or_default().presentees;
     let mut out = String::from(if question.is_empty() {
-        "Les méthodes :"
+        tr!("Les méthodes :")
     } else {
-        "Les plus proches d'abord :"
+        tr!("Les plus proches d'abord :")
     });
     for f in trouvees {
         out += &format!("\n- {} : {}", f.nom, courte(&f.description));
         presentees.insert(f.nom.clone());
     }
     drop(seances);
-    out += "\nLis avec lire_methode celle qui s'applique.";
+    out += tr!("\nLis avec lire_methode celle qui s'applique.");
     Ok(room.chat().masque().mask(&out))
 }
 
@@ -146,15 +148,15 @@ fn chercher(room: &Room, qui: &Instance, args: &Value) -> Result<String, String>
 fn illisible(entrees: &[Entree], nom: &str) -> String {
     let ici = || entrees.iter().filter(|e| e.lue.nom == nom);
     if ici().any(|e| e.coupee) {
-        format!("L'humain a coupé la méthode « {nom} » pour ce projet.")
+        tr!("L'humain a coupé la méthode « {nom} » pour ce projet.")
     } else if ici().any(Entree::a_relire) {
-        format!(
+        tr!(
             "La méthode « {nom} » a été écrite hors de Binome : elle attend que l'humain la relise dans la carte Méthodes."
         )
     } else if let Some(raison) = ici().find_map(|e| e.lue.fiche.as_ref().err()) {
-        format!("La méthode « {nom} » ne se lit pas : {raison}")
+        tr!("La méthode « {nom} » ne se lit pas : {raison}")
     } else {
-        format!("Méthode introuvable : « {nom} ». Cherche avec chercher_methode.")
+        tr!("Méthode introuvable : « {nom} ». Cherche avec chercher_methode.")
     }
 }
 
@@ -176,7 +178,7 @@ fn lire(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> {
 }
 
 fn textes(args: &Value, cle: &str) -> Result<Option<Vec<String>>, String> {
-    let refus = || format!("Argument « {cle} » invalide (liste de textes attendue).");
+    let refus = || tr!("Argument « {cle} » invalide (liste de textes attendue).");
     match args.get(cle) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(l)) => {
@@ -194,7 +196,7 @@ fn preparer(room: &Room, s: &Source, args: &Value) -> Result<(Fiche, Option<Lue>
     let ici = s.lire(nom);
     let a_relire = |l: &Lue| !l.connue;
     if ici.as_ref().is_some_and(a_relire) {
-        return Err(format!(
+        return Err(tr!(
             "La méthode « {nom} » a été écrite hors de Binome : l'humain doit d'abord la relire dans la carte Méthodes."
         ));
     }
@@ -225,9 +227,7 @@ fn preparer(room: &Room, s: &Source, args: &Value) -> Result<(Fiche, Option<Lue>
         Some("rappeler") => f.rigueur = Rigueur::Rappeler,
         Some("proposer") => f.rigueur = Rigueur::Proposer,
         Some(r) => {
-            return Err(format!(
-                "Rigueur inconnue : « {r} » (rappeler ou proposer)."
-            ));
+            return Err(tr!("Rigueur inconnue : « {r} » (rappeler ou proposer)."));
         }
     }
     let masque = room.chat().masque();
@@ -247,10 +247,10 @@ fn permis(room: &Room, qui: &Instance, genre: Genre) -> Result<(Actor, ApprovalK
         _ => (e.map(|e| e.shared_methods), ApprovalKind::SharedMethod),
     };
     if reglage.is_none_or(|r| r == ProjectOptions::Refuser) {
-        return Err(
+        return Err(tr!(
             "L'humain garde ces méthodes pour lui (réglage) : propose-lui le texte dans le fil."
-                .into(),
-        );
+        )
+        .into());
     }
     Ok((acteur, kind))
 }
@@ -262,9 +262,9 @@ async fn changer(
     ecrit: bool,
 ) -> Result<String, String> {
     let (genre, ou) = match opt_text_arg(args, "pour")? {
-        None | Some("projet") => (Genre::Projet, "ce projet"),
-        Some("tous") => (Genre::Commun, "tous les projets"),
-        Some(p) => return Err(format!("« pour » vaut projet ou tous, pas « {p} ».")),
+        None | Some("projet") => (Genre::Projet, tr!("ce projet")),
+        Some("tous") => (Genre::Commun, tr!("tous les projets")),
+        Some(p) => return Err(tr!("« pour » vaut projet ou tous, pas « {p} ».")),
     };
     let (acteur, kind) = permis(room, qui, genre)?;
     let (salle, demande) = (Arc::clone(room), args.clone());
@@ -286,15 +286,15 @@ async fn changer(
         (None, l) => l.as_ref().map(|l| l.nom.clone()).unwrap_or_default(),
     };
     let geste = match (&fiche, &avant) {
-        (Some(_), None) => "Créer",
-        (Some(_), Some(_)) => "Changer",
-        _ => "Retirer",
+        (Some(_), None) => tr!("Créer"),
+        (Some(_), Some(_)) => tr!("Changer"),
+        _ => tr!("Retirer"),
     };
     let detail = match (&fiche, &avant) {
         (Some(f), _) => f.brut(),
         (_, l) => l.as_ref().map(|l| l.brut.clone()).unwrap_or_default(),
     };
-    let titre = format!("{geste} la méthode « {nom} », pour {ou}");
+    let titre = tr!("{geste} la méthode « {nom} », pour {ou}");
     room.chat()
         .approve_detail(qui, kind, &titre, &detail)
         .await?;
@@ -305,7 +305,7 @@ async fn changer(
             Some(f) => s.ecrire(f, attendue, &acteur.name),
             // L'humain a accepté de retirer celle qu'il a lue.
             None if s.lire(&nom).map(|l| l.empreinte).as_deref() != attendue => Err(
-                Erreur::Conflit(format!("« {nom} » a changé entre-temps : relis-la.")),
+                Erreur::Conflit(tr!("« {nom} » a changé entre-temps : relis-la.")),
             ),
             None => s.retirer(&nom).map(drop),
         };
@@ -315,18 +315,18 @@ async fn changer(
     })
     .await?;
     Ok(if ecrit {
-        format!("La méthode « {lisible} » est enregistrée pour {ou}.")
+        tr!("La méthode « {lisible} » est enregistrée pour {ou}.")
     } else {
-        format!("La méthode « {lisible} » est retirée. L'humain peut la remettre.")
+        tr!("La méthode « {lisible} » est retirée. L'humain peut la remettre.")
     })
 }
 
 fn pas_la(nom: &str, genre: Genre) -> String {
     let ou = match genre {
-        Genre::Projet => "de ce projet",
-        _ => "de tous les projets",
+        Genre::Projet => tr!("de ce projet"),
+        _ => tr!("de tous les projets"),
     };
-    format!(
+    tr!(
         "« {nom} » n'est pas une méthode {ou}. Une méthode qui vient d'ailleurs se coupe dans la carte Méthodes, par l'humain."
     )
 }

@@ -13,6 +13,7 @@ use binome_agents::container::{self, Runtime as Engine};
 use binome_core::compose::{self, Compose, Monde};
 use binome_core::fichiers::Chemin;
 use binome_core::recettes::{DONNEES, FICHIER, MONTRER, Recette, Recettes, SERVICES, resume};
+use binome_langue::{texte, tr};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -27,7 +28,9 @@ use crate::fichiers::Racines;
 use crate::reseau::Tache;
 use crate::room::Room;
 
-pub(super) const PAS_EN_COPIE: &str = "Les services partent du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie, puis appelle deployer.";
+pub(super) const PAS_EN_COPIE: &str = texte!(
+    "Les services partent du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie, puis appelle deployer."
+);
 /// Un fichier Compose plus gros (256 Kio) n'en est pas un.
 const FICHIER_MAX: u64 = 262_144;
 /// Le temps qu'ont les services pour revenir, et la recette pour les remplir.
@@ -56,7 +59,7 @@ impl Plan {
         let texte = |chemin: &str| -> Result<String, String> {
             racines.lire_chemin(&Chemin::lire(chemin)?)?;
             let octets = lire(travail, &situer(travail, chemin)?.0)?;
-            String::from_utf8(octets).map_err(|e| format!("ne se lit pas : {e}"))
+            String::from_utf8(octets).map_err(|e| tr!("ne se lit pas : {e}"))
         };
         let a_creer = RefCell::new(Vec::new());
         let chemin = |relatif: &str| -> Result<String, String> {
@@ -102,7 +105,7 @@ impl Plan {
     /// Le dossier du projet, en texte.
     pub(crate) fn racine(&self) -> Result<&str, String> {
         let nom = self.travail.to_str();
-        nom.ok_or_else(|| "Le dossier du projet a un nom que Binome ne sait pas lire.".into())
+        nom.ok_or_else(|| tr!("Le dossier du projet a un nom que Binome ne sait pas lire.").into())
     }
 
     /// Copie dans un dossier neuf, sous `vers`, ce dont partent les images : le
@@ -118,7 +121,7 @@ impl Plan {
         if contextes.is_empty() {
             return Ok(None);
         }
-        let rate = |e: std::io::Error| format!("Copie pour les images : {e}.");
+        let rate = |e: std::io::Error| tr!("Copie pour les images : {e}.");
         std::fs::create_dir_all(vers).map_err(rate)?;
         let vers = vers.canonicalize().map_err(rate)?;
         let copie = tempfile::tempdir_in(vers).map_err(rate)?;
@@ -136,7 +139,7 @@ impl Plan {
 
     /// Ce que l'humain lit avant d'accepter.
     pub(crate) fn detail(&self) -> String {
-        let mut lignes = vec![format!("Services : {}.", self.compose.resume())];
+        let mut lignes = vec![tr!("Services : {}.", self.compose.resume())];
         let ports: Vec<String> = self
             .compose
             .publies()
@@ -144,9 +147,11 @@ impl Plan {
             .map(|(p, _)| p.to_string())
             .collect();
         if !ports.is_empty() {
-            lignes.push(format!("Ports ouverts sur ce PC : {}.", ports.join(", ")));
+            lignes.push(tr!("Ports ouverts sur ce PC : {}.", ports.join(", ")));
         }
-        lignes.push("Leurs images se téléchargent ou se fabriquent avec le réseau du PC.".into());
+        lignes.push(
+            tr!("Leurs images se téléchargent ou se fabriquent avec le réseau du PC.").into(),
+        );
         lignes.extend(self.compose.notes.iter().cloned());
         lignes.join("\n")
     }
@@ -204,14 +209,14 @@ fn copier(
 fn lire(travail: &Path, chemin: &str) -> Result<Vec<u8>, String> {
     match disque::lire(travail, chemin, FICHIER_MAX) {
         Ok(Lu::Fichier(_, Some(octets))) => Ok(octets),
-        Ok(Lu::Fichier(_, None)) => Err("est trop gros".into()),
-        Ok(_) => Err("n'est pas un fichier".into()),
-        Err(e) => Err(format!("ne se lit pas : {e}")),
+        Ok(Lu::Fichier(_, None)) => Err(tr!("est trop gros").into()),
+        Ok(_) => Err(tr!("n'est pas un fichier").into()),
+        Err(e) => Err(tr!("ne se lit pas : {e}")),
     }
 }
 
 fn refus(fichier: &str, raisons: &[String]) -> String {
-    format!(
+    tr!(
         "Binome ne lance pas {fichier} :\n- {}",
         raisons.join("\n- ")
     )
@@ -233,9 +238,11 @@ fn situer(travail: &Path, relatif: &str) -> Result<(String, bool), String> {
         .ancestors()
         .find(|a| a.symlink_metadata().is_ok())
         .unwrap_or(travail);
-    let reel = connu.canonicalize().map_err(|_| "ne mène nulle part")?;
+    let reel = connu
+        .canonicalize()
+        .map_err(|_| tr!("ne mène nulle part"))?;
     let Ok(dedans) = reel.strip_prefix(travail) else {
-        return Err("mène hors du dossier du projet, par un lien".into());
+        return Err(tr!("mène hors du dossier du projet, par un lien").into());
     };
     let reste = brut.strip_prefix(connu).unwrap_or(Path::new(""));
     let existe = reste.as_os_str().is_empty();
@@ -247,7 +254,7 @@ fn situer(travail: &Path, relatif: &str) -> Result<(String, bool), String> {
     };
     let entier = entier
         .to_str()
-        .ok_or("a un nom que Binome ne sait pas lire")?;
+        .ok_or(tr!("a un nom que Binome ne sait pas lire"))?;
     Ok((entier.to_string(), existe))
 }
 
@@ -392,7 +399,7 @@ impl Room {
             return if r.trouver(nom)?.est_compose() {
                 Ok(nom.into())
             } else {
-                Err(format!(
+                Err(tr!(
                     "« {nom} » n'est pas une recette « compose » : lance-la avec lancer_recette."
                 ))
             };
@@ -402,7 +409,7 @@ impl Room {
         }
         let proposees = self.proposer_recettes()?.recettes;
         let Some((_, services)) = proposees.into_iter().find(|(_, r)| r.est_compose()) else {
-            return Err(format!(
+            return Err(tr!(
                 "Le projet n'a pas de fichier Compose. Écris compose.yaml, puis la recette dans {FICHIER} : {{ \"{SERVICES}\": {{ \"compose\": \"compose.yaml\" }} }}."
             ));
         };
@@ -413,7 +420,7 @@ impl Room {
             MONTRER
         };
         if r.recettes.contains_key(nom) {
-            return Err(format!(
+            return Err(tr!(
                 "La recette « {nom} » existe déjà et ne lance pas le fichier Compose : ajoute-en une autre dans {FICHIER}."
             ));
         }
@@ -500,9 +507,7 @@ impl Room {
             return Ok(siennes.collect::<Vec<_>>().join("\n"));
         };
         if !s.services.iter().any(|x| x.nom == service) {
-            return Err(format!(
-                "« {service} » n'est pas un service de cette recette."
-            ));
+            return Err(tr!("« {service} » n'est pas un service de cette recette."));
         }
         let texte = container::logs(&s.moteur, &compose::conteneur(&s.nom, service)).await?;
         Ok(resume::nettoyer(&self.chat().masquer(&texte)))
@@ -520,7 +525,7 @@ impl Room {
         let services = r.recettes.get(nom).is_some_and(Recette::est_compose);
         let remplir = r.recettes.contains_key(DONNEES);
         if !services && !remplir {
-            return Err(format!(
+            return Err(tr!(
                 "Le projet ne dit pas comment remettre ses données d'essai : il faut une recette « {DONNEES} » dans {FICHIER}."
             ));
         }
@@ -533,7 +538,7 @@ impl Room {
             let chez = self.chat().chez_des_services(agent, |_| {}).await?;
             let compose = nom_compose(&self.id, nom);
             let n = container::remove_volumes(&chez.moteur(), &self.id, &compose).await?;
-            dits.push(format!(
+            dits.push(tr!(
                 "Volumes effacés : {n}. Les services repartent de zéro."
             ));
             let e = self.lancer_recette(nom, agent)?;
@@ -547,7 +552,7 @@ impl Room {
             let montree = self.derniere_execution(nom).filter(|e| !e.etat().finie());
             if montree.is_some_and(|e| !e.definition.est_compose()) {
                 attendre(&self.lancer_recette(nom, agent)?).await?;
-                dits.push(format!("« {nom} » est relancée."));
+                dits.push(tr!("« {nom} » est relancée."));
             }
         }
         Ok(dits.join("\n\n"))

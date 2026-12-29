@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use binome_core::protocol::ServerMsg;
 use binome_core::recettes::{self, FICHIER, IGNORES, Recettes, Recharge};
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 
 pub(crate) use execution::{Etat, Execution, retirer_conteneur, signaler};
@@ -44,7 +45,7 @@ const DOSSIERS_MAX: usize = 4000;
 /// Un fichier plus gros est comparé par sa taille et sa date.
 const LU_MAX: u64 = 4 * 1024 * 1024;
 
-const ARCHIVE: &str = "Le projet est archivé : aucune recette ne se lance.";
+const ARCHIVE: &str = texte!("Le projet est archivé : aucune recette ne se lance.");
 
 /// Le dossier personnel des conteneurs de recettes d'un projet : ce que
 /// Cargo, npm… téléchargent y reste d'un lancement à l'autre.
@@ -208,17 +209,17 @@ impl Room {
         ailleurs: Option<&Ailleurs>,
     ) -> Result<Arc<Execution>, String> {
         if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
+            return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         if self.is_closed() || self.chat().is_archived() {
-            return Err(ARCHIVE.into());
+            return Err(dire(ARCHIVE).into());
         }
         let recettes = self.recettes_dans(ailleurs)?.ok_or_else(|| {
-            format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
+            tr!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
         })?;
         let definition = recettes.trouver(nom)?.clone();
         if ailleurs.is_some() && definition.est_compose() {
-            return Err(services::PAS_EN_COPIE.into());
+            return Err(dire(services::PAS_EN_COPIE).into());
         }
         let cle = ailleurs.map_or(nom.to_string(), |a| a.cle(nom));
         let nom = cle.as_str();
@@ -226,7 +227,7 @@ impl Room {
             let mut t = self.atelier.table.lock().unwrap();
             if let Some(d) = t.dernieres.get(nom).filter(|d| !d.etat().finie()) {
                 if !definition.serveur && !d.definition.serveur {
-                    return Err(format!("« {nom} » est déjà en cours."));
+                    return Err(tr!("« {nom} » est déjà en cours."));
                 }
                 if d.etat() != Etat::Prete {
                     d.arreter();
@@ -296,7 +297,7 @@ impl Room {
 
     /// Arrête toutes les recettes (arrêt d'urgence, archivage, fermeture).
     pub(crate) fn arreter_recettes(&self) {
-        self.couper_epreuve(epreuves::ARRETES);
+        self.couper_epreuve(dire(epreuves::ARRETES));
         let noms: Vec<String> = {
             let t = self.atelier.table.lock().unwrap();
             t.dernieres.keys().cloned().collect()
@@ -495,7 +496,9 @@ impl Room {
         // Sur le PC, l'humain a accepté cette commande-là : une autre ne part
         // pas toute seule.
         if e.sur_le_pc() && nouvelle != Some(&e.definition) {
-            e.noter("La recette a changé : relance-la toi-même pour lancer la nouvelle commande.");
+            e.noter(tr!(
+                "La recette a changé : relance-la toi-même pour lancer la nouvelle commande."
+            ));
             return;
         }
         if !self
@@ -506,7 +509,7 @@ impl Room {
             .compter_relance(Instant::now())
         {
             e.noter(
-                "Trop de relances en une minute : précise « surveille » dans la recette si elle réécrit ses propres fichiers.",
+                tr!("Trop de relances en une minute : précise « surveille » dans la recette si elle réécrit ses propres fichiers."),
             );
             return;
         }

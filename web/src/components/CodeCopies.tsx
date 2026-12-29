@@ -8,7 +8,6 @@ import { agentDe, filDe } from "../chat";
 import { type Changement, bilan, nomDe } from "../code";
 import type { CodeApi } from "../codeApi";
 import { type Copie, bilanMiseAJour, etatDe, suiteMiseAJour } from "../copies";
-import { compter, de } from "../mots";
 import type { ProjectSync } from "../sync";
 import { LignesChangees } from "./CodeChangements";
 import { Bilan } from "./CodeDiff";
@@ -16,9 +15,13 @@ import { Echec, type SourceDiff } from "./CodeDifference";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
 import Modal from "./Modal";
+import { tr, trn } from "../langues/langue";
 
 /** Le réglage qui donne sa copie à un agent, tel qu'il s'appelle. */
-const REGLAGE = "Dossier de travail des agents";
+const REGLAGE = tr("Dossier de travail des agents");
+
+/** « La copie d'Ada » : devant une voyelle, une autre phrase. */
+const elide = (nom: string) => /^[aeiouyàâäéèêëîïôöùûü]/i.test(nom);
 
 /** Les copies du projet, relues quand l'une change ou qu'un agent commence ou finit. */
 export function suivreCopies(sync: ProjectSync, api: CodeApi) {
@@ -67,13 +70,15 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     faits.forEach(ctx.aMoi);
     const version = (await ctx.api.versions({}).catch(() => [])).find((v) => v.auteur.id === agentDe(c.id));
     ctx.dire(
-      `${faits.length === 1 ? `${nomDe(faits[0])} est repris` : `${compter(faits.length, "fichier")} repris`} dans le projet.`,
+      faits.length === 1
+        ? tr("{fichier} est repris dans le projet.", { fichier: nomDe(faits[0]) })
+        : trn(faits.length, "{n} fichier repris dans le projet.", "{n} fichiers repris dans le projet."),
       version && {
-        libelle: "Annuler",
+        libelle: tr("Annuler"),
         agir: () =>
           void faire(async () => {
             const { refuses } = await ctx.api.annuler(version.id, null);
-            if (refuses.length > 0) throw new Error(refuses.map((r) => `${nomDe(r.chemin)} : ${r.raison}`).join(" "));
+            if (refuses.length > 0) throw new Error(refuses.map((r) => tr("{fichier} : {raison}", { fichier: nomDe(r.chemin), raison: r.raison })).join(" "));
           }),
       },
     );
@@ -87,8 +92,8 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
         suite === null
           ? undefined
           : {
-              libelle: `Les confier à ${c.nom}`,
-              agir: () => !ctx.sync.say(suite, filDe(c.id)) && ctx.echouer(new Error("Binome ne répond pas : rien n'est parti.")),
+              libelle: tr("Les confier à {nom}", { nom: c.nom }),
+              agir: () => !ctx.sync.say(suite, filDe(c.id)) && ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti."))),
             },
       );
     });
@@ -96,7 +101,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     faire(async () => {
       await ctx.api.effacerCopie(c.id);
       if (ctx.contenu()?.t === "diff") ctx.fermerContenu();
-      ctx.dire(`La copie ${de(c.nom)} est effacée.`);
+      ctx.dire(elide(c.nom) ? tr("La copie d'{nom} est effacée.", { nom: c.nom }) : tr("La copie de {nom} est effacée.", { nom: c.nom }));
     });
 
   const montrer = (c: Copie, f: Changement) => {
@@ -104,7 +109,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
     let sceau = c.sceau;
     const source: SourceDiff = {
       cle: `copie ${c.id}`,
-      titre: `Copie ${de(c.nom)}`,
+      titre: elide(c.nom) ? tr("Copie d'{nom}", { nom: c.nom }) : tr("Copie de {nom}", { nom: c.nom }),
       vivante: true,
       auteur: { sorte: "agent", id: c.id, nom: c.nom },
       lire: async () => {
@@ -126,21 +131,19 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
   return (
     <div class="code-liste">
       <Show when={erreur()}>{(e) => <Echec texte={e()} onReessayer={lire} />}</Show>
-      <Show when={liste()} fallback={<Show when={!erreur()}>{<p class="code-attente">Chargement…</p>}</Show>}>
+      <Show when={liste()} fallback={<Show when={!erreur()}>{<p class="code-attente">{tr("Chargement…")}</p>}</Show>}>
         <For
           each={liste()!.map((c) => c.id)}
           fallback={
             <div class="code-vide vide">
-              <p>{ctx.enCopie() ? "Aucune copie pour l'instant." : "Aucun agent n'a de copie à relire."}</p>
+              <p>{ctx.enCopie() ? tr("Aucune copie pour l'instant.") : tr("Aucun agent n'a de copie à relire.")}</p>
               <p class="small muted">
                 {ctx.enCopie()
-                  ? "Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici."
-                  : "Donne à chacun sa copie : ils avancent en même temps sans se gêner, et leur travail n'entre dans le projet qu'une fois relu."}
+                  ? tr("Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici.")
+                  : tr("Donne à chacun sa copie : ils avancent en même temps sans se gêner, et leur travail n'entre dans le projet qu'une fois relu.")}
               </p>
               <Show when={!ctx.seule()}>
-                <button class="court" classList={{ primary: !ctx.enCopie() }} onClick={() => ctx.regler(REGLAGE)}>
-                  Régler les copies
-                </button>
+                <button class="court" classList={{ primary: !ctx.enCopie() }} onClick={() => ctx.regler(REGLAGE)}>{tr("Régler les copies")}</button>
               </Show>
             </div>
           }
@@ -170,13 +173,11 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
                   <LignesChangees l={c().fichiers} actif={(f) => affiche(id, f)} onOuvrir={(f) => montrer(c(), f)} />
                   <Show when={c().retard > 0}>
                     <p class="code-copie-dit small">
-                      {compter(c().retard, "fichier")} du projet {c().retard > 1 ? "ont" : "a"} changé depuis.
+                      {trn(c().retard, "{n} fichier du projet a changé depuis.", "{n} fichiers du projet ont changé depuis.")}
                     </p>
                   </Show>
                   <Show when={c().occupe}>
-                    <p class="code-copie-dit small" role="status">
-                      {c().nom} y travaille : attends la fin de son tour pour agir.
-                    </p>
+                    <p class="code-copie-dit small" role="status">{tr("{nom} y travaille : attends la fin de son tour pour agir.", { nom: c().nom })}</p>
                   </Show>
                   <Show when={!ctx.seule()}>
                     <div class="code-copie-gestes">
@@ -184,26 +185,22 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
                         <button
                           class="court primary"
                           disabled={bloque()}
-                          title="Fait entrer tout ce travail dans le projet"
+                          title={tr("Fait entrer tout ce travail dans le projet")}
                           onClick={() => faire(() => reprendre(c(), null, c().sceau))}
-                        >
-                          Tout reprendre
-                        </button>
+                        >{tr("Tout reprendre")}</button>
                       </Show>
                       <Show when={c().retard > 0}>
                         <button
                           class="court"
                           disabled={bloque()}
-                          title="Apporte dans la copie ce qui a changé dans le projet"
+                          title={tr("Apporte dans la copie ce qui a changé dans le projet")}
                           onClick={() => mettreAJour(c())}
-                        >
-                          Mettre à jour
-                        </button>
+                        >{tr("Mettre à jour")}</button>
                       </Show>
                       <button
                         class="icon"
-                        aria-label="Effacer la copie"
-                        title="Effacer la copie"
+                        aria-label={tr("Effacer la copie")}
+                        title={tr("Effacer la copie")}
                         disabled={bloque()}
                         onClick={() => (c().fichiers.length > 0 || c().probleme ? setAEffacer(c()) : void effacer(c()))}
                       >
@@ -221,21 +218,18 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
         {(c) => (
           <Portal>
             <Modal
-              title={`Effacer la copie ${de(c.nom)} ?`}
+              title={elide(c.nom) ? tr("Effacer la copie d'{nom} ?", { nom: c.nom }) : tr("Effacer la copie de {nom} ?", { nom: c.nom })}
               onClose={() => setAEffacer(null)}
               pied={
                 <>
-                  <button autofocus onClick={() => setAEffacer(null)}>
-                    Annuler
-                  </button>
-                  <button class="danger" onClick={() => (setAEffacer(null), void effacer(c))}>
-                    Effacer
-                  </button>
+                  <button autofocus onClick={() => setAEffacer(null)}>{tr("Annuler")}</button>
+                  <button class="danger" onClick={() => (setAEffacer(null), void effacer(c))}>{tr("Effacer")}</button>
                 </>
               }
             >
               <p class="doc-suppression">
-                Son travail qui n'est pas repris dans le projet est perdu. {c.vivant && "Au prochain message, l'agent repart d'une copie neuve."}
+                {tr("Son travail qui n'est pas repris dans le projet est perdu.")}{" "}
+                {c.vivant && tr("Au prochain message, l'agent repart d'une copie neuve.")}
               </p>
             </Modal>
           </Portal>

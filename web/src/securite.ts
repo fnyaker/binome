@@ -2,6 +2,7 @@
 // conteneurs (voir docs/securite.md).
 
 import type { ApprovalKind, Limit, StopReport } from "./api";
+import { tr } from "./langues/langue";
 
 /** Miroir de `binome_store::settings::DEFAULT_EMERGENCY_SHORTCUT` : aucun
  * navigateur ne s'en sert. */
@@ -85,8 +86,8 @@ export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
 /** Celles-ci ont leurs propres modes (heritage.ts), et ne sont pas dans la liste. */
 const AUTRES_DEMANDES: Record<string, string> = {
   projectOptions: "Option ajoutée au projet",
-  projectMethod: "Méthode du projet",
-  sharedMethod: "Méthode de tous les projets",
+  projectMethod: tr("Méthode du projet"),
+  sharedMethod: tr("Méthode de tous les projets"),
 };
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */

@@ -15,6 +15,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use serde::Serialize;
 
@@ -141,7 +142,7 @@ fn couper(texte: &str, max: usize) -> String {
         return texte.into();
     }
     let fin = texte.floor_char_boundary(max);
-    format!("{}… (coupé)\n", &texte[..fin])
+    tr!("{}… (coupé)\n", &texte[..fin])
 }
 
 /// Le disque plein ou interdit ne doit jamais gêner le moteur : le terminal,
@@ -169,7 +170,7 @@ pub(crate) struct Vu {
 impl AppState {
     /// Donne au moteur le journal où ses traces s'écrivent déjà.
     pub fn suivre_journal(&self, journal: Arc<Journal>) {
-        journal.cacher(&[("jeton de Binome".into(), self.token().into())]);
+        journal.cacher(&[(tr!("jeton de Binome").into(), self.token().into())]);
         self.coffre().noter_dans(journal);
     }
 
@@ -190,7 +191,7 @@ impl AppState {
             Ok(Ok(l)) => l,
             _ => {
                 return Err(ApiError::Unavailable(
-                    "Le trousseau ne répond pas : sans lui, Binome ne sait pas quels secrets masquer, et garde son journal fermé.".into(),
+                    tr!("Le trousseau ne répond pas : sans lui, Binome ne sait pas quels secrets masquer, et garde son journal fermé.").into(),
                 ));
             }
         };
@@ -220,7 +221,7 @@ pub(crate) async fn lire(State(s): State<AppState>) -> Result<Json<Vu>, ApiError
 /// `GET /api/journal-technique/export` : tout, en texte simple.
 pub(crate) async fn exporter(State(s): State<AppState>) -> Result<String, ApiError> {
     let texte = s.journal_masque().await?;
-    Ok(format!(
+    Ok(tr!(
         "Journal technique de Binome {}, {}\n\n{texte}",
         env!("CARGO_PKG_VERSION"),
         crate::diagnostic::systeme()

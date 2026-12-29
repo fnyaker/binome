@@ -36,6 +36,7 @@ import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
 import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
+import ChampLangue from "./ChampLangue";
 import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import JournalTechnique from "./JournalTechnique";
 import EntretienSection from "./EntretienSection";
@@ -150,6 +151,7 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
+      <ChampLangue onChange={(language) => tenter({ ...s(), language })} />
       <Ligne nom="Thème">
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>
@@ -457,6 +459,19 @@ export default function SettingsDialog(props: {
               type="checkbox"
               checked={s().projectContainer}
               onChange={(e) => save({ ...s(), projectContainer: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
+        <Ligne
+          nom="Barrière renforcée"
+          aide="À l'essai, pour du code dont tu te méfies. Une faille de Linux ne suffit plus pour sortir d'un conteneur, mais lire et écrire beaucoup de petits fichiers est bien plus lent. Il faut Podman et gVisor : lance « sudo binome barriere » sur le serveur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().strongBarrier}
+              onChange={(e) => save({ ...s(), strongBarrier: e.currentTarget.checked })}
             />
           )}
         </Ligne>

@@ -6,8 +6,8 @@ les Réglages, et sert à tous les projets.
 ## 1. Pour l'humain
 
 - **Réglages, « Rôles »** : un nom, une consigne, des droits, un modèle
-  conseillé. Binome en propose quatre au départ : Architecte, Relecteur,
-  Testeur, Avocat du diable. Ils se changent et se retirent comme les autres.
+  conseillé. Binome en propose cinq au départ : Architecte, Relecteur,
+  Testeur, Avocat du diable, Chercheur ([recherche.md](recherche.md)). Ils se changent et se retirent comme les autres.
 - **Réglages du projet, « Agents »** : le rôle de chaque agent. Un agent ajouté
   avec un rôle en prend le nom.
 - **Modèle conseillé** : donné à l'agent avec le rôle, à l'instant où on le
@@ -40,6 +40,10 @@ cartes, ni Git, et ne lance ni recette ni flux.
 prend un `role`, qui vaut dans ce fil seulement ([fils.md](fils.md)). Un fil ne
 donne pas plus de droits : un agent en lecture seule n'y reçoit qu'un rôle en
 lecture seule.
+
+Une étape de flux prête un rôle à une copie de l'agent (`role`, voir
+[flux.md](flux.md)) : un rôle des réglages, ou à défaut un rôle livré en lecture
+seule, même retiré des réglages.
 
 ## 4. Moteur
 

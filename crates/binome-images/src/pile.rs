@@ -1,6 +1,7 @@
 //! La pile d'opérations (docs/images.md § 2) : lue d'un JSON que l'humain ou un
 //! agent a écrit, donc vérifiée champ par champ, puis appliquée dans l'ordre.
 
+use binome_langue::tr;
 use image::{RgbaImage, imageops};
 use serde_json::{Map, Value};
 
@@ -53,7 +54,7 @@ const NOMS: &str = "recadrer, tourner, retourner, redimensionner, lumiere, coule
 
 /// `[x, y, largeur, hauteur]`, de 0 à 1.
 pub fn lire_zone(v: &Value) -> Result<Zone, String> {
-    let faux = || "« zone » est [x, y, largeur, hauteur], de 0 à 1.".to_string();
+    let faux = || tr!("« zone » est [x, y, largeur, hauteur], de 0 à 1.").to_string();
     let n: Vec<f64> = v
         .as_array()
         .ok_or_else(faux)?
@@ -96,12 +97,12 @@ impl<'a> Champs<'a> {
         };
         let n = v.as_f64().filter(|n| (min..=max).contains(n));
         n.map(Some)
-            .ok_or_else(|| format!("« {nom} » est un nombre de {min} à {max}."))
+            .ok_or_else(|| tr!("« {nom} » est un nombre de {min} à {max}."))
     }
 
     fn demande(&mut self, nom: &'static str, min: f64, max: f64) -> Result<f64, String> {
         self.nombre(nom, min, max)?
-            .ok_or_else(|| format!("« {nom} » manque."))
+            .ok_or_else(|| tr!("« {nom} » manque."))
     }
 
     /// De −100 à 100, rendu de −1 à 1 ; absent : 0.
@@ -118,7 +119,7 @@ impl<'a> Champs<'a> {
     }
 
     fn zone_demandee(&mut self) -> Result<Zone, String> {
-        self.zone()?.ok_or_else(|| "« zone » manque.".into())
+        self.zone()?.ok_or_else(|| tr!("« zone » manque.").into())
     }
 
     fn couleur(&mut self) -> Result<Option<[u8; 3]>, String> {
@@ -129,13 +130,15 @@ impl<'a> Champs<'a> {
         hexa.filter(|t| t.len() == 6 && t.bytes().all(|b| b.is_ascii_hexdigit()))
             .and_then(|t| u32::from_str_radix(t, 16).ok())
             .map(|n| Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]))
-            .ok_or_else(|| "« couleur » s'écrit #rrvvbb.".into())
+            .ok_or_else(|| tr!("« couleur » s'écrit #rrvvbb.").into())
     }
 }
 
 /// `None` : elle est masquée, donc vérifiée mais pas appliquée.
 fn lire_operation(v: &Value) -> Result<Option<Operation>, String> {
-    let m = v.as_object().ok_or("Une opération est un objet JSON.")?;
+    let m = v
+        .as_object()
+        .ok_or(tr!("Une opération est un objet JSON."))?;
     let mut c = Champs {
         m,
         lus: vec!["op", "id"],
@@ -148,7 +151,7 @@ fn lire_operation(v: &Value) -> Result<Option<Operation>, String> {
         "retourner" => match c.prendre("sens").and_then(Value::as_str) {
             Some("horizontal") => Operation::Retourner(Sens::Horizontal),
             Some("vertical") => Operation::Retourner(Sens::Vertical),
-            _ => return Err("« sens » est horizontal ou vertical.".into()),
+            _ => return Err(tr!("« sens » est horizontal ou vertical.").into()),
         },
         "redimensionner" => {
             let mut cote = |nom| -> Result<Option<u32>, String> {
@@ -156,7 +159,7 @@ fn lire_operation(v: &Value) -> Result<Option<Operation>, String> {
             };
             let (largeur, hauteur) = (cote("largeur")?, cote("hauteur")?);
             if largeur.is_none() && hauteur.is_none() {
-                return Err("donne « largeur », « hauteur » ou les deux.".into());
+                return Err(tr!("donne « largeur », « hauteur » ou les deux.").into());
             }
             Operation::Redimensionner { largeur, hauteur }
         }
@@ -181,11 +184,11 @@ fn lire_operation(v: &Value) -> Result<Option<Operation>, String> {
             couleur: c.couleur()?,
             tolerance: c.nombre("tolerance", 0.0, 100.0)?.unwrap_or(TOLERANCE) as f32,
         },
-        "fondUni" => Operation::FondUni(c.couleur()?.ok_or("« couleur » manque.")?),
-        _ => return Err(format!("« op » est l'une de : {NOMS}.")),
+        "fondUni" => Operation::FondUni(c.couleur()?.ok_or(tr!("« couleur » manque."))?),
+        _ => return Err(tr!("« op » est l'une de : {NOMS}.")),
     };
     if let Some(autre) = m.keys().find(|k| !c.lus.contains(&k.as_str())) {
-        return Err(format!("champ inconnu pour {nom} : « {autre} »."));
+        return Err(tr!("champ inconnu pour {nom} : « {autre} »."));
     }
     Ok((!masquee).then_some(op))
 }
@@ -196,15 +199,15 @@ pub fn lire_pile(v: &Value) -> Result<Vec<Operation>, String> {
     let liste = match v {
         Value::Null => return Ok(Vec::new()),
         Value::Array(l) => l,
-        _ => return Err("« operations » est une liste.".into()),
+        _ => return Err(tr!("« operations » est une liste.").into()),
     };
     if liste.len() > MAX_OPERATIONS {
-        return Err(format!("{MAX_OPERATIONS} opérations au plus."));
+        return Err(tr!("{MAX_OPERATIONS} opérations au plus."));
     }
     let lues = liste
         .iter()
         .enumerate()
-        .map(|(i, v)| lire_operation(v).map_err(|e| format!("Opération {} : {e}", i + 1)));
+        .map(|(i, v)| lire_operation(v).map_err(|e| tr!("Opération {} : {e}", i + 1)));
     Ok(lues
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()

@@ -10,6 +10,7 @@ use binome_agents::{Agents, session::Event};
 use binome_core::ActorKind;
 use binome_core::fichiers::{Chemin, Racine};
 use binome_core::protocol::{Activity, ToolStatus};
+use binome_langue::tr;
 use binome_store::folders::{self, Checked, Forbidden, mount_point};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo, Store};
 use tokio::sync::broadcast;
@@ -40,7 +41,7 @@ pub(super) fn dossier_de_travail(
     match &project.workdir {
         None => Ok(store.root().join(&project.id).join("espace-agents")),
         Some(dir) => folders::check_path(dir, forbidden).map_err(|e| {
-            format!(
+            tr!(
                 "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."
             )
         }),
@@ -57,10 +58,10 @@ pub(super) fn lieux(
 ) -> Result<(PathBuf, Vec<Checked>), String> {
     let project = store
         .project(project_id)
-        .map_err(|e| format!("Projet illisible : {e}"))?;
+        .map_err(|e| tr!("Projet illisible : {e}"))?;
     let settings = store
         .settings()
-        .map_err(|e| format!("Réglages illisibles : {e}"))?;
+        .map_err(|e| tr!("Réglages illisibles : {e}"))?;
     let home = agents.home();
     let backups = crate::sauvegardes::dossier(&settings, store, agents);
     let forbidden = Forbidden {
@@ -83,7 +84,7 @@ pub(super) fn lieux(
 fn reglages(store: &Store, agents: &Agents, project_id: &str) -> Result<Reglages, String> {
     let project = store
         .project(project_id)
-        .map_err(|e| format!("Projet illisible : {e}"))?;
+        .map_err(|e| tr!("Projet illisible : {e}"))?;
     let (travail, dossiers) = lieux(store, agents, project_id, None)?;
     let dossiers: Vec<(String, PathBuf, bool)> = dossiers
         .into_iter()
@@ -95,11 +96,13 @@ fn reglages(store: &Store, agents: &Agents, project_id: &str) -> Result<Reglages
         .unwrap_or_default()
         .effective(&project.overrides, None);
     let refus = if project.archived {
-        Some(
-            "Ce projet est archivé : ses fichiers ne changent plus. Désarchive-le dans les réglages du projet.",
-        )
+        Some(tr!(
+            "Ce projet est archivé : ses fichiers ne changent plus. Désarchive-le dans les réglages du projet."
+        ))
     } else if project.read_only {
-        Some("Ce projet vient d'une version plus récente de Binome : il est en lecture seule.")
+        Some(tr!(
+            "Ce projet vient d'une version plus récente de Binome : il est en lecture seule."
+        ))
     } else {
         None
     };
@@ -225,16 +228,16 @@ impl Touches {
         }
         let titre = match crate::mcp::libelle(title) {
             Some(libelle) => libelle.to_string(),
-            None if cle.place.copie.is_some() => format!("{title} (dans sa copie de travail)"),
+            None if cle.place.copie.is_some() => tr!("{title} (dans sa copie de travail)"),
             None => title.clone(),
         };
         let fait = match (status, category.as_deref()) {
-            (ToolStatus::Failed, _) => "échoué",
-            (_, Some("read")) => "lu",
-            (_, Some("edit")) => "modifié",
-            (_, Some("delete")) => "supprimé",
-            (_, Some("move")) => "déplacé",
-            _ => "cité",
+            (ToolStatus::Failed, _) => tr!("échoué"),
+            (_, Some("read")) => tr!("lu"),
+            (_, Some("edit")) => tr!("modifié"),
+            (_, Some("delete")) => tr!("supprimé"),
+            (_, Some("move")) => tr!("déplacé"),
+            _ => tr!("cité"),
         };
         let mut touches: Vec<Touche> = Vec::new();
         for brut in files {
@@ -255,7 +258,9 @@ impl Touches {
     /// Le tour est fini : les fichiers des outils dont on n'a pas vu la fin.
     pub(super) fn finir(self) -> Vec<Touche> {
         let restes = self.en_cours.into_values().flatten();
-        restes.map(|(n, t, _)| (n, t, "sans fin connue")).collect()
+        restes
+            .map(|(n, t, _)| (n, t, tr!("sans fin connue")))
+            .collect()
     }
 }
 

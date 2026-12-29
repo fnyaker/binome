@@ -4,6 +4,8 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 
+use binome_langue::tr;
+
 use super::*;
 
 const ENTETE: &str = "binome-partage 1";
@@ -109,7 +111,7 @@ impl Depot {
         let role = |r: Role| recus.iter().find(|(x, _)| *x == r).map(|(_, c)| c.as_str());
         let etat = role(Role::Secours)
             .or(role(Role::Fil))
-            .ok_or_else(|| refuse("aucun état"))?;
+            .ok_or_else(|| refuse(tr!("aucun état")))?;
         let t = self.tenir();
         let max = format!("--max-input-size={max}");
         let args = ["index-pack", "--stdin", "--fix-thin", "--strict", &max];
@@ -141,11 +143,11 @@ fn lire_entete(flux: &mut impl BufRead) -> Result<Vec<(Role, String)>, Echec> {
     let mut ligne = || -> Result<String, Echec> {
         let mut l = String::new();
         flux.by_ref().take(MAX_LIGNE).read_line(&mut l)?;
-        let coupee = || refuse("en-tête coupé");
+        let coupee = || refuse(tr!("en-tête coupé"));
         l.strip_suffix('\n').map(String::from).ok_or_else(coupee)
     };
     if ligne()? != ENTETE {
-        return Err(refuse("en-tête inconnu"));
+        return Err(refuse(tr!("en-tête inconnu")));
     }
     let mut recus = Vec::new();
     // Une ligne par rôle au plus, puis une ligne vide.
@@ -158,9 +160,9 @@ fn lire_entete(flux: &mut impl BufRead) -> Result<Vec<(Role, String)>, Echec> {
             let role = VOYAGENT.into_iter().find(|r| r.nom() == nom)?;
             est_id(id).then(|| (role, id.to_string()))
         });
-        recus.push(lue.ok_or_else(|| refuse("en-tête illisible"))?);
+        recus.push(lue.ok_or_else(|| refuse(tr!("en-tête illisible")))?);
     }
-    Err(refuse("en-tête trop long"))
+    Err(refuse(tr!("en-tête trop long")))
 }
 
 #[cfg(test)]

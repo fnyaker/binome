@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use binome_langue::tr;
+
 use crate::catalogue::Engine;
 use crate::parole::SpeechDetector;
 use crate::synthese::Synthesizer;
@@ -29,9 +31,9 @@ pub fn load(engine: Engine, path: &Path) -> Result<Box<dyn Transcriber>, String>
     match engine {
         Engine::Whisper => whisper::load(path),
         Engine::Parakeet => onnx::load(path),
-        Engine::Silero => Err("Silero repère la parole, il ne transcrit pas".into()),
-        Engine::Granite => Err("Granite compare des textes, il ne transcrit pas".into()),
-        Engine::Supertonic => Err("Supertonic lit à voix haute, il ne transcrit pas".into()),
+        Engine::Silero => Err(tr!("Silero repère la parole, il ne transcrit pas").into()),
+        Engine::Granite => Err(tr!("Granite compare des textes, il ne transcrit pas").into()),
+        Engine::Supertonic => Err(tr!("Supertonic lit à voix haute, il ne transcrit pas").into()),
     }
 }
 
@@ -77,7 +79,9 @@ mod whisper {
     pub fn load(path: &Path) -> Result<Box<dyn Transcriber>, String> {
         quiet();
         let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
-            .map_err(|e| format!("modèle Whisper illisible ({}) : {e}", path.display()))?;
+            .map_err(|e| {
+                binome_langue::tr!("modèle Whisper illisible ({}) : {e}", path.display())
+            })?;
         let state = ctx.create_state().map_err(|e| e.to_string())?;
         Ok(Box::new(Whisper { state }))
     }
@@ -110,8 +114,9 @@ mod whisper {
         quiet();
         let mut params = WhisperVadContextParams::new();
         params.set_n_threads(threads());
-        let ctx = WhisperVadContext::new(&path.to_string_lossy(), params)
-            .map_err(|e| format!("modèle Silero illisible ({}) : {e}", path.display()))?;
+        let ctx = WhisperVadContext::new(&path.to_string_lossy(), params).map_err(|e| {
+            binome_langue::tr!("modèle Silero illisible ({}) : {e}", path.display())
+        })?;
         Ok(Box::new(Silero { ctx }))
     }
 
@@ -140,18 +145,18 @@ mod whisper {
 mod whisper {
     use super::*;
 
-    const ABSENT: &str = "Binome a été compilé sans la fonction « whisper »";
+    const ABSENT: &str = binome_langue::texte!("Binome a été compilé sans la fonction « whisper »");
 
     pub fn available() -> Result<(), String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load(_: &Path) -> Result<Box<dyn Transcriber>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load_vad(_: &Path) -> Result<Box<dyn SpeechDetector>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 }
 
@@ -191,28 +196,45 @@ mod onnx {
         out
     }
 
+    /// Pourquoi ONNX Runtime ne sert pas. Gardé tel quel : la langue peut
+    /// changer après la recherche.
+    enum Manque {
+        Ancien(u32, std::path::PathBuf),
+        Introuvable,
+    }
+
+    impl Manque {
+        fn dire(&self) -> String {
+            match self {
+                Manque::Ancien(minor, path) => binome_langue::tr!(
+                    "ONNX Runtime 1.{minor} trouvé ({}) : il faut 1.{MIN_MINOR} ou plus",
+                    path.display()
+                ),
+                Manque::Introuvable => binome_langue::tr!(
+                    "ONNX Runtime introuvable : installe le paquet onnxruntime (1.24 ou plus) ou donne son chemin dans ORT_DYLIB_PATH"
+                )
+                .into(),
+            }
+        }
+    }
+
     /// ONNX Runtime, chargé une fois.
-    fn runtime() -> &'static Result<std::path::PathBuf, String> {
-        static RUNTIME: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
+    fn runtime() -> &'static Result<std::path::PathBuf, Manque> {
+        static RUNTIME: OnceLock<Result<std::path::PathBuf, Manque>> = OnceLock::new();
         RUNTIME.get_or_init(|| {
             for path in candidates() {
                 match ort::util::probe(&path) {
                     Some(minor) if minor >= MIN_MINOR => return Ok(path),
-                    Some(minor) => {
-                        return Err(format!(
-                            "ONNX Runtime 1.{minor} trouvé ({}) : il faut 1.{MIN_MINOR} ou plus",
-                            path.display()
-                        ));
-                    }
+                    Some(minor) => return Err(Manque::Ancien(minor, path)),
                     None => continue,
                 }
             }
-            Err("ONNX Runtime introuvable : installe le paquet onnxruntime (1.24 ou plus) ou donne son chemin dans ORT_DYLIB_PATH".into())
+            Err(Manque::Introuvable)
         })
     }
 
     pub fn available() -> Result<(), String> {
-        runtime().as_ref().map(|_| ()).map_err(Clone::clone)
+        runtime().as_ref().map(|_| ()).map_err(Manque::dire)
     }
 
     struct Parakeet {
@@ -220,7 +242,7 @@ mod onnx {
     }
 
     fn environment() -> Result<ort::environment::Environment, String> {
-        let lib = runtime().as_ref().map_err(Clone::clone)?;
+        let lib = runtime().as_ref().map_err(Manque::dire)?;
         ort::init_from(lib)
             .map_err(|e| e.to_string())?
             .build()
@@ -230,8 +252,9 @@ mod onnx {
     pub fn load(path: &Path) -> Result<Box<dyn Transcriber>, String> {
         let env = environment()?;
         let config = ExecutionConfig::new().with_environment(env);
-        let model = ParakeetTDT::from_pretrained(path, Some(config))
-            .map_err(|e| format!("modèle Parakeet illisible ({}) : {e}", path.display()))?;
+        let model = ParakeetTDT::from_pretrained(path, Some(config)).map_err(|e| {
+            binome_langue::tr!("modèle Parakeet illisible ({}) : {e}", path.display())
+        })?;
         Ok(Box::new(Parakeet { model }))
     }
 
@@ -270,7 +293,7 @@ mod onnx {
                 .with_intra_threads(fils)
                 .map_err(|e| e.to_string())?
                 .commit_from_file(path.join(nom))
-                .map_err(|e| format!("modèle Supertonic illisible ({nom}) : {e}"))
+                .map_err(|e| binome_langue::tr!("modèle Supertonic illisible ({nom}) : {e}"))
         };
         Ok(Box::new(Supertonic {
             config: crate::supertonic::lire_json(&path.join("tts.json"))?,
@@ -361,17 +384,18 @@ mod onnx {
 mod onnx {
     use super::*;
 
-    const ABSENT: &str = "Binome a été compilé sans la fonction « parakeet »";
+    const ABSENT: &str =
+        binome_langue::texte!("Binome a été compilé sans la fonction « parakeet »");
 
     pub fn available() -> Result<(), String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load(_: &Path) -> Result<Box<dyn Transcriber>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 
     pub fn load_synthesizer(_: &Path) -> Result<Box<dyn Synthesizer>, String> {
-        Err(ABSENT.into())
+        Err(binome_langue::dire(ABSENT).into())
     }
 }

@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use binome_connecteur::Moyens;
+use binome_langue::tr;
 use binome_maitre::sous::SousConteneur;
 
 /// Ce que ce PC offre, tous conteneurs confondus.
@@ -59,9 +60,10 @@ impl Part {
                 millicoeurs,
                 memoire_mo,
             }),
-            _ => Err(
-                "Ce PC n'accepte qu'un conteneur dont les cœurs et la mémoire sont limités.".into(),
-            ),
+            _ => Err(tr!(
+                "Ce PC n'accepte qu'un conteneur dont les cœurs et la mémoire sont limités."
+            )
+            .into()),
         }
     }
 }
@@ -95,7 +97,7 @@ impl Places {
         };
         let Moyens { coeurs, memoire_mo } = self.offre;
         if apres.millicoeurs > u64::from(coeurs) * 1000 || apres.memoire_mo > memoire_mo {
-            return Err(format!(
+            return Err(tr!(
                 "Ce PC offre {coeurs} cœurs et {memoire_mo} Mo : ce conteneur n'y tient pas avec ceux qui tournent déjà."
             ));
         }

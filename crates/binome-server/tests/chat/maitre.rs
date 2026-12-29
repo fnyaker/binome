@@ -356,7 +356,7 @@ async fn a_real_engine_runs_the_whole_project_in_one_container() {
 }
 
 /// Attend une minute au plus que `essai` réussisse ; il rend aussi ce qu'il voit.
-async fn longtemps(quoi: &str, essai: impl AsyncFn() -> (bool, String)) {
+pub(super) async fn longtemps(quoi: &str, essai: impl AsyncFn() -> (bool, String)) {
     let mut vu = String::new();
     for _ in 0..60 {
         let (fini, dernier) = essai().await;

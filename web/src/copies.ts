@@ -2,7 +2,8 @@
 // ce que la carte Code en dit.
 
 import type { Changement } from "./code";
-import { compter, de } from "./mots";
+import { de } from "./mots";
+import { tr, trn } from "./langues/langue";
 
 export interface Copie {
   /** L'id de son agent. */
@@ -31,24 +32,34 @@ export interface MiseAJour {
 }
 
 export function etatDe(c: Copie): string {
-  if (c.occupe) return "Au travail";
-  if (!c.vivant) return "Agent retiré";
-  return c.fichiers.length > 0 ? "À relire" : "Rien de neuf";
+  if (c.occupe) return tr("Au travail");
+  if (!c.vivant) return tr("Agent retiré");
+  return c.fichiers.length > 0 ? tr("À relire") : tr("Rien de neuf");
 }
 
 /** Les copies dont le travail attend l'humain. */
 export const nombreARelire = (l: Copie[]): number => l.filter((c) => !c.occupe && c.fichiers.length > 0).length;
 
+function bilanRepris(nom: string, elide: boolean, n: number): string {
+  if (n === 0) return elide ? tr("La copie d'{nom} est à jour.", { nom }) : tr("La copie de {nom} est à jour.", { nom });
+  return elide
+    ? trn(n, "La copie d'{nom} est à jour : {n} fichier repris du projet.", "La copie d'{nom} est à jour : {n} fichiers repris du projet.", { nom })
+    : trn(n, "La copie de {nom} est à jour : {n} fichier repris du projet.", "La copie de {nom} est à jour : {n} fichiers repris du projet.", { nom });
+}
+
 export function bilanMiseAJour(nom: string, m: MiseAJour): string {
-  if ([...m.repris, ...m.conflits, ...m.gardes].length === 0) return `La copie ${de(nom)} est déjà à jour.`;
-  const repris = m.repris.length > 0 ? ` : ${compter(m.repris.length, "fichier")} repris du projet` : "";
-  const conflits = m.conflits.length > 0 ? ` Conflits marqués dans ${m.conflits.join(", ")}.` : "";
-  const gardes = m.gardes.length > 0 ? ` Gardé de la copie, sans fusion possible : ${m.gardes.join(", ")}.` : "";
-  return `La copie ${de(nom)} est à jour${repris}.${conflits}${gardes}`;
+  // Une clé par façon d'écrire « de » : les autres langues n'élident pas.
+  const elide = de(nom).startsWith("d'");
+  if ([...m.repris, ...m.conflits, ...m.gardes].length === 0)
+    return elide ? tr("La copie d'{nom} est déjà à jour.", { nom }) : tr("La copie de {nom} est déjà à jour.", { nom });
+  const phrases = [bilanRepris(nom, elide, m.repris.length)];
+  if (m.conflits.length > 0) phrases.push(tr("Conflits marqués dans {fichiers}.", { fichiers: m.conflits.join(", ") }));
+  if (m.gardes.length > 0) phrases.push(tr("Gardé de la copie, sans fusion possible : {fichiers}.", { fichiers: m.gardes.join(", ") }));
+  return phrases.join(" ");
 }
 
 /** Le message qui confie les conflits à l'agent ; nul : rien à confier. */
 export function suiteMiseAJour(c: Copie, m: MiseAJour): string | null {
   if (!c.vivant || m.conflits.length === 0) return null;
-  return `@${c.nom} J'ai mis ta copie à jour avec le projet. Règle les conflits marqués dans : ${m.conflits.join(", ")}.`;
+  return tr("@{nom} J'ai mis ta copie à jour avec le projet. Règle les conflits marqués dans : {conflits}.", { nom: c.nom, conflits: m.conflits.join(", ") });
 }

@@ -1,0 +1,45 @@
+# Un worker de Binome : cette machine fait tourner des conteneurs pour un
+# serveur Binome (docs/workers.md). Posé par installation/installer.sh, qui
+# remplace @UID@ par le numéro du compte. Pour changer un réglage sans perdre la
+# modification à la prochaine mise à jour : « systemctl edit binome-worker ».
+
+[Unit]
+Description=Binome, worker d'un serveur
+Documentation=https://github.com/fnyaker/binome/blob/main/docs/workers.md
+Wants=network-online.target user@@UID@.service
+# À l'arrêt, l'ordre s'inverse : le réseau est encore là pour rendre le travail.
+After=network-online.target user@@UID@.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=binome
+Group=binome
+WorkingDirectory=/var/lib/binome
+ExecStart=/usr/local/bin/binome connecter
+# Le travail en cours part au serveur, où il reprend, sans attendre qu'il
+# finisse (docs/eteindre.md).
+ExecStop=-/usr/local/bin/binome connecter --eteindre
+Environment=HOME=/var/lib/binome
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+
+Restart=on-failure
+RestartSec=5
+# Retiré du serveur, ou remplacé : le relancer n'y changerait rien.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+ExecStopPost=-/bin/sh -c 'podman ps -aq --filter label=fr.binome.projet | xargs -r podman rm -f'
+OOMPolicy=continue
+
+UMask=0077
+
+# Le même durcissement que binome.service, qui dit ce qui casse et pourquoi.
+ProtectSystem=full
+InaccessiblePaths=-/home -/root
+ProtectProc=invisible
+ProtectKernelModules=yes
+
+[Install]
+WantedBy=multi-user.target

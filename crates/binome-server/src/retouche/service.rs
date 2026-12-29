@@ -7,6 +7,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use binome_images::Zone;
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use binome_store::modeles_image::{ModeleImage, Sorte};
 use reqwest::{RequestBuilder, StatusCode, Url};
@@ -150,7 +151,7 @@ fn d_images(sorte: Sorte, nom: &str) -> bool {
 /// À un modèle qui ne prend pas de masque, la zone se dit.
 fn avec_zone(description: &str, z: Zone) -> String {
     let p = |n: f64| (n * 100.0).round();
-    format!(
+    tr!(
         "{description}\n\nNe change que le rectangle qui va de {} % à {} % de la largeur (depuis la gauche) et de {} % à {} % de la hauteur (depuis le haut). Garde tout le reste identique, au même endroit, avec la même lumière.",
         p(z.x),
         p(z.x + z.largeur),
@@ -166,7 +167,7 @@ impl Service {
 
     /// Sans la clé, où que le serveur la répète.
     fn sans_cle(&self, texte: String) -> String {
-        let cle = self.cle.iter().map(|c| ("clé".to_string(), c.clone()));
+        let cle = self.cle.iter().map(|c| (tr!("clé").to_string(), c.clone()));
         Masque::new(cle.collect()).mask(&texte)
     }
 
@@ -180,8 +181,7 @@ impl Service {
         if self.modele.est_local() {
             c = c.no_proxy();
         }
-        c.build()
-            .map_err(|e| format!("Connexion impossible : {e}."))
+        c.build().map_err(|e| tr!("Connexion impossible : {e}."))
     }
 
     fn adresse(&self, route: &str) -> String {
@@ -198,14 +198,14 @@ impl Service {
         };
         let coupee = |e: reqwest::Error| {
             if e.is_timeout() {
-                format!("« {nom} » n'a pas répondu à temps.")
+                tr!("« {nom} » n'a pas répondu à temps.")
             } else if e.is_connect() {
-                format!(
+                tr!(
                     "« {nom} » ne répond pas à {} : est-il lancé ?",
                     self.modele.adresse
                 )
             } else {
-                format!("L'échange avec « {nom} » s'est coupé.")
+                tr!("L'échange avec « {nom} » s'est coupé.")
             }
         };
         let mut reponse = requete.send().await.map_err(coupee)?;
@@ -214,7 +214,7 @@ impl Service {
         while let Some(bout) = reponse.chunk().await.map_err(coupee)? {
             corps.extend_from_slice(&bout);
             if corps.len() > MAX_REPONSE {
-                return Err(format!("« {nom} » a rendu une réponse trop lourde."));
+                return Err(tr!("« {nom} » a rendu une réponse trop lourde."));
             }
         }
         if statut.is_success() {
@@ -222,14 +222,14 @@ impl Service {
         }
         let quoi = match statut {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN if self.cle.is_none() => {
-                "demande une clé"
+                tr!("demande une clé")
             }
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => "refuse cette clé",
-            StatusCode::NOT_FOUND => "ne connaît pas ce modèle, ou cette adresse",
-            StatusCode::TOO_MANY_REQUESTS => "dit que la limite est atteinte",
-            s if s.is_redirection() => "renvoie ailleurs : donne la vraie adresse",
-            s if s.is_server_error() => "a rencontré une erreur",
-            _ => "a refusé",
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => tr!("refuse cette clé"),
+            StatusCode::NOT_FOUND => tr!("ne connaît pas ce modèle, ou cette adresse"),
+            StatusCode::TOO_MANY_REQUESTS => tr!("dit que la limite est atteinte"),
+            s if s.is_redirection() => tr!("renvoie ailleurs : donne la vraie adresse"),
+            s if s.is_server_error() => tr!("a rencontré une erreur"),
+            _ => tr!("a refusé"),
         };
         let dit = dit(&corps);
         let suite = if dit.is_empty() {
@@ -243,7 +243,7 @@ impl Service {
     async fn json(&self, requete: RequestBuilder) -> Result<Value, String> {
         let corps = self.envoyer(requete).await?;
         serde_json::from_slice(&corps)
-            .map_err(|_| format!("« {} » n'a pas rendu ce qui était attendu : l'adresse est-elle celle d'une API d'images ?", self.modele.nom))
+            .map_err(|_| tr!("« {} » n'a pas rendu ce qui était attendu : l'adresse est-elle celle d'une API d'images ?", self.modele.nom))
     }
 
     /// Les modèles du serveur, ceux d'images si leur nom le dit.
@@ -288,7 +288,7 @@ impl Service {
     fn lire_base64(&self, texte: &str) -> Result<Vec<u8>, String> {
         STANDARD
             .decode(texte.trim())
-            .map_err(|_| format!("« {} » a rendu une image illisible.", self.modele.nom))
+            .map_err(|_| tr!("« {} » a rendu une image illisible.", self.modele.nom))
     }
 
     async fn par_openai(&self, d: Demande) -> Result<Vec<u8>, String> {
@@ -332,7 +332,7 @@ impl Service {
         // Un serveur local range parfois l'image et n'en rend que l'adresse.
         match image["url"].as_str() {
             Some(url) => self.chercher(&client, url).await,
-            None => Err(format!("« {} » n'a pas rendu d'image.", self.modele.nom)),
+            None => Err(tr!("« {} » n'a pas rendu d'image.", self.modele.nom)),
         }
     }
 
@@ -340,7 +340,7 @@ impl Service {
     async fn chercher(&self, client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
         let origine = |u: &str| Url::parse(u).ok().map(|u| u.origin());
         if origine(url) != origine(&self.modele.adresse) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » a rendu l'adresse d'une image sur un autre site : Binome ne va pas l'y chercher.",
                 self.modele.nom
             ));
@@ -390,8 +390,8 @@ impl Service {
                 let nom = &self.modele.nom;
                 let raison = dernier_texte(rendu).map(coupe).filter(|t| !t.is_empty());
                 Err(self.sans_cle(match raison {
-                    Some(t) => format!("« {nom} » n'a pas rendu d'image : {t}"),
-                    None => format!("« {nom} » n'a pas rendu d'image."),
+                    Some(t) => tr!("« {nom} » n'a pas rendu d'image : {t}"),
+                    None => tr!("« {nom} » n'a pas rendu d'image."),
                 }))
             }
         }

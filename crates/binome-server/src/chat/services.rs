@@ -63,7 +63,9 @@ impl Chat {
         agent: Option<&Instance>,
         etape: impl Fn(&str),
     ) -> Result<Chez, String> {
-        let (_, _, effective) = self.droits(agent)?;
+        let (_, _, mut effective) = self.droits(agent)?;
+        // Lancés avant elle, ils s'arrêtent encore (voir `preparer_services`).
+        effective.strong_barrier = false;
         let moteur = self.moteur_des_services(agent).await?;
         self.inner.chez(moteur, &effective, etape).await
     }
@@ -95,6 +97,9 @@ impl Chat {
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
         let (project, _, effective) = self.droits(agent)?;
+        if effective.strong_barrier {
+            return Err("Les services ne partent pas encore derrière « Barrière renforcée » : coupe ce réglage pour ce projet, ou lance-les autrement.".into());
+        }
         let settings = inner.store.settings();
         let settings = settings.map_err(|e| format!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;

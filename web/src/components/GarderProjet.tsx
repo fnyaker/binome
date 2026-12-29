@@ -7,6 +7,7 @@ import type { ProjectInfo } from "../api";
 import { errorText } from "../dossiers";
 import { projetsApi } from "../projetsApi";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 export default function GarderProjet(props: { projet: ProjectInfo }) {
   const [nom, setNom] = createSignal(props.projet.name);
@@ -33,30 +34,28 @@ export default function GarderProjet(props: { projet: ProjectInfo }) {
   return (
     <form onSubmit={garder}>
       <Groupe
-        titre="Garder comme modèle de projet"
-        aide="Les notes, les cartes et les sous-canevas ; chaque sous-canevas devient une option à cocher. Ni messages, ni fichiers, ni secrets, ni réglages."
+        titre={tr("Garder comme modèle de projet")}
+        aide={tr("Les notes, les cartes et les sous-canevas ; chaque sous-canevas devient une option à cocher. Ni messages, ni fichiers, ni secrets, ni réglages.")}
       >
-        <Ligne nom="Nom du modèle">{(l) => <input {...l} type="text" required value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />}</Ligne>
-        <Ligne nom="Description">
+        <Ligne nom={tr("Nom du modèle")}>{(l) => <input {...l} type="text" required value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />}</Ligne>
+        <Ligne nom={tr("Description")}>
           {(l) => (
-            <input {...l} type="text" placeholder="Une phrase, montrée avec le modèle" value={description()} onInput={(e) => setDescription(e.currentTarget.value)} />
+            <input {...l} type="text" placeholder={tr("Une phrase, montrée avec le modèle")} value={description()} onInput={(e) => setDescription(e.currentTarget.value)} />
           )}
         </Ligne>
-        <Ligne nom="Avec le contenu des cartes" aide="Les tâches d'un kanban, les lignes d'un tableau.">
+        <Ligne nom={tr("Avec le contenu des cartes")} aide={tr("Les tâches d'un kanban, les lignes d'un tableau.")}>
           {(l) => <input {...l} type="checkbox" checked={etat()} onChange={(e) => setEtat(e.currentTarget.checked)} />}
         </Ligne>
         <div class="groupe-pied">
           <Show when={garde()}>
-            {(n) => <p role="status">« {n()} » est gardé. Il se choisit, et s'efface, dans « Nouveau projet ».</p>}
+            {(n) => <p role="status">{tr("« {n} » est gardé. Il se choisit, et s'efface, dans « Nouveau projet ».", { n: n() })}</p>}
           </Show>
           <Show when={echec()}>
             <p class="error" role="alert">
               {echec()}
             </p>
           </Show>
-          <button type="submit" class="primary" disabled={occupe() || nom().trim() === ""}>
-            Garder ce projet
-          </button>
+          <button type="submit" class="primary" disabled={occupe() || nom().trim() === ""}>{tr("Garder ce projet")}</button>
         </div>
       </Groupe>
     </form>

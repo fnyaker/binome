@@ -14,6 +14,7 @@ use binome_agents::places::Place as PlaceMachine;
 use binome_connecteur::Moyens;
 use binome_core::protocol::AgentState;
 use binome_distant::{Foyer, Image};
+use binome_langue::tr;
 use binome_machines::{Choix, SERVEUR};
 use binome_maitre::sous::Source;
 use binome_store::ProjectAgent;
@@ -35,17 +36,19 @@ const MEMOIRE_MIN_MO: u64 = 1024;
 /// Pourquoi cet agent ne peut travailler qu'au serveur.
 fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
     if plan.recipe.login.is_none() {
-        return Some(format!(
+        return Some(tr!(
             "{} garde une connexion entière, que Binome n'envoie pas à un autre ordinateur",
             plan.harness_name
         ));
     }
     let raison = if plan.effective.nested_podman {
-        "« Podman dans les conteneurs » n'y marche pas"
+        tr!("« Podman dans les conteneurs » n'y marche pas")
+    } else if plan.effective.strong_barrier {
+        tr!("« Barrière renforcée » n'y marche pas encore")
     } else if place.copie.is_some() {
-        "sa copie de travail est sur le serveur"
+        tr!("sa copie de travail est sur le serveur")
     } else if place.folders.iter().any(|c| c.problem.is_none()) {
-        "ses dossiers supplémentaires sont sur le serveur"
+        tr!("ses dossiers supplémentaires sont sur le serveur")
     } else {
         return None;
     };
@@ -64,9 +67,9 @@ pub(super) fn choix(plan: &ContainerPlan, place: &Place) -> Result<Choix, String
 /// Le choix de qui ne peut travailler qu'au serveur, pour cette raison.
 pub(super) fn au_serveur(machine: &Choix, raison: &str) -> Result<Choix, String> {
     match machine {
-        Choix::Seulement(nom) if nom != SERVEUR => Err(format!(
-            "il ne peut pas travailler sur « {nom} » : {raison}"
-        )),
+        Choix::Seulement(nom) if nom != SERVEUR => {
+            Err(tr!("il ne peut pas travailler sur « {nom} » : {raison}"))
+        }
         _ => Ok(Choix::Seulement(SERVEUR.into())),
     }
 }
@@ -141,7 +144,7 @@ impl Inner {
         let rate = SessionError::Container;
         let nom = sur_la_machine.machine().to_owned();
         let dire = |etape: &str| {
-            let detail = format!("Sur « {nom} » : {etape}");
+            let detail = tr!("Sur « {nom} » : {etape}");
             let mut st = self.state.lock().unwrap();
             self.set_state(&mut st, qui, AgentState::Starting, Some(detail));
         };
@@ -151,11 +154,11 @@ impl Inner {
         // Partie, ou en train de s'éteindre.
         let (distance, moyens) = rejointe.ok_or_else(|| SessionError::Machine(nom.clone()))?;
         let partie = |e| distance.expliquer(rate(e));
-        dire("copie du dossier du projet…");
+        dire(tr!("copie du dossier du projet…"));
         let echange = distance.echanger(&agent.name, self.secrets_du_projet());
         echange
             .await
-            .map_err(|e| partie(format!("Le dossier du projet n'est pas arrivé : {e}")))?;
+            .map_err(|e| partie(tr!("Le dossier du projet n'est pas arrivé : {e}")))?;
 
         let versions = self.agents.versions().await;
         let image = Image {
@@ -164,7 +167,7 @@ impl Inner {
             etiquette: container::image_tag(plan.harness_id, &plan.recipe, false, &versions),
         };
         let etiquette = image.etiquette.clone();
-        dire("préparation de l'image…");
+        dire(tr!("préparation de l'image…"));
         let apportee = distance.chez.apporter(image, dire);
         apportee.await.map_err(partie)?;
         let suivi = self.installer(plan, &distance).await.map_err(partie)?;
@@ -173,7 +176,9 @@ impl Inner {
         let dossier = crate::reseau::socket_dir();
         let (gate, network) = self.porte(qui, plan, externes, dossier).await?;
         let NetworkPlan::Filtered { dir, relays } = &network else {
-            return Err(rate("Un conteneur d'ailleurs demande un filtre.".into()));
+            return Err(rate(
+                tr!("Un conteneur d'ailleurs demande un filtre.").into(),
+            ));
         };
         let dir = dir.clone();
         let mut sockets = vec![container::PROXY_SOCKET.to_string()];
@@ -303,6 +308,40 @@ mod tests {
         }
         let dit = au_serveur(&Choix::Seulement("pc".into()), "x").unwrap_err();
         assert!(dit.ends_with("« pc » : x"), "{dit}");
+    }
+
+    #[test]
+    fn un_pc_relie_ne_connait_pas_la_barriere() {
+        let harness = binome_agents::catalog::agent("claude-code").unwrap();
+        let juger = |strong_barrier| {
+            let app = binome_store::Settings {
+                strong_barrier,
+                ..Default::default()
+            };
+            let plan = ContainerPlan {
+                runtime: container::Runtime::new(container::RuntimeKind::Podman, "/x".into()),
+                harness_id: harness.id,
+                harness_name: "Claude Code",
+                command: "/x".into(),
+                recipe: harness.container.unwrap(),
+                pc_home: None,
+                resources: Resources::default(),
+                filtered: true,
+                effective: app.effective(&Default::default(), None),
+                machine: Choix::Seulement("pc".into()),
+            };
+            let place = Place {
+                workdir: "/p".into(),
+                folders: vec![],
+                lecture: false,
+                copie: None,
+                partage: None,
+                retires: vec![],
+            };
+            choix(&plan, &place)
+        };
+        assert_eq!(juger(false), Ok(Choix::Seulement("pc".into())));
+        assert!(juger(true).unwrap_err().contains("Barrière renforcée"));
     }
 
     #[test]

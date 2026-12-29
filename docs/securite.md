@@ -89,6 +89,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Applications à fenêtre (`graphicApps`, voir [apercu.md](apercu.md) § 4) : le bureau du PC reste fermé aux conteneurs | `card` | oui | oui |
 | Podman dans les conteneurs (`nestedPodman`, voir [conteneurs.md](conteneurs.md)) | `false` | oui | non |
 | Un conteneur par projet (`projectContainer`, voir [conteneur-de-projet.md](conteneur-de-projet.md)) : tout part dans le conteneur du projet, réseau toujours filtré | `false` | oui | non |
+| Barrière renforcée (`strongBarrier`, voir [barriere.md](barriere.md)) : les conteneurs tournent dans gVisor, et rien ne part sans lui | `false` | oui | non |
 | Te demander avant de retirer ou changer un test (`testsGuard`, voir [qualite.md](qualite.md) § 1) | oui | oui | non |
 | Minutes données à éprouver les tests d'une bonne version (`defectMinutes`, voir [qualite.md](qualite.md) § 4) : du code abîmé tourne, de lui-même en conteneur seulement | 5 | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
@@ -268,6 +269,8 @@ extérieur, des données privées, et un réseau libre pour les envoyer.
   conteneur, ou réseau `unlimited` ou `blocklist`, ou accès réseau automatique,
   ou navigateur `open`, ou un service relié où il écrit. Binome avertit, il ne coupe rien.
   `GET /api/projects/{id}/risques` rend ces agents (`constat`, `gestes`).
+- Une recherche sur le web peut ouvrir Internet à ses chercheurs, pour une fois
+  et si l'humain l'a coché ([recherche.md](recherche.md) § 3).
 - Ce qui vient du navigateur est donné à l'agent comme une donnée : le texte,
   le titre, les onglets, la console et les dialogues sont dans un même cadre,
   qu'une page ne peut pas refermer ([navigateur.md](navigateur.md)). La consigne

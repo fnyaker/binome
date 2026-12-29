@@ -3,6 +3,7 @@
 // reste que l'API du navigateur (couverte par e2e/captures.spec.ts).
 
 import { aChange, imagesCles, nomSortie, pasDuClip, signature, tentatives } from "../captures";
+import { tr } from "../langues/langue";
 
 /** Plus grand côté d'une image envoyée. */
 const COTE_MAX = 4096;
@@ -38,13 +39,13 @@ export async function encoder(source: Source, type: string, nom: string, maxOcte
     const blob = await new Promise<Blob | null>((ok) => ctx.canvas.toBlob(ok, t.type, 0.9));
     if (blob && blob.size <= maxOctets) return { nom: nomSortie(nom, t.type), blob };
   }
-  throw new Error(`${nom || "Image"} : trop lourde, même réduite (réglage « Taille d'une image »).`);
+  throw new Error(tr("{nom} : trop lourde, même réduite (réglage « Taille d'une image »).", { nom: nom || tr("Image") }));
 }
 
 /** Une image collée, déposée, choisie ou reçue de `binome capture`. */
 export async function lireImage(blob: Blob, nom: string, maxOctets: number): Promise<Image> {
   const bitmap = await createImageBitmap(blob).catch(() => {
-    throw new Error(`${nom || "Image"} : illisible par ce navigateur.`);
+    throw new Error(tr("{nom} : illisible par ce navigateur.", { nom: nom || tr("Image") }));
   });
   try {
     return await encoder(bitmap, blob.type, nom, maxOctets);

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use binome_agents::container::{BUILD_TIMEOUT, ensure_image_within};
 use binome_connecteur::{Entrant, Flux, Lien};
+use binome_langue::tr;
 use binome_maitre::gestion::{Bail, Confie, Depart, Maitres, Ouverture};
 use binome_maitre::sous::{Source, SousConteneur, Vie};
 use binome_maitre::{Commande, Moteur, nom_valable};
@@ -61,7 +62,7 @@ impl Dossiers for DossiersVides {
         let dossier = self.0.join(projet);
         Box::pin(async move {
             let cree = tokio::fs::create_dir_all(&dossier).await;
-            cree.map_err(|e| format!("Dossier du projet sur ce PC : {e}"))?;
+            cree.map_err(|e| tr!("Dossier du projet sur ce PC : {e}"))?;
             Ok(Pret {
                 projet: dossier,
                 confies: vec![],
@@ -70,7 +71,7 @@ impl Dossiers for DossiersVides {
     }
 
     fn ranger(&self, _: &str, _: &Foyer) -> Result<(), String> {
-        Err("Ce PC ne garde pas de configuration.".into())
+        Err(tr!("Ce PC ne garde pas de configuration.").into())
     }
 }
 
@@ -170,12 +171,13 @@ impl Atelier {
             Trame::Image(image) => {
                 let apporter = self.apporter(lien, projet, &image, etape);
                 let fait = arret.run_until_cancelled(apporter).await;
-                fait.unwrap_or_else(|| Err("Arrêté.".into())).map(|()| 0)
+                fait.unwrap_or_else(|| Err(tr!("Arrêté.").into()))
+                    .map(|()| 0)
             }
             Trame::Foyer(foyer) => {
                 conteneur_du_projet(projet)?;
                 if !nom_valable(&foyer.harness) {
-                    return Err(format!("« {} » n'est pas un harness.", foyer.harness));
+                    return Err(tr!("« {} » n'est pas un harness.", foyer.harness));
                 }
                 self.dossiers.ranger(projet, &foyer).map(|()| 0)
             }
@@ -194,14 +196,15 @@ impl Atelier {
                 let _place = self.places.prendre(&travail.sous)?;
                 let preparer = self.preparer(lien, projet, *travail, etape);
                 let Some(pret) = arret.run_until_cancelled(preparer).await else {
-                    return Err("Arrêté.".into());
+                    return Err(tr!("Arrêté.").into());
                 };
                 let (_bail, _prises, depart) = pret?;
                 conduire(&depart, dire, suite, arret).await
             }
-            _ => Err(
-                "Demande inconnue : les deux Binome n'ont peut-être pas la même version.".into(),
-            ),
+            _ => Err(tr!(
+                "Demande inconnue : les deux Binome n'ont peut-être pas la même version."
+            )
+            .into()),
         }
     }
 
@@ -231,13 +234,13 @@ impl Atelier {
         etape: impl Fn(&str),
     ) -> Result<(), String> {
         if !nom_valable(&image.nom) {
-            return Err(format!("« {} » n'est pas un nom d'image.", image.nom));
+            return Err(tr!("« {} » n'est pas un nom d'image.", image.nom));
         }
         let texte = &image.containerfile;
         let faite = ensure_image_within(&self.moteur, &image.nom, texte, &etape, BUILD_TIMEOUT);
         let faite = faite.await?;
         if faite != image.etiquette {
-            return Err(format!(
+            return Err(tr!(
                 "L'image {} porte ici le nom {faite} : les deux Binome n'ont pas la même version.",
                 image.etiquette
             ));
@@ -263,12 +266,12 @@ impl Atelier {
         let (bail, pret) = self.ouvrir(lien, projet, etape).await?;
         montages_connus(&sous, &pret)?;
         if self.strictes && !bail.limites() {
-            return Err("Le moteur de conteneurs de ce PC ne sait pas limiter un conteneur, et ce PC n'offre qu'une partie de ses moyens.".into());
+            return Err(tr!("Le moteur de conteneurs de ce PC ne sait pas limiter un conteneur, et ce PC n'offre qu'une partie de ses moyens.").into());
         }
         sous.sockets = None;
         let mut prises = None;
         if !sockets.is_empty() {
-            let rate = |e: io::Error| format!("Sockets du conteneur : {e}");
+            let rate = |e: io::Error| tr!("Sockets du conteneur : {e}");
             let dossier = bail.dossier_de_sockets().map_err(rate)?;
             let p = Prises::ouvrir(dossier, lien, projet, &id, &sockets).map_err(rate)?;
             if let Some(Source::Sockets(nom)) = bail.source(p.dossier.path()) {
@@ -286,7 +289,7 @@ impl Atelier {
 fn conteneur_du_projet(projet: &str) -> Result<String, String> {
     let id = format!("distant-{projet}");
     if !nom_valable(projet) || !nom_valable(&id) {
-        return Err(format!("« {projet} » n'est pas un projet."));
+        return Err(tr!("« {projet} » n'est pas un projet."));
     }
     Ok(id)
 }
@@ -294,10 +297,10 @@ fn conteneur_du_projet(projet: &str) -> Result<String, String> {
 /// Le PC ne sait suivre qu'un conteneur seul, qui dure autant que son flux.
 fn verifier(sous: &SousConteneur) -> Result<(), String> {
     if sous.detache || sous.vie != Vie::Ephemere || sous.groupe.is_some() {
-        return Err(
+        return Err(tr!(
             "Ce PC ne lance pas encore de service : seulement un programme suivi jusqu'à sa fin."
-                .into(),
-        );
+        )
+        .into());
     }
     Ok(())
 }
@@ -316,7 +319,7 @@ fn montages_connus(sous: &SousConteneur, pret: &Pret) -> Result<(), String> {
     });
     match inconnu {
         None => Ok(()),
-        Some(m) => Err(format!(
+        Some(m) => Err(tr!(
             "Le dossier à monter sur « {} » n'est pas sur ce PC.",
             m.cible
         )),
@@ -395,7 +398,7 @@ async fn conduire(
         Some(statut) => statut.map(code).map_err(|e| e.to_string()),
         None => {
             retirer(&depart.retirer, &mut enfant).await;
-            Err("Arrêté.".into())
+            Err(tr!("Arrêté.").into())
         }
     }
 }

@@ -3,6 +3,7 @@ import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { NetworkCatalog } from "../api";
 import { basculer, domainesDe, groupesDe, lireDomaines } from "../reseau";
 import type { Lien } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Les listes toutes faites à cocher, par groupe. `harness` : celui de
  * l'agent, pour montrer les domaines de son fournisseur. */
@@ -14,7 +15,7 @@ export function ListesReseau(props: {
   onChange: (listes: string[]) => void;
 }) {
   return (
-    <Show when={props.catalogue} fallback={<span class="muted small">Chargement…</span>}>
+    <Show when={props.catalogue} fallback={<span class="muted small">{tr("Chargement…")}</span>}>
       {(c) => (
         <div class="listes-reseau" role="group" aria-label={props.label}>
           <For each={groupesDe(c(), props.harness)}>
@@ -59,7 +60,7 @@ export function DomainesField(props: Partial<Lien> & { label: string; value: str
         aria-describedby={props["aria-describedby"]}
         aria-invalid={erreur() !== null}
         aria-label={props.label}
-        placeholder="exemple.fr"
+        placeholder={tr("exemple.fr")}
         value={texte()}
         onInput={(e) => setTexte(e.currentTarget.value)}
         onChange={(e) => {

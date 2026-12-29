@@ -9,7 +9,6 @@ import type { Discovery, ProjectAgent, Role } from "../api";
 import { actorColor } from "../api";
 import { type Channel, FIL, type ReglagesDuFil, dejaLus, defaultChannelName, unreadCounts } from "../chat";
 import { type EtatFil, PRINCIPAL, etatDes, nonLusEnTout, nouveauDe, quoiDansLeFil, ranger } from "../fils";
-import { compter } from "../mots";
 import { pageVisible } from "../onglet";
 import { optionOf } from "../settings";
 import type { ProjectSync } from "../sync";
@@ -17,6 +16,7 @@ import { Choix } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
 import Modal from "./Modal";
+import { tr, trn } from "../langues/langue";
 
 /** Le fil qu'on regarde, et ce qui n'est pas lu dans les autres. */
 export function creerFils(sync: ProjectSync, visible: () => boolean) {
@@ -67,7 +67,7 @@ export function creerFils(sync: ProjectSync, visible: () => boolean) {
 }
 export type Fils = ReturnType<typeof creerFils>;
 
-const MOTS: Record<EtatFil, string> = { accord: "Attend ton accord", travaille: "Au travail", panne: "Arrêté sur une erreur", repos: "" };
+const MOTS: Record<EtatFil, string> = { accord: tr("Attend ton accord"), travaille: tr("Au travail"), panne: tr("Arrêté sur une erreur"), repos: "" };
 
 function Marque(props: { etat: EtatFil }) {
   return (
@@ -109,7 +109,7 @@ export function ListeFils(props: { fils: Fils; sync: ProjectSync; agents: Projec
           </span>
           <Marque etat={etat()} />
           <Show when={nonLus() > 0 && !actif()}>
-            <span class="badge" aria-label={`${nonLus()} non lus`}>{nonLus()}</span>
+            <span class="badge" aria-label={trn(nonLus(), "{n} non lu", "{n} non lus")}>{nonLus()}</span>
           </Show>
         </button>
       </li>
@@ -141,10 +141,10 @@ export function ListeFils(props: { fils: Fils; sync: ProjectSync; agents: Projec
   );
   return (
     <ul class="fils">
-      <Rang id={FIL} nom={PRINCIPAL} membres={[]} />
+      <Rang id={FIL} nom={PRINCIPAL()} membres={[]} />
       <Rangs ids={props.fils.rangs().ouverts.map((o) => o.fil.id)} />
-      <Replies nom="Flux et tournois" ids={props.fils.rangs().autres.map((c) => c.id)} />
-      <Replies nom="Fermés" ids={props.fils.rangs().fermes.map((c) => c.id)} />
+      <Replies nom={tr("Flux et tournois")} ids={props.fils.rangs().autres.map((c) => c.id)} />
+      <Replies nom={tr("Fermés")} ids={props.fils.rangs().fermes.map((c) => c.id)} />
     </ul>
   );
 }
@@ -194,22 +194,20 @@ export function NouveauFil(props: {
   const id = "nouveau-fil";
   return (
     <Modal
-      title="Nouveau fil"
+      title={tr("Nouveau fil")}
       onClose={props.onFermer}
       pied={
         <>
           <Show when={coupe()}>
-            <p class="pied-etat error small" role="alert">Hors ligne : le fil n'est pas ouvert.</p>
+            <p class="pied-etat error small" role="alert">{tr("Hors ligne : le fil n'est pas ouvert.")}</p>
           </Show>
-          <button onClick={props.onFermer}>Annuler</button>
-          <button class="primary" type="submit" form={id} disabled={choisis().length === 0}>
-            Ouvrir le fil
-          </button>
+          <button onClick={props.onFermer}>{tr("Annuler")}</button>
+          <button class="primary" type="submit" form={id} disabled={choisis().length === 0}>{tr("Ouvrir le fil")}</button>
         </>
       }
     >
       <form id={id} class="nouveau-fil" onSubmit={ouvrir}>
-        <Groupe titre="Agents" aide="Chacun y a son contexte à lui. Il peut travailler ailleurs en même temps.">
+        <Groupe titre={tr("Agents")} aide={tr("Chacun y a son contexte à lui. Il peut travailler ailleurs en même temps.")}>
           <div class="nouveau-fil-agents">
             <For each={agents()}>
               {(a) => (
@@ -222,40 +220,40 @@ export function NouveauFil(props: {
             </For>
           </div>
         </Groupe>
-        <Groupe titre="Dans ce fil">
-          <Ligne nom="Nom du fil">
+        <Groupe titre={tr("Dans ce fil")}>
+          <Ligne nom={tr("Nom du fil")}>
             {(l) => (
-              <input {...l} autofocus value={nom()} placeholder={defaultChannelName(choisis().map((a) => a.name)) || "Nom"} onInput={(e) => setNom(e.currentTarget.value)} />
+              <input {...l} autofocus value={nom()} placeholder={defaultChannelName(choisis().map((a) => a.name)) || tr("Nom")} onInput={(e) => setNom(e.currentTarget.value)} />
             )}
           </Ligne>
           <Show when={props.roles.length > 0}>
-            <Ligne nom="Rôle">
+            <Ligne nom={tr("Rôle")}>
               {(l) => (
-                <Choix {...l} valeur={role()} options={[{ valeur: COMME, libelle: "Celui de l'agent" }, ...props.roles.map((r) => ({ valeur: r.id, libelle: r.name }))]} onChange={setRole} />
+                <Choix {...l} valeur={role()} options={[{ valeur: COMME, libelle: tr("Celui de l'agent") }, ...props.roles.map((r) => ({ valeur: r.id, libelle: r.name }))]} onChange={setRole} />
               )}
             </Ligne>
           </Show>
           <Show when={efforts().length > 0}>
-            <Ligne nom="Effort">
+            <Ligne nom={tr("Effort")}>
               {(l) => (
                 <Choix
                   {...l}
                   valeur={efforts().some((v) => v.value === effort()) ? effort() : COMME}
-                  options={[{ valeur: COMME, libelle: "Celui de l'agent" }, ...efforts().map((v) => ({ valeur: v.value, libelle: v.name }))]}
+                  options={[{ valeur: COMME, libelle: tr("Celui de l'agent") }, ...efforts().map((v) => ({ valeur: v.value, libelle: v.name }))]}
                   onChange={setEffort}
                 />
               )}
             </Ligne>
           </Show>
-          <Ligne nom="Dossier de travail">
+          <Ligne nom={tr("Dossier de travail")}>
             {(l) => (
               <Choix
                 {...l}
                 valeur={dossier()}
                 options={[
-                  { valeur: COMME, libelle: "Celui de l'agent" },
-                  { valeur: "fil", libelle: "Réuni au projet à chaque étape" },
-                  { valeur: "copie", libelle: "Une copie à relire" },
+                  { valeur: COMME, libelle: tr("Celui de l'agent") },
+                  { valeur: "fil", libelle: tr("Réuni au projet à chaque étape") },
+                  { valeur: "copie", libelle: tr("Une copie à relire") },
                 ]}
                 onChange={setDossier}
               />
@@ -271,10 +269,8 @@ export function NouveauFil(props: {
 export function FilFerme(props: { sync: ProjectSync; fil: Channel }) {
   return (
     <p class="small archived-banner fil-ferme" role="note">
-      Fil fermé. Y écrire le rouvre.
-      <button class="link small" onClick={() => props.sync.closeChannel(props.fil.id, false)}>
-        Rouvrir
-      </button>
+      {tr("Fil fermé. Y écrire le rouvre.")}
+      <button class="link small" onClick={() => props.sync.closeChannel(props.fil.id, false)}>{tr("Rouvrir")}</button>
     </p>
   );
 }
@@ -285,11 +281,11 @@ export function particularites(fil: Channel, channels: Channel[], agents: Projec
   const dou = channels.find((c) => c.id === fil.parent)?.name;
   const r = fil.settings ?? {};
   return [
-    par && `Ouvert par ${par}${dou ? ` dans « ${dou} »` : ""}`,
-    r.role && (roles.find((x) => x.id === r.role)?.name ?? "Rôle retiré"),
-    r.effort && `Effort ${r.effort}`,
-    r.copy === true && "Copie à relire",
-    fil.members.length > 1 && compter(fil.members.length, "agent"),
+    par && (dou ? tr("Ouvert par {par} dans « {dou} »", { par, dou }) : tr("Ouvert par {par}", { par })),
+    r.role && (roles.find((x) => x.id === r.role)?.name ?? tr("Rôle retiré")),
+    r.effort && tr("Effort {effort}", { effort: r.effort }),
+    r.copy === true && tr("Copie à relire"),
+    fil.members.length > 1 && trn(fil.members.length, "{n} agent", "{n} agents"),
   ]
     .filter(Boolean)
     .join(" · ");

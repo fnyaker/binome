@@ -1,9 +1,11 @@
 //! Ce que le rôle d'un agent change (voir `docs/roles.md`) : sa consigne, et
 //! ses droits quand le rôle est en lecture seule.
 
+use binome_langue::{texte, tr};
 use binome_store::roles::{self, Role};
 use binome_store::{ProjectAgent, ProjectInfo};
 
+use super::flux::est_jetable;
 use super::securite::WRITE_TOOLS;
 use super::{Chat, Inner, Instance};
 
@@ -23,7 +25,9 @@ const EN_LECTURE: [&str; 9] = [
 ];
 
 /// La réponse à un outil refusé.
-pub(crate) const LECTURE_SEULE: &str = "Ton rôle est en lecture seule : tu ne changes ni les fichiers, ni les cartes, ni Git. Écris ce qu'il faudrait faire à l'humain ou à un autre agent.";
+pub(crate) const LECTURE_SEULE: &str = texte!(
+    "Ton rôle est en lecture seule : tu ne changes ni les fichiers, ni les cartes, ni Git. Écris ce qu'il faudrait faire à l'humain ou à un autre agent."
+);
 
 /// Un rôle en lecture seule a-t-il droit à cet outil ?
 pub(crate) fn permis(outil: &str) -> bool {
@@ -32,14 +36,14 @@ pub(crate) fn permis(outil: &str) -> bool {
 
 /// Ce que la consigne ajoute pour un rôle.
 fn consigne(role: &Role) -> String {
-    let mut texte = format!("Ton rôle : {}.", role.name.trim());
+    let mut texte = tr!("Ton rôle : {}.", role.name.trim());
     let prompt = role.prompt.trim();
     if !prompt.is_empty() {
         texte.push(' ');
         texte.push_str(prompt);
     }
     if role.read_only {
-        texte.push_str(" Tu es en lecture seule : ne change ni les fichiers du projet, ni ses cartes, ni Git, même par une commande.");
+        texte.push_str(tr!(" Tu es en lecture seule : ne change ni les fichiers du projet, ni ses cartes, ni Git, même par une commande."));
     }
     texte
 }
@@ -49,7 +53,13 @@ impl Inner {
     pub(super) fn role_de(&self, agent: &ProjectAgent) -> Option<Role> {
         agent.role.as_ref()?;
         let settings = self.store.settings().unwrap_or_default();
-        roles::de(&settings.roles, agent.role.as_deref()).cloned()
+        roles::de(&settings.roles, agent.role.as_deref())
+            .cloned()
+            .or_else(|| {
+                // Un flux livré garde ses rôles, même retirés des réglages.
+                let livres = est_jetable(agent).then(roles::livres)?;
+                roles::de(&livres, agent.role.as_deref()).cloned()
+            })
     }
 
     /// Le rôle d'un agent, dans ce fil, lui interdit-il de changer le projet ?
@@ -74,24 +84,39 @@ impl Chat {
             .is_some_and(|p| self.inner.en_lecture(&p, qui))
     }
 
+    /// Le rôle d'une étape de flux : un rôle des réglages, sinon un rôle livré
+    /// en lecture seule, que l'humain a pu retirer des siens.
+    pub(crate) fn role_d_etape(&self, base: &ProjectAgent, nom: &str) -> Result<Role, String> {
+        self.role_demande(base, nom).or_else(|e| {
+            let settings = self.inner.store.settings().unwrap_or_default();
+            let livres = roles::livres();
+            match roles::nomme(&livres, nom) {
+                Some(r) if r.read_only && roles::nomme(&settings.roles, nom).is_none() => {
+                    Ok(r.clone())
+                }
+                _ => Err(e),
+            }
+        })
+    }
+
     /// Le rôle demandé pour `base` dans un fil : il n'y a pas plus de droits
     /// qu'ailleurs.
     pub(super) fn role_demande(&self, base: &ProjectAgent, nom: &str) -> Result<Role, String> {
         let settings = self.inner.store.settings().unwrap_or_default();
         let Some(role) = roles::nomme(&settings.roles, nom) else {
             let noms: Vec<&str> = settings.roles.iter().map(|r| r.name.trim()).collect();
-            return Err(format!(
+            return Err(tr!(
                 "Rôle inconnu : « {} ». Rôles : {}.",
                 nom.trim(),
                 if noms.is_empty() {
-                    "aucun".into()
+                    tr!("aucun||rôle").into()
                 } else {
                     noms.join(", ")
                 }
             ));
         };
         if !role.read_only && self.inner.role_de(base).is_some_and(|r| r.read_only) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est en lecture seule : il ne peut pas être « {} », qui écrit.",
                 base.name.trim(),
                 role.name.trim()
@@ -104,7 +129,7 @@ impl Chat {
     pub(super) fn ligne_des_roles(&self) -> Option<String> {
         let settings = self.inner.store.settings().ok()?;
         let noms: Vec<&str> = settings.roles.iter().map(|r| r.name.trim()).collect();
-        (!noms.is_empty()).then(|| format!("Rôles à donner dans un fil : {}.", noms.join(", ")))
+        (!noms.is_empty()).then(|| tr!("Rôles à donner dans un fil : {}.", noms.join(", ")))
     }
 }
 

@@ -9,6 +9,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::response::Response;
 use binome_core::Actor;
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -167,7 +168,7 @@ impl Regard {
 impl Drop for Regard {
     fn drop(&mut self) {
         if self.session.ne_plus_regarder() && self.session.humain_a_la_main() {
-            rendre(&self.room, &self.session, "L'humain");
+            rendre(&self.room, &self.session, tr!("L'humain"));
         }
     }
 }
@@ -177,7 +178,7 @@ fn rendre(room: &Room, session: &Session, nom: &str) {
     if session.donner_la_main(false) {
         room.chat().deliver(
             &Actor::system(),
-            &format!(
+            &tr!(
                 "{nom} t'a rendu la main sur le navigateur : relis la page (lire_page) et continue."
             ),
             &[Instance::de_cle(&session.agent)],
@@ -281,11 +282,11 @@ impl Carte {
             _ => {}
         }
         let Some(regard) = &self.regard else {
-            return Err("Aucun navigateur n'est ouvert.".into());
+            return Err(tr!("Aucun navigateur n'est ouvert.").into());
         };
         let s = &regard.session;
         if d.demande_la_main() && !s.humain_a_la_main() {
-            return Err("Prends d'abord la main.".into());
+            return Err(tr!("Prends d'abord la main.").into());
         }
         match d {
             DuClient::Main { prendre: true, .. } => {

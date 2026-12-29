@@ -1,7 +1,11 @@
 // Un lecteur de DXF en texte : les entités planes courantes, les blocs et les
 // couches, en une scène (scene.ts). L'axe y du DXF monte : il est retourné.
 
+import { traducteur } from "../../langues/petit";
+import en from "./plan.en.json";
 import { type Couche, IDENTITE, type Matrice, type Scene, arc, composer, rotation, sceneVide, transformer } from "./scene";
+
+const { texte: dire, accord } = traducteur({ en });
 
 /** Une entité : son type, ses valeurs par code, et ses sommets s'il y en a. */
 interface Entite {
@@ -15,7 +19,12 @@ interface Bloc {
 }
 
 /** $INSUNITS : l'unité du dessin. */
-const UNITES: Record<string, string> = { 1: "po", 2: "pi", 4: "mm", 5: "cm", 6: "m", 7: "km", 13: "µm", 14: "dm" };
+const UNITES: Record<string, string> = { 4: "mm", 5: "cm", 6: "m", 7: "km", 13: "µm", 14: "dm" };
+
+function uniteDe(code: number): string | null {
+  if (code === 1) return dire("po");
+  return code === 2 ? dire("pi") : UNITES[code] ?? null;
+}
 
 /** Les sept premières couleurs d'AutoCAD, dans celles du thème. */
 const ACI: Record<number, string> = { 1: "serie-8", 2: "serie-4", 3: "serie-6", 4: "serie-3", 5: "serie-1", 6: "serie-5" };
@@ -51,7 +60,7 @@ function paires(texte: string): [number, string][] {
   const out: [number, string][] = [];
   for (let i = 0; i + 1 < lignes.length; i += 2) {
     const code = Number(lignes[i]);
-    if (lignes[i].trim() === "" || !Number.isInteger(code)) throw new Error(`DXF illisible à la ligne ${i + 1} : un code de groupe est attendu.`);
+    if (lignes[i].trim() === "" || !Number.isInteger(code)) throw new Error(dire("DXF illisible à la ligne {n} : un code de groupe est attendu.", { n: i + 1 }));
     out.push([code, lignes[i + 1].trim()]);
   }
   return out;
@@ -152,7 +161,7 @@ const MAX_TRAITS = 400_000;
 
 /** Lit un DXF ; lève une erreur en français. */
 export function lireDxf(texte: string, maxTraits = MAX_TRAITS): Scene {
-  if (texte.startsWith("AutoCAD Binary DXF")) throw new Error("Ce DXF est binaire : enregistre-le en DXF texte (ASCII).");
+  if (texte.startsWith("AutoCAD Binary DXF")) throw new Error(dire("Ce DXF est binaire : enregistre-le en DXF texte (ASCII)."));
   const sections = new Map<string, [number, string][]>();
   let courante: [number, string][] | null = null;
   const p = paires(texte);
@@ -166,7 +175,7 @@ export function lireDxf(texte: string, maxTraits = MAX_TRAITS): Scene {
     } else if (code === 0 && v === "ENDSEC") courante = null;
     else courante?.push(p[i]);
   }
-  if (!sections.has("ENTITIES")) throw new Error("Ce fichier n'est pas un DXF lisible : il n'a pas de section ENTITIES.");
+  if (!sections.has("ENTITIES")) throw new Error(dire("Ce fichier n'est pas un DXF lisible : il n'a pas de section ENTITIES."));
 
   const scene = sceneVide();
   // Stryker disable next-line ArrayDeclaration: une paire dont le code n'est pas un nombre n'est jamais lue.
@@ -174,7 +183,7 @@ export function lireDxf(texte: string, maxTraits = MAX_TRAITS): Scene {
   // La valeur suit le nom de la variable.
   const avant = section("HEADER").findIndex(([c, v]) => c === 9 && v === "$INSUNITS");
   const unite = avant < 0 ? undefined : section("HEADER")[avant + 1];
-  scene.unite = UNITES[Number(unite?.[1])] ?? null;
+  scene.unite = uniteDe(Number(unite?.[1]));
 
   const rangs = new Map<string, number>();
   const couche = (nom: string, valeurs?: Partial<Couche>): number => {
@@ -341,8 +350,8 @@ export function lireDxf(texte: string, maxTraits = MAX_TRAITS): Scene {
   for (const e of entites(sections.get("ENTITIES")!)) poser(e, [1, 0, 0, -1, 0, 0], null, 0);
 
   ignorees.delete("VIEWPORT");
-  if (ignorees.size) scene.remarques.push(`Non montré : ${[...ignorees].map(([t, n]) => `${t} (${n})`).join(", ")}.`);
-  if (coupe) scene.remarques.push(`Dessin coupé à ${maxTraits} traits.`);
-  if (!scene.traits.length && !scene.textes.length) throw new Error("Ce DXF ne contient rien que Binome sache dessiner.");
+  if (ignorees.size) scene.remarques.push(dire("Non montré : {liste}.", { liste: [...ignorees].map(([t, n]) => `${t} (${n})`).join(", ") }));
+  if (coupe) scene.remarques.push(accord(maxTraits, "Dessin coupé à {n} trait.", "Dessin coupé à {n} traits."));
+  if (!scene.traits.length && !scene.textes.length) throw new Error(dire("Ce DXF ne contient rien que Binome sache dessiner."));
   return scene;
 }

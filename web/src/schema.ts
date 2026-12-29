@@ -5,6 +5,7 @@ import { LoroDoc, LoroMap, LoroText } from "loro-crdt";
 
 import { avecContenu, estCadre, rejoindre } from "./cadres";
 import type { FluxJSON } from "./flux/modele";
+import { tr } from "./langues/langue";
 
 export const ROOT_CANVAS = "root";
 
@@ -129,7 +130,7 @@ function child(doc: LoroDoc, root: string, id: string): LoroMap {
 
 export function childText(doc: LoroDoc, root: string, id: string, key: string): LoroText {
   const t = child(doc, root, id).get(key);
-  if (!(t instanceof LoroText)) throw new Error(`${root}/${id}/${key} n'est pas un texte`);
+  if (!(t instanceof LoroText)) throw new Error(tr("{root}/{id}/{key} n'est pas un texte", { root, id, key }));
   return t;
 }
 
@@ -207,7 +208,7 @@ export const CARTE_LARGEUR = 360;
 export const CARTE_HAUTEUR = 240;
 
 /** Une carte vide : son code, un manifeste vide, un état vide. */
-export function createCarte(doc: LoroDoc, canvas: string, x: number, y: number, titre = "Carte"): string {
+export function createCarte(doc: LoroDoc, canvas: string, x: number, y: number, titre = tr("Carte")): string {
   const id = createElement(doc, canvas, "carte", x, y, CARTE_LARGEUR, CARTE_HAUTEUR, titre);
   const e = child(doc, "elements", id);
   for (const champ of ["html", "css", "js"]) e.setContainer(champ, new LoroText());
@@ -332,7 +333,7 @@ export function copier(p: ProjectJSON, ids: string[]): Copie[] {
 
 /** Ce qu'une copie ne reprend pas : sa place dans l'arbre, et les accords
  * donnés à l'original (le réseau se redemande). */
-const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse"]);
+const PROPRES = new Set(["canvas", "target", "cadre", "createur", "reseauAccorde", "reseauRefuse", "fichiersConfies"]);
 const TEXTES = new Set(["text", "html", "css", "js", "rust"]);
 
 /** Colle des copies sur un canevas, décalées de (dx, dy) ; rend leurs ids. Une
@@ -394,7 +395,7 @@ export function deleteSection(doc: LoroDoc, id: string) {
 /** Supprime un sous-canevas, ses descendants, tous leurs éléments et les
  * portails qui y mènent. Le canevas principal ne se supprime pas. */
 export function deleteCanvas(doc: LoroDoc, id: string) {
-  if (id === ROOT_CANVAS) throw new Error("le canevas principal ne se supprime pas");
+  if (id === ROOT_CANVAS) throw new Error(tr("le canevas principal ne se supprime pas"));
   const canvases = map(doc, "canvases");
   const all = canvases.toJSON() as Record<string, CanvasJSON>;
   // Un canevas disparaît si `id` figure parmi ses ancêtres (lui compris).

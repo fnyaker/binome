@@ -1,0 +1,9 @@
+{
+  "Ce fichier ne contient aucune surface à montrer.": "This file contains no surface to show.",
+  "Ce genre de fichier ne se montre pas ici : {formats}.": "This kind of file cannot be shown here: {formats}.",
+  "Ce glTF a ses données dans d'autres fichiers : enregistre-le en .glb.": "This glTF keeps its data in other files: save it as .glb.",
+  "OpenCascade n'a pas su lire ce fichier.": "OpenCascade could not read this file.",
+  "Pièce {n}": "Part {n}",
+  "pi": "ft",
+  "po": "in"
+}

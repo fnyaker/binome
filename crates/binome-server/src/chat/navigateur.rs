@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_core::protocol::ApprovalKind;
+use binome_langue::{texte, tr};
 use binome_store::heritage::{ApprovalMode, BrowserAccess};
 use binome_store::reseau::{NetworkMode, Rules, Verdict};
 
@@ -23,7 +24,7 @@ const REGARD: Duration = Duration::from_millis(200);
 /// Une page hostile ne remplit pas la mémoire.
 const DOMAINES_MAX: usize = 1000;
 pub(crate) const COUPE: &str =
-    "Le navigateur est coupé dans les réglages (« Navigateur des agents »).";
+    texte!("Le navigateur est coupé dans les réglages (« Navigateur des agents »).");
 
 /// Ajoute `cle`, sauf si l'ensemble est plein ; `true` : elle est nouvelle.
 pub(crate) fn retenir(ensemble: &mut BTreeSet<String>, cle: String) -> bool {
@@ -81,13 +82,13 @@ impl PolitiqueNavigateur {
             return if apercu && Some(port) == self.cartes {
                 Ok(())
             } else {
-                Err("ce n'est pas un aperçu de Binome".into())
+                Err(tr!("ce n'est pas un aperçu de Binome").into())
             };
         }
         if est_le_pc(host) && (port == self.moteur || Some(port) == self.cartes) {
-            return Err("c'est Binome lui-même".into());
+            return Err(tr!("c'est Binome lui-même").into());
         }
-        let inner = self.net.inner.upgrade().ok_or("le projet est fermé")?;
+        let inner = self.net.inner.upgrade().ok_or(tr!("le projet est fermé"))?;
         inner.navigateur_permis(&self.net, host, port)
     }
 
@@ -132,23 +133,27 @@ impl PolitiqueNavigateur {
             let Err(raison) = self.juger(host, port) else {
                 return Ok(());
             };
-            let inner = self.net.inner.upgrade().ok_or("Le projet est fermé.")?;
+            let inner = self
+                .net
+                .inner
+                .upgrade()
+                .ok_or(tr!("Le projet est fermé."))?;
             // Ni Binome ni un projet fermé ne se demandent.
             if !inner.navigateur_demandable(&self.net, &raison) {
-                return Err(format!("{cle} n'est pas joignable : {raison}."));
+                return Err(tr!("{cle} n'est pas joignable : {raison}."));
             }
             if self.net.session.est_refuse(&cle) {
-                return Err(format!("L'humain laisse {cle} bloqué : n'insiste pas."));
+                return Err(tr!("L'humain laisse {cle} bloqué : n'insiste pas."));
             }
             if !proposee {
                 proposee = true;
-                let titre = format!("Ouvrir {cle} dans le navigateur");
+                let titre = tr!("Ouvrir {cle} dans le navigateur");
                 let retenir = inner.approval_mode(&self.net.qui, ApprovalKind::Network)
                     == ApprovalMode::First;
                 inner.offer_domain(&self.net, &cle, titre, retenir);
             }
             if tokio::time::Instant::now() >= fin {
-                return Err(format!(
+                return Err(tr!(
                     "L'humain n'a pas encore autorisé {cle} : la demande reste dans le fil, réessaie plus tard."
                 ));
             }
@@ -192,12 +197,12 @@ impl Inner {
         let agent_id = policy.qui.agent();
         let acces = self.acces_navigateur(agent_id);
         if acces == BrowserAccess::Off {
-            return Err("le navigateur est coupé dans les réglages".into());
+            return Err(tr!("le navigateur est coupé dans les réglages").into());
         }
         let project = self
             .store
             .project(&self.project_id)
-            .map_err(|e| format!("projet illisible : {e}"))?;
+            .map_err(|e| tr!("projet illisible : {e}"))?;
         let agent = project.agents.iter().find(|a| a.id == agent_id);
         let effective = self.effective(&project, agent.map(|a| &a.overrides));
         let mode = effective.approval(ApprovalKind::Network);
@@ -218,16 +223,19 @@ impl Inner {
                 .unwrap_or(false)
         };
         let permis = match verdict {
-            Verdict::Allowed => Some("autorisé"),
-            _ if policy.session.couvre(cle) => Some("autorisé par l'humain"),
+            Verdict::Allowed => Some(tr!("autorisé")),
+            _ if policy.session.couvre(cle) => Some(tr!("autorisé par l'humain")),
             _ if mode == ApprovalMode::First && parents(cle).any(retenu) => {
-                Some("autorisé par l'humain (retenu)")
+                Some(tr!("autorisé par l'humain (retenu)"))
             }
             Verdict::NotListed if pc || est_du_reseau_local(host) => None,
             Verdict::NotListed if acces == BrowserAccess::Open => {
-                Some("autorisé (navigateur ouvert)")
+                Some(tr!("autorisé (navigateur ouvert)"))
             }
-            Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
+            Verdict::NotListed if self.web_ouvert(agent_id, host) => {
+                Some(tr!("autorisé (recherche)"))
+            }
+            Verdict::NotListed if mode == ApprovalMode::Auto => Some(tr!("autorisé (automatique)")),
             _ => None,
         };
         let cible = if pc {
@@ -264,8 +272,8 @@ impl Chat {
     }
 
     /// L'agent a-t-il droit à un navigateur, maintenant ?
-    pub(crate) fn navigateur_ouvert(&self, agent_id: &str) -> bool {
-        self.inner.acces_navigateur(agent_id) != BrowserAccess::Off
+    pub(crate) fn navigateur_ouvert(&self, qui: &Instance) -> bool {
+        self.inner.acces_navigateur(qui.agent()) != BrowserAccess::Off
     }
 
     /// `texte` sans la valeur des secrets du coffre.

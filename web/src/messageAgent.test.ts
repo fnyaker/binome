@@ -10,6 +10,14 @@ describe("consigne à un agent", () => {
     });
   });
 
+  it("reconnaît une carte quand le moteur parle anglais", () => {
+    expect(consigneALAgent("[card “Queue”] This task is for you: “One” (t:1).\nThe detail.")).toEqual({
+      debut: "[card “Queue”] This task is for you: “One” (t:1).",
+      suite: "The detail.",
+    });
+    for (const t of ["[card] Hello.\nBye.", "Seen [card “Queue”] here.\nBye.", "[“Queue”] Hello.\nBye."]) expect(consigneALAgent(t)).toBeNull();
+  });
+
   it("se résume à sa première phrase quand elle parle des tests d'une version", () => {
     const echec = "Les tests complets ont échoué (recette « tester »). Corrige, puis relance avec tester_version.\n\nerror: a.b";
     expect(consigneALAgent(echec)).toEqual({

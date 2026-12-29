@@ -10,18 +10,19 @@ import { type Resultat, SOURCES, creerChercheur, morceaux, placeDe } from "../co
 import { connaissancesApi } from "../connaissancesApi";
 import { liaisonDe, ouvrirSource, raisonFermee } from "../liaisonCode";
 import { moi } from "../moi";
-import { compter } from "../mots";
 import { classer, depart, entreesReglages, ligneVers, lireMemoire, lireSaisie, noterUsage, poidsDe, veutPalette } from "../palette";
-import { avecTouches, regles, suivreRegles, touchesVues } from "../raccourcis";
+import { avecTouches, combinaisonsPour, regles, suivreRegles, touchesVues } from "../raccourcis";
 import { retours } from "../retours";
 import { rubriquesApplication } from "../rubriques";
 import { champActif } from "../saisie";
 import { applyTheme, cachedTheme } from "../settings";
 import type { ProjectSync } from "../sync";
 import { ariaDe } from "../touches";
+import { dite } from "../touches-dites";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../palette.css";
+import { tr, trn } from "../langues/langue";
 
 /** Ce que montre un groupe : la suite se trouve en écrivant un mot de plus. */
 const MAX = { actions: 6, lieux: 8, contenu: 8 };
@@ -33,21 +34,21 @@ export const ouvrirPalette = () => setOuverte(true);
 
 /** Les rubriques et les réglages de l'application, ceux que cet appareil peut voir. */
 export const reglagesApplication = (ouvrir: (nom: string) => void): Entree[] =>
-  entreesReglages("reglages", "Réglages", rubriquesApplication(moi().proprietaire), ouvrir);
+  entreesReglages("reglages", tr("Réglages"), rubriquesApplication(moi().proprietaire), ouvrir);
 
 /** Le bouton « Chercher », avec son raccourci. */
 export function BoutonPalette(props: { court?: boolean }) {
   return (
     <button
       classList={{ "palette-bouton": !props.court, icon: props.court }}
-      aria-label="Chercher et agir"
-      aria-keyshortcuts={ariaDe(touchesVues("palette"))}
-      title={avecTouches("Chercher et agir", "palette")}
+      aria-label={tr("Chercher et agir")}
+      aria-keyshortcuts={ariaDe(combinaisonsPour("palette")[0] ?? "")}
+      title={avecTouches(tr("Chercher et agir"), "palette")}
       onClick={ouvrirPalette}
     >
       <Icone nom="recherche" taille={props.court ? 22 : 16} />
       <Show when={!props.court}>
-        <span>Chercher</span>
+        <span>{tr("Chercher")}</span>
         <kbd>{touchesVues("palette")}</kbd>
       </Show>
     </button>
@@ -75,7 +76,7 @@ export default function Palette(props: { projet: string | null; onProjet: (id: s
         await api.saveSettings({ ...(await api.settings()), theme: t });
       } catch (e) {
         applyTheme(avant);
-        setEchec(`Le thème ne s'enregistre pas : ${(e as Error).message}`);
+        setEchec(tr("Le thème ne s'enregistre pas : {erreur}", { erreur: (e as Error).message }));
       }
     },
   });
@@ -91,7 +92,7 @@ export default function Palette(props: { projet: string | null; onProjet: (id: s
         {(t) => (
           <div class="closed-banner palette-echec" role="alert">
             {t()}
-            <button class="icon" aria-label="Fermer l'avis" onClick={() => setEchec(null)}>
+            <button class="icon" aria-label={tr("Fermer l'avis")} onClick={() => setEchec(null)}>
               <Icone nom="fermer" taille={14} />
             </button>
           </div>
@@ -130,7 +131,7 @@ function Fenetre(props: {
         cle: `projet:${p.id}`,
         nom: p.name,
         icone: "dossier",
-        detail: p.archived ? "Projet archivé" : "Projet",
+        detail: p.archived ? tr("Projet archivé") : tr("Projet"),
         ici: p.id === props.projet,
         agir: () => props.onProjet(p.id),
       }),
@@ -145,20 +146,20 @@ function Fenetre(props: {
 
   const groupes = createMemo((): Groupe[] => {
     const { texte, actionsSeules } = lue();
-    if (actionsSeules) return [{ nom: "Actions", entrees: classer(actions(), texte, poids) }];
+    if (actionsSeules) return [{ nom: tr("Actions"), entrees: classer(actions(), texte, poids) }];
     if (!texte) {
       const d = depart(actions(), lieux(), memoire, maintenant);
       return [
-        { nom: "Ouverts récemment", entrees: d.lieux },
-        { nom: "Actions", entrees: d.actions },
+        { nom: tr("Ouverts récemment"), entrees: d.lieux },
+        { nom: tr("Actions"), entrees: d.actions },
       ];
     }
     const ou = classer(lieux(), texte, poids).slice(0, MAX.lieux);
     return [
-      { nom: "Actions", entrees: classer(actions(), texte, poids).slice(0, MAX.actions) },
-      { nom: "Aller à", entrees: ou },
+      { nom: tr("Actions"), entrees: classer(actions(), texte, poids).slice(0, MAX.actions) },
+      { nom: tr("Aller à"), entrees: ou },
       {
-        nom: "Dans le contenu",
+        nom: tr("Dans le contenu"),
         // Déjà trouvé par son nom, juste au-dessus.
         entrees: (contenu?.entrees() ?? []).filter((c) => !ou.some((l) => contenu!.meme(c.cle, l.cle))).slice(0, MAX.contenu),
       },
@@ -225,7 +226,7 @@ function Fenetre(props: {
           <span class="palette-detail">{p.e.detail}</span>
         </Show>
         <Show when={p.e.touches}>
-          <kbd>{p.e.touches}</kbd>
+          <kbd>{dite(p.e.touches!)}</kbd>
         </Show>
         <Show when={r()}>
           {(r) => (
@@ -240,7 +241,7 @@ function Fenetre(props: {
 
   return (
     <Modal
-      title="Chercher et agir"
+      title={tr("Chercher et agir")}
       onClose={props.onClose}
       tete={(fermer) => {
         props.surFermeture(fermer);
@@ -251,12 +252,12 @@ function Fenetre(props: {
               autofocus
               type="text"
               role="combobox"
-              aria-label="Chercher ou agir"
+              aria-label={tr("Chercher ou agir")}
               aria-expanded="true"
               aria-controls={`${base}-liste`}
               aria-autocomplete="list"
               aria-activedescendant={lignes().length > 0 ? idLigne(rang()) : undefined}
-              placeholder={sync ? "Une action, une carte, un mot" : "Une action, un projet"}
+              placeholder={sync ? tr("Une action, une carte, un mot") : tr("Une action, un projet")}
               autocomplete="off"
               autocapitalize="off"
               spellcheck={false}
@@ -269,7 +270,7 @@ function Fenetre(props: {
               }}
               onKeyDown={touche}
             />
-            <button class="icon" title="Fermer (Échap)" aria-label="Fermer" onClick={fermer}>
+            <button class="icon" title={tr("Fermer (Échap)")} aria-label={tr("Fermer")} onClick={fermer}>
               <Icone nom="fermer" />
             </button>
           </div>
@@ -277,8 +278,8 @@ function Fenetre(props: {
       }}
     >
       <div class="palette">
-        <div ref={liste} class="palette-liste" id={`${base}-liste`} role="listbox" aria-label="Résultats" aria-busy={enCours()}>
-          <For each={["Ouverts récemment", "Actions", "Aller à", "Dans le contenu"]}>
+        <div ref={liste} class="palette-liste" id={`${base}-liste`} role="listbox" aria-label={tr("Résultats")} aria-busy={enCours()}>
+          <For each={[tr("Ouverts récemment"), tr("Actions"), tr("Aller à"), tr("Dans le contenu")]}>
             {(nom) => {
               const entrees = createMemo(() => visibles().find((g) => g.nom === nom)?.entrees ?? []);
               const parCle = createMemo(() => new Map(entrees().map((e) => [e.cle, e])));
@@ -302,7 +303,7 @@ function Fenetre(props: {
           </For>
         </div>
         <Show when={lignes().length === 0 && lue().texte && !enCours()}>
-          <p class="palette-rien">Rien trouvé pour « {lue().texte} ».</p>
+          <p class="palette-rien">{tr("Rien trouvé pour « {texte} ».", { texte: lue().texte })}</p>
         </Show>
         <Show when={refus() ?? contenu?.echec()}>
           {(t) => (
@@ -313,22 +314,20 @@ function Fenetre(props: {
         </Show>
         <Show when={contenu?.eteinte() && lue().texte && !lue().actionsSeules}>
           <p class="palette-avis">
-            La recherche dans le contenu est éteinte.
+            {tr("La recherche dans le contenu est éteinte.")}
             <button
               class="small"
               onClick={() => {
                 props.onClose();
-                retours.apres(() => liaisonDe(sync!).regler("Recherche dans le projet"));
+                retours.apres(() => liaisonDe(sync!).regler(tr("Recherche dans le projet")));
               }}
-            >
-              Ouvrir le réglage
-            </button>
+            >{tr("Ouvrir le réglage")}</button>
           </p>
         </Show>
         <div class="palette-pied">
-          <span role="status">{enCours() ? "Recherche…" : lue().texte ? compter(lignes().length, "résultat") : ""}</span>
+          <span role="status">{enCours() ? tr("Recherche…") : lue().texte ? trn(lignes().length, "{n} résultat", "{n} résultats") : ""}</span>
           <span class="palette-aide">
-            <kbd>Entrée</kbd> ouvrir <kbd>&gt;</kbd> actions seules
+            <kbd>{tr("Entrée||touche")}</kbd> {tr("ouvrir")} <kbd>&gt;</kbd> {tr("actions seules")}
           </span>
         </div>
       </div>

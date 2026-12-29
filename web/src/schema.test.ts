@@ -353,6 +353,7 @@ describe("ordre et copie", () => {
     const e = doc.getMap("elements").get(id) as LoroMap;
     e.set("createur", "a1");
     e.set("reseauRefuse", []);
+    e.set("fichiersConfies", ["a.csv"]);
     e.set("modele", { id: "m" });
     const [copie] = S.coller(doc, "root", S.copier(json(doc), [id, "absent"]), 5, -5);
     expect(json(doc).elements[copie]).toEqual({

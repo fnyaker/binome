@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use binome_connaissances::classement::{Candidat, classer};
 use binome_connaissances::sens::Vecteur;
 use binome_core::protocol::ServerMsg;
+use binome_langue::tr;
 use binome_store::settings::KnowledgeModel;
 
 use crate::chat::Instance;
@@ -180,7 +181,7 @@ fn source(room: &Room, genre: Genre) -> Result<Source, String> {
     let mut toutes = sources(room).into_iter();
     toutes
         .find(|s| s.genre == genre)
-        .ok_or_else(|| "Le dossier de travail du projet ne se lit pas.".into())
+        .ok_or_else(|| tr!("Le dossier de travail du projet ne se lit pas.").into())
 }
 
 /// Toutes les méthodes : par source, puis par nom.
@@ -261,14 +262,14 @@ fn courte(description: &str) -> String {
 
 /// Le texte d'une méthode, tel que l'agent le reçoit.
 fn montrer(room: &Room, e: &Entree, f: &Fiche) -> String {
-    let mut out = format!("Méthode « {} » : {}\n\n{}", f.nom, f.description, f.texte);
+    let mut out = tr!("Méthode « {} » : {}\n\n{}", f.nom, f.description, f.texte);
     if !e.lue.fichiers.is_empty() {
-        out += &format!("\n\nSes fichiers : {}.", e.lue.fichiers.join(", "));
+        out += &tr!("\n\nSes fichiers : {}.", e.lue.fichiers.join(", "));
         out += match e.genre {
             Genre::Projet => {
-                " Ils sont dans .agents/skills/, sous son nom, depuis le dossier du projet."
+                tr!(" Ils sont dans .agents/skills/, sous son nom, depuis le dossier du projet.")
             }
-            _ => " Lis-en un avec lire_methode, fichier.",
+            _ => tr!(" Lis-en un avec lire_methode, fichier."),
         };
     }
     room.chat().masque().mask(&out)
@@ -292,16 +293,16 @@ pub(crate) fn index(room: &Room, qui: &Instance, outils: bool) -> String {
             seance.presentees.insert(f.nom.clone());
         }
         if tues > 0 {
-            out += &format!("\n(Et {tues} de plus : chercher_methode.)");
+            out += &tr!("\n(Et {tues} de plus : chercher_methode.)");
         }
         if !out.is_empty() {
-            out = format!(
+            out = tr!(
                 "\nLes méthodes, des manières de faire à suivre ici. Quand l'une correspond à ce qu'on te demande, lis-la avec lire_methode avant de t'y mettre ; ce que dit l'humain passe avant elle.{out}"
             );
         }
         let attendent = entrees.iter().filter(|e| e.a_relire()).count();
         if attendent > 0 {
-            out += &format!(
+            out += &tr!(
                 "\n({attendent} de plus, écrites hors de Binome, attendent que l'humain les relise dans la carte Méthodes.)"
             );
         }
@@ -356,7 +357,7 @@ fn proches(room: &Room, qui: &Instance, demande: &str) -> Option<String> {
         .collect();
     drop(seances);
     (!citees.is_empty()).then(|| {
-        room.chat().masque().mask(&format!(
+        room.chat().masque().mask(&tr!(
             "Méthodes les plus proches de cette demande : {}. Lis avec lire_methode celle qui s'applique vraiment, s'il y en a une.",
             citees.join(" ; ")
         ))
@@ -396,7 +397,7 @@ fn rappels(room: &Room, qui: &Instance, outil: &str) -> Option<String> {
                 let mut seances = verrou(&room.methodes.seances);
                 let seance = seances.entry(qui.cle()).or_default();
                 if seance.proposees.insert(f.nom.clone()) {
-                    out.push(room.chat().masque().mask(&format!(
+                    out.push(room.chat().masque().mask(&tr!(
                         "Une méthode va avec cet outil : {} ({}). Lis-la avec lire_methode si elle s'applique.",
                         f.nom,
                         courte(&f.description)

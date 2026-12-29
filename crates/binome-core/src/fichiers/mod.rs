@@ -4,6 +4,7 @@
 //! expression régulière, noms des fichiers déposés. Rien ici ne touche au
 //! disque : le moteur vérifie ensuite le vrai chemin (`canonicalize`).
 
+use binome_langue::tr;
 use regex::Regex;
 use serde_json::Value;
 
@@ -75,25 +76,25 @@ fn decouper(brut: &str, sorte: Sorte) -> Result<(Racine, Vec<String>), String> {
     let (majuscule, nom) = sorte.nom();
     let t = brut.trim();
     if t.chars().count() > MAX_CHEMIN {
-        return Err(format!(
+        return Err(tr!(
             "{majuscule} trop long : {MAX_CHEMIN} caractères au plus."
         ));
     }
     if t.chars().any(char::is_control) {
-        return Err(format!("Caractère de contrôle refusé dans « {t} »."));
+        return Err(tr!("Caractère de contrôle refusé dans « {t} »."));
     }
     if t.contains('\\') {
-        return Err(format!("Écris les chemins avec des / : « {t} »."));
+        return Err(tr!("Écris les chemins avec des / : « {t} »."));
     }
     let morceaux: Vec<&str> = t
         .split('/')
         .filter(|m| !m.is_empty() && *m != ".")
         .collect();
     if morceaux.contains(&"..") {
-        return Err(format!("« .. » est refusé dans un {nom} : « {t} »."));
+        return Err(tr!("« .. » est refusé dans un {nom} : « {t} »."));
     }
     let hors = || {
-        format!(
+        tr!(
             "{majuscule} hors du dossier de travail et des dossiers supplémentaires : « {t} ». Écris-le relatif au dossier de travail, ou /dossiers/<nom>/…."
         )
     };
@@ -107,7 +108,7 @@ fn decouper(brut: &str, sorte: Sorte) -> Result<(Racine, Vec<String>), String> {
         }
     };
     if reste.is_empty() {
-        return Err(format!("{majuscule} vide."));
+        return Err(tr!("{majuscule} vide."));
     }
     Ok((racine, reste.iter().map(|m| m.to_string()).collect()))
 }
@@ -164,7 +165,7 @@ fn traduire(morceau: &str, texte: &str) -> Result<String, String> {
             '*' => out.push_str("[^/]*"),
             '?' => out.push_str("[^/]"),
             '{' if choix => {
-                return Err(format!(
+                return Err(tr!(
                     "Accolades imbriquées refusées dans le motif « {texte} »."
                 ));
             }
@@ -173,9 +174,7 @@ fn traduire(morceau: &str, texte: &str) -> Result<String, String> {
                 out.push_str("(?:");
             }
             '}' if !choix => {
-                return Err(format!(
-                    "Accolade fermante seule dans le motif « {texte} »."
-                ));
+                return Err(tr!("Accolade fermante seule dans le motif « {texte} »."));
             }
             '}' => {
                 choix = false;
@@ -186,7 +185,7 @@ fn traduire(morceau: &str, texte: &str) -> Result<String, String> {
         }
     }
     if choix {
-        return Err(format!("Accolade non fermée dans le motif « {texte} »."));
+        return Err(tr!("Accolade non fermée dans le motif « {texte} »."));
     }
     Ok(out)
 }
@@ -211,7 +210,7 @@ impl Motif {
                 continue;
             }
             if m.contains("**") {
-                return Err(format!("« ** » doit être seul entre deux / : « {texte} »."));
+                return Err(tr!("« ** » doit être seul entre deux / : « {texte} »."));
             }
             expression.push_str(&traduire(m, &texte)?);
             if i != dernier {
@@ -219,7 +218,7 @@ impl Motif {
             }
         }
         expression.push('$');
-        let re = Regex::new(&expression).map_err(|e| format!("Motif invalide : {e}"))?;
+        let re = Regex::new(&expression).map_err(|e| tr!("Motif invalide : {e}"))?;
         Ok(Motif {
             racine,
             morceaux,
@@ -271,7 +270,7 @@ impl Motif {
 /// Les motifs d'une clé du manifeste (`fichiers`, `fichiersEcrits`) :
 /// vérifiés, normalisés, doublons retirés, 50 au plus.
 pub fn lire_motifs(cle: &str, v: &Value) -> Result<Vec<Motif>, String> {
-    let erreur = || format!("manifeste.{cle} doit être une liste de motifs.");
+    let erreur = || tr!("manifeste.{cle} doit être une liste de motifs.");
     let liste = v.as_array().ok_or_else(erreur)?;
     let mut out: Vec<Motif> = Vec::new();
     for item in liste {
@@ -282,7 +281,7 @@ pub fn lire_motifs(cle: &str, v: &Value) -> Result<Vec<Motif>, String> {
         }
     }
     if out.len() > MAX_MOTIFS {
-        return Err(format!("manifeste.{cle} : {MAX_MOTIFS} motifs au plus."));
+        return Err(tr!("manifeste.{cle} : {MAX_MOTIFS} motifs au plus."));
     }
     Ok(out)
 }
@@ -386,7 +385,7 @@ pub fn verifier_dossier_depot(dossier: &str) -> Result<(), String> {
     if ok {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "le dossier des fichiers déposés doit être un chemin relatif au dossier de travail, sans « .. » ni dossier caché (« {dossier} »)"
     ))
 }

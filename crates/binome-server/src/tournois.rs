@@ -13,6 +13,7 @@ use binome_core::cartes::{self, Carte};
 use binome_core::protocol::ChatMessage;
 use binome_core::{Actor, CoreError, ops};
 use binome_flux::doc::Fiche;
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::conso::Somme;
 use binome_store::heritage::{Overrides, Workspace};
 use binome_store::secours::Secours;
@@ -42,7 +43,9 @@ const MAX_DIFFERENCE: usize = 20_000;
 const MAX_DIT: usize = 4_000;
 
 /// Ce qui suit la tâche.
-const SUITE: &str = "\n\n(Plusieurs modèles reçoivent cette même tâche en même temps, chacun dans sa copie du projet ; un seul travail sera gardé. Fais-la en entier et seul, vérifie ton travail, laisse-le dans ta copie sans la rendre ni demander d'avis, puis finis par quelques phrases : ce que tu as fait, et ce qu'il faut savoir avant de le garder.)";
+const SUITE: &str = texte!(
+    "\n\n(Plusieurs modèles reçoivent cette même tâche en même temps, chacun dans sa copie du projet ; un seul travail sera gardé. Fais-la en entier et seul, vérifie ton travail, laisse-le dans ta copie sans la rendre ni demander d'avis, puis finis par quelques phrases : ce que tu as fait, et ce qu'il faut savoir avant de le garder.)"
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -174,7 +177,7 @@ impl Tournoi {
             None => Avis {
                 coureur: String::new(),
                 raison: match raison {
-                    "" => "Le juge n'a désigné personne.".into(),
+                    "" => tr!("Le juge n'a désigné personne.").into(),
                     r => r.into(),
                 },
             },
@@ -199,15 +202,15 @@ pub(crate) struct Demande {
 impl Demande {
     fn verifier(&self) -> Result<(), String> {
         if self.consigne.trim().is_empty() {
-            return Err("Écris la tâche à donner.".into());
+            return Err(tr!("Écris la tâche à donner.").into());
         }
         if self.consigne.chars().count() > MAX_CONSIGNE {
-            return Err(format!(
+            return Err(tr!(
                 "La tâche est trop longue ({MAX_CONSIGNE} caractères au plus)."
             ));
         }
         if !(MIN..=MAX).contains(&self.coureurs.len()) {
-            return Err(format!("Un tournoi oppose de {MIN} à {MAX} modèles."));
+            return Err(tr!("Un tournoi oppose de {MIN} à {MAX} modèles."));
         }
         Ok(())
     }
@@ -229,7 +232,7 @@ impl Room {
         self.edit(&Actor::system(), resume, |d| {
             cartes::ecrire_etat(d, carte, CLE, Some(&json!(t)))
         })
-        .map_err(|e| format!("La carte n'a pas pu être modifiée : {e}"))
+        .map_err(|e| tr!("La carte n'a pas pu être modifiée : {e}"))
     }
 
     /// Change le tournoi d'une carte d'un seul geste : deux coureurs qui
@@ -260,7 +263,7 @@ impl Room {
         }
         let agents = self.chat().project().map(|p| p.agents).unwrap_or_default();
         if !agents.iter().any(|a| !a.de_passage()) {
-            return Err("Le juge a besoin d'un agent dans le projet.".into());
+            return Err(tr!("Le juge a besoin d'un agent dans le projet.").into());
         }
         Ok(self.flux_livre("departager"))
     }
@@ -268,7 +271,7 @@ impl Room {
     async fn lancer_tournoi(self: &Arc<Self>, carte: &str, d: Demande) -> Result<(), String> {
         d.verifier()?;
         if self.lecture_seule() || self.chat().is_archived() {
-            return Err("Ce projet ne se change plus : rien ne peut y courir.".into());
+            return Err(tr!("Ce projet ne se change plus : rien ne peut y courir.").into());
         }
         let juge = d.juge.trim().to_string();
         self.juge_du_tournoi(&juge)?;
@@ -286,7 +289,7 @@ impl Room {
             let mut tournois = self.tournois.0.lock().unwrap();
             if tournois.contains_key(carte) {
                 course.abort();
-                return Err("Ce tournoi est déjà en cours.".into());
+                return Err(tr!("Ce tournoi est déjà en cours.").into());
             }
             tournois.insert(carte.to_string(), course.abort_handle());
         }
@@ -365,7 +368,7 @@ impl Room {
             avis: None,
             choisi: None,
         };
-        self.ecrire_tournoi(carte, "tournoi lancé", &t)?;
+        self.ecrire_tournoi(carte, tr!("tournoi lancé"), &t)?;
         Ok(jetables)
     }
 
@@ -376,7 +379,7 @@ impl Room {
         let code = Arc::clone(self.chat().code());
         match tokio::task::spawn_blocking(move || f(&code)).await {
             Ok(fait) => fait.map_err(|e| e.texte()),
-            Err(e) => Err(format!("Le moteur a rencontré une erreur : {e}.")),
+            Err(e) => Err(tr!("Le moteur a rencontré une erreur : {e}.")),
         }
     }
 
@@ -386,7 +389,7 @@ impl Room {
         let mut course = JoinSet::new();
         for j in coureurs {
             let (salle, carte, titre) = (Arc::clone(self), carte.to_string(), titre.clone());
-            let consigne = format!("{}{SUITE}", t.consigne);
+            let consigne = format!("{}{}", t.consigne, dire(SUITE));
             course.spawn(async move {
                 let debut = Instant::now();
                 let etape = Etape {
@@ -409,7 +412,7 @@ impl Room {
 
     fn arriver(&self, carte: &str, id: &str, recu: Result<ChatMessage, String>, duree_ms: u64) {
         let somme = self.chat().depense_de(id);
-        self.changer_tournoi(carte, "un coureur a fini", |t| {
+        self.changer_tournoi(carte, tr!("un coureur a fini"), |t| {
             let Some(c) = t.coureurs.iter_mut().find(|c| c.id == id) else {
                 return;
             };
@@ -440,39 +443,39 @@ impl Room {
             .count();
         let juger = !t.juge.is_empty() && finis >= MIN && !self.chat().is_halted();
         if !juger {
-            self.changer_tournoi(carte, "tournoi fini", |t| t.etat = Etat::Fini);
-            self.chat().say_system(&format!(
-                "Tournoi « {titre} » : {finis} modèle{} sur {} {} fini. Compare et choisis dans la carte.",
-                if finis > 1 { "s" } else { "" },
-                t.coureurs.len(),
-                if finis > 1 { "ont" } else { "a" },
+            self.changer_tournoi(carte, tr!("tournoi fini"), |t| t.etat = Etat::Fini);
+            self.chat().say_system(&trn!(
+                finis,
+                "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.",
+                "Tournoi « {titre} » : {n} modèles sur {total} ont fini. Compare et choisis dans la carte.",
+                total = t.coureurs.len()
             ));
             return;
         }
-        self.changer_tournoi(carte, "le juge compare", |t| t.etat = Etat::Juge);
+        self.changer_tournoi(carte, tr!("le juge compare"), |t| t.etat = Etat::Juge);
         let avis = self.juger_tournoi(&t, titre).await;
         let nom = t.coureurs.iter().find(|c| c.id == avis.coureur);
         let dit = match nom {
-            Some(c) => format!("le juge garderait « {} »", c.nom),
-            None => "le juge n'a pas pu choisir".into(),
+            Some(c) => tr!("le juge garderait « {} »", c.nom),
+            None => tr!("le juge n'a pas pu choisir").into(),
         };
-        self.changer_tournoi(carte, "avis du juge", |t| {
+        self.changer_tournoi(carte, tr!("avis du juge"), |t| {
             t.etat = Etat::Fini;
             t.avis = Some(avis.clone());
         });
         let suite = if t.seul && nom.is_some() {
             match self.choisir_coureur(carte, &avis.coureur, None).await {
-                Ok(faits) => format!(
+                Ok(faits) => tr!(
                     " Son travail est dans le projet, en une version que tu peux annuler : {}.",
                     crate::code::copies::noms(&faits)
                 ),
-                Err(e) => format!(" Son travail n'a pas pu entrer dans le projet : {e}"),
+                Err(e) => tr!(" Son travail n'a pas pu entrer dans le projet : {e}"),
             }
         } else {
-            " Compare et choisis dans la carte.".into()
+            tr!(" Compare et choisis dans la carte.").into()
         };
         self.chat()
-            .say_system(&format!("Tournoi « {titre} » : {dit}.{suite}"));
+            .say_system(&tr!("Tournoi « {titre} » : {dit}.{suite}"));
     }
 
     async fn juger_tournoi(self: &Arc<Self>, t: &Tournoi, titre: &str) -> Avis {
@@ -496,7 +499,7 @@ impl Room {
         let _garde = Garde(Arc::clone(&e));
         e.attendre(None).await;
         match e.recit().erreur {
-            Some(erreur) => echec(format!("Le flux juge a échoué : {erreur}")),
+            Some(erreur) => echec(tr!("Le flux juge a échoué : {erreur}")),
             None => t.avis(&e.sortie()),
         }
     }
@@ -526,8 +529,8 @@ impl Room {
                     Ok(texte)
                 })
                 .await
-                .unwrap_or_else(|_| "Aucun fichier changé.".into());
-            out.push_str(&format!(
+                .unwrap_or_else(|_| tr!("Aucun fichier changé.").into());
+            out.push_str(&tr!(
                 "## {}. {}\nCe qu'il en dit :\n{}\n\nCe qu'il a changé :\n{changes}\n\n",
                 i + 1,
                 c.nom,
@@ -543,7 +546,7 @@ impl Room {
             c.abort();
         }
         if self.tournoi(carte).is_some_and(|t| t.etat != Etat::Fini) {
-            self.changer_tournoi(carte, "tournoi arrêté", Tournoi::couper);
+            self.changer_tournoi(carte, tr!("tournoi arrêté"), Tournoi::couper);
         }
     }
 
@@ -556,7 +559,7 @@ impl Room {
         } else if !self.tournoi_en_cours(carte)
             && self.tournoi(carte).is_some_and(|t| t.etat != Etat::Fini)
         {
-            self.changer_tournoi(carte, "tournoi interrompu", Tournoi::couper);
+            self.changer_tournoi(carte, tr!("tournoi interrompu"), Tournoi::couper);
         }
     }
 
@@ -577,7 +580,7 @@ impl Room {
         self.read(|d| cartes::lire(d, carte).ok())
             .map(|c| c.element.text.trim().to_string())
             .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| "Tournoi".into())
+            .unwrap_or_else(|| tr!("Tournoi").into())
     }
 
     /// Met dans le projet le travail d'un coureur ; rend les fichiers repris.
@@ -589,28 +592,30 @@ impl Room {
     ) -> Result<Vec<String>, String> {
         let t = self
             .tournoi(carte)
-            .ok_or("Cette carte n'a pas de tournoi.")?;
+            .ok_or(tr!("Cette carte n'a pas de tournoi."))?;
         if t.etat != Etat::Fini {
-            return Err("Attends la fin du tournoi, ou arrête-le, avant de choisir.".into());
+            return Err(tr!("Attends la fin du tournoi, ou arrête-le, avant de choisir.").into());
         }
         let c = t
             .coureurs
             .iter()
             .find(|c| c.id == id)
-            .ok_or("Ce coureur n'est pas dans le tournoi.")?;
+            .ok_or(tr!("Ce coureur n'est pas dans le tournoi."))?;
         let tache = t.consigne.lines().next().unwrap_or_default();
         let r = Reprise {
             cle: c.sa_copie().to_string(),
             chemins: None,
             sceau,
-            resume: format!("Tournoi : {tache}"),
+            resume: tr!("Tournoi : {tache}"),
             message: c.message.clone(),
             essai: false,
         };
         let faits = self
             .sur_le_code(move |code| code.reprendre_copie(&r))
             .await?;
-        self.changer_tournoi(carte, "choix du tournoi", |t| t.choisi = Some(id.into()));
+        self.changer_tournoi(carte, tr!("choix du tournoi"), |t| {
+            t.choisi = Some(id.into())
+        });
         Ok(faits)
     }
 }
@@ -637,7 +642,7 @@ async fn salle(s: &AppState, projet: &str, carte: &str) -> Result<Arc<Room>, Ref
     s.room_prete(projet).await?;
     let (room, c) = salle_et_carte(s, projet, carte)?;
     if !c.manifeste.tournoi {
-        return Err(refus("Cette carte n'est pas un tournoi.".into()));
+        return Err(refus(tr!("Cette carte n'est pas un tournoi.").into()));
     }
     Ok(room)
 }

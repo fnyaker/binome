@@ -11,6 +11,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use binome_langue::{dire, tr};
 use binome_store::AuditKind;
 use binome_store::serveurs_mcp::{Transport, effectifs, pour_agent};
 use serde_json::{Value, json};
@@ -50,13 +51,16 @@ pub(crate) async fn recevoir(
         return Err(ApiError::NotFound(qui.agent().into()));
     };
     let Ok(message) = serde_json::from_slice::<Value>(&corps) else {
-        return Ok(Json(failure(Value::Null, -32700, "JSON illisible.")).into_response());
+        return Ok(Json(failure(Value::Null, -32700, tr!("JSON illisible."))).into_response());
     };
     // Un message à la fois : une liste passerait à côté de la lecture seule.
     if !message.is_object() {
-        return Ok(
-            Json(failure(Value::Null, -32600, "Un seul message à la fois.")).into_response(),
-        );
+        return Ok(Json(failure(
+            Value::Null,
+            -32600,
+            tr!("Un seul message à la fois."),
+        ))
+        .into_response());
     }
     // À chaque message : l'humain a pu le lui retirer depuis.
     let serveurs = effectifs(&s.store().settings()?.mcp_servers, &projet.mcp_servers);
@@ -70,7 +74,7 @@ pub(crate) async fn recevoir(
             let plan = s.room(&cle.0)?.chat().prepare_un_plan(&qui);
             passer(&s, &connexion, &cle, &message, plan).await
         }
-        _ => Err(format!("L'humain ne te donne plus « {} ».", cle.2)),
+        _ => Err(tr!("L'humain ne te donne plus « {} ».", cle.2)),
     };
     if message["method"] == "tools/call" {
         let p = &message["params"];
@@ -88,7 +92,7 @@ pub(crate) async fn recevoir(
             AuditKind::Tool,
             &format!("{} : {}", cle.2, p["name"].as_str().unwrap_or_default()),
             &short(&p["arguments"].to_string(), 500),
-            &issue.map_or("ok".into(), |e| format!("erreur : {}", short(e, 200))),
+            &issue.map_or("ok".into(), |e| tr!("erreur : {}", short(e, 200))),
         );
     }
     // Une notification n'a pas de réponse, même quand elle échoue.
@@ -111,14 +115,14 @@ async fn passer(
         s.liaisons().liens.lock().unwrap().remove(cle);
     }
     let mut c = s.acces_service(connexion, None).await?;
-    let garde = Garde::de(&c).ok_or("Ce service n'a pas de serveur MCP.")?;
+    let garde = Garde::de(&c).ok_or(tr!("Ce service n'a pas de serveur MCP."))?;
     if methode == "tools/call" && (plan || !garde.ecriture) {
         let outil = message["params"]["name"].as_str().unwrap_or_default();
         if !lit(s, connexion, cle, outil).await? {
             if plan {
-                return Err(PLAN_REFUS.into());
+                return Err(dire(PLAN_REFUS).into());
             }
-            return Err(format!(
+            return Err(tr!(
                 "« {outil} » n'est pas permis : {} est relié en lecture seule. L'humain peut permettre l'écriture dans Réglages, « Services reliés ».",
                 garde.nom
             ));
@@ -135,7 +139,7 @@ async fn passer(
                 continue;
             }
             Recu::Refuse => {
-                return Err(format!(
+                return Err(tr!(
                     "{} refuse l'accès : l'humain peut le relier de nouveau dans Réglages, « Services reliés ».",
                     garde.nom
                 ));
@@ -146,7 +150,7 @@ async fn passer(
                 s.liaisons().liens.lock().unwrap().remove(cle);
                 continue;
             }
-            Recu::Oubliee => return Err(format!("{} a fermé la conversation.", garde.nom)),
+            Recu::Oubliee => return Err(tr!("{} a fermé la conversation.", garde.nom)),
         };
         if methode == "tools/list" {
             noter_outils(s, cle, &mut reponse, garde.ecriture);
@@ -226,10 +230,10 @@ enum Recu {
 async fn envoyer(s: &AppState, c: &Connexion, cle: &Cle, message: &Value) -> Result<Recu, String> {
     // L'adresse vient du trousseau, jamais des réglages : le jeton ne part que
     // là où l'humain l'a obtenu.
-    let garde = Garde::de(c).ok_or("Ce service n'a pas de serveur MCP.")?;
+    let garde = Garde::de(c).ok_or(tr!("Ce service n'a pas de serveur MCP."))?;
     let serveur = garde.serveurs.iter().find(|v| v.nom == cle.2);
     let url = &serveur
-        .ok_or_else(|| format!("« {} » n'est plus relié.", cle.2))?
+        .ok_or_else(|| tr!("« {} » n'est plus relié.", cle.2))?
         .url;
     let lien = s.liaisons().liens.lock().unwrap().get(cle).cloned();
     let lien = lien.unwrap_or_default();
@@ -252,12 +256,9 @@ async fn envoyer(s: &AppState, c: &Connexion, cle: &Cle, message: &Value) -> Res
         401 => return Ok(Recu::Refuse),
         404 if lien.session.is_some() => return Ok(Recu::Oubliee),
         403 => {
-            return Err(format!(
-                "{} refuse : cet accès ne permet pas cela.",
-                garde.nom
-            ));
+            return Err(tr!("{} refuse : cet accès ne permet pas cela.", garde.nom));
         }
-        300..=399 => return Err(format!("{} a changé d'adresse.", garde.nom)),
+        300..=399 => return Err(tr!("{} a changé d'adresse.", garde.nom)),
         _ => {}
     }
     let session = entete("mcp-session-id");
@@ -283,7 +284,7 @@ async fn envoyer(s: &AppState, c: &Connexion, cle: &Cle, message: &Value) -> Res
         let v: Value = serde_json::from_slice(&corps).unwrap_or_default();
         // Une erreur du protocole garde ses mots ; le reste se résume.
         if !la_reponse(&v) {
-            return Err(format!(
+            return Err(tr!(
                 "{} a répondu autre chose que prévu (code {code}).",
                 garde.nom
             ));

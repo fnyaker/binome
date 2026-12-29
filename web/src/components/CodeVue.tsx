@@ -43,6 +43,7 @@ import Icone, { type NomIcone } from "./Icone";
 import { GesteMenu } from "./MenuBouton";
 import Modal from "./Modal";
 import "../code.css";
+import { tr } from "../langues/langue";
 
 /** En deçà, la liste et le contenu ne tiennent plus côte à côte. */
 const ETROITE_PX = 600;
@@ -55,11 +56,11 @@ const TRAINE_MS = 5000;
 
 type Onglet = "fichiers" | "changements" | "copies" | "git" | "github";
 const ONGLETS: { id: Onglet; libelle: string; icone: NomIcone }[] = [
-  { id: "fichiers", libelle: "Fichiers", icone: "dossier" },
-  { id: "changements", libelle: "Changements", icone: "historique" },
-  { id: "copies", libelle: "Copies", icone: "reunion" },
-  { id: "git", libelle: "Git", icone: "branche" },
-  { id: "github", libelle: "GitHub", icone: "bifurcation" },
+  { id: "fichiers", libelle: tr("Fichiers"), icone: "dossier" },
+  { id: "changements", libelle: tr("Changements"), icone: "historique" },
+  { id: "copies", libelle: tr("Copies"), icone: "reunion" },
+  { id: "git", libelle: tr("Git"), icone: "branche" },
+  { id: "github", libelle: tr("GitHub"), icone: "bifurcation" },
 ];
 
 type Contenu =
@@ -305,7 +306,7 @@ export default function CodeVue(props: {
         setOnglet("fichiers");
         ouvrirFichier(d.chemin, d.lignes);
       };
-      if (occupe()) dire(`${(m.evenement.de as { nom: string }).nom} montre ${nomDe(d.chemin)}.`, { libelle: "Voir", agir: montrer });
+      if (occupe()) dire(tr("{nom} montre {nomDe}.", { nom: (m.evenement.de as { nom: string }).nom, nomDe: nomDe(d.chemin) }), { libelle: tr("Voir"), agir: montrer });
       else montrer();
     }),
   );
@@ -316,7 +317,7 @@ export default function CodeVue(props: {
     const f = await relire(chemin).catch(() => null);
     if (f?.sorte !== "texte") return;
     if (occupe()) {
-      dire(`${nomDe(chemin)} vient de changer.`, { libelle: "Voir", agir: () => ouvrirFichier(chemin) });
+      dire(tr("{nomDe} vient de changer.", { nomDe: nomDe(chemin) }), { libelle: tr("Voir"), agir: () => ouvrirFichier(chemin) });
     } else ouvrirFichier(chemin);
   };
   const recevoir = (e: EvenementCode) => {
@@ -353,8 +354,8 @@ export default function CodeVue(props: {
     if (c && suivi(c.chemin) !== c.chemin) setContenu({ t: "fichier", chemin: suivi(c.chemin) });
     apresGeste(de, vers);
     for (const d of ouverts()) if (!contenus()[d]) void lireDossier(d).catch(() => {});
-    dire(`${nomDe(de)} s'appelle ${dossierDe(de) === dossierDe(vers) ? nomDe(vers) : vers}.`, {
-      libelle: "Annuler",
+    dire(tr("{nomDe} s'appelle {valeur}.", { nomDe: nomDe(de), valeur: dossierDe(de) === dossierDe(vers) ? nomDe(vers) : vers }), {
+      libelle: tr("Annuler"),
       agir: () => void renommer(vers, de).then(() => avis.effacer(), echouer),
     });
   };
@@ -366,10 +367,10 @@ export default function CodeVue(props: {
     if (contenu()?.chemin === chemin) setContenu(null);
     apresGeste(chemin);
     dire(
-      `${nomDe(chemin)} supprimé.`,
+      tr("{nomDe} supprimé.", { nomDe: nomDe(chemin) }),
       texte === null
         ? undefined
-        : { libelle: "Annuler", agir: () => void creer(chemin, texte).then(() => avis.effacer(), echouer) },
+        : { libelle: tr("Annuler"), agir: () => void creer(chemin, texte).then(() => avis.effacer(), echouer) },
     );
   };
   /** Un texte se remet d'un clic ; le reste, et ce qui n'est pas enregistré, se confirme. */
@@ -453,13 +454,13 @@ export default function CodeVue(props: {
       const f = disques()[chemin];
       return (
         <>
-          <GesteMenu fermer={fermer} nom="Qui l'a changé" agir={() => voirChangements(chemin)} />
+          <GesteMenu fermer={fermer} nom={tr("Qui l'a changé")} agir={() => voirChangements(chemin)} />
           <Show when={f}>
-            <GesteMenu fermer={fermer} nom="Ouvrir en carte" agir={() => liaison.enCarte(chemin)} />
+            <GesteMenu fermer={fermer} nom={tr("Ouvrir en carte")} agir={() => liaison.enCarte(chemin)} />
           </Show>
           <Show when={f?.ecriture && !seule()}>
-            <GesteMenu fermer={fermer} nom="Renommer" agir={() => setSaisie({ t: "renommer", depart: chemin })} />
-            <GesteMenu fermer={fermer} nom="Supprimer" danger agir={() => void supprimer(chemin)} />
+            <GesteMenu fermer={fermer} nom={tr("Renommer")} agir={() => setSaisie({ t: "renommer", depart: chemin })} />
+            <GesteMenu fermer={fermer} nom={tr("Supprimer")} danger agir={() => void supprimer(chemin)} />
           </Show>
         </>
       );
@@ -504,7 +505,7 @@ export default function CodeVue(props: {
       >
         <Show when={!seulContenu()}>
           <div class="code-haut">
-            <div class="code-onglets" role="tablist" aria-label="Code du projet">
+            <div class="code-onglets" role="tablist" aria-label={tr("Code du projet")}>
               {ONGLETS.map((o, i) => (
                 <button
                   role="tab"
@@ -528,7 +529,7 @@ export default function CodeVue(props: {
                   {o.libelle}
                   <Show when={o.id === "copies" && nombreARelire(copies.liste() ?? [])}>
                     {(n) => (
-                      <span class="code-compte" title={`${n()} à relire`}>
+                      <span class="code-compte" title={tr("{n} à relire", { n: n() })}>
                         {n()}
                       </span>
                     )}
@@ -539,18 +540,18 @@ export default function CodeVue(props: {
             <button
               class="code-suivre"
               aria-pressed={suivre()}
-              aria-label="Suivre"
-              title={suivre() ? "La carte ouvre le fichier qu'un agent vient de changer" : "La carte reste sur le fichier ouvert"}
+              aria-label={tr("Suivre")}
+              title={suivre() ? tr("La carte ouvre le fichier qu'un agent vient de changer") : tr("La carte reste sur le fichier ouvert")}
               onClick={() => setSuivre((s) => !s)}
             >
               <Icone nom="oeil" taille={15} />
-              <span class="code-suivre-mot">Suivre</span>
+              <span class="code-suivre-mot">{tr("Suivre")}</span>
             </button>
           </div>
         </Show>
         <Show when={brouillons.enDanger()}>
           <p class="code-avis attention" role="alert">
-            <span>Ce navigateur n'a plus de place : enregistre tes textes avant de fermer la page.</span>
+            <span>{tr("Ce navigateur n'a plus de place : enregistre tes textes avant de fermer la page.")}</span>
           </p>
         </Show>
         <AvisCarte a={avis} />
@@ -589,7 +590,7 @@ export default function CodeVue(props: {
             </section>
           </Show>
           <Show when={!etroit() || contenu()}>
-            <section class="code-contenu" aria-label="Contenu">
+            <section class="code-contenu" aria-label={tr("Contenu")}>
               <Show
                 when={cle()}
                 keyed
@@ -599,16 +600,16 @@ export default function CodeVue(props: {
                     <p>
                       {
                         {
-                          fichiers: "Choisis un fichier pour le lire ou le modifier.",
-                          changements: "Choisis un changement pour voir ce qui a été écrit, bloc par bloc.",
-                          copies: "Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre.",
-                          git: "Choisis un fichier pour voir ce qui a changé depuis le dernier commit.",
-                          github: "Choisis une demande, puis un fichier pour le relire ligne à ligne.",
+                          fichiers: tr("Choisis un fichier pour le lire ou le modifier."),
+                          changements: tr("Choisis un changement pour voir ce qui a été écrit, bloc par bloc."),
+                          copies: tr("Choisis un fichier pour voir ce qu'un agent a changé dans sa copie, avant de le reprendre."),
+                          git: tr("Choisis un fichier pour voir ce qui a changé depuis le dernier commit."),
+                          github: tr("Choisis une demande, puis un fichier pour le relire ligne à ligne."),
                         }[onglet()]
                       }
                     </p>
                     <Show when={onglet() === "fichiers" && suivre()}>
-                      <p class="small">Quand un agent travaille, le fichier qu'il change s'ouvre ici.</p>
+                      <p class="small">{tr("Quand un agent travaille, le fichier qu'il change s'ouvre ici.")}</p>
                     </Show>
                   </div>
                 }
@@ -631,29 +632,25 @@ export default function CodeVue(props: {
           {(chemin) => (
             <Portal>
             <Modal
-              title="Supprimer le fichier ?"
+              title={tr("Supprimer le fichier ?")}
               onClose={() => setASupprimer(null)}
               pied={
                 <>
-                  <button autofocus onClick={() => setASupprimer(null)}>
-                    Annuler
-                  </button>
+                  <button autofocus onClick={() => setASupprimer(null)}>{tr("Annuler")}</button>
                   <button
                     class="danger"
                     onClick={() => {
                       setASupprimer(null);
                       void oter(chemin, null).catch(echouer);
                     }}
-                  >
-                    Supprimer
-                  </button>
+                  >{tr("Supprimer")}</button>
                 </>
               }
             >
               <p class="doc-suppression">
                 {brouillons.lire(chemin)
-                  ? `« ${chemin} » a un texte que tu n'as pas enregistré : il part avec lui.`
-                  : `« ${chemin} » n'est pas un texte : il ne se remet que depuis « Changements », s'il n'est pas trop gros.`}
+                  ? tr("« {chemin} » a un texte que tu n'as pas enregistré : il part avec lui.", { chemin })
+                  : tr("« {chemin} » n'est pas un texte : il ne se remet que depuis « Changements », s'il n'est pas trop gros.", { chemin })}
               </p>
             </Modal>
             </Portal>
@@ -688,14 +685,14 @@ function SaisieChemin(props: { saisie: Saisie; onFermer: () => void; onValider: 
     try {
       await props.onValider(lu.chemin);
     } catch (x) {
-      setErreur(dejaPris(x) ? `« ${lu.chemin} » existe déjà.` : (x as Error).message);
+      setErreur(dejaPris(x) ? tr("« {chemin} » existe déjà.", { chemin: lu.chemin }) : (x as Error).message);
       setOccupe(false);
     }
   };
   return (
     <form class="code-saisie" onSubmit={valider}>
       <label>
-        <span class="small">{creation ? "Nouveau fichier" : `Renommer ${joindre("", nomDe(props.saisie.depart))}`}</span>
+        <span class="small">{creation ? tr("Nouveau fichier") : tr("Renommer {joindre}", { joindre: joindre("", nomDe(props.saisie.depart)) })}</span>
         <input
           ref={champ}
           class="mono"
@@ -713,11 +710,9 @@ function SaisieChemin(props: { saisie: Saisie; onFermer: () => void; onValider: 
         />
       </label>
       <button class="court primary" type="submit" disabled={occupe()}>
-        {creation ? "Créer" : "Renommer"}
+        {creation ? tr("Créer") : tr("Renommer")}
       </button>
-      <button class="court" type="button" onClick={props.onFermer}>
-        Annuler
-      </button>
+      <button class="court" type="button" onClick={props.onFermer}>{tr("Annuler")}</button>
       <Show when={erreur()}>
         <p class="error small" role="alert">
           {erreur()}

@@ -7,6 +7,7 @@ use std::io::{self, BufRead, BufReader, Cursor, Read, Seek, Write};
 use std::sync::Mutex;
 
 use axum::http::StatusCode;
+use binome_langue::tr;
 use calamine::{Data, DataRef, ExcelDateTime, Reader, SheetType, Xls, XlsOptions, Xlsx, XlsxError};
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
@@ -92,20 +93,22 @@ impl<T: Read + Seek> Source for T {}
 fn trop_gros() -> Echec {
     Echec::Refus(
         StatusCode::PAYLOAD_TOO_LARGE,
-        "Ce classeur est trop gros pour s'ouvrir ici : télécharge-le.".into(),
+        tr!("Ce classeur est trop gros pour s'ouvrir ici : télécharge-le.").into(),
     )
 }
 
 fn illisible(e: impl std::fmt::Display) -> Echec {
-    invalide(format!("Classeur illisible : {e}."))
+    invalide(tr!("Classeur illisible : {e}."))
 }
 
 fn protege() -> Echec {
-    invalide("Ce classeur est protégé par un mot de passe : Binome ne sait pas l'ouvrir.")
+    invalide(tr!(
+        "Ce classeur est protégé par un mot de passe : Binome ne sait pas l'ouvrir."
+    ))
 }
 
 fn feuille_inconnue(nom: &str) -> Echec {
-    introuvable(format!("Feuille introuvable : « {nom} »."))
+    introuvable(tr!("Feuille introuvable : « {nom} »."))
 }
 
 /// Un seul classeur à la fois : la mémoire que chacun prend est bornée, leur
@@ -146,7 +149,7 @@ pub(super) fn lire(
             source.take(b.ancien).read_to_end(&mut octets)?;
             lire_xls(octets, voulue, b)
         }
-        _ => Err(illisible("ce n'est ni un XLSX, ni un XLS, ni un ODS")),
+        _ => Err(illisible(tr!("ce n'est ni un XLSX, ni un XLS, ni un ODS"))),
     }
 }
 
@@ -427,7 +430,7 @@ fn longueurs(morceaux: &[&[u8]]) -> Option<Vec<usize>> {
 /// refuse celui dont les textes, une fois recopiés dans chaque cellule qui les
 /// cite, ne tiendraient pas.
 fn desamorcer(flux: &mut [u8], b: &Bornes) -> Result<(), Echec> {
-    let casse = || illisible("ses enregistrements sont abîmés");
+    let casse = || illisible(tr!("ses enregistrements sont abîmés"));
     let (mut textes, mut cites, mut feuilles) = (Vec::new(), Vec::new(), 0);
     let (mut ici, mut precedent) = (0, biff::RIEN);
     while let (Some(sorte), Some(taille)) = (u16_a(flux, ici), u16_a(flux, ici + 2)) {
@@ -481,7 +484,7 @@ fn lire_xls(octets: Vec<u8>, voulue: &str, b: &Bornes) -> Result<Classeur, Echec
     let nom = ["Workbook", "Book"]
         .into_iter()
         .find(|n| fichier.is_stream(n));
-    let nom = nom.ok_or_else(|| illisible("ce n'est pas un classeur"))?;
+    let nom = nom.ok_or_else(|| illisible(tr!("ce n'est pas un classeur")))?;
     let mut flux = Vec::new();
     let mut lu = fichier.open_stream(nom).map_err(illisible)?.take(b.ancien);
     lu.read_to_end(&mut flux).map_err(illisible)?;

@@ -5,6 +5,7 @@ import { For, type JSX } from "solid-js";
 
 import { CHAMPS_ZONE, type Point, type Zone, coinOppose, enPourCent, glisser, poserChamp, tracer } from "../../image";
 import { Nombre } from "../Champs";
+import { tr } from "../../langues/langue";
 
 const place = ([x, y, w, h]: Zone): JSX.CSSProperties => ({
   left: `${x * 100}%`,
@@ -73,7 +74,7 @@ export default function CadreZone(props: {
 /** La zone en quatre champs, pour le clavier et les réglages fins. */
 export function ChampsZone(props: { zone: Zone; onPose: (z: Zone) => void }) {
   return (
-    <div class="image-champs" role="group" aria-label="La zone, en pour cent de l'image">
+    <div class="image-champs" role="group" aria-label={tr("La zone, en pour cent de l'image")}>
       <For each={CHAMPS_ZONE}>
         {(c, i) => (
           <label>

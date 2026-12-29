@@ -9,6 +9,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use binome_core::protocol::ApprovalKind;
 use binome_images::{Format, MAX_OPERATIONS, lire_pile};
+use binome_langue::tr;
 use binome_store::modeles_image::ModeleImage;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -41,23 +42,23 @@ const NOMS: [&str; 4] = [
 pub(crate) fn tool_list() -> Vec<Value> {
     let zone = json!({
         "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4,
-        "description": "[x, y, largeur, hauteur] de 0 à 1, x vers la droite, y vers le bas."
+        "description": tr!("[x, y, largeur, hauteur] de 0 à 1, x vers la droite, y vers le bas.")
     });
-    let modele = json!({ "type": "string", "description": "Le nom d'un modèle réglé par l'humain ; sans lui, le premier." });
-    let vers = json!({ "type": "string", "description": "Le fichier à écrire (.png, .jpg, .webp) : un nom libre, ou « chemin » lui-même pour le remplacer. Absent : un nom libre à côté." });
-    let carte = json!({ "type": "string", "description": "L'id d'une carte Image, qui passera sur le résultat." });
-    let source = json!({ "type": "string", "description": "L'image du projet : relatif au dossier de travail, ou /dossiers/<nom>/…." });
+    let modele = json!({ "type": "string", "description": tr!("Le nom d'un modèle réglé par l'humain ; sans lui, le premier.") });
+    let vers = json!({ "type": "string", "description": tr!("Le fichier à écrire (.png, .jpg, .webp) : un nom libre, ou « chemin » lui-même pour le remplacer. Absent : un nom libre à côté.") });
+    let carte = json!({ "type": "string", "description": tr!("L'id d'une carte Image, qui passera sur le résultat.") });
+    let source = json!({ "type": "string", "description": tr!("L'image du projet : relatif au dossier de travail, ou /dossiers/<nom>/….") });
     vec![
         json!({
             "name": "creer_image",
-            "description": "Crée une image d'après une description, avec un modèle d'images réglé par l'humain. Un service en ligne peut coûter : son accord est demandé. Décris le sujet, le style, le cadrage, la lumière. Pour un schéma ou un logo simple, écris plutôt un SVG. Rend l'image ; si elle tarde, un id pour suivre_image.",
+            "description": tr!("Crée une image d'après une description, avec un modèle d'images réglé par l'humain. Un service en ligne peut coûter : son accord est demandé. Décris le sujet, le style, le cadrage, la lumière. Pour un schéma ou un logo simple, écris plutôt un SVG. Rend l'image ; si elle tarde, un id pour suivre_image."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "description": { "type": "string" },
-                    "chemin": { "type": "string", "description": "Le fichier à écrire, libre. Absent : images/<premiers mots>.png." },
-                    "format": { "type": "string", "enum": ["carre", "paysage", "portrait"], "description": "Par défaut carre." },
-                    "transparent": { "type": "boolean", "description": "Fond transparent, si le modèle sait le faire." },
+                    "chemin": { "type": "string", "description": tr!("Le fichier à écrire, libre. Absent : images/<premiers mots>.png.") },
+                    "format": { "type": "string", "enum": ["carre", "paysage", "portrait"], "description": tr!("Par défaut carre.") },
+                    "transparent": { "type": "boolean", "description": tr!("Fond transparent, si le modèle sait le faire.") },
                     "modele": modele, "carte": carte
                 },
                 "required": ["description"]
@@ -65,18 +66,18 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "retoucher_image",
-            "description": "Retouche une image par des calculs exacts, sans rien inventer : donne « operations » (appliquées dans l'ordre), ou « script ». À préférer à retoucher_par_modele dès que ça suffit. Un réglage va de -100 à 100. Lit PNG, JPEG, WebP, GIF, BMP, TIFF. Rend l'image obtenue.",
+            "description": tr!("Retouche une image par des calculs exacts, sans rien inventer : donne « operations » (appliquées dans l'ordre), ou « script ». À préférer à retoucher_par_modele dès que ça suffit. Un réglage va de -100 à 100. Lit PNG, JPEG, WebP, GIF, BMP, TIFF. Rend l'image obtenue."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "chemin": source,
                     "operations": {
                         "type": "array", "maxItems": MAX_OPERATIONS,
-                        "description": "recadrer {zone} ; tourner {degres} ; retourner {sens: horizontal|vertical} ; redimensionner {largeur, hauteur} (une seule garde les proportions) ; lumiere {exposition, contraste, ombres, hautesLumieres, zone?} ; couleurs {saturation, temperature, zone?} (saturation -100 : noir et blanc) ; nettete {force 0-100, zone?} ; flou {force 0-100, zone?} ; cacher {zone, couleur?} (un rectangle plein : pour un secret) ; fondTransparent {couleur?, tolerance? 0-100} (efface un fond uni) ; fondUni {couleur}. Exemple : [{ \"op\": \"recadrer\", \"zone\": [0, 0, 1, 0.5] }, { \"op\": \"lumiere\", \"exposition\": 20 }].",
+                        "description": tr!("recadrer {{zone}} ; tourner {{degres}} ; retourner {{sens: horizontal|vertical}} ; redimensionner {{largeur, hauteur}} (une seule garde les proportions) ; lumiere {{exposition, contraste, ombres, hautesLumieres, zone?}} ; couleurs {{saturation, temperature, zone?}} (saturation -100 : noir et blanc) ; nettete {{force 0-100, zone?}} ; flou {{force 0-100, zone?}} ; cacher {{zone, couleur?}} (un rectangle plein : pour un secret) ; fondTransparent {{couleur?, tolerance? 0-100}} (efface un fond uni) ; fondUni {{couleur}}. Exemple : [{{ \"op\": \"recadrer\", \"zone\": [0, 0, 1, 0.5] }}, {{ \"op\": \"lumiere\", \"exposition\": 20 }}]."),
                         "items": { "type": "object", "properties": { "op": { "type": "string" }, "zone": zone }, "required": ["op"] }
                     },
-                    "script": { "type": "string", "maxLength": MAX_SCRIPT, "description": "À la place des opérations. Lit l'image dans $ENTREE (un PNG), écrit dans $SORTIE. Conteneur sans réseau : ImageMagick (convert), Python avec Pillow, NumPy et scikit-image." },
-                    "langage": { "type": "string", "enum": ["sh", "python"], "description": "Du script. Par défaut sh." },
+                    "script": { "type": "string", "maxLength": MAX_SCRIPT, "description": tr!("À la place des opérations. Lit l'image dans $ENTREE (un PNG), écrit dans $SORTIE. Conteneur sans réseau : ImageMagick (convert), Python avec Pillow, NumPy et scikit-image.") },
+                    "langage": { "type": "string", "enum": ["sh", "python"], "description": tr!("Du script. Par défaut sh.") },
                     "vers": vers, "carte": carte
                 },
                 "required": ["chemin"]
@@ -84,12 +85,12 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "retoucher_par_modele",
-            "description": "Fait redessiner une image par un modèle d'images : enlever un objet, changer une matière, un style. Il invente et peut abîmer des détails : donne « zone » pour que le reste ne change pas d'un pixel. Un service en ligne peut coûter et reçoit l'image : l'accord de l'humain est demandé. Regarde le résultat avant de le garder.",
+            "description": tr!("Fait redessiner une image par un modèle d'images : enlever un objet, changer une matière, un style. Il invente et peut abîmer des détails : donne « zone » pour que le reste ne change pas d'un pixel. Un service en ligne peut coûter et reçoit l'image : l'accord de l'humain est demandé. Regarde le résultat avant de le garder."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "chemin": source,
-                    "description": { "type": "string", "description": "Ce qui change, et ce qui reste." },
+                    "description": { "type": "string", "description": tr!("Ce qui change, et ce qui reste.") },
                     "zone": zone, "modele": modele, "vers": vers, "carte": carte
                 },
                 "required": ["chemin", "description"]
@@ -97,10 +98,10 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "suivre_image",
-            "description": "Attend une image longue à venir, et la rend.",
+            "description": tr!("Attend une image longue à venir, et la rend."),
             "inputSchema": {
                 "type": "object",
-                "properties": { "travail": { "type": "string", "description": "L'id rendu par l'outil." } },
+                "properties": { "travail": { "type": "string", "description": tr!("L'id rendu par l'outil.") } },
                 "required": ["travail"]
             }
         }),
@@ -117,7 +118,7 @@ fn lu<T: for<'a> Deserialize<'a>>(
         Value::Null => Ok(None),
         v => T::deserialize(v)
             .map(Some)
-            .map_err(|_| format!("Argument « {cle} » invalide ({attendu}).")),
+            .map_err(|_| tr!("Argument « {cle} » invalide ({attendu}).")),
     }
 }
 
@@ -133,10 +134,10 @@ fn carte(room: &Room, qui: &Qui, args: &Value) -> Result<Option<String>, String>
     };
     if let Some(i) = &qui.instance {
         if room.chat().en_copie(i) {
-            return Err("Tu travailles dans ta copie du projet : la carte ne verrait pas ton image. Retouche sans « carte », puis rends ta copie.".into());
+            return Err(tr!("Tu travailles dans ta copie du projet : la carte ne verrait pas ton image. Retouche sans « carte », puis rends ta copie.").into());
         }
         if room.ailleurs(i).is_some() {
-            return Err("Ce fil a son propre dossier : la carte ne verrait pas ton image tout de suite. Retouche sans « carte », puis montre-la avec montrer_fichier.".into());
+            return Err(tr!("Ce fil a son propre dossier : la carte ne verrait pas ton image tout de suite. Retouche sans « carte », puis montre-la avec montrer_fichier.").into());
         }
     }
     super::carte_image(room, id).map_err(dite)?;
@@ -151,12 +152,12 @@ fn montrer(room: &Room, qui: &Qui, chemin: &str) -> Result<Rendu, String> {
     let petite = binome_images::reduire(&image, COTE_VU);
     let png = binome_images::ecrire(&petite, None, Format::Png)?;
     let reduite = if l.max(h) > COTE_VU {
-        " Elle est réduite ici."
+        tr!(" Elle est réduite ici.")
     } else {
         ""
     };
     Ok(Rendu {
-        texte: format!("« {chemin} » est écrite : {l} × {h} pixels.{reduite}"),
+        texte: tr!("« {chemin} » est écrite : {l} × {h} pixels.{reduite}"),
         png: Some(STANDARD.encode(png)),
     })
 }
@@ -173,21 +174,20 @@ async fn accord(
     if m.est_local() {
         return Ok(());
     }
-    let mut detail = format!("Service : {} ({})\nModèle : {}", m.nom, m.adresse, m.modele);
+    let mut detail = tr!("Service : {} ({})\nModèle : {}", m.nom, m.adresse, m.modele);
     if let Some(e) = envoi {
-        detail.push_str(&format!("\nImage envoyée : {e}"));
+        detail.push_str(&tr!("\nImage envoyée : {e}"));
     }
-    detail.push_str(&format!("\nConsigne : {}", consigne.trim()));
+    detail.push_str(&tr!("\nConsigne : {}", consigne.trim()));
     let chat = room.chat();
-    let agent = qui.instance.as_ref().ok_or("Pas un agent.")?;
+    let agent = qui.instance.as_ref().ok_or(tr!("Pas un agent."))?;
     chat.approve_detail(agent, ApprovalKind::Image, titre, &detail)
         .await
 }
 
 /// Attend la fin d'un travail de cet agent, jusqu'à `avant`.
 async fn attendre(room: &Arc<Room>, qui: &Qui, id: &str, avant: Instant) -> Result<Rendu, String> {
-    let absent =
-        || format!("Pas de travail « {id} » à toi : il a été arrêté, ou il est trop ancien.");
+    let absent = || tr!("Pas de travail « {id} » à toi : il a été arrêté, ou il est trop ancien.");
     loop {
         let suivi = qui.instance.as_ref();
         let suivi = suivi.and_then(|i| room.retouches.suivre(id, i));
@@ -203,9 +203,9 @@ async fn attendre(room: &Arc<Room>, qui: &Qui, id: &str, avant: Instant) -> Resu
         match tokio::time::timeout_at(avant, change.changed()).await {
             Ok(Ok(())) => {}
             // Retiré de la liste : l'humain l'a arrêté.
-            Ok(Err(_)) => return Err("L'humain a arrêté ce travail.".into()),
+            Ok(Err(_)) => return Err(tr!("L'humain a arrêté ce travail.").into()),
             Err(_) => {
-                return Ok(format!(
+                return Ok(tr!(
                     "Toujours en cours (travail « {id} ») : rappelle suivre_image dans un moment, ou continue autre chose."
                 )
                 .into());
@@ -236,8 +236,8 @@ async fn creer(
     avant: Instant,
 ) -> Result<Rendu, String> {
     let description = super::consigne(text_arg(args, "description")?).map_err(dite)?;
-    let forme = lu(args, "format", "carre, paysage ou portrait")?.unwrap_or(Forme::Carre);
-    let transparent = lu(args, "transparent", "true ou false")?.unwrap_or(false);
+    let forme = lu(args, "format", tr!("carre, paysage ou portrait"))?.unwrap_or(Forme::Carre);
+    let transparent = lu(args, "transparent", tr!("true ou false"))?.unwrap_or(false);
     let carte = carte(room, &qui, args)?;
     let vers = vers(args, "chemin")?;
     if !vers.is_empty() {
@@ -247,7 +247,7 @@ async fn creer(
     let (m, service) = super::choisir(s, opt_text_arg(args, "modele")?)
         .await
         .map_err(dite)?;
-    let titre = format!("Créer une image avec « {} »", m.nom);
+    let titre = tr!("Créer une image avec « {} »", m.nom);
     accord(room, &qui, &m, &titre, None, &description).await?;
     let c = Creation {
         description,
@@ -278,12 +278,12 @@ async fn par_modele(
     let (m, service) = super::choisir(s, opt_text_arg(args, "modele")?)
         .await
         .map_err(dite)?;
-    let titre = format!("Faire redessiner « {chemin} » par « {} »", m.nom);
+    let titre = tr!("Faire redessiner « {chemin} » par « {} »", m.nom);
     let envoi = match zone {
-        Some(_) => format!(
+        Some(_) => tr!(
             "« {chemin} », un carré autour de la zone à changer (tout, si elle est trop grande)"
         ),
-        None => format!("« {chemin} », en entier"),
+        None => tr!("« {chemin} », en entier"),
     };
     accord(room, &qui, &m, &titre, Some(envoi), &description).await?;
     let m = Modification {
@@ -308,7 +308,7 @@ async fn retoucher(
     let script = opt_text_arg(args, "script")?;
     match (script, args["operations"].is_null()) {
         (Some(script), true) => {
-            let langage = lu(args, "langage", "sh ou python")?.unwrap_or(super::Langage::Sh);
+            let langage = lu(args, "langage", tr!("sh ou python"))?.unwrap_or(super::Langage::Sh);
             let d = Scripte {
                 chemin,
                 langage,
@@ -336,7 +336,7 @@ async fn retoucher(
             })
             .await
         }
-        _ => Err("Donne « operations » ou « script », l'un ou l'autre.".into()),
+        _ => Err(tr!("Donne « operations » ou « script », l'un ou l'autre.").into()),
     }
 }
 

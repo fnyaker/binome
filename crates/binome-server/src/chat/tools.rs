@@ -7,6 +7,7 @@
 
 use binome_core::protocol::{Channel, MessageStatus};
 use binome_core::{Actor, ActorKind};
+use binome_langue::tr;
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::instance::en_est;
@@ -27,18 +28,18 @@ impl Chat {
         text: &str,
     ) -> Result<String, String> {
         if text.trim().is_empty() {
-            return Err("Le texte du message est vide.".into());
+            return Err(tr!("Le texte du message est vide.").into());
         }
         let (_, actor) = self.caller(qui)?;
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let (id, name) = self.reachable(qui, channel)?;
         let mut message = new_message(&actor, &id, text, MessageStatus::Done);
         message.thread = qui.ailleurs_que(&id);
         self.inner.post(&mut st, message);
-        Ok(format!("Message publié dans {name}."))
+        Ok(tr!("Message publié dans {name}."))
     }
 
     /// Les `count` derniers messages du fil ou d'un canal dont l'agent est
@@ -57,22 +58,22 @@ impl Chat {
             .lock()
             .unwrap()
             .recent_messages_in(&id, count.clamp(1, READ_MAX))
-            .map_err(|e| format!("Lecture impossible : {e}"))?;
+            .map_err(|e| tr!("Lecture impossible : {e}"))?;
         // Un message encore en cours d'écriture n'est pas lisible.
         let lines: Vec<String> = messages
             .iter()
             .filter(|m| m.status != MessageStatus::Streaming)
             .map(|m| {
-                let mut ligne = format!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
+                let mut ligne = tr!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
                 if !m.images.is_empty() {
                     let noms = super::images::noms(&m.images);
-                    ligne.push_str(&format!(" (images jointes : {noms})"));
+                    ligne.push_str(&tr!(" (images jointes : {noms})"));
                 }
                 ligne
             })
             .collect();
         if lines.is_empty() {
-            return Ok("(aucun message)".into());
+            return Ok(tr!("(aucun message)").into());
         }
         Ok(lines.join("\n"))
     }
@@ -81,8 +82,14 @@ impl Chat {
     /// ceux qui sont rangés.
     pub(crate) fn tool_threads(&self, qui: &Instance) -> Result<String, String> {
         let (project, _) = self.caller(qui)?;
-        let toi = |fil: &str| if fil == qui.fil() { " (tu es ici)" } else { "" };
-        let mut lines = vec![format!(
+        let toi = |fil: &str| {
+            if fil == qui.fil() {
+                tr!(" (tu es ici)")
+            } else {
+                ""
+            }
+        };
+        let mut lines = vec![tr!(
             "- {MAIN_CHANNEL} : le fil principal, avec l'humain et tous les agents{}",
             toi(MAIN_CHANNEL)
         )];
@@ -96,11 +103,11 @@ impl Chat {
                 rt.is_some_and(|rt| rt.running || rt.en_file.is_some())
             };
             let etat = if fil.members.iter().any(travail) {
-                "au travail"
+                tr!("au travail")
             } else {
-                "au repos"
+                tr!("au repos")
             };
-            lines.push(format!(
+            lines.push(tr!(
                 "- « {} » (id {}) : {}, {etat}{}",
                 fil.name,
                 fil.id,
@@ -121,29 +128,33 @@ impl Chat {
             .agents
             .iter()
             .map(|a| {
-                let model = a.model.as_deref().unwrap_or("modèle par défaut");
+                let model = a.model.as_deref().unwrap_or(tr!("modèle par défaut"));
                 let effort = a
                     .effort
                     .as_ref()
-                    .map(|e| format!(", effort {e}"))
+                    .map(|e| tr!(", effort {e}"))
                     .unwrap_or_default();
-                let me = if a.id == qui.agent() { " (toi)" } else { "" };
+                let me = if a.id == qui.agent() {
+                    tr!(" (toi)")
+                } else {
+                    ""
+                };
                 let metier = self
                     .inner
                     .role_de(a)
-                    .map(|r| format!(", rôle {}", r.name.trim()))
+                    .map(|r| tr!(", rôle {}", r.name.trim()))
                     .unwrap_or_default();
                 let passage = if a.de_passage() {
-                    ", agent jetable d'un flux"
+                    tr!(", agent jetable d'un flux")
                 } else {
                     ""
                 };
                 let etat = match st.au_travail(&a.id) {
-                    0 => ", libre".to_string(),
-                    1 => ", au travail dans 1 fil".to_string(),
-                    n => format!(", au travail dans {n} fils"),
+                    0 => tr!(", libre").to_string(),
+                    1 => tr!(", au travail dans 1 fil").to_string(),
+                    n => tr!(", au travail dans {n} fils"),
                 };
-                format!(
+                tr!(
                     "- {} : harness {}, {model}{effort}{metier}{passage}{etat}{me} ; {}",
                     a.name.trim(),
                     a.harness,
@@ -171,12 +182,12 @@ impl Chat {
                     .inner
                     .store
                     .settings()
-                    .map_err(|e| format!("Réglages illisibles : {e}"))?;
+                    .map_err(|e| tr!("Réglages illisibles : {e}"))?;
                 let agent = project
                     .agents
                     .iter()
                     .find(|a| a.id == qui.agent())
-                    .ok_or("Tu ne fais plus partie du projet.")?;
+                    .ok_or(tr!("Tu ne fais plus partie du projet."))?;
                 let place = self.inner.place_of(qui, &project, agent, &settings)?;
                 let containers = settings
                     .effective(&project.overrides, Some(&agent.overrides))
@@ -205,9 +216,9 @@ impl Chat {
             .inner
             .store
             .project(&self.inner.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
+            .map_err(|e| tr!("Projet illisible : {e}"))?;
         let Some(agent) = project.agents.iter().find(|a| a.id == agent_id) else {
-            return Err("Tu ne fais plus partie du projet.".into());
+            return Err(tr!("Tu ne fais plus partie du projet.").into());
         };
         let actor = Actor {
             id: agent.id.clone(),
@@ -229,12 +240,12 @@ impl Chat {
             return Ok((MAIN_CHANNEL.into(), MAIN_CHANNEL.into()));
         }
         let Some(channel) = self.inner.find_channel(reference) else {
-            return Err(format!(
+            return Err(tr!(
                 "Fil introuvable : « {reference} ». Utilise lister_fils pour voir les tiens."
             ));
         };
         if !en_est(&channel, agent_id) {
-            return Err(format!(
+            return Err(tr!(
                 "Tu ne travailles pas dans le fil « {} ».",
                 channel.name
             ));
@@ -251,7 +262,7 @@ pub(super) fn agent_nomme<'a>(project: &'a ProjectInfo, nom: &str) -> Option<&'a
 }
 
 pub(super) fn inconnu(nom: &str) -> String {
-    format!(
+    tr!(
         "Agent inconnu : « {} ». Utilise lister_agents pour connaître les noms.",
         nom.trim()
     )

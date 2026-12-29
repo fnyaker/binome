@@ -10,10 +10,11 @@ import { OptionSelect, suivi } from "./HarnessSection";
 import Icone from "./Icone";
 import OuvrirPartage from "./OuvrirPartage";
 import { Champ, Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 const DROITS = [
-  { valeur: "", libelle: "change le projet" },
-  { valeur: "lecture", libelle: "lecture seule" },
+  { valeur: "", libelle: tr("change le projet") },
+  { valeur: "lecture", libelle: tr("lecture seule") },
 ];
 
 /** Rubrique « Rôles » des réglages (docs/roles.md) : une fiche par rôle. */
@@ -45,20 +46,18 @@ export default function RolesSection(props: {
         <header class="fiche-tete">
           <input
             class="fiche-nom"
-            aria-label={`Nom du rôle ${r().name}`}
+            aria-label={tr("Nom du rôle {name}", { name: r().name })}
             aria-invalid={!!erreurs()[id]}
             maxLength={60}
             value={r().name}
             onChange={(e) => renommer(e.currentTarget.value)}
           />
           <span class="fiche-version" />
-          <button type="button" class="petit discret" aria-label={`Partager le rôle ${r().name}`} title="Partager dans un fichier" onClick={() => donner(r().name, [id])}>
-            Partager
-          </button>
+          <button type="button" class="petit discret" aria-label={tr("Partager le rôle {name}", { name: r().name })} title={tr("Partager dans un fichier")} onClick={() => donner(r().name, [id])}>{tr("Partager")}</button>
           <Confirmer
-            nom="Retirer"
-            titre={`Retirer le rôle ${r().name}`}
-            confirme="Retirer de tous les projets"
+            nom={tr("Retirer")}
+            titre={tr("Retirer le rôle {name}", { name: r().name })}
+            confirme={tr("Retirer de tous les projets")}
             onOui={() => props.onChange(props.roles.filter((x) => x.id !== id))}
           />
         </header>
@@ -68,24 +67,24 @@ export default function RolesSection(props: {
           </p>
         </Show>
         <div class="fiche-champs">
-          <Champ nom="Droits">
+          <Champ nom={tr("Droits")}>
             {(l) => (
               <Choix
                 {...l}
-                label={`Droits de ${r().name}`}
+                label={tr("Droits de {name}", { name: r().name })}
                 valeur={r().readOnly ? "lecture" : ""}
                 options={DROITS}
                 onChange={(v) => changer({ readOnly: v === "lecture" })}
               />
             )}
           </Champ>
-          <Champ nom="Modèle conseillé">
+          <Champ nom={tr("Modèle conseillé")}>
             {(l) => (
               <Choix
                 {...l}
-                label={`Harness conseillé pour ${r().name}`}
+                label={tr("Harness conseillé pour {name}", { name: r().name })}
                 valeur={r().advised?.harness ?? ""}
-                options={[{ valeur: "", libelle: "celui de l'agent" }, ...props.harness.map((h) => ({ valeur: h.id, libelle: h.name }))]}
+                options={[{ valeur: "", libelle: tr("celui de l'agent") }, ...props.harness.map((h) => ({ valeur: h.id, libelle: h.name }))]}
                 onChange={(h) => changer({ advised: h ? { harness: h } : null })}
               />
             )}
@@ -95,13 +94,13 @@ export default function RolesSection(props: {
               <For each={["model", "thought_level"] as const}>
                 {(categorie) => {
                   const cle = categorie === "model" ? "model" : "effort";
-                  const nom = categorie === "model" ? "Modèle" : "Effort";
+                  const nom = categorie === "model" ? tr("Modèle") : tr("Effort");
                   return (
                     <Champ nom={nom}>
                       {(l) => (
                         <OptionSelect
                           {...l}
-                          label={`${nom} conseillé pour ${r().name}`}
+                          label={tr("{nom} conseillé pour {name}", { nom, name: r().name })}
                           harness={conseille()}
                           categorie={categorie}
                           value={a()[cle] ?? null}
@@ -114,14 +113,14 @@ export default function RolesSection(props: {
               </For>
             )}
           </Show>
-          <Champ nom="Consigne" class="champ-large">
+          <Champ nom={tr("Consigne")} class="champ-large">
             {(l) => (
               <textarea
                 {...l}
-                aria-label={`Consigne de ${r().name}`}
+                aria-label={tr("Consigne de {name}", { name: r().name })}
                 rows={5}
                 maxLength={MAX_CONSIGNE}
-                placeholder="Ce que cet agent fait, et comment."
+                placeholder={tr("Ce que cet agent fait, et comment.")}
                 value={r().prompt}
                 onChange={(e) => changer({ prompt: e.currentTarget.value.trim() })}
               />
@@ -134,10 +133,10 @@ export default function RolesSection(props: {
   return (
     <Groupe
       nu
-      cle="Rôles"
-      aide="Un rôle se donne à un agent dans les Réglages du projet. En lecture seule, l'agent lit, discute et prend des notes ; hors conteneur, rien ne l'empêche de passer par une commande."
+      cle={tr("Rôles")}
+      aide={tr("Un rôle se donne à un agent dans les Réglages du projet. En lecture seule, l'agent lit, discute et prend des notes ; hors conteneur, rien ne l'empêche de passer par une commande.")}
     >
-      <For each={props.roles.map((r) => r.id)} fallback={<p class="liste-vide">Aucun rôle.</p>}>
+      <For each={props.roles.map((r) => r.id)} fallback={<p class="liste-vide">{tr("Aucun rôle.")}</p>}>
         {fiche}
       </For>
       <Show when={echec()}>
@@ -148,11 +147,11 @@ export default function RolesSection(props: {
       <div class="actions-roles">
         <button onClick={() => props.onChange(ajouterRole(props.roles))}>
           <Icone nom="plus" taille={16} />
-          Ajouter un rôle
+          {tr("Ajouter un rôle")}
         </button>
         <button onClick={() => setOuvrir(true)}>
           <Icone nom="dossier" taille={16} />
-          Ouvrir un fichier partagé…
+          {tr("Ouvrir un fichier partagé…")}
         </button>
       </div>
       <Show when={ouvrir()}>

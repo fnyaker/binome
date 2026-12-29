@@ -8,6 +8,8 @@ import { ACTIONS, type Action, type Groupe, type IdAction, type Regles, touchesD
 import { type Settings, api } from "./api";
 import { REGLAGES_CHANGES } from "./securite";
 import { type Pression, combinaisons, normale } from "./touches";
+import { dite } from "./touches-dites";
+import { tr } from "./langues/langue";
 
 export interface Raccourci {
   geste: string;
@@ -28,7 +30,7 @@ export function raccourcis(regles: Regles | null): { titre: string; lignes: Racc
     titre,
     lignes: TOUTES.filter((a) => a.groupe === titre).flatMap((a) => {
       const touches = touchesDe(a, regles);
-      return touches ? [{ geste: a.nom, touches }] : [];
+      return touches ? [{ geste: a.nom, touches: dite(touches) }] : [];
     }),
   }));
 }
@@ -54,7 +56,7 @@ export function actionDe(e: Pression & { defaultPrevented: boolean }, regles: Re
 export function conflitDe(a: Action, regles: Regles): string | null {
   for (const c of combinaisonsDe(a, regles)) {
     const autre = PAR_RANG.find((x) => x.id !== a.id && combinaisonsDe(x, regles).includes(c));
-    if (autre) return `${c} sert aussi à « ${autre.nom} » : change l'un des deux.`;
+    if (autre) return tr("{touches} sert aussi à « {nom} » : change l'un des deux.", { touches: dite(c), nom: autre.nom });
   }
   return null;
 }
@@ -87,8 +89,8 @@ export function suivreRegles() {
 }
 
 const trouver = (id: IdAction) => TOUTES.find((a) => a.id === id)!;
-/** Les touches d'une action, telles qu'elles sont réglées. */
-export const touchesVues = (id: IdAction): string => touchesDe(trouver(id), regles()) ?? "";
+/** Les touches d'une action, telles qu'elles sont réglées et qu'on les dit. */
+export const touchesVues = (id: IdAction): string => dite(touchesDe(trouver(id), regles()) ?? "");
 /** Toutes ses combinaisons, telles qu'elles sont réglées. */
 export const combinaisonsPour = (id: IdAction): string[] => combinaisonsDe(trouver(id), regles());
 

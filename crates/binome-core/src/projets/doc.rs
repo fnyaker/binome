@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroValue};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -113,7 +114,7 @@ pub fn installer(
             (!pris).then_some((candidat, la.is_some()))
         });
         let (neuf, deja_la) =
-            libre.ok_or_else(|| CoreError::Refus(format!("Trop de modèles « {} ».", m.id)))?;
+            libre.ok_or_else(|| CoreError::Refus(tr!("Trop de modèles « {} ».", m.id)))?;
         if !deja_la {
             modeles::enregistrer(doc, &neuf)?;
         }

@@ -1,0 +1,12 @@
+{
+  "# Remplace par la commande de ton projet.\nnpm test 2>&1": "# Replace with your project's command.\nnpm test 2>&1",
+  "Correction": "Fix",
+  "Départ": "Start",
+  "Essais": "Tries",
+  "Lance une commande ; si elle échoue, un agent corrige et l'on recommence.": "Runs a command; if it fails, an agent fixes the problem and it starts again.",
+  "Les tests échouent. Corrige la cause dans le code, sans affaiblir ni retirer un test, puis dis en une phrase ce que tu as changé.\n\n{{ entree.consigne }}\n\nSortie des tests :\n{{ tests.erreur }}": "The tests are failing. Fix the cause in the code, without weakening or removing a test, then say in one sentence what you changed.\n\n{{ entree.consigne }}\n\nTest output:\n{{ tests.erreur }}",
+  "Résultat": "Result",
+  "Tester puis corriger": "Test then fix",
+  "Tests": "Tests",
+  "Une précision pour l'agent": "A detail for the agent"
+}

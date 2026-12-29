@@ -4,6 +4,7 @@
 
 use binome_core::essais::{self, Recul};
 use binome_core::{Actor, new_id};
+use binome_langue::{texte, tr};
 use binome_store::apercus::{Detection, EtatTests, VersionMontree};
 use binome_store::qualite::{Bug, Genre, Mesure, Qualite};
 use serde_json::Value;
@@ -18,12 +19,14 @@ use crate::room::{ENGINE_CONN, Room};
 const LISTE_MAX: usize = 50;
 const RESUME_MAX: usize = 300;
 
-pub(super) const INSTABLES: &str = "Ces mêmes tests ont donné un autre résultat sur ce même code : l'un d'eux est instable. Trouve lequel et répare-le (attente, heure, ordre, hasard), sans le relancer jusqu'à ce qu'il passe ni le mettre de côté.";
+pub(super) const INSTABLES: &str = texte!(
+    "Ces mêmes tests ont donné un autre résultat sur ce même code : l'un d'eux est instable. Trouve lequel et répare-le (attente, heure, ordre, hasard), sans le relancer jusqu'à ce qu'il passe ni le mettre de côté."
+);
 
 /// Ce que l'agent lit quand ses tests passent, mais que certains manquent.
 pub(super) fn reculs(v: &VersionMontree) -> String {
     let lignes: Vec<String> = v.reculs.iter().map(en_mots).collect();
-    format!(
+    tr!(
         "Les tests complets ont réussi, mais des tests ont été retirés ou changés depuis la dernière version que l'humain a trouvée bonne. Remets ceux qui n'auraient pas dû changer ; pour les autres, dis en une phrase pourquoi : l'humain l'accepte dans la carte Aperçu.\n{}",
         lignes.join("\n")
     )
@@ -32,9 +35,9 @@ pub(super) fn reculs(v: &VersionMontree) -> String {
 fn en_mots(r: &Recul) -> String {
     let mut out = Vec::new();
     for (quoi, l) in [
-        ("retiré", &r.tests),
-        ("mis de côté", &r.ecartes),
-        ("vérification retirée ou changée", &r.verifications),
+        (tr!("retiré"), &r.tests),
+        (tr!("mis de côté"), &r.ecartes),
+        (tr!("vérification retirée ou changée"), &r.verifications),
     ] {
         out.extend(l.iter().map(|l| format!("- {} : {quoi} : {l}", r.fichier)));
     }
@@ -149,7 +152,9 @@ impl Room {
         let Some(v) = v else { return false };
         self.connaitre_tests();
         if prete(&v) {
-            let texte = "L'humain accepte ce qui a changé dans les tests : la version montrée est prête à commiter.";
+            let texte = tr!(
+                "L'humain accepte ce qui a changé dans les tests : la version montrée est prête à commiter."
+            );
             self.chat()
                 .deliver_relais(&Actor::system(), texte, &[Instance::de_cle(&v.agent)]);
         }
@@ -218,7 +223,9 @@ impl Room {
         };
         self.changer_qualite(|q| q.bugs.push(bug));
         self.annoncer_montrees();
-        " C'est un bug : écris d'abord un test qui échoue à cause de lui, corrige ensuite, puis dis avec noter_bug quel test l'attrape."
+        tr!(
+            " C'est un bug : écris d'abord un test qui échoue à cause de lui, corrige ensuite, puis dis avec noter_bug quel test l'attrape."
+        )
     }
 
     /// Outil `noter_bug` : le test qui attrape maintenant un bug. Il complète
@@ -229,9 +236,11 @@ impl Room {
         let genre: Genre = serde_json::from_value(args["genre"].clone())
             .ok()
             .filter(|g| *g != Genre::Inconnu)
-            .ok_or("« genre » vaut exemple, limites, parcours, image, moment ou autre.")?;
+            .ok_or(tr!(
+                "« genre » vaut exemple, limites, parcours, image, moment ou autre."
+            ))?;
         if test.is_empty() {
-            return Err("« test » nomme le test qui échouait avant ta correction.".into());
+            return Err(tr!("« test » nomme le test qui échouait avant ta correction.").into());
         }
         let court = |t: &str| t.chars().take(RESUME_MAX).collect::<String>();
         let fini = self.changer_qualite(|q| {
@@ -256,10 +265,12 @@ impl Room {
             true
         });
         if !fini {
-            return Err("L'humain n'a pas signalé de bug : dis lequel avec « resume ».".into());
+            return Err(
+                tr!("L'humain n'a pas signalé de bug : dis lequel avec « resume ».").into(),
+            );
         }
         self.annoncer_montrees();
-        Ok("Noté dans la carte Qualité.".into())
+        Ok(tr!("Noté dans la carte Qualité.").into())
     }
 }
 

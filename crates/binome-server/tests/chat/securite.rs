@@ -20,7 +20,7 @@ pub(crate) fn auto_delete(e: &Env) {
     app_approval(e, "delete", "auto");
 }
 
-fn is_permission(v: &Value) -> bool {
+pub(super) fn is_permission(v: &Value) -> bool {
     v["type"] == "permission"
 }
 

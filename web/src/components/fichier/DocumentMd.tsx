@@ -14,6 +14,7 @@ import { type Jeton, colorer } from "../editeurCode";
 import { type ContexteFichier, creerPlace } from "./contexte";
 import { defilerVers } from "./defiler";
 import { DessinDansDocument } from "./Mermaid";
+import { tr } from "../../langues/langue";
 
 export default function DocumentMd(props: { f: ContexteFichier; texte: string; onChoix?: (p: Plage | null) => void }) {
   const { f } = props;
@@ -79,14 +80,14 @@ export default function DocumentMd(props: { f: ContexteFichier; texte: string; o
       ref={scene}
       class="fichier-scene fichier-document"
       role="region"
-      aria-label="Document"
+      aria-label={tr("Document")}
       tabindex="0"
       onScroll={() => retenir({ y: scene.scrollTop })}
     >
       <article class="md-document">
         <Index each={blocs()}>{(b) => <Bloc f={f} b={b()} ligne={(b() as BlocDoc).ligne} suivre={suivre} />}</Index>
         <Show when={blocs().length === 0}>
-          <p class="muted">Ce document est vide.</p>
+          <p class="muted">{tr("Ce document est vide.")}</p>
         </Show>
       </article>
     </div>
@@ -142,7 +143,7 @@ function Bloc(props: Partage & { b: BlocSimple; ligne?: number }) {
               {(e) => (
                 <li classList={{ coche: e().coche !== null }}>
                   <Show when={e().coche !== null}>
-                    <input type="checkbox" disabled checked={e().coche!} aria-label={e().coche ? "Fait" : "À faire"} />
+                    <input type="checkbox" disabled checked={e().coche!} aria-label={e().coche ? tr("Fait") : tr("À faire")} />
                   </Show>
                   <Blocs blocs={e().blocs} />
                 </li>
@@ -262,11 +263,9 @@ function ImageDocument(props: { f: ContexteFichier; src: string; alt: string }) 
     <Show
       when={cible()?.chemin && !blob.error && !illisible()}
       fallback={
-        <Show when={cible()?.adresse} fallback={<span class="md-image-absente">{nom()} : introuvable</span>}>
+        <Show when={cible()?.adresse} fallback={<span class="md-image-absente">{tr("{nom} : introuvable", { nom: nom() })}</span>}>
           {(a) => (
-            <a class="md-image-absente" href={a()} target="_blank" rel="noopener noreferrer" title="Une image du web ne se charge pas toute seule">
-              {nom()} : image du web
-            </a>
+            <a class="md-image-absente" href={a()} target="_blank" rel="noopener noreferrer" title={tr("Une image du web ne se charge pas toute seule")}>{tr("{nom} : image du web", { nom: nom() })}</a>
           )}
         </Show>
       }

@@ -27,6 +27,8 @@ mod resume;
 mod roles;
 #[path = "chat/securite.rs"]
 mod securite;
+#[path = "chat/sonner.rs"]
+mod sonner;
 
 #[path = "chat/reseau.rs"]
 mod reseau;
@@ -50,6 +52,8 @@ mod github;
 mod acces;
 #[path = "chat/apprentissage.rs"]
 mod apprentissage;
+#[path = "chat/barriere.rs"]
+mod barriere;
 #[path = "chat/bus.rs"]
 mod bus;
 #[path = "chat/cadres.rs"]
@@ -92,6 +96,8 @@ mod flux;
 mod graphique;
 #[path = "chat/harness.rs"]
 mod harness;
+#[path = "chat/historique.rs"]
+mod historique;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/images_retouche.rs"]
@@ -195,6 +201,8 @@ fn install_engine(bin: &Path, name: &str) {
     let script = r#"#!/bin/sh
 d=$(dirname "$0")
 echo "$(basename "$0") $*" >> "$d/moteur.log"
+# Les options d'avant la commande (docs/barriere.md).
+while :; do case "$1" in --cgroup-manager|--runtime|--runtime-flag) shift 2 ;; *) break ;; esac; done
 case "$1" in
   images) cut -d' ' -f1 "$d/images" 2>/dev/null; exit 0 ;;
   image)
@@ -2149,7 +2157,7 @@ async fn an_agent_lists_the_agents_with_a_tool() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable."
+        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
 }
 
@@ -2914,7 +2922,7 @@ async fn the_list_tools_show_what_the_agent_can_reach() {
     assert!(!error);
     assert_eq!(
         agents,
-        "- Assistant : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre (toi) ; prix inconnu ; 4 fils à la fois\n- Rédacteur : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable."
+        "- Assistant : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, fort, libre (toi) ; prix inconnu ; 4 fils à la fois\n- Rédacteur : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
 
     let (alone, _) = e.tool("a1", "lister_fils", json!({})).await;
@@ -3789,7 +3797,7 @@ async fn in_a_container_the_agent_reaches_the_engine_through_the_node_bridge() {
     let done = c.expect("réponse", is_message("Assistant", "done")).await;
     assert_eq!(
         done["message"]["text"],
-        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable."
+        "Outil : - Assistant : harness opencode, modèle par défaut, au travail dans 1 fil (toi) ; prix inconnu ; 4 fils à la fois\n- Critique : harness opencode, modèle par défaut, libre ; prix inconnu ; 4 fils à la fois\nRôles à donner dans un fil : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
     );
     c.say("outil:ecrire fil coucou").await;
     c.expect("réponse", |v| {

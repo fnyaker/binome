@@ -1,0 +1,13 @@
+{
+  "Après chaque commit, lance les recettes « verifier » et « tester » du projet. Si l'une échoue, un agent cherche pourquoi et pose une note.": "After each commit, runs the project's “verifier” and “tester” recipes. If one fails, an agent finds out why and puts up a note.",
+  "Après « {{ entree.titre }} »": "After “{{ entree.titre }}”",
+  "Cassé": "Broken",
+  "Départ": "Start",
+  "Explication": "Explanation",
+  "Le projet ne passe plus ses vérifications après un commit. Ne change rien. Dis en quelques phrases ce qui casse, si ce commit en est la cause, et comment réparer.\n\nCommit {{ entree.commit }} de {{ entree.auteur }} : {{ entree.titre }}\nFichiers : {{ entree.fichiers }}\n\n{{ verifications.erreur }}": "The project no longer passes its checks after a commit. Change nothing. Say in a few sentences what breaks, whether this commit is the cause, and how to repair it.\n\nCommit {{ entree.commit }} by {{ entree.auteur }}: {{ entree.titre }}\nFiles: {{ entree.fichiers }}\n\n{{ verifications.erreur }}",
+  "Note": "Note",
+  "Tout passe": "All pass",
+  "Vérifications": "Checks",
+  "Vérifier après un commit": "Check after a commit",
+  "verifier?\ntester?": "verifier?\ntester?"
+}

@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use binome_agents::container;
 use binome_agents::places::Places;
+use binome_agents::{barriere, container};
+use binome_langue::tr;
 use binome_store::settings::{ContainerPref, GitIdentity};
 
 use super::{Chat, resources, runtime_choice};
@@ -37,7 +38,7 @@ impl Chat {
         let project = inner
             .store
             .project(&inner.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
+            .map_err(|e| tr!("Projet illisible : {e}"))?;
         let choix = std::iter::once(None)
             .chain(project.agents.iter().map(|a| Some(&a.overrides)))
             .map(|agent| inner.effective(&project, agent))
@@ -47,7 +48,11 @@ impl Chat {
         };
         let moteurs = container::find_runtimes(&inner.agents.search_dirs());
         let moteur = container::pick(&moteurs, runtime_choice(effective.containers))?
-            .ok_or("Aucun moteur de conteneurs.")?;
+            .ok_or(tr!("Aucun moteur de conteneurs."))?;
+        let moteur = match effective.strong_barrier {
+            true => barriere::dresser(moteur, &inner.agents.search_dirs())?,
+            false => moteur,
+        };
         let home = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         let limites = resources(&effective);
         Ok(Some(Conteneur {
@@ -76,7 +81,7 @@ impl Chat {
     /// Où se gardent les documents convertis du projet.
     pub(crate) fn dossier_apercus(&self) -> Result<std::path::PathBuf, String> {
         let dossier = self.inner.store.dossier_apercus(&self.inner.project_id);
-        dossier.map_err(|e| format!("Projet illisible : {e}"))
+        dossier.map_err(|e| tr!("Projet illisible : {e}"))
     }
 
     /// L'auteur donné à Binome, pour ce projet ou pour tous.
@@ -91,7 +96,7 @@ impl Chat {
         identite: &GitIdentity,
         projet: bool,
     ) -> Result<(), String> {
-        let erreur = |e| format!("Réglages illisibles : {e}");
+        let erreur = |e| tr!("Réglages illisibles : {e}");
         let (store, gardee) = (&self.inner.store, Some(identite.clone()));
         if projet {
             let id = &self.inner.project_id;

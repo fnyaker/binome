@@ -1,0 +1,14 @@
+{
+  "Aucune colonne de nombres à montrer. Colonnes : {noms}.": "No column of numbers to show. Columns: {noms}.",
+  "Ce JSON n'est pas une table (attendu : une liste d'objets, une liste de lignes, { colonnes, lignes }, ou un objet de listes ou de nombres).": "This JSON is not a table (expected: a list of objects, a list of rows, { colonnes, lignes }, or an object of lists or numbers).",
+  "Ce JSON ne se lit pas : {erreur}": "This JSON cannot be read: {erreur}",
+  "Colonne {n}": "Column {n}",
+  "Il n'y a pas encore de données.": "There is no data yet.",
+  "Il n'y a que les noms des colonnes : aucune ligne de données.": "There are only column names: no data rows.",
+  "La colonne « {nom} » n'a pas que des nombres.": "The column “{nom}” does not contain only numbers.",
+  "La colonne « {nom} » n'existe pas. Colonnes : {noms}.": "The column “{nom}” does not exist. Columns: {noms}.",
+  "Nom": "Name",
+  "Rang": "Rank",
+  "Temps": "Time",
+  "Valeur": "Value"
+}

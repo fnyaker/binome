@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use binome_core::fichiers::{Chemin, Racine, est_image, est_texte, taille_lisible};
+use binome_langue::tr;
 use binome_store::versions::{Auteur, Historique, MAX_OBJET, Version, empreinte};
 use serde::Serialize;
 
@@ -56,9 +57,9 @@ impl Lieu {
 /// `.git` ne se lit ni ne s'écrit par ici : ses crochets sont des programmes.
 pub(crate) fn refuser_git(relatif: &str) -> Result<(), Echec> {
     if relatif.split('/').any(|n| n.eq_ignore_ascii_case(".git")) {
-        return Err(interdit(
-            "Le dossier .git ne s'ouvre pas ici : sers-toi de l'onglet Git.",
-        ));
+        return Err(interdit(tr!(
+            "Le dossier .git ne s'ouvre pas ici : sers-toi de l'onglet Git."
+        )));
     }
     Ok(())
 }
@@ -95,7 +96,7 @@ pub(super) fn en_ecriture(lieu: Lieu) -> Result<Lieu, Echec> {
     if lieu.ecriture {
         return Ok(lieu);
     }
-    Err(interdit(format!(
+    Err(interdit(tr!(
         "« {} » est dans un dossier en lecture seule.",
         lieu.chemin()
     )))
@@ -109,7 +110,7 @@ pub(super) fn situer_dans(
     let (dossier, ecriture) = racines.racine(racine).map_err(interdit)?;
     let prefixe = racine.prefixe();
     let reel = resoudre(dossier, relatif).ok_or_else(|| {
-        interdit(format!(
+        interdit(tr!(
             "« {prefixe}{relatif} » est un lien qui mène hors du projet."
         ))
     })?;
@@ -287,12 +288,12 @@ impl Code {
         let r = self.reglages()?;
         let lieu = situer(&r.racines, chemin)?;
         let sorte = type_image(lieu.nom())
-            .ok_or_else(|| invalide(format!("« {chemin} » n'est pas une image.")))?;
+            .ok_or_else(|| invalide(tr!("« {chemin} » n'est pas une image.")))?;
         match lire(&lieu)? {
             (_, Some(octets)) => Ok((sorte, octets)),
             (fiche, None) => Err(Echec::Refus(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                format!(
+                tr!(
                     "Image trop grosse ({}) : {} au plus.",
                     taille_lisible(fiche.taille),
                     taille_lisible(MAX_OBJET)
@@ -327,7 +328,7 @@ impl Code {
             let t = traces
                 .iter()
                 .find(|t| t.chemin == chemin)
-                .ok_or_else(|| introuvable("Cette version n'a pas changé ce fichier."))?;
+                .ok_or_else(|| introuvable(tr!("Cette version n'a pas changé ce fichier.")))?;
             let texte = |e: &Option<String>| match e {
                 Some(e) => mesure::texte(h, e),
                 None => Ok(None),
@@ -346,14 +347,11 @@ impl Code {
 fn lire(lieu: &Lieu) -> Result<(Fiche, Option<Vec<u8>>), Echec> {
     match disque::lire(&lieu.racine, &lieu.relatif, MAX_OBJET)? {
         Lu::Fichier(fiche, octets) => Ok((fiche, octets)),
-        Lu::Absent => Err(introuvable(format!(
+        Lu::Absent => Err(introuvable(tr!(
             "Fichier introuvable : « {} ».",
             lieu.chemin()
         ))),
-        Lu::Autre => Err(invalide(format!(
-            "« {} » n'est pas un fichier.",
-            lieu.chemin()
-        ))),
+        Lu::Autre => Err(invalide(tr!("« {} » n'est pas un fichier.", lieu.chemin()))),
     }
 }
 

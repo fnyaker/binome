@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use binome_agents::SessionError;
 use binome_core::protocol::{Activity, AgentState, ChatMessage, Pause, ServerMsg};
+use binome_langue::tr;
 use binome_store::secours::Secours;
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use time::OffsetDateTime;
@@ -56,11 +57,11 @@ impl Panne {
     fn machine(agent: &ProjectAgent, nom: String) -> Fin {
         Fin::Panne(Box::new(Panne {
             etat: AgentState::Error,
-            texte: format!(
+            texte: tr!(
                 "L'agent « {} » ne travaille que sur « {nom} », qui est éteinte.",
                 agent.name
             ),
-            detail: format!("« {nom} » est éteinte"),
+            detail: tr!("« {nom} » est éteinte"),
             plantage: false,
             partie: None,
             commence: None,
@@ -88,12 +89,12 @@ impl Panne {
             }
             e if commence.is_some() => (
                 AgentState::Error,
-                format!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
+                tr!("L'agent « {} » a rencontré une erreur : {e}", agent.name),
                 e.to_string(),
             ),
             e => (
                 AgentState::Error,
-                format!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name),
+                tr!("L'agent « {} » n'a pas pu démarrer : {e}", agent.name),
                 e.to_string(),
             ),
         };
@@ -124,19 +125,16 @@ impl Panne {
         if m.text.trim().is_empty() && faits.is_empty() && self.partie.is_none() {
             return None;
         }
-        let mut dit = format!(
+        let mut dit = tr!(
             "Un premier essai de ce tour s'est interrompu ({}). Vérifie l'état des fichiers et du canevas, et continue sans refaire ce qui est fait.",
             self.detail
         );
         if !faits.is_empty() {
-            dit.push_str(&format!(
-                "\nActions déjà lancées :\n- {}",
-                faits.join("\n- ")
-            ));
+            dit.push_str(&tr!("\nActions déjà lancées :\n- {}", faits.join("\n- ")));
         }
         if !m.text.trim().is_empty() {
             let texte: String = m.text.trim().chars().take(MAX_REPRIS).collect();
-            dit.push_str(&format!("\nDéjà écrit : {texte}"));
+            dit.push_str(&tr!("\nDéjà écrit : {texte}"));
         }
         Some(dit)
     }
@@ -197,7 +195,7 @@ pub(super) fn duree(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m:02}"),
+        (h, m) => tr!("{h} h {m:02}"),
     }
 }
 
@@ -267,13 +265,13 @@ impl Inner {
             return false;
         }
         let ou = match places.eteinte(&settings.machine_de(agent)) {
-            None => "reprend ailleurs, avec ce qui est déjà dans le projet",
+            None => tr!("reprend ailleurs, avec ce qui est déjà dans le projet"),
             // `sans_sa_machine` annonce le relais.
             Some(_) if self.releve(rt, agent, &settings).is_some() => return true,
-            Some(_) => "attend son retour",
+            Some(_) => tr!("attend son retour"),
         };
         if panne.commence.is_some() {
-            let texte = format!(
+            let texte = tr!(
                 "« {partie} » s'est éteinte pendant que « {} » y travaillait : son tour {ou}.",
                 agent.name
             );
@@ -339,7 +337,7 @@ impl Inner {
             return None;
         }
         if panne.plantage && relances < reglages.harness_restarts {
-            let texte = format!("{} Binome le relance.", phrase(&panne.texte));
+            let texte = tr!("{} Binome le relance.", phrase(&panne.texte));
             self.post_system(st, &texte);
             return Some(true);
         }
@@ -353,16 +351,21 @@ impl Inner {
         let premier = Secours::de(agent);
         let sa_machine = self.agents.places().eteinte(&settings.machine_de(agent));
         let minutes = reglages.fallback_return;
-        let retour = match (&sa_machine, minutes) {
-            (Some(m), _) => format!(", et reprend {} quand « {m} » revient", nom(&premier)),
-            (None, 0) => String::new(),
-            (None, n) => format!(", et réessaie {} dans {}", nom(&premier), duree(n)),
+        let dit = phrase(&panne.texte);
+        let texte = match (&sa_machine, minutes) {
+            (Some(m), _) => tr!(
+                "{dit} Il continue avec {}, et reprend {} quand « {m} » revient.",
+                nom(&modele),
+                nom(&premier)
+            ),
+            (None, 0) => tr!("{dit} Il continue avec {}.", nom(&modele)),
+            (None, n) => tr!(
+                "{dit} Il continue avec {}, et réessaie {} dans {}.",
+                nom(&modele),
+                nom(&premier),
+                duree(n)
+            ),
         };
-        let texte = format!(
-            "{} Il continue avec {}{retour}.",
-            phrase(&panne.texte),
-            nom(&modele)
-        );
         self.annoncer_secours(qui, Some(nom(&modele)));
         let delai = sa_machine.is_none() && minutes > 0;
         rt.secours = Some(EnSecours {
@@ -409,6 +412,7 @@ impl Inner {
         if let Some(avis) = avis
             && let Err(e) = self.code.prevenir_copie(&qui.cle(), avis)
         {
+            // pas-un-texte : journal technique
             Self::log_store_error("avis sur une copie non gardé", &e.texte());
         }
     }
@@ -499,7 +503,7 @@ impl Chat {
         let agent = self
             .project()
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
-            .ok_or("Cet agent n'est plus dans le projet.")?;
+            .ok_or(tr!("Cet agent n'est plus dans le projet."))?;
         if !pause {
             self.inner.lever_les_freins(agent_id)?;
         }
@@ -509,12 +513,12 @@ impl Chat {
         {
             return Ok(());
         }
-        let quoi = if pause {
-            "est en pause : ce que tu lui écris l'attend."
+        let nom = &agent.name;
+        self.say_system(&if pause {
+            tr!("« {nom} » est en pause : ce que tu lui écris l'attend.")
         } else {
-            "reprend."
-        };
-        self.say_system(&format!("« {} » {quoi}", agent.name));
+            tr!("« {nom} » reprend.")
+        });
         Ok(())
     }
 

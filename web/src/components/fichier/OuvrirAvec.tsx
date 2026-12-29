@@ -12,6 +12,7 @@ import FichePlugin from "../FichePlugin";
 import Icone from "../Icone";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import type { ContexteFichier } from "./contexte";
+import { tr } from "../../langues/langue";
 
 /** `permis` : le fichier est là, et le projet se modifie. `effacer` : l'avis
  * d'un essai d'avant ne vaut plus. */
@@ -72,10 +73,10 @@ export function creerOuvrirAvec(f: ContexteFichier, permis: () => boolean, effac
   /** Dans les gestes du fichier : nommé s'il est seul, un menu sinon. */
   const Bouton = () => (
     <Show when={possibles().length > 1} fallback={<For each={possibles()}>{(a) => <Seul a={a} />}</For>}>
-      <MenuBouton icone="plugin" libelle="Ouvrir avec" taille={16}>
+      <MenuBouton icone="plugin" libelle={tr("Ouvrir avec")} taille={16}>
         {(fermer) => (
           <>
-            <span class="etiquette">Ouvrir avec</span>
+            <span class="etiquette">{tr("Ouvrir avec")}</span>
             <For each={possibles()}>{(a) => <GesteMenu fermer={fermer} nom={direOuvrir(a)} agir={() => pris() || void choisir(a)} />}</For>
           </>
         )}
@@ -83,9 +84,9 @@ export function creerOuvrirAvec(f: ContexteFichier, permis: () => boolean, effac
     </Show>
   );
   const Seul = (p: { a: Avec }) => (
-    <button class="court fichier-avec" title={`Ouvrir avec ${direOuvrir(p.a)}`} disabled={pris()} onClick={() => void choisir(p.a)}>
+    <button class="court fichier-avec" title={tr("Ouvrir avec {direOuvrir}", { direOuvrir: direOuvrir(p.a) })} disabled={pris()} onClick={() => void choisir(p.a)}>
       <Icone nom="plugin" taille={14} />
-      <span>Ouvrir avec {p.a.titre}</span>
+      <span>{tr("Ouvrir avec {titre}", { titre: p.a.titre })}</span>
     </button>
   );
 
@@ -97,21 +98,23 @@ export function creerOuvrirAvec(f: ContexteFichier, permis: () => boolean, effac
           <div class="code-avis fichier-avec-avis" role="status">
             <span>
               {telecharge()
-                ? `« ${a().titre} » se télécharge${a().poids ? ` (${direTaille(a().poids!)})` : ""}. Cela peut durer plusieurs minutes.`
-                : `« ${a().titre} » n'est pas sur ce PC${a().poids ? ` : ${direTaille(a().poids!)} à télécharger` : " : il faut le télécharger"}. Tu verras sa fiche avant qu'il s'installe.`}
+                ? a().poids
+                  ? tr("« {titre} » se télécharge ({taille}). Cela peut durer plusieurs minutes.", { titre: a().titre, taille: direTaille(a().poids!) })
+                  : tr("« {titre} » se télécharge. Cela peut durer plusieurs minutes.", { titre: a().titre })
+                : a().poids
+                  ? tr("« {titre} » n'est pas sur ce PC : {taille} à télécharger. Tu verras sa fiche avant qu'il s'installe.", { titre: a().titre, taille: direTaille(a().poids!) })
+                  : tr("« {titre} » n'est pas sur ce PC : il faut le télécharger. Tu verras sa fiche avant qu'il s'installe.", { titre: a().titre })}
             </span>
             <span class="code-avis-gestes">
               <Show when={!telecharge()}>
-                <button class="court primary" onClick={() => void telecharger(a())}>
-                  Télécharger le plugin
-                </button>
+                <button class="court primary" onClick={() => void telecharger(a())}>{tr("Télécharger le plugin")}</button>
               </Show>
               <button class="court" onClick={arreter}>
-                {telecharge() ? "Arrêter" : "Annuler"}
+                {telecharge() ? tr("Arrêter") : tr("Annuler")}
               </button>
             </span>
             <Show when={telecharge()}>
-              <progress aria-label={`Téléchargement de ${a().titre}`} />
+              <progress aria-label={tr("Téléchargement de {titre}", { titre: a().titre })} />
             </Show>
           </div>
         )}

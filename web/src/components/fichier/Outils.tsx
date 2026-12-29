@@ -6,6 +6,7 @@ import { Portal } from "solid-js/web";
 import { nomDe } from "../../code";
 import Icone, { type NomIcone } from "../Icone";
 import type { ContexteFichier } from "./contexte";
+import { tr } from "../../langues/langue";
 
 /** Les commandes d'une vue : elles se rangent dans la barre de la carte. */
 export function BarreOutils(props: { f: ContexteFichier; children: JSX.Element }) {
@@ -24,7 +25,7 @@ export function Telecharger(props: { f: ContexteFichier }) {
   return (
     <button class="court" onClick={() => telecharger(props.f)}>
       <Icone nom="telecharger" taille={14} />
-      Télécharger
+      {tr("Télécharger")}
     </button>
   );
 }
@@ -71,14 +72,14 @@ export function CommandesZoom(props: {
   onZoom: (z: number | "page" | "largeur") => void;
 }) {
   return (
-    <span class="fichier-zoom" role="group" aria-label="Zoom">
-      <Bouton nom="moins" libelle="Zoom arrière" touche="-" onClick={() => props.onCran(-1)} />
-      <button class="fichier-taux mono" aria-label="Taille réelle" title="Taille réelle (1)" onClick={() => props.onZoom(1)}>
+    <span class="fichier-zoom" role="group" aria-label={tr("Zoom")}>
+      <Bouton nom="moins" libelle={tr("Zoom arrière")} touche="-" onClick={() => props.onCran(-1)} />
+      <button class="fichier-taux mono" aria-label={tr("Taille réelle")} title={tr("Taille réelle (1)")} onClick={() => props.onZoom(1)}>
         {Math.round(props.echelle * 100)} %
       </button>
-      <Bouton nom="plus" libelle="Zoom avant" touche="+" onClick={() => props.onCran(1)} />
-      <Bouton nom="largeur" libelle="Ajuster à la largeur" actif={props.zoom === "largeur"} onClick={() => props.onZoom("largeur")} />
-      <Bouton nom="plein" libelle="Voir en entier" touche="0" actif={(props.zoom ?? "page") === "page"} onClick={() => props.onZoom("page")} />
+      <Bouton nom="plus" libelle={tr("Zoom avant")} touche="+" onClick={() => props.onCran(1)} />
+      <Bouton nom="largeur" libelle={tr("Ajuster à la largeur")} actif={props.zoom === "largeur"} onClick={() => props.onZoom("largeur")} />
+      <Bouton nom="plein" libelle={tr("Voir en entier")} touche="0" actif={(props.zoom ?? "page") === "page"} onClick={() => props.onZoom("page")} />
     </span>
   );
 }

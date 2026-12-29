@@ -533,6 +533,7 @@ impl Drop for Jetable {
             self.inner.emit_agents(&p.agents);
         }
         drop(st);
+        self.inner.lit_le_web.lock().unwrap().remove(&self.id);
         self.inner.trier_copies();
     }
 }
@@ -606,7 +607,7 @@ impl Inner {
             let mut st = self.state.lock().unwrap();
             if deja || !st.peut_reprendre(qui) {
                 drop(st);
-                let dit = format!(
+                let dit = binome_langue::tr!(
                     "Le travail de « {} » n'est pas encore entré dans le projet : il reste un conflit à régler dans son dossier.",
                     agent.name.trim()
                 );

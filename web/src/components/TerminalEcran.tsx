@@ -12,6 +12,7 @@ import { COULEURS, type EtatTerminal, TOUCHES, direTerminal, estReponse, gesteTo
 import { Confirmer } from "./Champs";
 import Icone from "./Icone";
 import "../terminal.css";
+import { tr } from "../langues/langue";
 
 /** Les couleurs du thème courant, résolues : xterm ne lit pas les variables. */
 function couleurs(racine: HTMLElement) {
@@ -97,7 +98,7 @@ export default function TerminalEcran(props: {
     try {
       await navigator.clipboard.writeText(xterm.getSelection());
     } catch {
-      props.onErreur("Le navigateur refuse l'accès au presse-papiers.");
+      props.onErreur(tr("Le navigateur refuse l'accès au presse-papiers."));
     }
   };
   const coller = async () => {
@@ -105,7 +106,7 @@ export default function TerminalEcran(props: {
       xterm.paste(await navigator.clipboard.readText());
       xterm.focus();
     } catch {
-      props.onErreur("Le navigateur refuse l'accès au presse-papiers : appuie longuement sur le terminal, ou Ctrl+V.");
+      props.onErreur(tr("Le navigateur refuse l'accès au presse-papiers : appuie longuement sur le terminal, ou Ctrl+V."));
     }
   };
 
@@ -162,7 +163,7 @@ export default function TerminalEcran(props: {
   onMount(() => {
     xterm.options.theme = couleurs(racine);
     xterm.open(cadre);
-    xterm.textarea?.setAttribute("aria-label", "Terminal ; Maj+Échap rend le clavier");
+    xterm.textarea?.setAttribute("aria-label", tr("Terminal ; Maj+Échap rend le clavier"));
     const taille = new ResizeObserver(caler);
     taille.observe(cadre);
     // La police arrive après : les colonnes se comptent avec elle.
@@ -200,19 +201,17 @@ export default function TerminalEcran(props: {
       <Show when={terminal() || !liee()}>
         <div class="terminal-barre">
           <span class="terminal-ou" classList={{ pc: montre() && terminal()?.lieu.sorte === "pc", fini: !montre() }} role="status">
-            {liee() ? direTerminal(terminal()!) : "Reconnexion…"}
+            {liee() ? direTerminal(terminal()!) : tr("Reconnexion…")}
           </span>
           <Show when={montre()}>
-            <button class="icon" aria-label="Copier le texte choisi" title="Copier le texte choisi (Ctrl+C)" onClick={() => void copier()}>
+            <button class="icon" aria-label={tr("Copier le texte choisi")} title={tr("Copier le texte choisi (Ctrl+C)")} onClick={() => void copier()}>
               <Icone nom="copier" taille={16} />
             </button>
-            <button class="petit discret" onClick={() => void coller()}>
-              Coller
-            </button>
+            <button class="petit discret" onClick={() => void coller()}>{tr("Coller")}</button>
             <Confirmer
-              nom="Fermer"
-              titre="Fermer ce terminal"
-              confirme="Fermer et tout arrêter"
+              nom={tr("Fermer")}
+              titre={tr("Fermer ce terminal")}
+              confirme={tr("Fermer et tout arrêter")}
               disabled={props.occupe}
               onOui={props.onFermer}
             />
@@ -234,7 +233,7 @@ export default function TerminalEcran(props: {
       />
       {props.children}
       <Show when={doigt() && terminal()?.phase === "ouvert"}>
-        <div class="terminal-touches" role="group" aria-label="Touches du terminal">
+        <div class="terminal-touches" role="group" aria-label={tr("Touches du terminal")}>
           <For each={TOUCHES}>
             {(t) => (
               <button

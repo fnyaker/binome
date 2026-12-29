@@ -5,6 +5,7 @@
 import ouvrier from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import { sessionToken } from "../../api";
+import { tr } from "../../langues/langue";
 
 export type Pdfjs = typeof import("pdfjs-dist");
 export type VuesPdf = typeof import("pdfjs-dist/web/pdf_viewer.mjs");
@@ -20,7 +21,7 @@ export function chargerPdfjs() {
     return { pdfjs, vues: await import("pdfjs-dist/web/pdf_viewer.mjs") };
   })().catch(() => {
     charge = undefined;
-    throw new Error("Le lecteur de PDF ne s'est pas chargé. Recharge la page.");
+    throw new Error(tr("Le lecteur de PDF ne s'est pas chargé. Recharge la page."));
   });
   return charge;
 }

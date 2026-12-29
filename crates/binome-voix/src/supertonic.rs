@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use binome_langue::tr;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
@@ -33,7 +34,7 @@ const MOTS: &[&str] = &[
 
 /// La phrase est sans doute en français : un mot courant, une élision, un
 /// accent. `auto` suffit au modèle pour le reste.
-fn francais(texte: &str) -> bool {
+pub(crate) fn francais(texte: &str) -> bool {
     let bas = texte.to_lowercase().replace('’', "'");
     // Ce que l'espagnol, l'allemand ou le portugais ont et pas lui.
     if bas.contains(['ñ', '¿', '¡', 'ã', 'õ', 'ß', 'ä', 'ö', 'ó', 'í', 'á']) {
@@ -169,7 +170,7 @@ pub fn style(dossier: &Path, voix: &str) -> Result<(Partie, Partie), String> {
     let plat = |c: Composant| {
         let valeurs: Vec<f32> = c.data.into_iter().flatten().flatten().collect();
         if valeurs.len() != c.dims.iter().product::<usize>() {
-            return Err(format!(
+            return Err(tr!(
                 "voix {nom} abîmée : supprime le modèle et réinstalle-le"
             ));
         }

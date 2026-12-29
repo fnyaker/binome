@@ -8,6 +8,7 @@ use binome_core::modeles::Arrivee;
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, ActorKind, ops};
 use binome_core::{changes, modeles};
+use binome_langue::tr;
 use binome_store::cartes::NewVersion;
 use serde_json::json;
 use std::time::Instant;
@@ -88,11 +89,11 @@ impl Room {
         self.rust_change(id, carte);
         let effectif = self.chat().effective_project();
         let defaut = if creee {
-            "création"
+            tr!("création")
         } else if actor.kind == ActorKind::Human {
-            "modifiée par l'humain"
+            tr!("modifiée par l'humain")
         } else {
-            "modifiée"
+            tr!("modifiée")
         };
         let resume = self.cartes.resume(id).unwrap_or_else(|| defaut.to_string());
         if effectif.as_ref().is_none_or(|e| e.card_history) {
@@ -115,13 +116,13 @@ impl Room {
         let couleurs = cartes::couleurs_en_dur(&carte.code.html, &carte.code.css, &carte.code.js);
         if couleurs != carte.couleurs {
             let valeur = (!couleurs.is_empty()).then(|| json!(couleurs));
-            let _ = self.edit(&Actor::system(), "couleurs de la carte", |doc| {
+            let _ = self.edit(&Actor::system(), tr!("couleurs de la carte"), |doc| {
                 cartes::ecrire_valeur(doc, id, "couleursPropres", valeur.as_ref())
             });
         }
         // « modifiée » : le code n'est plus celui du modèle.
         if self.read(|doc| modeles::est_a_marquer(doc, id, &carte.code)) {
-            let _ = self.edit(&Actor::system(), "carte et son modèle", |doc| {
+            let _ = self.edit(&Actor::system(), tr!("carte et son modèle"), |doc| {
                 modeles::marquer(doc, id, &carte.code)
             });
         }
@@ -206,23 +207,26 @@ impl Room {
     ) {
         let titre = carte.element.text.trim();
         if !self.cartes.demande_permise(id, Instant::now()) {
-            self.chat().say_system(&format!(
+            self.chat().say_system(&tr!(
                 "La carte « {titre} » a déjà réveillé des agents {MAX_DEMANDES} fois en une minute : {} n'est pas prévenu de la tâche « {} ». Déplace-la à nouveau plus tard.",
                 agent.name, arrivees[0].titre
             ));
             return;
         }
-        let mut texte = format!("[carte « {titre} »]");
+        let mut texte = tr!("[carte « {titre} »]");
         for a in arrivees {
-            texte.push_str(&format!(
+            texte.push_str(&tr!(
                 " {} a mis la tâche « {} » ({}) dans « {} ».",
-                actor.name, a.titre, a.tache, a.colonne
+                actor.name,
+                a.titre,
+                a.tache,
+                a.colonne
             ));
             if !a.detail.is_empty() {
                 texte.push_str(&format!("\n{}\n", a.detail));
             }
         }
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "\nPour la faire avancer : modifier_carte sur {id} (voir lire_carte)."
         ));
         let de = acteur(id, titre);
@@ -258,7 +262,7 @@ impl Room {
             return;
         }
         let id = id.to_string();
-        let titre = format!(
+        let titre = tr!(
             "La carte « {} » demande le réseau : {}",
             titre.trim(),
             origines.join(", ")
@@ -274,11 +278,14 @@ impl Room {
                 .await;
             let cle = match &reponse {
                 Ok(()) => Some("reseauAccorde"),
-                Err(texte) if texte.starts_with("L'humain a refusé") => Some("reseauRefuse"),
+                // Le texte même que rend `approve`, dans la langue de Binome.
+                Err(texte) if *texte == tr!("L'humain a refusé : {title}.", title = titre) => {
+                    Some("reseauRefuse")
+                }
                 Err(_) => None,
             };
             if let Some(cle) = cle {
-                let _ = room.edit(&Actor::system(), "réseau de la carte", |doc| {
+                let _ = room.edit(&Actor::system(), tr!("réseau de la carte"), |doc| {
                     cartes::ecrire_valeur(doc, &id, cle, Some(&json!(origines)))?;
                     let autre = if cle == "reseauAccorde" {
                         "reseauRefuse"

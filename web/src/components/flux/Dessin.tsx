@@ -12,6 +12,7 @@ import { type Trajet, arrivee, boiteDe, cadre, chemin, milieu, montrerEtape, peu
 import { type Camera, type Point, creerGestes, toutVoir, zoomer } from "../../gestes";
 import { creerMolette } from "../../molette";
 import Icone from "../Icone";
+import { tr } from "../../langues/langue";
 
 export interface GestesDessin {
   deplacer: (id: string, p: Point) => void;
@@ -242,7 +243,7 @@ export default function Dessin(props: {
       classList={{ tirant: !!prise() }}
       tabindex="-1"
       role="group"
-      aria-label="Dessin du flux"
+      aria-label={tr("Dessin du flux")}
       style={{ "background-position": `${cam().x}px ${cam().y}px` }}
       onPointerDown={surFond}
       onPointerMove={bouger}
@@ -310,7 +311,7 @@ export default function Dessin(props: {
               >
                 <button
                   class="flux-etape-corps"
-                  aria-label={[n().nom || "Sans nom", SORTES[n().sorte].nom, etat() ? direEtape(etat()!) : "", siens()[0]?.texte ?? ""].filter(Boolean).join(", ")}
+                  aria-label={[n().nom || tr("Sans nom"), SORTES[n().sorte].nom, etat() ? direEtape(etat()!) : "", siens()[0]?.texte ?? ""].filter(Boolean).join(", ")}
                   aria-pressed={props.choisi === id ? "true" : "false"}
                   onPointerDown={(e) => surEtape(e, id)}
                   // La souris choisit en relâchant ; ici, le clavier.
@@ -320,8 +321,8 @@ export default function Dessin(props: {
                     <Icone nom={SORTES[n().sorte].icone} taille={18} />
                   </span>
                   <span class="flux-etape-texte">
-                    <strong>{n().nom || "Sans nom"}</strong>
-                    <span class="muted small">{resumeEtape(n(), props.titre, props.flux.nom) || "À régler"}</span>
+                    <strong>{n().nom || tr("Sans nom")}</strong>
+                    <span class="muted small">{resumeEtape(n(), props.titre, props.flux.nom) || tr("À régler")}</span>
                   </span>
                   <Show when={etat()}>{(e) => <span class="flux-etape-etat small">{direEtape(e())}</span>}</Show>
                 </button>
@@ -347,8 +348,8 @@ export default function Dessin(props: {
                           classList={{ relie: relie(), echec: s === "erreur" }}
                           style={{ top: `${y()}px` }}
                           data-sortie={s}
-                          title={`${libelleSortie(s)} : tire vers une étape, ou clique pour en ajouter une`}
-                          aria-label={`${libelleSortie(s)}, après ${n().nom}`}
+                          title={tr("{libelleSortie} : tire vers une étape, ou clique pour en ajouter une", { libelleSortie: libelleSortie(s) })}
+                          aria-label={tr("{libelleSortie}, après {nom}", { libelleSortie: libelleSortie(s), nom: n().nom })}
                           onPointerDown={(e) => surPort(e, id, s)}
                           onClick={(e) => e.detail === 0 && props.gestes!.choisirSuite(id, s)}
                         >
@@ -384,8 +385,8 @@ export default function Dessin(props: {
               <button
                 class="flux-couper icon"
                 style={{ transform: `translate(${m().x}px, ${m().y}px)` }}
-                aria-label="Retirer ce lien"
-                title="Retirer ce lien"
+                aria-label={tr("Retirer ce lien")}
+                title={tr("Retirer ce lien")}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   const id = l().id;
@@ -399,16 +400,16 @@ export default function Dessin(props: {
           }}
         </Show>
       </div>
-      <div class="flux-zoom" role="group" aria-label="Zoom du dessin" onPointerDown={(e) => e.stopPropagation()}>
+      <div class="flux-zoom" role="group" aria-label={tr("Zoom du dessin")} onPointerDown={(e) => e.stopPropagation()}>
         <Show when={!etroite()}>
-          <button class="icon" aria-label="Dézoomer le dessin" title="Dézoomer" onClick={() => zoomerAuCentre(1 / 1.25)}>
+          <button class="icon" aria-label={tr("Dézoomer le dessin")} title={tr("Dézoomer")} onClick={() => zoomerAuCentre(1 / 1.25)}>
             <Icone nom="moins" taille={16} />
           </button>
-          <button class="icon" aria-label="Zoomer le dessin" title="Zoomer" onClick={() => zoomerAuCentre(1.25)}>
+          <button class="icon" aria-label={tr("Zoomer le dessin")} title={tr("Zoomer")} onClick={() => zoomerAuCentre(1.25)}>
             <Icone nom="plus" taille={16} />
           </button>
         </Show>
-        <button class="icon" aria-label="Voir tout le flux" title="Voir tout" onClick={toutMontrer}>
+        <button class="icon" aria-label={tr("Voir tout le flux")} title={tr("Voir tout")} onClick={toutMontrer}>
           <Icone nom="agrandir" taille={16} />
         </button>
       </div>

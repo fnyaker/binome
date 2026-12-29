@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use binome_images::{lire_pile, lire_zone};
+use binome_langue::tr;
 use binome_store::coffre::validate_value;
 use binome_store::modeles_image::ModeleImage;
 use serde::{Deserialize, Serialize};
@@ -41,7 +42,7 @@ async fn sur<T: Send + 'static>(
     Ok(fait.unwrap_or_else(|e| {
         Err(refus(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Le moteur a rencontré une erreur : {e}."),
+            tr!("Le moteur a rencontré une erreur : {e}."),
         ))
     })?)
 }
@@ -246,7 +247,7 @@ async fn arreter(
 ) -> Rendu<StatusCode> {
     let room = projet(&s, &id)?;
     sur(&room, move |room| {
-        room.retouches.arreter(room, &travail, "Arrêté.");
+        room.retouches.arreter(room, &travail, tr!("Arrêté."));
         Ok(())
     })
     .await?;
@@ -285,7 +286,7 @@ fn modele_regle(s: &AppState, id: &str) -> Rendu<ModeleImage> {
     Ok(m.ok_or_else(|| {
         refus(
             StatusCode::NOT_FOUND,
-            format!("Pas de modèle d'images « {id} »."),
+            tr!("Pas de modèle d'images « {id} »."),
         )
     })?)
 }
@@ -306,10 +307,10 @@ async fn garder_cle(
 ) -> Rendu<StatusCode> {
     let m = modele_regle(&s, &id)?;
     let valeur = d.valeur.trim().to_string();
-    validate_value(&valeur).map_err(|e| invalide(format!("Clé refusée : {e}.")))?;
+    validate_value(&valeur).map_err(|e| invalide(tr!("Clé refusée : {e}.")))?;
     // Elle voyage dans un en-tête HTTP.
     if !valeur.chars().all(|c| c.is_ascii_graphic()) {
-        return Err(invalide("Cette clé a des caractères qu'une clé n'a pas.").into());
+        return Err(invalide(tr!("Cette clé a des caractères qu'une clé n'a pas.")).into());
     }
     let range = s.coffre().ranger(m.cle(), Some(valeur)).await;
     range.map_err(trousseau)?;

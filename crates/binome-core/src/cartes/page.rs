@@ -1,6 +1,6 @@
 //! La page HTML d'une carte, telle que l'origine des cartes la sert.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// Ce qu'il faut pour construire la page d'une carte.
 pub struct Page<'a> {
@@ -20,6 +20,8 @@ pub struct Page<'a> {
     /// `{ "raison": … }` quand il n'y en a pas, `{ "attente": true }` quand il
     /// se compile.
     pub rust: Option<&'a Value>,
+    /// Ses textes dans la langue de Binome, si elle en a.
+    pub textes: Option<&'a Map<String, Value>>,
     /// Son plugin : `{ "nom", "base" }`, où `base` mène à ses fichiers
     /// (docs/plugins.md § 3).
     pub plugin: Option<&'a Value>,
@@ -30,7 +32,8 @@ pub fn page(p: &Page) -> String {
         format!(" data-theme=\"{}\"", echapper(t))
     });
     let mut tete = format!(
-        "<!doctype html>\n<html lang=\"fr\" data-carte{theme_attr}>\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n",
+        "<!doctype html>\n<html lang=\"{}\" data-carte{theme_attr}>\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"/binome.css\">\n",
+        binome_langue::langue().code,
         echapper(p.titre)
     );
     let mut scripts = String::from("<script src=\"/pont.js\"></script>\n");
@@ -43,7 +46,9 @@ pub fn page(p: &Page) -> String {
     );
     // Le script initial tient sur une ligne : les lignes se comptent sans lui.
     let avant_html = lignes(&tete) + 1 + lignes(&scripts) + lignes(&style) + 1;
-    let corps = format!("{}\n<script>\n", p.html);
+    // Le pont traduit la page jusqu'au code de la carte, qui se signale.
+    let marque = p.textes.map_or("", |_| " data-code");
+    let corps = format!("{}\n<script{marque}>\n", p.html);
     let avant_js = avant_html + lignes(&corps);
     let mut init = json!({
         "carte": p.id,
@@ -55,6 +60,9 @@ pub fn page(p: &Page) -> String {
     });
     if let Some(rust) = p.rust {
         init["rust"] = rust.clone();
+    }
+    if let Some(textes) = p.textes {
+        init["textes"] = json!(textes);
     }
     if let Some(plugin) = p.plugin {
         init["plugin"] = plugin.clone();
@@ -118,6 +126,7 @@ mod tests {
             theme: Some("encre"),
             bibliotheques,
             rust: None,
+            textes: None,
             plugin: None,
         }
     }
@@ -158,6 +167,17 @@ mod tests {
     }
 
     #[test]
+    fn the_texts_of_the_language_go_with_the_page() {
+        let etat = json!({});
+        let textes = json!({ "Bonjour": "Hello" });
+        let mut e = exemple(&etat, &[]);
+        e.textes = textes.as_object();
+        let p = page(&e);
+        assert!(p.contains("\"textes\":{\"Bonjour\":\"Hello\"}"), "{p}");
+        assert!(p.contains("</p>\n<script data-code>\nbinome.etat"), "{p}");
+    }
+
+    #[test]
     fn the_code_cannot_close_its_own_tags() {
         let etat = json!({ "x": "</script><script>alert(1)</script>" });
         let e = Page {
@@ -171,6 +191,7 @@ mod tests {
             theme: Some("papier"),
             bibliotheques: &[],
             rust: Some(&json!({ "module": "AGFzbQ==" })),
+            textes: None,
             plugin: None,
         };
         let p = page(&e);

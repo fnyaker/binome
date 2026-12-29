@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble un .binome-plugin à partir du gabarit d'une appli et de son build.
 # Usage : emballer.sh <wordcraft|gridcraft|deckcraft> <dossier du build> <sortie.binome-plugin>
-# Le build est ce que rend compiler.sh : <appli>-web.js, <appli>-web_bg.wasm, snippets/.
+# Le build est ce que rend compiler.sh : <appli>-web.js, <appli>-web_bg.wasm, snippets/, licences/.
 set -euo pipefail
 
 ici=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -11,7 +11,7 @@ non() { echo "emballer.sh : $*" >&2; exit 1; }
 [ $# -eq 3 ] || non "usage : emballer.sh <appli> <dossier du build> <sortie.binome-plugin>"
 appli=$1 build=$2
 [[ $appli =~ ^[a-z]+$ && -f $ici/$appli/appli.json ]] || non "Appli inconnue : « $appli »."
-for f in "$appli-web.js" "$appli-web_bg.wasm"; do
+for f in "$appli-web.js" "$appli-web_bg.wasm" licences/{LICENSE-MIT,LICENSE-APACHE,NOTICE,ATTRIBUTION.md,BIBLIOTHEQUES-RUST.txt}; do
   [ -f "$build/$f" ] || non "Il manque $f dans « $build »."
 done
 mkdir -p "$(dirname "$3")"
@@ -23,8 +23,8 @@ paquet=$travail/paquet
 fichiers=$paquet/$part/fichiers
 
 cp -R "$ici/$appli/paquet" "$paquet"
-mkdir -p "$fichiers" "$paquet/licences"
-cp "$ici/$appli/licences/"* "$ici/commun/licences/"* "$paquet/licences/"
+mkdir -p "$fichiers"
+cp -R "$build/licences" "$paquet/"
 cp "$build/$appli-web.js" "$fichiers/"
 [ ! -d "$build/snippets" ] || cp -R "$build/snippets" "$fichiers/"
 node "$ici/sections.mjs" "$build/$appli-web_bg.wasm" "$fichiers/$appli-web_bg.wasm"

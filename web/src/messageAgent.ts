@@ -2,6 +2,10 @@
 // docs/apercu.md § 6) passe par le fil. L'humain en lit le début ; la suite,
 // qui parle à l'agent, s'ouvre à la demande.
 
+/** Le début d'un message de carte, dans chaque langue du moteur :
+ * « [carte « File »] … », « [card “File”] … ». */
+const DE_CARTE = /^\[\p{L}+ (?:« |“)/u;
+
 export interface Consigne {
   debut: string;
   suite: string;
@@ -10,7 +14,7 @@ export interface Consigne {
 export function consigneALAgent(texte: string): Consigne | null {
   // D'une carte : la première ligne dit la tâche. Sur les tests d'une version,
   // reconnue à l'outil de l'agent qu'elle nomme : la première phrase.
-  const debut = texte.startsWith("[carte « ")
+  const debut = DE_CARTE.test(texte)
     ? texte.split("\n")[0]
     : texte.includes("tester_version")
       ? (/^.*?[.:](?=\s)/.exec(texte)?.[0] ?? texte)

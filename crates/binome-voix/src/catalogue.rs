@@ -8,10 +8,24 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use binome_langue::donnees::{self, ParLangue, Textes};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 /// Le catalogue livré avec Binome.
 const BUILTIN: &str = include_str!("modeles.json");
+const BUILTIN_EN: &str = include_str!("modeles.en.json");
+
+/// Un texte du catalogue, dans la langue de Binome (`docs/langues.md` § 5) : le
+/// catalogue se lit une fois, la langue peut changer ensuite.
+pub fn dire(texte: &str) -> String {
+    static TEXTES: ParLangue<Textes> = ParLangue::new(|code| match code {
+        "en" => donnees::catalogue(BUILTIN_EN),
+        _ => Textes::new(),
+    });
+    let traduit = TEXTES.lire().get(texte).and_then(|t| t.as_str());
+    traduit.unwrap_or(texte).into()
+}
 
 /// Le moteur qui lit un modèle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -135,31 +149,31 @@ fn valid_sha256(h: &str) -> bool {
 /// Lit et vérifie un catalogue.
 pub fn parse(json: &str) -> Result<Vec<ModelSpec>, String> {
     let specs: Vec<ModelSpec> =
-        serde_json::from_str(json).map_err(|e| format!("catalogue illisible : {e}"))?;
+        serde_json::from_str(json).map_err(|e| tr!("catalogue illisible : {e}"))?;
     let mut ids = HashSet::new();
     for m in &specs {
         if !valid_id(&m.id) {
-            return Err(format!("identifiant de modèle invalide : « {} »", m.id));
+            return Err(tr!("identifiant de modèle invalide : « {} »", m.id));
         }
         if !ids.insert(m.id.as_str()) {
-            return Err(format!("deux modèles s'appellent « {} »", m.id));
+            return Err(tr!("deux modèles s'appellent « {} »", m.id));
         }
         if m.files.is_empty() {
-            return Err(format!("le modèle « {} » n'a aucun fichier", m.id));
+            return Err(tr!("le modèle « {} » n'a aucun fichier", m.id));
         }
         let mut names = HashSet::new();
         for f in &m.files {
             if !valid_file_name(&f.name) || !names.insert(f.name.as_str()) {
-                return Err(format!("nom de fichier invalide : « {} »", f.name));
+                return Err(tr!("nom de fichier invalide : « {} »", f.name));
             }
             if !valid_url(&f.url) {
-                return Err(format!("adresse refusée (HTTPS seulement) : {}", f.url));
+                return Err(tr!("adresse refusée (HTTPS seulement) : {}", f.url));
             }
             if !valid_sha256(&f.sha256) {
-                return Err(format!("empreinte SHA-256 invalide pour {}", f.name));
+                return Err(tr!("empreinte SHA-256 invalide pour {}", f.name));
             }
             if f.size == 0 {
-                return Err(format!("taille nulle pour {}", f.name));
+                return Err(tr!("taille nulle pour {}", f.name));
             }
         }
     }
@@ -177,7 +191,7 @@ pub fn load(path: Option<&Path>) -> Result<Vec<ModelSpec>, String> {
         None => Ok(builtin()),
         Some(p) => {
             let text = std::fs::read_to_string(p)
-                .map_err(|e| format!("catalogue {} illisible : {e}", p.display()))?;
+                .map_err(|e| tr!("catalogue {} illisible : {e}", p.display()))?;
             parse(&text)
         }
     }
@@ -201,6 +215,16 @@ mod tests {
             "name": "ggml-m.bin", "url": "https://h/m.bin", "size": 3,
             "sha256": "a".repeat(64)
         })
+    }
+
+    #[test]
+    fn the_shipped_catalogue_is_translated() {
+        let v = serde_json::from_str(BUILTIN).unwrap();
+        let en = serde_json::from_str(BUILTIN_EN).unwrap();
+        let fichier = "crates/binome-voix/src/modeles.en.json";
+        let fautes = donnees::fautes(&v, "", &[], &en, fichier);
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+        assert_eq!(dire("Pour un petit PC."), "Pour un petit PC.");
     }
 
     #[test]

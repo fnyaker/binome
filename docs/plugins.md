@@ -60,12 +60,13 @@ cartes, et demandent le réseau une par une.
 Sur le disque : `<projets>/.plugins/<nom>/<empreinte>/` (`fiche.json`,
 `contenu/`), jamais modifié. Ce qui attend un accord est dans
 `.plugins/.attente/<empreinte>/`, sept jours au plus. Allumés partout :
-`.plugins/.partout.json`.
+`.plugins/.partout.json`. Dernier catalogue lu : `.plugins/.catalogue.json`.
 
 Les sauvegardes d'un projet disent quels plugins il retient, sans leur contenu.
 
 **Versions** : un projet retient le nom, la version et l'empreinte. Plusieurs
-versions vivent côte à côte ; installer la nouvelle ne change aucun projet.
+versions vivent côte à côte ; installer la nouvelle ne change aucun projet, sauf
+pour un plugin proposé, que Binome met à jour (§ 7).
 **Retirer** un plugin n'efface rien dans les projets : ses cartes gardent leur
 état et montrent « Plugin manquant » jusqu'à ce qu'il revienne.
 
@@ -81,7 +82,8 @@ await app.default(binome.plugin.adresse("app_bg.wasm"));
 
 `adresse(chemin)` rend une adresse de l'origine des cartes,
 `/p/<jeton>/<empreinte>/<chemin>`, valable pour cette carte, tant que le plugin
-est allumé dans son projet. La CSP laisse alors la carte joindre sa propre origine,
+est allumé dans son projet. Une page ouverte avant une mise à jour garde les
+fichiers de sa version. La CSP laisse alors la carte joindre sa propre origine,
 et rien de plus. `binome.plugin` vaut `null` sans plugin.
 
 ## 4. Avec un projet
@@ -138,8 +140,12 @@ interface Fiche { nom: string; version: string; empreinte: string; description: 
   droits: string[];
   /** Ce que Binome a ignoré, et pourquoi. */
   remarques: string[]; }
-interface Vu extends Fiche { le: string; partout: boolean; projets: { id: string; nom: string }[] }
-interface Examen { plugin: Fiche; deja: null | "identique" | "autre-version" | "autre-contenu" }
+interface Vu extends Fiche { le: string; partout: boolean; projets: { id: string; nom: string }[];
+  /** Il vient du catalogue de Binome, qui le met à jour. */
+  suivi: boolean; }
+interface Examen { plugin: Fiche;
+  /** `remplace` : la nouvelle version d'un plugin proposé ; ses projets le suivront. */
+  deja: null | "identique" | "autre-version" | "autre-contenu" | "remplace" }
 interface DuProjet { nom: string; version: string; empreinte: string; adresse?: string;
   allume: boolean; /** suit « partout » */ herite: boolean; utilise: boolean;
   etat: "pret" | "en-attente" | "absent"; fiche?: Fiche; }
@@ -180,14 +186,40 @@ sera téléchargé, en octets. `eteint` : installé, à allumer dans ce projet.
 
 ## 7. Les plugins proposés
 
-Binome connaît quelques plugins sans les contenir : `plugins/catalogue.json`,
-compilé dans le moteur, dit leur nom, leur version, leur empreinte, leur adresse,
-leur poids et les fichiers qu'ils ouvrent. Rien ne se télécharge avant qu'on le
-demande ; ce qui arrive doit avoir l'empreinte annoncée, sinon il est refusé.
-Ils s'installent ensuite comme les autres, avec leur fiche.
-`BINOME_PLUGINS_PROPOSES=<fichier>` donne un autre catalogue, pour en essayer un.
+Binome connaît quelques plugins sans les contenir : un catalogue dit leur nom, leur
+version, leur empreinte, leur adresse, leur poids et les fichiers qu'ils ouvrent.
+Rien ne se télécharge avant qu'on le demande ; ce qui arrive doit avoir l'empreinte
+annoncée, sinon il est refusé. Ils s'installent ensuite comme les autres, avec leur
+fiche.
+
+Le catalogue est `catalogue.json` dans la release `plugins` de `fnyaker/binome`,
+remplie par `plugins/artcraft/` (voir son LISEZ-MOI). Il est relu avec la
+vérification du jour ([entretien.md](entretien.md) § 2) et gardé sur le disque ;
+avant la première lecture, celui compilé dans le moteur (`plugins/catalogue.json`)
+sert. Une ligne dont l'adresse n'est pas dans la même release est ignorée.
+
+`BINOME_MAJ_PLUGINS=<adresse>` remplace l'adresse de la release ;
+`BINOME_PLUGINS_PROPOSES=<fichier>` donne un autre catalogue, jamais relu en ligne.
+
+**Mise à jour** : un plugin installé depuis le catalogue passe seul à la version
+suivante, après la vérification du jour.
+
+- Les projets, et « partout », qui étaient sur la version remplacée prennent la
+  nouvelle. Un projet mis exprès sur une plus ancienne y reste.
+- Une carte dont personne n'a changé le code prend celui de la nouvelle version à
+  sa prochaine ouverture, sans toucher à son état. Si son manifeste changerait,
+  elle garde le sien et attend un geste, comme pour tout modèle.
+- La version remplacée reste, pour y revenir depuis les réglages du projet. Les
+  plus anciennes, dont aucun projet ne se sert, sont retirées.
+- Une version qui demande **plus de droits** (droits des cartes, outils MCP ou
+  méthodes) ne s'installe pas : elle attend, la cloche le dit, et sa fiche nomme ce
+  qui s'ajoute.
+- Un plugin venu d'un fichier, d'un dossier ou d'une autre adresse n'est jamais
+  mis à jour ainsi, même s'il porte le même nom.
+- « Chercher des mises à jour » éteint : rien ne se lit ni ne change.
 
 `GET /api/plugins` rend en plus `proposes: { nom, titre, version, empreinte,
-description, licence, poids, installe: boolean }[]` ;
+description, licence, poids, installe: boolean, enPlus: string[] }[]` ; `enPlus` :
+ce que la version qui attend demande de plus.
 `POST /api/plugins/proposes/{nom}` télécharge et rend un `Examen`.
 Sans Internet, l'erreur le dit et rien ne change.

@@ -11,6 +11,7 @@ use binome_flux::gabarit::{self, ENTREE, PRECEDENT};
 use binome_flux::marche::{ENCORE, FINI, Marche, Part};
 use binome_flux::modele::{ERREUR, SORTIE};
 use binome_flux::{Flux, Noeud, Sorte};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -259,7 +260,7 @@ fn borner(v: Value, max: usize) -> Value {
     }
     let texte = gabarit::en_texte(&v);
     let fin = texte.floor_char_boundary(max);
-    format!(
+    tr!(
         "{}\n… (coupé : {} octets en tout)",
         &texte[..fin],
         texte.len()
@@ -274,6 +275,8 @@ pub(crate) struct Execution {
     pub(crate) origine: Origine,
     /// Combien de flux l'ont appelée, l'un dans l'autre.
     pub(crate) profondeur: u32,
+    /// L'humain a ouvert le web à ses chercheurs, pour cette fois.
+    pub(super) web: bool,
     /// L'agent qui attend le résultat sans pouvoir rien faire d'autre.
     pub(crate) bloque: Option<String>,
     /// Elle ne prend pas de place : quelqu'un l'attend déjà.
@@ -310,6 +313,7 @@ pub(super) struct Depart {
     pub(super) essai: bool,
     pub(super) rejeu: Option<Rejeu>,
     pub(super) pas: bool,
+    pub(super) web: bool,
 }
 
 impl Execution {
@@ -344,6 +348,7 @@ impl Execution {
             nom: d.definition.nom.clone(),
             origine: d.origine,
             profondeur: d.profondeur,
+            web: d.web,
             bloque: d.bloque,
             hors_file: d.hors_file,
             essai: d.essai,
@@ -587,7 +592,7 @@ impl Tours {
                         .map(Value::from)
                         .collect(),
                 }),
-                autre => return Err(format!("« liste » n'est pas une liste : {autre}")),
+                autre => return Err(tr!("« liste » n'est pas une liste : {autre}")),
             },
         };
         let defaut = liste.as_ref().map_or(TOURS, |l| l.len() as u64);
@@ -791,7 +796,7 @@ impl Deroule<'_> {
                                 // Une place se libère pendant qu'on attend.
                                 room.flux.appeler_les_suivants();
                                 if feu.await.is_err() {
-                                    return (rendu.id, debut, Err("Retirée.".into()));
+                                    return (rendu.id, debut, Err(tr!("Retirée.").into()));
                                 }
                                 debut = Instant::now();
                                 e.etape_part(&rendu.id);

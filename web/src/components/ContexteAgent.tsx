@@ -9,6 +9,7 @@ import { ProjectSync } from "../sync";
 import { Confirmer } from "./Champs";
 import { Groupe } from "./Ligne";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 /** La jauge du contexte d'un agent, dans la barre latérale : utilisé / max en
  * chiffres, barre remplie en proportion, accent au-delà du seuil. Un clic
@@ -26,8 +27,8 @@ export function JaugeContexte(props: {
       class="jauge-contexte"
       data-agent-id={props.agentId}
       data-depasse={j()?.depasse ?? false}
-      aria-label={`Contexte de ${props.name}`}
-      title={j()?.titre ?? "Rien en mémoire pour l'instant"}
+      aria-label={tr("Contexte de {name}", { name: props.name })}
+      title={j()?.titre ?? tr("Rien en mémoire pour l'instant")}
       onClick={props.onOpen}
     >
       <span class="jauge-barre" aria-hidden="true">
@@ -53,7 +54,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
   );
   const [fait, setFait] = createSignal<string | null>(null);
   const commande = (c: string, suite: string) =>
-    setFait(props.sync.say(`@${props.name} /${c}`, props.fil) ? suite : "Binome ne répond pas : rien n'est parti.");
+    setFait(props.sync.say(`@${props.name} /${c}`, props.fil) ? suite : tr("Binome ne répond pas : rien n'est parti."));
   // Un geste envoyé par l'API : son résultat, ou le refus du moteur.
   const geste = async (g: Promise<unknown>, suite: (r: unknown) => string) => {
     try {
@@ -63,12 +64,12 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
     }
   };
   const repartir = (h: Handoff, nouveau: boolean) =>
-    geste(api.repartir(props.projectId, h.id, nouveau, props.fil), (r) => `${(r as { agent: string }).agent} repartira d'ici à son prochain message.`);
+    geste(api.repartir(props.projectId, h.id, nouveau, props.fil), (r) => tr("{agent} repartira d'ici à son prochain message.", { agent: (r as { agent: string }).agent }));
   const j = () => jauge(context());
   const lus = () => (handoffs.error ? [] : (handoffs() ?? []));
   return (
     <Modal
-      title={`Contexte de ${props.name}${ou() ? ` dans « ${ou()} »` : ""}`}
+      title={ou() ? tr("Contexte de {name} dans « {ou} »", { name: props.name, ou: ou() }) : tr("Contexte de {name}", { name: props.name })}
       onClose={props.onClose}
       pied={
         <>
@@ -78,53 +79,46 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
             </p>
           </Show>
           <Confirmer
-            nom="Vider"
-            titre="Vider : repartir d'une session neuve, sans résumé"
-            confirme="Vider sans résumé"
+            nom={tr("Vider")}
+            titre={tr("Vider : repartir d'une session neuve, sans résumé")}
+            confirme={tr("Vider sans résumé")}
             disabled={!context()}
-            onOui={() => commande("vider", "Demandé : l'agent repart de zéro à son prochain message.")}
+            onOui={() => commande("vider", tr("Demandé : l'agent repart de zéro à son prochain message."))}
           />
           <button
-            title="L'agent écrit un résumé de son travail, et continue. Tu pourras en repartir, ou en faire un autre agent."
-            onClick={() => geste(api.instantane(props.projectId, props.agentId, props.fil), () => "Demandé : l'instantané s'ajoute à la liste ci-dessus.")}
+            title={tr("L'agent écrit un résumé de son travail, et continue. Tu pourras en repartir, ou en faire un autre agent.")}
+            onClick={() => geste(api.instantane(props.projectId, props.agentId, props.fil), () => tr("Demandé : l'instantané s'ajoute à la liste ci-dessus."))}
             disabled={!context()}
-          >
-            Prendre un instantané
-          </button>
+          >{tr("Prendre un instantané")}</button>
           <button
             class="primaire"
-            onClick={() => commande("compacter", "Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessus.")}
+            onClick={() => commande("compacter", tr("Demandé : le résultat s'affiche dans le fil, et le résumé ci-dessus."))}
             disabled={!context()}
-          >
-            Compacter
-          </button>
+          >{tr("Compacter")}</button>
         </>
       }
     >
       <div class="contexte-agent">
         <div class="groupe-lignes contexte-mesure">
-          <Show when={j()} fallback={<p class="muted">Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée.</p>}>
+          <Show when={j()} fallback={<p class="muted">{tr("Rien en mémoire : l'agent n'a pas encore travaillé, ou sa session est fermée.")}</p>}>
             {(m) => (
               <>
                 <span class="contexte-chiffres mono">{m().texte}</span>
-                <progress aria-label="Part du contexte utilisée" max={1} value={m().part} data-depasse={m().depasse} />
+                <progress aria-label={tr("Part du contexte utilisée")} max={1} value={m().part} data-depasse={m().depasse} />
                 <span class="ligne-aide">{m().titre}</span>
               </>
             )}
           </Show>
         </div>
-        <p class="groupe-aide">
-          Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider » repart de
-          zéro, sans résumé. Un instantané garde le résumé sans rien changer, pour en repartir plus tard. Le fil, lui, ne change pas.
-        </p>
-        <Groupe nu titre="Résumés gardés">
+        <p class="groupe-aide">{tr("Le contexte est ce que l'agent garde en tête. « Compacter » en fait un résumé et continue avec lui ; « Vider » repart de zéro, sans résumé. Un instantané garde le résumé sans rien changer, pour en repartir plus tard. Le fil, lui, ne change pas.")}</p>
+        <Groupe nu titre={tr("Résumés gardés")}>
           <Show when={handoffs.error}>
             <p class="error small" role="alert">
               {errorText(handoffs.error)}
             </p>
           </Show>
-          <ul class="liste-reglages handoffs" aria-label="Résumés de passation">
-            <For each={lus().map((x) => x.id)} fallback={<li class="liste-vide">{handoffs.loading ? "Chargement…" : "Aucun résumé pour l'instant."}</li>}>
+          <ul class="liste-reglages handoffs" aria-label={tr("Résumés de passation")}>
+            <For each={lus().map((x) => x.id)} fallback={<li class="liste-vide">{handoffs.loading ? tr("Chargement…") : tr("Aucun résumé pour l'instant.")}</li>}>
               {(id) => {
                 // Par id : relire la liste ne referme pas un résumé ouvert.
                 const h = lus().find((x) => x.id === id)!;
@@ -139,13 +133,11 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
                     </summary>
                     <pre class="handoff-texte">{h.text}</pre>
                     <div class="element-actions">
-                      <button class="petit" onClick={() => repartir(h, true)}>
-                        En faire un nouvel agent
-                      </button>
+                      <button class="petit" onClick={() => repartir(h, true)}>{tr("En faire un nouvel agent")}</button>
                       <Confirmer
-                        nom="Repartir d'ici"
-                        titre="Repartir d'ici : l'agent oublie ce qu'il a fait depuis"
-                        confirme="Oublier la suite et repartir"
+                        nom={tr("Repartir d'ici")}
+                        titre={tr("Repartir d'ici : l'agent oublie ce qu'il a fait depuis")}
+                        confirme={tr("Oublier la suite et repartir")}
                         onOui={() => repartir(h, false)}
                       />
                     </div>

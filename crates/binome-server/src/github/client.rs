@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use axum::http::{HeaderMap, StatusCode};
+use binome_langue::{dire, texte, tr};
 use reqwest::{Method, Url};
 use serde_json::{Value, json};
 
@@ -40,8 +41,8 @@ impl Client {
         Ok(Self {
             http: http
                 .build()
-                .map_err(|_| panne("Le PC refuse les connexions chiffrées."))?,
-            base: Url::parse(api).map_err(|e| panne(format!("Adresse de GitHub : {e}.")))?,
+                .map_err(|_| panne(tr!("Le PC refuse les connexions chiffrées.")))?,
+            base: Url::parse(api).map_err(|e| panne(tr!("Adresse de GitHub : {e}.")))?,
             jeton: jeton.into(),
             reponse_max: REPONSE_MAX,
         })
@@ -79,20 +80,20 @@ impl Client {
         }
         let mut r = r.send().await.map_err(|e| {
             panne(match e.is_timeout() {
-                true => "GitHub ne répond pas à temps : réessaie.",
-                false => "GitHub ne répond pas : vérifie la connexion à Internet.",
+                true => tr!("GitHub ne répond pas à temps : réessaie."),
+                false => tr!("GitHub ne répond pas : vérifie la connexion à Internet."),
             })
         })?;
         let (statut, entetes) = (r.status(), r.headers().clone());
         let mut lu = Vec::new();
-        while let Some(m) = r
-            .chunk()
-            .await
-            .map_err(|_| panne("La réponse de GitHub a été coupée en route : réessaie."))?
-        {
+        while let Some(m) = r.chunk().await.map_err(|_| {
+            panne(tr!(
+                "La réponse de GitHub a été coupée en route : réessaie."
+            ))
+        })? {
             lu.extend_from_slice(&m);
             if lu.len() > self.reponse_max {
-                return Err(panne("La réponse de GitHub est trop longue."));
+                return Err(panne(tr!("La réponse de GitHub est trop longue.")));
             }
         }
         if !statut.is_success() {
@@ -114,7 +115,7 @@ impl Client {
         if r.is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&r).map_err(|_| panne("La réponse de GitHub est illisible."))
+        serde_json::from_slice(&r).map_err(|_| panne(tr!("La réponse de GitHub est illisible.")))
     }
 
     pub(super) async fn lire(&self, chemin: &[&str], q: &[(&str, &str)]) -> Result<Value, Refus> {
@@ -135,7 +136,7 @@ impl Client {
         let corps = json!({ "query": requete, "variables": variables });
         let mut r = self.faire(Method::POST, &["graphql"], &corps).await?;
         if let Some(e) = r["errors"][0]["message"].as_str() {
-            return Err(Refus(StatusCode::CONFLICT, format!("GitHub refuse : {e}")));
+            return Err(Refus(StatusCode::CONFLICT, tr!("GitHub refuse : {e}")));
         }
         Ok(r["data"].take())
     }
@@ -162,27 +163,29 @@ fn expliquer(statut: StatusCode, entetes: &HeaderMap, corps: &[u8]) -> Refus {
     match statut.as_u16() {
         401 => refus(
             A_RELIER,
-            "GitHub ne reconnaît plus l'accès relié : relie-le de nouveau.",
+            tr!("GitHub ne reconnaît plus l'accès relié : relie-le de nouveau."),
         ),
-        429 => refus(StatusCode::TOO_MANY_REQUESTS, TROP),
-        403 if epuise || dit.contains("rate limit") => refus(StatusCode::TOO_MANY_REQUESTS, TROP),
+        429 => refus(StatusCode::TOO_MANY_REQUESTS, dire(TROP)),
+        403 if epuise || dit.contains("rate limit") => {
+            refus(StatusCode::TOO_MANY_REQUESTS, dire(TROP))
+        }
         403 => Refus(
             StatusCode::FORBIDDEN,
-            format!("L'accès relié n'a pas ce droit sur GitHub : {dit}"),
+            tr!("L'accès relié n'a pas ce droit sur GitHub : {dit}"),
         ),
         404 => refus(
             StatusCode::NOT_FOUND,
-            "GitHub ne trouve pas cela, ou l'accès relié ne voit pas ce dépôt.",
+            tr!("GitHub ne trouve pas cela, ou l'accès relié ne voit pas ce dépôt."),
         ),
         500.. => Refus(
             StatusCode::BAD_GATEWAY,
-            format!("GitHub a une panne ({}) : réessaie.", statut.as_u16()),
+            tr!("GitHub a une panne ({}) : réessaie.", statut.as_u16()),
         ),
-        _ => Refus(StatusCode::CONFLICT, format!("GitHub refuse : {dit}")),
+        _ => Refus(StatusCode::CONFLICT, tr!("GitHub refuse : {dit}")),
     }
 }
 
-const TROP: &str = "GitHub demande d'attendre : trop de demandes en peu de temps.";
+const TROP: &str = texte!("GitHub demande d'attendre : trop de demandes en peu de temps.");
 
 #[cfg(test)]
 mod tests {

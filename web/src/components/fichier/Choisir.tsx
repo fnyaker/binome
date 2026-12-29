@@ -12,6 +12,7 @@ import type { ProjectSync } from "../../sync";
 import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import { Rien } from "./Outils";
+import { tr } from "../../langues/langue";
 
 const CALME_MS = 200;
 
@@ -27,7 +28,21 @@ export default function Choisir(props: {
 }) {
   const [recents, setRecents] = createSignal<{ chemin: string; quand: string }[] | null>(null);
   const [erreur, setErreur] = createSignal<string | null>(null);
-  const quoi = props.images ? "une image" : "un fichier";
+  const chercher = props.images ? tr("Chercher une image du projet") : tr("Chercher un fichier du projet");
+  /** La liste vide, avec ou sans recherche. */
+  const rien = (q: string) => {
+    if (q) return props.images ? tr("Aucune image ne s'appelle « {q} ».", { q }) : tr("Aucun fichier ne s'appelle « {q} ».", { q });
+    return props.images ? tr("Aucune image récente.") : tr("Aucun fichier récent.");
+  };
+  const quoiFaire = (q: string) => {
+    if (q)
+      return props.images
+        ? tr("Vérifie le nom, ou efface la recherche pour voir les images récentes.")
+        : tr("Vérifie le nom, ou efface la recherche pour voir les fichiers récents.");
+    return props.images
+      ? tr("Cherche-la par son nom, ou dépose une image sur le canevas : elle entre dans le projet.")
+      : tr("Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas.");
+  };
   const garder = (chemin: string) => !props.images || estImage(chemin);
   const [q, setQ] = createSignal("");
   const [trouves, setTrouves] = createSignal<string[] | null>(null);
@@ -94,8 +109,8 @@ export default function Choisir(props: {
     <Show
       when={!seule()}
       fallback={
-        <Rien icone="document" titre="Cette carte n'a pas de fichier.">
-          <p>Le projet est en lecture seule : personne ne peut en choisir un d'ici.</p>
+        <Rien icone="document" titre={tr("Cette carte n'a pas de fichier.")}>
+          <p>{tr("Le projet est en lecture seule : personne ne peut en choisir un d'ici.")}</p>
         </Rien>
       }
     >
@@ -109,24 +124,22 @@ export default function Choisir(props: {
             <input
               ref={champ}
               type="search"
-              aria-label={`Chercher ${quoi} du projet`}
-              placeholder={`Chercher ${quoi} du projet`}
+              aria-label={chercher}
+              placeholder={chercher}
               value={q()}
               onInput={(e) => setQ(e.currentTarget.value)}
             />
           </span>
           <Show when={props.onRetour}>
             {(retour) => (
-              <button class="court" onClick={() => retour()()}>
-                Annuler
-              </button>
+              <button class="court" onClick={() => retour()()}>{tr("Annuler")}</button>
             )}
           </Show>
         </div>
         <div class="code-liste">
           <Show when={erreur()}>{(e) => <Echec texte={e()} onReessayer={() => (q().trim() ? setEssai((n) => n + 1) : void lire())} />}</Show>
           <Show when={!q().trim() && liste().length > 0}>
-            <h4 class="etiquette">Changés récemment</h4>
+            <h4 class="etiquette">{tr("Changés récemment")}</h4>
           </Show>
           <For each={liste()}>
             {(r) => (
@@ -141,13 +154,9 @@ export default function Choisir(props: {
             )}
           </For>
           <Show when={!erreur() && liste().length === 0}>
-            <Show when={q().trim() ? trouves() : recents()} fallback={<p class="code-attente">{q().trim() ? "Recherche…" : "Chargement…"}</p>}>
-              <Rien icone="document" titre={q().trim() ? `Auc${quoi} ne s'appelle « ${q().trim()} ».` : `Auc${quoi} ${props.images ? "récente" : "récent"}.`}>
-                <p>
-                  {q().trim()
-                    ? `Vérifie le nom, ou efface la recherche pour voir ${props.images ? "les images récentes" : "les fichiers récents"}.`
-                    : props.images ? "Cherche-la par son nom, ou dépose une image sur le canevas : elle entre dans le projet." : "Ce que les agents et toi changez s'affichera ici. Tu peux aussi déposer un fichier sur le canevas."}
-                </p>
+            <Show when={q().trim() ? trouves() : recents()} fallback={<p class="code-attente">{q().trim() ? tr("Recherche…") : tr("Chargement…")}</p>}>
+              <Rien icone="document" titre={rien(q().trim())}>
+                <p>{quoiFaire(q().trim())}</p>
               </Rien>
             </Show>
           </Show>

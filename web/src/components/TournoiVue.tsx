@@ -11,7 +11,6 @@ import type { Copie } from "../copies";
 import { errorText } from "../dossiers";
 import { coutDe, jetons, jetonsDe, temps } from "../equipe";
 import { listerFlux } from "../flux/modele";
-import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import {
@@ -39,6 +38,7 @@ import Icone from "./Icone";
 import "../code.css";
 import "../reglages.css";
 import "../tournoi.css";
+import { tr, trn } from "../langues/langue";
 
 export default function TournoiVue(
   props: PropsActions & {
@@ -83,18 +83,18 @@ export default function TournoiVue(
     const [p, setP] = createSignal<Preparation>(preparationDe(el(), defaut()));
     const garder = (change: Partial<Preparation>) => {
       setP({ ...p(), ...change });
-      sync.edit((d) => S.ecrireEtatCarte(d, props.id, "preparation", p()), "état de la carte", `tournoi ${props.id}`);
+      sync.edit((d) => S.ecrireEtatCarte(d, props.id, "preparation", p()), tr("état de la carte"), `tournoi ${props.id}`);
     };
     const manque = () => empechement(p());
     const lancer = () =>
       faire(async () => {
         await api.tournoi.lancer(sync.projectId, props.id, p());
-        sync.edit((d) => S.ecrireEtatCarte(d, props.id, "preparation", null), "état de la carte");
+        sync.edit((d) => S.ecrireEtatCarte(d, props.id, "preparation", null), tr("état de la carte"));
       });
     const juges = () => [
-      { valeur: "", libelle: "Moi seul" },
-      { valeur: JUGE_LIVRE, libelle: "Un agent neuf compare, je décide" },
-      ...listerFlux(sync.state).map((f) => ({ valeur: f.nom, libelle: `Flux « ${f.nom} »` })),
+      { valeur: "", libelle: tr("Moi seul") },
+      { valeur: JUGE_LIVRE, libelle: tr("Un agent neuf compare, je décide") },
+      ...listerFlux(sync.state).map((f) => ({ valeur: f.nom, libelle: tr("Flux « {nom} »", { nom: f.nom }) })),
     ];
     return (
       <form
@@ -104,23 +104,21 @@ export default function TournoiVue(
           if (!manque() && !envoi()) void lancer();
         }}
       >
-        <p class="muted small">
-          Chaque modèle fait la même tâche en même temps, dans sa copie du projet. Rien n'entre dans le projet avant ton choix.
-        </p>
+        <p class="muted small">{tr("Chaque modèle fait la même tâche en même temps, dans sa copie du projet. Rien n'entre dans le projet avant ton choix.")}</p>
         <label class="tournoi-champ">
-          <span class="etiquette">La tâche</span>
+          <span class="etiquette">{tr("La tâche")}</span>
           <textarea
             rows="3"
-            placeholder="Ce que chacun doit faire, en entier : aucun ne pose de question."
+            placeholder={tr("Ce que chacun doit faire, en entier : aucun ne pose de question.")}
             value={p().consigne}
             onInput={(e) => garder({ consigne: e.currentTarget.value })}
           />
         </label>
         <section>
-          <h4 class="etiquette">Les modèles</h4>
+          <h4 class="etiquette">{tr("Les modèles")}</h4>
           <ChampSecours
-            label="Les modèles du tournoi"
-            mot="modèle"
+            label={tr("Les modèles du tournoi")}
+            mot={tr("modèle")}
             max={MAX_COUREURS}
             repeter
             harness={actifs()}
@@ -130,28 +128,26 @@ export default function TournoiVue(
           />
         </section>
         <div class="tournoi-champ">
-          <span class="etiquette">Qui départage</span>
-          <Choix label="Qui départage" valeur={p().juge} options={juges()} onChange={(juge) => garder({ juge })} />
+          <span class="etiquette">{tr("Qui départage")}</span>
+          <Choix label={tr("Qui départage")} valeur={p().juge} options={juges()} onChange={(juge) => garder({ juge })} />
           <Show when={p().juge}>
             <label class="tournoi-seul">
               <input type="checkbox" checked={p().seul} onChange={(e) => garder({ seul: e.currentTarget.checked })} />
               <span>
-                Son choix entre aussitôt dans le projet
-                <span class="muted small"> (une version, que tu peux annuler)</span>
+                {tr("Son choix entre aussitôt dans le projet")}{" "}
+                <span class="muted small">{tr("(une version, que tu peux annuler)")}</span>
               </span>
             </label>
           </Show>
         </div>
         <div class="tournoi-gestes">
           <button type="submit" class="primary" disabled={!!manque() || envoi()}>
-            {envoi() ? "Préparation des copies…" : `Lancer ${compter(p().coureurs.length, "modèle")}`}
+            {envoi() ? tr("Préparation des copies…") : trn(p().coureurs.length, "Lancer {n} modèle", "Lancer {n} modèles")}
           </button>
           <Show when={tournoi()}>
-            <button type="button" onClick={() => setRefait(false)}>
-              Revenir aux résultats
-            </button>
+            <button type="button" onClick={() => setRefait(false)}>{tr("Revenir aux résultats")}</button>
           </Show>
-          <span class="muted small">{manque() ?? "Chacun fait tout le travail : les coûts s'ajoutent."}</span>
+          <span class="muted small">{manque() ?? tr("Chacun fait tout le travail : les coûts s'ajoutent.")}</span>
         </div>
       </form>
     );
@@ -211,25 +207,25 @@ export default function TournoiVue(
         <Show when={tournoi()!.avis?.coureur === c().id || tetes().has(c().id) || choisi()}>
           <p class="tournoi-marques small">
             <Show when={choisi()}>
-              <span class="tournoi-marque garde">Dans le projet</span>
+              <span class="tournoi-marque garde">{tr("Dans le projet")}</span>
             </Show>
             <Show when={tournoi()!.avis?.coureur === c().id}>
-              <span class="tournoi-marque juge">Choix du juge</span>
+              <span class="tournoi-marque juge">{tr("Choix du juge")}</span>
             </Show>
             <For each={tetes().get(c().id)}>{(m) => <span class="tournoi-marque">{m}</span>}</For>
           </p>
         </Show>
         <dl class="tournoi-mesures">
           <div>
-            <dt>Temps</dt>
+            <dt>{tr("Temps")}</dt>
             <dd class="mono">{duree() === null ? "…" : temps(duree()!)}</dd>
           </div>
           <div>
-            <dt>Coût</dt>
+            <dt>{tr("Coût")}</dt>
             <dd class="mono">{c().etat === "court" ? "…" : coutDe(c().somme)}</dd>
           </div>
           <div>
-            <dt>Jetons</dt>
+            <dt>{tr("Jetons")}</dt>
             <dd class="mono">{c().etat === "court" ? "…" : `${c().somme.estimes > 0 ? "≈ " : ""}${jetons(jetonsDe(c().somme))}`}</dd>
           </div>
         </dl>
@@ -242,7 +238,7 @@ export default function TournoiVue(
           when={copie()?.fichiers.length}
           fallback={
             <Show when={c().etat !== "court" && !choisi() && copies.liste()}>
-              <p class="muted small">Aucun fichier changé.</p>
+              <p class="muted small">{tr("Aucun fichier changé.")}</p>
             </Show>
           }
         >
@@ -260,9 +256,7 @@ export default function TournoiVue(
             />
           </div>
           <Show when={!enCours() && !sync.readOnly()}>
-            <button class="court" classList={{ primary: !tournoi()!.choisi }} disabled={envoi()} onClick={() => void choisir(c())}>
-              Garder ce travail
-            </button>
+            <button class="court" classList={{ primary: !tournoi()!.choisi }} disabled={envoi()} onClick={() => void choisir(c())}>{tr("Garder ce travail")}</button>
           </Show>
         </Show>
       </li>
@@ -282,20 +276,16 @@ export default function TournoiVue(
                 when={enCours()}
                 fallback={
                   <>
-                    <button class="petit" onClick={() => setRefait(true)}>
-                      Nouveau tournoi
-                    </button>
+                    <button class="petit" onClick={() => setRefait(true)}>{tr("Nouveau tournoi")}</button>
                     <Show when={annulable()}>
                       {(v) => (
-                        <button class="petit" disabled={envoi()} onClick={() => void annuler(v())}>
-                          Annuler ce choix
-                        </button>
+                        <button class="petit" disabled={envoi()} onClick={() => void annuler(v())}>{tr("Annuler ce choix")}</button>
                       )}
                     </Show>
                     <Show when={reste().length > 0}>
                       <Confirmer
-                        nom={reste().length > 1 ? "Effacer les autres copies" : "Effacer l'autre copie"}
-                        confirme="Effacer pour de bon"
+                        nom={trn(reste().length, "Effacer l'autre copie", "Effacer les autres copies")}
+                        confirme={tr("Effacer pour de bon")}
                         disabled={envoi()}
                         onOui={() => void ranger(reste())}
                       />
@@ -303,24 +293,22 @@ export default function TournoiVue(
                   </>
                 }
               >
-                <Confirmer nom="Arrêter" confirme="Arrêter le tournoi" onOui={() => void faire(() => api.tournoi.arreter(sync.projectId, props.id))} />
+                <Confirmer nom={tr("Arrêter")} confirme={tr("Arrêter le tournoi")} onOui={() => void faire(() => api.tournoi.arreter(sync.projectId, props.id))} />
               </Show>
             </div>
           </Show>
         </div>
         <Show when={t().etat === "juge"}>
-          <p class="tournoi-avis small" role="status">
-            Le juge compare les travaux…
-          </p>
+          <p class="tournoi-avis small" role="status">{tr("Le juge compare les travaux…")}</p>
         </Show>
         <Show when={t().avis}>
           {(a) => (
             <p class="tournoi-avis small">
-              <strong>{a().coureur ? `Le juge garderait ${t().coureurs.find((c) => c.id === a().coureur)?.nom}.` : "Le juge n'a pas choisi."}</strong> {a().raison}
+              <strong>{a().coureur ? tr("Le juge garderait {nom}.", { nom: t().coureurs.find((c) => c.id === a().coureur)?.nom }) : tr("Le juge n'a pas choisi.")}</strong> {a().raison}
             </p>
           )}
         </Show>
-        <ul class="tournoi-coureurs" aria-label="Les modèles du tournoi">
+        <ul class="tournoi-coureurs" aria-label={tr("Les modèles du tournoi")}>
           <For each={t().coureurs.map((c) => c.id)}>
             {(id) => {
               const c = createMemo<Coureur>((avant) => tournoi()?.coureurs.find((x) => x.id === id) ?? avant!);
@@ -339,14 +327,14 @@ export default function TournoiVue(
           <div class="tournoi-entete">
             <button class="petit" onClick={() => setVu(null)}>
               <Icone nom="retour" taille={14} />
-              Tous les modèles
+              {tr("Tous les modèles")}
             </button>
             <span class="small">
               <strong>{tournoi()?.coureurs.find((c) => c.id === v().coureur)?.nom}</strong> <span class="mono">{v().fichier.chemin}</span>
             </span>
           </div>
           {/* Le même fichier chez les autres, à un geste. */}
-          <div class="tournoi-gestes" role="group" aria-label="Le même fichier chez">
+          <div class="tournoi-gestes" role="group" aria-label={tr("Le même fichier chez")}>
             <For each={tournoi()?.coureurs.filter((c) => copieDe(c)?.fichiers.some((f) => f.chemin === v().fichier.chemin))}>
               {(c) => (
                 <button
@@ -359,9 +347,9 @@ export default function TournoiVue(
               )}
             </For>
           </div>
-          <Show when={v().paire} fallback={<p class="code-attente">Chargement…</p>}>
+          <Show when={v().paire} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
             {(paire) => (
-              <Show when={paire().garde} fallback={<p class="code-attente">Ce fichier ne se montre pas : il est trop gros, ou ce n'est pas du texte.</p>}>
+              <Show when={paire().garde} fallback={<p class="code-attente">{tr("Ce fichier ne se montre pas : il est trop gros, ou ce n'est pas du texte.")}</p>}>
                 <CodeDiff
                   chemin={v().fichier.chemin}
                   avant={paire().avant ?? ""}
@@ -399,9 +387,7 @@ export default function TournoiVue(
           {(e) => (
             <p class="code-avis erreur" role="alert">
               <span>{e()}</span>
-              <button class="court" onClick={() => setErreur(null)}>
-                Fermer
-              </button>
+              <button class="court" onClick={() => setErreur(null)}>{tr("Fermer")}</button>
             </p>
           )}
         </Show>
@@ -414,13 +400,13 @@ export default function TournoiVue(
               <Resultats />
             </Match>
             <Match when={sync.readOnly()}>
-              <p class="vide">Aucun tournoi ici pour l'instant.</p>
+              <p class="vide">{tr("Aucun tournoi ici pour l'instant.")}</p>
             </Match>
             <Match when={decouverte.loading || reglages.loading}>
-              <p class="code-attente">Lecture des modèles…</p>
+              <p class="code-attente">{tr("Lecture des modèles…")}</p>
             </Match>
             <Match when={actifs().length === 0}>
-              <p class="vide">Aucun harness prêt : active Claude Code, Codex ou un autre dans les réglages.</p>
+              <p class="vide">{tr("Aucun harness prêt : active Claude Code, Codex ou un autre dans les réglages.")}</p>
             </Match>
             <Match when={true}>
               <Preparer />

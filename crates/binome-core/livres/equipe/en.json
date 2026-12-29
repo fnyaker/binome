@@ -1,0 +1,5 @@
+{
+  "Elle montre à l'humain l'état et le coût de chaque agent, les budgets et les limites des abonnements ; il peut y mettre un agent en pause. Pour connaître l'équipe, toi, appelle lister_agents. Une seule suffit par projet.": "It shows the human the state and cost of each agent, the budgets and the subscription limits; there they can pause an agent. To know the team yourself, call lister_agents. One is enough per project.",
+  "Les agents en direct, ce qu'ils coûtent, leurs budgets et ce qui reste des abonnements.": "The agents live, what they cost, their budgets and what is left of the subscriptions.",
+  "Équipe": "Team"
+}

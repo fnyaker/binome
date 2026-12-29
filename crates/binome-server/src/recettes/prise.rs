@@ -3,6 +3,7 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
+use binome_langue::tr;
 use rustix::fs::{FileType, Mode, OFlags};
 use tokio::net::UnixStream;
 
@@ -30,7 +31,10 @@ fn est_une_socket(mode: rustix::fs::RawMode) -> io::Result<()> {
     if FileType::from_raw_mode(mode) == FileType::Socket {
         Ok(())
     } else {
-        Err(io::Error::new(ErrorKind::InvalidInput, "pas une socket"))
+        Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            tr!("pas une socket"),
+        ))
     }
 }
 

@@ -10,6 +10,7 @@ import { Attente } from "./Image";
 import type { ContexteFichier } from "./contexte";
 import { BarreOutils, Bouton, CommandesZoom, Segments, toucheZoom } from "./Outils";
 import { chargerPdfjs, ouvrirPdf } from "./pdfjs";
+import { tr } from "../../langues/langue";
 
 /** Un côté de la comparaison : ses pages (une image en a une). */
 interface Cote {
@@ -34,7 +35,7 @@ async function ouvrirImage(f: ContexteFichier, source: Source | null): Promise<C
     await i.decode();
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error("Cette image ne se lit pas.");
+    throw new Error(tr("Cette image ne se lit pas."));
   }
   const [w, h] = i.naturalWidth && i.naturalHeight ? [i.naturalWidth, i.naturalHeight] : [300, 150];
   return {
@@ -55,7 +56,7 @@ async function ouvrirPages(f: ContexteFichier, source: Source | null, empreinte:
   // Personne ici pour donner un mot de passe.
   tache.onPassword = () => void tache.destroy();
   const doc = await tache.promise.catch(() => {
-    throw new Error("Ce PDF ne se lit pas, ou demande un mot de passe.");
+    throw new Error(tr("Ce PDF ne se lit pas, ou demande un mot de passe."));
   });
   return {
     pages: doc.numPages,
@@ -78,9 +79,9 @@ const comparer = (a: HTMLCanvasElement | null, b: HTMLCanvasElement | null, coul
 
 type Mode = "cote" | "curseur" | "ecarts";
 const MODES: { id: Mode; libelle: string; titre: string }[] = [
-  { id: "cote", libelle: "Côte à côte", titre: "Les deux, l'une à côté de l'autre" },
-  { id: "curseur", libelle: "Curseur", titre: "L'une sur l'autre : le curseur découvre l'ancienne" },
-  { id: "ecarts", libelle: "Écarts", titre: "Ce qui a changé, en couleur" },
+  { id: "cote", libelle: tr("Côte à côte"), titre: tr("Les deux, l'une à côté de l'autre") },
+  { id: "curseur", libelle: tr("Curseur"), titre: tr("L'une sur l'autre : le curseur découvre l'ancienne") },
+  { id: "ecarts", libelle: tr("Écarts"), titre: tr("Ce qui a changé, en couleur") },
 ];
 
 export default function Comparer(props: {
@@ -90,7 +91,7 @@ export default function Comparer(props: {
   ancienne?: string;
 }) {
   const { f } = props;
-  const CETTE = props.ancienne ?? "Cette version";
+  const CETTE = props.ancienne ?? tr("Cette version");
   const ouvrir = (source: Source | null, empreinte: string) =>
     f.infos().vue === "pdf" ? ouvrirPages(f, source, empreinte) : ouvrirImage(f, source);
   const fermer = (c: Promise<Cote>) => void c.then((x) => x.fermer(), () => {});
@@ -142,7 +143,7 @@ export default function Comparer(props: {
         setCherche(false);
         return setPage(n);
       }
-      f.dire("Aucune autre page n'a changé.");
+      f.dire(tr("Aucune autre page n'a changé."));
     } catch (e) {
       f.echouer(e);
     }
@@ -191,7 +192,7 @@ export default function Comparer(props: {
   const Dessin = (p: { t: HTMLCanvasElement | null; nom: string }) => {
     const etiquette = () => p.nom;
     return (
-      <Show when={p.t} fallback={<p class="fichier-sans-page">Cette page n'y est pas.</p>} keyed>
+      <Show when={p.t} fallback={<p class="fichier-sans-page">{tr("Cette page n'y est pas.")}</p>} keyed>
         {(t) => {
           t.setAttribute("role", "img");
           createEffect(() => t.setAttribute("aria-label", etiquette()));
@@ -202,7 +203,7 @@ export default function Comparer(props: {
   };
   const cotes = () => [
     { titre: CETTE, t: paire()!.avant },
-    { titre: "À présent", t: paire()!.apres },
+    { titre: tr("À présent"), t: paire()!.apres },
   ];
   const surTouche = (e: KeyboardEvent) => void toucheZoom(e, parCran, setZoom);
   createEffect(on(page, (n) => f.infos().vue === "pdf" && f.garder({ page: n }), { defer: true }));
@@ -210,19 +211,19 @@ export default function Comparer(props: {
   return (
     <>
       <BarreOutils f={f}>
-        <Segments libelle="Façon de comparer" valeur={mode()} options={MODES} onChange={setMode} />
+        <Segments libelle={tr("Façon de comparer")} valeur={mode()} options={MODES} onChange={setMode} />
         <Show when={pages() > 1}>
-          <span class="fichier-pages" role="group" aria-label="Pages">
+          <span class="fichier-pages" role="group" aria-label={tr("Pages")}>
             <span class="fichier-retourne">
-              <Bouton nom="chevron" libelle="Page précédente" disabled={page() <= 1} onClick={() => setPage(page() - 1)} />
+              <Bouton nom="chevron" libelle={tr("Page précédente")} disabled={page() <= 1} onClick={() => setPage(page() - 1)} />
             </span>
             <span class="muted mono">
               {Math.min(page(), pages())} / {pages()}
             </span>
-            <Bouton nom="chevron" libelle="Page suivante" disabled={page() >= pages()} onClick={() => setPage(page() + 1)} />
+            <Bouton nom="chevron" libelle={tr("Page suivante")} disabled={page() >= pages()} onClick={() => setPage(page() + 1)} />
           </span>
-          <button class="court" disabled={cherche()} title="Aller à la page suivante qui a changé" onClick={() => void prochaine()}>
-            {cherche() ? "Recherche…" : "Page changée"}
+          <button class="court" disabled={cherche()} title={tr("Aller à la page suivante qui a changé")} onClick={() => void prochaine()}>
+            {cherche() ? tr("Recherche…") : tr("Page changée")}
           </button>
         </Show>
         <CommandesZoom echelle={echelle()} zoom={zoom()} onCran={parCran} onZoom={setZoom} />
@@ -247,11 +248,11 @@ export default function Comparer(props: {
               <figure>
                 <figcaption>
                   <span>{CETTE}</span>
-                  <span>À présent</span>
+                  <span>{tr("À présent")}</span>
                 </figcaption>
                 <div class="fichier-scene fichier-image" on:keydown={surTouche}>
                   <div class="fichier-pile" style={{ ...mesures(taille()), "--coupe": `${coupe()}%` }}>
-                    <Dessin t={paire()!.apres} nom="À présent" />
+                    <Dessin t={paire()!.apres} nom={tr("À présent")} />
                     <div class="fichier-dessus">
                       <Dessin t={paire()!.avant} nom={CETTE} />
                     </div>
@@ -261,7 +262,7 @@ export default function Comparer(props: {
                       min="0"
                       max="100"
                       step="0.5"
-                      aria-label="Part montrée de l'ancienne version"
+                      aria-label={tr("Part montrée de l'ancienne version")}
                       value={coupe()}
                       onInput={(e) => setCoupe(Number(e.currentTarget.value))}
                     />
@@ -273,8 +274,8 @@ export default function Comparer(props: {
               {(d) => (
                 <figure>
                   <figcaption role="status">{partDite(d().part)}</figcaption>
-                  <div class="fichier-scene fichier-image" tabindex="0" role="region" aria-label="Écarts" on:keydown={surTouche}>
-                    <Dessin t={d().toile} nom="Ce qui a changé, en couleur" />
+                  <div class="fichier-scene fichier-image" tabindex="0" role="region" aria-label={tr("Écarts")} on:keydown={surTouche}>
+                    <Dessin t={d().toile} nom={tr("Ce qui a changé, en couleur")} />
                   </div>
                 </figure>
               )}

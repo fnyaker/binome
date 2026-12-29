@@ -68,6 +68,7 @@ import { estTournoi } from "../tournoi";
 import { estCarteFlux, estDesFlux } from "../flux/modele";
 import { carteConnaissances, estConnaissances } from "../connaissances";
 import { carteMethodes, estMethodes } from "../methodes";
+import { estRecherche } from "../recherche";
 import { estCroquis } from "../croquis";
 import { estCarteImage } from "../image";
 import { estFichier } from "../fichier";
@@ -78,6 +79,7 @@ import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
 import MethodesVue from "./MethodesVue";
+import RechercheVue from "./RechercheVue";
 import CroquisVue from "./CroquisVue";
 import ImageVue from "./ImageVue";
 import FichierVue from "./FichierVue";
@@ -931,6 +933,8 @@ export default function Canvas(props: {
       terminal: { si: () => !revoir() && !!livre("terminal"), agir: () => void voir(carteTerminal(st.elements, props.canvasId), livre("terminal")!) },
       connaissances: { si: () => !revoir() && !!livre("connaissances"), agir: () => void chercher(livre("connaissances")!) },
       methodes: { si: () => !revoir() && !!livre("methodes"), agir: () => void voir(carteMethodes(st.elements, props.canvasId), livre("methodes")!) },
+      // Une carte garde une recherche : la suivante a la sienne.
+      recherche: { si: () => !fige() && !!livre("recherche"), agir: () => void voir(null, livre("recherche")!) },
       flux: { si: () => !revoir(), agir: () => void ouvrirFlux() },
       toutChoisir: { si: () => !revoir() && ids().length > 0, agir: () => choisir(visibles()) },
       dupliquer: duChoix(() => dupliquer(choisis())),
@@ -1724,6 +1728,21 @@ function Element(props: {
                 }
               >
               <Show
+                when={!estRecherche(el())}
+                fallback={
+                  <RechercheVue
+                    {...communs}
+                    repliees={repliees()}
+                    sync={sync}
+                    id={props.id}
+                    onReglages={props.onReglages}
+                    agrandie={props.agrandie}
+                    onAgrandir={props.onAgrandir}
+                    onPleinEcran={props.onPleinEcran}
+                  />
+                }
+              >
+              <Show
                 when={!estConnaissances(el())}
                 fallback={
                   <ConnaissancesVue
@@ -1850,6 +1869,7 @@ function Element(props: {
               </Show>
               </Show>
               </Show>
+                </Show>
                 </Show>
                 </Show>
                 </Show>

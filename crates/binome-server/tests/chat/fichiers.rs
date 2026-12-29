@@ -24,7 +24,7 @@ impl Env {
         std::fs::write(p, contenu).unwrap();
     }
 
-    fn fichiers_url(&self, carte: &str, rest: &str) -> String {
+    pub(super) fn fichiers_url(&self, carte: &str, rest: &str) -> String {
         format!(
             "http://{}/api/projects/{}/cartes/{carte}/fichiers/{rest}",
             self.host, self.project

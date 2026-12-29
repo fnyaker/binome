@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use binome_agents::detect;
+use binome_langue::tr;
 use regex::Regex;
 
 use super::lancer::{Commande, Pc, SORTIE_MAX, executer};
@@ -94,7 +95,7 @@ fn valider(nom: &str) -> Result<(), String> {
     if adresse::branche_valide(nom) {
         return Ok(());
     }
-    Err(format!("« {nom} » n'est pas un nom de branche."))
+    Err(tr!("« {nom} » n'est pas un nom de branche."))
 }
 
 impl Room {

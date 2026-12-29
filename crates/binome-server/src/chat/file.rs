@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use binome_core::ActorKind;
 use binome_core::protocol::AgentState;
+use binome_langue::trn;
 
 use super::{Chat, Inner, Instance, MAIN_CHANNEL, State};
 
@@ -57,9 +58,11 @@ impl Inner {
         if let Some(rt) = st.agents.get_mut(qui) {
             rt.en_file.get_or_insert(numero);
         }
-        let s = if max > 1 { "s" } else { "" };
-        let detail =
-            format!("En attente : « {nom} » travaille déjà dans {max} fil{s}, son maximum.");
+        let detail = trn!(
+            max,
+            "En attente : « {nom} » travaille déjà dans {n} fil, son maximum.",
+            "En attente : « {nom} » travaille déjà dans {n} fils, son maximum."
+        );
         self.set_state(st, qui, AgentState::Starting, Some(detail));
     }
 

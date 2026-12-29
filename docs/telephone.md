@@ -42,11 +42,23 @@ Réglages, rubrique « Appareils », « Cet appareil » : la taille du texte (qu
 
 Réglages, rubrique « Appareils », « Me prévenir quand les agents ont fini ou m'attendent » : éteint par défaut, et propre à cet appareil. Le navigateur demande sa permission à ce moment-là seulement. Une notification du système part quand un agent attend une autorisation, s'arrête sur une erreur ou doit se reconnecter, et une seule quand plus aucun agent ne travaille (« Assistant et Relecteur ont fini. ») ; jamais quand la page est regardée ; la toucher ramène à Binome. Elle nomme le projet et l'agent, jamais un message ni une commande. Les autres projets ouverts dans le moteur préviennent aussi quand une chose nouvelle y attend ou y échoue (`docs/notifications.md`). Un agent jetable (flux, tournoi) qui finit ne prévient pas (`web/src/notifications.ts`).
 
-Binome doit rester ouvert dans un onglet : rien ne passe par un service de notifications d'Internet.
+Tant que ce seul réglage est allumé, Binome doit rester ouvert dans un onglet, et rien ne passe par Internet.
+
+« Même quand Binome est fermé » fait sonner le téléphone verrouillé : une notification chiffrée passe par le service du navigateur. Éteint par défaut lui aussi ; tout est dans [sonner.md](sonner.md).
 
 ## Installer
 
 Dans une page sécurisée (HTTPS, ou `localhost` sur le PC) : menu du navigateur, « Installer l'application » (Android) ou Partager, « Sur l'écran d'accueil » (iOS).
+
+Installé, Binome a deux raccourcis, en appuyant longtemps sur son icône (Android, ordinateur ; pas iOS) : « Dicter un message » ouvre le dernier projet visité et la dictée, « Ce qui m'attend » ouvre les notifications.
+
+## Partager vers Binome
+
+Sur Android, une fois installé, Binome est dans la liste « Partager » des autres applications : un lien, un texte, des photos, des fichiers. Une fenêtre montre ce qui est reçu et demande le projet : le dernier visité, un autre, ou un nouveau. Tout va dans le message en cours, les images jointes, les autres fichiers copiés dans le dossier de travail. **Rien ne part seul** : l'humain relit et envoie.
+
+Le service worker reçoit le partage (`POST /partager`) et le garde dans le cache `binome-partage` de l'appareil ; le moteur n'en voit rien avant le choix du projet (`web/src/partageRecu.ts`). Un site qui imiterait ce partage n'obtiendrait que cette fenêtre. iOS ne permet pas à une application web de recevoir un partage : là, copier puis coller dans le message.
+
+## Le service worker
 
 Le service worker (`web/public/sw.js`) montre aussi les notifications. Il ne garde que la page « Le PC est injoignable » et la feuille du thème. Il les montre quand le réseau manque, ou quand le relais répond 502 à 504 à la place du PC. Les données, les API et les scripts ne passent jamais par lui, et rien ne vient du cache tant que le moteur répond. La page réessaie seule, toutes les 3 secondes et au retour du réseau.
 

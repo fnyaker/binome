@@ -88,19 +88,21 @@ test("un quiz se demande, se répond, et chaque question revient à son jour", a
   await expect(q.locator(".verdict")).toHaveText("Juste. Elle revient dans 3 jours.");
   await q.getByRole("button", { name: "Suivante" }).click();
   await expect(q.getByText("Rien à revoir aujourd'hui. Prochaine question demain.")).toBeVisible();
-  const etat = await etatDe(page, agent, id);
-  expect(etat["revision:rc"]).toEqual({ boite: 1, prochaine: jour(1), essais: 1, reussis: 0, su: false });
-  expect(etat["revision:volatile"]).toEqual({ boite: 2, prochaine: jour(3), essais: 1, reussis: 1, su: true });
+  // La page montre sa réponse avant que le moteur l'ait reçue.
+  const rc = { boite: 1, prochaine: jour(1), essais: 1, reussis: 0, su: false };
+  await expect
+    .poll(() => etatDe(page, agent, id))
+    .toMatchObject({ "revision:rc": rc, "revision:volatile": { boite: 2, prochaine: jour(3), essais: 1, reussis: 1, su: true } });
 
   // Le jour venu, elle revient, même après un rechargement.
-  await ecrire(page, agent, id, { "revision:rc": { ...etat["revision:rc"], prochaine: jour(0) } });
+  await ecrire(page, agent, id, { "revision:rc": { ...rc, prochaine: jour(0) } });
   await page.reload();
   await expect(q.locator(".question")).toContainText("Que devient la coupure");
   await q.getByText("Toutes les questions (2)").click();
   await capture(page, "quiz-toutes");
   await q.getByRole("button", { name: /^Effacer : Que devient/ }).click();
   await expect(q.getByText("Toutes les questions (1)")).toBeVisible();
-  expect(Object.keys(await etatDe(page, agent, id)).sort()).toEqual(["question:volatile", "revision:volatile"]);
+  await expect.poll(async () => Object.keys(await etatDe(page, agent, id)).sort()).toEqual(["question:volatile", "revision:volatile"]);
 });
 
 test("l'humain propose avant l'agent, juge, et sa confiance se suit", async ({ page }) => {

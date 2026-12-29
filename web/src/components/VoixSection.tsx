@@ -10,14 +10,15 @@ import { applyProgress, toolHint } from "../voix";
 import { AIDE_RACCOURCI, Choix, Nombre, Raccourci } from "./Champs";
 import Ligne, { Groupe } from "./Ligne";
 import Modeles, { suivreProgression } from "./Modeles";
+import { tr } from "../langues/langue";
 
 const COMMANDES = [
-  { cle: "stop", libelle: "Dire pour arrêter les agents" },
-  { cle: "wait", libelle: "Dire pour garder la demande ouverte" },
-  { cle: "cancel", libelle: "Dire pour oublier la demande" },
+  { cle: "stop", libelle: tr("Dire pour arrêter les agents") },
+  { cle: "wait", libelle: tr("Dire pour garder la demande ouverte") },
+  { cle: "cancel", libelle: tr("Dire pour oublier la demande") },
 ] as const;
 
-const EXEMPLE = "Bonjour ! C'est avec cette voix que je lis les messages.";
+const EXEMPLE = tr("Bonjour ! C'est avec cette voix que je lis les messages.");
 
 /** Rubrique « Voix » des réglages de l'application : qui transcrit, puis les
  * modèles, la dictée et la conversation, ou les outils du PC ; ce qui ne sert
@@ -90,9 +91,9 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
   onCleanup(taire);
   const parBinome = () => s().voiceEngine === "binome";
   const AIDES: Record<VoiceEngine, string> = {
-    binome: "Ta voix reste sur ce PC.",
-    tool: "Les modèles, la langue et la conversation continue de Binome ne servent pas.",
-    off: "« Dicter » et « Converser » disparaissent de la conversation.",
+    binome: tr("Ta voix reste sur ce PC."),
+    tool: tr("Les modèles, la langue et la conversation continue de Binome ne servent pas."),
+    off: tr("« Dicter » et « Converser » disparaissent de la conversation."),
   };
   const secondes = (cle: "voicePause" | "voiceDelay", nom: string, label: string, min: number) => (
     <Ligne nom={nom} refus={refusDe(cle)}>
@@ -113,11 +114,11 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
   return (
     <section class="voix">
       <Groupe>
-        <Ligne nom="Transcription" aide={AIDES[s().voiceEngine]} refus={refusDe("moteur")}>
+        <Ligne nom={tr("Transcription")} aide={AIDES[s().voiceEngine]} refus={refusDe("moteur")}>
           {(l) => (
             <Choix
               {...l}
-              label="Voix : transcription"
+              label={tr("Voix : transcription")}
               valeur={s().voiceEngine}
               options={MOTEURS_VOIX}
               onChange={(v) => regler("moteur", { voiceEngine: v as VoiceEngine })}
@@ -129,16 +130,16 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
       <Show when={parBinome()}>
         <Groupe
           nu
-          titre="Modèles de transcription"
+          titre={tr("Modèles de transcription")}
           aide={
             <Show when={etat()}>
               {(e) => (
                 <span role="status">
                   <Show
                     when={e().engines.length > 0}
-                    fallback="Ce Binome ne sait pas transcrire lui-même : choisis l'outil de dictée du PC."
+                    fallback={tr("Ce Binome ne sait pas transcrire lui-même : choisis l'outil de dictée du PC.")}
                   >
-                    {pret() ? `Prêt, avec ${pret()}.` : "Pas encore prêt : installe un modèle ci-dessous."}
+                    {pret() ? tr("Prêt, avec {pret}.", { pret: pret() }) : tr("Pas encore prêt : installe un modèle ci-dessous.")}
                   </Show>
                 </span>
               )}
@@ -156,24 +157,24 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             onRemove={(id) => agir(() => api.removeModel(id))}
           />
           <div class="groupe-lignes">
-            <Ligne nom="Modèle utilisé" refus={refusDe("modèle")}>
+            <Ligne nom={tr("Modèle utilisé")} refus={refusDe("modèle")}>
               {(l) => (
                 <Choix
                   {...l}
-                  label="Voix : modèle"
+                  label={tr("Voix : modèle")}
                   valeur={s().voiceModel}
                   options={[
                     { valeur: "auto", libelle: afficher("voiceModel", "auto") },
                     ...transcription().map((m) => ({
                       valeur: m.id,
-                      libelle: m.state === "installed" ? m.name : `${m.name} (à installer)`,
+                      libelle: m.state === "installed" ? m.name : tr("{name} (à installer)", { name: m.name }),
                     })),
                   ]}
                   onChange={(voiceModel) => regler("modèle", { voiceModel })}
                 />
               )}
             </Ligne>
-            <Ligne nom="Dossier des modèles" refus={refusDe("dossier")}>
+            <Ligne nom={tr("Dossier des modèles")} refus={refusDe("dossier")}>
               {(l) => (
                 <input
                   {...l}
@@ -189,36 +190,36 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
       </Show>
 
       <Show when={s().voiceEngine !== "off"}>
-        <Groupe titre="Dicter" aide="Le bouton du micro, sous la conversation, écrit ce que tu dis dans le champ.">
+        <Groupe titre={tr("Dicter")} aide={tr("Le bouton du micro, sous la conversation, écrit ce que tu dis dans le champ.")}>
           <Show when={parBinome()}>
-            <Ligne nom="Langue" refus={refusDe("langue")}>
+            <Ligne nom={tr("Langue")} refus={refusDe("langue")}>
               {(l) => (
                 <Choix
                   {...l}
-                  label="Voix : langue"
+                  label={tr("Voix : langue")}
                   valeur={s().voiceLanguage}
                   options={LANGUES}
                   onChange={(voiceLanguage) => regler("langue", { voiceLanguage })}
                 />
               )}
             </Ligne>
-            <Ligne nom="Envoyer le message aussitôt dicté" refus={refusDe("envoi")}>
+            <Ligne nom={tr("Envoyer le message aussitôt dicté")} refus={refusDe("envoi")}>
               {(l) => (
                 <input
                   {...l}
                   type="checkbox"
-                  aria-label="Voix : envoi automatique"
+                  aria-label={tr("Voix : envoi automatique")}
                   checked={s().voiceAutoSend}
                   onChange={(e) => regler("envoi", { voiceAutoSend: e.currentTarget.checked })}
                 />
               )}
             </Ligne>
           </Show>
-          <Ligne nom="Maintenir pour parler" aide={AIDE_RACCOURCI} refus={refusDe("raccourci")}>
+          <Ligne nom={tr("Maintenir pour parler")} aide={AIDE_RACCOURCI} refus={refusDe("raccourci")}>
             {(l) => (
               <Raccourci
                 {...l}
-                label="Touche pour parler"
+                label={tr("Touche pour parler")}
                 valeur={s().voiceShortcut}
                 onChange={(voiceShortcut) => regler("raccourci", { voiceShortcut })}
               />
@@ -229,27 +230,27 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
 
       <Show when={parBinome()}>
         <Groupe
-          titre="Converser"
-          aide="Le micro reste ouvert, et chaque demande part quand tu te tais. Une demande dite n'approuve jamais une action sensible."
+          titre={tr("Converser")}
+          aide={tr("Le micro reste ouvert, et chaque demande part quand tu te tais. Une demande dite n'approuve jamais une action sensible.")}
         >
-          {secondes("voicePause", "Silence qui finit une demande (secondes)", "Conversation : silence", 0.3)}
-          {secondes("voiceDelay", "Temps pour annuler l'envoi (secondes)", "Conversation : délai", 0)}
-          <Ligne nom="Sensibilité du micro" refus={refusDe("sensibilité")}>
+          {secondes("voicePause", tr("Silence qui finit une demande (secondes)"), tr("Conversation : silence"), 0.3)}
+          {secondes("voiceDelay", tr("Temps pour annuler l'envoi (secondes)"), tr("Conversation : délai"), 0)}
+          <Ligne nom={tr("Sensibilité du micro")} refus={refusDe("sensibilité")}>
             {(l) => (
               <Choix
                 {...l}
-                label="Conversation : sensibilité"
+                label={tr("Conversation : sensibilité")}
                 valeur={s().voiceSensitivity}
                 options={SENSIBILITES}
                 onChange={(v) => regler("sensibilité", { voiceSensitivity: v as VoiceSensitivity })}
               />
             )}
           </Ligne>
-          <Ligne nom="Si l'agent travaille quand tu parles" refus={refusDe("travail")}>
+          <Ligne nom={tr("Si l'agent travaille quand tu parles")} refus={refusDe("travail")}>
             {(l) => (
               <Choix
                 {...l}
-                label="Conversation : pendant le travail"
+                label={tr("Conversation : pendant le travail")}
                 valeur={s().voiceBusy}
                 options={PENDANT_LE_TRAVAIL}
                 onChange={(v) => regler("travail", { voiceBusy: v as VoiceBusy })}
@@ -257,29 +258,29 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             )}
           </Ligne>
           <Ligne
-            nom="Lire les réponses à voix haute"
-            aide="Parler les fait taire. Un casque évite que le micro entende la lecture."
+            nom={tr("Lire les réponses à voix haute")}
+            aide={tr("Parler les fait taire. Un casque évite que le micro entende la lecture.")}
             refus={refusDe("réponses")}
           >
             {(l) => (
               <input
                 {...l}
                 type="checkbox"
-                aria-label="Conversation : lire les réponses à voix haute"
+                aria-label={tr("Conversation : lire les réponses à voix haute")}
                 checked={s().voiceReply}
                 onChange={(e) => regler("réponses", { voiceReply: e.currentTarget.checked })}
               />
             )}
           </Ligne>
           <Ligne
-            nom="Retirer les hésitations avec"
-            aide="Un petit modèle local (Ollama, LM Studio…) ; ton texte exact reste sous le message."
+            nom={tr("Retirer les hésitations avec")}
+            aide={tr("Un petit modèle local (Ollama, LM Studio…) ; ton texte exact reste sous le message.")}
             refus={refusDe("condenseur")}
           >
             {(l) => (
               <Choix
                 {...l}
-                label="Conversation : condenseur"
+                label={tr("Conversation : condenseur")}
                 valeur={s().voiceCondenser}
                 options={[{ valeur: "", libelle: afficher("voiceCondenser", "") }, ...condenseurs(serveurs(), s().voiceCondenser)]}
                 onChange={(voiceCondenser) => regler("condenseur", { voiceCondenser })}
@@ -287,7 +288,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             )}
           </Ligne>
         </Groupe>
-        <Groupe titre="Phrases qui commandent" aide="Séparées par des virgules.">
+        <Groupe titre={tr("Phrases qui commandent")} aide={tr("Séparées par des virgules.")}>
           <For each={COMMANDES}>
             {(c) => (
               <Ligne nom={c.libelle} refus={refusDe(c.cle)}>
@@ -306,17 +307,17 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
 
       <Groupe
         nu
-        titre="Lire à voix haute"
+        titre={tr("Lire à voix haute")}
         aide={
           <span role="status">
             {voix().length > 0
-              ? "Tout se passe sur ce PC. La lecture s'arrête dès que tu parles ou que tu écris."
-              : "Pas encore de voix : installe celle de Binome. Une voix Piper ou un serveur Kokoro de ce PC servent aussi."}
+              ? tr("Tout se passe sur ce PC. La lecture s'arrête dès que tu parles ou que tu écris.")
+              : tr("Pas encore de voix : installe celle de Binome. Une voix Piper ou un serveur Kokoro de ce PC servent aussi.")}
           </span>
         }
         action={
           <button class="petit discret" disabled={scanning()} onClick={relancer}>
-            {scanning() ? "Recherche en cours…" : "Chercher des voix"}
+            {scanning() ? tr("Recherche en cours…") : tr("Chercher des voix")}
           </button>
         }
       >
@@ -331,38 +332,38 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
           onRemove={(id) => agir(() => api.removeModel(id))}
         />
         <div class="groupe-lignes">
-          <Ligne nom="Lire les messages" refus={refusDe("lecture")}>
+          <Ligne nom={tr("Lire les messages")} refus={refusDe("lecture")}>
             {(l) => (
               <Choix
                 {...l}
-                label="Lecture : quand"
+                label={tr("Lecture : quand")}
                 valeur={s().speech}
                 options={LECTURES}
                 onChange={(v) => regler("lecture", { speech: v as Speech })}
               />
             )}
           </Ligne>
-          <Ligne nom="Voix qui lit" aide="Un agent peut avoir la sienne : Réglages du projet, Comportement." refus={refusDe("voix") ?? echecEssai()}>
+          <Ligne nom={tr("Voix qui lit")} aide={tr("Un agent peut avoir la sienne : Réglages du projet, Comportement.")} refus={refusDe("voix") ?? echecEssai()}>
             {(l) => (
               <>
                 <Choix
                   {...l}
-                  label="Lecture : voix"
+                  label={tr("Lecture : voix")}
                   valeur={s().speechVoice}
                   options={choixDeVoix(voix(), s().speechVoice)}
                   onChange={(speechVoice) => regler("voix", { speechVoice })}
                 />
                 <button class="petit" disabled={voix().length === 0} onClick={() => (essai() ? taire() : void essayer())}>
-                  {essai() ? "Arrêter" : "Essayer"}
+                  {essai() ? tr("Arrêter") : tr("Essayer")}
                 </button>
               </>
             )}
           </Ligne>
-          <Ligne nom="Vitesse de lecture (%)" refus={refusDe("vitesse")}>
+          <Ligne nom={tr("Vitesse de lecture (%)")} refus={refusDe("vitesse")}>
             {(l) => (
               <Nombre
                 {...l}
-                label="Lecture : vitesse"
+                label={tr("Lecture : vitesse")}
                 min={50}
                 max={200}
                 valeur={s().speechSpeed}
@@ -370,11 +371,11 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
               />
             )}
           </Ligne>
-          <Ligne nom="Langue lue" refus={refusDe("langue lue")}>
+          <Ligne nom={tr("Langue lue")} refus={refusDe("langue lue")}>
             {(l) => (
               <Choix
                 {...l}
-                label="Lecture : langue"
+                label={tr("Lecture : langue")}
                 valeur={s().speechLanguage}
                 options={LANGUES}
                 onChange={(speechLanguage) => regler("langue lue", { speechLanguage })}
@@ -387,14 +388,14 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
       <Show when={s().voiceEngine === "tool"}>
         <Groupe
           nu
-          titre="Outils de dictée du PC"
+          titre={tr("Outils de dictée du PC")}
           action={
             <button
               class="petit discret"
               disabled={scanning()}
               onClick={relancer}
             >
-              {scanning() ? "Détection en cours…" : "Relancer la détection"}
+              {scanning() ? tr("Détection en cours…") : tr("Relancer la détection")}
             </button>
           }
         >
@@ -404,7 +405,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
             </p>
           </Show>
           <ul class="liste-reglages outils-voix">
-            <For each={etat()?.tools ?? []} fallback={<li class="liste-vide">Aucun trouvé (VoxType, hyprwhspr, Superwhisper, Hex). Installe-en un, ou choisis « par Binome ».</li>}>
+            <For each={etat()?.tools ?? []} fallback={<li class="liste-vide">{tr("Aucun trouvé (VoxType, hyprwhspr, Superwhisper, Hex). Installe-en un, ou choisis « par Binome ».")}</li>}>
               {(t) => (
                 <li data-id={t.id}>
                   <div class="element-texte">
@@ -412,7 +413,7 @@ export default function VoixSection(props: { settings: Settings; save: (s: Setti
                     <span class="ligne-aide">{toolHint(t)}</span>
                   </div>
                   <span class="chip" classList={{ ready: t.working, failed: !t.working }}>
-                    {t.working ? "prêt" : t.service === "inactive" ? "service arrêté" : "injoignable"}
+                    {t.working ? tr("prêt") : t.service === "inactive" ? tr("service arrêté") : tr("injoignable")}
                   </span>
                 </li>
               )}

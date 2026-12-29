@@ -4,6 +4,7 @@
 
 use binome_core::Actor;
 use binome_core::protocol::MessageStatus;
+use binome_langue::tr;
 use binome_store::ProjectAgent;
 use time::OffsetDateTime;
 
@@ -37,7 +38,7 @@ impl Chat {
             .unwrap()
             .handoff(passation)
             .map_err(|e| e.to_string())?
-            .ok_or("Ce résumé n'existe plus.")?;
+            .ok_or(tr!("Ce résumé n'existe plus."))?;
         let mut agent = self.agent(&resume.agent_id)?;
         let mut qui = self.dans_le_fil(&agent.id, fil.filter(|_| !nouveau))?;
         let mut st = self.inner.state.lock().unwrap();
@@ -62,7 +63,7 @@ impl Chat {
         }
         let rt = st.agents.entry(qui.clone()).or_insert_with(Runtime::new);
         if rt.running {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » travaille : attends la fin de son tour, ou arrête-le.",
                 agent.name
             ));
@@ -73,15 +74,18 @@ impl Chat {
         if ouverte {
             self.inner.publish_context(&mut st, &qui, None);
         }
-        let texte = format!(
-            "« {} » repart d'un instantané{} : il l'aura à son prochain message.",
-            agent.name,
-            if nouveau {
-                format!(" de « {} »", resume.agent_name)
-            } else {
-                String::new()
-            }
-        );
+        let texte = if nouveau {
+            tr!(
+                "« {} » repart d'un instantané de « {} » : il l'aura à son prochain message.",
+                agent.name,
+                resume.agent_name
+            )
+        } else {
+            tr!(
+                "« {} » repart d'un instantané : il l'aura à son prochain message.",
+                agent.name
+            )
+        };
         let dit = new_message(&Actor::system(), qui.fil(), &texte, MessageStatus::Done);
         self.inner.post(&mut st, dit);
         Ok(agent.name)
@@ -97,12 +101,12 @@ impl Chat {
                 .is_some_and(|c| c.members.iter().any(|m| m == agent));
         dedans
             .then(|| Instance::new(agent, fil))
-            .ok_or("Cet agent ne travaille pas dans ce fil.".into())
+            .ok_or(tr!("Cet agent ne travaille pas dans ce fil.").into())
     }
 
     /// Un agent du projet, si l'on peut le faire travailler.
     fn agent(&self, agent_id: &str) -> Result<ProjectAgent, String> {
-        let project = self.project().ok_or("Projet illisible.")?;
+        let project = self.project().ok_or(tr!("Projet illisible."))?;
         if project.archived {
             return Err(securite::ARCHIVED_TEXT.into());
         }
@@ -110,6 +114,6 @@ impl Chat {
             .agents
             .into_iter()
             .find(|a| a.id == agent_id)
-            .ok_or("Cet agent n'est plus dans le projet.".into())
+            .ok_or(tr!("Cet agent n'est plus dans le projet.").into())
     }
 }

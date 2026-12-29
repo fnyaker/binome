@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+binome-langue.workspace = true
 binome-agents.workspace = true
 binome-connecteur = { path = "../binome-connecteur" }
 binome-maitre = { path = "../binome-maitre" }

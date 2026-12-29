@@ -3,6 +3,7 @@
 
 import type { ModeleInfo, Parametre } from "./api";
 import type { NomIcone } from "./components/Icone";
+import { tr } from "./langues/langue";
 import { plier } from "./rubriques";
 import type { LienModele } from "./schema";
 
@@ -11,7 +12,7 @@ type Valeurs = Record<string, unknown>;
 const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
   { niveau: "projet", titre: "De ce projet" },
   { niveau: "commun", titre: "Communs à tous les projets" },
-  { niveau: "plugin", titre: "Plugin" },
+  { niveau: "plugin", titre: tr("Plugin") },
   { niveau: "livre", titre: "Livrés avec Binome" },
 ];
 
@@ -62,6 +63,7 @@ const ICONES: Record<string, NomIcone> = {
   image: "image",
   connaissances: "livre",
   methodes: "journal",
+  recherche: "recherche",
 };
 
 /** L'icône d'un modèle : la sienne s'il est livré, sinon celle de sa sorte. */

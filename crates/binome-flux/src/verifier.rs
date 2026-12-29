@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use binome_core::recettes::est_nom;
+use binome_langue::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -93,17 +94,22 @@ impl Avis<'_> {
             .filter(|n| n.sorte == Sorte::Depart)
             .collect();
         let Some(depart) = departs.first() else {
-            return self.dire(None, None, true, "Il manque l'étape de départ.");
+            return self.dire(None, None, true, tr!("Il manque l'étape de départ."));
         };
         for n in &departs[1..] {
-            self.dire(Some(n), None, true, "Un flux n'a qu'une étape de départ.");
+            self.dire(
+                Some(n),
+                None,
+                true,
+                tr!("Un flux n'a qu'une étape de départ."),
+            );
         }
         if flux.arrivants(&depart.id).next().is_some() {
             self.dire(
                 Some(depart),
                 None,
                 true,
-                "Aucun lien ne peut revenir au départ.",
+                tr!("Aucun lien ne peut revenir au départ."),
             );
         }
         if flux.partants(&depart.id).next().is_none() {
@@ -111,12 +117,12 @@ impl Avis<'_> {
                 Some(depart),
                 None,
                 true,
-                "Relie le départ à une première étape.",
+                tr!("Relie le départ à une première étape."),
             );
         }
         if let Some(l) = marche::cercle(flux) {
             let nom = |id: &str| flux.noeud(id).map_or(String::new(), |n| n.nom.clone());
-            let texte = format!(
+            let texte = tr!(
                 "Le lien de « {} » vers « {} » tourne en rond : passe par une étape « Boucle ».",
                 nom(&l.de),
                 nom(&l.vers)
@@ -136,7 +142,7 @@ impl Avis<'_> {
                     Some(n),
                     None,
                     false,
-                    "Rien ne mène à cette étape : elle ne s'exécutera pas.",
+                    tr!("Rien ne mène à cette étape : elle ne s'exécutera pas."),
                 );
             }
         }
@@ -145,14 +151,19 @@ impl Avis<'_> {
     fn nom(&mut self, n: &Noeud) {
         let slug = n.slug();
         if slug.is_empty() {
-            return self.dire(Some(n), Some("nom"), true, "Donne un nom à cette étape.");
+            return self.dire(
+                Some(n),
+                Some("nom"),
+                true,
+                tr!("Donne un nom à cette étape."),
+            );
         }
         if [gabarit::ENTREE, gabarit::PRECEDENT].contains(&slug.as_str()) {
             return self.dire(
                 Some(n),
                 Some("nom"),
                 true,
-                format!(
+                tr!(
                     "« {} » a déjà un sens dans un flux : choisis un autre nom.",
                     n.nom
                 ),
@@ -167,7 +178,7 @@ impl Avis<'_> {
                 Some(n),
                 Some("nom"),
                 true,
-                format!("Une autre étape s'appelle déjà « {} ».", n.nom),
+                tr!("Une autre étape s'appelle déjà « {} ».", n.nom),
             );
         }
     }
@@ -194,13 +205,13 @@ impl Avis<'_> {
                 }
             }
             Sorte::Agent => {
-                self.requis(n, "consigne", "Écris ce que l'agent doit faire.");
+                self.requis(n, "consigne", tr!("Écris ce que l'agent doit faire."));
                 let agent = n.texte("agent");
                 if agent.is_empty() && n.texte("harness").is_empty() {
                     self.erreur(
                         n,
                         "agent",
-                        "Choisis un agent du projet, ou un agent jetable et son programme.",
+                        tr!("Choisis un agent du projet, ou un agent jetable et son programme."),
                     );
                 }
                 let connu = |a: &String| a.to_lowercase() == agent.to_lowercase();
@@ -208,17 +219,20 @@ impl Avis<'_> {
                     && !projet.agents.is_empty()
                     && !projet.agents.iter().any(connu)
                 {
+                    self.erreur(n, "agent", tr!("Le projet n'a pas d'agent « {agent} »."));
+                }
+                if agent.is_empty() && !n.texte("role").is_empty() {
                     self.erreur(
                         n,
-                        "agent",
-                        format!("Le projet n'a pas d'agent « {agent} »."),
+                        "role",
+                        tr!("Un rôle se donne à un agent du projet : choisis-en un."),
                     );
                 }
             }
             Sorte::Modele => {
-                self.requis(n, "texte", "Écris ce que le modèle doit lire.");
+                self.requis(n, "texte", tr!("Écris ce que le modèle doit lire."));
                 if n.texte("serveur").is_empty() && n.texte("harness").is_empty() {
-                    self.erreur(n, "modele", "Choisis un modèle.");
+                    self.erreur(n, "modele", tr!("Choisis un modèle."));
                 }
             }
             Sorte::Script => {
@@ -229,45 +243,45 @@ impl Avis<'_> {
                     }
                     return;
                 }
-                self.requis(n, "code", "Écris le script.");
+                self.requis(n, "code", tr!("Écris le script."));
                 if langage == recettes::LANGAGE {
                     if let Err(e) = recettes::lire(n.texte("code")) {
                         self.erreur(n, "code", e);
                     }
                 } else if !["", "shell", "python", "javascript", RUST].contains(&langage) {
-                    self.erreur(n, "langage", format!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, rust, recette, image, services."));
+                    self.erreur(n, "langage", tr!("Langage inconnu : « {langage} ». Possibles : shell, python, javascript, rust, recette, image, services."));
                 }
             }
-            Sorte::Afficher => self.requis(n, "texte", "Écris ce qu'il faut afficher."),
+            Sorte::Afficher => self.requis(n, "texte", tr!("Écris ce qu'il faut afficher.")),
             Sorte::Lire => {
                 let donnes = ["element", "document", "fichier"].map(|c| !n.texte(c).is_empty());
                 if donnes.iter().filter(|d| **d).count() != 1 {
-                    self.erreur(n, "element", "Choisis ce qu'il faut lire : un élément du canevas, un document ou un fichier.");
+                    self.erreur(n, "element", tr!("Choisis ce qu'il faut lire : un élément du canevas, un document ou un fichier."));
                 }
             }
             Sorte::Publier => {
-                self.requis(n, "sujet", "Choisis le sujet de l'événement.");
+                self.requis(n, "sujet", tr!("Choisis le sujet de l'événement."));
             }
             Sorte::Saisie => {
                 if n.champs().is_empty() {
-                    self.erreur(n, "champs", "Ajoute au moins un champ à remplir.");
+                    self.erreur(n, "champs", tr!("Ajoute au moins un champ à remplir."));
                 }
             }
             Sorte::Validation => {
-                self.requis(n, "texte", "Écris ce que tu dois accepter ou refuser.");
+                self.requis(n, "texte", tr!("Écris ce que tu dois accepter ou refuser."));
                 let apercu = n.texte("apercu");
                 if !apercu.is_empty() && !apercu.contains("{{") && !est_nom(apercu) {
                     self.erreur(
                         n,
                         "apercu",
-                        format!("« {apercu} » n'est pas un nom de recette, comme « montrer »."),
+                        tr!("« {apercu} » n'est pas un nom de recette, comme « montrer »."),
                     );
                 }
             }
             Sorte::Condition => {
                 self.tests(n);
                 if n.liste("tests").is_empty() {
-                    self.erreur(n, "tests", "Ajoute au moins un test.");
+                    self.erreur(n, "tests", tr!("Ajoute au moins un test."));
                 }
             }
             Sorte::Boucle => {
@@ -278,23 +292,23 @@ impl Avis<'_> {
                         Some(n),
                         None,
                         true,
-                        "Relie la sortie « encore » à ce qu'il faut répéter.",
+                        tr!("Relie la sortie « encore » à ce qu'il faut répéter."),
                     );
                 } else if !self.flux.arrivants(&n.id).any(|l| corps.contains(&l.de)) {
-                    self.dire(Some(n), None, false, "Rien ne revient à la boucle : elle ne fera qu'un tour. Relie la dernière étape du tour à la boucle.");
+                    self.dire(Some(n), None, false, tr!("Rien ne revient à la boucle : elle ne fera qu'un tour. Relie la dernière étape du tour à la boucle."));
                 }
             }
             Sorte::SousFlux => {
-                self.requis(n, "flux", "Choisis le flux à lancer.");
+                self.requis(n, "flux", tr!("Choisis le flux à lancer."));
                 let nom = n.texte("flux");
                 let pareil = |a: &str| {
                     binome_core::modeles::identifiant(a) == binome_core::modeles::identifiant(nom)
                 };
                 if !nom.is_empty() {
                     if pareil(&self.flux.nom) {
-                        self.erreur(n, "flux", "Un flux ne peut pas se lancer lui-même.");
+                        self.erreur(n, "flux", tr!("Un flux ne peut pas se lancer lui-même."));
                     } else if !projet.flux.is_empty() && !projet.flux.iter().any(|f| pareil(f)) {
-                        self.erreur(n, "flux", format!("Le projet n'a pas de flux « {nom} »."));
+                        self.erreur(n, "flux", tr!("Le projet n'a pas de flux « {nom} »."));
                     }
                 }
             }
@@ -306,25 +320,17 @@ impl Avis<'_> {
         let mut noms = BTreeSet::new();
         for v in n.liste("champs") {
             let Ok(c) = serde_json::from_value::<Champ>(v.clone()) else {
-                self.erreur(n, "champs", "Un champ est mal écrit : il faut nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif et choix.");
+                self.erreur(n, "champs", tr!("Un champ est mal écrit : il faut nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif et choix."));
                 continue;
             };
             let bon = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
             if c.nom.is_empty() || !c.nom.chars().all(bon) {
-                self.erreur(n, "champs", format!("Le nom de champ « {} » doit être fait de lettres, de chiffres et de « _ ».", c.nom));
+                self.erreur(n, "champs", tr!("Le nom de champ « {} » doit être fait de lettres, de chiffres et de « _ ».", c.nom));
             } else if !noms.insert(c.nom.clone()) {
-                self.erreur(
-                    n,
-                    "champs",
-                    format!("Deux champs s'appellent « {} ».", c.nom),
-                );
+                self.erreur(n, "champs", tr!("Deux champs s'appellent « {} ».", c.nom));
             }
             if c.sorte == Type::Choix && c.choix.iter().all(|c| c.trim().is_empty()) {
-                self.erreur(
-                    n,
-                    "champs",
-                    format!("Le champ « {} » n'a aucun choix.", c.nom),
-                );
+                self.erreur(n, "champs", tr!("Le champ « {} » n'a aucun choix.", c.nom));
             }
         }
     }
@@ -337,7 +343,7 @@ impl Avis<'_> {
                     .iter()
                     .any(|t| t.test.attend() && gabarit::en_texte(&t.attendu).trim().is_empty())
                 {
-                    self.erreur(n, "tests", "Il manque la valeur à comparer.");
+                    self.erreur(n, "tests", tr!("Il manque la valeur à comparer."));
                 }
             }
         }
@@ -378,14 +384,14 @@ impl Avis<'_> {
             return (!declare && !apporte && champ != "declencheur").then(|| {
                 (
                     false,
-                    format!("{cite} : le départ ne demande pas « {champ} », la valeur sera vide."),
+                    tr!("{cite} : le départ ne demande pas « {champ} », la valeur sera vide."),
                 )
             });
         }
         let Some(source) = self.flux.nomme(&chemin[0]) else {
             return Some((
                 true,
-                format!("{cite} : aucune étape ne s'appelle « {} ».", chemin[0]),
+                tr!("{cite} : aucune étape ne s'appelle « {} ».", chemin[0]),
             ));
         };
         match chemin.get(1).map(String::as_str) {
@@ -394,9 +400,10 @@ impl Avis<'_> {
             _ => {
                 return Some((
                     true,
-                    format!(
+                    tr!(
                         "{cite} : écris « {}.sortie » (ou « {}.erreur »).",
-                        chemin[0], chemin[0]
+                        chemin[0],
+                        chemin[0]
                     ),
                 ));
             }
@@ -405,7 +412,7 @@ impl Avis<'_> {
         if !self.precede(&source.id, &n.id) {
             return Some((
                 false,
-                format!(
+                tr!(
                     "{cite} : « {} » ne s'exécute pas avant cette étape, la valeur sera vide.",
                     source.nom
                 ),
@@ -416,7 +423,7 @@ impl Avis<'_> {
         (!champs.is_empty() && !champs.iter().any(|c| c.nom == *voulu)).then(|| {
             (
                 false,
-                format!("{cite} : « {} » ne donne pas « {voulu} ».", source.nom),
+                tr!("{cite} : « {} » ne donne pas « {voulu} ».", source.nom),
             )
         })
     }
@@ -557,6 +564,10 @@ mod tests {
                 "e/agent : Le projet n'a pas d'agent « Zoé ».",
             ),
             (
+                json!({ "sorte": "agent", "params": { "consigne": "x", "harness": "opencode", "role": "Chercheur" } }),
+                "e/role : Un rôle se donne à un agent du projet : choisis-en un.",
+            ),
+            (
                 json!({ "sorte": "modele", "params": { "texte": "x" } }),
                 "e/modele : Choisis un modèle.",
             ),
@@ -637,6 +648,7 @@ mod tests {
         }
         for bon in [
             json!({ "sorte": "agent", "params": { "consigne": "x", "harness": "opencode" } }),
+            json!({ "sorte": "agent", "params": { "consigne": "x", "agent": "Critique", "role": "Chercheur" } }),
             json!({ "sorte": "modele", "params": { "texte": "x", "harness": "opencode" } }),
             json!({ "sorte": "script", "params": { "code": "echo '{{'", "langage": "shell" } }),
             json!({ "sorte": "script", "params": { "code": "tester?", "langage": "recette" } }),

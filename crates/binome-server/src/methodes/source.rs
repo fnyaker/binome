@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use binome_langue::donnees::document;
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
@@ -28,26 +30,31 @@ const VERSIONS: &str = "versions";
 static ECRITURE: Mutex<()> = Mutex::new(());
 
 /// Les méthodes livrées avec Binome.
-const LIVREES: [(&str, &str); 5] = [
+const LIVREES: [(&str, &str, &str); 5] = [
     (
         "aider-a-choisir",
         include_str!("../../methodes/aider-a-choisir/SKILL.md"),
+        include_str!("../../methodes/aider-a-choisir/SKILL.en.md"),
     ),
     (
         "concevoir-une-interface",
         include_str!("../../methodes/concevoir-une-interface/SKILL.md"),
+        include_str!("../../methodes/concevoir-une-interface/SKILL.en.md"),
     ),
     (
         "corriger-un-bug",
         include_str!("../../methodes/corriger-un-bug/SKILL.md"),
+        include_str!("../../methodes/corriger-un-bug/SKILL.en.md"),
     ),
     (
         "expliquer",
         include_str!("../../methodes/expliquer/SKILL.md"),
+        include_str!("../../methodes/expliquer/SKILL.en.md"),
     ),
     (
         "relire-un-travail",
         include_str!("../../methodes/relire-un-travail/SKILL.md"),
+        include_str!("../../methodes/relire-un-travail/SKILL.en.md"),
     ),
 ];
 
@@ -78,11 +85,11 @@ impl Erreur {
 type Fait<T> = Result<T, Erreur>;
 
 fn absente(nom: &str) -> Erreur {
-    Erreur::Absente(format!("Méthode introuvable : « {nom} »."))
+    Erreur::Absente(tr!("Méthode introuvable : « {nom} »."))
 }
 
 fn disque(e: impl std::fmt::Display) -> Erreur {
-    Erreur::Refus(format!("Le dossier des méthodes ne s'écrit pas : {e}."))
+    Erreur::Refus(tr!("Le dossier des méthodes ne s'écrit pas : {e}."))
 }
 
 /// Une version d'avant.
@@ -156,28 +163,26 @@ fn contenu(dossier: &Path, reste: &mut u64) -> Result<Contenu, String> {
     let mut out = Contenu::new();
     let mut place = MAX_DOSSIER;
     for entree in WalkDir::new(dossier) {
-        let entree = entree.map_err(|e| format!("Son dossier ne se lit pas : {e}."))?;
+        let entree = entree.map_err(|e| tr!("Son dossier ne se lit pas : {e}."))?;
         let nom = entree.path().strip_prefix(dossier).unwrap_or(entree.path());
         let nom = nom
             .to_str()
-            .ok_or("Un de ses fichiers a un nom illisible.")?;
+            .ok_or(tr!("Un de ses fichiers a un nom illisible."))?;
         if entree.file_type().is_dir() {
             continue;
         }
         if !entree.file_type().is_file() {
-            return Err(format!(
-                "« {nom} » est un lien ou un fichier spécial : refusé."
-            ));
+            return Err(tr!("« {nom} » est un lien ou un fichier spécial : refusé."));
         }
         let taille = entree.metadata().map_or(u64::MAX, |m| m.len());
         if out.len() == MAX_FICHIERS || taille > place {
-            return Err(format!(
+            return Err(tr!(
                 "Son dossier est trop gros : {MAX_FICHIERS} fichiers et {} Mo au plus.",
                 MAX_DOSSIER >> 20
             ));
         }
         if taille > *reste {
-            return Err(format!(
+            return Err(tr!(
                 "Les méthodes de cette source font plus de {} Mo ensemble.",
                 MAX_SOURCE >> 20
             ));
@@ -205,7 +210,7 @@ fn lue(nom: &str, contenu: Result<Contenu, String>, connue: impl Fn(&str) -> boo
         Err(e) => return vide(e),
     };
     let Some((_, octets)) = contenu.iter().find(|(n, _)| n == FICHIER) else {
-        return vide(format!("Il manque {FICHIER} dans son dossier."));
+        return vide(tr!("Il manque {FICHIER} dans son dossier."));
     };
     let empreinte = empreinte(&contenu);
     let brut = String::from_utf8_lossy(octets).into_owned();
@@ -281,10 +286,7 @@ impl Source {
         for m in self.chemin {
             d.push(m);
             if d.is_symlink() {
-                return Err(format!(
-                    "« {} » est un lien : refusé.",
-                    self.chemin.join("/")
-                ));
+                return Err(tr!("« {} » est un lien : refusé.", self.chemin.join("/")));
             }
         }
         Ok(d)
@@ -312,7 +314,8 @@ impl Source {
 
     fn lire_avec(&self, nom: &str, suivi: &Suivi, reste: &mut u64) -> Option<Lue> {
         if self.genre == Genre::Livree {
-            let (_, brut) = LIVREES.iter().find(|(n, _)| *n == nom)?;
+            let (_, francais, anglais) = LIVREES.iter().find(|(n, _, _)| *n == nom)?;
+            let brut = document(francais, &[("en", anglais)]);
             let c = vec![(FICHIER.to_string(), brut.as_bytes().to_vec())];
             return Some(lue(nom, Ok(c), |_| true));
         }
@@ -321,7 +324,7 @@ impl Source {
         let c = if meta.is_dir() {
             contenu(&dossier, reste)
         } else if meta.is_symlink() {
-            Err("Son dossier est un lien : refusé.".into())
+            Err(tr!("Son dossier est un lien : refusé.").into())
         } else {
             return None;
         };
@@ -338,7 +341,7 @@ impl Source {
     /// Toutes, par nom ; un dossier au nom invalide n'en est pas une.
     pub(crate) fn toutes(&self) -> Vec<Lue> {
         let mut noms: Vec<String> = if self.genre == Genre::Livree {
-            LIVREES.iter().map(|(n, _)| n.to_string()).collect()
+            LIVREES.iter().map(|(n, _, _)| n.to_string()).collect()
         } else {
             let lus = self.dossier().ok().and_then(|d| fs::read_dir(d).ok());
             lus.into_iter()
@@ -363,14 +366,12 @@ impl Source {
             return Ok(l.brut);
         }
         if !l.fichiers.iter().any(|f| f == chemin) {
-            return Err(Erreur::Absente(format!(
-                "Fichier introuvable : « {chemin} »."
-            )));
+            return Err(Erreur::Absente(tr!("Fichier introuvable : « {chemin} ».")));
         }
         let dossier = self.dossier().map_err(Erreur::Refus)?;
         let octets = fs::read(dossier.join(nom).join(chemin)).map_err(disque)?;
         String::from_utf8(octets)
-            .map_err(|_| Erreur::Refus(format!("« {chemin} » n'est pas du texte.")))
+            .map_err(|_| Erreur::Refus(tr!("« {chemin} » n'est pas du texte.")))
     }
 
     pub(crate) fn versions(&self, nom: &str) -> Vec<Version> {
@@ -390,7 +391,8 @@ impl Source {
     fn modifiable(&self) -> Fait<()> {
         if self.genre == Genre::Livree {
             return Err(Erreur::Refus(
-                "Une méthode livrée avec Binome ne change pas : copie-la dans le projet.".into(),
+                tr!("Une méthode livrée avec Binome ne change pas : copie-la dans le projet.")
+                    .into(),
             ));
         }
         Ok(())
@@ -417,7 +419,8 @@ impl Source {
             fs::write(place.join(FICHIER), &l.brut).map_err(disque)?;
         }
         let ecrite = suivi.ecrites.remove(&l.nom).filter(|_| l.connue);
-        let (auteur, quand) = ecrite.unwrap_or_else(|| ("Écrite ailleurs".into(), now_rfc3339()));
+        let (auteur, quand) =
+            ecrite.unwrap_or_else(|| (tr!("Écrite ailleurs").into(), now_rfc3339()));
         let v = Version { id, quand, auteur };
         versions.insert(0, (v.clone(), l.connue));
         for (vieille, _) in versions.drain(versions.len().min(MAX_VERSIONS)..) {
@@ -439,7 +442,7 @@ impl Source {
         let d = self.dossier().map_err(Erreur::Refus)?;
         let place = d.join(nom);
         if !place.exists() && fs::read_dir(&d).is_ok_and(|l| l.count() >= MAX_METHODES) {
-            return Err(Erreur::Refus(format!("{MAX_METHODES} méthodes au plus.")));
+            return Err(Erreur::Refus(tr!("{MAX_METHODES} méthodes au plus.")));
         }
         fs::create_dir_all(&place).map_err(disque)?;
         Ok(place)
@@ -459,13 +462,13 @@ impl Source {
         let avant = self.lire(nom);
         if avant.as_ref().map(|l| l.empreinte.as_str()) != attendue {
             return Err(Erreur::Conflit(if avant.is_some() {
-                format!("« {nom} » existe déjà, ou a changé depuis que tu l'as lue.")
+                tr!("« {nom} » existe déjà, ou a changé depuis que tu l'as lue.")
             } else {
-                format!("« {nom} » a été retirée depuis que tu l'as lue.")
+                tr!("« {nom} » a été retirée depuis que tu l'as lue.")
             }));
         }
         if avant.as_ref().is_some_and(|l| !l.connue) {
-            return Err(Erreur::Conflit(format!(
+            return Err(Erreur::Conflit(tr!(
                 "« {nom} » a été écrite ailleurs : il faut d'abord la relire et l'accepter."
             )));
         }
@@ -475,7 +478,7 @@ impl Source {
         if let Some(avant) = &avant {
             // Un script changé à l'instant ne devient pas connu en passant.
             if empreinte(&suite) != avant.empreinte {
-                return Err(Erreur::Conflit(format!("« {nom} » vient de changer.")));
+                return Err(Erreur::Conflit(tr!("« {nom} » vient de changer.")));
             }
             if avant.brut != brut {
                 self.verser(&mut suivi, avant, false)?;
@@ -495,9 +498,7 @@ impl Source {
         let l = self.lire(nom).ok_or_else(|| absente(nom))?;
         if l.empreinte.is_empty() {
             let raison = l.fiche.err().unwrap_or_default();
-            return Err(Erreur::Refus(format!(
-                "{raison} Retire son dossier toi-même."
-            )));
+            return Err(Erreur::Refus(tr!("{raison} Retire son dossier toi-même.")));
         }
         let mut suivi = self.suivi();
         let v = self.verser(&mut suivi, &l, true)?;
@@ -513,7 +514,7 @@ impl Source {
         let _seul = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
         let l = self.lire(nom).ok_or_else(|| absente(nom))?;
         if l.empreinte != vue {
-            return Err(Erreur::Conflit(format!(
+            return Err(Erreur::Conflit(tr!(
                 "« {nom} » a changé pendant que tu la lisais."
             )));
         }
@@ -527,13 +528,11 @@ impl Source {
         let l = de.lire(nom).ok_or_else(|| absente(nom))?;
         let _seul = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
         if !l.connue {
-            return Err(Erreur::Conflit(format!(
-                "Relis « {nom} » avant de la copier."
-            )));
+            return Err(Erreur::Conflit(tr!("Relis « {nom} » avant de la copier.")));
         }
         l.fiche.map_err(Erreur::Refus)?;
         if self.lire(nom).is_some() {
-            return Err(Erreur::Conflit(format!("« {nom} » y existe déjà.")));
+            return Err(Erreur::Conflit(tr!("« {nom} » y existe déjà.")));
         }
         let place = self.preparer(nom)?;
         if de.genre == Genre::Livree {
@@ -549,7 +548,7 @@ impl Source {
             let mut l = l.iter();
             l.find(|(v, _)| v.id == id).map(|(_, connue)| *connue)
         });
-        let connue = connue.ok_or_else(|| Erreur::Absente("Version introuvable.".into()))?;
+        let connue = connue.ok_or_else(|| Erreur::Absente(tr!("Version introuvable.").into()))?;
         Ok((self.place_version(nom, id), connue))
     }
 
@@ -568,7 +567,7 @@ impl Source {
         if let Some(l) = self.lire(nom) {
             if !connue {
                 return Err(Erreur::Conflit(
-                    "Cette version venait d'ailleurs et n'a pas été acceptée.".into(),
+                    tr!("Cette version venait d'ailleurs et n'a pas été acceptée.").into(),
                 ));
             }
             let brut = fs::read_to_string(place.join(FICHIER)).map_err(disque)?;
@@ -586,4 +585,26 @@ impl Source {
 /// Le même ordre partout : l'empreinte en dépend.
 pub(super) fn trier(contenu: &mut Contenu) {
     contenu.sort_by(|a, b| a.0.split('/').cmp(b.0.split('/')));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_methodes_livrees_disent_la_meme_chose_en_anglais() {
+        for (nom, francais, anglais) in LIVREES {
+            let [a, b] = [francais, anglais].map(|t| Fiche::lire(nom, t).unwrap());
+            assert_eq!(a.mots, b.mots, "{nom}");
+            assert_eq!((a.outils, a.rigueur), (b.outils, b.rigueur), "{nom}");
+            assert_ne!(a.description, b.description, "{nom}");
+            let etapes = |t: &str| {
+                t.lines()
+                    .filter(|l| l.starts_with(char::is_numeric))
+                    .count()
+            };
+            assert_eq!(etapes(francais), etapes(anglais), "{nom}");
+            assert!(etapes(francais) > 3, "{nom}");
+        }
+    }
 }

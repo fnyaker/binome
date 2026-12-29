@@ -3,6 +3,11 @@
 // de Brier. Servie aux cartes comme bibliothèque `apprendre` (global
 // `Apprendre`) ; les modèles Quiz, Prédictions et Débat s'en servent.
 
+import { traducteur } from "../langues/petit";
+import en from "./apprendre.en.json";
+
+const { texte, accord } = traducteur({ en });
+
 /** Un jour du calendrier de l'humain : `2026-01-05`. Deux jours se comparent
  * comme des textes. */
 export type Jour = string;
@@ -19,8 +24,8 @@ export const plusTard = (j: Jour, jours: number): Jour => new Date(minuit(j) + j
 /** « demain », « dans 3 jours ». */
 export function dansCombien(j: Jour, aujourdhui: Jour): string {
   const n = (minuit(j) - minuit(aujourdhui)) / JOUR_MS;
-  if (n <= 0) return "aujourd'hui";
-  return n === 1 ? "demain" : `dans ${n} jours`;
+  if (n <= 0) return texte("aujourd'hui");
+  return n === 1 ? texte("demain") : accord(n, "dans {n} jour", "dans {n} jours");
 }
 
 // ---- La révision espacée -----------------------------------------------------
@@ -135,15 +140,18 @@ const ECART = 10;
 /** Ce qu'il faut en retenir, en une phrase. */
 export function verdict(paris: Pari[]): string {
   const reste = ASSEZ - paris.length;
-  if (reste > 0) {
-    const s = reste > 1 ? "s" : "";
-    return `Encore ${reste} prédiction${s} jugée${s}, et tu verras si ta confiance est bien placée.`;
-  }
+  if (reste > 0)
+    return accord(
+      reste,
+      "Encore {n} prédiction jugée, et tu verras si ta confiance est bien placée.",
+      "Encore {n} prédictions jugées, et tu verras si ta confiance est bien placée.",
+    );
   const annonce = Math.round(moyenne(paris.map((p) => p.sur)));
   const juste = Math.round(100 * moyenne(paris.map((p) => p.juste)));
   const ecart = annonce - juste;
-  const mot = ecart > ECART ? "Trop sûr" : ecart < -ECART ? "Trop prudent" : "Bien placée";
-  return `${mot} : tu annonces ${annonce} % en moyenne, tu as raison ${juste} % du temps.`;
+  if (ecart > ECART) return texte("Trop sûr : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.", { annonce, juste });
+  if (ecart < -ECART) return texte("Trop prudent : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.", { annonce, juste });
+  return texte("Bien placée : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.", { annonce, juste });
 }
 
 // ---- Les textes --------------------------------------------------------------

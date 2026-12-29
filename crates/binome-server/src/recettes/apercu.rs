@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -247,7 +248,7 @@ pub(crate) async fn servir(
 ) -> Response {
     let montree = s.room(projet).ok().and_then(|r| r.recette_montree(recette));
     let Some((cible, domaines)) = montree.and_then(|e| Some((e.cible()?, e.domaines()))) else {
-        return absente("L'application ne tourne pas.");
+        return absente(tr!("L'application ne tourne pas."));
     };
     if let Cible::Ecran(socket) = cible {
         return super::ecran::servir(socket, &vue.ws, coupure, req).await;
@@ -258,7 +259,7 @@ pub(crate) async fn servir(
     let montant = hyper::upgrade::on(&mut req);
     let mut reponse = match envoyer(&cible, req).await {
         Ok(r) => r,
-        Err(_) => return absente("L'application ne répond plus."),
+        Err(_) => return absente(tr!("L'application ne répond plus.")),
     };
     if reponse.status() == StatusCode::SWITCHING_PROTOCOLS {
         let descendant = hyper::upgrade::on(&mut reponse);

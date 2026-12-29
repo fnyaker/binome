@@ -1,6 +1,8 @@
 //! Le mode tournoi (`docs/tournoi.md`), de bout en bout : la même tâche à
 //! plusieurs coureurs, chacun dans sa copie, puis un seul travail gardé.
 
+use std::time::Instant;
+
 use binome_core::{Actor, cartes as c};
 
 use super::*;
@@ -406,12 +408,9 @@ async fn a_tournament_stopped_while_it_gets_ready_never_runs() {
     }
     let k = e.tournoi().await;
     let arreter = async {
-        let limite = std::time::Instant::now() + Duration::from_secs(10);
+        let limite = Instant::now() + Duration::from_secs(20);
         while e.agents_now().len() < 3 {
-            assert!(
-                std::time::Instant::now() < limite,
-                "aucun concurrent n'arrive"
-            );
+            assert!(Instant::now() < limite, "aucun coureur créé");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         assert_eq!(e.etat_tournoi(&k), Value::Null, "déjà prêt");

@@ -623,7 +623,9 @@ async fn call_tool(
         ecrit if !roles::permis(ecrit) && chat.lecture_seule(qui) => {
             Err(roles::LECTURE_SEULE.to_string())
         }
-        change if chat.refuse_en_plan(qui, change) => Err(conduire::PLAN_REFUS.to_string()),
+        change if chat.refuse_en_plan(qui, change) => {
+            Err(binome_langue::dire(conduire::PLAN_REFUS).to_string())
+        }
         projet if HORS_COPIE.contains(&projet) && chat.en_copie(qui) => {
             Err(HORS_COPIE_TEXTE.to_string())
         }

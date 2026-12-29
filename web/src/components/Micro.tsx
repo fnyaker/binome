@@ -22,6 +22,7 @@ import {
 } from "../voix";
 import Icone from "./Icone";
 import PropositionModele from "./PropositionModele";
+import { tr } from "../langues/langue";
 
 /** Réseau coupé : on réessaie à ce rythme, en ms. */
 const REESSAI = 5000;
@@ -132,7 +133,7 @@ export default function Micro(props: {
   const echec = (e: unknown) => {
     setCoupe(horsLigne(e));
     if (horsLigne(e)) return setNote(null);
-    setNote(`Transcription impossible : ${errorText(e)}`);
+    setNote(tr("Transcription impossible : {erreur}", { erreur: errorText(e) }));
     // 409 : le modèle a disparu.
     if (e instanceof Error && e.message.startsWith("409 ")) setPropose("dicter");
   };
@@ -161,7 +162,7 @@ export default function Micro(props: {
       };
       if (relache || parti) {
         lacher();
-        setNote("Le micro est prêt : appuie de nouveau, et parle.");
+        setNote(tr("Le micro est prêt : appuie de nouveau, et parle."));
         return;
       }
       const mimeType = pickMime((m) => MediaRecorder.isTypeSupported(m));
@@ -195,7 +196,7 @@ export default function Micro(props: {
     relache = false;
     // Prêt : le micro s'ouvre sans attendre le PC, qui est peut-être injoignable.
     const st = status()?.action.kind === "record" ? status() : await refetch();
-    if (!st) return setNote("Le PC ne répond pas : réessaie dans un instant.");
+    if (!st) return setNote(tr("Le PC ne répond pas : réessaie dans un instant."));
     const action = st.action;
     if (action.kind === "record") await enregistrer();
     else if (action.kind === "propose") setPropose("dicter");
@@ -285,9 +286,10 @@ export default function Micro(props: {
     window.addEventListener("online", enLigne);
     window.addEventListener(REGLAGES_CHANGES, onSettings);
     // La touche a rouvert le fil (`AppelDuMicro`) : c'est elle qui dicte.
-    if (!appelee()) return;
-    setAppelee(false);
-    parTouche = true;
+    const par = appelee();
+    if (!par) return;
+    setAppelee(null);
+    parTouche = par === "touche";
     // Un instant plus tard : l'état de la voix ne se relit pas pendant sa
     // première lecture.
     queueMicrotask(() => void demarrer());
@@ -310,13 +312,13 @@ export default function Micro(props: {
       <button
         class="micro icon"
         classList={{ recording: enregistre() }}
-        aria-label={enregistre() ? "Arrêter la dictée" : "Dicter"}
+        aria-label={enregistre() ? tr("Arrêter la dictée") : tr("Dicter")}
         aria-pressed={enregistre()}
         aria-keyshortcuts={shortcut().replace(/Ctrl/, "Control")}
         title={
           enregistre()
-            ? "Arrêter la dictée"
-            : `Dicter : ce que tu dis s'écrit dans le champ. Appuie, ou maintiens (${shortcut()}).`
+            ? tr("Arrêter la dictée")
+            : tr("Dicter : ce que tu dis s'écrit dans le champ. Appuie, ou maintiens ({shortcut}).", { shortcut: shortcut() })
         }
         disabled={microTenu() === "conversation"}
         onPointerDown={onPointerDown}
@@ -329,8 +331,8 @@ export default function Micro(props: {
         {/* Sur téléphone, le bouton est grand et dit comment s'en servir. */}
         <Show when={etroite()}>
           <span class="micro-geste" aria-hidden="true">
-            {enregistre() ? "Arrêter" : "Dicter"}
-            <small>{enregistre() ? "ou relâche" : "ou maintiens"}</small>
+            {enregistre() ? tr("Arrêter") : tr("Dicter")}
+            <small>{enregistre() ? tr("ou relâche") : tr("ou maintiens")}</small>
           </span>
         </Show>
       </button>
@@ -339,30 +341,22 @@ export default function Micro(props: {
           <div class="micro-ligne micro-etat">
             <span class="conversation-etat" data-parle="true" role="status">
               <span class="dot" aria-hidden="true" />
-              J'écoute. {status()!.settings.autoSend ? "Le message partira aussitôt." : "Le texte ira dans le champ."}
+              {status()!.settings.autoSend ? tr("J'écoute. Le message partira aussitôt.") : tr("J'écoute. Le texte ira dans le champ.")}
             </span>
             <span class="mono small">{duree(secondes())}</span>
-            <button class="ghost small" title="Échap" onClick={annuler}>
-              Annuler
-            </button>
+            <button class="ghost small" title={tr("Échap")} onClick={annuler}>{tr("Annuler")}</button>
           </div>
         </Show>
         <Show when={transcrit() > 0 && !coupe()}>
-          <p class="micro-note muted small" role="status">
-            Transcription en cours…
-          </p>
+          <p class="micro-note muted small" role="status">{tr("Transcription en cours…")}</p>
         </Show>
         <Show when={gardees() > 0 && (coupe() || transcrit() === 0)}>
           <div class="micro-ligne micro-attente">
             <span class="small" role="status">
               {enAttente(gardees(), coupe())}
             </span>
-            <button class="ghost small" disabled={transcrit() > 0} onClick={() => void partir()}>
-              Réessayer
-            </button>
-            <button class="ghost small" disabled={transcrit() > 0} onClick={() => void toutJeter()}>
-              Jeter
-            </button>
+            <button class="ghost small" disabled={transcrit() > 0} onClick={() => void partir()}>{tr("Réessayer")}</button>
+            <button class="ghost small" disabled={transcrit() > 0} onClick={() => void toutJeter()}>{tr("Jeter")}</button>
           </div>
         </Show>
         {/* Le mot de la fin attend la fin : jamais deux annonces à la fois. */}
@@ -382,7 +376,7 @@ export default function Micro(props: {
             setPropose(null);
             void refetch();
             if (gardees() > 0) void partir();
-            else setNote("Modèle installé : tu peux dicter.");
+            else setNote(tr("Modèle installé : tu peux dicter."));
           }}
         />
       </Show>
@@ -401,7 +395,7 @@ export function AppelDuMicro(props: { projectId: string; onOuvrir: () => void })
     const st = status();
     if (!st || st.action.kind === "off" || e.repeat || e.defaultPrevented || !matchesShortcut(e, st.settings.shortcut)) return;
     e.preventDefault();
-    setAppelee(true);
+    setAppelee("touche");
     props.onOuvrir();
   };
   const relire = () => void refetch();

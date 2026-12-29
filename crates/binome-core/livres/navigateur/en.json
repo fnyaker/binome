@@ -1,0 +1,5 @@
+{
+  "Elle montre à l'humain le navigateur que tu pilotes (ouvrir_page, lire_page, agir_page, voir_page). Elle se pose seule à la première page ouverte.": "It shows the human the browser you drive (ouvrir_page, lire_page, agir_page, voir_page). It places itself when the first page is opened.",
+  "Le navigateur que pilotent les agents, en direct. L'humain peut prendre la main, par exemple pour se connecter à un site.": "The browser the agents drive, live. The human can take over, for example to sign in to a site.",
+  "Navigateur": "Browser"
+}

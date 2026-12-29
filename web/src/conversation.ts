@@ -5,6 +5,7 @@
 import { type LocalServer, wsUrl } from "./api";
 import type { ChatMessage } from "./chat";
 import { insertText } from "./voix";
+import { tr } from "./langues/langue";
 
 export type Mode = "demander" | "noter";
 
@@ -80,9 +81,9 @@ export function appliquer(v: Vu, e: Evenement): Vu {
     case "envoyee":
       return { ...v, ...PARTIE, avis: null, fait: null, derniere: { message: e.message, etapes: e.etapes } };
     case "notee":
-      return { ...v, ...PARTIE, avis: null, fait: `Noté dans la carte Idées : « ${e.texte} »`, derniere: null };
+      return { ...v, ...PARTIE, avis: null, fait: tr("Noté dans la carte Idées : « {texte} »", { texte: e.texte }), derniere: null };
     case "arret":
-      return { ...v, fait: "Agents arrêtés." };
+      return { ...v, fait: tr("Agents arrêtés.") };
     case "avis":
       return { ...v, avis: e.texte };
     case "erreur":
@@ -93,12 +94,12 @@ export function appliquer(v: Vu, e: Evenement): Vu {
 }
 
 export function libelle(v: Vu): string {
-  if (!v.prete) return "Ouverture du micro…";
-  if (v.parle) return "Tu parles…";
-  if (v.transcrit) return "Je transcris…";
-  if (v.etape === "retenue") return "J'attends la suite, prends ton temps.";
-  if (v.etape === "depart") return v.texte === null ? "Je condense…" : "Ça part…";
-  return v.brut === "" ? "J'écoute." : "J'écoute la suite…";
+  if (!v.prete) return tr("Ouverture du micro…");
+  if (v.parle) return tr("Tu parles…");
+  if (v.transcrit) return tr("Je transcris…");
+  if (v.etape === "retenue") return tr("J'attends la suite, prends ton temps.");
+  if (v.etape === "depart") return v.texte === null ? tr("Je condense…") : tr("Ça part…");
+  return v.brut === "" ? tr("J'écoute.") : tr("J'écoute la suite…");
 }
 
 /** Il y a une demande à annuler ou à envoyer, même pas encore transcrite. */
@@ -107,9 +108,9 @@ export const enCours = (v: Vu) => v.brut !== "" || v.parle || v.transcrit;
 /** La conversation se ferme, `coupee` par le réseau ou finie par le moteur : le
  * texte transcrit qui n'est pas parti, à remettre dans le champ, et l'avis. */
 export function fermeture(v: Vu, coupee: boolean): { texte: string; avis: string | null } {
-  const avis = [coupee ? "La connexion avec Binome s'est coupée." : v.avis];
-  if (v.brut !== "") avis.push("Ta demande n'est pas partie : elle est dans le champ, relis-la avant de l'envoyer.");
-  if (v.parle || v.transcrit) avis.push("Ta dernière phrase n'était pas transcrite : redis-la.");
+  const avis = [coupee ? tr("La connexion avec Binome s'est coupée.") : v.avis];
+  if (v.brut !== "") avis.push(tr("Ta demande n'est pas partie : elle est dans le champ, relis-la avant de l'envoyer."));
+  if (v.parle || v.transcrit) avis.push(tr("Ta dernière phrase n'était pas transcrite : redis-la."));
   return { texte: v.brut, avis: avis.filter((a) => a !== null).join(" ") || null };
 }
 
@@ -122,10 +123,10 @@ export const secondes = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", "
  * mot de l'agent, `null` s'il n'est pas venu. */
 export function delai(e: Etapes, premier: number | null): string {
   const etapes = [`transcrite ${secondes(e.transcrite)}`, `pause ${secondes(e.finie)}`];
-  if (e.condensee !== null) etapes.push(`condensée ${secondes(e.condensee)}`);
-  if (premier === null) return `Envoyée ${secondes(e.envoyee)} après ta phrase (${etapes.join(", ")}).`;
-  etapes.push(`envoyée ${secondes(e.envoyee)}`);
-  return `Premier mot ${secondes(e.envoyee + premier)} après ta phrase (${etapes.join(", ")}).`;
+  if (e.condensee !== null) etapes.push(tr("condensée {secondes}", { secondes: secondes(e.condensee) }));
+  if (premier === null) return tr("Envoyée {secondes} après ta phrase ({etapes}).", { secondes: secondes(e.envoyee), etapes: etapes.join(", ") });
+  etapes.push(tr("envoyée {secondes}", { secondes: secondes(e.envoyee) }));
+  return tr("Premier mot {secondes} après ta phrase ({etapes}).", { secondes: secondes(e.envoyee + premier), etapes: etapes.join(", ") });
 }
 
 /** Un agent a commencé à répondre après ce message, dans le même canal. */
@@ -156,5 +157,5 @@ export const mots = (saisie: string) =>
 export function condenseurs(serveurs: LocalServer[], choisi: string): { valeur: string; libelle: string }[] {
   const trouves = serveurs.flatMap((s) => s.models.map((m) => ({ valeur: `${s.id}/${m}`, libelle: `${m} (${s.name})` })));
   if (choisi === "" || trouves.some((t) => t.valeur === choisi)) return trouves;
-  return [...trouves, { valeur: choisi, libelle: `${choisi} (introuvable)` }];
+  return [...trouves, { valeur: choisi, libelle: tr("{choisi} (introuvable)", { choisi }) }];
 }

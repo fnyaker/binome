@@ -18,7 +18,10 @@ const PORT_CARTES = PORT + 2;
 // Le dossier des données est partagé avec les tests (e2e/fichiers.spec.ts
 // écrit dans le dossier de travail d'un projet) : la configuration est relue
 // par chaque processus de test, qui hérite de l'environnement du premier.
+const neuf = !process.env.BINOME_E2E_DATA;
 const DATA = (process.env.BINOME_E2E_DATA ??= mkdtempSync(join(tmpdir(), "binome-e2e-")));
+// Les tests lisent les textes français, et certains appellent le moteur avant d'ouvrir un onglet.
+if (neuf) writeFileSync(join(DATA, "reglages.json"), JSON.stringify({ language: "fr" }));
 // Le moteur ne voit que les faux harness `opencode` et `qwen`, qui lit les images (e2e/harnais) : PATH et
 // HOME isolés, pour que les tests ne dépendent pas de ce qui est installé.
 const HARNAIS = resolve(dirname(fileURLToPath(import.meta.url)), "e2e/harnais");
@@ -140,6 +143,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "off",
+    locale: "fr-FR",
     screenshot: "only-on-failure",
     launchOptions: {
       executablePath: process.env.PW_CHROMIUM || undefined,
@@ -164,8 +168,9 @@ export default defineConfig({
         `cargo build -q -p binome -p binome-agents --bins && ` +
         `env -i PATH=${HARNAIS}:/usr/bin:/bin HOME=${HOME} BINOME_FAUX_HARNESS=${CIBLE}/binome-faux-harness ` +
         `BINOME_CHROMIUM=${process.env.PW_CHROMIUM || chromium.executablePath()} BINOME_NODE=${process.execPath} BINOME_MCP_JS=${MCP_JS} BINOME_TROUSSEAU=memoire ` +
-        `BINOME_MAJ_NPM=http://127.0.0.1:${PORT_MODELES}/npm BINOME_MAJ_GITHUB=http://127.0.0.1:${PORT_MODELES}/github ` +
+        `BINOME_MAJ_NPM=http://127.0.0.1:${PORT_MODELES}/npm BINOME_MAJ_GITHUB=http://127.0.0.1:${PORT_MODELES}/github BINOME_MAJ_PLUGINS=http://127.0.0.1:${PORT_MODELES}/plugins ` +
         `BINOME_GITHUB_API=http://127.0.0.1:${PORT_MODELES}/github-api ` +
+        `BINOME_SONNERIE=http://127.0.0.1:${PORT_MODELES}/sonner/ ` +
         `BINOME_CATALOGUE_MODELES=${CATALOGUE} BINOME_PLUGINS_PROPOSES=${PROPOSES} BINOME_FAUX_TRANSCRIPTEUR="${PHRASE_DICTEE}" ` +
         `${CIBLE}/binome --port ${PORT} --port-cartes ${PORT_CARTES} --no-open --token e2e --data ${DATA}`,
       cwd: "..",

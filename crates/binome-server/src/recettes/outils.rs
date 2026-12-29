@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
 use binome_core::recettes::{DEPLOYER, DONNEES, FICHIER, MONTRER, Recette};
+use binome_langue::{dire, texte, tr};
 use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
@@ -40,7 +41,7 @@ const TAILLES: [(&str, (u32, u32)); 3] = [
 ];
 
 const SANS_NAVIGATEUR: &str =
-    "Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible.";
+    texte!("Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible.");
 
 /// Ce que rend un outil : un texte, et parfois une image PNG.
 pub(crate) struct Rendu {
@@ -55,70 +56,70 @@ impl From<String> for Rendu {
 }
 
 pub(crate) fn tool_list() -> Vec<Value> {
-    let nom = json!({ "type": "string", "description": "Le nom de la recette." });
+    let nom = json!({ "type": "string", "description": tr!("Le nom de la recette.") });
     vec![
         json!({
             "name": "lister_recettes",
-            "description": format!("Les commandes courtes du projet ({FICHIER}) et leur état. Sans fichier : une proposition d'après le projet, à écrire (puis à corriger) toi-même. Noms habituels : lancer, construire, verifier, tester, montrer (l'application, vue par l'humain dans une carte Aperçu), deployer (publier hors du PC, toujours avec l'accord de l'humain). Une application à fenêtre a « ecran »: true au lieu de « serveur » ; des services Compose ont « compose »: \"compose.yaml\" au lieu de « commande » (voir deployer). « donnees » remet les données d'essai."),
+            "description": tr!("Les commandes courtes du projet ({FICHIER}) et leur état. Sans fichier : une proposition d'après le projet, à écrire (puis à corriger) toi-même. Noms habituels : lancer, construire, verifier, tester, montrer (l'application, vue par l'humain dans une carte Aperçu), deployer (publier hors du PC, toujours avec l'accord de l'humain). Une application à fenêtre a « ecran »: true au lieu de « serveur » ; des services Compose ont « compose »: \"compose.yaml\" au lieu de « commande » (voir deployer). « donnees » remet les données d'essai."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "lancer_recette",
-            "description": "Lance une recette et rend une sortie courte : le résultat et les erreurs utiles. Préfère-la aux longues commandes. Si elle dure plus que « attendre », tu reprends la main et tu seras prévenu de la fin. Un serveur (montrer) est relancé seul quand les fichiers changent.",
+            "description": tr!("Lance une recette et rend une sortie courte : le résultat et les erreurs utiles. Préfère-la aux longues commandes. Si elle dure plus que « attendre », tu reprends la main et tu seras prévenu de la fin. Un serveur (montrer) est relancé seul quand les fichiers changent."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "nom": nom,
-                    "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": "Secondes à attendre la fin (45 par défaut)." }
+                    "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": tr!("Secondes à attendre la fin (45 par défaut).") }
                 },
                 "required": ["nom"]
             }
         }),
         json!({
             "name": "lire_journal",
-            "description": "La fin du journal complet de la dernière exécution d'une recette.",
+            "description": tr!("La fin du journal complet de la dernière exécution d'une recette."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recette": nom,
-                    "service": { "type": "string", "description": "Pour des services : un seul d'entre eux." },
-                    "filtre": { "type": "string", "description": "Ne garde que les lignes qui contiennent ce texte." },
-                    "lignes": { "type": "number", "minimum": 1, "maximum": LIGNES_MAX, "description": "100 par défaut." }
+                    "service": { "type": "string", "description": tr!("Pour des services : un seul d'entre eux.") },
+                    "filtre": { "type": "string", "description": tr!("Ne garde que les lignes qui contiennent ce texte.") },
+                    "lignes": { "type": "number", "minimum": 1, "maximum": LIGNES_MAX, "description": tr!("100 par défaut.") }
                 },
                 "required": ["recette"]
             }
         }),
         json!({
             "name": "arreter_recette",
-            "description": "Arrête une recette en cours, serveur compris.",
+            "description": tr!("Arrête une recette en cours, serveur compris."),
             "inputSchema": { "type": "object", "properties": { "nom": nom }, "required": ["nom"] }
         }),
         json!({
             "name": "capturer_apercu",
-            "description": "Une image de l'application servie par une recette (montrer par défaut), avec les messages et les erreurs de sa console. Pour une application à fenêtre (recette « ecran »), sa fenêtre telle qu'elle est. Regarde ton travail avant de dire que c'est fini.",
+            "description": tr!("Une image de l'application servie par une recette (montrer par défaut), avec les messages et les erreurs de sa console. Pour une application à fenêtre (recette « ecran »), sa fenêtre telle qu'elle est. Regarde ton travail avant de dire que c'est fini."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recette": nom,
-                    "chemin": { "type": "string", "description": "La page : /reglages, /?a=1 (/ par défaut)." },
-                    "taille": { "type": "string", "enum": TAILLES.map(|(n, _)| n), "description": "pc par défaut." },
-                    "attendre": { "type": "number", "minimum": 0, "maximum": 30, "description": "Secondes laissées à la page avant l'image (3 par défaut)." }
+                    "chemin": { "type": "string", "description": tr!("La page : /reglages, /?a=1 (/ par défaut).") },
+                    "taille": { "type": "string", "enum": TAILLES.map(|(n, _)| n), "description": tr!("pc par défaut.") },
+                    "attendre": { "type": "number", "minimum": 0, "maximum": 30, "description": tr!("Secondes laissées à la page avant l'image (3 par défaut).") }
                 }
             }
         }),
         json!({
             "name": "demander_avis",
-            "description": "Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Montre dès que l'essentiel marche, sans attendre les tests complets : Binome lance la recette « tester » derrière, sur une copie figée du code. Vérifie d'abord avec capturer_apercu ; la réponse arrive dans le fil.",
+            "description": tr!("Demande à l'humain son avis sur l'application montrée, dans la carte Aperçu (posée s'il n'y en a pas) : bon, à changer, ou annuler. Montre dès que l'essentiel marche, sans attendre les tests complets : Binome lance la recette « tester » derrière, sur une copie figée du code. Vérifie d'abord avec capturer_apercu ; la réponse arrive dans le fil."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "question": { "type": "string", "description": "Ce que tu viens de changer et ce que tu veux savoir, en une phrase." },
+                    "question": { "type": "string", "description": tr!("Ce que tu viens de changer et ce que tu veux savoir, en une phrase.") },
                     "recette": nom,
                     "variantes": {
                         "type": "array", "minItems": 2, "maxItems": 3,
-                        "description": "Quand l'humain veut choisir entre deux ou trois façons de faire : une page de l'application pour chacune (par exemple /?variante=b). Il en garde une.",
+                        "description": tr!("Quand l'humain veut choisir entre deux ou trois façons de faire : une page de l'application pour chacune (par exemple /?variante=b). Il en garde une."),
                         "items": { "type": "object", "required": ["nom", "chemin"], "properties": {
-                            "nom": { "type": "string", "description": "Ce qui la distingue, en deux ou trois mots." },
+                            "nom": { "type": "string", "description": tr!("Ce qui la distingue, en deux ou trois mots.") },
                             "chemin": { "type": "string" }
                         } }
                     }
@@ -127,19 +128,19 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "tester_version",
-            "description": "Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà. Si ces tests sont longs, une recette « tester-vite », qui lit les fichiers changés dans $FICHIERS, passe avant eux.",
+            "description": tr!("Relance les tests complets (la recette « tester ») de la dernière version montrée, en arrière-plan, sur une copie figée du code actuel : après une correction qui ne change pas ce que l'humain voit. demander_avis les lance déjà. Si ces tests sont longs, une recette « tester-vite », qui lit les fichiers changés dans $FICHIERS, passe avant eux."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "noter_bug",
-            "description": "Après avoir corrigé un bug que les tests avaient laissé passer : le test qui échouait avant ta correction et l'attrape maintenant, et quelle sorte de test aurait dû l'attraper. L'humain le lit dans la carte Qualité.",
+            "description": tr!("Après avoir corrigé un bug que les tests avaient laissé passer : le test qui échouait avant ta correction et l'attrape maintenant, et quelle sorte de test aurait dû l'attraper. L'humain le lit dans la carte Qualité."),
             "inputSchema": {
                 "type": "object",
                 "required": ["test", "genre"],
                 "properties": {
-                    "test": { "type": "string", "description": "Son fichier et son nom." },
-                    "genre": { "enum": ["exemple", "limites", "parcours", "image", "moment", "autre"], "description": "exemple : un cas simple de la demande ; limites : valeur limite, propriété, entrée au hasard ; parcours : bout en bout ; image : aspect ; moment : ordre, délai, choses en même temps." },
-                    "resume": { "type": "string", "description": "Le bug en une phrase, si l'humain ne l'a pas signalé lui-même." }
+                    "test": { "type": "string", "description": tr!("Son fichier et son nom.") },
+                    "genre": { "enum": ["exemple", "limites", "parcours", "image", "moment", "autre"], "description": tr!("exemple : un cas simple de la demande ; limites : valeur limite, propriété, entrée au hasard ; parcours : bout en bout ; image : aspect ; moment : ordre, délai, choses en même temps.") },
+                    "resume": { "type": "string", "description": tr!("Le bug en une phrase, si l'humain ne l'a pas signalé lui-même.") }
                 }
             }
         }),
@@ -148,19 +149,19 @@ pub(crate) fn tool_list() -> Vec<Value> {
 
 /// Ceux des services du projet (voir `docs/services.md`).
 pub(crate) fn tool_list_services() -> Vec<Value> {
-    let recette = json!({ "type": "string", "description": "La recette « compose » ; absente : celle du projet." });
+    let recette = json!({ "type": "string", "description": tr!("La recette « compose » ; absente : celle du projet.") });
     vec![
         json!({
             "name": "deployer",
-            "description": "Lance sur ce PC les services du projet (base de données, API, site…) décrits par son fichier Compose, et rend l'état et l'adresse de chacun. Écris compose.yaml toi-même s'il manque. Binome le vérifie : ni privileged, ni réseau de l'hôte, ni dossier hors du projet, ni socket du moteur, ni capacité ajoutée. L'humain accepte avant le lancement. Les autres recettes joignent un port publié à 127.0.0.1. Pour publier hors du PC, c'est la recette « deployer ». lire_journal lit chaque service, arreter_recette les arrête.",
+            "description": tr!("Lance sur ce PC les services du projet (base de données, API, site…) décrits par son fichier Compose, et rend l'état et l'adresse de chacun. Écris compose.yaml toi-même s'il manque. Binome le vérifie : ni privileged, ni réseau de l'hôte, ni dossier hors du projet, ni socket du moteur, ni capacité ajoutée. L'humain accepte avant le lancement. Les autres recettes joignent un port publié à 127.0.0.1. Pour publier hors du PC, c'est la recette « deployer ». lire_journal lit chaque service, arreter_recette les arrête."),
             "inputSchema": { "type": "object", "properties": {
                 "recette": recette,
-                "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": "Secondes à attendre (45 par défaut)." }
+                "attendre": { "type": "number", "minimum": 0, "maximum": ATTENTE_MAX, "description": tr!("Secondes à attendre (45 par défaut).") }
             } }
         }),
         json!({
             "name": "remettre_donnees",
-            "description": format!("Remet les données d'essai du projet à zéro : efface les volumes de ses services, les relance, puis lance la recette « {DONNEES} » qui les remplit, si elle existe. L'humain accepte avant."),
+            "description": tr!("Remet les données d'essai du projet à zéro : efface les volumes de ses services, les relance, puis lance la recette « {DONNEES} » qui les remplit, si elle existe. L'humain accepte avant."),
             "inputSchema": { "type": "object", "properties": { "recette": recette } }
         }),
     ]
@@ -181,30 +182,30 @@ fn bilan(e: &Execution) -> String {
     let duree = format!("{:.1} s", e.duree().as_secs_f64());
     let nom = &e.recette;
     match e.etat() {
-        Etat::Preparation => format!("« {nom} » se prépare depuis {duree}."),
-        Etat::EnCours => format!("« {nom} » est en cours depuis {duree}."),
+        Etat::Preparation => tr!("« {nom} » se prépare depuis {duree}."),
+        Etat::EnCours => tr!("« {nom} » est en cours depuis {duree}."),
         Etat::Prete if e.ailleurs.is_some() => {
-            format!("« {nom} » répond, depuis ta copie : capturer_apercu te la montre.")
+            tr!("« {nom} » répond, depuis ta copie : capturer_apercu te la montre.")
         }
         Etat::Prete if e.bureau() => {
-            format!("« {nom} » est ouverte sur le bureau de l'humain : tu ne la vois pas.")
+            tr!("« {nom} » est ouverte sur le bureau de l'humain : tu ne la vois pas.")
         }
         Etat::Prete if e.definition.est_compose() && e.cible().is_none() => {
-            format!("« {nom} » : les services tournent.")
+            tr!("« {nom} » : les services tournent.")
         }
         Etat::Prete if e.definition.ecran => {
-            format!(
+            tr!(
                 "« {nom} » a ouvert sa fenêtre : l'humain la voit dans une carte Aperçu, capturer_apercu te la montre."
             )
         }
-        Etat::Prete => format!("« {nom} » répond : l'humain la voit dans une carte Aperçu."),
-        Etat::Reussie => format!("« {nom} » a réussi en {duree}."),
+        Etat::Prete => tr!("« {nom} » répond : l'humain la voit dans une carte Aperçu."),
+        Etat::Reussie => tr!("« {nom} » a réussi en {duree}."),
         Etat::Echouee => match e.code() {
-            Some(c) => format!("« {nom} » a échoué en {duree} (code {c})."),
-            None => format!("« {nom} » a échoué en {duree}."),
+            Some(c) => tr!("« {nom} » a échoué en {duree} (code {c})."),
+            None => tr!("« {nom} » a échoué en {duree}."),
         },
-        Etat::Arretee => format!("« {nom} » a été arrêtée après {duree}."),
-        Etat::TropLongue => format!("« {nom} » a dépassé son délai ({duree})."),
+        Etat::Arretee => tr!("« {nom} » a été arrêtée après {duree}."),
+        Etat::TropLongue => tr!("« {nom} » a dépassé son délai ({duree})."),
     }
 }
 
@@ -226,7 +227,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
     let Some(r) = room.recettes_dans(ailleurs)? else {
         let p = room.proposer_recettes_dans(ailleurs)?;
         if p.recettes.is_empty() {
-            return Ok(format!(
+            return Ok(tr!(
                 "Pas encore de recettes, et rien de connu dans le projet. Écris {FICHIER}, par exemple :\n{}",
                 json!({ "version": 1, "recettes": {
                     "tester": { "commande": "…" },
@@ -234,7 +235,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
                 }})
             ));
         }
-        return Ok(format!(
+        return Ok(tr!(
             "Pas encore de recettes. Proposition, à vérifier puis à écrire dans {FICHIER} :\n{}",
             p.json()
         ));
@@ -244,9 +245,9 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
         .iter()
         .map(|(nom, d)| {
             let sorte = match d {
-                _ if d.ecran => " (fenêtre)",
-                _ if d.est_compose() => " (services)",
-                _ if d.serveur => " (serveur)",
+                _ if d.ecran => tr!(" (fenêtre)"),
+                _ if d.est_compose() => tr!(" (services)"),
+                _ if d.serveur => tr!(" (serveur)"),
                 _ => "",
             };
             let texte = if d.description.is_empty() {
@@ -258,7 +259,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
                 .derniere_execution(&cle(ailleurs, nom))
                 .map(|e| format!(" — {}", bilan(&e)))
                 .unwrap_or_default();
-            format!("- {nom}{sorte} : {texte}{etat}")
+            tr!("- {nom}{sorte} : {texte}{etat}")
         })
         .collect();
     for nom in r.recettes.keys() {
@@ -274,7 +275,7 @@ async fn lister(room: &Room, ailleurs: Option<&Ailleurs>) -> Result<String, Stri
 /// en sort.
 async fn accorder(room: &Room, agent: &Instance, nom: &str, r: &Recette) -> Result<(), String> {
     let chat = room.chat();
-    let titre = format!("Lancer « {nom} » : {}", r.quoi());
+    let titre = tr!("Lancer « {nom} » : {}", r.quoi());
     let publie = nom == DEPLOYER;
     let sorte = if publie {
         ApprovalKind::Push
@@ -287,7 +288,7 @@ async fn accorder(room: &Room, agent: &Instance, nom: &str, r: &Recette) -> Resu
             .await?;
         // Le fichier a pu changer pendant que l'humain lisait la demande.
         if room.plan_services(r, Some(agent))?.empreinte() != plan.empreinte() {
-            return Err(format!("{} a changé entre-temps : relance-la.", r.compose));
+            return Err(tr!("{} a changé entre-temps : relance-la.", r.compose));
         }
     } else if publie || chat.moteur_des_recettes(Some(agent)).await?.is_none() {
         chat.approve(agent, sorte, &titre).await?;
@@ -304,24 +305,24 @@ async fn lancer(
 ) -> Result<String, String> {
     let attendre = num_arg(args, "attendre")?.unwrap_or(ATTENTE);
     if !(0.0..=ATTENTE_MAX).contains(&attendre) {
-        return Err(format!("« attendre » va de 0 à {ATTENTE_MAX} secondes."));
+        return Err(tr!("« attendre » va de 0 à {ATTENTE_MAX} secondes."));
     }
     if ailleurs.is_some() && nom == DEPLOYER {
         return Err(
-            "« deployer » part du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie.".into(),
+            tr!("« deployer » part du projet, pas de ta copie : rends d'abord ton travail avec rendre_copie.").into(),
         );
     }
     let recettes = room.recettes_dans(ailleurs)?.ok_or_else(|| {
-        format!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
+        tr!("Le projet n'a pas de recettes : écris {FICHIER} (voir lister_recettes).")
     })?;
     let recette = recettes.trouver(nom)?;
     if ailleurs.is_some() && recette.est_compose() {
-        return Err(PAS_EN_COPIE.into());
+        return Err(dire(PAS_EN_COPIE).into());
     }
     accorder(room, agent, nom, recette).await?;
     // Le fichier a pu changer pendant que l'humain lisait la demande.
     if room.recettes_dans(ailleurs)?.as_ref() != Some(&recettes) {
-        return Err("Les recettes ont changé entre-temps : relance-la.".into());
+        return Err(tr!("Les recettes ont changé entre-temps : relance-la.").into());
     }
     let mut e = room.lancer_recette_dans(nom, Some(agent), ailleurs)?;
     let fin = Instant::now() + Duration::from_secs_f64(attendre);
@@ -337,7 +338,7 @@ async fn lancer(
             _ => return Ok(rapport_complet(room, &e).await),
         }
     }
-    Ok(format!(
+    Ok(tr!(
         "{} Tu seras prévenu de la fin ; lire_journal montre où elle en est.",
         bilan(&e)
     ))
@@ -366,7 +367,7 @@ async fn remettre_donnees(room: &Room, agent: &Instance, args: &Value) -> Result
         Some(nom) => nom.to_string(),
         None => room.recette_des_donnees()?,
     };
-    let titre = format!("Effacer les données d'essai de « {nom} », puis relancer");
+    let titre = tr!("Effacer les données d'essai de « {nom} », puis relancer");
     let recettes = room.recettes()?;
     room.chat()
         .approve(agent, ApprovalKind::Delete, &titre)
@@ -378,24 +379,24 @@ async fn remettre_donnees(room: &Room, agent: &Instance, args: &Value) -> Result
         }
     }
     if room.recettes()? != recettes {
-        return Err("Les recettes ont changé entre-temps : recommence.".into());
+        return Err(tr!("Les recettes ont changé entre-temps : recommence.").into());
     }
-    let me = room.me.upgrade().ok_or("Le projet est fermé.")?;
+    let me = room.me.upgrade().ok_or(tr!("Le projet est fermé."))?;
     let (dire, dite) = tokio::sync::oneshot::channel();
     let agent = agent.clone();
     tokio::spawn(async move {
         let fin = me.remettre_donnees(&nom, Some(&agent)).await;
         // Personne n'attend plus : l'agent le lit dans le fil.
         if let Err(fin) = dire.send(fin) {
-            let texte = fin.unwrap_or_else(|e| format!("Données d'essai : {e}"));
+            let texte = fin.unwrap_or_else(|e| tr!("Données d'essai : {e}"));
             let vers = std::slice::from_ref(&agent);
             me.chat()
                 .deliver(&binome_core::Actor::system(), &texte, vers);
         }
     });
     match tokio::time::timeout(Duration::from_secs_f64(ATTENTE), dite).await {
-        Ok(fin) => fin.map_err(|_| "La remise à zéro s'est interrompue.".to_string())?,
-        Err(_) => Ok("La remise à zéro continue. Tu seras prévenu de la fin.".into()),
+        Ok(fin) => fin.map_err(|_| tr!("La remise à zéro s'est interrompue.").to_string())?,
+        Err(_) => Ok(tr!("La remise à zéro continue. Tu seras prévenu de la fin.").into()),
     }
 }
 
@@ -409,14 +410,14 @@ async fn lire_journal(
     let lignes = num_arg(args, "lignes")?.map_or(LIGNES, |n| (n as usize).clamp(1, LIGNES_MAX));
     let e = room
         .derniere_execution(nom)
-        .ok_or_else(|| format!("« {nom} » n'a pas encore été lancée."))?;
+        .ok_or_else(|| tr!("« {nom} » n'a pas encore été lancée."))?;
     let journal = match opt_text_arg(args, "service")? {
         Some(s) => room.journal_service(&e, s).await?,
         None => e.journal(),
     };
     let texte = extrait(&journal, filtre, lignes);
     if texte.is_empty() {
-        return Ok(format!("{} Aucune ligne.", bilan(&e)));
+        return Ok(tr!("{} Aucune ligne.", bilan(&e)));
     }
     let trop = texte.chars().count().saturating_sub(CARACTERES_MAX);
     let fin: String = texte.chars().skip(trop).collect();
@@ -429,7 +430,7 @@ pub(crate) fn page(chemin: Option<&str>) -> Result<&str, String> {
     if chemin.starts_with('/') && !chemin.chars().any(|c| c.is_control() || c == ' ') {
         return Ok(chemin);
     }
-    Err("« chemin » commence par / et n'a pas d'espace.".into())
+    Err(tr!("« chemin » commence par / et n'a pas d'espace.").into())
 }
 
 /// L'aperçu tel qu'on vient de le prendre.
@@ -454,10 +455,10 @@ pub(super) async fn photographier(
     let (_, taille) = TAILLES
         .into_iter()
         .find(|(n, _)| *n == voulue)
-        .ok_or("« taille » vaut pc, tablette ou telephone.")?;
-    let montree = room.recette_montree(nom).ok_or_else(|| {
-        format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
-    })?;
+        .ok_or(tr!("« taille » vaut pc, tablette ou telephone."))?;
+    let montree = room
+        .recette_montree(nom)
+        .ok_or_else(|| tr!("Aucune application ne répond : lance d'abord la recette « {nom} »."))?;
     // Une fenêtre se photographie telle qu'elle est, sans navigateur.
     if let Some(Cible::Ecran(socket)) = montree.cible() {
         let (png, taille) = ecran::photographier(&socket).await?;
@@ -472,12 +473,13 @@ pub(super) async fn photographier(
         });
     }
     if montree.cible().is_none() {
-        return Err(format!(
+        return Err(tr!(
             "« {nom} » n'a rien à montrer ici : elle est sur le bureau de l'humain, ou ses services n'ont pas de page."
         ));
     }
-    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(SANS_NAVIGATEUR)?;
-    let base = api::adresse(s, &room.id, nom).ok_or("L'origine des cartes n'est pas démarrée.")?;
+    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(dire(SANS_NAVIGATEUR))?;
+    let base =
+        api::adresse(s, &room.id, nom).ok_or(tr!("L'origine des cartes n'est pas démarrée."))?;
     let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
     let domaines = montree.domaines();
     let c = capture::capturer(&navigateur, &adresse, taille, pose, domaines.as_deref()).await?;
@@ -503,27 +505,31 @@ async fn capturer(
     let photo = photographier(s, room, nom, chemin, voulue, pose)
         .await
         .map_err(|e| {
-            if e == SANS_NAVIGATEUR {
-                format!("{e} Demande à l'humain de regarder la carte Aperçu (demander_avis).")
+            if e == dire(SANS_NAVIGATEUR) {
+                tr!("{e} Demande à l'humain de regarder la carte Aperçu (demander_avis).")
             } else {
                 e
             }
         })?;
     let (c, taille) = (photo.capture, photo.taille);
-    let quoi = if photo.fenetre { "La fenêtre" } else { chemin };
-    let mut texte = format!("{quoi} en {}×{}.", taille.0, taille.1);
+    let quoi = if photo.fenetre {
+        tr!("La fenêtre")
+    } else {
+        chemin
+    };
+    let mut texte = tr!("{quoi} en {}×{}.", taille.0, taille.1);
     let perdue = room
         .derniere_execution(nom)
         .is_some_and(|d| d.id != photo.montree && d.etat().finie());
     if perdue {
-        texte.push_str(" Attention : la dernière version ne démarre pas, c'est la précédente qui est montrée (lire_journal).");
+        texte.push_str(tr!(" Attention : la dernière version ne démarre pas, c'est la précédente qui est montrée (lire_journal)."));
     }
     if photo.fenetre {
         // Ce qu'elle écrit est dans son journal.
     } else if c.console.is_empty() {
-        texte.push_str(" Console vide.");
+        texte.push_str(tr!(" Console vide."));
     } else {
-        texte.push_str(&format!(" Console :\n{}", c.console.join("\n")));
+        texte.push_str(&tr!(" Console :\n{}", c.console.join("\n")));
     }
     Ok(Rendu {
         texte,
@@ -575,9 +581,9 @@ pub(crate) async fn call(
         "lire_journal" => lire_journal(room, ailleurs, args).await,
         "arreter_recette" => text_arg(args, "nom").map(|nom| {
             if room.arreter_recette(&cle(ailleurs, nom)) {
-                format!("« {nom} » s'arrête.")
+                tr!("« {nom} » s'arrête.")
             } else {
-                format!("« {nom} » ne tournait pas.")
+                tr!("« {nom} » ne tournait pas.")
             }
         }),
         "demander_avis" => room

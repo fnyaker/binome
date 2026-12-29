@@ -14,6 +14,7 @@
 //!    vérifier qu'il répond et connaître ses capacités.
 
 pub mod acp;
+pub mod barriere;
 pub mod catalog;
 pub mod connexion;
 pub mod container;

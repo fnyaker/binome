@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use binome_core::Actor;
 use binome_core::protocol::{AgentState, MessageStatus};
+use binome_langue::tr;
 use binome_partage::{Depot, Echec, Partage, Reunion};
 use binome_store::heritage::Workspace;
 use binome_store::{ProjectAgent, ProjectInfo};
@@ -52,7 +53,7 @@ pub(crate) fn part_du_projet(outil: &str) -> bool {
 pub(crate) fn tool_list() -> Vec<Value> {
     vec![json!({
         "name": "partager",
-        "description": "Fait entrer ton travail dans le projet maintenant, et apporte dans ton dossier celui des autres. Binome le fait déjà à la fin de chacun de tes tours : à appeler quand un autre a besoin tout de suite de ce qui est fini, ou pour reprendre ce qu'il vient de faire.",
+        "description": tr!("Fait entrer ton travail dans le projet maintenant, et apporte dans ton dossier celui des autres. Binome le fait déjà à la fin de chacun de tes tours : à appeler quand un autre a besoin tout de suite de ce qui est fini, ou pour reprendre ce qu'il vient de faire."),
         "inputSchema": { "type": "object", "properties": {} }
     })]
 }
@@ -60,11 +61,11 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Ce que la consigne dit à un agent dans le dossier d'un fil.
 pub(super) fn consigne(tools: bool) -> String {
     let tout_de_suite = if tools {
-        " partager le fait tout de suite."
+        tr!(" partager le fait tout de suite.")
     } else {
         ""
     };
-    format!(
+    tr!(
         " Tu travailles dans le dossier de ce fil, à part de celui du projet : à la fin de chacun de tes tours, Binome fait entrer ton travail dans le projet et t'apporte celui des autres.{tout_de_suite} Ce que .gitignore écarte (dépendances installées, .env, ce qui se construit) n'y est pas : réinstalle ce qu'il te faut. L'historique Git n'y est pas non plus."
     )
 }
@@ -125,20 +126,20 @@ impl Echange {
         let mut dit = Vec::new();
         if !self.entres.is_empty() {
             let entres = liste(&self.entres);
-            dit.push(format!("Ton travail est dans le projet : {entres}."));
+            dit.push(tr!("Ton travail est dans le projet : {entres}."));
         }
         if !self.recus.is_empty() {
             dit.push(arrives(&self.recus));
         }
         if dit.is_empty() {
-            dit.push("Rien à partager : le projet a déjà tout ton travail.".into());
+            dit.push(tr!("Rien à partager : le projet a déjà tout ton travail.").into());
         }
         Ok(dit.join(" "))
     }
 }
 
 fn arrives(recus: &[String]) -> String {
-    format!(
+    tr!(
         "Le travail des autres est arrivé dans ton dossier : {}.",
         liste(recus)
     )
@@ -189,7 +190,7 @@ impl Inner {
     ) -> Option<(PathBuf, Dossier)> {
         let dossier = self.dossier_de_fil(qui.fil());
         if !dossier.is_dir() {
-            let detail = Some("Préparation du dossier de ce fil…".to_string());
+            let detail = Some(tr!("Préparation du dossier de ce fil…").to_string());
             let mut st = self.state.lock().unwrap();
             self.set_state(&mut st, qui, AgentState::Starting, detail);
         }
@@ -217,7 +218,7 @@ impl Inner {
                 }
                 self.dire_dans(
                     qui.fil(),
-                    &format!("Ce fil n'a pas pu avoir son dossier ({e}) : il travaille directement dans celui du projet."),
+                    &tr!("Ce fil n'a pas pu avoir son dossier ({e}) : il travaille directement dans celui du projet."),
                 );
                 None
             }
@@ -250,7 +251,7 @@ impl Inner {
         }
         // Un échec se verra bien assez à la fin du tour.
         let fait = self
-            .partager(qui, agent, d, None, "Au début d'un tour")
+            .partager(qui, agent, d, None, tr!("Au début d'un tour"))
             .await;
         if let Ok(p) = fait {
             self.retenir_les_arrives(qui, &p);
@@ -270,7 +271,7 @@ impl Inner {
                 .collect();
             self.prevenir(
                 qui,
-                vec![format!("Message de Binome : {debut}{}", lettres.as_str())],
+                vec![tr!("Message de Binome : {debut}{}", lettres.as_str())],
             );
         }
     }
@@ -302,7 +303,7 @@ impl Inner {
         tour.partir_pour(message);
         let (moi, d) = (self.clone(), d.clone());
         let dossier = self.dossier_de_fil(&d.fil);
-        let titre = format!("{}, dans un fil", agent.name.trim());
+        let titre = tr!("{}, dans un fil", agent.name.trim());
         let (fil, projet) = (d.fil.clone(), d.projet);
         let fait = tokio::task::spawn_blocking(move || {
             moi.avec_le_depot(|depot| depot.partager(&cle(&fil), &dossier, &projet, &titre))
@@ -323,7 +324,7 @@ impl Inner {
             restes(&fait.ecarts, p.dits.entry(d.fil).or_default())
         };
         if !neufs.is_empty() {
-            let dit = format!(
+            let dit = tr!(
                 "Message de Binome : ces fichiers restent dans le dossier de ce fil et n'entrent pas dans le projet (trop gros, secrets, ou d'un genre qui ne se partage pas) : {}.",
                 liste(&neufs)
             );
@@ -357,7 +358,7 @@ impl Inner {
                 let nom = agent.name.trim();
                 self.dire_dans(
                     qui.fil(),
-                    &format!("Le travail de « {nom} » n'est pas encore dans le projet ({e}). Rien n'est perdu : il y entrera à la fin de son prochain tour."),
+                    &tr!("Le travail de « {nom} » n'est pas encore dans le projet ({e}). Rien n'est perdu : il y entrera à la fin de son prochain tour."),
                 );
                 Vec::new()
             }
@@ -436,19 +437,19 @@ impl Chat {
     /// Partage maintenant ; l'erreur dit ce qu'il faut régler.
     pub(crate) async fn partager(&self, qui: &Instance) -> Result<String, String> {
         let d = self.son_dossier(qui).ok_or(
-            "Tu travailles directement dans le projet : il n'y a rien à partager.".to_string(),
+            tr!("Tu travailles directement dans le projet : il n'y a rien à partager.").to_string(),
         )?;
-        let project = self.project().ok_or("Projet illisible.")?;
+        let project = self.project().ok_or(tr!("Projet illisible."))?;
         let agent = self
             .inner
             .agent_dans(&project, qui)
-            .ok_or("Tu ne fais plus partie du projet.")?;
+            .ok_or(tr!("Tu ne fais plus partie du projet."))?;
         let message = self.dernier_message(qui);
         let fait = self
             .inner
             .partager(qui, &agent, &d, message.as_deref(), "Partage")
             .await;
-        fait.map_err(|e| format!("Le partage n'a pas pu se faire : {e}"))?
+        fait.map_err(|e| tr!("Le partage n'a pas pu se faire : {e}"))?
             .dire()
     }
 }

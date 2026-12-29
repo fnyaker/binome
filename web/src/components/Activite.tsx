@@ -6,6 +6,7 @@ import {
   duree,
   enCeMoment,
   etatOutil,
+  etapes,
   faitMaintenant,
   finDePensee,
   outilEnCours,
@@ -16,6 +17,7 @@ import { actorColor } from "../api";
 import { decouperTitre, nomDe } from "../code";
 import { RepriseAgent } from "./RepriseAgent";
 import { type ChatMessage, type ChatState, FIL, type Mentionable } from "../chat";
+import { tr, trn } from "../langues/langue";
 
 /** L'heure, à la seconde, tant que le composant est affiché. */
 function horloge() {
@@ -41,8 +43,8 @@ export function EnCeMoment(props: {
 }) {
   const lignes = createMemo(() => enCeMoment(props.agents, props.chat, props.canal));
   return (
-    <div class="en-ce-moment" role="group" aria-label="Agents">
-      <Index each={lignes()} fallback={<span class="muted small">Aucun agent</span>}>
+    <div class="en-ce-moment" role="group" aria-label={tr("Agents")}>
+      <Index each={lignes()} fallback={<span class="muted small">{tr("Aucun agent")}</span>}>
         {(l) => <Agent l={l()} projectId={props.projectId} chat={props.chat} canal={props.canal} onCanal={props.onCanal} />}
       </Index>
     </div>
@@ -63,15 +65,16 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
       <Show when={l().ailleurs[0]}>
         {(f) => (
           <button class="link small pill-suite" onClick={() => props.onCanal(f().id)}>
-            {f().id === FIL ? "Travaille dans le fil principal" : `Travaille dans « ${f().nom} »`}
-            {l().ailleurs.length > 1 ? ` et ${l().ailleurs.length - 1} autre${l().ailleurs.length > 2 ? "s" : ""}` : ""}
+            {f().id === FIL ? tr("Travaille dans le fil principal") : tr("Travaille dans « {nom} »", { nom: f().nom })}
+            {l().ailleurs.length > 1 ? ` ${trn(l().ailleurs.length - 1, "et {n} autre", "et {n} autres")}` : ""}
           </button>
         )}
       </Show>
       <Show when={l().attente > 0}>
         <span class="pill-suite">
-          {l().attente === 1 ? "Lira ton message" : `Lira tes ${l().attente} messages`}{" "}
-          {l().pause ? "quand tu le feras reprendre" : "à la fin de ce tour"}
+          {l().pause
+            ? trn(l().attente, "Lira ton message quand tu le feras reprendre", "Lira tes {n} messages quand tu le feras reprendre")
+            : trn(l().attente, "Lira ton message à la fin de ce tour", "Lira tes {n} messages à la fin de ce tour")}
         </span>
       </Show>
       <RepriseAgent projectId={props.projectId} agentId={l().id} fil={props.canal} nom={l().nom} chat={props.chat} />
@@ -82,11 +85,13 @@ function Agent(props: { l: EnActivite; projectId: string; chat: ChatState; canal
 /** Sous le message qui s'écrit : l'étape en cours et la fin de la réflexion.
  * Un outil en cours est déjà nommé juste au-dessus : on ne le répète pas. */
 export function EnTrain(props: { m: ChatMessage; attend: boolean }) {
+  // Le même choix que `faitMaintenant` : rien en cours, et rien d'écrit en dernier.
+  const reflechit = () => !props.attend && !outilEnCours(props.m) && etapes(props.m).at(-1)?.t !== "texte";
   const quoi = () =>
-    props.attend ? "Attend ton accord" : outilEnCours(props.m) ? "Au travail" : faitMaintenant(props.m);
+    props.attend ? tr("Attend ton accord") : outilEnCours(props.m) ? tr("Au travail") : faitMaintenant(props.m);
   return (
     <div class="en-train">
-      <Show when={quoi() === "Réfléchit" && finDePensee(props.m.thought)}>
+      <Show when={reflechit() && finDePensee(props.m.thought)}>
         {(p) => <p class="pensee">{p()}</p>}
       </Show>
       <span class="en-train-quoi">
@@ -102,20 +107,20 @@ export function Reflexion(props: { m: ChatMessage }) {
   return (
     <Show when={props.m.thought}>
       <details class="thought">
-        <summary>Réflexion</summary>
+        <summary>{tr("Réflexion")}</summary>
         <div class="thought-text">{props.m.thought}</div>
       </details>
     </Show>
   );
 }
 
-const MARQUES = { pending: "à faire", in_progress: "en cours", completed: "fait" };
+const MARQUES = { pending: tr("à faire"), in_progress: tr("en cours"), completed: tr("fait") };
 
 export function Plan(props: { m: ChatMessage }) {
   const plan = () => planDe(props.m);
   return (
     <Show when={plan().length > 0}>
-      <ul class="activity plan" aria-label="Plan">
+      <ul class="activity plan" aria-label={tr("Plan")}>
         <Index each={plan()}>
           {(e) => (
             <li data-status={e().status}>
@@ -143,7 +148,7 @@ export function Outils(props: {
     <div class="outils">
       <Show when={avant().length > 0}>
         <details class="outils-avant">
-          <summary>{avant().length === 1 ? "1 action avant" : `${avant().length} actions avant`}</summary>
+          <summary>{trn(avant().length, "{n} action avant", "{n} actions avant")}</summary>
           <Index each={avant()}>{(o) => <UnOutil o={o()} fini={props.fini} onOuvrir={props.onOuvrir} />}</Index>
         </details>
       </Show>
@@ -161,7 +166,7 @@ function UnOutil(props: { o: Outil; fini: boolean; onOuvrir: (chemin: string) =>
   const Fichier = (p: { chemin: string; texte: string }) => (
     <button
       class="lien-fichier"
-      title={`Ouvrir ${p.chemin} dans la carte Code`}
+      title={tr("Ouvrir {chemin} dans la carte Code", { chemin: p.chemin })}
       onClick={(e) => {
         e.preventDefault();
         props.onOuvrir(p.chemin);
@@ -185,7 +190,7 @@ function UnOutil(props: { o: Outil; fini: boolean; onOuvrir: (chemin: string) =>
             </>
           )}
         </For>
-        <Show when={titre().autres.length > AUTRES}> et {titre().autres.length - AUTRES} de plus</Show>
+        <Show when={titre().autres.length > AUTRES}>{" "}{trn(titre().autres.length - AUTRES, "et {n} de plus", "et {n} de plus")}</Show>
       </span>
       <Show when={etat()}>{(e) => <span class="activity-etat">{e()}</span>}</Show>
     </>

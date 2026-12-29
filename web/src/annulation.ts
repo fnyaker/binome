@@ -5,6 +5,7 @@
 
 import { type LoroDoc, UndoManager } from "loro-crdt";
 import { createSignal } from "solid-js";
+import { tr } from "./langues/langue";
 
 /** Deux écritures d'une même suite, plus rapprochées, font une étape. */
 const FUSION_MS = 800;
@@ -95,7 +96,7 @@ export class Annulation {
     try {
       // Dit au journal. Rien à faire : le message irait au geste suivant.
       if (annuler ? this.canUndo() : this.canRedo())
-        this.doc.setNextCommitMessage(annuler ? "annulation" : "rétablissement");
+        this.doc.setNextCommitMessage(annuler ? tr("annulation") : tr("rétablissement"));
       const pas = de.at(-1);
       if (!pas || this.sommet(annuler) > pas.sommet) return annuler ? this.loro.undo() : this.loro.redo();
       de.pop();

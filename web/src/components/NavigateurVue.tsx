@@ -20,6 +20,7 @@ import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
 import Icone from "./Icone";
 import "../navigateur.css";
+import { tr } from "../langues/langue";
 
 /** La souris bouge plus vite que la page ne se redessine. */
 const MOUVEMENT_MS = 40;
@@ -163,12 +164,12 @@ export default function NavigateurVue(props: {
       <div class="carte-corps navigateur" classList={{ humain: humain() }}>
         <div class="carte-marques" onPointerDown={sans}>
           <span class="carte-marque" classList={{ danger: !liee() || vu()?.injoignable }} role="status">
-            {liee() ? dire(vu(), nomDe(vu()?.agent ?? "")) : "Reconnexion…"}
+            {liee() ? dire(vu(), nomDe(vu()?.agent ?? "")) : tr("Reconnexion…")}
           </span>
           <Show when={(etat()?.ouverts.length ?? 0) > 1}>
             <select
               class="navigateur-agents"
-              aria-label="Navigateur montré"
+              aria-label={tr("Navigateur montré")}
               value={vu()?.agent ?? ""}
               onChange={(e) => regarder(e.currentTarget.value)}
             >
@@ -178,15 +179,13 @@ export default function NavigateurVue(props: {
           <span class="navigateur-commandes">
             <Show when={vu()}>
               <button class="carte-marque" aria-pressed={humain() ? "true" : "false"} onClick={() => main(!humain())}>
-                {humain() ? "Rendre la main" : "Prendre la main"}
+                {humain() ? tr("Rendre la main") : tr("Prendre la main")}
               </button>
               <button
                 class="carte-marque"
-                title="Ferme ce navigateur et oublie ses cookies et ses connexions"
+                title={tr("Ferme ce navigateur et oublie ses cookies et ses connexions")}
                 onClick={() => faire({ type: "fermer" })}
-              >
-                Fermer
-              </button>
+              >{tr("Fermer")}</button>
             </Show>
           </span>
         </div>
@@ -195,18 +194,18 @@ export default function NavigateurVue(props: {
           <Show
             when={vu()}
             fallback={
-              <select aria-label="Pour quel agent" value={agent()} onChange={(e) => setChoisi(e.currentTarget.value)}>
+              <select aria-label={tr("Pour quel agent")} value={agent()} onChange={(e) => setChoisi(e.currentTarget.value)}>
                 <For each={props.agents}>{(a) => <option value={a.id}>{a.name}</option>}</For>
               </select>
             }
           >
-            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "retour" })} aria-label="Page précédente" title="Page précédente">
+            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "retour" })} aria-label={tr("Page précédente")} title={tr("Page précédente")}>
               <Icone nom="retour" taille={16} />
             </button>
-            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "avancer" })} aria-label="Page suivante" title="Page suivante">
+            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "avancer" })} aria-label={tr("Page suivante")} title={tr("Page suivante")}>
               <Icone nom="avancer" taille={16} />
             </button>
-            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "recharger" })} aria-label="Recharger la page" title="Recharger la page">
+            <button type="button" class="icon" disabled={!humain()} onClick={() => faire({ type: "recharger" })} aria-label={tr("Recharger la page")} title={tr("Recharger la page")}>
               <Icone nom="recharger" taille={16} />
             </button>
           </Show>
@@ -215,17 +214,15 @@ export default function NavigateurVue(props: {
             inputmode="url"
             autocapitalize="off"
             spellcheck={false}
-            aria-label="Adresse"
-            placeholder="exemple.fr ou localhost:5173"
+            aria-label={tr("Adresse")}
+            placeholder={tr("exemple.fr ou localhost:5173")}
             value={saisie() ?? vu()?.adresse ?? ""}
             onInput={(e) => setSaisie(e.currentTarget.value)}
           />
-          <button class="small" title="Aller à cette adresse autorise ce site et te donne la main">
-            Aller
-          </button>
+          <button class="small" title={tr("Aller à cette adresse autorise ce site et te donne la main")}>{tr("Aller")}</button>
           <Show when={vu()}>
             <select
-              aria-label="Taille de l'écran"
+              aria-label={tr("Taille de l'écran")}
               disabled={!humain()}
               value={vu()!.taille.nom}
               onChange={(e) => faire({ type: "taille", nom: e.currentTarget.value })}
@@ -236,7 +233,7 @@ export default function NavigateurVue(props: {
         </form>
 
         <Show when={(vu()?.onglets.length ?? 0) > 1}>
-          <div class="navigateur-onglets" role="group" aria-label="Onglets" onPointerDown={sans}>
+          <div class="navigateur-onglets" role="group" aria-label={tr("Onglets")} onPointerDown={sans}>
             <For each={vu()!.onglets}>
               {(o) => (
                 <span>
@@ -247,12 +244,12 @@ export default function NavigateurVue(props: {
                     title={o.titre}
                     onClick={() => faire({ type: "onglet", id: o.id })}
                   >
-                    {o.titre || "Sans titre"}
+                    {o.titre || tr("Sans titre")}
                   </button>
                   <button
                     class="icon"
                     disabled={!humain()}
-                    aria-label={`Fermer l'onglet ${o.titre}`}
+                    aria-label={tr("Fermer l'onglet {titre}", { titre: o.titre })}
                     onClick={() => faire({ type: "fermerOnglet", id: o.id })}
                   >
                     <Icone nom="fermer" taille={16} />
@@ -269,38 +266,27 @@ export default function NavigateurVue(props: {
           </p>
         </Show>
         <Show when={vu()?.question != null}>
-          <div class="navigateur-avis" role="alertdialog" aria-label="Question de la page" onPointerDown={sans}>
-            <span>La page demande : « {vu()!.question} »</span>
-            <button class="small primary" onClick={() => faire({ type: "repondre", accepter: true })}>
-              Accepter
-            </button>
-            <button class="small" onClick={() => faire({ type: "repondre", accepter: false })}>
-              Refuser
-            </button>
+          <div class="navigateur-avis" role="alertdialog" aria-label={tr("Question de la page")} onPointerDown={sans}>
+            <span>{tr("La page demande : « {question} »", { question: vu()!.question })}</span>
+            <button class="small primary" onClick={() => faire({ type: "repondre", accepter: true })}>{tr("Accepter")}</button>
+            <button class="small" onClick={() => faire({ type: "repondre", accepter: false })}>{tr("Refuser")}</button>
           </div>
         </Show>
         <Show when={(vu()?.bloques.length ?? 0) > 0}>
           <div class="navigateur-avis" onPointerDown={sans}>
-            <span class="small muted" title={vu()!.bloques.join(", ")}>
-              Bloqués par tes règles réseau : {vu()!.bloques.join(", ")}
-            </span>
-            <button class="small" onClick={() => faire({ type: "autoriser", domaines: vu()!.bloques })}>
-              Autoriser et recharger
-            </button>
+            <span class="small muted" title={vu()!.bloques.join(", ")}>{tr("Bloqués par tes règles réseau : {bloques}", { bloques: vu()!.bloques.join(", ") })}</span>
+            <button class="small" onClick={() => faire({ type: "autoriser", domaines: vu()!.bloques })}>{tr("Autoriser et recharger")}</button>
           </div>
         </Show>
 
         <div class="navigateur-scene">
           <Show when={etat() && !vu()}>
             <div class="carte-figee">
-              <p>Aucun navigateur n'est ouvert.</p>
-              <p class="small">
-                Demande à un agent d'essayer un site, ou donne une adresse ci-dessus. Tu verras ici ce qu'il fait, et tu
-                pourras prendre la main.
-              </p>
+              <p>{tr("Aucun navigateur n'est ouvert.")}</p>
+              <p class="small">{tr("Demande à un agent d'essayer un site, ou donne une adresse ci-dessus. Tu verras ici ce qu'il fait, et tu pourras prendre la main.")}</p>
             </div>
           </Show>
-          <canvas ref={toile} hidden={!vu()} role="img" aria-label={`Page : ${vu()?.titre || vu()?.adresse || ""}`} />
+          <canvas ref={toile} hidden={!vu()} role="img" aria-label={tr("Page : {valeur}", { valeur: vu()?.titre || vu()?.adresse || "" })} />
           <textarea
             ref={clavier}
             class="navigateur-mains"
@@ -310,7 +296,7 @@ export default function NavigateurVue(props: {
             autocapitalize="off"
             autocomplete="off"
             spellcheck={false}
-            aria-label="Clavier et souris dans la page (Maj+Échap pour en sortir)"
+            aria-label={tr("Clavier et souris dans la page (Maj+Échap pour en sortir)")}
             onPointerDown={(e) => appuyer(e, "appuie")}
             onPointerUp={(e) => appuyer(e, "relache")}
             onPointerMove={bouger}

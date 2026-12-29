@@ -115,7 +115,7 @@ describe("deTexte", () => {
   it("dit ce qui ne va pas", () => {
     expect(() => D.deTexte(" \n")).toThrow("Il n'y a pas encore de données.");
     expect(() => D.deTexte("a,b\n")).toThrow("Il n'y a que les noms des colonnes : aucune ligne de données.");
-    expect(() => D.deTexte("{oups")).toThrow(/^Ce JSON ne se lit pas : ./);
+    expect(() => D.deTexte("{oups")).toThrow(/^Ce JSON ne se lit pas : [^{]/);
     const pas = "Ce JSON n'est pas une table (attendu : une liste d'objets";
     for (const t of ["[]", "{}", '{"a":"b"}', '[1,{"a":1}]', "[1,[2]]", '[{"a":1},[2]]', '{"a":[1],"b":2}', '{"lignes":[{"a":1},[2]]}', '{"lignes":[[2],{"a":1}]}', '{"lignes":[1,{"a":1}]}', '{"lignes":[1,[2]]}'])
       expect(() => D.deTexte(t), t).toThrow(pas);

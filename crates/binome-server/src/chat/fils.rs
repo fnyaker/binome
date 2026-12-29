@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use binome_agents::{AgentStatus, Discovery};
 use binome_core::Actor;
 use binome_core::protocol::{AgentState, Channel, MessageStatus, ServerMsg, ThreadSettings};
+use binome_langue::{tr, trn};
 use binome_prix::{Jetons, Tache, Tarifs, Trouve, estimer};
 use binome_store::heritage::Workspace;
 use binome_store::settings::EffortRange;
@@ -59,11 +60,11 @@ impl Ici {
             Self::Fil { nom, par } => {
                 let suite = match par {
                     // Lui-même, ailleurs : ce contexte-ci n'en sait rien.
-                    Some(par) if par == TOI => " que tu as ouvert d'un autre fil : la demande est de toi, et ta réponse t'y revient. Dis-y tout ce qu'il faut savoir, là-bas tu ne vois pas ce travail".to_string(),
-                    Some(par) => format!(" que {par} a ouvert : ses demandes y arrivent, et ta réponse lui revient. Dis-y tout ce qu'il doit savoir, il ne voit pas ton travail"),
+                    Some(par) if par == TOI => tr!(" que tu as ouvert d'un autre fil : la demande est de toi, et ta réponse t'y revient. Dis-y tout ce qu'il faut savoir, là-bas tu ne vois pas ce travail").to_string(),
+                    Some(par) => tr!(" que {par} a ouvert : ses demandes y arrivent, et ta réponse lui revient. Dis-y tout ce qu'il doit savoir, il ne voit pas ton travail"),
                     None => String::new(),
                 };
-                format!(
+                tr!(
                     " Tu travailles dans le fil « {nom} »{suite}. Tu peux travailler dans d'autres fils en même temps ; tu n'en vois pas les messages, sauf avec lire_fil."
                 )
             }
@@ -118,7 +119,7 @@ impl Inner {
         let project = self
             .store
             .project(&self.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
+            .map_err(|e| tr!("Projet illisible : {e}"))?;
         let mut ids: Vec<String> = Vec::new();
         for id in members {
             if project.agents.iter().any(|a| &a.id == id) && !ids.contains(id) {
@@ -126,7 +127,7 @@ impl Inner {
             }
         }
         if ids.is_empty() {
-            return Err("Un fil a besoin d'au moins un agent du projet.".into());
+            return Err(tr!("Un fil a besoin d'au moins un agent du projet.").into());
         }
         let journal = self.journal.lock().unwrap();
         let wanted = match name.map(str::trim).filter(|n| !n.is_empty()) {
@@ -250,20 +251,20 @@ impl Inner {
 /// Ce que `prix` fait payer pour `tache`, en mots.
 fn dire_le_prix(prix: &Trouve, mien: Option<&Trouve>, tache: &Tache) -> String {
     if *prix == Trouve::Local {
-        return "gratuit (modèle de ce PC)".into();
+        return tr!("gratuit (modèle de ce PC)").into();
     }
     let e = estimer(prix, mien, tache);
-    let mut dit = format!("environ {} la tâche moyenne", dollars(e.cout));
+    let mut dit = tr!("environ {} la tâche moyenne", dollars(e.cout));
     if let Some(r) = e.rapport {
         let r = if r < 10.0 {
             format!("{r:.1}").replace('.', ",")
         } else {
             format!("{r:.0}")
         };
-        dit.push_str(&format!(", {r} fois le tien"));
+        dit.push_str(&tr!(", {r} fois le tien"));
     }
     if let Some(p) = e.palier {
-        dit.push_str(&format!(
+        dit.push_str(&tr!(
             ", plus cher au-delà de {} jetons de contexte",
             super::couts::nombre(p)
         ));
@@ -319,9 +320,9 @@ fn descendance(fils: &[Channel], id: &str) -> HashSet<String> {
 /// « de low à medium », « à partir de low », « jusqu'à high ».
 fn plage(p: &EffortRange) -> Option<String> {
     match (&p.min, &p.max) {
-        (Some(min), Some(max)) => Some(format!("de {min} à {max}")),
-        (Some(min), None) => Some(format!("à partir de {min}")),
-        (None, Some(max)) => Some(format!("jusqu'à {max}")),
+        (Some(min), Some(max)) => Some(tr!("de {min} à {max}")),
+        (Some(min), None) => Some(tr!("à partir de {min}")),
+        (None, Some(max)) => Some(tr!("jusqu'à {max}")),
         (None, None) => None,
     }
 }
@@ -338,7 +339,7 @@ fn juger_effort(
         .map(|o| o.values.iter().map(|v| v.value.as_str()).collect())
         .unwrap_or_default();
     if !connus.is_empty() && !connus.contains(&effort) {
-        return Err(format!(
+        return Err(tr!(
             "« {nom} » ne connaît pas l'effort « {effort} ». Choisis : {}.",
             connus.join(", ")
         ));
@@ -349,16 +350,16 @@ fn juger_effort(
     if regle.contains(effort, &connus) == Some(true) {
         Ok(None)
     } else if regle.strict {
-        Err(format!(
+        Err(tr!(
             "« {nom} » travaille avec un effort {dite}, pas {effort}."
         ))
     } else {
-        Ok(Some(format!("« {nom} » : effort conseillé {dite}.")))
+        Ok(Some(tr!("« {nom} » : effort conseillé {dite}.")))
     }
 }
 
 fn combien(n: u32) -> String {
-    format!("{n} fil{} à la fois", if n > 1 { "s" } else { "" })
+    trn!(n, "{n} fil à la fois", "{n} fils à la fois")
 }
 
 impl Chat {
@@ -370,7 +371,7 @@ impl Chat {
     ) -> Result<String, String> {
         let vus = self.inner.agents.snapshot().await;
         let (fil, remarques) = self.ouvrir(qui, voulu, &vus)?;
-        Ok(format!(
+        Ok(tr!(
             "Fil « {} » ouvert (id {}). La réponse te reviendra dans ce fil-ci ; continue ou finis ta réponse sans l'attendre.\n{}",
             fil.name,
             fil.id,
@@ -387,7 +388,7 @@ impl Chat {
         vus: &Discovery,
     ) -> Result<(Channel, Vec<String>), String> {
         if voulu.mission.trim().is_empty() {
-            return Err("La mission est vide.".into());
+            return Err(tr!("La mission est vide.").into());
         }
         let (project, actor) = self.caller(qui)?;
         let mut choisis: Vec<&ProjectAgent> = Vec::new();
@@ -403,7 +404,7 @@ impl Chat {
             }
         }
         if choisis.is_empty() {
-            return Err("Nomme au moins un agent, toi compris.".into());
+            return Err(tr!("Nomme au moins un agent, toi compris.").into());
         }
         let mut remarques = Vec::new();
         let mut role = None;
@@ -432,7 +433,7 @@ impl Chat {
         };
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let fil = self
             .inner
@@ -442,7 +443,7 @@ impl Chat {
         self.inner.post(&mut st, message);
         st.fils_ouverts += 1;
         if st.fils_ouverts.is_multiple_of(BEAUCOUP) {
-            let texte = format!(
+            let texte = tr!(
                 "Les agents ont ouvert {} fils depuis ton dernier message. Rien n'est arrêté : pour arrêter un fil, ouvre-le et arrête ceux qui y travaillent.",
                 st.fils_ouverts
             );
@@ -462,19 +463,19 @@ impl Chat {
     pub(crate) fn tool_close(&self, qui: &Instance, fil: &str) -> Result<String, String> {
         let (id, nom) = self.reachable(qui, fil)?;
         if id == MAIN_CHANNEL {
-            return Err("Le fil principal ne se range pas.".into());
+            return Err(tr!("Le fil principal ne se range pas.").into());
         }
         if descendance(&self.inner.channels(), &id).contains(qui.fil()) {
-            return Err(
+            return Err(tr!(
                 "Tu travailles dans ce fil : finis ta réponse, et celui qui l'a ouvert le rangera."
-                    .into(),
-            );
+            )
+            .into());
         }
         let mut st = self.inner.state.lock().unwrap();
         self.inner.fermer_avec_ses_fils(&mut st, &id);
         drop(st);
         self.inner.trier_copies();
-        Ok(format!("Fil « {nom} » rangé."))
+        Ok(tr!("Fil « {nom} » rangé."))
     }
 
     /// L'humain range un fil, ou le rouvre.
@@ -523,7 +524,11 @@ impl Chat {
                 combien(a.instances(self.inner.est_local(a)))
             ));
             if let Some((p, dite)) = a.efforts.as_ref().and_then(|p| Some((p, plage(p)?))) {
-                let mot = if p.strict { "permis" } else { "conseillé" };
+                let mot = if p.strict {
+                    tr!("permis")
+                } else {
+                    tr!("conseillé")
+                };
                 dit.push_str(&format!(" ; effort {mot} {dite}"));
             }
             (a.id.clone(), dit)

@@ -11,6 +11,7 @@ use std::num::NonZeroU64;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
 
+use binome_langue::tr;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_util::compat::Compat;
@@ -54,7 +55,7 @@ impl fmt::Debug for Flux {
 }
 
 fn coupe() -> io::Error {
-    io::Error::new(io::ErrorKind::UnexpectedEof, "le flux est coupé")
+    io::Error::new(io::ErrorKind::UnexpectedEof, tr!("le flux est coupé"))
 }
 
 /// yamux dit « WriteZero » d'un flux coupé, même à la lecture.

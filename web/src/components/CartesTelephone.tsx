@@ -11,6 +11,7 @@ import { estTournoi } from "../tournoi";
 import { estDesFlux } from "../flux/modele";
 import { estConnaissances } from "../connaissances";
 import { estMethodes } from "../methodes";
+import { estRecherche } from "../recherche";
 import { estCroquis } from "../croquis";
 import { estCarteImage } from "../image";
 import { estFichier } from "../fichier";
@@ -26,6 +27,7 @@ import ApercuVue from "./ApercuVue";
 import CodeVue from "./CodeVue";
 import ConnaissancesVue from "./ConnaissancesVue";
 import MethodesVue from "./MethodesVue";
+import RechercheVue from "./RechercheVue";
 import CroquisVue from "./CroquisVue";
 import ImageVue from "./ImageVue";
 import FichierVue from "./FichierVue";
@@ -217,6 +219,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                 fallback={<FichierVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
               >
               <Show when={!estMethodes(el())} fallback={<MethodesVue sync={sync} id={props.id} entete={entete} onReglages={reglages} />}>
+              <Show when={!estRecherche(el())} fallback={<RechercheVue sync={sync} id={props.id} entete={entete} onReglages={reglages} />}>
               <Show
                 when={!estConnaissances(el())}
                 fallback={<ConnaissancesVue sync={sync} id={props.id} agents={props.agents} entete={entete} onReglages={reglages} />}
@@ -238,6 +241,7 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
                   onCode={() => setFenetre("code")}
                   onReglages={reglages}
                 />
+              </Show>
               </Show>
               </Show>
               </Show>

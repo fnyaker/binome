@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use binome_connecteur::{Entete, Entrant, Erreur, Flux, Lien, RefusFlux};
+use binome_langue::tr;
 use binome_maitre::Commande;
 use binome_maitre::gestion::Depart;
 use binome_maitre::sous::SousConteneur;
@@ -144,9 +145,9 @@ impl Comptoir {
 fn refus(e: Erreur) -> String {
     match e {
         Erreur::Flux(RefusFlux::NonPermis) => {
-            "Ce PC n'accepte pas de conteneur de ce projet : c'est son réglage.".into()
+            tr!("Ce PC n'accepte pas de conteneur de ce projet : c'est son réglage.").into()
         }
-        e => format!("Le PC n'a pas répondu : {e}"),
+        e => tr!("Le PC n'a pas répondu : {e}"),
     }
 }
 
@@ -182,7 +183,7 @@ pub async fn offre(lien: &Lien) -> Result<Offre, Erreur> {
 async fn demander(lien: &Lien, projet: &str, demande: Trame) -> Result<Flux, String> {
     let mut flux = ouvrir(lien, CONTENEUR, projet).await?;
     let ecrite = demande.ecrire(&mut flux).await;
-    ecrite.map_err(|e| format!("La demande n'est pas arrivée au PC : {e}"))?;
+    ecrite.map_err(|e| tr!("La demande n'est pas arrivée au PC : {e}"))?;
     Ok(flux)
 }
 
@@ -209,7 +210,7 @@ impl Distant {
         match Trame::lire(&mut flux).await {
             Ok(Some(Trame::Gel)) => Ok(Gel { _flux: flux }),
             Ok(Some(Trame::Refus(raison))) => Err(raison),
-            _ => Err("La liaison avec le PC a été coupée.".into()),
+            _ => Err(tr!("La liaison avec le PC a été coupée.").into()),
         }
     }
 
@@ -231,7 +232,7 @@ impl Distant {
                 Ok(Some(Trame::Etape(t))) => dire(&t),
                 Ok(Some(Trame::Fin(0))) => return Ok(()),
                 Ok(Some(Trame::Refus(raison))) => return Err(raison),
-                _ => return Err("La liaison avec le PC a été coupée.".into()),
+                _ => return Err(tr!("La liaison avec le PC a été coupée.").into()),
             }
         }
     }

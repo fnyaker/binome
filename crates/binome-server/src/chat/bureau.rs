@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use binome_langue::tr;
 use binome_store::heritage::GraphicApps;
 
 /// Où le conteneur trouve les sockets de la session.
@@ -86,14 +87,12 @@ pub(super) fn ouvrir(
         }
     }
     if b.volumes.is_empty() {
-        return Err(format!(
-            "Binome ne trouve pas ton bureau{} : ouvre-le depuis ta session, ou laisse les applications à fenêtre dans la carte Aperçu (Réglages, « Applications à fenêtre »).",
-            if x11 {
-                ""
-            } else {
-                " Wayland (X11 demande un accord à part)"
-            }
-        ));
+        return Err(if x11 {
+            tr!("Binome ne trouve pas ton bureau : ouvre-le depuis ta session, ou laisse les applications à fenêtre dans la carte Aperçu (Réglages, « Applications à fenêtre »).")
+        } else {
+            tr!("Binome ne trouve pas ton bureau Wayland (X11 demande un accord à part) : ouvre-le depuis ta session, ou laisse les applications à fenêtre dans la carte Aperçu (Réglages, « Applications à fenêtre »).")
+        }
+        .into());
     }
     b.env.push(format!("XDG_RUNTIME_DIR={DEDANS}"));
     if let Some(son) = session

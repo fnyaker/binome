@@ -7,6 +7,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use binome_langue::tr;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -65,13 +66,13 @@ async fn relier(State(s): State<AppState>, Json(j): Json<Jeton>) -> Result<Json<
         Some(j) => propre(j).ok_or_else(|| {
             Refus(
                 StatusCode::BAD_REQUEST,
-                "Ce n'est pas un jeton de GitHub : colle-le en entier, sans rien autour.".into(),
+                tr!("Ce n'est pas un jeton de GitHub : colle-le en entier, sans rien autour.").into(),
             )
         })?,
         None => jeton_du_pc(&s.agents().search_dirs(), s.agents().home())
             .await
             .ok_or_else(|| {
-                refus("Ce PC n'a pas d'accès à GitHub : lance « gh auth login » dans un terminal, ou colle un jeton.".into())
+                refus(tr!("Ce PC n'a pas d'accès à GitHub : lance « gh auth login » dans un terminal, ou colle un jeton.").into())
             })?,
     };
     let client = Client::nouveau(&s.github(), &acces)?;
@@ -80,7 +81,7 @@ async fn relier(State(s): State<AppState>, Json(j): Json<Jeton>) -> Result<Json<
         .demander(Method::GET, &["user"], &[], None, accepte)
         .await
         .map_err(|e| match e.0 {
-            A_RELIER => refus("GitHub ne reconnaît pas cet accès.".into()),
+            A_RELIER => refus(tr!("GitHub ne reconnaît pas cet accès.").into()),
             _ => e,
         })?;
     let compte: Value = serde_json::from_slice(&r).unwrap_or_default();
@@ -133,13 +134,13 @@ async fn depot(s: &AppState, lieu: &Lieu) -> Result<(Arc<Room>, Depot), Refus> {
     if !nom_valide(&lieu.proprietaire) || !nom_valide(&lieu.nom) {
         return Err(Refus(
             StatusCode::BAD_REQUEST,
-            "Ce n'est pas un dépôt de GitHub.".into(),
+            tr!("Ce n'est pas un dépôt de GitHub.").into(),
         ));
     }
     let c = connexions::lire(s.coffre(), SERVICE)
         .await
         .map_err(trousseau)?
-        .ok_or_else(|| Refus(A_RELIER, "GitHub n'est pas relié à Binome.".into()))?;
+        .ok_or_else(|| Refus(A_RELIER, tr!("GitHub n'est pas relié à Binome.").into()))?;
     let depot = Depot {
         client: Client::nouveau(&s.github(), &c.acces)?,
         proprietaire: lieu.proprietaire.clone(),

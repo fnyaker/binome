@@ -11,13 +11,13 @@ import { type EtatGit, pousserPossible } from "../code";
 import { aRelier } from "../codeApi";
 import { type Demande, type Detail, type EtatGithub, type Relecture, adresseJeton, delai, lireRelecture } from "../github";
 import { type DepotGithub, githubApi } from "../githubApi";
-import { compter } from "../mots";
 import { ilYA } from "../quand";
 import CodeDemande from "./CodeDemande";
 import { Echec } from "./CodeDifference";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
 import Modal from "./Modal";
+import { fragments, tr, trn } from "../langues/langue";
 
 /** Ce que la carte sait de GitHub : gardé quand l'onglet se ferme, ou laisse sa
  * place à un fichier sur un écran étroit. */
@@ -154,15 +154,13 @@ export default function CodeGithub(props: { ctx: ContexteCode }) {
       onScroll={() => g.detail() && (g.defilement = { numero: g.detail()!.numero, haut: cadre.scrollTop })}
     >
       <Show when={g.erreur()}>{(e) => <Echec texte={e()} onReessayer={g.toutRelire} />}</Show>
-      <Switch fallback={<Show when={!g.erreur()}>{<p class="code-attente">Chargement…</p>}</Show>}>
+      <Switch fallback={<Show when={!g.erreur()}>{<p class="code-attente">{tr("Chargement…")}</p>}</Show>}>
         <Match when={g.etat() && !g.etat()!.depot}>
           <div class="code-vide vide">
-            <p>Ce projet n'est pas encore sur GitHub.</p>
-            <p class="small muted">Pousse-le vers un dépôt de GitHub depuis l'onglet Git : ses demandes de fusion se liront et se fusionneront ici.</p>
-            <button class="primary" onClick={() => ctx.aller("git")}>
-              Aller à l'onglet Git
-            </button>
-            <button onClick={g.toutRelire}>C'est fait, revérifier</button>
+            <p>{tr("Ce projet n'est pas encore sur GitHub.")}</p>
+            <p class="small muted">{tr("Pousse-le vers un dépôt de GitHub depuis l'onglet Git : ses demandes de fusion se liront et se fusionneront ici.")}</p>
+            <button class="primary" onClick={() => ctx.aller("git")}>{tr("Aller à l'onglet Git")}</button>
+            <button onClick={g.toutRelire}>{tr("C'est fait, revérifier")}</button>
           </div>
         </Match>
         <Match when={g.etat() && !g.etat()!.relie}>
@@ -189,11 +187,11 @@ function Attente(props: { g: SuiviGithub }) {
       <div class="gh-retour">
         <button class="court" onClick={() => props.g.ouvrir(null)}>
           <Icone nom="retour" taille={14} />
-          Toutes les demandes
+          {tr("Toutes les demandes")}
         </button>
       </div>
       <Show when={!props.g.erreur()}>
-        <p class="code-attente">Lecture de la demande…</p>
+        <p class="code-attente">{tr("Lecture de la demande…")}</p>
       </Show>
     </>
   );
@@ -220,10 +218,10 @@ function Relier(props: { g: SuiviGithub }) {
   };
   return (
     <div class="code-vide vide gh-relier">
-      <p>Relie GitHub pour ouvrir, relire et fusionner les demandes sans quitter Binome.</p>
-      <p class="small muted">Une seule fois pour tous tes projets. L'accès reste dans le coffre de Binome : les agents ne le voient pas.</p>
-      <button class="primary" disabled={occupe()} title="Reprend l'accès de GitHub CLI (gh) ou de Git" onClick={() => relier()}>
-        {occupe() && !coller() ? "Connexion…" : "Relier avec l'accès de ce PC"}
+      <p>{tr("Relie GitHub pour ouvrir, relire et fusionner les demandes sans quitter Binome.")}</p>
+      <p class="small muted">{tr("Une seule fois pour tous tes projets. L'accès reste dans le coffre de Binome : les agents ne le voient pas.")}</p>
+      <button class="primary" disabled={occupe()} title={tr("Reprend l'accès de GitHub CLI (gh) ou de Git")} onClick={() => relier()}>
+        {occupe() && !coller() ? tr("Connexion…") : tr("Relier avec l'accès de ce PC")}
       </button>
       <Show when={erreur()}>
         {(e) => (
@@ -235,9 +233,7 @@ function Relier(props: { g: SuiviGithub }) {
       <Show
         when={coller()}
         fallback={
-          <button class="petit" onClick={() => setColler(true)}>
-            Coller un jeton à la place
-          </button>
+          <button class="petit" onClick={() => setColler(true)}>{tr("Coller un jeton à la place")}</button>
         }
       >
         <form
@@ -247,21 +243,26 @@ function Relier(props: { g: SuiviGithub }) {
           }}
         >
           <p class="small">
-            <a href={adresseJeton(g.etat()?.depot?.proprietaire)} target="_blank" rel="noopener noreferrer">
-              Crée un jeton sur GitHub
-            </a>{" "}
-            : les droits utiles y sont déjà cochés. Choisis tes dépôts, puis colle-le ici.
+            {fragments(tr("<a>Crée un jeton sur GitHub</a> : les droits utiles y sont déjà cochés. Choisis tes dépôts, puis colle-le ici.")).map((f) =>
+              f.balise ? (
+                <a href={adresseJeton(g.etat()?.depot?.proprietaire)} target="_blank" rel="noopener noreferrer">
+                  {f.texte}
+                </a>
+              ) : (
+                f.texte
+              ),
+            )}
           </p>
           <input
             type="password"
-            aria-label="Jeton de GitHub"
-            placeholder="github_pat_…"
+            aria-label={tr("Jeton de GitHub")}
+            placeholder={tr("github_pat_…")}
             autocomplete="off"
             value={jeton()}
             onInput={(e) => setJeton(e.currentTarget.value)}
           />
           <button class="court primary" type="submit" disabled={!jeton().trim() || occupe()}>
-            {occupe() ? "Connexion…" : "Relier"}
+            {occupe() ? tr("Connexion…") : tr("Relier")}
           </button>
         </form>
       </Show>
@@ -269,9 +270,9 @@ function Relier(props: { g: SuiviGithub }) {
   );
 }
 
-const ETATS: Record<Demande["etat"], string> = { ouverte: "Ouverte", fermee: "Fermée", fusionnee: "Fusionnée" };
+const ETATS: Record<Demande["etat"], string> = { ouverte: tr("Ouverte"), fermee: tr("Fermée"), fusionnee: tr("Fusionnée") };
 export function EtatDemande(props: { d: Demande }) {
-  const mot = () => (props.d.etat === "ouverte" && props.d.brouillon ? "Brouillon" : ETATS[props.d.etat]);
+  const mot = () => (props.d.etat === "ouverte" && props.d.brouillon ? tr("Brouillon") : ETATS[props.d.etat]);
   return (
     <span class="code-mention gh-etat" data-etat={mot()}>
       {mot()}
@@ -287,11 +288,11 @@ function Liste(props: { ctx: ContexteCode; l: Demande[]; git: EtatGit | null }) 
   return (
     <>
       <div class="gh-tete">
-        <span class="segments" role="group" aria-label="Quelles demandes">
+        <span class="segments" role="group" aria-label={tr("Quelles demandes")}>
           <For each={[false, true]}>
             {(x) => (
               <button class="court" aria-pressed={g.fermees() === x} onClick={() => g.fermees() !== x && g.voirFermees(x)}>
-                {x ? "Fermées" : "Ouvertes"}
+                {x ? tr("Fermées") : tr("Ouvertes")}
               </button>
             )}
           </For>
@@ -299,7 +300,7 @@ function Liste(props: { ctx: ContexteCode; l: Demande[]; git: EtatGit | null }) 
         <Show when={!ctx.seule() && !props.l.some(ici)}>
           <button class="court primary" onClick={() => g.setNeuve(true)}>
             <Icone nom="plus" taille={14} />
-            Ouvrir une demande
+            {tr("Ouvrir une demande")}
           </button>
         </Show>
       </div>
@@ -307,11 +308,9 @@ function Liste(props: { ctx: ContexteCode; l: Demande[]; git: EtatGit | null }) 
         each={props.l}
         fallback={
           <div class="code-vide vide">
-            <p>{g.fermees() ? "Aucune demande fermée." : "Aucune demande ouverte."}</p>
+            <p>{g.fermees() ? tr("Aucune demande fermée.") : tr("Aucune demande ouverte.")}</p>
             <Show when={!g.fermees()}>
-              <p class="small muted">
-                Une demande fait relire et tester le travail d'une branche avant qu'il rejoigne la principale. Commite sur une branche dans l'onglet Git, puis ouvre-la ici.
-              </p>
+              <p class="small muted">{tr("Une demande fait relire et tester le travail d'une branche avant qu'il rejoigne la principale. Commite sur une branche dans l'onglet Git, puis ouvre-la ici.")}</p>
             </Show>
           </div>
         }
@@ -319,7 +318,7 @@ function Liste(props: { ctx: ContexteCode; l: Demande[]; git: EtatGit | null }) 
         {(d) => (
           <button class="code-ligne haute" onClick={() => g.ouvrir(d.numero)}>
             <span class="code-auteur">{d.titre}</span>
-            <Show when={!ici(d)} fallback={<span class="code-mention gh-ici">Ta branche</span>}>
+            <Show when={!ici(d)} fallback={<span class="code-mention gh-ici">{tr("Ta branche")}</span>}>
               <EtatDemande d={d} />
             </Show>
             <span class="code-version-quoi small">
@@ -333,37 +332,29 @@ function Liste(props: { ctx: ContexteCode; l: Demande[]; git: EtatGit | null }) 
       <p class="gh-compte small muted">
         <span>
           {g.etat()!.depot!.proprietaire}/{g.etat()!.depot!.nom}
-          <Show when={g.etat()!.compte}>, relié avec {g.etat()!.compte}</Show>
+          <Show when={g.etat()!.compte}>{tr(", relié avec {compte}", { compte: g.etat()!.compte })}</Show>
         </span>
-        <button class="petit" onClick={() => setDelier(true)}>
-          Délier
-        </button>
+        <button class="petit" onClick={() => setDelier(true)}>{tr("Délier")}</button>
       </p>
       <Show when={delier()}>
         <Portal>
           <Modal
-            title="Délier GitHub ?"
+            title={tr("Délier GitHub ?")}
             onClose={() => setDelier(false)}
             pied={
               <>
-                <button autofocus onClick={() => setDelier(false)}>
-                  Annuler
-                </button>
+                <button autofocus onClick={() => setDelier(false)}>{tr("Annuler")}</button>
                 <button
                   class="danger"
                   onClick={() => {
                     setDelier(false);
                     void g.api.delier().then(g.toutRelire, ctx.echouer);
                   }}
-                >
-                  Délier
-                </button>
+                >{tr("Délier")}</button>
               </>
             }
           >
-            <p class="doc-suppression">
-              Binome oublie cet accès, pour tous tes projets. Rien ne change sur GitHub ; il se relie à nouveau d'un clic, ou avec un jeton.
-            </p>
+            <p class="doc-suppression">{tr("Binome oublie cet accès, pour tous tes projets. Rien ne change sur GitHub ; il se relie à nouveau d'un clic, ou avec un jeton.")}</p>
           </Modal>
         </Portal>
       </Show>
@@ -405,7 +396,7 @@ function Neuve(props: { ctx: ContexteCode; git: EtatGit | null }) {
       const d = await g.depot().ouvrir({ titre: titre(), corps: corps(), de: branche(), vers: vers(), brouillon: brouillon() });
       setTitre("");
       setCorps("");
-      ctx.dire(`La demande ${d.numero} est ouverte.`);
+      ctx.dire(tr("La demande {numero} est ouverte.", { numero: d.numero }));
       await g.ouvrir(d.numero);
     } catch (e) {
       g.echec(e);
@@ -421,15 +412,15 @@ function Neuve(props: { ctx: ContexteCode; git: EtatGit | null }) {
         void ouvrir();
       }}
     >
-      <h4 class="gh-titre">Ouvrir une demande de fusion</h4>
-      <Show when={bases()} fallback={<Show when={!erreur()}>{<p class="muted">Lecture des branches…</p>}</Show>}>
+      <h4 class="gh-titre">{tr("Ouvrir une demande de fusion")}</h4>
+      <Show when={bases()} fallback={<Show when={!erreur()}>{<p class="muted">{tr("Lecture des branches…")}</p>}</Show>}>
         {(l) => (
           <>
             <p class="gh-trajet mono">
-              <span>{branche() || "(aucune branche)"}</span>
+              <span>{branche() || tr("(aucune branche)")}</span>
               <Icone nom="avancer" taille={14} />
               {/* Pas `Choix` : il met une majuscule, qu'un nom de branche n'a pas. */}
-              <select class="mono" aria-label="Branche qui reçoit" onChange={(e) => setVers(e.currentTarget.value)}>
+              <select class="mono" aria-label={tr("Branche qui reçoit")} onChange={(e) => setVers(e.currentTarget.value)}>
                 <For each={l()}>
                   {(b) => (
                     <option value={b} selected={b === vers()}>
@@ -443,34 +434,30 @@ function Neuve(props: { ctx: ContexteCode; git: EtatGit | null }) {
               when={branche() && !surPlace()}
               fallback={
                 <>
-                  <p class="small">
-                    Le projet est sur « {branche()} », la branche qui recevrait la demande. Dans l'onglet Git, crée une branche et commite ton travail dessus, puis reviens.
-                  </p>
-                  <button type="button" class="primary" onClick={() => ctx.aller("git")}>
-                    Aller à l'onglet Git
-                  </button>
+                  <p class="small">{tr("Le projet est sur « {branche} », la branche qui recevrait la demande. Dans l'onglet Git, crée une branche et commite ton travail dessus, puis reviens.", { branche: branche() })}</p>
+                  <button type="button" class="primary" onClick={() => ctx.aller("git")}>{tr("Aller à l'onglet Git")}</button>
                 </>
               }
             >
               <label>
-                <span class="small">Titre</span>
+                <span class="small">{tr("Titre")}</span>
                 <input required value={titre()} onInput={(e) => setTitre(e.currentTarget.value)} />
               </label>
               <label>
-                <span class="small">Ce qu'elle change, et pourquoi (facultatif)</span>
+                <span class="small">{tr("Ce qu'elle change, et pourquoi (facultatif)")}</span>
                 <textarea rows={4} value={corps()} onInput={(e) => setCorps(e.currentTarget.value)} />
               </label>
               <label class="git-portee small">
                 <input type="checkbox" checked={brouillon()} onChange={(e) => setBrouillon(e.currentTarget.checked)} />
-                Brouillon : pas encore prête à être relue
+                {tr("Brouillon : pas encore prête à être relue")}
               </label>
               <Show when={dehors() > 0}>
                 <p class="small gh-attention">
-                  {compter(dehors(), "fichier")} {dehors() > 1 ? "changés et pas commités ne partiront" : "changé et pas commité ne partira"} pas.
+                  {trn(dehors(), "{n} fichier changé et pas commité ne partira pas.", "{n} fichiers changés et pas commités ne partiront pas.")}
                 </p>
               </Show>
               <button class="primary" type="submit" disabled={occupe() || !titre().trim()}>
-                {occupe() ? "Ouverture…" : pousse() ? "Pousser et ouvrir la demande" : "Ouvrir la demande"}
+                {occupe() ? tr("Ouverture…") : pousse() ? tr("Pousser et ouvrir la demande") : tr("Ouvrir la demande")}
               </button>
             </Show>
           </>
@@ -483,9 +470,7 @@ function Neuve(props: { ctx: ContexteCode; git: EtatGit | null }) {
           </p>
         )}
       </Show>
-      <button type="button" disabled={occupe()} onClick={() => g.setNeuve(false)}>
-        Annuler
-      </button>
+      <button type="button" disabled={occupe()} onClick={() => g.setNeuve(false)}>{tr("Annuler")}</button>
     </form>
   );
 }

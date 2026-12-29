@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 /// Longueur maximale du nom d'un dossier.
@@ -52,20 +53,20 @@ pub fn mount_point(name: &str) -> String {
 pub fn validate_name(name: &str) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("un dossier doit avoir un nom".into());
+        return Err(tr!("un dossier doit avoir un nom").into());
     }
     if name.chars().count() > FOLDER_NAME_LIMIT {
-        return Err(format!(
+        return Err(tr!(
             "le nom de dossier « {name} » dépasse {FOLDER_NAME_LIMIT} caractères"
         ));
     }
     if name.starts_with('.') {
-        return Err(format!(
+        return Err(tr!(
             "le nom de dossier « {name} » ne peut pas commencer par un point"
         ));
     }
     if name.chars().any(|c| "/\\:,".contains(c) || c.is_control()) {
-        return Err(format!(
+        return Err(tr!(
             "le nom de dossier « {name} » ne peut contenir ni / ni \\ ni : ni , ni caractère de contrôle"
         ));
     }
@@ -77,46 +78,46 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 pub fn check_path(path: &str, forbidden: &Forbidden) -> Result<PathBuf, String> {
     let path = path.trim();
     if !Path::new(path).is_absolute() {
-        return Err(format!("« {path} » n'est pas un chemin absolu"));
+        return Err(tr!("« {path} » n'est pas un chemin absolu"));
     }
-    let real = std::fs::canonicalize(path).map_err(|_| format!("« {path} » n'existe pas"))?;
+    let real = std::fs::canonicalize(path).map_err(|_| tr!("« {path} » n'existe pas"))?;
     if !real.is_dir() {
-        return Err(format!("« {path} » n'est pas un dossier"));
+        return Err(tr!("« {path} » n'est pas un dossier"));
     }
     let shown = real.display();
     let Some(text) = real.to_str() else {
-        return Err(format!("« {shown} » n'est pas un chemin UTF-8"));
+        return Err(tr!("« {shown} » n'est pas un chemin UTF-8"));
     };
     if text.contains(':') {
-        return Err(format!(
+        return Err(tr!(
             "« {text} » contient « : », que les conteneurs ne savent pas monter"
         ));
     }
     if real == Path::new("/") {
-        return Err("« / » : tout le PC ne peut pas être partagé".into());
+        return Err(tr!("« / » : tout le PC ne peut pas être partagé").into());
     }
     if let Some(home) = forbidden.home {
         let home = normalized(home);
         if home.starts_with(&real) {
-            return Err(format!(
+            return Err(tr!(
                 "« {shown} » : le dossier personnel entier ne peut pas être partagé"
             ));
         }
         if SECRETS.iter().any(|s| real.starts_with(home.join(s))) {
-            return Err(format!(
+            return Err(tr!(
                 "« {shown} » : les clés et secrets (~/.ssh, ~/.gnupg) ne peuvent pas être partagés"
             ));
         }
     }
     let projects = normalized(forbidden.projects);
     if real.starts_with(&projects) || projects.starts_with(&real) {
-        return Err(format!(
+        return Err(tr!(
             "« {shown} » : le dossier des projets Binome ne peut pas être partagé"
         ));
     }
     let backups = nearest(forbidden.backups);
     if real.starts_with(&backups) || backups.starts_with(&real) {
-        return Err(format!(
+        return Err(tr!(
             "« {shown} » : le dossier des sauvegardes ne peut pas être partagé"
         ));
     }
@@ -167,10 +168,7 @@ pub fn validate_folders(
         validate_name(&f.name)?;
         let name = f.name.trim().to_string();
         if !names.insert(name.to_lowercase()) {
-            return Err(format!(
-                "deux dossiers s'appellent « {} »",
-                name.to_lowercase()
-            ));
+            return Err(tr!("deux dossiers s'appellent « {} »", name.to_lowercase()));
         }
         let path = if saved.iter().any(|s| s.path == f.path) {
             f.path.clone()
@@ -296,28 +294,29 @@ pub struct Listing {
 /// sélecteur : seulement dans le dossier personnel, sans fichiers, sans
 /// dossiers cachés, ni liens qui en sortent.
 pub fn browse(path: Option<&str>, forbidden: &Forbidden) -> Result<Listing, String> {
-    let home = normalized(forbidden.home.ok_or("le dossier personnel est inconnu")?);
+    let home = normalized(
+        forbidden
+            .home
+            .ok_or(tr!("le dossier personnel est inconnu"))?,
+    );
     let dir = match path.map(str::trim) {
         None => home.clone(),
         Some(p) if !Path::new(p).is_absolute() => {
-            return Err(format!("« {p} » n'est pas un chemin absolu"));
+            return Err(tr!("« {p} » n'est pas un chemin absolu"));
         }
-        Some(p) => std::fs::canonicalize(p).map_err(|_| format!("« {p} » n'existe pas"))?,
+        Some(p) => std::fs::canonicalize(p).map_err(|_| tr!("« {p} » n'existe pas"))?,
     };
     if !dir.starts_with(&home) {
-        return Err(format!(
-            "« {} » est hors du dossier personnel",
-            dir.display()
-        ));
+        return Err(tr!("« {} » est hors du dossier personnel", dir.display()));
     }
     if !dir.is_dir() {
-        return Err(format!(
+        return Err(tr!(
             "« {} » n'est pas un dossier",
             path.unwrap_or_default().trim()
         ));
     }
     let mut entries: Vec<Entry> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("« {} » est illisible : {e}", dir.display()))?
+        .map_err(|e| tr!("« {} » est illisible : {e}", dir.display()))?
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;

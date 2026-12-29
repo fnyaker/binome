@@ -7,6 +7,7 @@ use std::sync::Arc;
 use binome_agents::PermissionRequest;
 use binome_core::protocol::{ApprovalKind, ChatMessage, ChunkKind, MessageStatus};
 use binome_core::{Actor, ActorKind};
+use binome_langue::{dire, texte, tr};
 use binome_store::AuditKind;
 use binome_store::fil::Endroit;
 
@@ -46,12 +47,17 @@ const REPRIS: usize = 50;
 /// Longueur du début de message qui nomme ce fil.
 const NOM: usize = 40;
 
-const INTERROMPU: &str = "L'humain t'a interrompu pour ce qui suit. Tiens-en compte, puis reprends ton travail là où il en est.";
-const PLAN: &str = "Mode plan : ne change rien, ni fichier, ni carte, ni Git, même par une commande, et ne confie rien à un autre agent. Lis et cherche ce qu'il te faut, puis réponds par un plan court : ce que tu feras et dans quel ordre, ce qui change, les risques, et tes questions s'il y en a. L'humain te dira de le réaliser.";
-const PLAN_FINI: &str = "Le mode plan est fini : tu peux de nouveau changer le projet.";
+const INTERROMPU: &str = texte!(
+    "L'humain t'a interrompu pour ce qui suit. Tiens-en compte, puis reprends ton travail là où il en est."
+);
+const PLAN: &str = texte!(
+    "Mode plan : ne change rien, ni fichier, ni carte, ni Git, même par une commande, et ne confie rien à un autre agent. Lis et cherche ce qu'il te faut, puis réponds par un plan court : ce que tu feras et dans quel ordre, ce qui change, les risques, et tes questions s'il y en a. L'humain te dira de le réaliser."
+);
+const PLAN_FINI: &str = texte!("Le mode plan est fini : tu peux de nouveau changer le projet.");
 /// La réponse à un outil refusé.
-pub(crate) const PLAN_REFUS: &str =
-    "Tu es en mode plan : ne change rien pour l'instant, écris dans ton plan ce que tu feras.";
+pub(crate) const PLAN_REFUS: &str = texte!(
+    "Tu es en mode plan : ne change rien pour l'instant, écris dans ton plan ce que tu feras."
+);
 
 /// Ce qu'un rôle en lecture seule peut faire, mais pas un plan : laisser une
 /// trace, agir dans une page, mettre un autre au travail.
@@ -78,8 +84,12 @@ fn dernier_mot(batch: &[ChatMessage]) -> Option<&ChatMessage> {
 /// Le nom d'un fil qui repart de ce message.
 fn nom_de_reprise(texte: &str) -> String {
     let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty());
-    let debut: String = ligne.unwrap_or("un message").chars().take(NOM).collect();
-    format!("Reprise : {}", debut.trim_end())
+    let debut: String = ligne
+        .unwrap_or(tr!("un message"))
+        .chars()
+        .take(NOM)
+        .collect();
+    tr!("Reprise : {}", debut.trim_end())
 }
 
 impl State {
@@ -157,7 +167,7 @@ impl Inner {
     pub(super) fn dire_l_interruption(&self, qui: &Instance) -> Option<String> {
         let mut st = self.state.lock().unwrap();
         let interrompu = std::mem::take(&mut st.conduite(qui)?.interrompu);
-        interrompu.then(|| INTERROMPU.into())
+        interrompu.then(|| dire(INTERROMPU).into())
     }
 
     pub(super) fn en_plan(&self, qui: &Instance) -> bool {
@@ -185,8 +195,8 @@ impl Inner {
         active.session.planifier(plan).await;
         let avant = std::mem::replace(&mut *active.en_plan.lock().unwrap(), plan);
         match (avant, plan) {
-            (_, true) => Some(PLAN.into()),
-            (true, false) => Some(PLAN_FINI.into()),
+            (_, true) => Some(dire(PLAN).into()),
+            (true, false) => Some(dire(PLAN_FINI).into()),
             (false, false) => None,
         }
     }
@@ -223,7 +233,7 @@ impl Inner {
                 AuditKind::Approval,
                 &self.masque().mask(&request.title),
                 securite::kind_label(ApprovalKind::Permission),
-                "refusée : mode plan",
+                tr!("refusée : mode plan"),
             ),
             _ => return Some(request),
         }
@@ -260,7 +270,7 @@ impl Chat {
             .map_err(|e| e.to_string())?;
         let rang = page.messages.iter().position(|m| m.id == id);
         let (Some(rang), Some(project)) = (rang, self.project()) else {
-            return Err("Ce message n'existe plus.".into());
+            return Err(tr!("Ce message n'existe plus.").into());
         };
         let point = &page.messages[rang];
         let humain = point.author_kind == ActorKind::Human;
@@ -282,7 +292,7 @@ impl Chat {
                 } else {
                     qui
                 };
-                (qui, Default::default(), "Fil principal".to_string())
+                (qui, Default::default(), tr!("Fil principal").to_string())
             }
         };
         let origine = Origine {
@@ -304,7 +314,7 @@ impl Chat {
             return Ok(());
         }
         let plus = if page.avant {
-            " Ce qui précède y est resté."
+            tr!(" Ce qui précède y est resté.")
         } else {
             ""
         };
@@ -319,7 +329,7 @@ impl Chat {
         }
         inner.avis_canal(
             &fil.id,
-            &format!(
+            &tr!(
                 "Repris de « {d_ou} ». Seule la conversation repart d'ici : les fichiers restent comme ils sont.{plus}"
             ),
         );

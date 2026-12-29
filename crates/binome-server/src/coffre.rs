@@ -7,6 +7,7 @@ use std::sync::{Arc, RwLock};
 
 use axum::Json;
 use axum::extract::{Query, State};
+use binome_langue::tr;
 use binome_store::coffre::{self, SecretRef, Source, Trousseau};
 use serde::{Deserialize, Serialize};
 
@@ -127,7 +128,7 @@ impl AppState {
             let retirer = |cles: &[String]| {
                 let mut cles = cles.iter();
                 cles.try_for_each(|cle| vault.remove(cle)).map_err(|e| {
-                    format!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
+                    tr!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
                 })
             };
             s.store().jeter(&dossier, retirer)
@@ -253,7 +254,7 @@ pub(crate) async fn put(
     }
     if body.project.is_none() && body.agents.is_some() {
         return Err(ApiError::BadRequest(
-            "un secret de l'application va à tous les agents".into(),
+            tr!("un secret de l'application va à tous les agents").into(),
         ));
     }
     if let Some(id) = &body.project {
