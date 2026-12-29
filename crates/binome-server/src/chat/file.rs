@@ -45,6 +45,7 @@ impl Inner {
         };
         rt.en_file = None;
         rt.running = true;
+        rt.repos = None;
         let inner = Arc::clone(self);
         let id = qui.clone();
         rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
@@ -106,7 +107,7 @@ impl Inner {
         for (qui, rt) in &mut st.agents {
             let repose = rt.repos.is_some_and(|r| r.elapsed() >= depuis);
             let sert = rt.session.as_ref().is_none_or(|s| sert(s, &s.tenu));
-            if qui.fil() == MAIN_CHANNEL || rt.running || !repose || sert {
+            if qui.fil() == MAIN_CHANNEL || !repose || sert {
                 continue;
             }
             rt.session = None;

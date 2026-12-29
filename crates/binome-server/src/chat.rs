@@ -221,7 +221,7 @@ struct Runtime {
     conduite: conduire::Conduite,
     /// L'agent travaille déjà dans assez de fils : son rang dans l'attente.
     en_file: Option<u64>,
-    /// La fin de son dernier tour (voir `chat::file`).
+    /// Depuis quand il n'a rien à faire (voir `chat::file`).
     repos: Option<std::time::Instant>,
 }
 
@@ -3487,9 +3487,13 @@ mod tests {
         let mut st = chat.inner.state.lock().unwrap();
         assert!(st.agents[&inst("a1")].running, "il est pour lui");
         let qui = inst("a1@c1");
+        let mut rt = Runtime::new();
+        rt.repos = Some(std::time::Instant::now());
+        st.agents.insert(qui.clone(), rt);
         let message = new_message(&Actor::system(), "fil", "x", MessageStatus::Done);
         chat.inner.enqueue(&mut st, &qui, message);
         assert!(st.agents[&qui].running);
+        assert!(st.agents[&qui].repos.is_none(), "au travail");
     }
 
     #[tokio::test]
