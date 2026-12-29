@@ -106,10 +106,7 @@ impl Inner {
         let mut st = self.state.lock().unwrap();
         for (qui, rt) in &mut st.agents {
             let repose = rt.repos.is_some_and(|r| r.elapsed() >= depuis);
-            // L'humain y a peut-être un terminal ouvert.
-            let sert =
-                |s: &Arc<super::Active>| Arc::strong_count(s) > 1 || Arc::strong_count(&s.tenu) > 1;
-            let sert = rt.session.as_ref().is_none_or(sert);
+            let sert = rt.session.as_ref().is_none_or(|s| sert(s, &s.tenu));
             if qui.fil() == MAIN_CHANNEL || rt.running || !repose || sert {
                 continue;
             }
@@ -119,10 +116,32 @@ impl Inner {
     }
 }
 
+/// Quelqu'un d'autre se sert-il de cette session, ou de son conteneur ?
+/// L'humain y a peut-être un terminal ouvert.
+fn sert<T>(session: &Arc<T>, conteneur: &Arc<()>) -> bool {
+    Arc::strong_count(session) > 1 || Arc::strong_count(conteneur) > 1
+}
+
 impl Chat {
     /// Ferme maintenant la session des fils au repos depuis `depuis`.
     #[doc(hidden)]
     pub fn fermer_les_sessions_au_repos(&self, depuis: Duration) {
         self.inner.fermer_les_sessions_au_repos(depuis);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_is_in_use_while_someone_else_holds_it_or_its_container() {
+        let (session, conteneur) = (Arc::new("session"), Arc::new(()));
+        assert!(!sert(&session, &conteneur));
+        let autre = Arc::clone(&session);
+        assert!(sert(&session, &conteneur));
+        drop(autre);
+        let _terminal = Arc::clone(&conteneur);
+        assert!(sert(&session, &conteneur));
     }
 }
