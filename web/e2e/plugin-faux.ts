@@ -48,6 +48,7 @@ const contenu = (nom: string, titre: string): Record<string, string> => ({
     license: "MIT",
     extensions: { [PART]: { format: 1, binome: ">=0.1", ouvre: [{ motif: `**/*.${nom}`, modele: "lecteur", parametre: "fichier" }] } },
   }),
+  "mcp.json": JSON.stringify({ mcpServers: { [`${nom}-outils`]: { command: "true" } } }),
   [`${PART}/modeles/salut/modele.json`]: JSON.stringify({
     id: "salut",
     nom: titre,

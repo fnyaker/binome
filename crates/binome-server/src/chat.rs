@@ -45,6 +45,7 @@ use crate::coffre::Coffre;
 use crate::machines::miroirs::{self, Distance};
 use crate::maitre::Chez;
 use crate::mcp::McpLauncher;
+use crate::plugins::depot::Depot;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
 use pannes::{Fin, Panne};
@@ -1467,8 +1468,6 @@ impl Inner {
                     agent.name
                 )
             })?;
-        let externes = Externes::de(&settings, &project, &agent, &values);
-        let secrets = self.received_secrets(&settings, &project, &agent.id, values);
         let machine = settings.machine_de(&agent);
         let launch = match container::pick(
             &discovery.container_runtimes,
@@ -1518,6 +1517,13 @@ impl Inner {
                 }))
             }
         };
+        // Un plugin ne lance rien sur le PC de l'humain.
+        let plugins = match &launch {
+            Launch::Pc(_) => Vec::new(),
+            Launch::Container(_) => Depot::de(&self.store).serveurs(&project),
+        };
+        let externes = Externes::de(&settings, &project, &agent, &values, &plugins);
+        let secrets = self.received_secrets(&settings, &project, &agent.id, values);
         let agent_names = project.agents.iter().map(|a| a.name.clone()).collect();
         let role = Role::of(&agent, &project.agents, effective.subagent_limit);
         let mut place = self.place_of(&project, &agent, &settings)?;
@@ -1761,7 +1767,8 @@ impl Inner {
         // La place d'abord : la machine décide d'où viennent l'image et le reste.
         let image = container::image_tag(plan.harness_id, &plan.recipe, nested, &versions);
         let mut demande = options.demande(Genre::Fil, Some(&agent.id), &image, Vie::Ouverte);
-        demande.machine = ailleurs::choix(plan, place).map_err(SessionError::Container)?;
+        demande.machine =
+            ailleurs::choix(plan, place, externes).map_err(SessionError::Container)?;
         if plan.filtre() {
             demande.reseau = Reseau::Filtre;
         }
@@ -1831,6 +1838,16 @@ impl Inner {
                 target: folders::mount_point(&c.folder.name),
                 write: c.folder.write,
             })
+            .chain(
+                externes
+                    .plugins
+                    .iter()
+                    .map(|(contenu, ou)| container::Mount {
+                        host: contenu.clone(),
+                        target: ou.clone(),
+                        write: false,
+                    }),
+            )
             .collect();
         let (gate, network) = if chez.filtre(plan.filtered) {
             let dossier = chez.dossier_de_sockets();

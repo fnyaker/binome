@@ -1,5 +1,5 @@
 // Rassemble les licences de ce qu'un build embarque :
-//   node licences.mjs <sources de l'appli> <craft-i18n ou -> <paquet cargo> <sortie>
+//   node licences.mjs <sources de l'appli> <craft-i18n ou -> <sortie> <paquet web> [outil des agents]
 // Écrit <sortie>/LICENSE-*, NOTICE, ATTRIBUTION.md (ceux de l'appli),
 // BIBLIOTHEQUES-RUST.txt (chaque bibliothèque compilée, avec sa licence) et
 // CRAFT-I18N.txt (traductions et données de langue). Une licence qui n'est pas
@@ -9,14 +9,16 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CIBLE = "wasm32-unknown-unknown";
+const WEB = ["wasm32-unknown-unknown"];
+/** L'outil des agents, compilé comme le fait compiler.sh. */
+const OUTIL = ["x86_64-unknown-linux-gnu", "--no-default-features"];
 /** Celles qui laissent redistribuer le logiciel compilé, si leur texte le suit.
  * MPL-2.0 demande en plus de dire où sont les sources : chaque ligne le dit.
  * IJG demande une phrase : voir JPEG. */
 const PERMISES = new Set(
   (
     "MIT MIT-0 Apache-2.0 BSD-2-Clause BSD-3-Clause ISC Zlib 0BSD CC0-1.0 Unlicense BSL-1.0 Unicode-3.0 Unicode-DFS-2016 " +
-    "OFL-1.1 Ubuntu-font-1.0 LLVM-exception MPL-2.0 IJG"
+    "OFL-1.1 Ubuntu-font-1.0 LLVM-exception MPL-2.0 IJG CDLA-Permissive-2.0"
   ).split(" "),
 );
 const JPEG = "This software is based in part on the work of the Independent JPEG Group.\n";
@@ -123,13 +125,13 @@ export function origine({ name, version, source }) {
   return source?.startsWith("registry+") ? `https://crates.io/crates/${name}/${version}` : null;
 }
 
-/** Ce qui est vraiment compilé pour le web : ni outils de build, ni macros. */
-function compilees(sources, paquet) {
+/** Ce qui est vraiment compilé dans ce paquet : ni outils de build, ni macros. */
+function compilees(sources, paquet, [cible, ...options]) {
   const cargo = (...a) => execFileSync("cargo", a, { cwd: sources, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] });
-  const arbre = cargo("tree", "--locked", "-p", paquet, "--target", CIBLE, "-e", "normal,no-proc-macro", "--prefix", "none", "-f", "{p}");
+  const arbre = cargo("tree", "--locked", "-p", paquet, "--target", cible, ...options, "-e", "normal,no-proc-macro", "--prefix", "none", "-f", "{p}");
   // « nom vX.Y.Z », puis entre parenthèses d'où il vient.
   const dedans = new Set(arbre.split("\n").filter(Boolean).map((l) => l.split(" ").slice(0, 2).join(" ")));
-  const { packages, workspace_members: siens } = JSON.parse(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", CIBLE));
+  const { packages, workspace_members: siens } = JSON.parse(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", cible));
   const lues = packages.filter((p) => !siens.includes(p.id) && dedans.has(`${p.name} v${p.version}`));
   return lues.map((p) => {
     const dossier = dirname(p.manifest_path);
@@ -138,10 +140,11 @@ function compilees(sources, paquet) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [, , sources, i18n, paquet, sortie] = process.argv;
+  const [, , sources, i18n, sortie, web, outil] = process.argv;
   mkdirSync(sortie, { recursive: true });
   for (const f of ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md"]) copyFileSync(join(sources, f), join(sortie, f));
-  const bibliotheques = compilees(sources, paquet);
+  const toutes = [...compilees(sources, web, WEB), ...(outil ? compilees(sources, outil, OUTIL) : [])];
+  const bibliotheques = [...new Map(toutes.map((b) => [`${b.nom} ${b.version} ${b.source}`, b])).values()];
   writeFileSync(join(sortie, "BIBLIOTHEQUES-RUST.txt"), rassembler(bibliotheques));
   if (i18n !== "-") writeFileSync(join(sortie, "CRAFT-I18N.txt"), donneesDeLangue(i18n));
   console.log(`Licences de ${bibliotheques.length} bibliothèques Rust jointes.`);

@@ -1,7 +1,7 @@
 // Un logiciel ArtCraft dans une carte. Au repos, la carte ne charge rien ; le
 // logiciel démarre au clic, prend le fichier du réglage et y enregistre. Avant
-// ce fichier, emballer.sh met `APPLI` (appli.json et le poids du build) et
-// `Logique` (logique.js).
+// ce fichier, emballer.sh met `APPLI` (appli.json et le poids du build),
+// `Logique` (logique.js) et `Pont` (celui de l'appli, ou commun/pont.js).
 const $ = (id) => document.getElementById(id);
 /** Posé avant de recharger la page pour rouvrir le fichier aussitôt : c'est tout
  * ce qui survit au rechargement d'une page sans stockage. */
@@ -13,22 +13,29 @@ let demarre = false;
 
 const enOctets = (contenu) => (typeof contenu === "string" ? new TextEncoder().encode(contenu) : new Uint8Array(contenu));
 const lire = async (chemin) => enOctets(await binome.fichiers.lire(chemin));
+/** Où l'appli range les calques d'une image, si elle en range. */
+const aCote = (chemin) => (APPLI.calques && Logique.extension(chemin) !== "psd" ? `${chemin}.psd` : null);
 
 // ---- Au repos ----
 
 async function montrerRepos() {
   const fichier = binome.parametres.lire("fichier");
   const trouves = fichier?.trim() ? await binome.fichiers.lister(fichier).catch(() => []) : [];
+  const cote = trouves.length === 1 && aCote(trouves[0].chemin);
+  const rangee = !!cote && (await binome.fichiers.lister(cote).catch(() => [])).length > 0;
   // Ouvert entre-temps : le repos n'est plus à l'écran.
   if (session) return;
-  const r = Logique.repos({ fichier, trouves, appli: APPLI });
+  const r = Logique.repos({ fichier, trouves, appli: APPLI, rangee });
   const pret = r.sorte === "pret";
   $("nom").textContent = pret ? r.nom : APPLI.nom;
   $("detail").textContent = pret ? r.taille : r.texte;
   $("avis-repos").textContent = r.avis ?? "";
   $("avis-repos").hidden = !r.avis;
   $("ouvrir").hidden = $("poids").hidden = !pret;
-  $("ouvrir").onclick = () => void ouvrir(r.chemin);
+  $("ouvrir").textContent = rangee ? binome.texte("Ouvrir avec ses calques") : binome.texte("Ouvrir dans {appli}", { appli: APPLI.nom });
+  $("ouvrir").onclick = () => void ouvrir(r.chemin, { calques: rangee, rangee });
+  $("seule").hidden = !rangee;
+  $("seule").onclick = () => void ouvrir(r.chemin, { calques: false, rangee });
   $("choisir").hidden = pret;
   $("choisir").className = pret ? "" : "primaire";
   $("repos").hidden = false;
@@ -47,25 +54,26 @@ function tomber(titre, cause) {
   $("panne-titre").textContent = titre;
   $("panne-cause").textContent = cause;
   $("panne").hidden = false;
-  $("ouvrir").textContent = "Réessayer";
+  $("ouvrir").textContent = binome.texte("Réessayer");
   $("repos").hidden = false;
   $("ouvrir").hidden = false;
+  $("seule").hidden = true;
   $("ouvrir").onclick = () => recommencer(true);
 }
 
 /** Ce qui manque au navigateur pour ces logiciels ; vide : rien. */
 async function manque() {
-  if (typeof WebAssembly !== "object") return "Ce navigateur ne sait pas lancer de logiciel (WebAssembly).";
+  if (typeof WebAssembly !== "object") return binome.texte("Ce navigateur ne sait pas lancer de logiciel (WebAssembly).");
   if (await navigator.gpu?.requestAdapter().catch(() => null)) return "";
   return document.createElement("canvas").getContext("webgl2")
     ? ""
-    : "Ce navigateur ne sait pas dessiner ces logiciels (ni WebGL2 ni WebGPU). L'accélération graphique est peut-être éteinte dans ses réglages.";
+    : binome.texte("Ce navigateur ne sait pas dessiner ces logiciels (ni WebGL2 ni WebGPU). L'accélération graphique est peut-être éteinte dans ses réglages.");
 }
 
 // ---- Le logiciel ----
 
 function etape(texte, pourcent = null) {
-  $("etape").textContent = pourcent === null ? texte : `${texte} ${pourcent} %`;
+  $("etape").textContent = pourcent === null ? texte : binome.texte("{etape} {n} %", { etape: texte, n: pourcent });
   if (pourcent === null) $("progres").removeAttribute("value");
   else $("progres").value = pourcent;
 }
@@ -73,15 +81,15 @@ function etape(texte, pourcent = null) {
 /** Le module, en disant où en est sa lecture. */
 async function chargerModule() {
   const r = await fetch(binome.plugin.adresse(`${APPLI.id}-web_bg.wasm`));
-  if (!r.ok) throw new Error(`Le module de ${APPLI.nom} est introuvable (${r.status}).`);
+  if (!r.ok) throw new Error(binome.texte("Le module de {appli} est introuvable ({statut}).", { appli: APPLI.nom, statut: r.status }));
   let lus = 0;
   const compter = new TransformStream({
     transform(morceau, sortie) {
       lus += morceau.length;
-      etape(`Chargement de ${APPLI.nom}`, Logique.pourcent(lus, APPLI.poids));
+      etape(binome.texte("Chargement de {appli}", { appli: APPLI.nom }), Logique.pourcent(lus, APPLI.poids));
       sortie.enqueue(morceau);
     },
-    flush: () => etape(`Démarrage de ${APPLI.nom}…`),
+    flush: () => etape(binome.texte("Démarrage de {appli}…", { appli: APPLI.nom })),
   });
   return new Response(r.body.pipeThrough(compter), { headers: { "content-type": "application/wasm" } });
 }
@@ -102,12 +110,12 @@ function ouvrirPressePapiers() {
     window.addEventListener("copy", poser, true);
     document.execCommand("copy");
     window.removeEventListener("copy", poser, true);
-    if (!fait) throw new Error("Copie refusée par le navigateur.");
+    if (!fait) throw new Error(binome.texte("Copie refusée par le navigateur."));
   };
   presse.writeText = async (texte) => copier([["text/plain", texte]]);
   presse.write = async (objets) => {
     const types = objets[0].types.filter((t) => t.startsWith("text/"));
-    if (types.length === 0) throw new Error("Copier une image n'est pas possible depuis une carte.");
+    if (types.length === 0) throw new Error(binome.texte("Copier une image n'est pas possible depuis une carte."));
     copier(await Promise.all(types.map(async (t) => [t, await (await objets[0].getType(t)).text()])));
   };
 }
@@ -139,74 +147,78 @@ function montrerVue({ statut, avis }) {
   );
 }
 
-const enregistrer = () => window[APPLI.id].execute("file.save", {});
 /** Celles qui touchent à la page ; les autres sont à la session. */
-const GESTES = { recharger: () => recommencer(true), quitter: () => recommencer(false), enregistrer };
+const GESTES = { recharger: () => recommencer(true), quitter: () => recommencer(false), enregistrer: Pont.enregistrer };
 const agir = (id) => (GESTES[id] ?? (() => session.agir(id)))();
 
-async function ouvrir(chemin) {
+async function ouvrir(chemin, comment) {
   if (session) return;
   session = Logique.creerSession({
     chemin,
     lire: () => lire(chemin),
     ecrire: (octets) => binome.fichiers.ecrire(chemin, octets),
+    ranger: (calques) => binome.fichiers.ecrire(aCote(chemin), calques),
     changer: (vue) => demarre && montrerVue(vue),
   });
   $("repos").hidden = true;
   $("atelier").hidden = false;
   $("titre").textContent = $("titre").title = Logique.nomDe(chemin);
-  etape(`Lecture de « ${Logique.nomDe(chemin)} »…`);
+  etape(binome.texte("Lecture de « {nom} »…", { nom: Logique.nomDe(chemin) }));
   try {
     const raison = await manque();
     if (raison) throw new Error(raison);
     const octets = await lire(chemin);
+    const contenu = comment.calques ? await lire(aCote(chemin)) : octets;
     session.ouvrir(octets);
     await binome.fichiers.surChangement(chemin, () => void session.disque());
     ouvrirPressePapiers();
     const canvas = poserScene();
-    const sur = (nom, f) => canvas.addEventListener(`${APPLI.id}:${nom}`, (e) => f(e.detail ?? {}));
-    sur("save", (d) => void session.enregistrer(d));
-    sur("dirty", (d) => session.modifie(!!d.dirty));
-    const pret = new Promise((ok, ko) => {
-      sur("ready", ok);
-      sur("failed", (d) => ko(new Error(d.error ?? d.message ?? "raison inconnue")));
-    });
+    const pret = new Promise((ok, ko) =>
+      Pont.brancher(canvas, {
+        pret: ok,
+        rate: (raison) => ko(new Error(raison)),
+        enregistrer: (d) => void session.enregistrer(d),
+        manque: (raison) => session.manque(raison),
+        modifie: (oui) => session.modifie(oui),
+      }),
+    );
+    Pont.preparer();
     const { default: init } = await import(binome.plugin.adresse(`${APPLI.id}-web.js`));
     await init({ module_or_path: chargerModule() });
     await pret;
     // Une copie : le logiciel pourrait garder ce qu'on lui donne.
-    canvas.dispatchEvent(new CustomEvent(`${APPLI.id}:open`, { detail: { name: Logique.nomDe(chemin), bytes: octets.slice().buffer } }));
+    Pont.ouvrir(canvas, Logique.nomDe(chemin), contenu.slice(), comment);
     demarre = true;
     montrerVue(session.vue());
     $("voile").remove();
     $("enregistrer").disabled = false;
     canvas.focus();
   } catch (e) {
-    tomber(`${APPLI.nom} n'a pas pu s'ouvrir`, e.message);
+    tomber(binome.texte("{appli} n'a pas pu s'ouvrir", { appli: APPLI.nom }), e.message);
   }
 }
 
 /** Le logiciel s'est arrêté net : le dire, plutôt qu'une image figée. */
 function surArret(raison) {
   if (demarre && raison instanceof WebAssembly.RuntimeError)
-    tomber(`${APPLI.nom} s'est arrêté`, "Ce qui n'était pas enregistré est perdu ; le fichier est resté comme au dernier enregistrement.");
+    tomber(binome.texte("{appli} s'est arrêté", { appli: APPLI.nom }), binome.texte("Ce qui n'était pas enregistré est perdu ; le fichier est resté comme au dernier enregistrement."));
 }
 window.addEventListener("error", (e) => surArret(e.error));
 window.addEventListener("unhandledrejection", (e) => surArret(e.reason));
 
 // ---- Départ ----
 
-$("ouvrir").textContent = `Ouvrir dans ${APPLI.nom}`;
-$("poids").textContent = `Prend environ ${APPLI.memoire} Mo de mémoire tant qu'il est ouvert.`;
-$("mention").textContent = `Essai non officiel, sans lien avec les auteurs de ${APPLI.nom}.`;
+$("poids").textContent = binome.texte("Prend environ {memoire} Mo de mémoire tant qu'il est ouvert.", { memoire: APPLI.memoire });
+$("mention").textContent = binome.texte("Essai non officiel, sans lien avec les auteurs de {appli}.", { appli: APPLI.nom });
 $("choisir").onclick = () => void binome.reglages();
-$("enregistrer").onclick = enregistrer;
+$("enregistrer").onclick = Pont.enregistrer;
 $("fermer").onclick = () => (!demarre || session.fermer()) && recommencer(false);
 
 const rouvrir = window.name === ROUVRIR;
 window.name = "";
 void montrerRepos().then((r) => {
-  if (rouvrir && r?.sorte === "pret") void ouvrir(r.chemin);
+  // Avec des calques rangés, c'est à l'humain de dire ce qu'il rouvre.
+  if (rouvrir && r?.sorte === "pret" && !r.rangee) void ouvrir(r.chemin, {});
 });
 // Le fichier paraît, change de taille ou s'en va pendant que la carte se repose.
 const suivi = binome.parametres.lire("fichier")?.trim();

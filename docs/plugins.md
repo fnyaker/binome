@@ -19,7 +19,8 @@ io.github.fnyaker.binome/
   flux/<id>.json                  un flux (docs/flux.md)
   roles/<id>.json                 un rôle : name, prompt, readOnly
   fichiers/…                      servis tels quels aux cartes du plugin
-skills/<nom>/SKILL.md, mcp.json   lus et montrés, pas encore donnés aux agents
+mcp.json                          des outils pour les agents, voir § 8
+skills/<nom>/SKILL.md             lus et montrés, pas encore donnés aux agents
 ```
 
 ```json
@@ -223,3 +224,23 @@ description, licence, poids, installe: boolean, enPlus: string[] }[]` ; `enPlus`
 ce que la version qui attend demande de plus.
 `POST /api/plugins/proposes/{nom}` télécharge et rend un `Examen`.
 Sans Internet, l'erreur le dit et rien ne change.
+
+## 8. Des outils pour les agents
+
+Le `mcp.json` d'un plugin, au format Agent Plugins, décrit des serveurs MCP. Quand
+le plugin est allumé dans un projet, ses agents les reçoivent avec ceux de
+l'humain ([serveurs-mcp.md](serveurs-mcp.md)), et leur session repart au message
+suivant. Réglages du projet, « Serveurs MCP » : on décoche les agents qui n'en
+veulent pas. Un serveur de l'humain du même nom l'emporte.
+
+- Ils ne tournent que **dans le conteneur de l'agent**, au serveur, avec son réseau.
+  Un agent « Sur le PC » ne les a pas : un plugin ne lance rien sur l'ordinateur.
+- Le dossier du plugin est monté en lecture seule sur `/plugins/<nom>`.
+- `command` est un programme de l'image (`uvx`) ou un fichier du plugin
+  (`./outils/radar`), qui part de `cwd`, sinon du dossier du plugin.
+- `${PLUGIN_ROOT}` et `${PLUGIN_DATA}` valent dans `args`, `env` et `cwd` ;
+  `PLUGIN_DATA` est gardé d'une session à l'autre. Binome ajoute `BINOME_PROJET`,
+  le dossier de travail.
+- Laissés de côté, et dits sur la fiche : un serveur à une adresse (à ajouter
+  soi-même), et celui qui demande un secret du projet (`${secret:…}`).
+- Un programme compilé vaut pour un processeur : à son lanceur de le vérifier.

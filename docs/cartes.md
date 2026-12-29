@@ -361,8 +361,8 @@ avait bougé la carte). `canevas.modifier`, `demander` et le bus passent par le 
 « carte « titre » »).
 
 **Chien de garde.** Le pont envoie un battement toutes les 500 ms. Sans
-battement pendant 5 secondes (10 au premier chargement) alors que la page est
-visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
+battement pendant 5 secondes (10 au premier chargement, trois fois plus pour la
+carte d'un plugin, qui peut porter un logiciel entier) alors que la page est visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
 la boucle), la carte affiche « Carte figée : elle ne répondait plus. » et un
 bouton « Recharger ». Le gel compte comme une erreur (§ 8).
 
@@ -479,7 +479,8 @@ restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de 
 
 **Enregistrer un fichier** (`fichiersEcrits`) demande l'accord `card`, sauf si
 l'humain a choisi lui-même ce fichier pour cette carte, en la posant ou dans ses
-réglages (`fichiersConfies`), et que la carte a encore exactement le code et le
+réglages (`fichiersConfies`, avec ce que le modèle range à côté sous le même nom,
+comme `{{fichier}}.psd`), et que la carte a encore exactement le code et le
 manifeste de son modèle. Dès qu'on change l'un des deux, ou pour tout autre fichier,
 elle redemande. Ce choix ne se copie, ne s'exporte et ne se restaure pas ; un agent
 ne peut pas le donner.
@@ -821,7 +822,7 @@ Routes de l'interface (le pont de l'interface les appelle pour la carte) :
 | `GET …/fichiers/url?chemin=` | `{ url }` |
 | `GET …/fichiers/lister?motif=` | `{ fichiers: [{ chemin, taille }] }` |
 | `GET …/fichiers/motif?motif=` | `{ motif, expression }` |
-| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 16 Mio au plus |
+| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 64 Mio au plus |
 | `POST …/documents/deposer?nom=&type=` | le corps est le document ; rend sa référence ; 512 Mio au plus |
 | `GET …/documents/url?document=&nom=&type=` | `{ url }` |
 

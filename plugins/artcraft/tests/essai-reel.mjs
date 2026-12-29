@@ -7,7 +7,7 @@
 // carte sans fichier, puis l'échec d'un navigateur sans WebGL.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -22,6 +22,8 @@ const TEXTE = "AJOUT DEPUIS BINOME";
 const { modele, changer, copie, piece } = {
   wordcraft: { modele: "document", changer: ["text.insert", { text: `${TEXTE} ` }], copie: ["file.exportPdf", {}], piece: "word/document.xml" },
   gridcraft: { modele: "classeur", changer: ["cell.set", { cell: "D1", value: TEXTE }], copie: ["file.exportPdf", {}], piece: "xl/*" },
+  // Sans commandes ni texte à relire : un trait de pinceau, et l'image change.
+  photocraft: { modele: "image" },
   deckcraft: { modele: "presentation", changer: ["insert.textBox", { text: TEXTE }], copie: ["file.export", { path: "d.pdf" }], piece: "ppt/slides/*.xml" },
 }[appli];
 
@@ -149,6 +151,11 @@ try {
 
   if (process.env.TELEPHONE) throw null;
 
+  if (appli === "photocraft") {
+    await essayerPhotoCraft();
+    throw null;
+  }
+
   // Modifier, enregistrer, relire.
   dire(changer[0], await executer(...changer));
   await statut("Modifié, pas enregistré");
@@ -228,6 +235,85 @@ try {
   await navigateur?.close();
   moteur.kill();
   if (!process.env.GARDER) rmSync(racine, { recursive: true, force: true });
+}
+
+/** Peindre, enregistrer ; ajouter un calque, le retrouver après avoir fermé. */
+async function essayerPhotoCraft() {
+  const page = navigateur.pages()[0];
+  const cadre = page.frameLocator(".element.carte >> nth=0 >> iframe");
+  const statut = (voulu) => attendre(`l'état « ${voulu} »`, async () => (await cadre.locator("#statut").textContent()) === voulu, 60_000);
+  const image = (nom) => page.screenshot({ path: join(captures, `${appli}-${nom}.png`) });
+  const surDisque = () => readFileSync(join(donnees, readdirSync(donnees).find((n) => existsSync(join(donnees, n, "espace-agents", NOM))), "espace-agents", NOM));
+  const calques = () => {
+    const dossier = join(donnees, readdirSync(donnees).find((n) => existsSync(join(donnees, n, "espace-agents", NOM))), "espace-agents");
+    const f = join(dossier, `${NOM}.psd`);
+    return existsSync(f) ? readFileSync(f) : null;
+  };
+  const boite = await cadre.locator("#photocraft_canvas").boundingBox();
+  const trait = async (haut) => {
+    await page.mouse.move(boite.x + boite.width * 0.3, boite.y + boite.height * haut);
+    await page.waitForTimeout(300);
+    await page.mouse.down();
+    await page.mouse.move(boite.x + boite.width * 0.5, boite.y + boite.height * (haut + 0.05), { steps: 15 });
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+  };
+  // Il lit le clavier et la souris image par image : un geste peut lui échapper.
+  const peindre = async (haut) => {
+    for (let essai = 1; ; essai++) {
+      await page.keyboard.press("b", { delay: 150 });
+      await page.waitForTimeout(500);
+      await trait(haut);
+      const vu = attendre("le trait", async () => (await cadre.locator("#statut").textContent()) === "Modifié, pas enregistré", 8000);
+      if (await vu.then(() => true, () => false)) return;
+      dire("trait manqué, essai", essai);
+      if (essai === 4) return statut("Modifié, pas enregistré");
+    }
+  };
+  const avant = surDisque();
+  dire("état :", await cadre.locator("#statut").textContent());
+  await peindre(0.4);
+  await image("4-modifie");
+  let t = Date.now();
+  await cadre.locator("#enregistrer").click();
+  await statut("Enregistré");
+  const plat = surDisque();
+  dire("enregistré en", Date.now() - t, "ms ;", avant.length, "octets, puis", plat.length);
+  assert.ok(!plat.equals(avant), "l'image a changé");
+  assert.deepEqual([...plat.subarray(0, 4)], [...avant.subarray(0, 4)], "son format reste");
+  assert.equal(calques(), null, "un seul calque : rien à côté");
+  // Son propre enregistrement n'avertit pas, et l'état tient.
+  await page.waitForTimeout(2500);
+  assert.equal(await cadre.locator("#bandeau").isVisible(), false);
+  assert.equal(await cadre.locator("#statut").textContent(), "Enregistré");
+
+  // Un calque de plus, au clavier, puis Ctrl+S dans le logiciel.
+  await page.mouse.move(boite.x + boite.width * 0.4, boite.y + boite.height * 0.5);
+  await cadre.locator("#photocraft_canvas").focus();
+  await page.keyboard.press("Control+Alt+Shift+n");
+  await page.waitForTimeout(1000);
+  await peindre(0.55);
+  t = Date.now();
+  await page.keyboard.press("Control+s");
+  await attendre("les calques", async () => calques() !== null, 60_000);
+  await statut("Enregistré");
+  dire("avec un calque de plus, en", Date.now() - t, "ms ;", calques().length, "octets de calques");
+  assert.ok(!surDisque().equals(plat));
+  await image("6-enregistre");
+
+  await cadre.locator("#fermer").click();
+  await cadre.getByRole("button", { name: "Ouvrir avec ses calques" }).click();
+  await attendre("la réouverture", async () => (await cadre.locator("#voile").count()) === 0);
+  await page.waitForTimeout(6000);
+  assert.equal(await cadre.locator("#panne").isVisible(), false);
+  await image("8-rouvert");
+  await peindre(0.45);
+  const range = calques();
+  await cadre.locator("#enregistrer").click();
+  await statut("Enregistré");
+  assert.ok(!calques().equals(range), "les calques suivent");
+  dire("rouvert avec ses calques, modifié et enregistré");
+  assert.equal(await page.getByRole("button", { name: "Autoriser" }).count(), 0);
 }
 
 async function echouer(e) {

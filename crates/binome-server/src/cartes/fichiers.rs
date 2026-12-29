@@ -35,8 +35,8 @@ use crate::surveillance::Surveillance;
 /// Au-delà de 1 Mio, un fichier ne passe plus par `postMessage` : la carte
 /// le lit par une adresse de l'origine des cartes.
 pub(crate) const SEUIL_MESSAGE: u64 = 1024 * 1024;
-/// Au plus 16 Mio écrits d'un coup par une carte.
-pub(crate) const MAX_ECRITURE: usize = 16 * 1024 * 1024;
+/// Au plus 64 Mio écrits d'un coup par une carte : une photo et ses calques.
+pub(crate) const MAX_ECRITURE: usize = 64 * 1024 * 1024;
 /// Au plus 2 Gio par fichier déposé.
 pub(crate) const MAX_DEPOT: u64 = 2 * 1024 * 1024 * 1024;
 /// Le calme qui clôt une rafale de changements, et l'attente maximale.
@@ -445,7 +445,7 @@ pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<Sta
     if octets.len() > MAX_ECRITURE {
         return Err(Refus(
             StatusCode::PAYLOAD_TOO_LARGE,
-            tr!("Un fichier écrit par une carte fait 16 Mio au plus.").into(),
+            tr!("Un fichier écrit par une carte fait 64 Mio au plus.").into(),
         ));
     }
     let racines = room.racines_carte(c).map_err(statut)?;
@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn the_limits_are_those_of_the_docs() {
         assert_eq!(SEUIL_MESSAGE, 1_048_576, "1 Mio");
-        assert_eq!(MAX_ECRITURE, 16_777_216, "16 Mio");
+        assert_eq!(MAX_ECRITURE, 67_108_864, "64 Mio");
         assert_eq!(MAX_DEPOT, 2_147_483_648, "2 Gio");
     }
 

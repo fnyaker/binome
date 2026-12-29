@@ -25,6 +25,7 @@ use walkdir::WalkDir;
 
 use super::catalogue::{Propose, meme_source};
 use super::paquet::{self, Fiche};
+use super::serveurs::DuPlugin;
 use crate::echange::archive::{Archive, BORNES, Bornes};
 
 const DOSSIER: &str = ".plugins";
@@ -153,6 +154,11 @@ impl<'a> Depot<'a> {
             store,
             base: store.root().join(DOSSIER),
         }
+    }
+
+    /// Le dossier où ils sont tous.
+    pub fn base(&self) -> PathBuf {
+        self.base.clone()
     }
 
     // --- Examiner -------------------------------------------------------------
@@ -577,6 +583,25 @@ impl<'a> Depot<'a> {
                 }
             })
             .collect()
+    }
+
+    /// Les outils que donnent aux agents les plugins allumés dans ce projet.
+    pub fn serveurs(&self, p: &ProjectInfo) -> Vec<DuPlugin> {
+        let mut out = Vec::new();
+        for (r, _) in self.retenus(p).into_iter().filter(|(r, _)| r.allume) {
+            // Le moteur de conteneurs veut un chemin absolu.
+            let contenu = self.contenu(&r.nom, &r.empreinte);
+            let Some(contenu) = contenu.and_then(|d| d.canonicalize().ok()) else {
+                continue;
+            };
+            let (siens, _) = paquet::serveurs(&contenu, &r.nom).unwrap_or_default();
+            out.extend(siens.into_iter().map(|serveur| DuPlugin {
+                plugin: r.nom.clone(),
+                contenu: contenu.clone(),
+                serveur,
+            }));
+        }
+        out
     }
 
     /// Les modèles des plugins allumés dans ce projet. Un plugin abîmé n'en

@@ -61,7 +61,8 @@ pub fn livree(doc: &LoroDoc, carte: &Carte) -> bool {
 }
 
 /// L'humain vient d'envoyer ces paramètres : les fichiers qu'il y a mis sont
-/// confiés à la carte. Un fichier qu'elle n'a plus en paramètre ne l'est plus.
+/// confiés à la carte, avec ce que son modèle range à côté (`{{fichier}}.psd`).
+/// Un fichier qu'elle n'a plus en paramètre ne l'est plus.
 pub fn confier(
     doc: &LoroDoc,
     id: &str,
@@ -77,7 +78,13 @@ pub fn confier(
     let confies: Vec<String> = fichiers
         .filter_map(|p| {
             let c = Chemin::lire(valeurs.get(&p.nom)?.as_str()?).ok()?.texte();
-            (envoyes.contains_key(&p.nom) || avant.contains(&c)).then_some(c)
+            (envoyes.contains_key(&p.nom) || avant.contains(&c)).then_some((p, c))
+        })
+        .flat_map(|(p, c)| {
+            let a_cote = suffixes(modele, &p.nom).map(|s| format!("{c}{s}"));
+            let mut tous: Vec<String> = a_cote.collect();
+            tous.insert(0, c);
+            tous
         })
         .collect();
     if confies == avant {
@@ -85,6 +92,18 @@ pub fn confier(
     }
     let neuf = (!confies.is_empty()).then(|| json!(confies));
     cartes::ecrire_valeur(doc, id, "fichiersConfies", neuf.as_ref())
+}
+
+/// Ce que le modèle ajoute au nom du fichier `nom` pour en écrire d'autres à côté :
+/// `.psd`, jamais un autre dossier ni un motif.
+fn suffixes<'a>(modele: &'a Modele, nom: &str) -> impl Iterator<Item = &'a str> {
+    let tete = format!("{{{{{nom}}}}}");
+    let ecrits = modele.manifeste["fichiersEcrits"].as_array();
+    ecrits.into_iter().flatten().filter_map(move |v| {
+        v.as_str()?
+            .strip_prefix(&tete)
+            .filter(|s| s.starts_with('.') && !s.contains(['/', '*', '?', '{', '}']))
+    })
 }
 
 /// Les valeurs des paramètres d'une carte.
@@ -1036,5 +1055,38 @@ mod tests {
         appliquer(&doc, &id, &modele, &objet(json!({ "g": "" })), false).unwrap();
         assert!(confies(json!({ "g": "" })).is_empty());
         assert!(champ(&doc, &id, "fichiersConfies").unwrap().is_null());
+    }
+
+    #[test]
+    fn what_a_card_keeps_beside_its_file_is_entrusted_with_it() {
+        let doc = projet();
+        let ecrits = json!([
+            "{{f}}",
+            "{{f}}.psd",
+            "{{f}}.x/y.psd",
+            "{{f}}.*",
+            "{{f}}.{a,b}",
+            "{{f}}x",
+            "{{t}}.psd",
+            "autre.psd"
+        ]);
+        let m = Modele::lire(&json!({ "id": "m", "nom": "M", "version": 1, "html": "x",
+            "manifeste": { "fichiersEcrits": ecrits },
+            "parametres": [{ "nom": "f", "libelle": "F", "sorte": "fichier" },
+                { "nom": "t", "libelle": "T", "sorte": "texte" }] }))
+        .unwrap();
+        let valeurs = json!({ "f": "a.png", "t": "t" })
+            .as_object()
+            .unwrap()
+            .clone();
+        let modele = (Niveau::Commun, m);
+        let copie = composer(&modele, &valeurs).unwrap();
+        let place = (0.0, 0.0, 300.0, 200.0);
+        let id = creer_carte(&doc, schema::ROOT_CANVAS, place, "C", &copie, None).unwrap();
+        for envoyes in [valeurs, Map::new()] {
+            confier(&doc, &id, &modele.1, &envoyes).unwrap();
+            let confies = cartes::lire(&doc, &id).unwrap().confies;
+            assert_eq!(confies, ["a.png", "a.png.psd"]);
+        }
     }
 }

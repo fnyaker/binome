@@ -59,6 +59,26 @@ describe("le chien de garde", () => {
     expect(figer).toHaveBeenCalledTimes(1);
   });
 
+  it("un logiciel entier a trois fois plus de temps", () => {
+    const { g, figer, avancer } = garde();
+    g.charger(true, true);
+    avancer(29_999);
+    g.battement();
+    avancer(14_999);
+    expect(figer).not.toHaveBeenCalled();
+    avancer(1);
+    expect(figer).toHaveBeenCalledTimes(1);
+    g.charger(false, true);
+    avancer(14_999);
+    expect(g.fige()).toBe(false);
+    avancer(1);
+    expect(figer).toHaveBeenCalledTimes(2);
+    // Sans son plugin, elle redevient une carte comme les autres.
+    g.charger(false);
+    avancer(5000);
+    expect(figer).toHaveBeenCalledTimes(3);
+  });
+
   it("une page cachée ne fige rien, et repart à son retour", () => {
     const { g, figer, avancer, cacher } = garde();
     g.charger(false);

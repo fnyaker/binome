@@ -1,0 +1,30 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "photocraft",
+  "version": "0.24.6",
+  "description": "Ouvrir et retoucher une image du projet avec ses calques dans PhotoCraft, dans une carte. Paquet d'essai non officiel.",
+  "author": {
+    "name": "ArtCraft Team and the PhotoCraft contributors"
+  },
+  "license": "(MIT OR Apache-2.0) AND AGPL-3.0-only",
+  "repository": "https://github.com/storytold/photocraft",
+  "keywords": [
+    "image",
+    "retouche",
+    "calques",
+    "psd"
+  ],
+  "extensions": {
+    "io.github.fnyaker.binome": {
+      "format": 1,
+      "binome": ">=0.1",
+      "ouvre": [
+        {
+          "motif": "**/*.{png,jpg,jpeg,webp,psd}",
+          "modele": "image",
+          "parametre": "fichier"
+        }
+      ]
+    }
+  }
+}
