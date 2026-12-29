@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { carte, entetes, envoyer, projetAvecCode } from "./carte-code";
@@ -49,6 +49,12 @@ test("un bloc rejeté revient à son avant, les autres restent", async ({ page }
   await expect.poll(lire).toContain("ligne 3 bis");
 });
 
+/** Écrit d'un coup, comme un éditeur : la page ne lit jamais un fichier à moitié. */
+function poser(chemin: string, texte: string) {
+  writeFileSync(`${chemin}.neuf`, texte);
+  renameSync(`${chemin}.neuf`, chemin);
+}
+
 test("un texte pas enregistré survit au rechargement, et se réunit avec le disque", async ({ page }) => {
   const travail = await projetAvecCode(page, "Code modifié", { "a.txt": "un\ndeux\ntrois\nquatre\ncinq\n" });
   const disque = () => readFileSync(join(travail, "a.txt"), "utf8");
@@ -71,12 +77,22 @@ test("un texte pas enregistré survit au rechargement, et se réunit avec le dis
   // La même ligne : l'humain choisit.
   await page.keyboard.press("End");
   await page.keyboard.type(" encore");
-  writeFileSync(join(travail, "a.txt"), disque().replace("un de moi", "un du disque"));
+  poser(join(travail, "a.txt"), disque().replace("un de moi", "un du disque"));
   await expect(carte(page).getByText("Le fichier a changé sur le disque")).toBeVisible();
   // Au bouton : Ctrl+S est déjà essayé plus haut, et la touche se perd parfois,
   // l'éditeur qui la reçoit s'en allant pour laisser choisir.
   await carte(page).getByRole("button", { name: "Enregistrer" }).click();
-  await carte(page).getByRole("button", { name: "Les deux" }).click();
+  const lesDeux = carte(page).getByRole("button", { name: "Les deux" });
+  await lesDeux.click();
+  // Le disque passe par un autre état, comme un fichier vidé puis récrit : le
+  // choix tient pour le même passage, pas pour un autre.
+  const voulu = disque();
+  poser(join(travail, "a.txt"), voulu.replace("un du disque", "un d'ailleurs"));
+  await expect(carte(page).locator(".conflit")).toContainText("un d'ailleurs");
+  await expect(lesDeux).toHaveAttribute("aria-pressed", "false");
+  poser(join(travail, "a.txt"), voulu);
+  await expect(carte(page).locator(".conflit")).toContainText("un du disque");
+  await expect(lesDeux).toHaveAttribute("aria-pressed", "true");
   await carte(page).getByRole("button", { name: "Enregistrer" }).click();
   await expect.poll(disque).toContain("un du disque\nun de moi encore\ndeux\n");
 });
