@@ -3478,6 +3478,10 @@
     "other": "{n} more commits: “{branche}” is level with the remote."
   },
   "{n} du code changé hors de Binome": "{n} of code changed outside Binome",
+  "{n} erreur": {
+    "one": "{n} error",
+    "other": "{n} errors"
+  },
   "{n} fichier": {
     "one": "{n} file",
     "other": "{n} files"
@@ -3494,9 +3498,17 @@
     "one": "{n} shape erased",
     "other": "{n} shapes erased"
   },
+  "{n} geste": {
+    "one": "{n} edit",
+    "other": "{n} edits"
+  },
   "{n} message ({taille})": {
     "one": "{n} message ({taille})",
     "other": "{n} messages ({taille})"
+  },
+  "{n} minute": {
+    "one": "{n} minute",
+    "other": "{n} minutes"
   },
   "{n} modèle||d'IA": {
     "one": "{n} model",
@@ -3510,6 +3522,10 @@
   "{n} sauvegarde": {
     "one": "{n} backup",
     "other": "{n} backups"
+  },
+  "{n} seconde": {
+    "one": "{n} second",
+    "other": "{n} seconds"
   },
   "{n} version": {
     "one": "{n} version",

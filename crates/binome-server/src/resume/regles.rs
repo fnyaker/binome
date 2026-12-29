@@ -1,6 +1,6 @@
 //! Les phrases du résumé, à partir des faits.
 
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -122,9 +122,8 @@ impl Faits {
 }
 
 /// « 1 fichier », « 3 fichiers ».
-fn compte(n: usize, mot: &str) -> String {
-    let pluriel = if n > 1 { "s" } else { "" };
-    format!("{n} {mot}{pluriel}")
+fn fichiers(n: usize) -> String {
+    trn!(n, "{n} fichier", "{n} fichiers")
 }
 
 /// Rien pour une fois, sinon « 3 fois ».
@@ -239,7 +238,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         }
     }
     for c in f.copies.iter().filter(|c| !c.fichiers.is_empty()) {
-        let n = compte(c.fichiers.len(), "fichier");
+        let n = fichiers(c.fichiers.len());
         l.push(ligne(
             format!("copie:{}:{}", c.id, c.sceau),
             tr!(
@@ -344,7 +343,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
         }
     }
     for c in f.cartes.iter().filter(|c| c.erreurs > 0) {
-        let n = compte(c.erreurs, "erreur");
+        let n = trn!(c.erreurs, "{n} erreur", "{n} erreurs");
         l.push(ligne(
             format!("carte:{}", c.id),
             tr!("La carte « {} » a {n}.", f.nom(&c.titre)),
@@ -400,7 +399,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
         }
     }
     for (v, t) in code {
-        let n = compte(t.fichiers.len(), "fichier");
+        let n = fichiers(t.fichiers.len());
         let texte = match v.auteur.sorte {
             Sorte::Dehors => tr!("{n} du code changé hors de Binome"),
             Sorte::Agent if v.auteur.id.is_none() => {
@@ -429,7 +428,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
             texte: tr!(
                 "{} a changé le canevas ({}).",
                 f.nom(&e.nom),
-                compte(e.nombre as usize, "geste")
+                trn!(e.nombre, "{n} geste", "{n} gestes")
             ),
             quand: None,
             ou: None,

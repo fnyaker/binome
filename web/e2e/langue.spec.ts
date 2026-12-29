@@ -105,14 +105,14 @@ test("en anglais, aucun écran ne garde de français", async ({ page }) => {
   test.setTimeout(120_000);
   const oublis: string[] = [];
   const reglages = await (await page.request.get("/api/settings", { headers: ENTETES })).json();
-  // Les noms donnés par les autres essais, les faux modèles et le faux plugin, le journal technique et l'aide des
+  // Les noms donnés par les autres essais (entre “ ” dans une phrase), les faux modèles et le faux plugin, le journal technique et l'aide des
   // cartes écrite dans du code.
   const projets: { name: string }[] = await (await page.request.get("/api/projects", { headers: ENTETES })).json();
   const donnes = [...projets, ...reglages.roles].map((x: { name: string }) => x.name);
   const permis = [...donnes, "Français", "Faux modèle", "Pour le test navigateur.", "Proposé, pas encore là."];
   const voir = async (ou: string) => {
     for (const t of await lus(page)) {
-      const reste = permis.reduce((r, nom) => r.replaceAll(nom, ""), t);
+      const reste = permis.reduce((r, nom) => r.replaceAll(nom, ""), t).replace(/“[^”]*”/g, "");
       if (FRANCAIS.test(reste) && !/^\d{4}-\d\d-\d\dT|^\/\/ Le pont `binome`/.test(t)) oublis.push(`${ou} : ${t.slice(0, 160)}`);
     }
   };
