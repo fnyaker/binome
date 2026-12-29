@@ -1193,3 +1193,22 @@ async fn chaque_fil_a_sa_conversation_avec_le_service() {
     fait(&e.outil("a1", "notion", "chercher").await, "chercher");
     assert_eq!(f.su().sessions, avant + 1);
 }
+
+#[tokio::test]
+async fn pendant_un_plan_un_service_ne_fait_que_lire() {
+    let (e, f) = relie().await;
+    e.relier(&f, "notion", json!({ "tous": true, "ecriture": true }))
+        .await;
+    let mut c = e.join("Maître").await;
+    c.send(json!({ "type": "say", "channel": "fil", "text": "sois lent", "plan": true }))
+        .await;
+    c.expect("il prépare son plan", is_state("a1", "thinking"))
+        .await;
+    fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    refuse(&e.outil("a1", "notion", "ecrire").await, "mode plan");
+    // Critique, lui, ne prépare rien.
+    fait(&e.outil("a2", "notion", "ecrire").await, "ecrire");
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("arrêt", is_message("Assistant", "cancelled"))
+        .await;
+}

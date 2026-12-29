@@ -42,6 +42,8 @@ demande à l'agent de s'y mettre ; écrire autre chose fait revoir le plan.
   autre agent au travail, et toute demande du harness pour écrire, déplacer ou
   supprimer. Le reste, une commande par exemple, demande l'accord de l'humain,
   même si ses accords sont automatiques.
+- Un service relié ([services-relies.md](services-relies.md)) ne sert alors qu'à
+  lire, même quand l'humain y permet l'écriture.
 - Un plan qui nomme un autre agent ne le réveille pas, et les flux de fin de tour
   ne le jugent pas.
 

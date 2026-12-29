@@ -234,9 +234,13 @@ impl Inner {
 }
 
 impl Chat {
+    pub(crate) fn prepare_un_plan(&self, qui: &Instance) -> bool {
+        self.inner.en_plan(qui)
+    }
+
     /// L'agent prépare un plan : cet outil lui est-il refusé ?
     pub(crate) fn refuse_en_plan(&self, qui: &Instance, outil: &str) -> bool {
-        !permis(outil) && self.inner.en_plan(qui)
+        !permis(outil) && self.prepare_un_plan(qui)
     }
 
     /// Ouvre un fil qui reprend la conversation à ce message, avec les mêmes
