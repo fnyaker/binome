@@ -1,4 +1,4 @@
-//! Le programme que télécharge un worker (`docs/workers.md`) : celui qui tourne
+//! Le programme que télécharge un PC ou un worker (`docs/workers.md`) : celui qui tourne
 //! ici, donc la même version. Sans jeton d'interface : l'adresse porte un
 //! secret, qui dure autant que l'invitation donnée avec elle, et la commande
 //! vérifie l'empreinte de ce qu'elle reçoit.
@@ -42,6 +42,11 @@ impl Programme {
             empreinte: OnceCell::new(),
             jetons: Mutex::default(),
         }
+    }
+
+    /// Une autre machine Linux peut s'en servir.
+    pub(super) fn pour_linux(&self) -> bool {
+        self.chemin.is_some()
     }
 
     /// De quoi le télécharger pendant `duree` : un secret neuf, et l'empreinte.
@@ -134,7 +139,9 @@ mod tests {
 
     #[tokio::test]
     async fn un_binome_qui_n_est_pas_pour_linux_le_dit() {
-        let non = Programme::nouveau(None).offrir(DUREE).await;
+        let p = Programme::nouveau(None);
+        assert!(!p.pour_linux());
+        let non = p.offrir(DUREE).await;
         assert!(matches!(non, Err(ApiError::Conflict(_))));
     }
 }

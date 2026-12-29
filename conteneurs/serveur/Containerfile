@@ -1,0 +1,66 @@
+# Binome sur un serveur, en conteneur (docs/compose.md). Depuis la racine du dépôt :
+#
+#   docker build -f conteneurs/serveur/Containerfile -t ghcr.io/fnyaker/binome:latest .
+#
+# Le programme seul, pour l'installer sans conteneur ou le publier :
+#
+#   docker build -f conteneurs/serveur/Containerfile --target programme-seul --output sortie .
+#
+# « --build-arg COMMIT=… --build-arg DATE=… » : l'état du dépôt, que le programme
+# compare aux versions publiées. La date est en RFC 3339.
+
+FROM docker.io/library/node:22-bookworm-slim AS interface
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
+# Debian 12 : le programme tourne ensuite avec toute glibc 2.36 ou plus récente.
+FROM docker.io/library/rust:1.100-bookworm AS programme
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake libclang-dev \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+# Le programme porte les scripts d'installation, le catalogue et les outils des cartes.
+COPY installation installation
+COPY plugins/catalogue.json plugins/
+COPY web/src web/src
+COPY --from=interface /src/web/dist web/dist
+ARG COMMIT= DATE=
+# Sans GGML_NATIVE=OFF, whisper.cpp ne marcherait que sur le processeur d'ici.
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+    GGML_NATIVE=OFF BINOME_COMMIT="$COMMIT" BINOME_COMMIT_DATE="$DATE" \
+    cargo build --release --locked -p binome \
+ && strip -o /binome target/release/binome
+
+FROM scratch AS programme-seul
+COPY --from=programme /binome /binome
+
+# Tout sauf le programme : les essais y mettent un faux (tests/lancer.sh).
+FROM docker.io/library/node:22-trixie-slim AS socle
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      aardvark-dns ca-certificates catatonit crun curl fuse-overlayfs git libcap2-bin \
+      openssh-client passt podman podman-compose procps uidmap \
+ && rm -rf /var/lib/apt/lists/* \
+ # En root par « setuid », ils demanderaient au conteneur le droit SYS_ADMIN.
+ && chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap \
+ && setcap cap_setuid=ep /usr/bin/newuidmap \
+ && setcap cap_setgid=ep /usr/bin/newgidmap \
+ && useradd --system --user-group --uid 990 --home-dir /var/lib/binome --no-create-home \
+      --shell /usr/sbin/nologin binome
+COPY conteneurs/serveur/containers.conf /etc/containers/containers.conf
+COPY conteneurs/serveur/demarrer.sh /usr/local/bin/binome-demarrer
+COPY conteneurs/serveur/commande.sh /usr/local/bin/binome
+ENV BINOME_PORT=7070 LANG=C.UTF-8
+VOLUME ["/var/lib/binome", "/etc/binome"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD curl -fsS --noproxy 127.0.0.1 -o /dev/null "http://127.0.0.1:$BINOME_PORT/"
+ENTRYPOINT []
+CMD ["binome-demarrer"]
+
+FROM socle
+COPY --from=programme /binome /usr/local/lib/binome/binome

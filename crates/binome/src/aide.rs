@@ -49,13 +49,13 @@ const TEXTES: &[&str] = &[
     texte!("Les variables à lui donner, prises dans l'environnement"),
     texte!("Relaie un conteneur lancé sur une machine reliée (docs/conteneurs-distants.md)"),
     texte!(
-        "Comment l'appareil joint cette machine. Par défaut : Tailscale s'il est connecté, sinon un certificat si elle n'a qu'une adresse privée"
+        "Comment l'appareil joint cette machine. Par défaut : le réseau local, avec un certificat"
     ),
     texte!(
         "Le nom de cette machine dans Tailscale, ou son adresse sur le réseau local en mode certificat"
     ),
     texte!(
-        "Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et BINOME_PORT ; après installation/installer.sh, passe par « installer.sh --associer »"
+        "Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et BINOME_PORT ; sur un serveur installé, passe par « sudo binome serveur --associer »"
     ),
     texte!("L'invitation donnée par le serveur, la première fois. Ensuite, ce PC s'en souvient"),
     texte!("Le nom à montrer sur le serveur. Par défaut : celui du PC"),
@@ -87,6 +87,17 @@ const TEXTES: &[&str] = &[
     texte!(
         "Fait de cette machine Linux un worker d'un serveur Binome : l'installe en service et l'inscrit (docs/workers.md). La commande entière se copie depuis Réglages, « Machines »"
     ),
+    texte!(
+        "Garde ce PC relié par un service de ta session, relancé à chaque ouverture (Linux). Relancé avec un programme plus récent : le met à jour"
+    ),
+    texte!("Défait --installer et oublie le serveur. Garde les copies des projets"),
+    texte!(
+        "Rien : installe ce programme, ou met à jour. --associer donne l'accès à un appareil, --adresse dit celle d'ici, --verifier regarde la machine, --retirer défait tout sauf les données. --aide, seul ou après l'un d'eux : le détail"
+    ),
+    texte!(
+        "Installe Binome en service sur cette machine Linux, le met à jour ou le retire (docs/installation-serveur.md). Avec sudo"
+    ),
+    texte!("Installe d'abord ce qui manque (Podman…), avec les paquets de la distribution"),
     texte!("Retire gVisor"),
     texte!("Installe gVisor, que demande le réglage « Barrière renforcée » (docs/barriere.md)"),
     texte!("Binome : collaboration temps réel entre un humain et des LLM"),

@@ -82,7 +82,7 @@ export function adieu(quoi: "droit" | "retrait", id: string, appareils: Pick<App
       : tr("Cet appareil n'entrera plus dans Binome, dès maintenant.");
   const retour = appareils.some((a) => a.proprietaire && a.id !== id)
     ? tr("Un autre appareil à toi pourra revenir là-dessus.")
-    : tr("C'est le seul appareil à toi : pour revenir, il faudra la machine où tourne Binome (sur un serveur, installer.sh --associer).");
+    : tr("C'est le seul appareil à toi : pour revenir, il faudra la machine où tourne Binome (sur un serveur, sudo binome serveur --associer).");
   return `${perte} ${retour}`;
 }
 

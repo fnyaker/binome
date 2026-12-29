@@ -12,6 +12,7 @@ mod barriere;
 mod capture;
 mod carte;
 mod connecter;
+mod scripts;
 mod serveur;
 mod worker;
 
@@ -105,12 +106,16 @@ enum Command {
     Carte(carte::Action),
     /// Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre
     /// l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et
-    /// BINOME_PORT ; après installation/installer.sh, passe par
-    /// « installer.sh --associer ».
+    /// BINOME_PORT ; sur un serveur installé, passe par
+    /// « sudo binome serveur --associer ».
     Associer(associer::Options),
     /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
     /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
     Connecter(connecter::Options),
+    /// Installe Binome en service sur cette machine Linux, le met à jour ou le
+    /// retire (docs/installation-serveur.md). Avec sudo.
+    #[command(disable_help_flag = true)]
+    Serveur(scripts::Serveur),
     /// Fait de cette machine Linux un worker d'un serveur Binome : l'installe en
     /// service et l'inscrit (docs/workers.md). La commande entière se copie
     /// depuis Réglages, « Machines ».
@@ -190,6 +195,10 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
             std::process::exit(connecter::Definitif::CODE);
         }
         return fin;
+    }
+    if let Some(Command::Serveur(demande)) = args.command {
+        let fin = demande.lancer()?;
+        std::process::exit(fin.code().unwrap_or(1));
     }
     if let Some(Command::Worker(options)) = args.command {
         let fin = worker::lancer(options)?;

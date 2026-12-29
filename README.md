@@ -62,7 +62,7 @@ La même interface s'adapte à un petit écran (le fil, les cartes une par une, 
 
 Un téléphone rejoint le PC en HTTPS, par Tailscale ou sur le réseau local avec un certificat. C'est fermé par défaut ; chaque appareil s'associe avec un QR à usage unique et se retire d'un clic. Le tien peut tout faire comme le PC ; sur un serveur sans écran, `binome associer` donne ce QR dans le terminal. Voir [docs/acces-distant.md](docs/acces-distant.md).
 
-Binome s'installe aussi sur un serveur Linux toujours allumé, avec son propre compte et ses secrets chiffrés : `sudo installation/installer.sh`. Voir [docs/installation-serveur.md](docs/installation-serveur.md).
+Binome s'installe aussi sur un serveur Linux toujours allumé, avec son propre compte et ses secrets chiffrés, en une commande, ou avec Docker Compose ([docs/compose.md](docs/compose.md)). Voir [docs/installation-serveur.md](docs/installation-serveur.md).
 
 Un autre PC se relie à Binome avec une commande donnée dans Réglages, « Machines ». Un agent peut y travailler, dans une copie du dossier du projet que Binome tient à jour. Voir [docs/connecteur.md](docs/connecteur.md) et [docs/conteneurs-distants.md](docs/conteneurs-distants.md). « J'éteins ce PC » lui fait rendre son travail avant de l'éteindre : [docs/eteindre.md](docs/eteindre.md).
 
