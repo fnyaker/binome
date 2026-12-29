@@ -364,6 +364,33 @@ mod tests {
         assert!(d.permis(t + Duration::from_secs(1)));
     }
 
+    #[tokio::test]
+    async fn every_request_has_its_answer() {
+        let (_d, room, id) = super::super::tests::banc(json!({ "langage": "python" }));
+        let v = Vivant::nouveau(&id);
+        let (mut lui, nous) = tokio::net::UnixStream::pair().unwrap();
+        let (envoi, mut reponses) = mpsc::channel(9);
+        let demandes = r#"{"signal":"erreur","erreur":{"message":"aïe"}}
+{"n":7,"op":"etat.ecrire","args":{"cle":"a","valeur":1}}
+{"n":8,"op":"tout.effacer"}
+"#;
+        lui.write_all(demandes.as_bytes()).await.unwrap();
+        drop(lui);
+        let (lire, _ecrire) = nous.into_split();
+        let faible = Arc::downgrade(&room);
+        let lu = lecteur(&faible, &v, BufReader::new(lire), &envoi);
+        let finit = tokio::time::timeout(Duration::from_secs(10), lu).await;
+        finit.expect("il a tout lu");
+        drop(envoi);
+        assert_eq!(
+            reponses.recv().await.unwrap(),
+            r#"{"n":7,"ok":true,"valeur":null}"#
+        );
+        let refus = reponses.recv().await.unwrap();
+        assert!(refus.contains(r#""n":8,"ok":false"#), "{refus}");
+        assert_eq!(reponses.recv().await, None);
+    }
+
     #[test]
     fn answers_have_the_shape_of_the_bridge() {
         assert_eq!(
