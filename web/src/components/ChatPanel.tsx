@@ -511,11 +511,11 @@ export default function ChatPanel(props: {
   const realiser = () => {
     const parti = sync.say(tr("Le plan me va : réalise-le."), current());
     if (parti) planifier(false);
-    setUnsent(!parti);
+    setUnsent(parti ? false : "horsLigne");
   };
   const repartir = (m: ChatMessage) => {
     const parti = props.fils.repartir(m.id);
-    setUnsent(!parti);
+    setUnsent(parti ? false : "horsLigne");
     // Son message est à réécrire : il revient dans le champ.
     if (parti && m.authorKind === "human") reprendre(m.text);
     if (parti) input?.focus();
