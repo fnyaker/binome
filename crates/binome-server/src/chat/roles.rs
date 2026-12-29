@@ -91,11 +91,8 @@ impl Chat {
     pub(crate) fn role_d_etape(&self, base: &ProjectAgent, nom: &str) -> Result<Role, String> {
         self.role_demande(base, nom).or_else(|e| {
             let settings = self.inner.store.settings().unwrap_or_default();
-            let livres = roles::livres();
-            match roles::nomme(&livres, nom) {
-                Some(r) if r.read_only && roles::nomme(&settings.roles, nom).is_none() => {
-                    Ok(r.clone())
-                }
+            match roles::livre(nom) {
+                Some(r) if r.read_only && roles::nomme(&settings.roles, nom).is_none() => Ok(r),
                 _ => Err(e),
             }
         })
