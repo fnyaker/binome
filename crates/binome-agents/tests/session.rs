@@ -98,11 +98,12 @@ fn same(a: &Event, b: &Event) -> bool {
 
 fn script(dir: &Path, name: &str, body: &str) -> AcpCommand {
     let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(&path, body).unwrap();
+    // Le shell lit le fichier : lancé lui-même, il serait « occupé » si un autre
+    // essai lance un programme pendant qu'on l'écrit.
     AcpCommand {
-        program: path,
-        args: vec![],
+        program: "/bin/sh".into(),
+        args: vec![path.to_str().unwrap().into()],
         env: vec![],
     }
 }
@@ -1280,7 +1281,7 @@ async fn session_new_gets_the_directory_the_harness_sees() {
 #[tokio::test]
 async fn dropping_the_session_runs_its_cleanup_command() {
     let dir = tempfile::tempdir().unwrap();
-    let cleanup = script(
+    let mut cleanup = script(
         dir.path(),
         "nettoyage",
         &format!(
@@ -1289,11 +1290,11 @@ async fn dropping_the_session_runs_its_cleanup_command() {
         ),
     );
     let mut cfg = config(faux(&[]));
-    cfg.cleanup = Some(AcpCommand {
-        args: vec!["rm".into(), "-f".into(), "conteneur".into()],
-        env: vec![("NETTOYAGE".into(), "oui".into())],
-        ..cleanup
-    });
+    cleanup
+        .args
+        .extend(["rm", "-f", "conteneur"].map(Into::into));
+    cleanup.env = vec![("NETTOYAGE".into(), "oui".into())];
+    cfg.cleanup = Some(cleanup);
     let session = Session::start(cfg).await.unwrap();
     let done = dir.path().join("nettoye.txt");
     assert!(!done.exists(), "rien tant que la session vit");
