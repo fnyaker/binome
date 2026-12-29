@@ -317,6 +317,12 @@ mod tests {
     }
 
     #[test]
+    fn la_sortie_est_une_adresse_de_cette_machine() {
+        let ip: IpAddr = sortie().expect("une machine reliée").parse().unwrap();
+        assert!(!ip.is_unspecified() && UdpSocket::bind((ip, 0)).is_ok());
+    }
+
+    #[test]
     fn an_open_access_stays_unless_another_is_asked() {
         let ouvert = AccesDistant {
             nom: "srv.x.ts.net".into(),

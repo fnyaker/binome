@@ -96,8 +96,9 @@ et `/etc/binome/moteur.env` la ligne
 
 ## 4. Joindre Binome
 
-Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`). **N'ouvre pas ses
-ports dans le pare-feu**, et ne mets pas de relais devant.
+Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`), puis, une fois l'accès
+ouvert, sur son adresse de réseau privé. **N'ouvre jamais ses ports à Internet**
+(ni sur ta box, ni chez ton hébergeur), et ne mets pas de relais devant.
 
 Sur le serveur :
 
@@ -115,6 +116,14 @@ Elle s'ouvre par un certificat, sur l'adresse privée de la machine : **réseau 
 seulement**, jamais une adresse publique. Si la machine n'en a pas (un serveur loué),
 ou en a plusieurs sans que l'une serve à sortir, elle dit les choix, à donner par
 `--mode tailscale|certificat` et `--nom <nom ou adresse>`.
+
+**Un pare-feu sur le serveur** (Fedora Server, `ufw`) bloque ton téléphone tant que tu
+n'y laisses pas entrer ton réseau. Par exemple, pour un réseau en 192.168.1 :
+
+```sh
+sudo ufw allow from 192.168.1.0/24 to any port 7070:7074 proto tcp
+sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.1.0/24 port port=7070-7074 protocol=tcp accept' && sudo firewall-cmd --reload
+```
 
 Pour joindre Binome du dehors, Tailscale est possible. Permets-le d'abord au compte :
 

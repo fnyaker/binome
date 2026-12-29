@@ -56,8 +56,19 @@ elif a dnf; then
 elif a zypper; then
   faire zypper --non-interactive install podman shadow passt ${SERVEUR:+curl nodejs-default npm-default}
 elif a pacman; then
-  AIDE="Si un paquet est introuvable, la liste de ce système est trop vieille : « sudo pacman -Syu », puis relance."
-  faire pacman -S --needed --noconfirm podman shadow passt ${SERVEUR:+curl nodejs npm}
+  paquets=(--needed --noconfirm podman shadow passt ${SERVEUR:+curl nodejs npm})
+  # La liste d'un système pas à jour cite des paquets qui n'existent plus.
+  if [ -n "$ESSAI" ]; then
+    faire pacman -S "${paquets[@]}"
+  elif ! pacman -S "${paquets[@]}"; then
+    AIDE="Ce système n'est sans doute pas à jour : « sudo pacman -Syu », redémarre, puis relance."
+    # Arch ne se met à jour qu'en entier : sur un PC, c'est à son humain de le dire.
+    [ -n "$SERVEUR" ] || echouer "les paquets ne s'installent pas, pour la raison ci-dessus. $AIDE"
+    faire pacman -Syu "${paquets[@]}"
+    # Un noyau remplacé n'a plus ses modules, dont Podman a besoin.
+    [ -d "$RACINE/usr/lib/modules/$(uname -r)" ] ||
+      echouer "le système vient d'être mis à jour, noyau compris : redémarre-le, puis relance la même commande."
+  fi
 elif a apt-get; then
   export DEBIAN_FRONTEND=noninteractive
   # Une machine neuve fait souvent ses mises à jour en même temps.

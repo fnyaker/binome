@@ -667,9 +667,17 @@ t_paquets_essai_et_refus() {
   FAUX_UID=1000 faux lance dependances.sh --pc
   dit 'sudo'
   ignore pacman
-  fausse pacman 'exit 1'
+  # Un Arch pas à jour : un serveur se met à jour, un PC attend son humain.
+  fausse pacman '[ "$1" = -Syu ]'
+  fausse uname 'echo 7.3.8-arch1'
+  faux lance dependances.sh --pc
+  dit 'sudo pacman -Syu'
+  ignore 'pacman -Syu'
   faux lance dependances.sh
-  dit 'pacman -Syu'
+  appelle 'pacman -Syu --needed --noconfirm podman shadow passt curl nodejs npm'
+  dit 'redémarre-le'
+  mkdir -p "$R/usr/lib/modules/7.3.8-arch1"
+  vrai lance dependances.sh
   : > "$R/run/ostree-booted"
   faux lance dependances.sh
   dit 'rpm-ostree install'
