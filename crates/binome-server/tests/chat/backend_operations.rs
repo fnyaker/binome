@@ -8,8 +8,7 @@ use super::*;
 /// `op` fait une opération ; `rafale` en fait beaucoup d'un coup, et compte les
 /// refus pour excès.
 const PYTHON: &str = r#"
-import binome
-from concurrent.futures import ThreadPoolExecutor
+import binome, json, queue
 
 @binome.repondre_a("op")
 def op(d):
@@ -17,13 +16,17 @@ def op(d):
 
 @binome.repondre_a("rafale")
 def rafale(d):
-    def une(_):
-        try:
-            op(dict(d))
-        except binome.Erreur as e:
-            return "Trop d'appels : 50 par seconde au plus." in str(e)
-    with ThreadPoolExecutor(100) as p:
-        return sum(1 for r in p.map(une, range(100)) if r)
+    nom, reponses, lignes = d.pop("op"), [], []
+    for _ in range(100):
+        n = next(binome._numeros)
+        binome._attentes[n] = queue.Queue(1)
+        reponses.append(binome._attentes[n])
+        lignes.append(json.dumps({"n": n, "op": nom, "args": d}) + "\n")
+    # D'un seul envoi : une machine lente les étalerait sur plus d'une seconde.
+    with binome._ecriture:
+        binome._socket.sendall("".join(lignes).encode())
+    trop = "Trop d'appels : 50 par seconde au plus."
+    return sum(r.get().get("erreur") == trop for r in reponses)
 "#;
 
 const REPONDEUR: &str = r#"

@@ -126,6 +126,25 @@ async fn a_bad_request_is_answered() {
     );
 }
 
+/// Un document vide est reçu dès sa ligne : ce qu'il écrit encore, même rien, ne
+/// doit pas tomber sur une connexion coupée.
+#[tokio::test]
+async fn the_answer_waits_for_the_end_of_the_writer() {
+    let b = Banc::new();
+    let _garde = servir(&b.prise).unwrap();
+    let f = UnixStream::connect(b.socket()).await.unwrap();
+    let mut f = BufReader::new(f);
+    f.write_all(b"{\"op\":\"deposer\",\"taille\":0}\n")
+        .await
+        .unwrap();
+    let mut r = String::new();
+    // Tout est dit : la lecture finit sans attendre qu'il ferme.
+    f.read_to_string(&mut r).await.unwrap();
+    assert!(r.contains("\"taille\":0"), "{r}");
+    f.write_all(b"en retard").await.unwrap();
+    f.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_line_that_never_ends_is_cut() {
     let b = Banc::new();

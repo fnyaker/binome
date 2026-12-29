@@ -637,6 +637,8 @@ async fn avec_le_sdk(programme: &str, fichier: &str, code: &str) {
     let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cartes/sdk");
     let essai = e.dossier.path().join(fichier);
     std::fs::write(&essai, code.replace("SDK", sdk.to_str().unwrap())).unwrap();
+    // Reliée d'abord : ce que le back-end envoie à personne est perdu.
+    let mut page = e.page(&c, "projet/echo").await;
     let mut enfant = tokio::process::Command::new(programme)
         .arg(&essai)
         .env("PYTHONDONTWRITEBYTECODE", "1")
@@ -646,7 +648,6 @@ async fn avec_le_sdk(programme: &str, fichier: &str, code: &str) {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    let mut page = e.page(&c, "projet/echo").await;
     page.ouvert(true).await;
     assert_eq!(page.message().await, b"ouvert");
     page.envoyer(*b"").await;
