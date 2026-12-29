@@ -673,8 +673,18 @@ impl Client {
     /// Le délai vaut pour l'ensemble : une conversation qui ne s'arrête pas
     /// ne doit pas faire attendre indéfiniment. Large : la fin d'un tour attend
     /// le disque (`ATTENTE` de `code/tours.rs`), lent sur une machine chargée.
-    async fn until(&mut self, what: &str, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    async fn until(&mut self, what: &str, pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
+        self.until_en(Duration::from_secs(20), what, pred).await
+    }
+
+    /// De même, en `delai` : pour ce qui enchaîne bien des tours.
+    async fn until_en(
+        &mut self,
+        delai: Duration,
+        what: &str,
+        mut pred: impl FnMut(&Value) -> bool,
+    ) -> Vec<Value> {
+        let deadline = tokio::time::Instant::now() + delai;
         let mut seen = Vec::new();
         loop {
             let frame = tokio::time::timeout_at(deadline, self.ws.next())
@@ -2277,7 +2287,8 @@ async fn the_relay_limit_counts_each_thread_apart() {
     c.say(&format!("outil:ecrire {x} outil:ecrire {y} coucou"))
         .await;
     for _ in 0..2 {
-        c.expect("garde-fou de chaque fil", |v| {
+        // Jusqu'à huit tours de suite, qui attendent chacun le disque.
+        c.until_en(Duration::from_mins(1), "garde-fou de chaque fil", |v| {
             v["type"] == "message" && v["message"]["authorKind"] == "system"
         })
         .await;
