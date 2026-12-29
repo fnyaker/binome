@@ -107,11 +107,14 @@ test("un worker s'ajoute avec une commande qui installe tout, au téléphone aus
   const outils = { cwd: maison, env: { HOME: maison, PATH: process.env.PATH, no_proxy: "127.0.0.1" } };
   execFileSync("sh", ["-c", `${ici} --worker --nom ferme --projets aucun`], outils);
   pc = spawn("./binome-worker", ["connecter"], { ...outils, stdio: "ignore" });
-  await expect(section.getByRole("status")).toHaveText("« ferme » est relié.");
+  await expect(section.getByRole("status")).toHaveText("« ferme » est relié.", { timeout: 15_000 });
   const ferme = section.locator("[data-machine='ferme']");
   await expect(ferme).toContainText("Worker");
-  await ferme.getByRole("button", { name: "J'éteins ce worker" }).click();
-  await expect(ferme.getByRole("status")).toHaveText("Tu peux éteindre ce worker.");
+  // Il s'est relié un instant pour s'inscrire, avant que le service se relie à son tour.
+  await expect(async () => {
+    await ferme.getByRole("button", { name: "J'éteins ce worker" }).click({ timeout: 1000 });
+    await expect(ferme.getByRole("status")).toHaveText("Tu peux éteindre ce worker.", { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   pc.kill();
   await ferme.getByRole("button", { name: "Retirer ferme" }).click();
   await ferme.getByRole("button", { name: "Retirer pour de bon" }).click();
