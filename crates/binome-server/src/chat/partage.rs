@@ -455,7 +455,22 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::chat_in;
     use super::*;
+
+    #[tokio::test]
+    async fn the_main_thread_works_in_the_project_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, id, _) = chat_in(dir.path(), vec![]);
+        let project = chat.inner.store.project(&id).unwrap();
+        let qui = Instance::de_cle("a1");
+        assert!(chat.inner.channel_exists(qui.fil()));
+        assert!(
+            !chat
+                .inner
+                .dossier_a_part(&project, &qui, &project.agents[0])
+        );
+    }
 
     #[test]
     fn a_folder_that_cannot_be_made_leaves_the_store_as_it_was() {
