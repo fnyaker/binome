@@ -5,13 +5,14 @@ import { For, Show, createEffect, createSignal, on } from "solid-js";
 
 import { type Budget, type Periode, PERIODES, lireBudget } from "../equipe";
 import { Choix } from "./Champs";
+import { region, tr } from "../langues/langue";
 
-export const AIDE_BUDGET = "Au plafond, l'agent finit son tour puis attend que tu dises de reprendre. Vide : sans limite.";
+export const AIDE_BUDGET = tr("Au plafond, l'agent finit son tour puis attend que tu dises de reprendre. Vide : sans limite.");
 
 const PLAFONDS = [
-  { cle: "cents", libelle: "Coût ($)" },
-  { cle: "tokens", libelle: "Jetons" },
-  { cle: "minutes", libelle: "Travail (min)" },
+  { cle: "cents", libelle: tr("Coût ($)") },
+  { cle: "tokens", libelle: tr("Jetons") },
+  { cle: "minutes", libelle: tr("Travail (min)") },
 ] as const;
 
 export default function ChampBudget(props: {
@@ -26,7 +27,7 @@ export default function ChampBudget(props: {
   createEffect(on(() => props.valeur.period, setPeriode));
   const montre = (cle: (typeof PLAFONDS)[number]["cle"]) => {
     const n = props.valeur[cle];
-    return n === undefined ? "" : (cle === "cents" ? n / 100 : n).toLocaleString("fr-FR", { useGrouping: false });
+    return n === undefined ? "" : (cle === "cents" ? n / 100 : n).toLocaleString(region(), { useGrouping: false });
   };
   const vide = () => PLAFONDS.every((p) => props.valeur[p.cle] === undefined);
   return (
@@ -37,7 +38,7 @@ export default function ChampBudget(props: {
             <span class="small muted">{p.libelle}</span>
             <input
               inputmode="decimal"
-              placeholder="Sans limite"
+              placeholder={tr("Sans limite")}
               value={montre(p.cle)}
               onChange={(e) => {
                 const lu = lireBudget({ ...props.valeur, period: periode() }, p.cle, e.currentTarget.value);
@@ -50,7 +51,7 @@ export default function ChampBudget(props: {
         )}
       </For>
       <label>
-        <span class="small muted">Compté sur</span>
+        <span class="small muted">{tr("Compté sur")}</span>
         <Choix
           valeur={periode()}
           options={PERIODES}
@@ -61,9 +62,7 @@ export default function ChampBudget(props: {
         />
       </label>
       <Show when={refus()}>
-        <p class="error small" role="alert">
-          Un nombre plus grand que zéro, ou rien.
-        </p>
+        <p class="error small" role="alert">{tr("Un nombre plus grand que zéro, ou rien.")}</p>
       </Show>
     </div>
   );

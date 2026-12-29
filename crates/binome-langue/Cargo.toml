@@ -1,0 +1,18 @@
+[package]
+name = "binome-langue"
+description = "Les langues du moteur : textes traduits, accords, langue du navigateur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+binome-langue-macro = { path = "../binome-langue-macro" }
+serde_json.workspace = true
+
+[dev-dependencies]
+# L'outil des textes en dur (`outil/`) : lire le Rust sans le compiler.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
+walkdir.workspace = true

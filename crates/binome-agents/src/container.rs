@@ -12,13 +12,15 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use tokio::process::Command;
 
 use binome_core::recettes::{Outil, Recettes};
 
 use crate::acp::AcpCommand;
-use crate::catalog::ContainerRecipe;
+use crate::barriere::Barriere;
+use crate::catalog::{Archive, ContainerRecipe};
 use crate::detect;
 use crate::versions::{Choisies, exact};
 
@@ -70,6 +72,9 @@ pub struct Runtime {
     /// sien, et `path` reste la commande de l'ordinateur.
     #[serde(skip)]
     pub dedans: Option<Dedans>,
+    /// Ce qui sépare ses conteneurs du noyau (voir [`crate::barriere`]).
+    #[serde(skip)]
+    pub barriere: Option<Barriere>,
 }
 
 /// Le chemin vers un moteur qui tourne dans un conteneur (voir
@@ -88,11 +93,17 @@ impl Runtime {
             kind,
             path,
             dedans: None,
+            barriere: None,
         }
     }
 
     /// Une commande de ce moteur.
-    pub fn commande(&self, args: Vec<String>) -> AcpCommand {
+    pub fn commande(&self, mut args: Vec<String>) -> AcpCommand {
+        if let Some(barriere) = &self.barriere
+            && args.first().is_some_and(|a| a == "run")
+        {
+            args.splice(0..0, barriere.options(&args));
+        }
         if self.dedans.is_some() {
             return self.voisin(self.kind.command(), args, &[]);
         }
@@ -171,7 +182,7 @@ pub fn find_runtimes(dirs: &[PathBuf]) -> Vec<Runtime> {
 pub fn pick(runtimes: &[Runtime], choice: RuntimeChoice) -> Result<Option<Runtime>, String> {
     let of_kind = |kind: RuntimeKind| runtimes.iter().find(|r| r.kind == kind).cloned();
     let missing = |kind: RuntimeKind| {
-        format!(
+        tr!(
             "{} n'est pas installé : installe-le, ou choisis un autre moteur ou « Sur le PC, sans conteneur » dans les Réglages.",
             kind.title()
         )
@@ -188,7 +199,7 @@ pub fn pick(runtimes: &[Runtime], choice: RuntimeChoice) -> Result<Option<Runtim
             .or_else(|| of_kind(RuntimeKind::Docker))
             .map(Some)
             .ok_or_else(|| {
-                "Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.".to_string()
+                tr!("Aucun moteur de conteneurs trouvé : installe Podman (ou Docker), ou choisis « Sur le PC, sans conteneur » dans les Réglages.").to_string()
             }),
     }
 }
@@ -242,16 +253,38 @@ fn podman_dedans(nested: bool) -> &'static str {
     if nested { PODMAN } else { "" }
 }
 
+/// Pose le programme d'une archive dans l'image sous le nom `program`, si sa
+/// somme est la bonne.
+fn poser_archive(archive: &Archive, program: &str) -> String {
+    let Archive {
+        version,
+        membre,
+        amd64,
+        arm64,
+    } = archive;
+    format!(
+        "RUN set -e; case \"$(dpkg --print-architecture)\" in \\\n \
+         amd64) adresse={} somme={} ;; \\\n \
+         arm64) adresse={} somme={} ;; \\\n \
+         *) echo \"{program} {version} : ni amd64, ni arm64\" >&2; exit 1 ;; \\\n \
+         esac; d=$(mktemp -d); \\\n \
+         curl -fsSL --proto =https --retry 3 -o \"$d/archive\" \"$adresse\"; \\\n \
+         echo \"$somme  $d/archive\" | sha256sum -c -; \\\n \
+         tar -xzf \"$d/archive\" -C \"$d\" {membre}; \\\n \
+         install -m 755 \"$d/{membre}\" /usr/local/bin/{program}; rm -r \"$d\"\n",
+        amd64.0, amd64.1, arm64.0, arm64.1,
+    )
+}
+
 /// Le `Containerfile` de l'image d'un harness ; `nested` : avec Podman dedans ;
 /// `versions` : celles que l'humain a choisies (voir [`crate::versions`]).
 pub fn containerfile(recipe: &ContainerRecipe, nested: bool, versions: &Choisies) -> String {
     let paquets: Vec<_> = recipe.packages.iter().map(|p| exact(p, versions)).collect();
-    format!(
-        "{BASE}{}RUN npm install -g {}\n{}",
-        podman_dedans(nested),
-        paquets.join(" "),
-        image_end()
-    )
+    let harness = match &recipe.archive {
+        Some(archive) => poser_archive(archive, recipe.program),
+        None => format!("RUN npm install -g {}\n", paquets.join(" ")),
+    };
+    format!("{BASE}{}{harness}{}", podman_dedans(nested), image_end())
 }
 
 /// Le `Containerfile` où tournent les recettes d'un projet (voir
@@ -352,7 +385,7 @@ pub async fn ensure_image_within(
 /// interdit de lui-même les espaces dont il a besoin.
 pub fn check_nested(runtime: &Runtime, nested: bool) -> Result<(), String> {
     if nested && runtime.kind != RuntimeKind::Podman {
-        return Err("« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.".into());
+        return Err(tr!("« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.").into());
     }
     Ok(())
 }
@@ -442,6 +475,25 @@ pub fn documents_command(
     nom: &str,
     options: &RunOptions,
 ) -> AcpCommand {
+    let mut args = isole(runtime, name, options);
+    args.push("-v".into());
+    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!(
+        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
+    ));
+    args.push("sh".into());
+    args.extend(conversion_args(
+        "file:///tmp/profil",
+        "/tmp/sortie",
+        &format!("{DOCUMENT_MOUNT}/{nom}"),
+    ));
+    lancement(runtime, args, options)
+}
+
+/// Le début d'un `run` où rien de ce qui s'exécute n'est de confiance : ni
+/// réseau, ni droits, ni rien où écrire hors de `/tmp`.
+fn isole(runtime: &Runtime, name: &str, options: &RunOptions) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--rm", "--init", "--name", name, "--label"]
         .map(String::from)
         .to_vec();
@@ -462,25 +514,65 @@ pub fn documents_command(
         ]
         .map(String::from),
     );
-    if let Some(cpus) = &options.cpus {
-        args.extend(["--cpus".to_string(), cpus.clone()]);
-    }
-    if let Some(memory) = &options.memory {
-        args.extend(["--memory".to_string(), memory.clone()]);
-    }
+    args.extend(limites(runtime, options));
+    args
+}
+
+/// Où l'image à retoucher et le script sont montés, en lecture.
+pub const IMAGE_MOUNT: &str = "/image";
+/// L'image à retoucher, dans son dossier.
+pub const IMAGE_ENTREE: &str = "entree.png";
+/// Le script, dans le même dossier.
+pub const IMAGE_SCRIPT: &str = "script";
+
+/// Le `Containerfile` où tournent les scripts de retouche (voir
+/// `docs/images.md` § 3) : ImageMagick et Python, rien d'autre.
+pub fn images_containerfile() -> String {
+    "FROM docker.io/library/debian:bookworm-slim\n\
+     RUN apt-get update \\\n \
+     && apt-get install -y --no-install-recommends imagemagick python3 python3-pil python3-numpy python3-skimage fonts-dejavu-core fonts-urw-base35 \\\n \
+     && rm -rf /var/lib/apt/lists/*\n"
+        .into()
+}
+
+/// Le nom de l'image des scripts de retouche.
+pub fn images_tag() -> String {
+    tag_of("images", &images_containerfile())
+}
+
+/// L'image des scripts de retouche, construite si elle manque ; `progress`
+/// est alors prévenu.
+pub async fn ensure_images_image(
+    runtime: &Runtime,
+    progress: impl Fn(&str),
+) -> Result<String, String> {
+    let texte = images_containerfile();
+    ensure_built(runtime, "images", &texte, progress, DOCUMENTS_TIMEOUT).await
+}
+
+/// `<moteur> run …` : lance le script de `dossier` par `programme` (`sh` ou
+/// `python3`) et écrit sur sa sortie l'image qu'il a rangée dans `$SORTIE`,
+/// d'extension `extension`.
+pub fn images_command(
+    runtime: &Runtime,
+    image: &str,
+    name: &str,
+    dossier: &Path,
+    (programme, extension): (&str, &str),
+    options: &RunOptions,
+) -> AcpCommand {
+    let mut args = isole(runtime, name, options);
     args.push("-v".into());
-    args.push(format!("{}:{DOCUMENT_MOUNT}:ro", dossier.display()));
-    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", image, "sh", "-c"].map(String::from));
+    args.push(format!("{}:{IMAGE_MOUNT}:ro", dossier.display()));
+    args.extend(["-w", "/tmp", "-e", "HOME=/tmp", "-e"].map(String::from));
+    args.push(format!("ENTREE={IMAGE_MOUNT}/{IMAGE_ENTREE}"));
+    args.push("-e".into());
+    args.push(format!("SORTIE=/tmp/sortie.{extension}"));
+    args.extend([image, "sh", "-c"].map(String::from));
     args.push(format!(
-        "cp -r {PROFIL_IMAGE} /tmp/profil && soffice \"$@\" >&2 && cat /tmp/sortie/*.pdf"
+        "{programme} {IMAGE_MOUNT}/{IMAGE_SCRIPT} >&2 && cat \"$SORTIE\""
     ));
-    args.push("sh".into());
-    args.extend(conversion_args(
-        "file:///tmp/profil",
-        "/tmp/sortie",
-        &format!("{DOCUMENT_MOUNT}/{nom}"),
-    ));
-    runtime.commande(args)
+    lancement(runtime, args, options)
 }
 
 async fn ensure_built(
@@ -509,13 +601,13 @@ pub(crate) async fn ensure_built_with(
     if has_image(runtime, &tag).await? {
         return Ok(tag);
     }
-    progress(&format!("Construction de l'image {tag}…"));
+    progress(&tr!("Construction de l'image {tag}…"));
     build_image(runtime, &tag, containerfile, fichiers, timeout).await?;
     Ok(tag)
 }
 
 fn cannot_run(runtime: &Runtime, e: &std::io::Error) -> String {
-    format!("Impossible de lancer {} : {e}", runtime.path.display())
+    tr!("Impossible de lancer {} : {e}", runtime.path.display())
 }
 
 /// `<moteur> image inspect <image>` réussit-il ?
@@ -544,7 +636,7 @@ async fn build_image(
     fichiers: &[(&str, String)],
     timeout: Duration,
 ) -> Result<(), String> {
-    let context = tempfile::tempdir().map_err(|e| format!("Dossier de construction : {e}"))?;
+    let context = tempfile::tempdir().map_err(|e| tr!("Dossier de construction : {e}"))?;
     let file = context.path().join("Containerfile");
     std::fs::write(&file, containerfile)
         .and_then(|()| std::fs::write(context.path().join("binome-mcp.js"), MCP_BRIDGE))
@@ -557,7 +649,7 @@ async fn build_image(
                 std::fs::write(chemin, texte)
             })
         })
-        .map_err(|e| format!("Dossier de construction : {e}"))?;
+        .map_err(|e| tr!("Dossier de construction : {e}"))?;
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.
     command
@@ -573,7 +665,7 @@ async fn build_image(
         .map_err(|e| cannot_run(runtime, &e))?;
     let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
         Err(_) => {
-            return Err(format!(
+            return Err(tr!(
                 "La construction de l'image {tag} n'est pas terminée après {} secondes.",
                 timeout.as_secs()
             ));
@@ -596,7 +688,7 @@ async fn build_image(
         .filter(|l| !l.is_empty())
         .collect();
     let tail = lines[lines.len().saturating_sub(10)..].join(" / ");
-    Err(format!(
+    Err(tr!(
         "La construction de l'image {tag} a échoué ({}) : {tail}",
         output.status
     ))
@@ -885,6 +977,30 @@ impl<'a> Run<'a> {
     }
 }
 
+/// Les limites de ce conteneur, en options de `run`. Derrière une barrière,
+/// [`lancement`] les pose autour de la commande.
+fn limites(runtime: &Runtime, options: &RunOptions) -> Vec<String> {
+    if runtime.barriere.is_some() {
+        return Vec::new();
+    }
+    let siennes = [("--cpus", &options.cpus), ("--memory", &options.memory)];
+    let donnees = siennes
+        .into_iter()
+        .filter_map(|(o, v)| Some((o, v.as_ref()?)));
+    donnees
+        .flat_map(|(o, v)| [o.to_string(), v.clone()])
+        .collect()
+}
+
+/// `<moteur> run …`, avec ses limites.
+fn lancement(runtime: &Runtime, args: Vec<String>, options: &RunOptions) -> AcpCommand {
+    let commande = runtime.commande(args);
+    match &runtime.barriere {
+        Some(b) => b.limiter(commande, options),
+        None => commande,
+    }
+}
+
 /// `<moteur> run …` : lance `run` avec le réseau, les limites et les dossiers
 /// d'`options`.
 pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpCommand {
@@ -907,12 +1023,7 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         NetworkPlan::Filtered { .. } | NetworkPlan::Off => "none",
     };
     args.extend(["--network", network, "--security-opt", "label=disable"].map(String::from));
-    if let Some(cpus) = &options.cpus {
-        args.extend(["--cpus".to_string(), cpus.clone()]);
-    }
-    if let Some(memory) = &options.memory {
-        args.extend(["--memory".to_string(), memory.clone()]);
-    }
+    args.extend(limites(runtime, options));
     for device in &options.devices {
         args.extend(["--device".to_string(), device.clone()]);
     }
@@ -943,7 +1054,7 @@ pub fn run_program(runtime: &Runtime, run: Run, options: &RunOptions) -> AcpComm
         args.push("binome-relais".into());
     }
     args.extend(program);
-    runtime.commande(args)
+    lancement(runtime, args, options)
 }
 
 /// Le même lancement (`run` ou `exec`), avec un terminal, jusque dans le
@@ -1045,7 +1156,7 @@ pub(crate) async fn engine_output(command: &AcpCommand) -> Result<String, String
         .await
         .map_err(dire)?;
     if !output.status.success() {
-        return Err(format!(
+        return Err(tr!(
             "{} {what} a échoué ({})",
             command.program.display(),
             output.status
@@ -1076,14 +1187,16 @@ pub async fn compose(
     let seul = dossiers.iter().map(|d| d.join("podman-compose"));
     match seul.into_iter().find(|p| p.is_file()) {
         Some(p) if runtime.kind == RuntimeKind::Podman => Ok((p, Vec::new())),
-        _ => Err(format!(
-            "{} ne sait pas lancer un fichier Compose sur ce PC : installe {}.",
-            runtime.kind.title(),
-            match runtime.kind {
-                RuntimeKind::Podman => "docker-compose ou podman-compose",
-                RuntimeKind::Docker => "son extension « compose » (docker-compose-plugin)",
-            }
-        )),
+        _ => Err(match runtime.kind {
+            RuntimeKind::Podman => tr!(
+                "{} ne sait pas lancer un fichier Compose sur ce PC : installe docker-compose ou podman-compose.",
+                runtime.kind.title()
+            ),
+            RuntimeKind::Docker => tr!(
+                "{} ne sait pas lancer un fichier Compose sur ce PC : installe son extension « compose » (docker-compose-plugin).",
+                runtime.kind.title()
+            ),
+        }),
     }
 }
 
@@ -1109,7 +1222,7 @@ pub async fn states(
 
 /// La fin de ce qu'a écrit un conteneur, ses deux sorties mêlées.
 pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
-    let dire = |e: std::io::Error| format!("{} logs : {e}", runtime.path.display());
+    let dire = |e: std::io::Error| tr!("{} logs : {e}", runtime.path.display());
     let lire = runtime.commande(
         ["logs", "--tail", LIGNES_LUES, name]
             .map(String::from)
@@ -1128,7 +1241,7 @@ pub async fn logs(runtime: &Runtime, name: &str) -> Result<String, String> {
     if sortie.status.success() {
         Ok(texte.concat())
     } else {
-        Err(format!("Journal illisible : {}", texte.concat().trim()))
+        Err(tr!("Journal illisible : {}", texte.concat().trim()))
     }
 }
 
@@ -1648,6 +1761,116 @@ mod tests {
     }
 
     #[test]
+    fn an_archive_is_pinned_by_its_sum_for_each_processor() {
+        let recette = recipe("antigravity");
+        let archive = recette.archive.unwrap();
+        assert!(crate::versions::Version::lire(archive.version).is_some());
+        for (adresse, somme) in [archive.amd64, archive.arm64] {
+            assert!(adresse.starts_with("https://"), "{adresse}");
+            assert!(adresse.contains(&format!("/{}-", archive.version)));
+            assert_eq!(somme.len(), 64);
+            assert!(somme.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+        assert_ne!(archive.amd64, archive.arm64);
+        let f = containerfile(&recette, false, &Choisies::new());
+        assert!(f.starts_with(BASE) && f.ends_with(&image_end()));
+        assert!(!f.contains("npm install"), "{f}");
+        // Rien ne remplace dans l'image la version épinglée.
+        assert!(
+            recette
+                .env
+                .contains(&("AGY_CLI_DISABLE_AUTO_UPDATE", "true"))
+        );
+        // Une autre somme, une autre image.
+        let mut autre = recette;
+        autre.archive = Some(Archive {
+            amd64: (archive.amd64.0, archive.arm64.1),
+            ..archive
+        });
+        let tag = |r| image_tag("antigravity", r, false, &Choisies::new());
+        assert_ne!(tag(&recette), tag(&autre));
+    }
+
+    /// La ligne de l'image, lancée pour de vrai avec un faux téléchargement.
+    #[test]
+    fn an_archive_with_another_sum_is_not_installed() {
+        let d = tempfile::tempdir().unwrap();
+        let (bin, pose) = (d.path().join("bin"), d.path().join("pose"));
+        for dossier in [&bin, &pose] {
+            std::fs::create_dir(dossier).unwrap();
+        }
+        script(d.path(), "outil", "echo bonjour");
+        let sh = |texte: &str| {
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+            std::process::Command::new("sh")
+                .args(["-c", texte])
+                .current_dir(d.path())
+                .env("PATH", path)
+                .output()
+                .unwrap()
+        };
+        let somme = sh("tar -czf a.tgz outil && sha256sum a.tgz | cut -d' ' -f1");
+        let somme = String::from_utf8(somme.stdout).unwrap();
+        let somme: &'static str = Box::leak(somme.trim().to_string().into_boxed_str());
+        let archive = Archive {
+            version: "1.0.0",
+            membre: "outil",
+            amd64: ("https://x/amd64", somme),
+            arm64: ("https://x/arm64", "00"),
+        };
+        script(
+            &bin,
+            "curl",
+            &format!(
+                "for a; do :; done; echo \"$a\" >> {0}/lu\nwhile [ \"$1\" != -o ]; do shift; done\ncp {0}/a.tgz \"$2\"",
+                d.path().display()
+            ),
+        );
+        let ligne = poser_archive(&archive, "commande");
+        let ligne = ligne.strip_prefix("RUN ").unwrap();
+        let ligne = ligne.replace("/usr/local/bin", pose.to_str().unwrap());
+        let commande = pose.join("commande");
+        let essai = |processeur: &str| {
+            script(&bin, "dpkg", &format!("echo {processeur}"));
+            let s = sh(&ligne);
+            (s.status.success(), commande.exists())
+        };
+        assert_eq!(essai("riscv64"), (false, false));
+        assert!(!d.path().join("lu").exists(), "rien n'est téléchargé");
+        assert_eq!(essai("arm64"), (false, false));
+        assert_eq!(essai("amd64"), (true, true));
+        let lu = std::fs::read_to_string(d.path().join("lu")).unwrap();
+        assert_eq!(lu, "https://x/arm64\nhttps://x/amd64\n");
+        let dit = std::process::Command::new(&commande).output().unwrap();
+        assert_eq!(dit.stdout, b"bonjour\n");
+    }
+
+    /// `~/.gemini` garde aussi les conversations de l'application et le compte
+    /// de Gemini CLI : seul ce qu'il faut à Antigravity suit.
+    #[test]
+    fn antigravity_takes_its_account_and_settings_only() {
+        let (pc, copie) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let poses = [
+            (".gemini/antigravity-cli/antigravity-oauth-token", true),
+            (".gemini/antigravity-cli/settings.json", true),
+            (".gemini/config/mcp_config.json", true),
+            (".gemini/GEMINI.md", true),
+            (".gemini/oauth_creds.json", false),
+            (".gemini/antigravity-cli/conversation_summaries.db", false),
+            (".gemini/antigravity-cli/log/acp.log", false),
+        ];
+        for (rel, _) in poses {
+            let f = pc.path().join(rel);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, rel).unwrap();
+        }
+        sync_config(pc.path(), copie.path(), recipe("antigravity").config, None);
+        for (rel, suit) in poses {
+            assert_eq!(copie.path().join(rel).exists(), suit, "{rel}");
+        }
+    }
+
+    #[test]
     fn the_image_tag_is_stable_and_follows_the_recipe() {
         let tag = image_tag("opencode", &recipe("opencode"), false, &Choisies::new());
         assert_eq!(
@@ -1840,6 +2063,41 @@ exit 0
             &RunOptions::default(),
         );
         assert!(!c.args.iter().any(|a| a == "--cpus" || a == "--memory"));
+    }
+
+    #[tokio::test]
+    async fn a_script_only_sees_its_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = fake_engine(dir.path());
+        let tag = ensure_images_image(&engine, |_| {}).await.unwrap();
+        assert_eq!(tag, images_tag());
+        assert!(tag.starts_with("binome-images:"), "{tag}");
+        let texte = std::fs::read_to_string(dir.path().join("contexte-containerfile")).unwrap();
+        assert_eq!(texte, images_containerfile());
+        for outil in [
+            "imagemagick",
+            "python3-pil",
+            "python3-skimage",
+            "fonts-urw-base35",
+        ] {
+            assert!(texte.contains(outil), "{outil}");
+        }
+        let options = RunOptions {
+            project: "p".into(),
+            memory: Some("1g".into()),
+            ..RunOptions::default()
+        };
+        let quoi = ("python3", "png");
+        let c = images_command(&podman(), "i", "n", Path::new("/t"), quoi, &options);
+        assert_eq!(c.program, podman().path);
+        assert_eq!(
+            c.args.join(" "),
+            "run --rm --init --name n --label fr.binome.projet=p --network none \
+             --security-opt label=disable --security-opt no-new-privileges --cap-drop ALL \
+             --read-only --tmpfs /tmp --memory 1g -v /t:/image:ro -w /tmp -e HOME=/tmp \
+             -e ENTREE=/image/entree.png -e SORTIE=/tmp/sortie.png i sh -c \
+             python3 /image/script >&2 && cat \"$SORTIE\""
+        );
     }
 
     #[tokio::test]
@@ -2554,7 +2812,8 @@ exit 0
     fn every_recipe_names_a_program_and_packages() {
         for spec in crate::CATALOG {
             if let Some(recipe) = spec.container {
-                assert!(!recipe.packages.is_empty(), "{}", spec.id);
+                let npm = !recipe.packages.is_empty();
+                assert_ne!(npm, recipe.archive.is_some(), "{}", spec.id);
                 assert!(!recipe.program.is_empty(), "{}", spec.id);
                 assert!(!recipe.config.is_empty(), "{}", spec.id);
             }
@@ -2572,6 +2831,7 @@ exit 0
                 "pi",
                 "opencode",
                 "qwen-code",
+                "antigravity",
                 "gemini"
             ]
         );

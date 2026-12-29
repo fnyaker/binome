@@ -1,5 +1,7 @@
 // Comparer deux images, ou deux pages de PDF, pixel à pixel (docs/fichier.md § 2).
 
+import { region, tr } from "./langues/langue";
+
 export interface Pixels {
   width: number;
   height: number;
@@ -60,7 +62,7 @@ export function ecarts(avant: Pixels, apres: Pixels, couleur: Couleur): Pixels &
 
 /** « 2,3 % a changé » ; ce qui a changé à peine se dit aussi. */
 export function partDite(part: number): string {
-  if (part === 0) return "Aucune différence visible";
-  if (part < 0.001) return "Moins de 0,1 % a changé";
-  return `${(part * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % a changé`;
+  if (part === 0) return tr("Aucune différence visible");
+  if (part < 0.001) return tr("Moins de 0,1 % a changé");
+  return tr("{part} % a changé", { part: (part * 100).toLocaleString(region(), { maximumFractionDigits: 1 }) });
 }

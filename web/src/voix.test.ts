@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { choisirLangue } from "./langues/langue";
 import type { ModelProgress, Transcript, VoiceModel, VoiceTool } from "./api";
 import {
   RIEN_ENTENDU,
@@ -262,6 +263,13 @@ describe("micro et outils", () => {
     expect(enAttente(1, true)).toBe("1 dictée gardée sur cet appareil : elle part dès que le PC répond.");
     expect(enAttente(2, true)).toBe("2 dictées gardées sur cet appareil : elles partent dès que le PC répond.");
     expect(enAttente(1, false)).toBe("1 dictée gardée sur cet appareil.");
+    expect(enAttente(2, false)).toBe("2 dictées gardées sur cet appareil.");
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it("écrit une taille à la façon de la région", () => {
+  choisirLangue("en", { "{taille} Go": "{taille} GB", "{taille} Mo": "{taille} MB" });
+  expect([1_500_000, 32_152_673, 1_500_000_000].map(formatSize)).toEqual(["1.5 MB", "32 MB", "1.5 GB"]);
+  choisirLangue("fr", {});
+});

@@ -32,6 +32,7 @@ import { Rien } from "../fichier/Outils";
 import Depliant from "./Depliant";
 import Editeur from "./Editeur";
 import { Marques } from "./Liste";
+import { tr } from "../../langues/langue";
 
 export default function Detail(props: {
   sync: ProjectSync;
@@ -114,7 +115,7 @@ export default function Detail(props: {
       fallback={
         <>
           <header class="code-tete">
-            <button class="icon" aria-label="Toutes les méthodes" title="Toutes les méthodes" onClick={props.onRetour}>
+            <button class="icon" aria-label={tr("Toutes les méthodes")} title={tr("Toutes les méthodes")} onClick={props.onRetour}>
               <Icone nom="retour" taille={16} />
             </button>
             <span class="code-titre">
@@ -123,15 +124,13 @@ export default function Detail(props: {
             </span>
             <Show when={methode()}>{(m) => <Marques m={m()} />}</Show>
           </header>
-          <Switch fallback={<p class="code-attente">Chargement…</p>}>
+          <Switch fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
             <Match when={panne()}>
               {(p) => (
                 <Show when={p().partie} fallback={<Echec texte={p().texte} onReessayer={() => void lire()} />}>
-                  <Rien icone="journal" titre="Cette méthode n'est plus là.">
-                    <p>Elle a été retirée, ou a changé de nom.</p>
-                    <button class="court" onClick={props.onRetour}>
-                      Toutes les méthodes
-                    </button>
+                  <Rien icone="journal" titre={tr("Cette méthode n'est plus là.")}>
+                    <p>{tr("Elle a été retirée, ou a changé de nom.")}</p>
+                    <button class="court" onClick={props.onRetour}>{tr("Toutes les méthodes")}</button>
                   </Rien>
                 </Show>
               )}
@@ -156,6 +155,10 @@ export default function Detail(props: {
 
   function Corps(p: { m: MethodeEntiere }) {
     const m = () => p.m;
+    const outils = () =>
+      m()
+        .outils.map((o) => props.etat.outils.find((x) => x.nom === o)?.libelle ?? o)
+        .join(", ");
     const autre = () => remplacante(m(), props.etat.methodes);
     const aAccepter = () => m().aRelire && !m().probleme;
     return (
@@ -164,12 +167,10 @@ export default function Detail(props: {
           {(raison) => (
             <div class="meth-encart" data-ton="danger">
               <p>
-                <strong>Binome n'arrive pas à la lire.</strong> {raison()}
+                <strong>{tr("Binome n'arrive pas à la lire.")}</strong> {raison()}
               </p>
               <Show when={source === "projet"}>
-                <button class="court" onClick={() => liaisonDe(props.sync).ouvrir(cheminDe(nom, "SKILL.md"))}>
-                  Ouvrir son fichier
-                </button>
+                <button class="court" onClick={() => liaisonDe(props.sync).ouvrir(cheminDe(nom, "SKILL.md"))}>{tr("Ouvrir son fichier")}</button>
               </Show>
             </div>
           )}
@@ -177,23 +178,19 @@ export default function Detail(props: {
         <Show when={aAccepter()}>
           <div class="meth-encart" data-ton="attention">
             <p>
-              <strong>Écrite sans passer par Binome.</strong> Lis-la en entier, et chacun de ses fichiers : une fois acceptée, les agents la suivront.
+              <strong>{tr("Écrite sans passer par Binome.")}</strong> {tr("Lis-la en entier, et chacun de ses fichiers : une fois acceptée, les agents la suivront.")}
             </p>
             <Show
               when={!changee()}
               fallback={
                 <>
-                  <p role="alert">Elle a changé pendant que tu lisais.</p>
-                  <button class="court primary" onClick={() => montrer(changee()!)}>
-                    Lire la nouvelle
-                  </button>
+                  <p role="alert">{tr("Elle a changé pendant que tu lisais.")}</p>
+                  <button class="court primary" onClick={() => montrer(changee()!)}>{tr("Lire la nouvelle")}</button>
                 </>
               }
             >
               <Show when={!seule()}>
-                <button class="court primary" disabled={occupe()} onClick={() => void accepter(m())}>
-                  Accepter
-                </button>
+                <button class="court primary" disabled={occupe()} onClick={() => void accepter(m())}>{tr("Accepter")}</button>
               </Show>
             </Show>
           </div>
@@ -201,10 +198,8 @@ export default function Detail(props: {
         <Show when={autre()}>
           {(a) => (
             <div class="meth-encart">
-              <p>Les agents reçoivent à sa place celle du même nom, plus proche de ce projet.</p>
-              <button class="court" onClick={() => props.onOuvrir(cleDe(a()))}>
-                Voir l'autre
-              </button>
+              <p>{tr("Les agents reçoivent à sa place celle du même nom, plus proche de ce projet.")}</p>
+              <button class="court" onClick={() => props.onOuvrir(cleDe(a()))}>{tr("Voir l'autre")}</button>
             </div>
           )}
         </Show>
@@ -213,33 +208,33 @@ export default function Detail(props: {
             <Show when={!m().aRelire && !m().probleme && !(source === "livree" && m().remplacee)}>
               <button
                 class="court"
-                title={source === "livree" ? "Ta version vaudra pour ce projet ; celle de Binome reste" : source === "commun" ? "Elle change pour tous les projets" : undefined}
+                title={source === "livree" ? tr("Ta version vaudra pour ce projet ; celle de Binome reste") : source === "commun" ? tr("Elle change pour tous les projets") : undefined}
                 onClick={() => props.onEdition(true)}
               >
                 <Icone nom="crayon" taille={14} />
-                {source === "livree" ? "Modifier pour ce projet" : "Modifier"}
+                {source === "livree" ? tr("Modifier pour ce projet") : tr("Modifier")}
               </button>
             </Show>
             <Show when={m().coupee || (!m().aRelire && !m().probleme)}>
               <button
                 class="court"
                 disabled={occupe()}
-                title={m().coupee ? "Les agents de ce projet la recevront de nouveau" : "Les agents de ce projet ne la recevront plus ; elle reste ici"}
+                title={m().coupee ? tr("Les agents de ce projet la recevront de nouveau") : tr("Les agents de ce projet ne la recevront plus ; elle reste ici")}
                 onClick={() => void faire(() => api.couper(source, nom, !m().coupee))}
               >
-                {m().coupee ? "Rallumer" : "Couper"}
+                {m().coupee ? tr("Rallumer") : tr("Couper")}
               </button>
             </Show>
             <For each={copiesPossibles(m(), props.etat.methodes)}>
               {(vers) => (
                 <button class="court" disabled={occupe()} onClick={() => void copier(vers)}>
-                  {vers === "projet" ? "Copier dans ce projet" : "Copier pour tous les projets"}
+                  {vers === "projet" ? tr("Copier dans ce projet") : tr("Copier pour tous les projets")}
                 </button>
               )}
             </For>
             <Show when={source !== "livree"}>
               <button class="court" disabled={occupe()} onClick={() => props.onRetirer(m())}>
-                {source === "commun" ? "Retirer de tous les projets" : "Retirer"}
+                {source === "commun" ? tr("Retirer de tous les projets") : tr("Retirer")}
               </button>
             </Show>
           </div>
@@ -248,17 +243,16 @@ export default function Detail(props: {
           <p class="meth-description">{m().description}</p>
           <dl class="meth-infos">
             <Show when={m().mots.length > 0}>
-              <dt>Quand on dit</dt>
+              <dt>{tr("Quand on dit")}</dt>
               <dd>{m().mots.join(", ")}</dd>
             </Show>
             <Show when={m().outils.length > 0}>
-              <dt>Avec l'outil</dt>
+              <dt>{tr("Avec l'outil")}</dt>
               <dd>
-                {m().outils.map((o) => props.etat.outils.find((x) => x.nom === o)?.libelle ?? o).join(", ")}
-                {m().rigueur === "rappeler" ? " : son texte suit la réponse" : " : son nom est proposé"}
+                {m().rigueur === "rappeler" ? tr("{outils} : son texte suit la réponse", { outils: outils() }) : tr("{outils} : son nom est proposé", { outils: outils() })}
               </dd>
             </Show>
-            <dt>Usage</dt>
+            <dt>{tr("Usage")}</dt>
             <dd>{phraseUsage(m(), Date.now())}</dd>
           </dl>
         </Show>
@@ -272,12 +266,12 @@ export default function Detail(props: {
           }
         >
           <Show when={m().brut}>
-            <pre class="meth-brut" tabindex="0" aria-label="Son fichier SKILL.md">{m().brut}</pre>
+            <pre class="meth-brut" tabindex="0" aria-label={tr("Son fichier SKILL.md")}>{m().brut}</pre>
           </Show>
         </Show>
         <Show when={m().fichiers.length > 0}>
-          <section aria-label="Ses fichiers">
-            <h4 class="etiquette">Ses fichiers</h4>
+          <section aria-label={tr("Ses fichiers")}>
+            <h4 class="etiquette">{tr("Ses fichiers")}</h4>
             <ul class="meth-depliants" role="list">
               {/* Le dossier a changé : ce qu'on en avait lu ne vaut plus. */}
               <Show when={m().empreinte} keyed>
@@ -288,8 +282,8 @@ export default function Detail(props: {
         </Show>
         {/* Remettre un texte ne dit rien des fichiers changés ailleurs : relire d'abord. */}
         <Show when={!m().aRelire && m().versions.length > 0}>
-          <section aria-label="Versions d'avant">
-            <h4 class="etiquette">Versions d'avant</h4>
+          <section aria-label={tr("Versions d'avant")}>
+            <h4 class="etiquette">{tr("Versions d'avant")}</h4>
             <ul class="meth-depliants" role="list">
               <For each={m().versions.map((v) => v.id)}>
                 {(id) => {
@@ -297,9 +291,7 @@ export default function Detail(props: {
                   return (
                     <Depliant titre={dit} lire={() => api.version(source, nom, id)}>
                       <Show when={!seule()}>
-                        <button class="court" aria-label={`Remettre la version de ${dit}`} onClick={() => props.onRemettre(m(), id)}>
-                          Remettre
-                        </button>
+                        <button class="court" aria-label={tr("Remettre la version de {dit}", { dit })} onClick={() => props.onRemettre(m(), id)}>{tr("Remettre")}</button>
                       </Show>
                     </Depliant>
                   );

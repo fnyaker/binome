@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use binome_langue::tr;
 use regex::Regex;
 
 /// Un résumé fait au plus tant de lignes et de caractères.
@@ -113,10 +114,10 @@ fn borner(lignes: &[&str], avant: usize) -> String {
     }
     let reste = lignes.len() - out.len();
     if avant > 0 {
-        out.insert(0, format!("… ({avant} lignes avant, dans le journal)"));
+        out.insert(0, tr!("… ({avant} lignes avant, dans le journal)"));
     }
     if reste > 0 {
-        out.push(format!("… ({reste} lignes de plus dans le journal)"));
+        out.push(tr!("… ({reste} lignes de plus dans le journal)"));
     }
     out.join("\n")
 }

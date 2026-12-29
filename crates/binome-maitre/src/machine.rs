@@ -1,6 +1,7 @@
 //! Ce qu'une machine doit avoir pour porter des conteneurs de projet, lu dans la
 //! réponse de son moteur.
 
+use binome_langue::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -25,21 +26,17 @@ pub struct Machine {
 /// Pourquoi une machine ne convient pas.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refus {
-    #[error("Le moteur de conteneurs a donné une réponse illisible.")]
+    #[error("{}", tr!("Le moteur de conteneurs a donné une réponse illisible."))]
     Illisible,
-    #[error(
-        "{moteur} tourne en administrateur sur cette machine. Installe-le sans administrateur (« rootless ») : un conteneur n'y a alors que tes droits."
-    )]
+    #[error("{}", tr!("{moteur} tourne en administrateur sur cette machine. Installe-le sans administrateur (« rootless ») : un conteneur n'y a alors que tes droits."))]
     Administrateur { moteur: &'static str },
-    #[error("{moteur} {version} est trop vieux : il faut la version {minimum} ou plus.")]
+    #[error("{}", tr!("{moteur} {version} est trop vieux : il faut la version {minimum} ou plus."))]
     TropVieux {
         moteur: &'static str,
         version: String,
         minimum: u32,
     },
-    #[error(
-        "Ton compte n'a que {0} identifiants pour ses conteneurs, il en faut {IDENTIFIANTS} : ajoute-les dans /etc/subuid et /etc/subgid, puis lance « podman system migrate »."
-    )]
+    #[error("{}", tr!("Ton compte n'a que {} identifiants pour ses conteneurs, il en faut {IDENTIFIANTS} : ajoute-les dans /etc/subuid et /etc/subgid, puis lance « podman system migrate ».", .0))]
     Identifiants(u64),
 }
 

@@ -206,7 +206,7 @@ async fn creating_a_card_checks_its_arguments() {
             json!({ "titre": "t", "html": "x", "manifeste": { "lire": [] } })
         )
         .await,
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes, backend."
     );
     assert!(
         e.fails(
@@ -310,6 +310,36 @@ async fn a_card_is_changed_by_targeted_replacements() {
     assert_eq!(c.element.text, "Total");
     assert_eq!(Value::Object(c.etat), json!({ "n": 3 }));
     assert_eq!(c.manifeste.bibliotheques, ["d3"]);
+}
+
+/// Le dictionnaire d'une carte ne remplit pas ce que lit un agent, et ne se perd
+/// pas quand il change autre chose.
+#[tokio::test]
+async fn the_translations_of_a_card_are_summed_up_and_kept() {
+    let e = env(two_agents()).await;
+    let textes = json!({ "en": { "Ajouter": "Add", "Retirer": "Remove" } });
+    let id = carte(
+        &e,
+        json!({ "titre": "t", "html": "x", "manifeste": { "lit": ["n1"], "textes": textes } }),
+    )
+    .await;
+    let lue = e.ok("a1", "lire_carte", json!({ "id": id })).await;
+    assert!(lue.contains("Manifeste : {\"lit\":[\"n1\"]}\n"), "{lue}");
+    assert!(lue.contains("Textes traduits : en (2)"), "{lue}");
+    assert!(!lue.contains("Remove"), "{lue}");
+    let changer = async |manifeste: Value| {
+        e.ok(
+            "a1",
+            "modifier_carte",
+            json!({ "id": id, "manifeste": manifeste }),
+        )
+        .await;
+        e.lue(&id).manifeste.json()
+    };
+    assert_eq!(changer(json!({})).await, json!({ "textes": textes }));
+    let neufs = json!({ "textes": { "en": { "Ajouter": "Add it" } } });
+    assert_eq!(changer(neufs.clone()).await, neufs);
+    assert_eq!(changer(json!({ "textes": {} })).await, json!({}));
 }
 
 #[tokio::test]
@@ -1429,7 +1459,7 @@ async fn the_interface_checks_a_manifest_with_the_engine() {
     assert_eq!(res.status(), 400);
     assert_eq!(
         res.text().await.unwrap(),
-        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, backend."
+        "Clé inconnue dans le manifeste : « lire ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes, backend."
     );
     let res = post(json!({})).await;
     assert_eq!(res.status(), 200);

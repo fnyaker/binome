@@ -1,0 +1,15 @@
+{
+  "Bien placée : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.": "Well placed: you say {annonce}% on average, you are right {juste}% of the time.",
+  "Encore {n} prédiction jugée, et tu verras si ta confiance est bien placée.": {
+    "one": "{n} more judged prediction, and you will see whether your confidence is well placed.",
+    "other": "{n} more judged predictions, and you will see whether your confidence is well placed."
+  },
+  "Trop prudent : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.": "Too cautious: you say {annonce}% on average, you are right {juste}% of the time.",
+  "Trop sûr : tu annonces {annonce} % en moyenne, tu as raison {juste} % du temps.": "Overconfident: you say {annonce}% on average, you are right {juste}% of the time.",
+  "aujourd'hui": "today",
+  "dans {n} jour": {
+    "one": "in {n} day",
+    "other": "in {n} days"
+  },
+  "demain": "tomorrow"
+}

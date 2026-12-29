@@ -35,7 +35,15 @@ test("deux modèles font la même tâche, et l'humain garde un travail", async (
   await capture(page, "tournoi-preparer");
   await carte.getByLabel("Qui départage").selectOption("");
 
-  // Ce qu'on prépare reste dans la carte.
+  // Ce qu'on prépare reste dans la carte. Un autre onglet le montre d'abord :
+  // recharger dans l'instant couperait l'envoi au moteur, sur une machine lente.
+  const autre = await page.context().newPage();
+  await autre.goto("/#token=e2e");
+  await expect(async () => {
+    await autre.goto(page.url());
+    await expect(autre.locator(".tournoi").getByLabel("La tâche")).toHaveValue("code:ecrit a.txt deux\\n", { timeout: 3000 });
+  }).toPass();
+  await autre.close();
   await page.reload();
   await expect(carte.getByLabel("La tâche")).toHaveValue("code:ecrit a.txt deux\\n");
   await lancer.click();

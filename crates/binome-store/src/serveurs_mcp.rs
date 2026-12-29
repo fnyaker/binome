@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -48,6 +49,16 @@ pub enum Transport {
         url: String,
         #[serde(default)]
         headers: Vec<Variable>,
+    },
+    /// Un service relié par sa page de connexion (`docs/services-relies.md`) :
+    /// le moteur le joint lui-même, son adresse et son accès sont dans le
+    /// trousseau. Seul le moteur en écrit.
+    Service {
+        /// L'identifiant de la connexion.
+        connexion: String,
+        /// Les agents peuvent aussi y changer des choses.
+        #[serde(default)]
+        ecriture: bool,
     },
 }
 
@@ -112,7 +123,7 @@ impl ServeurMcp {
     /// L'adresse du serveur, s'il se joint par HTTP.
     pub fn adresse(&self) -> Option<Adresse> {
         match &self.transport {
-            Transport::Command { .. } => None,
+            Transport::Command { .. } | Transport::Service { .. } => None,
             Transport::Http { url, .. } | Transport::Sse { url, .. } => adresse(url),
         }
     }
@@ -160,6 +171,9 @@ impl ServeurMcp {
                 let headers = liste(headers);
                 json!({ "type": "sse", "name": self.name, "url": texte(url), "headers": headers })
             }
+            // Le moteur donne son relais à la place : aucun harness ne connaît
+            // ce type, et l'écarterait.
+            Transport::Service { .. } => json!({ "type": "service", "name": self.name }),
         };
         if absents.is_empty() {
             Ok(description)
@@ -202,19 +216,19 @@ fn cle(nom: &str) -> String {
 pub fn valider_nom(nom: &str) -> Result<(), String> {
     let permis = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if nom.is_empty() || nom.len() > LONGUEUR_NOM || !nom.chars().all(permis) {
-        return Err(format!(
+        return Err(tr!(
             "« {nom} » n'est pas un nom de serveur MCP (lettres sans accent, chiffres, - et _, {LONGUEUR_NOM} caractères au plus)"
         ));
     }
     if cle(nom) == NOM_DU_MOTEUR {
-        return Err("« binome » est le serveur MCP de Binome : choisis un autre nom".into());
+        return Err(tr!("« binome » est le serveur MCP de Binome : choisis un autre nom").into());
     }
     Ok(())
 }
 
 fn sans_controle(serveur: &str, texte: &str) -> Result<(), String> {
     if texte.chars().any(char::is_control) {
-        return Err(format!(
+        return Err(tr!(
             "le serveur MCP « {serveur} » contient un caractère de contrôle"
         ));
     }
@@ -230,8 +244,12 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
         let permis =
             |c: char| c.is_ascii_alphanumeric() || c == '_' || (entetes && "-.".contains(c));
         if v.name.is_empty() || (chiffre && !entetes) || !v.name.chars().all(permis) {
-            let quoi = if entetes { "d'en-tête" } else { "de variable" };
-            return Err(format!(
+            let quoi = if entetes {
+                tr!("d'en-tête")
+            } else {
+                tr!("de variable")
+            };
+            return Err(tr!(
                 "« {} » n'est pas un nom {quoi} (serveur MCP « {serveur} »)",
                 v.name
             ));
@@ -242,7 +260,7 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
             v.name.clone()
         };
         if !vus.insert(unique) {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est donné deux fois au serveur MCP « {serveur} »",
                 v.name
             ));
@@ -255,20 +273,17 @@ fn valider_variables(serveur: &str, liste: &[Variable], entetes: bool) -> Result
 fn valider_un(s: &ServeurMcp) -> Result<(), String> {
     valider_nom(&s.name)?;
     if s.ports.contains(&0) {
-        return Err(format!(
-            "le port 0 n'existe pas (serveur MCP « {} »)",
-            s.name
-        ));
+        return Err(tr!("le port 0 n'existe pas (serveur MCP « {} »)", s.name));
     }
     match &s.transport {
         Transport::Command { command, args, env } => {
             if command.is_empty() {
-                return Err(format!("le serveur MCP « {} » n'a pas de commande", s.name));
+                return Err(tr!("le serveur MCP « {} » n'a pas de commande", s.name));
             }
             sans_controle(&s.name, command)?;
             // Un argument peut tenir sur plusieurs lignes (un script).
             if args.iter().any(|a| a.contains('\0')) {
-                return Err(format!(
+                return Err(tr!(
                     "un argument du serveur MCP « {} » contient le caractère nul",
                     s.name
                 ));
@@ -278,13 +293,17 @@ fn valider_un(s: &ServeurMcp) -> Result<(), String> {
         Transport::Http { url, headers } | Transport::Sse { url, headers } => {
             sans_controle(&s.name, url)?;
             if url.contains(' ') || adresse(url).is_none() {
-                return Err(format!(
+                return Err(tr!(
                     "« {url} » n'est pas une adresse http:// ou https:// (serveur MCP « {} »)",
                     s.name
                 ));
             }
             valider_variables(&s.name, headers, true)
         }
+        Transport::Service { .. } => Err(tr!(
+            "« {} » est un service relié : il se relie dans Réglages, « Services reliés »",
+            s.name
+        )),
     }
 }
 
@@ -302,16 +321,50 @@ pub fn valider(liste: &[ServeurMcp]) -> Result<Vec<ServeurMcp>, String> {
                 Transport::Http { url, .. } | Transport::Sse { url, .. } => {
                     *url = url.trim().to_string()
                 }
+                Transport::Service { .. } => {}
             }
             s.ports.sort_unstable();
             s.ports.dedup();
             valider_un(&s)?;
             if !vus.insert(cle(&s.name)) {
-                return Err(format!("deux serveurs MCP s'appellent « {} »", s.name));
+                return Err(tr!("deux serveurs MCP s'appellent « {} »", s.name));
             }
             Ok(s)
         })
         .collect()
+}
+
+impl ServeurMcp {
+    /// La connexion d'un service relié.
+    pub fn connexion(&self) -> Option<&str> {
+        match &self.transport {
+            Transport::Service { connexion, .. } => Some(connexion),
+            _ => None,
+        }
+    }
+}
+
+/// Vérifie les serveurs que rend la page des réglages. Les services reliés
+/// restent ceux de `gardes`, où qu'en soit la page : elle dit seulement s'ils
+/// vont à tous les agents.
+pub fn valider_reglages(
+    recus: &[ServeurMcp],
+    gardes: &[ServeurMcp],
+) -> Result<Vec<ServeurMcp>, String> {
+    let (services, autres): (Vec<_>, Vec<_>) =
+        recus.iter().cloned().partition(|s| s.connexion().is_some());
+    let mut sortie = valider(&autres)?;
+    for garde in gardes.iter().filter(|g| g.connexion().is_some()) {
+        if sortie.iter().any(|s| cle(&s.name) == cle(&garde.name)) {
+            return Err(tr!("deux serveurs MCP s'appellent « {} »", garde.name));
+        }
+        let mut garde = garde.clone();
+        if let Some(recu) = services.iter().find(|s| s.name == garde.name) {
+            garde.everyone = recu.everyone;
+        }
+        sortie.push(garde);
+    }
+    Ok(sortie)
 }
 
 /// Les serveurs d'un projet : ceux de l'application, chacun remplacé à sa
@@ -557,6 +610,51 @@ mod tests {
                 .unwrap_err()
                 .contains("deux serveurs MCP")
         );
+    }
+
+    #[test]
+    fn un_service_relie_ne_vient_que_du_moteur() {
+        let service = |nom: &str, connexion: &str, everyone: bool| {
+            lire(
+                json!({ "name": nom, "kind": "service", "connexion": connexion, "everyone": everyone }),
+            )
+        };
+        let gmail = service("gmail", "google", false);
+        assert_eq!(gmail.connexion(), Some("google"));
+        assert_eq!(commande("cao").connexion(), None);
+        assert_eq!(
+            gmail.hote_distant(),
+            None,
+            "le moteur le joint, pas l'agent"
+        );
+        assert_eq!(
+            gmail.description(&[]).unwrap(),
+            json!({ "type": "service", "name": "gmail" })
+        );
+        assert!(
+            valider(std::slice::from_ref(&gmail))
+                .unwrap_err()
+                .contains("Services reliés")
+        );
+
+        // Une page en retard ne le retire pas, une page trafiquée n'en ajoute
+        // ni n'en détourne ; elle dit seulement à qui il va.
+        let gardes = [commande("ancien"), gmail.clone()];
+        let vus = valider_reglages(&[commande("cao")], &gardes).unwrap();
+        assert_eq!(noms(&vus), ["cao", "gmail"]);
+        assert_eq!(vus[1], gmail);
+        let recus = [
+            service("faux", "google", false),
+            service("gmail", "autre", true),
+        ];
+        let vus = valider_reglages(&recus, &gardes).unwrap();
+        assert_eq!(vus, [service("gmail", "google", true)]);
+        assert!(
+            valider_reglages(&[commande("GMail")], &gardes)
+                .unwrap_err()
+                .contains("deux serveurs MCP")
+        );
+        assert!(valider_reglages(&[commande("é")], &[]).is_err());
     }
 
     #[test]

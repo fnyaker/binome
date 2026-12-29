@@ -6,6 +6,7 @@ import { quoiAccord } from "../permissions";
 import { ilYA } from "../quand";
 import { Confirmer } from "./Champs";
 import { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Les accords donnés « la première fois » et retenus depuis : ceux de
  * l'agent, ou tous. Oubliés, ils se redemandent (docs/securite.md § 2). */
@@ -22,15 +23,15 @@ export default function AccordsRetenus(props: { projet: string; agent: ProjectAg
       setErreur(errorText(e));
     }
   };
-  const de = (a: Accord) => a.agentName ?? "Agent retiré";
+  const de = (a: Accord) => a.agentName ?? tr("Agent retiré");
   return (
     <Groupe
       nu
-      titre="Accords retenus"
-      aide="Donnés « la première fois », ils valent depuis sans demander. Oublié, un accord se redemande."
+      titre={tr("Accords retenus")}
+      aide={tr("Donnés « la première fois », ils valent depuis sans demander. Oublié, un accord se redemande.")}
       action={
         <Show when={accords().length > 1}>
-          <Confirmer nom="Tout oublier" confirme="Oublier ces accords" onOui={() => void oublier({ agent: props.agent?.id })} />
+          <Confirmer nom={tr("Tout oublier")} confirme={tr("Oublier ces accords")} onOui={() => void oublier({ agent: props.agent?.id })} />
         </Show>
       }
     >
@@ -40,7 +41,7 @@ export default function AccordsRetenus(props: { projet: string; agent: ProjectAg
           </p>
         </Show>
         <ul class="liste-reglages">
-          <For each={accords()} fallback={<li class="liste-vide">{lus.loading ? "Chargement…" : "Aucun accord retenu."}</li>}>
+          <For each={accords()} fallback={<li class="liste-vide">{lus.loading ? tr("Chargement…") : tr("Aucun accord retenu.")}</li>}>
             {(a) => (
               <li>
                 <div class="element-texte">
@@ -52,11 +53,9 @@ export default function AccordsRetenus(props: { projet: string; agent: ProjectAg
                 <div class="element-actions">
                   <button
                     class="petit discret"
-                    aria-label={`Oublier : ${quoiAccord(a)} (${de(a)})`}
+                    aria-label={tr("Oublier : {quoiAccord} ({de})", { quoiAccord: quoiAccord(a), de: de(a) })}
                     onClick={() => void oublier({ agent: a.agentId, kind: a.kind, domain: a.domain })}
-                  >
-                    Oublier
-                  </button>
+                  >{tr("Oublier")}</button>
                 </div>
               </li>
             )}

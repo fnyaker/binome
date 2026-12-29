@@ -6,8 +6,9 @@ une version web de @NOM@ compilée depuis ses sources, sans les modifier (commit
 soutiennent pas et n'en répondent pas.
 
 @NOM@ est sous licence MIT ou Apache 2.0, au choix : voir `licences/`, avec
-les mentions de ce qu'il embarque (`NOTICE`, `ATTRIBUTION.md`,
-`NOTICE-craft-libs`).
+les mentions de ce qu'il embarque : `NOTICE`, `ATTRIBUTION.md`,
+`BIBLIOTHEQUES-RUST.txt` (les bibliothèques compilées) et, s'il y est,
+`CRAFT-I18N.txt` (les traductions et les données de langue).
 
 Le nom ArtCraft et ses logos sont des marques de l'équipe ArtCraft ; WordCraft,
 GridCraft et DeckCraft sont les noms de ses logiciels. Les licences ci-dessus ne

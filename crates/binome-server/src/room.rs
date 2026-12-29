@@ -92,6 +92,8 @@ pub struct Room {
     pub(crate) langages: crate::langages::Langages,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
+    /// Les images créées et retouchées (voir `docs/images.md`).
+    pub(crate) retouches: crate::retouche::Retouches,
     /// L'index du projet (voir `docs/connaissances.md`).
     pub(crate) connaissances: crate::connaissances::Connaissances,
     /// Les manières de faire du projet (voir `docs/methodes.md`).
@@ -195,6 +197,7 @@ impl Room {
             terminaux: Default::default(),
             langages: Default::default(),
             documents: Default::default(),
+            retouches: Default::default(),
             methodes: crate::methodes::Methodes::new(Arc::clone(&sens)),
             connaissances: crate::connaissances::Connaissances::new(sens),
             frise: Default::default(),
@@ -406,6 +409,7 @@ impl Room {
         self.terminaux.arreter();
         self.langages.arreter();
         self.fermer_tunnels();
+        self.retouches.arreter_tout(self, "Le projet est fermé.");
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

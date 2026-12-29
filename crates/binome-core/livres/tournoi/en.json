@@ -1,0 +1,5 @@
+{
+  "L'humain y écrit une tâche, choisit de deux à six modèles, les lance, puis garde le travail de l'un d'eux. Seul l'humain lance un tournoi : tu peux poser la carte et lui proposer la tâche dans ton message. Son état, sous la clé tournoi, dit où en est chacun ; ne l'écris pas.": "The human writes a task there, picks two to six models, starts them, then keeps the work of one of them. Only the human starts a tournament: you can place the card and suggest the task to them in your message. Its state, under the key tournoi, says where each one is; do not write it.",
+  "La même tâche à plusieurs modèles en même temps, chacun dans sa copie du projet ; compare leur travail, leur coût et leur temps, et garde le meilleur.": "The same task given to several models at once, each in its own copy of the project; compare their work, cost and time, and keep the best.",
+  "Tournoi": "Tournament"
+}

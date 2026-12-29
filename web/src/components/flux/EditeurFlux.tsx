@@ -29,6 +29,7 @@ import Lancement from "./Lancement";
 import PanneauEtape, { TetePanneau } from "./PanneauEtape";
 import VersionsFlux from "./VersionsFlux";
 import { titreElement } from "./reglages";
+import { fragments, tr, trn } from "../../langues/langue";
 
 /** On relit le flux quand la main se pose. */
 const VERIFIER_MS = 350;
@@ -105,20 +106,20 @@ export default function EditeurFlux(props: {
     let neuve = "";
     sync.edit(
       (d) => (neuve = ajouterEtape(d, id, { sorte, nom, params, ...p }, de ? depuis : undefined)),
-      "étape ajoutée",
+      tr("étape ajoutée"),
     );
     if (neuve) choisir(neuve);
   };
   const supprimer = (etape: string) => {
     const n = props.flux.noeuds.find((x) => x.id === etape);
-    if (!n || n.sorte === "depart") return dire("Le départ ne se retire pas : un flux commence toujours par lui.");
-    sync.edit((d) => supprimerEtape(d, id, etape), `étape ${n.nom} retirée`);
+    if (!n || n.sorte === "depart") return dire(tr("Le départ ne se retire pas : un flux commence toujours par lui."));
+    sync.edit((d) => supprimerEtape(d, id, etape), tr("étape {nom} retirée", { nom: n.nom }));
     setPanneau(null);
   };
   const gestes: GestesDessin = {
-    deplacer: (e, p) => sync.edit((d) => deplacerEtape(d, id, e, p), "étape déplacée"),
-    relier: (de, sortie, vers) => sync.edit((d) => relier(d, id, de, sortie, vers), "étapes reliées"),
-    delier: (l) => sync.edit((d) => delier(d, id, l), "étapes déliées"),
+    deplacer: (e, p) => sync.edit((d) => deplacerEtape(d, id, e, p), tr("étape déplacée")),
+    relier: (de, sortie, vers) => sync.edit((d) => relier(d, id, de, sortie, vers), tr("étapes reliées")),
+    delier: (l) => sync.edit((d) => delier(d, id, l), tr("étapes déliées")),
     supprimer,
     choisirSuite: (de, sortie, place) => setPanneau({ genre: "choix", depuis: { de, sortie }, place }),
   };
@@ -138,16 +139,16 @@ export default function EditeurFlux(props: {
   const garder = (niveau: "projet" | "commun", ou: string) =>
     agir(async () => {
       const { version } = await api.flux.garder(sync.projectId, id, niveau);
-      dire(version > 1 ? `Gardé, version ${version} : ${ou}` : `Gardé : ${ou}`);
+      dire(version > 1 ? tr("Gardé, version {version} : {ou}", { version, ou }) : tr("Gardé : {ou}", { ou }));
     });
   const dupliquer = () => {
     let neuf = "";
     const nom = nomLibre(props.flux.nom, listerFlux(sync.state).map((f) => f.nom));
-    sync.edit((d) => (neuf = creerFlux(d, { ...nu(props.flux), nom })), `flux ${nom} copié`);
+    sync.edit((d) => (neuf = creerFlux(d, { ...nu(props.flux), nom })), tr("flux {nom} copié", { nom }));
     if (neuf) props.onOuvrir(neuf);
   };
   const retirer = () => {
-    sync.edit((d) => supprimerFlux(d, id), `flux ${props.flux.nom} supprimé`);
+    sync.edit((d) => supprimerFlux(d, id), tr("flux {nom} supprimé", { nom: props.flux.nom }));
     props.onRetour();
   };
   const enMarche = () => sync.flux().find((r) => r.flux === id && enCours(r) && r.origine.genre !== "essai");
@@ -155,25 +156,25 @@ export default function EditeurFlux(props: {
   return (
     <>
       <div class="flux-barre">
-        <button class="icon" aria-label="Tous les flux" title="Tous les flux" onClick={props.onRetour}>
+        <button class="icon" aria-label={tr("Tous les flux")} title={tr("Tous les flux")} onClick={props.onRetour}>
           <Icone nom="retour" />
         </button>
         <input
           class="flux-nom"
-          aria-label="Nom du flux"
-          placeholder="Sans nom"
+          aria-label={tr("Nom du flux")}
+          placeholder={tr("Sans nom")}
           value={props.flux.nom}
           onChange={(e) => {
             const v = e.currentTarget.value.trim();
-            if (v) sync.edit((d) => reglerFlux(d, id, "nom", v), "flux renommé");
+            if (v) sync.edit((d) => reglerFlux(d, id, "nom", v), tr("flux renommé"));
             else e.currentTarget.value = props.flux.nom;
           }}
         />
         <Show when={problemes()}>
           {(l) => (
-            <Show when={l().length > 0} fallback={<span class="carte-marque marche" role="status">Prêt</span>}>
+            <Show when={l().length > 0} fallback={<span class="carte-marque marche" role="status">{tr("Prêt")}</span>}>
               <button class={`carte-marque ${graves().length > 0 ? "danger" : "attention"}`} onClick={montrerProbleme}>
-                {graves().length > 0 ? `${graves().length} à corriger` : `${l().length} avis`}
+                {graves().length > 0 ? tr("{nombre} à corriger", { nombre: graves().length }) : trn(l().length, "{n} avis", "{n} avis")}
               </button>
             </Show>
           )}
@@ -181,14 +182,14 @@ export default function EditeurFlux(props: {
         <span class="flux-barre-fin">
           <button class="petit" onClick={() => setPanneau({ genre: "choix" })}>
             <Icone nom="plus" taille={16} />
-            Étape
+            {tr("Étape")}
           </button>
-          <Show when={enMarche()}>{(r) => <button class="petit" onClick={() => props.onSuivre(r().id)}>Suivre</button>}</Show>
+          <Show when={enMarche()}>{(r) => <button class="petit" onClick={() => props.onSuivre(r().id)}>{tr("Suivre")}</button>}</Show>
           <button class="petit primary" disabled={props.flux.aValider} onClick={() => lancer()}>
             <Icone nom="lecture" taille={16} />
-            Lancer
+            {tr("Lancer")}
           </button>
-          <MenuBouton icone="points" libelle="Actions du flux">
+          <MenuBouton icone="points" libelle={tr("Actions du flux")}>
             {(fermer) => {
               const Ligne = (l: { nom: string; agir: () => void }) => (
                 <button class="menu-ligne" onClick={() => (fermer(), l.agir())}>
@@ -198,26 +199,26 @@ export default function EditeurFlux(props: {
               return (
                 <>
                   <Ligne
-                    nom="Ce qui le lance"
+                    nom={tr("Ce qui le lance")}
                     agir={() => choisir(props.flux.noeuds.find((n) => n.sorte === "depart")?.id ?? null)}
                   />
                   <Show when={!props.flux.aValider && entreeDe(props.flux).length === 0}>
-                    <Ligne nom="Lancer pas à pas" agir={() => lancer(true)} />
+                    <Ligne nom={tr("Lancer pas à pas")} agir={() => lancer(true)} />
                   </Show>
-                  <Ligne nom="Versions" agir={() => setPanneau({ genre: "versions" })} />
-                  <Ligne nom="Ranger les étapes" agir={() => sync.edit((d) => ranger(d, id, places), "étapes rangées")} />
-                  <Ligne nom="Dupliquer" agir={dupliquer} />
+                  <Ligne nom={tr("Versions")} agir={() => setPanneau({ genre: "versions" })} />
+                  <Ligne nom={tr("Ranger les étapes")} agir={() => sync.edit((d) => ranger(d, id, places), tr("étapes rangées"))} />
+                  <Ligne nom={tr("Dupliquer")} agir={dupliquer} />
                   <Show when={!props.flux.aValider}>
-                    <Ligne nom="Garder comme modèle du projet" agir={() => garder("projet", "« Nouveau flux » le propose dans ce projet.")} />
-                    <Ligne nom="Garder comme modèle pour tous" agir={() => garder("commun", "« Nouveau flux » le propose dans tous tes projets.")} />
+                    <Ligne nom={tr("Garder comme modèle du projet")} agir={() => garder("projet", tr("« Nouveau flux » le propose dans ce projet."))} />
+                    <Ligne nom={tr("Garder comme modèle pour tous")} agir={() => garder("commun", tr("« Nouveau flux » le propose dans tous tes projets."))} />
                   </Show>
                   <Ligne
-                    nom="Partager dans un fichier"
+                    nom={tr("Partager dans un fichier")}
                     agir={() =>
-                      agir(() => partager(props.flux.nom, { projet: sync.projectId, flux: [id] }), "Fichier enregistré. Il s'ouvre depuis « Nouveau flux ».")
+                      agir(() => partager(props.flux.nom, { projet: sync.projectId, flux: [id] }), tr("Fichier enregistré. Il s'ouvre depuis « Nouveau flux »."))
                     }
                   />
-                  <Ligne nom="Supprimer" agir={retirer} />
+                  <Ligne nom={tr("Supprimer")} agir={retirer} />
                 </>
               );
             }}
@@ -227,18 +228,16 @@ export default function EditeurFlux(props: {
       <Show when={props.flux.aValider}>
         <p class="carte-note flux-a-valider">
           <span>
-            <strong>{props.flux.auteurNom || "Un agent"}</strong> a écrit ce flux. Relis ses étapes avant de le laisser tourner.
+            <For each={fragments(tr("<b>{auteur}</b> a écrit ce flux. Relis ses étapes avant de le laisser tourner.", { auteur: props.flux.auteurNom || tr("Un agent") }))}>{(f) => (f.balise ? <strong>{f.texte}</strong> : f.texte)}</For>
           </span>
-          <button class="petit primary" onClick={() => agir(() => api.flux.valider(sync.projectId, id, sync.actor))}>
-            Valider
-          </button>
+          <button class="petit primary" onClick={() => agir(() => api.flux.valider(sync.projectId, id, sync.actor))}>{tr("Valider")}</button>
         </p>
       </Show>
       <Show when={message()}>
         {(m) => (
           <p class="carte-note small flux-message" classList={{ error: m().erreur }} role={m().erreur ? "alert" : "status"}>
             <span>{m().texte}</span>
-            <button class="icon" aria-label="Fermer le message" title="Fermer" onClick={() => setMessage(null)}>
+            <button class="icon" aria-label={tr("Fermer le message")} title={tr("Fermer")} onClick={() => setMessage(null)}>
               <Icone nom="fermer" taille={14} />
             </button>
           </p>
@@ -271,10 +270,10 @@ export default function EditeurFlux(props: {
           </Match>
           <Match when={(() => { const p = panneau(); return p?.genre === "choix" ? p : null; })()}>
             {(p) => (
-              <aside class="flux-panneau" aria-label="Ajouter une étape">
+              <aside class="flux-panneau" aria-label={tr("Ajouter une étape")}>
                 <TetePanneau
-                  titre="Ajouter une étape"
-                  aide={p().depuis ? `Après « ${props.flux.noeuds.find((n) => n.id === p().depuis!.de)?.nom ?? ""} »` : "Tu la relieras ensuite."}
+                  titre={tr("Ajouter une étape")}
+                  aide={p().depuis ? tr("Après « {etape} »", { etape: props.flux.noeuds.find((n) => n.id === p().depuis!.de)?.nom }) : tr("Tu la relieras ensuite.")}
                   onFermer={() => setPanneau(null)}
                 />
                 <div class="flux-panneau-corps">
@@ -297,7 +296,7 @@ export default function EditeurFlux(props: {
                     )}
                   </For>
                   <div class="flux-famille">
-                    <span class="etiquette">Du code à ton avis</span>
+                    <span class="etiquette">{tr("Du code à ton avis")}</span>
                     <For each={MORCEAUX}>
                       {(m) => (
                         <button class="flux-sorte" onClick={() => ajouter(m, p().depuis, p().place)}>
@@ -318,8 +317,8 @@ export default function EditeurFlux(props: {
             <VersionsFlux sync={sync} flux={id} contenu={contenu()} onVoir={setAncienne} onFermer={() => setPanneau(null)} />
           </Match>
           <Match when={panneau()?.genre === "lancer"}>
-            <aside class="flux-panneau" aria-label="Lancer le flux">
-              <TetePanneau titre="Lancer" aide="Ce que le flux demande" onFermer={() => setPanneau(null)} />
+            <aside class="flux-panneau" aria-label={tr("Lancer le flux")}>
+              <TetePanneau titre={tr("Lancer")} aide={tr("Ce que le flux demande")} onFermer={() => setPanneau(null)} />
               <div class="flux-panneau-corps">
                 <Lancement projet={sync.projectId} flux={props.flux} onLance={props.onSuivre} />
               </div>

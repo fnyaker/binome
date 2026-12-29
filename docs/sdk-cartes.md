@@ -55,6 +55,7 @@ Les droits du manifeste les plus courants :
 | `tunnels` | `{ "projet/son": "direct" }` | des octets en continu, `complet` ou `direct` ([back-end.md](back-end.md) § 4) |
 | `flux` | `["Vérifier"]` | lancer un flux |
 | `memoire` | `true` | retenir une note dans la mémoire du projet |
+| `textes` | `{ "en": { "Ajouter": "Add" } }` | parler une autre langue (§ 4) |
 
 `{{nom}}` y prend la valeur du paramètre `nom`.
 
@@ -67,6 +68,8 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | Fonction | À quoi elle sert |
 | --- | --- |
 | `binome.carte` | l'id et le titre de la carte |
+| `binome.langue`, `binome.region` | « fr » ou « en », et la région (`en-GB`) pour les nombres et les dates |
+| `binome.texte(texte, valeurs)`, `binome.accord(n, un, plusieurs)` | un texte dans la langue de Binome (§ 4) |
 | `binome.etat` | `lire`, `ecrire`, `surChangement` : ce que la carte retient, partagé en direct |
 | `binome.parametres.lire(nom)` | un réglage de la carte |
 | `binome.reglages()` | ouvre ces réglages |
@@ -96,13 +99,43 @@ montrer();
 bouton.onclick = () => binome.etat.ecrire("valeur", (binome.etat.lire("valeur") ?? 0) + 1);
 ```
 
-## 4. Ce qu'il faut savoir
+## 4. Parler plusieurs langues
+
+Une carte s'écrit dans une langue, la tienne, et marche ainsi partout. Pour
+qu'elle en parle d'autres, ajoute ses textes traduits au manifeste ; la clé est
+le texte écrit dans la carte :
+
+```json
+"textes": {
+  "en": {
+    "Ajouter": "Add",
+    "Pièce {n}": "Part {n}",
+    "{n} pièce": { "one": "{n} part", "other": "{n} parts" }
+  }
+}
+```
+
+- Les textes de `carte.html` et ses attributs `title`, `aria-label` et
+  `placeholder` se traduisent seuls, avant que `carte.js` démarre.
+- Dans `carte.js` : `binome.texte("Pièce {n}", { n })`, et
+  `binome.accord(n, "{n} pièce", "{n} pièces")`, qui choisit la forme et écrit
+  le nombre. Une phrase entière par texte, jamais des morceaux collés.
+- Nombres et dates : `x.toLocaleString(binome.region)`.
+- Sans traduction, le texte reste celui de la carte. Changer la langue de
+  Binome recharge la carte.
+- Au plus 20 langues, 500 textes chacune, 128 Kio en tout. Une langue est deux
+  ou trois lettres (`en`, `de`) ; une traduction ne prend que les `{noms}` de sa
+  clé.
+- Ne se traduisent pas : les noms des paramètres, les valeurs des choix, les
+  sujets et les clés de l'état.
+
+## 5. Ce qu'il faut savoir
 
 - Les couleurs viennent du thème : `var(--text)`, `var(--accent-surface)`… Une
   couleur écrite en dur est signalée sur la carte.
 - La carte est isolée : ni cookie, ni stockage du navigateur, ni réseau sans
   accord, ni accès à l'interface. Ce qu'elle retient va dans `binome.etat`.
-- Une promesse refusée porte un message en français, prêt à montrer.
+- Une promesse refusée porte un message dans la langue de Binome, prêt à montrer.
 - 50 appels par seconde et 64 Kio par valeur, au plus ; une carte qui ne répond
   plus pendant 5 secondes est figée.
 - À l'essai, il n'y a pas d'agent : `binome.demander` est refusé, et une carte

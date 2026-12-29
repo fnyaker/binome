@@ -6,6 +6,7 @@
 //! l'adaptateur officiel publié sur npm, qui réutilise leur connexion ; pi passe
 //! aussi par son adaptateur (`pi-acp`), qui lance `pi --mode rpc`.
 
+use binome_langue::texte;
 use serde::Serialize;
 
 /// Comment démarrer l'agent en mode ACP une fois sa commande trouvée.
@@ -33,6 +34,9 @@ pub enum Launch {
 pub struct ContainerRecipe {
     /// Paquets npm installés dans l'image (`npm install -g`).
     pub packages: &'static [&'static str],
+    /// Sinon, le programme de l'éditeur, qui n'est pas sur npm.
+    #[serde(skip)]
+    pub archive: Option<Archive>,
     /// Commande ACP lancée dans le conteneur.
     pub program: &'static str,
     pub args: &'static [&'static str],
@@ -44,6 +48,19 @@ pub struct ContainerRecipe {
     /// La connexion que seul le PC renouvelle (voir [`crate::connexion`]).
     #[serde(skip)]
     pub login: Option<Login>,
+}
+
+/// Une archive `.tar.gz` officielle, épinglée par sa somme : une autre version
+/// demande d'autres sommes, donc une autre version de Binome.
+#[derive(Debug, Clone, Copy)]
+pub struct Archive {
+    pub version: &'static str,
+    /// Le programme dans l'archive ; il prend le nom de
+    /// [`ContainerRecipe::program`].
+    pub membre: &'static str,
+    /// L'adresse et la somme SHA-256, par processeur.
+    pub amd64: (&'static str, &'static str),
+    pub arm64: (&'static str, &'static str),
 }
 
 /// Une connexion dont le jeton de renouvellement ne sert qu'une fois.
@@ -95,6 +112,7 @@ pub const CATALOG: &[AgentSpec] = &[
                 "@anthropic-ai/claude-code",
                 "@agentclientprotocol/claude-agent-acp",
             ],
+            archive: None,
             program: "claude-agent-acp",
             args: &[],
             // Sans elle, les modèles récents ne rendent aucune réflexion :
@@ -127,6 +145,7 @@ pub const CATALOG: &[AgentSpec] = &[
         },
         container: Some(ContainerRecipe {
             packages: &["@openai/codex", "@agentclientprotocol/codex-acp"],
+            archive: None,
             program: "codex-acp",
             args: &[],
             env: &[],
@@ -146,6 +165,7 @@ pub const CATALOG: &[AgentSpec] = &[
         },
         container: Some(ContainerRecipe {
             packages: &["@earendil-works/pi-coding-agent", "pi-acp"],
+            archive: None,
             program: "pi-acp",
             args: &[],
             env: &[("PI_ACP_PI_COMMAND", "pi")],
@@ -162,6 +182,7 @@ pub const CATALOG: &[AgentSpec] = &[
         launch: Launch::Native { args: &["acp"] },
         container: Some(ContainerRecipe {
             packages: &["opencode-ai"],
+            archive: None,
             program: "opencode",
             args: &["acp"],
             env: &[],
@@ -178,6 +199,7 @@ pub const CATALOG: &[AgentSpec] = &[
         launch: Launch::Native { args: &["--acp"] },
         container: Some(ContainerRecipe {
             packages: &["@qwen-code/qwen-code"],
+            archive: None,
             program: "qwen",
             args: &["--acp"],
             env: &[],
@@ -186,18 +208,46 @@ pub const CATALOG: &[AgentSpec] = &[
         }),
     },
     AgentSpec {
-        id: "gemini",
-        name: "Gemini CLI",
+        id: "antigravity",
+        name: "Antigravity",
         vendor: "Google",
-        commands: &["gemini"],
-        sign_in: None,
-        launch: Launch::Native { args: &["--acp"] },
+        commands: &["agy"],
+        sign_in: Some("agy login"),
+        // Un processus par session, comme le veut le registre ACP.
+        launch: Launch::Native {
+            args: &["acp", "--process-per-session"],
+        },
         container: Some(ContainerRecipe {
-            packages: &["@google/gemini-cli"],
-            program: "gemini",
-            args: &["--acp"],
-            env: &[],
-            config: &[".gemini"],
+            packages: &[],
+            // Adresses et sommes du registre ACP, entrée `antigravity-acp`.
+            archive: Some(Archive {
+                version: "1.6.2",
+                membre: "antigravity",
+                amd64: (
+                    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/linux-x64/cli_linux_x64.tar.gz",
+                    "5d27b2b25f8a142815bf412d9a0bbde5e0cba4839f04616e6032f142b190736a",
+                ),
+                arm64: (
+                    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/linux-arm/cli_linux_arm64.tar.gz",
+                    "857296f25ea145a2f435690a67bb9b5ffabcf1d6d9841be3d03a3a0cd0b25a69",
+                ),
+            }),
+            program: "agy",
+            args: &["acp", "--process-per-session"],
+            // Sinon il se remplace tout seul par sa dernière version.
+            env: &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")],
+            // Pas tout `.gemini` : il garde aussi les conversations, les
+            // journaux et le compte de Gemini CLI.
+            config: &[
+                ".gemini/antigravity-cli/antigravity-oauth-token",
+                ".gemini/antigravity-cli/antigravity-oauth-token-unified-session",
+                ".gemini/antigravity-cli/settings.json",
+                ".gemini/antigravity-cli/skills",
+                ".gemini/config",
+                ".gemini/skills",
+                ".gemini/GEMINI.md",
+            ],
+            // Le jeton de renouvellement de Google sert plusieurs fois.
             login: None,
         }),
     },
@@ -266,6 +316,24 @@ pub const CATALOG: &[AgentSpec] = &[
         },
         container: None,
     },
+    // En dernier : sans clé payante ni licence d'entreprise, il ne sert plus.
+    AgentSpec {
+        id: "gemini",
+        name: "Gemini CLI",
+        vendor: "Google",
+        commands: &["gemini"],
+        sign_in: None,
+        launch: Launch::Native { args: &["--acp"] },
+        container: Some(ContainerRecipe {
+            packages: &["@google/gemini-cli"],
+            archive: None,
+            program: "gemini",
+            args: &["--acp"],
+            env: &[],
+            config: &[".gemini"],
+            login: None,
+        }),
+    },
 ];
 
 /// Serveurs de modèles locaux compatibles OpenAI, sondés au démarrage.
@@ -284,7 +352,7 @@ pub struct LocalServerSpec {
 pub const LOCAL_SERVERS: &[LocalServerSpec] = &[
     LocalServerSpec {
         id: "omarchy",
-        name: "IA locale d'Omarchy",
+        name: texte!("IA locale d'Omarchy"),
         base_url: "http://127.0.0.1:11435/v1",
         key_file: Some(".config/omarchy/agent-local/key"),
     },

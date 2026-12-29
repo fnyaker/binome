@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use binome_langue::{dire, texte, tr};
 use serde_json::{Map, Value, json};
 
 /// Les noms habituels du fichier, dans l'ordre où Compose les cherche.
@@ -109,14 +110,14 @@ impl Compose {
     /// Lit le fichier `chemin`. Toutes les raisons d'un refus sont dites
     /// d'un coup.
     pub fn lire(chemin: &str, texte: &str, monde: &Monde) -> Result<Compose, Vec<String>> {
-        let (brut, noms) = yaml(texte).map_err(|e| vec![format!("{chemin} illisible : {e}.")])?;
+        let (brut, noms) = yaml(texte).map_err(|e| vec![tr!("{chemin} illisible : {e}.")])?;
         let base = chemin.rsplit_once('/').map_or("", |(d, _)| d);
         if brut
             .iter()
             .any(|(k, v)| marque_dans(k) || cite_un_secret(v))
             || monde.variables.values().any(|v| marque_dans(v))
         {
-            let refus = format!("{chemin} ou son .env contient un caractère de contrôle interdit.");
+            let refus = tr!("{chemin} ou son .env contient un caractère de contrôle interdit.");
             return Err(vec![refus]);
         }
         let mut l = Lecture {
@@ -162,14 +163,14 @@ impl Compose {
         };
         let s = self.services.iter().find(|s| s.nom == nom).ok_or_else(|| {
             let noms: Vec<&str> = self.services.iter().map(|s| s.nom.as_str()).collect();
-            format!(
+            tr!(
                 "Le fichier Compose n'a pas de service « {nom} ». Services : {}.",
                 noms.join(", ")
             )
         })?;
         let port = port.or(s.ports.first().map(|p| p.conteneur));
         let port = port.ok_or_else(|| {
-            format!("Le service « {nom} » ne publie aucun port : donne « port » dans la recette.")
+            tr!("Le service « {nom} » ne publie aucun port : donne « port » dans la recette.")
         })?;
         Ok(Some((&s.nom, port)))
     }
@@ -178,7 +179,7 @@ impl Compose {
     pub fn resume(&self) -> String {
         let un = |s: &Service| {
             let d_ou = match (&s.image, s.fabrique) {
-                (_, true) => "fabriqué ici".to_string(),
+                (_, true) => tr!("fabriqué ici").to_string(),
                 (Some(i), _) => i.clone(),
                 (None, _) => String::new(),
             };
@@ -356,7 +357,7 @@ fn yaml(texte: &str) -> Result<(Map<String, Value>, Vec<String>), String> {
         .unwrap_or_default();
     match serde_json::to_value(v).map_err(|e| e.to_string())? {
         Value::Object(o) => Ok((o, noms)),
-        _ => Err("des services sont attendus".into()),
+        _ => Err(tr!("des services sont attendus").into()),
     }
 }
 
@@ -392,29 +393,32 @@ fn cite_un_secret(v: &Value) -> bool {
 /// Pourquoi une clé est refusée ; vide : Binome ne la connaît pas.
 fn danger(cle: &str) -> &'static str {
     match cle {
-        "privileged" => "donne au conteneur tous les droits sur le PC",
-        "network_mode" => "sort le conteneur du réseau que Binome lui donne",
+        "privileged" => tr!("donne au conteneur tous les droits sur le PC"),
+        "network_mode" => tr!("sort le conteneur du réseau que Binome lui donne"),
         "pid" | "ipc" | "uts" | "userns_mode" | "cgroup" | "cgroup_parent" => {
-            "ouvre l'intérieur du PC au conteneur"
+            tr!("ouvre l'intérieur du PC au conteneur")
         }
-        "cap_add" | "security_opt" | "sysctls" => "ajoute au conteneur des droits sur le PC",
+        "cap_add" | "security_opt" | "sysctls" => tr!("ajoute au conteneur des droits sur le PC"),
         "devices" | "device_cgroup_rules" | "gpus" | "runtime" => {
-            "donne au conteneur un appareil du PC"
+            tr!("donne au conteneur un appareil du PC")
         }
-        "volumes_from" => "reprend les dossiers d'un autre conteneur",
-        "use_api_socket" => SOCKET,
+        "volumes_from" => tr!("reprend les dossiers d'un autre conteneur"),
+        "use_api_socket" => dire(SOCKET),
         "extends" | "include" => {
-            "lit un autre fichier, que Binome ne vérifie pas : tout doit être dans celui-ci"
+            tr!("lit un autre fichier, que Binome ne vérifie pas : tout doit être dans celui-ci")
         }
         "secrets" | "configs" => {
-            "n'est pas pris en charge : passe la valeur par « environment », et garde un secret dans le coffre de Binome"
+            tr!(
+                "n'est pas pris en charge : passe la valeur par « environment », et garde un secret dans le coffre de Binome"
+            )
         }
         _ => "",
     }
 }
 
-const SOCKET: &str =
-    "donne le moteur de conteneurs du PC, ce qui vaut un accès complet au PC : jamais permis";
+const SOCKET: &str = texte!(
+    "donne le moteur de conteneurs du PC, ce qui vaut un accès complet au PC : jamais permis"
+);
 
 /// Gardées telles quelles : elles ne règlent que l'intérieur du conteneur.
 const GARDEES: [&str; 18] = [
@@ -472,22 +476,21 @@ impl Lecture<'_> {
     /// Une clé refusée, avec sa raison.
     fn refuser_cle(&mut self, ou: &str, cle: &str) {
         let raison = match danger(cle) {
-            "" => "n'est pas connu de Binome, qui ne lance que ce qu'il comprend",
+            "" => tr!("n'est pas connu de Binome, qui ne lance que ce qu'il comprend"),
             r => r,
         };
-        self.refuser(ou, &format!("« {cle} » {raison}"));
+        self.refuser(ou, &tr!("« {} » {raison}", cle));
     }
 
     fn noter(&mut self, ou: &str, cle: &str) {
-        self.notes
-            .push(format!("{ou} : « {cle} » est laissé de côté."));
+        self.notes.push(tr!("{ou} : « {cle} » est laissé de côté."));
     }
 
     fn fichier(&mut self, brut: Map<String, Value>, noms: &[String]) -> Option<Compose> {
         let mut services = Vec::new();
         let (mut volumes, mut reseaux) = (Vec::new(), BTreeMap::new());
         let mut brut = Value::Object(brut);
-        self.remplacer("le fichier", &mut brut);
+        self.remplacer(tr!("le fichier"), &mut brut);
         for (cle, v) in brut.as_object()? {
             match cle.as_str() {
                 "version" | "name" => {}
@@ -499,14 +502,14 @@ impl Lecture<'_> {
                 }
                 "volumes" => volumes = self.volumes(v),
                 "networks" => reseaux = self.reseaux(v),
-                c => self.refuser_cle("le fichier", c),
+                c => self.refuser_cle(tr!("le fichier"), c),
             }
         }
         if services.is_empty() && self.refus.is_empty() {
-            self.refuser("le fichier", "aucun service à lancer");
+            self.refuser(tr!("le fichier"), tr!("aucun service à lancer"));
         }
         if services.len() > SERVICES_MAX {
-            self.refuser("le fichier", &format!("{SERVICES_MAX} services au plus"));
+            self.refuser(tr!("le fichier"), &tr!("{SERVICES_MAX} services au plus"));
         }
         self.verifier_les_noms(&services, &volumes, &reseaux);
         Some(Compose {
@@ -534,13 +537,13 @@ impl Lecture<'_> {
             {
                 let nom = v["source"].as_str().filter(|_| v["type"] == "volume");
                 if let Some(n) = nom.filter(|n| !volumes.iter().any(|v| v == n)) {
-                    self.refuser(&s.nom, &format!("le volume « {n} » n'est pas déclaré"));
+                    self.refuser(&s.nom, &tr!("le volume « {n} » n'est pas déclaré"));
                 }
             }
             let ses = s.corps.get("networks").and_then(Value::as_object);
             for nom in ses.into_iter().flat_map(Map::keys) {
                 if nom != "default" && !reseaux.contains_key(nom) {
-                    self.refuser(&s.nom, &format!("le réseau « {nom} » n'est pas déclaré"));
+                    self.refuser(&s.nom, &tr!("le réseau « {nom} » n'est pas déclaré"));
                 }
             }
         }
@@ -581,7 +584,7 @@ impl Lecture<'_> {
             }
             let dedans = match apres.strip_prefix('{') {
                 Some(d) => {
-                    let fin = fermante(d).ok_or(format!("« {texte} » : il manque une accolade"))?;
+                    let fin = fermante(d).ok_or(tr!("« {texte} » : il manque une accolade"))?;
                     reste = &d[fin + 1..];
                     &d[..fin]
                 }
@@ -594,9 +597,7 @@ impl Lecture<'_> {
             let fin = dedans.find(|c: char| !est_mot(c)).unwrap_or(dedans.len());
             let (nom, suite) = dedans.split_at(fin);
             if nom.is_empty() || nom.starts_with(|c: char| c.is_ascii_digit()) {
-                return Err(format!(
-                    "« {texte} » : variable mal écrite (« $$ » pour un $)"
-                ));
+                return Err(tr!("« {texte} » : variable mal écrite (« $$ » pour un $)"));
             }
             // Avec « : », une valeur vide compte comme absente.
             let (vide, suite) = match suite.strip_prefix(':') {
@@ -616,14 +617,14 @@ impl Lecture<'_> {
                 (Some('?'), raison) => match valeur {
                     Some(v) => out.push_str(&v),
                     None => {
-                        return Err(format!(
+                        return Err(tr!(
                             "la variable « {nom} » manque (fichier .env, ou coffre) {raison}"
                         )
                         .trim_end()
                         .to_string());
                     }
                 },
-                _ => return Err(format!("« {texte} » : variable mal écrite")),
+                _ => return Err(tr!("« {texte} » : variable mal écrite")),
             }
         }
         out.push_str(reste);
@@ -635,12 +636,12 @@ impl Lecture<'_> {
         if nom.is_empty() || nom.len() > 40 || !nom.chars().all(bon) || nom == PASSERELLE {
             self.refuser(
                 nom,
-                "un service se nomme en minuscules sans accent, chiffres et tirets",
+                tr!("un service se nomme en minuscules sans accent, chiffres et tirets"),
             );
             return None;
         }
         let Some(o) = v.as_object() else {
-            self.refuser(nom, "le service est vide");
+            self.refuser(nom, tr!("le service est vide"));
             return None;
         };
         // Un service d'un profil ne part que si on le demande.
@@ -648,9 +649,8 @@ impl Lecture<'_> {
             .and_then(Value::as_array)
             .is_some_and(|p| !p.is_empty())
         {
-            self.notes.push(format!(
-                "{nom} : son profil n'est pas demandé, il ne part pas."
-            ));
+            self.notes
+                .push(tr!("{nom} : son profil n'est pas demandé, il ne part pas."));
             return None;
         }
         let mut s = Service {
@@ -672,7 +672,7 @@ impl Lecture<'_> {
             if cle != "environment" && cite_un_secret(v) {
                 self.refuser(
                     nom,
-                    &format!(
+                    &tr!(
                         "un secret du coffre ne se met que dans « environment », pas dans « {cle} »"
                     ),
                 );
@@ -698,7 +698,7 @@ impl Lecture<'_> {
                 "extra_hosts" if !v.to_string().contains("host-gateway") => {
                     s.corps.insert("extra_hosts".into(), v.clone());
                 }
-                "extra_hosts" => self.refuser(nom, "« host-gateway » donne le réseau du PC"),
+                "extra_hosts" => self.refuser(nom, tr!("« host-gateway » donne le réseau du PC")),
                 "privileged" | "use_api_socket" if v == false => {}
                 "network_mode" if v == "bridge" => {}
                 "network_mode" if v == "none" => {
@@ -707,7 +707,7 @@ impl Lecture<'_> {
                 "network_mode" if v == "host" => {
                     self.refuser(
                         nom,
-                        "« network_mode: host » donne au conteneur le réseau du PC",
+                        tr!("« network_mode: host » donne au conteneur le réseau du PC"),
                     );
                 }
                 "security_opt" if sans_danger(v) => {}
@@ -722,12 +722,12 @@ impl Lecture<'_> {
         // Une image commence rarement par une option, mais rien ne l'empêche.
         match &s.image {
             Some(i) if i.is_empty() || i.starts_with('-') || i.contains(char::is_whitespace) => {
-                self.refuser(nom, &format!("« {i} » n'est pas un nom d'image"));
+                self.refuser(nom, &tr!("« {i} » n'est pas un nom d'image"));
             }
             Some(i) => {
                 s.corps.insert("image".into(), i.clone().into());
             }
-            None if !s.fabrique => self.refuser(nom, "il manque « image » ou « build »"),
+            None if !s.fabrique => self.refuser(nom, tr!("il manque « image » ou « build »")),
             None => {}
         }
         if !environnement.is_empty() {
@@ -755,21 +755,21 @@ impl Lecture<'_> {
     /// Le chemin réel d'un dossier ou d'un fichier du projet.
     fn du_projet(&mut self, ou: &str, chemin: &str) -> Option<String> {
         if chemin.contains("docker.sock") || chemin.contains("podman.sock") {
-            self.refuser(ou, &format!("« {chemin} » {SOCKET}"));
+            self.refuser(ou, &tr!("« {chemin} » {}", dire(SOCKET)));
             return None;
         }
         let trouve = match self.relatif(chemin) {
-            None => Err("sort du dossier du projet".to_string()),
+            None => Err(tr!("sort du dossier du projet").to_string()),
             Some(r) => (self.monde.chemin)(&r),
         };
         let trouve = trouve.and_then(|c| match marque_dans(&c) {
-            true => Err("a un nom que Binome ne sait pas lire".into()),
+            true => Err(tr!("a un nom que Binome ne sait pas lire").into()),
             false => Ok(c),
         });
         match trouve {
             Ok(c) => Some(c),
             Err(e) => {
-                self.refuser(ou, &format!("« {chemin} » {e}"));
+                self.refuser(ou, &tr!("« {chemin} » {}", e));
                 None
             }
         }
@@ -779,19 +779,19 @@ impl Lecture<'_> {
         for f in liste(v) {
             let chemin = f.as_str().or(f["path"].as_str()).unwrap_or_default();
             let lu = match self.relatif(chemin) {
-                None => Err("sort du dossier du projet".to_string()),
+                None => Err(tr!("sort du dossier du projet").to_string()),
                 Some(r) => (self.monde.texte)(&r),
             };
             match lu {
                 Ok(t) if marque_dans(&t) => {
                     self.refuser(
                         ou,
-                        &format!("« {chemin} » contient un caractère de contrôle interdit"),
+                        &tr!("« {chemin} » contient un caractère de contrôle interdit"),
                     );
                 }
                 Ok(t) => vers.extend(lire_env(&t).into_iter().map(|(k, v)| (k, v.into()))),
                 Err(_) if f["required"] == false => {}
-                Err(e) => self.refuser(ou, &format!("« {chemin} » {e}")),
+                Err(e) => self.refuser(ou, &tr!("« {chemin} » {}", e)),
             }
         }
     }
@@ -813,7 +813,7 @@ impl Lecture<'_> {
                         None => poser(t, None),
                     })
             }
-            _ => self.refuser(ou, "des variables forment une liste ou une table"),
+            _ => self.refuser(ou, tr!("des variables forment une liste ou une table")),
         }
     }
 
@@ -843,7 +843,7 @@ impl Lecture<'_> {
                     self.environnement(ou, v, &mut args);
                     let args = Value::Object(args);
                     if cite_un_secret(&args) {
-                        self.refuser(ou, "un secret du coffre ne va pas dans une image");
+                        self.refuser(ou, tr!("un secret du coffre ne va pas dans une image"));
                     }
                     b.insert("args".into(), args);
                 }
@@ -853,9 +853,7 @@ impl Lecture<'_> {
                 "labels" | "tags" | "cache_from" | "cache_to" => self.noter(ou, cle),
                 c => self.refuser(
                     ou,
-                    &format!(
-                        "« build.{c} » n'est pas permis : la fabrication ne sort pas du projet"
-                    ),
+                    &tr!("« build.{c} » n'est pas permis : la fabrication ne sort pas du projet"),
                 ),
             }
         }
@@ -884,9 +882,7 @@ impl Lecture<'_> {
                 Some(p) => out.push(p),
                 None => self.refuser(
                     ou,
-                    &format!(
-                        "le port {p} ne se lit pas : un port TCP à la fois, comme \"8080:80\""
-                    ),
+                    &tr!("le port {p} ne se lit pas : un port TCP à la fois, comme \"8080:80\""),
                 ),
             }
         }
@@ -912,7 +908,7 @@ impl Lecture<'_> {
             [source, cible] => (source, cible, ""),
             [source, cible, mode] => (source, cible, mode),
             _ => {
-                self.refuser(ou, &format!("le volume « {texte} » ne se lit pas"));
+                self.refuser(ou, &tr!("le volume « {texte} » ne se lit pas"));
                 return None;
             }
         };
@@ -927,7 +923,7 @@ impl Lecture<'_> {
             "consistent",
         ];
         if let Some(m) = mode.split(',').find(|m| !connus.contains(m)) {
-            self.refuser(ou, &format!("le mode « {m} » du volume « {texte} »"));
+            self.refuser(ou, &tr!("le mode « {m} » du volume « {texte} »"));
             return None;
         }
         let lecture = mode.split(',').any(|m| m == "ro");
@@ -955,7 +951,7 @@ impl Lecture<'_> {
                     if v.as_object()
                         .is_some_and(|b| b.keys().all(|c| c == "nocopy")) => {}
                 c => {
-                    self.refuser(ou, &format!("« volumes.{c} » n'est pas permis"));
+                    self.refuser(ou, &tr!("« volumes.{c} » n'est pas permis"));
                     return None;
                 }
             }
@@ -972,7 +968,7 @@ impl Lecture<'_> {
             _ => {
                 self.refuser(
                     ou,
-                    "un volume est de type « bind », « volume » ou « tmpfs »",
+                    tr!("un volume est de type « bind », « volume » ou « tmpfs »"),
                 );
                 return None;
             }
@@ -995,7 +991,7 @@ impl Lecture<'_> {
                     out.insert(nom.clone(), r);
                 }
             }
-            _ => self.refuser(ou, "« networks » est une liste ou une table"),
+            _ => self.refuser(ou, tr!("« networks » est une liste ou une table")),
         }
         out
     }
@@ -1004,18 +1000,18 @@ impl Lecture<'_> {
         let vide = Map::new();
         let tous = v.as_object().unwrap_or(&vide);
         for (nom, o) in tous {
-            let ou = format!("volume « {nom} »");
+            let ou = tr!("volume « {nom} »");
             if nom == PROJET {
-                self.refuser(&ou, "ce nom est pris par Binome");
+                self.refuser(&ou, tr!("ce nom est pris par Binome"));
             }
             for (cle, v) in o.as_object().unwrap_or(&vide) {
                 match cle.as_str() {
                     "external" if v == false => {}
                     "driver" if v == "local" => {}
                     "labels" | "name" => self.noter(&ou, cle),
-                    "external" => self.refuser(&ou, "« external » prend un volume d'ailleurs"),
+                    "external" => self.refuser(&ou, tr!("« external » prend un volume d'ailleurs")),
                     "driver_opts" => {
-                        self.refuser(&ou, "« driver_opts » peut monter un dossier du PC");
+                        self.refuser(&ou, tr!("« driver_opts » peut monter un dossier du PC"));
                     }
                     c => self.refuser_cle(&ou, c),
                 }
@@ -1028,7 +1024,7 @@ impl Lecture<'_> {
         let vide = Map::new();
         let mut out = BTreeMap::new();
         for (nom, o) in v.as_object().unwrap_or(&vide) {
-            let ou = format!("réseau « {nom} »");
+            let ou = tr!("réseau « {nom} »");
             let mut ferme = false;
             for (cle, v) in o.as_object().unwrap_or(&vide) {
                 match cle.as_str() {
@@ -1038,8 +1034,8 @@ impl Lecture<'_> {
                     "name" | "labels" | "ipam" | "attachable" | "enable_ipv6" => {
                         self.noter(&ou, cle);
                     }
-                    "external" => self.refuser(&ou, "« external » prend un réseau d'ailleurs"),
-                    "driver" => self.refuser(&ou, "seul « bridge » est permis"),
+                    "external" => self.refuser(&ou, tr!("« external » prend un réseau d'ailleurs")),
+                    "driver" => self.refuser(&ou, tr!("seul « bridge » est permis")),
                     c => self.refuser_cle(&ou, c),
                 }
             }

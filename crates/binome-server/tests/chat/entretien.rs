@@ -226,6 +226,7 @@ async fn faux_internet(
     let sources = Sources {
         npm: format!("{base}/npm"),
         github: format!("{base}/gh"),
+        plugins: format!("{base}/plugins"),
     };
     (sources, vues)
 }
@@ -327,7 +328,7 @@ async fn newer_versions_are_told_and_never_installed() {
 
     // Chez tout le monde les mêmes demandes : ni ce qui tourne, ni ce qui sert.
     let vues = vues.lock().unwrap().clone();
-    assert_eq!(vues.len(), 2 + binome_agents::versions::paquets().len());
+    assert_eq!(vues.len(), 3 + binome_agents::versions::paquets().len());
     assert!(
         vues.iter()
             .all(|v| v.starts_with("binome /") && !v.contains("vieux")),
@@ -441,6 +442,7 @@ async fn without_internet_what_was_known_stays() {
     let sourd = Sources {
         npm: "http://127.0.0.1:1".into(),
         github: "http://127.0.0.1:1".into(),
+        plugins: String::new(),
     };
     e.state.suivre_mises_a_jour(construit("a"), sourd);
     let (statut, v) = e

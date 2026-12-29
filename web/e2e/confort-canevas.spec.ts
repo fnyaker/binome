@@ -21,6 +21,8 @@ test("un modèle se cherche et se pose au clavier, puis on va à sa carte", asyn
   await cherche.fill("zzz");
   await expect(page.getByText("Aucun modèle ne correspond.")).toBeVisible();
   await cherche.fill("taches");
+  // « Aucun modèle » se lit aussi avant que la liste soit arrivée.
+  await expect(page.getByRole("button", { name: /^Poser / }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   const carte = page.locator(".element.carte");
   await expect(carte).toHaveCount(1);

@@ -6,6 +6,7 @@ use std::path::Path;
 use binome_core::fichiers::Chemin;
 use binome_core::recettes::proposer::proposer;
 use binome_core::recettes::{FICHIER, IGNORES, MONTRER, Recette, Recettes};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use super::Ailleurs;
@@ -136,7 +137,7 @@ impl Room {
 
     pub(super) fn ecrire_recettes(&self, r: &Recettes) -> Result<(), String> {
         if self.lecture_seule() {
-            return Err("Le projet est ouvert en lecture seule.".into());
+            return Err(tr!("Le projet est ouvert en lecture seule.").into());
         }
         // Ce qu'on écrit doit se relire.
         let texte = r.json();
@@ -149,11 +150,13 @@ impl Room {
     /// Écrit les recettes proposées, si le projet n'en a pas encore.
     pub(crate) fn ecrire_recettes_proposees(&self) -> Result<(), String> {
         if self.recettes()?.is_some() {
-            return Err(format!("{FICHIER} existe déjà."));
+            return Err(tr!("{FICHIER} existe déjà."));
         }
         let r = self.proposer_recettes()?;
         if r.recettes.is_empty() {
-            return Err("Rien à proposer : aucun outil connu n'est reconnu dans le projet.".into());
+            return Err(
+                tr!("Rien à proposer : aucun outil connu n'est reconnu dans le projet.").into(),
+            );
         }
         self.ecrire_recettes(&r)
     }
@@ -166,13 +169,13 @@ impl Room {
             None => self.proposer_recettes()?,
         };
         if r.recettes.contains_key(MONTRER) {
-            return Err(format!("La recette « {MONTRER} » existe déjà."));
+            return Err(tr!("La recette « {MONTRER} » existe déjà."));
         }
         let mut du_dossier = proposees(&self.racines_recettes()?, dossier);
         let montrer = du_dossier
             .recettes
             .remove(MONTRER)
-            .ok_or_else(|| format!("Aucune application reconnue dans « {dossier} »."))?;
+            .ok_or_else(|| tr!("Aucune application reconnue dans « {dossier} »."))?;
         r.recettes.insert(MONTRER.into(), montrer);
         r.outils.extend(du_dossier.outils);
         self.ecrire_recettes(&r)

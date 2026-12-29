@@ -92,6 +92,7 @@ describe("tenir un élément", () => {
     t.finir();
     expect(cadres).toHaveBeenLastCalledWith([]);
     expect(p.el(b).cadre).toBe(c);
+    expect(new Set(p.messages)).toEqual(new Set(["déplacement"]));
     t = tenir(p, [b], "move", () => 1);
     t.bouger(3000, 0);
     t.finir();

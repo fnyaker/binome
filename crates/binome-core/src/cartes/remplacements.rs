@@ -1,6 +1,7 @@
 //! Les remplacements ciblés de `modifier_carte` : chaque `avant` doit
 //! apparaître exactement une fois ; tout s'applique, ou rien.
 
+use binome_langue::tr;
 use serde_json::Value;
 
 use super::{Champ, Code};
@@ -27,9 +28,9 @@ pub struct Edition {
 /// Lit l'argument `remplacements` : une liste de `{ champ?, avant, après }`
 /// (`apres` sans accent est lu aussi).
 pub fn lire_remplacements(v: &Value) -> Result<Vec<Remplacement>, String> {
-    let liste = v.as_array().ok_or(
-        "Argument « remplacements » invalide (liste de { champ?, avant, après } attendue).",
-    )?;
+    let liste = v.as_array().ok_or(tr!(
+        "Argument « remplacements » invalide (liste de {{ champ?, avant, après }} attendue)."
+    ))?;
     liste
         .iter()
         .enumerate()
@@ -39,21 +40,19 @@ pub fn lire_remplacements(v: &Value) -> Result<Vec<Remplacement>, String> {
 
 fn lire_un(n: usize, item: &Value) -> Result<Remplacement, String> {
     let objet = item.as_object().ok_or_else(|| {
-        format!("Remplacement {n} : un objet {{ champ?, avant, après }} est attendu.")
+        tr!("Remplacement {n} : un objet {{ champ?, avant, après }} est attendu.")
     })?;
     let texte = |cles: &[&str]| cles.iter().find_map(|c| objet.get(*c)?.as_str());
     let avant = texte(&["avant"])
-        .ok_or_else(|| format!("Remplacement {n} : « avant » manquant (texte attendu)."))?;
-    let apres = texte(&["après", "apres"])
-        .ok_or_else(|| format!("Remplacement {n} : « après » manquant (texte attendu)."))?;
+        .ok_or_else(|| tr!("Remplacement {n} : « avant » manquant (texte attendu)."))?;
+    let apres = texte(&[tr!("après"), "apres"])
+        .ok_or_else(|| tr!("Remplacement {n} : « après » manquant (texte attendu)."))?;
     let champ = match objet.get("champ") {
         None | Some(Value::Null) => None,
         Some(v) => {
             let nom = v.as_str().map_or_else(|| v.to_string(), str::to_string);
             Some(Champ::depuis(&nom).ok_or_else(|| {
-                format!(
-                    "Remplacement {n} : champ « {nom} » inconnu (html, css, js, rust ou backend)."
-                )
+                tr!("Remplacement {n} : champ « {nom} » inconnu (html, css, js, rust ou backend).")
             })?)
         }
     };
@@ -98,7 +97,7 @@ pub fn planifier(
                     texte: r.apres.clone(),
                 },
                 _ => {
-                    return Err(format!(
+                    return Err(tr!(
                         "Remplacement {n} : « avant » est vide : il ne sert qu'à remplir un champ vide nommé par « champ »."
                     ));
                 }
@@ -115,7 +114,7 @@ pub fn planifier(
                 .collect();
             match trouves.as_slice() {
                 [] => {
-                    return Err(format!(
+                    return Err(tr!(
                         "Remplacement {n} : « avant » est introuvable dans {}.",
                         noms(&champs)
                     ));
@@ -136,7 +135,7 @@ pub fn planifier(
                             ou.push(*c);
                         }
                     }
-                    return Err(format!(
+                    return Err(tr!(
                         "Remplacement {n} : « avant » apparaît {} fois dans {} : donne un passage plus long.",
                         plusieurs.len(),
                         noms(&ou)

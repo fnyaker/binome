@@ -12,6 +12,7 @@ import Icone from "../Icone";
 import type { creerAvis } from "../avisCarte";
 import { Bouton, Rien } from "../fichier/Outils";
 import { defilerVers } from "../fichier/defiler";
+import { tr } from "../../langues/langue";
 
 export default function Memoire(props: {
   sync: ProjectSync;
@@ -35,7 +36,7 @@ export default function Memoire(props: {
 
   const signee = () => ({ auteur: sync.actor.name, quand: new Date().toISOString() });
   /** Une note telle qu'elle était : son auteur et sa date aussi. */
-  const remettre = ({ id, ...n }: Souvenir) => sync.edit((d) => S.ecrireNote(d, id, n), `note « ${n.titre} » remise`);
+  const remettre = ({ id, ...n }: Souvenir) => sync.edit((d) => S.ecrireNote(d, id, n), tr("note « {titre} » remise", { titre: n.titre }));
   const fermerNouvelle = () => {
     setTitre("");
     setTexte("");
@@ -43,7 +44,7 @@ export default function Memoire(props: {
     boite.querySelector<HTMLElement>(".conn-memoire-tete button")?.focus({ preventScroll: true });
   };
   const ajouter = (n: { titre: string; texte: string }) => {
-    sync.edit((d) => S.ecrireNote(d, S.newId(), { ...n, ...signee(), epingle: false }), `note « ${n.titre} » ajoutée à la mémoire`);
+    sync.edit((d) => S.ecrireNote(d, S.newId(), { ...n, ...signee(), epingle: false }), tr("note « {titre} » ajoutée à la mémoire", { titre: n.titre }));
     fermerNouvelle();
   };
   const finirCorrection = (id: string) => {
@@ -52,16 +53,16 @@ export default function Memoire(props: {
   };
   const corriger = (avant: Souvenir, n: { titre: string; texte: string }) => {
     if (n.titre !== avant.titre || n.texte !== avant.texte) {
-      sync.edit((d) => S.ecrireNote(d, avant.id, { ...n, ...signee(), epingle: avant.epingle }), `note « ${n.titre} » corrigée`);
-      avis.dire(`« ${n.titre} » est corrigée.`, { libelle: "Annuler", agir: () => remettre(avant) });
+      sync.edit((d) => S.ecrireNote(d, avant.id, { ...n, ...signee(), epingle: avant.epingle }), tr("note « {titre} » corrigée", { titre: n.titre }));
+      avis.dire(tr("« {titre} » est corrigée.", { titre: n.titre }), { libelle: tr("Annuler"), agir: () => remettre(avant) });
     }
     finirCorrection(avant.id);
   };
   const epingler = ({ id, ...n }: Souvenir) =>
-    sync.edit((d) => S.ecrireNote(d, id, { ...n, epingle: !n.epingle }), `note « ${n.titre} » ${n.epingle ? "détachée" : "épinglée"}`);
+    sync.edit((d) => S.ecrireNote(d, id, { ...n, epingle: !n.epingle }), n.epingle ? tr("note « {titre} » détachée", { titre: n.titre }) : tr("note « {titre} » épinglée", { titre: n.titre }));
   const oublier = (n: Souvenir) => {
-    sync.edit((d) => S.oublierNote(d, n.id), `note « ${n.titre} » oubliée`);
-    avis.dire(`« ${n.titre} » est oubliée.`, { libelle: "Annuler", agir: () => remettre(n) });
+    sync.edit((d) => S.oublierNote(d, n.id), tr("note « {titre} » oubliée", { titre: n.titre }));
+    avis.dire(tr("« {titre} » est oubliée.", { titre: n.titre }), { libelle: tr("Annuler"), agir: () => remettre(n) });
   };
 
   createEffect(() => {
@@ -80,17 +81,17 @@ export default function Memoire(props: {
   return (
     <div class="conn-corps conn-memoire" ref={boite}>
       <div class="conn-memoire-tete">
-        <p>Ce que tous les agents du projet lisent : décisions, conventions, vocabulaire.</p>
+        <p>{tr("Ce que tous les agents du projet lisent : décisions, conventions, vocabulaire.")}</p>
         <Show when={!seule() && !nouvelle()}>
           <button class="court" onClick={() => setNouvelle(true)}>
             <Icone nom="plus" taille={14} />
-            Nouvelle note
+            {tr("Nouvelle note")}
           </button>
         </Show>
       </div>
       <Show when={nouvelle() && !seule()}>
         <Saisie
-          nom="Nouvelle note"
+          nom={tr("Nouvelle note")}
           titre={titre()}
           texte={texte()}
           deja={notes().length}
@@ -104,8 +105,8 @@ export default function Memoire(props: {
         when={notes().length > 0}
         fallback={
           <Show when={!nouvelle()}>
-            <Rien icone="idee" titre="La mémoire est vide.">
-              <p>Écris une première note, par exemple « Les cotes sont en millimètres ». Les agents en écrivent aussi, signées de leur nom.</p>
+            <Rien icone="idee" titre={tr("La mémoire est vide.")}>
+              <p>{tr("Écris une première note, par exemple « Les cotes sont en millimètres ». Les agents en écrivent aussi, signées de leur nom.")}</p>
             </Rien>
           </Show>
         }
@@ -123,16 +124,16 @@ export default function Memoire(props: {
                       <strong>{n().titre}</strong>
                       <Show when={!seule()}>
                         <span class="conn-note-gestes">
-                          <Bouton nom="epingle" libelle={`Épingler ${n().titre}`} actif={n().epingle} onClick={() => epingler(n())} />
-                          <Bouton nom="crayon" libelle={`Corriger ${n().titre}`} onClick={() => setCorrigee(id)} />
-                          <Bouton nom="supprimer" libelle={`Oublier ${n().titre}`} onClick={() => oublier(n())} />
+                          <Bouton nom="epingle" libelle={tr("Épingler {titre}", { titre: n().titre })} actif={n().epingle} onClick={() => epingler(n())} />
+                          <Bouton nom="crayon" libelle={tr("Corriger {titre}", { titre: n().titre })} onClick={() => setCorrigee(id)} />
+                          <Bouton nom="supprimer" libelle={tr("Oublier {titre}", { titre: n().titre })} onClick={() => oublier(n())} />
                         </span>
                       </Show>
                     </div>
                     <p>{n().texte}</p>
                     <span class="conn-note-pied">
                       {n().auteur}, {ilYA(n().quand, Date.now())}
-                      <Show when={n().epingle}> · épinglée, les agents n'y touchent pas</Show>
+                      <Show when={n().epingle}>{" "}{tr("· épinglée, les agents n'y touchent pas")}</Show>
                     </span>
                   </Show>
                 </li>
@@ -151,7 +152,7 @@ function Correction(props: { n: Souvenir; onGarder: (n: { titre: string; texte: 
   const [texte, setTexte] = createSignal(props.n.texte);
   return (
     <Saisie
-      nom={`Corriger ${props.n.titre}`}
+      nom={tr("Corriger {titre}", { titre: props.n.titre })}
       titre={titre()}
       texte={texte()}
       onTitre={setTitre}
@@ -198,9 +199,9 @@ function Saisie(props: {
         }
       }}
     >
-      <label for={`${id}-titre`}>Titre</label>
+      <label for={`${id}-titre`}>{tr("Titre")}</label>
       <input ref={champ} id={`${id}-titre`} maxLength={TITRE_MAX} value={props.titre} onInput={(e) => (setRefus(null), props.onTitre(e.currentTarget.value))} />
-      <label for={`${id}-texte`}>À retenir</label>
+      <label for={`${id}-texte`}>{tr("À retenir")}</label>
       <textarea id={`${id}-texte`} rows={4} value={props.texte} onInput={(e) => (setRefus(null), props.onTexte(e.currentTarget.value))} />
       <div class="conn-saisie-pied">
         <Show when={refus()}>
@@ -209,14 +210,10 @@ function Saisie(props: {
           </span>
         </Show>
         <Show when={!refus() && reste(props.texte) !== null}>
-          <span class="muted small mono">{reste(props.texte)! >= 0 ? `reste ${reste(props.texte)}` : `${-reste(props.texte)!} de trop`}</span>
+          <span class="muted small mono">{reste(props.texte)! >= 0 ? tr("reste {nombre}", { nombre: reste(props.texte) }) : tr("{nombre} de trop", { nombre: -reste(props.texte)! })}</span>
         </Show>
-        <button class="court" type="button" onClick={props.onAnnuler}>
-          Annuler
-        </button>
-        <button class="court primary" type="submit" title="Garder (Ctrl+Entrée)">
-          Garder
-        </button>
+        <button class="court" type="button" onClick={props.onAnnuler}>{tr("Annuler")}</button>
+        <button class="court primary" type="submit" title={tr("Garder (Ctrl+Entrée)")}>{tr("Garder")}</button>
       </div>
     </form>
   );

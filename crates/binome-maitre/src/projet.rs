@@ -1,6 +1,7 @@
 //! Le conteneur d'un projet : le lancer, l'arrêter, y entrer, copier son
 //! contenu vers une autre machine, l'effacer.
 
+use binome_langue::tr;
 use std::path::PathBuf;
 
 use binome_agents::container::{
@@ -182,6 +183,7 @@ pub fn interieur(moteur: &Moteur, id: &str) -> Moteur {
             conteneur: nom(id),
             entree: mots([PROGRAMME, "dedans"]).to_vec(),
         }),
+        barriere: None,
     }
 }
 
@@ -240,13 +242,11 @@ pub fn verifier(projet: &Projet) -> Result<(), Erreur> {
 /// Pourquoi un conteneur ne peut pas être lancé.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Erreur {
-    #[error(
-        "« {0} » n'est pas un nom possible : lettres sans accent, chiffres, « - », « _ » et « . », 63 au plus."
-    )]
+    #[error("{}", tr!("« {} » n'est pas un nom possible : lettres sans accent, chiffres, « - », « _ » et « . », 63 au plus.", .0))]
     Nom(String),
-    #[error("Le dossier « {} » ne peut pas être monté : il faut un chemin entier, sans « : ».", .0.display())]
+    #[error("{}", tr!("Le dossier « {} » ne peut pas être monté : il faut un chemin entier, sans « : ».", .0.display()))]
     Chemin(PathBuf),
-    #[error("Le filtre réseau demande le dossier de ses sockets.")]
+    #[error("{}", tr!("Le filtre réseau demande le dossier de ses sockets."))]
     FiltreSansSockets,
 }
 

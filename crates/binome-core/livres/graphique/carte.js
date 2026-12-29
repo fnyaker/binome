@@ -36,7 +36,7 @@ function montrer(lire) {
     colonnes = Donnees.choisir(table, p.abscisse, p.series.split(","));
     const trop = colonnes.series.length - SERIES_MAX;
     colonnes.series = colonnes.series.slice(0, SERIES_MAX);
-    $("message").textContent = trop > 0 ? `Les ${SERIES_MAX} premières séries sont montrées sur ${trop + SERIES_MAX} : choisis-les dans les réglages.` : "";
+    $("message").textContent = trop > 0 ? binome.texte("Les {n} premières séries sont montrées sur {total} : choisis-les dans les réglages.", { n: SERIES_MAX, total: trop + SERIES_MAX }) : "";
     erreur("");
   } catch (e) {
     // Le dernier bon dessin reste : l'erreur dit ce qui n'a pas pu le remplacer.
@@ -54,7 +54,7 @@ function dispo() {
   $("vide").hidden = pret || (attend && !$("erreur").hidden);
   $("saisie").hidden = attend;
   $("attente").hidden = !attend;
-  $("attente").textContent = p.ecoute ? `En attente de données sur « ${p.ecoute} ».` : "Lecture du fichier…";
+  $("attente").textContent = p.ecoute ? binome.texte("En attente de données sur « {sujet} ».", { sujet: p.ecoute }) : binome.texte("Lecture du fichier…");
   $("voir").hidden = !pret;
   $("dessin").hidden = !pret || enTable;
   $("table").hidden = !pret || !enTable;
@@ -130,7 +130,7 @@ function options(forme) {
             const x = i.raw.x;
             return noms ? String(i.label) : Donnees.ecrire(x, sorte);
           },
-          label: (i) => ` ${i.dataset.label} : ${avecUnite(i.raw.y)}`,
+          label: (i) => ` ${binome.texte("{nom} : {valeur}", { nom: i.dataset.label, valeur: avecUnite(i.raw.y) })}`,
         },
       },
     },
@@ -174,8 +174,8 @@ function dessiner() {
     graphique.options = options(forme);
     graphique.update("none");
   } else graphique = new Chart($("toile"), { type: "line", data: donnees, options: options(forme) });
-  const mots = { courbe: "Courbes", aires: "Aires empilées", barres: "Barres", nuage: "Nuage de points" };
-  $("toile").setAttribute("aria-label", `${mots[forme]} : ${datasets.map((d) => d.label).join(", ")}. Le bouton « Valeurs » les montre en table.`);
+  const mots = { courbe: binome.texte("Courbes"), aires: binome.texte("Aires empilées"), barres: binome.texte("Barres"), nuage: binome.texte("Nuage de points") };
+  $("toile").setAttribute("aria-label", binome.texte("{forme} : {series}. Le bouton « Valeurs » les montre en table.", { forme: mots[forme], series: datasets.map((d) => d.label).join(", ") }));
   legender();
   if (enTable) tabler();
 }
@@ -185,7 +185,7 @@ function legender() {
   $("legende").replaceChildren(
     ...colonnes.series.map((c, i) => {
       const { nom } = table.colonnes[c];
-      const b = Object.assign(document.createElement("button"), { type: "button", title: masquees.has(nom) ? "Montrer cette série" : "Masquer cette série" });
+      const b = Object.assign(document.createElement("button"), { type: "button", title: masquees.has(nom) ? binome.texte("Montrer cette série") : binome.texte("Masquer cette série") });
       b.setAttribute("aria-pressed", String(!masquees.has(nom)));
       const carre = document.createElement("i");
       carre.style.setProperty("--teinte", `var(--serie-${i + 1})`);
@@ -218,7 +218,7 @@ function tabler() {
   }
   $("table").replaceChildren(t);
   if (table.lignes.length > LIGNES_MAX)
-    $("table").append(Object.assign(document.createElement("p"), { className: "muted small", textContent: `${LIGNES_MAX} lignes montrées sur ${Donnees.ecrireNombre(table.lignes.length)}.` }));
+    $("table").append(Object.assign(document.createElement("p"), { className: "muted small", textContent: binome.texte("{n} lignes montrées sur {total}.", { n: LIGNES_MAX, total: Donnees.ecrireNombre(table.lignes.length) }) }));
 }
 
 $("voir").onclick = () => {
@@ -288,10 +288,10 @@ async function suivre() {
 async function lireFichier() {
   try {
     const texte = await binome.fichiers.lire(p.fichier);
-    if (typeof texte !== "string") throw new Error("Ce fichier n'est pas du texte.");
+    if (typeof texte !== "string") throw new Error(binome.texte("Ce fichier n'est pas du texte."));
     montrer(() => Donnees.deTexte(texte));
   } catch (e) {
-    erreur(`« ${p.fichier} » : ${e.message}`);
+    erreur(binome.texte("« {fichier} » : {erreur}", { fichier: p.fichier, erreur: e.message }));
     dispo();
   }
 }

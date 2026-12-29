@@ -15,6 +15,7 @@ import type { VersionMontree } from "./montrees";
 import type { EvenementCode } from "./code";
 import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
+import type { MessageTravail, Travail } from "./image";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
@@ -63,6 +64,7 @@ type ServerMsg =
   | MontrerFichier
   | MessageDocument
   | MessageConnaissances
+  | MessageTravail
   /** Une méthode a changé : l'état est à relire (docs/methodes.md § 7). */
   | { type: "methodes" }
   | ChatServerMsg;
@@ -139,6 +141,7 @@ export class ProjectSync {
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
   private abonnesConnaissances = new Set<(m: MessageConnaissances) => void>();
   private abonnesMethodes = new Set<() => void>();
+  private abonnesTravaux = new Set<(t: Travail) => void>();
   private abonnesMontrer = new Set<(m: MontrerFichier) => void>();
   private abonnesEcritures = new Set<(e: Ecriture) => void>();
   /** Annoncées depuis cette connexion ? */
@@ -297,6 +300,12 @@ export class ProjectSync {
   surMethodes(f: () => void): () => void {
     this.abonnesMethodes.add(f);
     return () => this.abonnesMethodes.delete(f);
+  }
+
+  /** Reçoit chaque étape des travaux d'images (docs/images.md § 5) ; rend de quoi se désabonner. */
+  surTravail(f: (t: Travail) => void): () => void {
+    this.abonnesTravaux.add(f);
+    return () => this.abonnesTravaux.delete(f);
   }
 
   /** Reçoit les fichiers que des agents montrent (docs/fichier.md § 4) ; rend de quoi se désabonner. */
@@ -519,6 +528,9 @@ export class ProjectSync {
         break;
       case "methodes":
         for (const f of this.abonnesMethodes) f();
+        break;
+      case "imageTravail":
+        for (const f of this.abonnesTravaux) f(msg.travail);
         break;
       case "montrerFichier":
         for (const f of this.abonnesMontrer) f(msg);

@@ -43,7 +43,7 @@ use tokio::task::JoinHandle;
 
 use crate::coffre::Coffre;
 use crate::machines::miroirs::{self, Distance};
-use crate::maitre::{self as maitres, Chez};
+use crate::maitre::Chez;
 use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
@@ -85,6 +85,7 @@ pub(crate) mod services;
 pub(crate) mod subagents;
 mod terminal;
 pub(crate) mod tools;
+mod web;
 
 /// Le canal principal : l'humain et tous les agents. Les canaux privés ont
 /// chacun leur identifiant.
@@ -107,6 +108,8 @@ struct Inner {
     journal: Mutex<Journal>,
     /// Les agents dont le navigateur montre un site du PC.
     navigue_sur_le_pc: Mutex<HashSet<String>>,
+    /// Les chercheurs à qui l'humain a ouvert le web (`chat/web.rs`).
+    lit_le_web: Mutex<HashSet<String>>,
     state: Mutex<State>,
     /// Un agent vient d'être arrêté : ceux qui attendent une place regardent
     /// si c'est eux.
@@ -140,6 +143,8 @@ struct State {
     /// Le message système du garde-fou a déjà été publié.
     relay_blocked: bool,
     agents: HashMap<String, Runtime>,
+    /// Combien de fois un agent a changé d'état : un tour bref se voit après coup.
+    changements: u64,
     /// Messages en train d'être écrits, avec leur contenu à jour.
     in_flight: HashMap<String, ChatMessage>,
     permissions: Vec<PendingPermission>,
@@ -371,6 +376,7 @@ impl Chat {
                 tx,
                 journal: Mutex::new(journal),
                 navigue_sur_le_pc: Mutex::default(),
+                lit_le_web: Mutex::default(),
                 state: Mutex::new(State::default()),
                 arrets: Default::default(),
                 mcp,
@@ -914,6 +920,9 @@ impl Inner {
             .or_insert_with(Runtime::new);
         if rt.state == state && rt.detail == detail {
             return;
+        }
+        if rt.state != state {
+            st.changements += 1;
         }
         rt.state = state;
         rt.detail = detail.clone();
@@ -1466,6 +1475,7 @@ impl Inner {
             runtime_choice(effective.containers),
         )? {
             None => {
+                exiger_un_conteneur(&effective)?;
                 if let Choix::Seulement(nom) = &machine
                     && nom != SERVEUR
                 {
@@ -1492,7 +1502,8 @@ impl Inner {
                     ));
                 };
                 container::check_nested(&runtime, effective.nested_podman)?;
-                maitres::verifier(effective.project_container, effective.nested_podman)?;
+                // Dans la clé de la session : la barrière mise ou ôtée la relance.
+                let runtime = self.derriere(runtime, &effective)?;
                 Launch::Container(Box::new(ContainerPlan {
                     runtime,
                     harness_id: harness.id,
@@ -1660,6 +1671,11 @@ impl Inner {
                 .mcp
                 .server(&self.project_id, &agent.id, key.container.is_some())
                 .into_iter()
+                .chain(externes.services.iter().filter_map(|(nom, _)| {
+                    let conteneur = key.container.is_some();
+                    self.mcp
+                        .service(nom, &self.project_id, &agent.id, conteneur)
+                }))
                 .chain(externes.descriptions)
                 .collect(),
             timeout: HANDSHAKE_TIMEOUT,
@@ -2048,6 +2064,17 @@ impl Inner {
                     let _ = request.reply.send(Some(option));
                     return;
                 }
+                let web = request
+                    .tool
+                    .as_deref()
+                    .is_some_and(|outil| self.web_accorde(agent_id, outil, &request.title));
+                if web && let Some(option) = securite::allow_option(&request.options) {
+                    let _ = request.reply.send(Some(option));
+                    let label = securite::kind_label(ApprovalKind::Permission);
+                    let title = self.masque().mask(&request.title);
+                    self.audit(agent_id, AuditKind::Approval, &title, label, "automatique");
+                    return;
+                }
                 let Some(Demande {
                     request,
                     toujours,
@@ -2253,6 +2280,14 @@ fn resources(effective: &Effective) -> Resources {
         cpus: heritage::cpus_arg(effective.cpus, cores),
         memory: heritage::memory_arg(effective.memory),
     }
+}
+
+/// Sans conteneur, pas de barrière : rien ne part sur le PC à la place.
+fn exiger_un_conteneur(effective: &Effective) -> Result<(), String> {
+    if effective.strong_barrier {
+        return Err("« Barrière renforcée » demande un conteneur, et le réglage « Conteneurs » dit « Sur le PC » : change l'un des deux.".into());
+    }
+    Ok(())
 }
 
 /// Où le dossier de travail du projet est monté dans le conteneur.
@@ -3167,7 +3202,7 @@ mod tests {
         let coffre = Arc::new(Coffre::new(Arc::new(
             binome_store::coffre::TrousseauMemoire::default(),
         )));
-        let maitres = maitres::maitres(&store);
+        let maitres = crate::maitre::maitres(&store);
         let agents = discovery.clone();
         let chat = Chat::new(&project.id, store, agents, tx, mcp, coffre, maitres).unwrap();
         (chat, project.id, discovery)

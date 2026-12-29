@@ -10,10 +10,11 @@ import { erreurMicro } from "../voix";
 import Icone from "./Icone";
 import type { Lecture } from "./Lecture";
 import PropositionModele from "./PropositionModele";
+import { tr } from "../langues/langue";
 
 const MODES: { valeur: Mode; libelle: string; aide: string }[] = [
-  { valeur: "demander", libelle: "Demander", aide: "Chaque demande part à l'agent." },
-  { valeur: "noter", libelle: "Noter", aide: "Chaque phrase va dans la carte Idées, sans rien lancer." },
+  { valeur: "demander", libelle: tr("Demander"), aide: tr("Chaque demande part à l'agent.") },
+  { valeur: "noter", libelle: tr("Noter"), aide: tr("Chaque phrase va dans la carte Idées, sans rien lancer.") },
 ];
 
 /** Sans parole après ce temps, le micro est peut-être coupé (ms). */
@@ -98,7 +99,7 @@ export default function Conversation(props: {
   const ouvrir = async () => {
     setEnnui(null);
     const st = await refetch();
-    if (!st) return setEnnui("Le PC ne répond pas : réessaie dans un instant.");
+    if (!st) return setEnnui(tr("Le PC ne répond pas : réessaie dans un instant."));
     if (st.action.kind !== "record") return setPropose("converser");
     if (microTenu() !== null) return;
     tenirMicro("conversation");
@@ -111,7 +112,7 @@ export default function Conversation(props: {
       const m = await ouvrirMicro(
         (son) => prise?.readyState === WebSocket.OPEN && prise.send(son),
         () => {
-          setEnnui("Le micro s'est arrêté.");
+          setEnnui(tr("Le micro s'est arrêté."));
           finir();
         },
       );
@@ -172,10 +173,10 @@ export default function Conversation(props: {
         ref={bouton}
         class="converser icon"
         classList={{ recording: ouverte() }}
-        aria-label={ouverte() ? "Fermer le micro" : "Converser"}
+        aria-label={ouverte() ? tr("Fermer le micro") : tr("Converser")}
         aria-pressed={ouverte()}
         disabled={microTenu() === "dictee"}
-        title="Converser : le micro reste ouvert, chaque demande part seule quand tu te tais"
+        title={tr("Converser : le micro reste ouvert, chaque demande part seule quand tu te tais")}
         onClick={() => (ouverte() ? finir() : void ouvrir())}
       >
         <Icone nom={ouverte() ? "stop" : "voix"} />
@@ -194,19 +195,19 @@ export default function Conversation(props: {
           onFermer={() => setPropose(null)}
           onPret={() => {
             setPropose(null);
-            setEnnui("Modèle installé : tu peux converser.");
+            setEnnui(tr("Modèle installé : tu peux converser."));
           }}
         />
       </Show>
       <Show when={ouverte()}>
         <Portal mount={props.place}>
-          <section class="conversation" aria-label="Conversation vocale">
+          <section class="conversation" aria-label={tr("Conversation vocale")}>
             <div class="conversation-tete">
               <span class="conversation-etat" data-parle={vu().parle} role="status">
                 <span class="dot" aria-hidden="true" />
                 {libelle(vu())}
               </span>
-              <div class="conversation-modes" role="group" aria-label="Que faire de ce que je dis">
+              <div class="conversation-modes" role="group" aria-label={tr("Que faire de ce que je dis")}>
                 <For each={MODES}>
                   {(m) => (
                     <button
@@ -224,7 +225,7 @@ export default function Conversation(props: {
                 </For>
               </div>
             </div>
-            <p class="conversation-texte">{vu().texte ?? (vu().brut || <span class="muted">Dis ta demande, puis tais-toi : elle part seule.</span>)}</p>
+            <p class="conversation-texte">{vu().texte ?? (vu().brut || <span class="muted">{tr("Dis ta demande, puis tais-toi : elle part seule.")}</span>)}</p>
             <Show when={vu().texte !== null && vu().delai}>
               <div class="conversation-delai" aria-hidden="true" style={{ "animation-duration": `${vu().delai}ms` }} />
             </Show>
@@ -233,24 +234,20 @@ export default function Conversation(props: {
                 <button
                   class="ghost small conversation-lire"
                   aria-pressed={props.lecture.reponses()}
-                  title="Lire les réponses à voix haute ; parler les fait taire"
+                  title={tr("Lire les réponses à voix haute ; parler les fait taire")}
                   onClick={() => props.lecture.setReponses(!props.lecture.reponses())}
                 >
                   <Icone nom="lecture" taille={14} />
-                  Lire les réponses
+                  {tr("Lire les réponses")}
                 </button>
               </Show>
-              <button class="ghost small" disabled={!enCours(vu())} onClick={() => dire({ type: "annuler" })}>
-                Annuler
-              </button>
+              <button class="ghost small" disabled={!enCours(vu())} onClick={() => dire({ type: "annuler" })}>{tr("Annuler")}</button>
               <button class="small" disabled={!enCours(vu())} onClick={() => dire({ type: "envoyer" })}>
-                {mode() === "noter" ? "Noter maintenant" : "Envoyer maintenant"}
+                {mode() === "noter" ? tr("Noter maintenant") : tr("Envoyer maintenant")}
               </button>
             </div>
             <Show when={muet()}>
-              <p class="small" role="status">
-                Je n'entends rien. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.
-              </p>
+              <p class="small" role="status">{tr("Je n'entends rien. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.")}</p>
             </Show>
             <Show when={vu().avis}>
               <p class="error small" role="alert">

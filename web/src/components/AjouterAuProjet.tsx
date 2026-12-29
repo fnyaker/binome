@@ -10,6 +10,7 @@ import { projetsApi } from "../projetsApi";
 import type { ProjectSync } from "../sync";
 import { CasesOptions, ListeProjets } from "./CasesProjet";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 export default function AjouterAuProjet(props: {
   sync: ProjectSync;
@@ -67,7 +68,7 @@ export default function AjouterAuProjet(props: {
         ajout.elements,
         ajout,
         ajout.agents.length > 0
-          ? (annuler) => void agents(annuler).catch((e) => onErreur(`Les agents de l'ajout n'ont pas suivi : ${errorText(e)}`))
+          ? (annuler) => void agents(annuler).catch((e) => onErreur(tr("Les agents de l'ajout n'ont pas suivi : {errorText}", { errorText: errorText(e) })))
           : undefined,
       );
       // Un réglage allumé se relit avec les agents.
@@ -75,14 +76,14 @@ export default function AjouterAuProjet(props: {
       const absents = agentsAbsents(apports(m.options, choisies()).agents, avant.map((a) => a.name), ajout.agents);
       props.onAjoute(ajout.elements, `${phraseAjout(noms(m.options, choisies()), ajout)} ${direAbsents(absents)}`.trimEnd());
     } catch (e) {
-      setEchec(`Ajout impossible : ${errorText(e)}`);
+      setEchec(tr("Ajout impossible : {errorText}", { errorText: errorText(e) }));
       setOccupe(false);
     }
   };
 
   return (
     <Modal
-      title="Ajouter au projet"
+      title={tr("Ajouter au projet")}
       wide
       onClose={props.onClose}
       pied={
@@ -92,11 +93,9 @@ export default function AjouterAuProjet(props: {
               {echec()}
             </p>
           </Show>
-          <button type="button" class="discret" onClick={props.onClose}>
-            Annuler
-          </button>
+          <button type="button" class="discret" onClick={props.onClose}>{tr("Annuler")}</button>
           <button type="submit" form={form} class="primary" disabled={occupe() || choisies().length === 0}>
-            {occupe() ? "Ajout…" : "Ajouter"}
+            {occupe() ? tr("Ajout…") : tr("Ajouter")}
           </button>
         </>
       }
@@ -113,17 +112,15 @@ export default function AjouterAuProjet(props: {
           when={!lecture.error}
           fallback={
             <div class="erreur" role="alert">
-              <strong>Modèles illisibles</strong>
+              <strong>{tr("Modèles illisibles")}</strong>
               <p>{errorText(lecture.error)}</p>
-              <button type="button" onClick={() => void refetch()}>
-                Réessayer
-              </button>
+              <button type="button" onClick={() => void refetch()}>{tr("Réessayer")}</button>
             </div>
           }
         >
-          <Show when={lu()} fallback={<p class="projet-attente">Chargement des modèles…</p>}>
+          <Show when={lu()} fallback={<p class="projet-attente">{tr("Chargement des modèles…")}</p>}>
             {(l) => (
-              <Show when={modele()} fallback={<p class="projet-attente">Aucun modèle de projet.</p>}>
+              <Show when={modele()} fallback={<p class="projet-attente">{tr("Aucun modèle de projet.")}</p>}>
                 {(m) => (
                   <div class="projet-colonnes">
                     <div class="projet-gauche">
@@ -136,7 +133,7 @@ export default function AjouterAuProjet(props: {
                         }}
                       />
                     </div>
-                    <section class="projet-droite" aria-label={`Options de ${m().nom}`}>
+                    <section class="projet-droite" aria-label={tr("Options de {nom}", { nom: m().nom })}>
                       <header class="projet-tete">
                         <h3>{m().nom}</h3>
                       </header>

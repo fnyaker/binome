@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue};
 use serde_json::{Map, Value};
 
@@ -80,10 +81,10 @@ fn objets<'a>(
         .collect();
     let mauvais = tous.len() - bons.len();
     if mauvais > 0 {
-        ecarts.push(format!("Illisibles : {mauvais} ({quoi})"));
+        ecarts.push(tr!("Illisibles : {mauvais} ({quoi})"));
     }
     if bons.len() > max {
-        ecarts.push(format!(
+        ecarts.push(tr!(
             "En trop : {} ({quoi}, {max} au plus)",
             bons.len() - max
         ));
@@ -153,7 +154,7 @@ pub fn reconstruire(
     ) {
         let section = champ(d, "section").as_str().unwrap_or_default();
         if !sections.iter().any(|(s, _)| *s == section) {
-            b.ecarts.push(format!(
+            b.ecarts.push(tr!(
                 "Document « {} » : sa section manque",
                 court(champ(d, "title"))
             ));
@@ -174,7 +175,7 @@ pub fn reconstruire(
     let perdus = canevas.iter().filter(|(id, _)| *id != ROOT_CANVAS).count() - gardes.len();
     if perdus > 0 {
         b.ecarts
-            .push(format!("Canevas sans lien avec le principal : {perdus}"));
+            .push(tr!("Canevas sans lien avec le principal : {perdus}"));
     }
     let noms: HashMap<&str, String> = canevas
         .iter()
@@ -196,7 +197,7 @@ pub fn reconstruire(
     let elements = objets(
         source,
         "elements",
-        (MAX_ELEMENTS, "éléments"),
+        (MAX_ELEMENTS, tr!("éléments")),
         &mut b.ecarts,
     );
     // Un cadre et ce qu'il contient sont sur le même canevas.
@@ -216,19 +217,24 @@ pub fn reconstruire(
             }
             Err(Refus::Dit(pourquoi)) => {
                 let titre: String = court(champ(e, "text")).chars().take(60).collect();
-                b.ecarts.push(format!("Élément « {titre} » : {pourquoi}"));
+                b.ecarts.push(tr!("Élément « {titre} » : {pourquoi}"));
             }
             Err(Refus::Panne(e)) => return Err(e),
         }
     }
 
-    for (id, m) in objets(source, "modeles", (MAX_CANEVAS, "modèles"), &mut b.ecarts) {
+    for (id, m) in objets(
+        source,
+        "modeles",
+        (MAX_CANEVAS, tr!("modèles")),
+        &mut b.ecarts,
+    ) {
         match Modele::lire(&Value::Object(m.clone())) {
             Ok(m) => {
                 modeles::enregistrer(doc, &m)?;
                 b.modeles += 1;
             }
-            Err(e) => b.ecarts.push(format!("Modèle « {id} » : {e}")),
+            Err(e) => b.ecarts.push(tr!("Modèle « {id} » : {e}")),
         }
     }
     if let Ok(recu) = serde_json::from_value::<Recu>(source[schema::MODELE_DE_PROJET].clone()) {
@@ -250,7 +256,7 @@ pub fn reconstruire(
             quand: &court(champ(n, "quand")),
         };
         if let Err(e) = memoire::retenir(doc, &note, false) {
-            b.ecarts.push(format!("Mémoire : {e}"));
+            b.ecarts.push(tr!("Mémoire : {e}"));
         }
     }
     let signets = objets(source, "signets", (MAX_SIGNETS, "vues"), &mut b.ecarts);
@@ -301,7 +307,7 @@ fn element(
     let dit = |t: &str| Err(Refus::Dit(t.into()));
     let sur = champ(e, "canvas").as_str().unwrap_or_default();
     if !canevas.contains(sur) {
-        return dit("son canevas manque");
+        return dit(tr!("son canevas manque"));
     }
     let sorte = champ(e, "kind").as_str().unwrap_or_default();
     if ![kind::NOTE, kind::PORTAL, kind::CARTE, kind::CADRE].contains(&sorte) {
@@ -309,7 +315,7 @@ fn element(
     }
     let cible = champ(e, "target").as_str().unwrap_or_default();
     if sorte == kind::PORTAL && !canevas.contains(cible) {
-        return dit("il mène à un canevas qui manque");
+        return dit(tr!("il mène à un canevas qui manque"));
     }
     let manifeste = match sorte {
         kind::CARTE => Some(Manifest::lire(champ(e, "manifeste")).map_err(Refus::Dit)?),
@@ -317,7 +323,7 @@ fn element(
     };
     let code = |c: Champ| champ(e, c.nom()).as_str().unwrap_or_default();
     if Champ::TOUS.iter().map(|c| code(*c).len()).sum::<usize>() > MAX_CODE {
-        return dit("son code dépasse 4 Mio");
+        return dit(tr!("son code dépasse 4 Mio"));
     }
 
     let m = doc
@@ -368,7 +374,7 @@ fn element(
     if let Some(agent) = champ(e, "createur").as_str().and_then(|a| agents.get(a)) {
         m.insert("createur", agent.as_str())?;
     }
-    // Ni `reseauAccorde`, ni `backendAccorde`, ni leurs refus : l'humain d'ici redonne ses accords.
+    // Ni `reseauAccorde`, ni `backendAccorde`, ni leurs refus, ni `fichiersConfies` : l'humain d'ici redonne ses accords.
     for cle in ["couleursPropres", "modele", "parametres"] {
         let v = champ(e, cle);
         let attendu = match cle {
@@ -439,6 +445,7 @@ mod tests {
         let (v, b) = refaire(json!({ "elements": { "c1": carte(json!({
             "reseauAccorde": ["https://a.fr"], "reseauRefuse": ["https://b.fr"],
             "backendAccorde": ["reseau"], "backendRefuse": ["toujours"], "backend": "import binome",
+            "fichiersConfies": ["a.csv"],
             "couleursPropres": ["red"], "modele": { "id": "m" }, "parametres": 3,
             "inconnu": "x", "z": 4.0 })) } }));
         let c = &v["elements"]["c1"];
@@ -457,6 +464,7 @@ mod tests {
             "reseauRefuse",
             "backendAccorde",
             "backendRefuse",
+            "fichiersConfies",
             "parametres",
             "inconnu",
         ] {

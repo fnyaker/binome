@@ -21,6 +21,9 @@ pub struct Bonjour {
     pub version: u32,
     #[serde(default)]
     pub nom: String,
+    /// Personne n'est devant cette machine. Ne compte qu'à l'inscription.
+    #[serde(default)]
+    pub worker: bool,
     /// Pour s'inscrire, la première fois.
     #[serde(default)]
     pub code: Option<Code>,
@@ -56,6 +59,7 @@ where
         let bonjour = Bonjour {
             version: VERSION,
             nom: moi.nom.clone(),
+            worker: moi.worker,
             code: moi.code.clone(),
             permis: annonce.borrow_and_update().clone(),
             moyens,

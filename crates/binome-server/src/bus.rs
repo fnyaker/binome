@@ -15,6 +15,7 @@ use binome_core::cartes::Carte;
 use binome_core::loro::LoroDoc;
 use binome_core::ops;
 use binome_core::protocol::ServerMsg;
+use binome_langue::{tr, trn};
 use binome_store::Journal;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -123,8 +124,8 @@ pub(crate) fn court(v: &Value) -> String {
 /// Où va un événement, en mots : « projet » ou « canevas « Nom » ».
 pub(crate) fn portee_en_mots(doc: &LoroDoc, e: &Evenement) -> String {
     match &e.canevas {
-        None => "projet".into(),
-        Some(id) => format!(
+        None => tr!("projet").into(),
+        Some(id) => tr!(
             "canevas « {} »",
             ops::canvas_name(doc, id).unwrap_or_else(|_| id.clone())
         ),
@@ -134,9 +135,8 @@ pub(crate) fn portee_en_mots(doc: &LoroDoc, e: &Evenement) -> String {
 /// « aucune carte ne le reçoit », « 1 carte le reçoit », « 2 cartes le reçoivent ».
 fn recues(n: usize) -> String {
     match n {
-        0 => "aucune carte ne le reçoit".into(),
-        1 => "1 carte le reçoit".into(),
-        n => format!("{n} cartes le reçoivent"),
+        0 => tr!("aucune carte ne le reçoit").into(),
+        n => trn!(n, "{n} carte le reçoit", "{n} cartes le reçoivent"),
     }
 }
 
@@ -169,7 +169,7 @@ impl Room {
         let delai = delai.unwrap_or(DELAI_DEFAUT);
         if !DELAI_BORNES.contains(&delai) {
             return Err(Refus::Invalide(
-                "Le délai d'une question va de 100 à 60000 millisecondes.".into(),
+                tr!("Le délai d'une question va de 100 à 60000 millisecondes.").into(),
             ));
         }
         let (tx, rx) = oneshot::channel();
@@ -178,7 +178,7 @@ impl Room {
         match tokio::time::timeout(Duration::from_millis(delai), rx).await {
             Ok(Ok(Ok(v))) => Ok(v),
             Ok(Ok(Err(erreur))) => Err(Refus::Echec(erreur)),
-            _ => Err(Refus::SansReponse(format!(
+            _ => Err(Refus::SansReponse(tr!(
                 "Pas de réponse à « {} » après {} s : la carte qui y répond (binome.repondre) doit être affichée dans Binome.",
                 e.sujet,
                 delai as f64 / 1000.0
@@ -199,7 +199,7 @@ impl Room {
             return Ok(false);
         };
         if !c.manifeste.ecoute_sujet(&q.sujet) {
-            return Err(Refus::Interdit(format!(
+            return Err(Refus::Interdit(tr!(
                 "La carte n'écoute pas « {} » : ajoute-le à manifeste.ecoute.",
                 q.sujet
             )));
@@ -220,7 +220,7 @@ impl Room {
         let (de, nom_portee, canevas, reglage) = match auteur {
             Auteur::Carte(c) => {
                 if !c.manifeste.publie_sujet(&sujet) {
-                    return Err(Refus::Interdit(format!(
+                    return Err(Refus::Interdit(tr!(
                         "La carte n'a pas le droit de publier « {sujet} » : ajoute-le à manifeste.publie."
                     )));
                 }
@@ -230,16 +230,14 @@ impl Room {
                     Portee::Projet => None,
                     Portee::Id(id) => {
                         if self.read(|d| ops::canvas_name(d, id)).is_err() {
-                            return Err(Refus::Invalide(format!(
-                                "Canevas introuvable : « {id} »."
-                            )));
+                            return Err(Refus::Invalide(tr!("Canevas introuvable : « {id} ».")));
                         }
                         Some(id.clone())
                     }
                 };
                 let de = Source {
                     id: format!("carte:{}", c.element.id),
-                    nom: format!("carte « {} »", c.element.text.trim()),
+                    nom: tr!("carte « {} »", c.element.text.trim()),
                 };
                 (de, portee.nom().to_string(), canevas, c.createur.clone())
             }
@@ -250,11 +248,11 @@ impl Room {
                     None | Some(Portee::Projet) => None,
                     Some(Portee::Canevas) => {
                         let qui = if id.starts_with(PREFIXE) {
-                            "Un flux"
+                            tr!("Un flux")
                         } else {
-                            "Un agent"
+                            tr!("Un agent")
                         };
-                        return Err(Refus::Invalide(format!(
+                        return Err(Refus::Invalide(tr!(
                             "{qui} n'a pas de canevas : donne la portée projet, ou l'id ou le nom d'un canevas."
                         )));
                     }
@@ -274,7 +272,7 @@ impl Room {
         let max = self.chat().bus_rate(reglage.as_deref());
         let t = maintenant_ms();
         if !self.bus.lock().unwrap().permis(&de.id, t, max) {
-            return Err(Refus::Debit(format!(
+            return Err(Refus::Debit(tr!(
                 "Trop d'événements : {max} par seconde au plus."
             )));
         }
@@ -295,7 +293,7 @@ impl Room {
             // Une carte ne se répond pas à elle-même.
             destinataires.retain(|id| publieur.is_none_or(|p| &p.element.id != id));
             if destinataires.is_empty() {
-                return Err(Refus::SansReponse(format!(
+                return Err(Refus::SansReponse(tr!(
                     "Aucune carte ne répond à « {sujet} » : il en faut une qui l'écoute (manifeste.ecoute) et y répond (binome.repondre)."
                 )));
             }
@@ -365,7 +363,7 @@ impl Room {
     ) -> Result<(Option<Evenement>, Vec<Evenement>), Refus> {
         let sujet = bus::verifier_sujet(sujet).map_err(Refus::Invalide)?;
         let Some(declare) = c.manifeste.ecoute.iter().find(|s| s.nom == sujet) else {
-            return Err(Refus::Interdit(format!(
+            return Err(Refus::Interdit(tr!(
                 "La carte n'écoute pas « {sujet} » : ajoute-le à manifeste.ecoute."
             )));
         };
@@ -388,7 +386,7 @@ impl Room {
     pub fn bus_derniere(&self, carte: &str, sujet: &str) -> Result<Option<Evenement>, String> {
         let c = self
             .read(|d| binome_core::cartes::lire(d, carte))
-            .map_err(|_| format!("Carte introuvable : « {carte} »."))?;
+            .map_err(|_| tr!("Carte introuvable : « {carte} »."))?;
         self.sujet_pour(&c, sujet, 0)
             .map(|(derniere, _)| derniere)
             .map_err(Refus::texte)
@@ -402,53 +400,53 @@ impl Room {
 
 /// Les outils du bus, avec le schéma de leurs arguments.
 pub(crate) fn tool_list() -> Vec<Value> {
-    let sujet = json!({ "type": "string", "description": "Le sujet (projet/brochage, curseur…), sans espace." });
+    let sujet = json!({ "type": "string", "description": tr!("Le sujet (projet/brochage, curseur…), sans espace.") });
     vec![
         json!({
             "name": "guide_echanges",
-            "description": "À lire avant d'écrire des cartes qui communiquent : la façon standard d'échanger en temps réel entre cartes (canal partagé, événements, question et réponse), les types de données, et les sujets déjà utilisés dans le projet.",
+            "description": tr!("À lire avant d'écrire des cartes qui communiquent : la façon standard d'échanger en temps réel entre cartes (canal partagé, événements, question et réponse), les types de données, et les sujets déjà utilisés dans le projet."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "publier_evenement",
-            "description": "Publie un événement sur le bus des cartes : les cartes qui écoutent ce sujet (manifeste.ecoute) le reçoivent, et il devient la dernière valeur du sujet. La donnée doit respecter les schémas que les cartes déclarent pour ce sujet.",
+            "description": tr!("Publie un événement sur le bus des cartes : les cartes qui écoutent ce sujet (manifeste.ecoute) le reçoivent, et il devient la dernière valeur du sujet. La donnée doit respecter les schémas que les cartes déclarent pour ce sujet."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "sujet": sujet,
-                    "donnees": { "description": "La donnée (toute valeur JSON, 64 Kio au plus)." },
-                    "portee": { "type": "string", "description": "projet (par défaut : tous les canevas), ou l'id ou le nom d'un canevas." }
+                    "donnees": { "description": tr!("La donnée (toute valeur JSON, 64 Kio au plus).") },
+                    "portee": { "type": "string", "description": tr!("projet (par défaut : tous les canevas), ou l'id ou le nom d'un canevas.") }
                 },
                 "required": ["sujet"]
             }
         }),
         json!({
             "name": "lire_evenements",
-            "description": "Les derniers événements du bus des cartes, le plus ancien d'abord : horodatage, sujet, portée, auteur et donnée.",
+            "description": tr!("Les derniers événements du bus des cartes, le plus ancien d'abord : horodatage, sujet, portée, auteur et donnée."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "sujet": sujet,
-                    "depuis": { "type": "integer", "description": "Seulement ceux publiés après cet horodatage (millisecondes)." },
+                    "depuis": { "type": "integer", "description": tr!("Seulement ceux publiés après cet horodatage (millisecondes).") },
                     "nombre": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
                 }
             }
         }),
         json!({
             "name": "lister_sujets",
-            "description": "Les sujets du bus des cartes : les cartes qui les publient et les écoutent (avec leur type), et leur dernière valeur.",
+            "description": tr!("Les sujets du bus des cartes : les cartes qui les publient et les écoutent (avec leur type), et leur dernière valeur."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "appeler_carte",
-            "description": "Pose une question aux cartes qui répondent à un sujet (binome.repondre) et rend la première réponse. La carte doit être affichée chez l'humain.",
+            "description": tr!("Pose une question aux cartes qui répondent à un sujet (binome.repondre) et rend la première réponse. La carte doit être affichée chez l'humain."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "sujet": sujet,
-                    "donnees": { "description": "La question (toute valeur JSON)." },
-                    "portee": { "type": "string", "description": "projet (par défaut), ou l'id ou le nom d'un canevas." },
-                    "delai": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000, "description": "Le temps d'attente, en millisecondes." }
+                    "donnees": { "description": tr!("La question (toute valeur JSON).") },
+                    "portee": { "type": "string", "description": tr!("projet (par défaut), ou l'id ou le nom d'un canevas.") },
+                    "delai": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000, "description": tr!("Le temps d'attente, en millisecondes.") }
                 },
                 "required": ["sujet"]
             }
@@ -473,7 +471,7 @@ pub(crate) fn call(
 }
 
 fn guide(room: &Room, agent_id: &str) -> Result<String, String> {
-    Ok(format!(
+    Ok(tr!(
         "{}\n\nSujets de ce projet :\n{}",
         bus::guide(),
         lister(room, agent_id)?
@@ -491,10 +489,9 @@ pub(crate) async fn appeler_carte(
     let portee = opt_text_arg(args, "portee")?;
     let delai = match args.get("delai") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_u64()
-                .ok_or("Argument « delai » invalide (des millisecondes, entier, attendu).")?,
-        ),
+        Some(v) => Some(v.as_u64().ok_or(tr!(
+            "Argument « delai » invalide (des millisecondes, entier, attendu)."
+        ))?),
     };
     let donnees = args.get("donnees").cloned().unwrap_or(Value::Null);
     let auteur = Auteur::Agent {
@@ -505,7 +502,7 @@ pub(crate) async fn appeler_carte(
         .appeler(auteur, sujet, donnees, portee, delai)
         .await
         .map_err(Refus::texte)?;
-    Ok(format!("Réponse : {reponse}"))
+    Ok(tr!("Réponse : {reponse}"))
 }
 
 fn publier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
@@ -520,7 +517,7 @@ fn publier(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let (e, n) = room
         .publier(auteur, sujet, donnees, portee)
         .map_err(Refus::texte)?;
-    Ok(format!(
+    Ok(tr!(
         "Événement « {} » publié ({}, horodatage {}) : {}.",
         e.sujet,
         room.read(|d| portee_en_mots(d, &e)),
@@ -536,16 +533,16 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .filter(|s| !s.is_empty());
     let depuis = match args.get("depuis") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(v.as_u64().ok_or(
-            "Argument « depuis » invalide (un horodatage en millisecondes, entier, attendu).",
-        )?),
+        Some(v) => Some(v.as_u64().ok_or(tr!(
+            "Argument « depuis » invalide (un horodatage en millisecondes, entier, attendu)."
+        ))?),
     };
     let nombre = match args.get("nombre") {
         None | Some(Value::Null) => LIRE_DEFAUT,
         Some(v) => v
             .as_u64()
             .filter(|n| (1..=LIRE_MAX).contains(n))
-            .ok_or("Argument « nombre » invalide : de 1 à 100.")? as usize,
+            .ok_or(tr!("Argument « nombre » invalide : de 1 à 100."))? as usize,
     };
     Ok(decrire_evenements(room, sujet, depuis, nombre))
 }
@@ -570,13 +567,13 @@ fn decrire_evenements(
         .cloned()
         .collect();
     if liste.is_empty() {
-        return "(aucun événement)".into();
+        return tr!("(aucun événement)").into();
     }
     let lignes: Vec<String> = room.read(|d| {
         liste
             .iter()
             .map(|e| {
-                format!(
+                tr!(
                     "- {} · {} · {} · de {} : {}",
                     e.horodatage,
                     e.sujet,
@@ -594,11 +591,11 @@ fn decrire_evenements(
 /// « avec schéma » pour un schéma à elle.
 fn carte_en_mots(c: &Carte, sujet: &bus::Sujet) -> String {
     let avec = match (sujet.type_echange(), &sujet.schema) {
-        (Some(t), _) => format!(", type {t}"),
-        (None, Some(_)) => ", avec schéma".into(),
+        (Some(t), _) => tr!(", type {t}"),
+        (None, Some(_)) => tr!(", avec schéma").into(),
         (None, None) => String::new(),
     };
-    format!(
+    tr!(
         "carte « {} » ({}{avec})",
         c.element.text.trim(),
         c.element.id
@@ -617,7 +614,7 @@ fn lister(room: &Room, agent_id: &str) -> Result<String, String> {
     }
     sujets.extend(dernieres.iter().map(|e| e.sujet.clone()));
     if sujets.is_empty() {
-        return Ok("(aucun sujet)".into());
+        return Ok(tr!("(aucun sujet)").into());
     }
     let qui = |sujet: &str, publie: bool| -> Vec<String> {
         cartes
@@ -639,14 +636,15 @@ fn lister(room: &Room, agent_id: &str) -> Result<String, String> {
     room.read(|d| {
         for sujet in &sujets {
             lignes.push(format!("- {sujet}"));
-            for (publie, verbe) in [(true, "publié"), (false, "écouté")] {
-                let liste = qui(sujet, publie);
-                if !liste.is_empty() {
-                    lignes.push(format!("  {verbe} par : {}", liste.join(", ")));
-                }
+            let (publient, ecoutent) = (qui(sujet, true), qui(sujet, false));
+            if !publient.is_empty() {
+                lignes.push(tr!("  publié par : {}", publient.join(", ")));
+            }
+            if !ecoutent.is_empty() {
+                lignes.push(tr!("  écouté par : {}", ecoutent.join(", ")));
             }
             for e in dernieres.iter().filter(|e| &e.sujet == sujet) {
-                lignes.push(format!(
+                lignes.push(tr!(
                     "  dernière valeur ({}, horodatage {}, de {}) : {}",
                     portee_en_mots(d, e),
                     e.horodatage,

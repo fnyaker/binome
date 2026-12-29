@@ -9,6 +9,7 @@ use binome_flux::declencheurs::{self, Declencheur};
 use binome_flux::doc::{self, Fiche};
 use binome_flux::verifier;
 use binome_flux::{Flux, gabarit, modele};
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 
 use super::execution::{EtatEtape, Recit};
@@ -26,53 +27,55 @@ const VALEUR: usize = 2000;
 const LIVRE: &str = "modele:";
 
 /// Comment s'écrit un flux, dit à l'agent qui va en écrire un.
-const FORMAT: &str = "Un flux : { nom, description, noeuds: [{ nom, sorte, params }], liens: [{ de, sortie, vers }] } ; les étapes se désignent par leur nom, les positions sont calculées si tu ne les donnes pas. Un gabarit {{ juge.sortie.verdict }} cite ce qu'a donné une étape d'avant (nom en minuscules sans accent, espaces en tirets), {{ entree.x }} l'entrée du flux, {{ precedent }} l'étape juste avant, {{ etape.erreur }} un échec. Sortes : depart (une seule ; champs = l'entrée, declencheurs) ; agent (agent = nom d'un agent du projet, neuf = true pour un agent jetable sans mémoire, copie = true pour qu'il travaille dans sa propre copie des fichiers, consigne, champs = réponse structurée) ; modele (serveur ou harness, modele, consigne, texte, champs) ; script (langage shell, python, javascript, rust : code = un main.rs compilé par Binome, fn main() { let e = binome::entree(); binome::rendre(…) }, sans réseau ni fichiers, crates = [noms] parmi celles que l'humain a permises, ou recette : code = des recettes du projet, une par ligne, « tester? » si elle peut manquer, ou image : fabrique les images des services Compose du projet, ou services : les lance et rend { recette, adresse, services }, code = le nom de leur recette ou vide ; code ; reçoit entree en JSON sur son entrée standard, sinon tout le contexte ; ce qu'il écrit en JSON est sa sortie) ; afficher (texte, titre, element, ajouter) ; lire (element, document ou fichier) ; publier (sujet, donnees) ; saisie (texte, champs : l'humain remplit) ; validation (texte : l'humain accepte ou refuse ; apercu = la recette de l'application à regarder) ; condition (tests: [{ valeur, test, attendu }], sorties oui et non) ; reunir ; boucle (tours, liste ou tests d'arrêt ; sorties encore et fini ; la dernière étape du tour revient à la boucle) ; sous_flux (flux, entree) ; resultat (valeur, refus). Sorties des autres : sortie (par défaut) et erreur ; validation : accepte, refuse. Un champ : { nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif, choix }. Déclencheurs : { genre: commande | outil | fin_de_tour (agent, renvois) | avant_push | version_montree | apres_commit | appel_exterieur (l'humain en crée l'adresse) | minuteur (minutes, ou heure « 07:30 » et jours 1 à 7) | evenement (sujet) | element (element) | fichier (motif) }. Des exemples : lire_flux avec modele:tester-puis-corriger ou un autre modèle de lister_flux.";
+const FORMAT: &str = texte!(
+    "Un flux : { nom, description, noeuds: [{ nom, sorte, params }], liens: [{ de, sortie, vers }] } ; les étapes se désignent par leur nom, les positions sont calculées si tu ne les donnes pas. Un gabarit {{ juge.sortie.verdict }} cite ce qu'a donné une étape d'avant (nom en minuscules sans accent, espaces en tirets), {{ entree.x }} l'entrée du flux, {{ precedent }} l'étape juste avant, {{ etape.erreur }} un échec. Sortes : depart (une seule ; champs = l'entrée, declencheurs) ; agent (agent = nom d'un agent du projet, neuf = true pour un agent jetable sans mémoire, copie = true pour qu'il travaille dans sa propre copie des fichiers, role = le nom d'un rôle à tenir, consigne, champs = réponse structurée) ; modele (serveur ou harness, modele, consigne, texte, champs) ; script (langage shell, python, javascript, rust : code = un main.rs compilé par Binome, fn main() { let e = binome::entree(); binome::rendre(…) }, sans réseau ni fichiers, crates = [noms] parmi celles que l'humain a permises, ou recette : code = des recettes du projet, une par ligne, « tester? » si elle peut manquer, ou image : fabrique les images des services Compose du projet, ou services : les lance et rend { recette, adresse, services }, code = le nom de leur recette ou vide ; code ; reçoit entree en JSON sur son entrée standard, sinon tout le contexte ; ce qu'il écrit en JSON est sa sortie) ; afficher (texte, titre, element, ajouter ; sans element, modele = un modèle de carte à poser, texte = son état en JSON) ; lire (element, document ou fichier) ; publier (sujet, donnees) ; saisie (texte, champs : l'humain remplit) ; validation (texte : l'humain accepte ou refuse ; apercu = la recette de l'application à regarder) ; condition (tests: [{ valeur, test, attendu }], sorties oui et non) ; reunir ; boucle (tours, liste ou tests d'arrêt ; sorties encore et fini ; la dernière étape du tour revient à la boucle) ; sous_flux (flux, entree) ; resultat (valeur, refus). Sorties des autres : sortie (par défaut) et erreur ; validation : accepte, refuse. Un champ : { nom, type (texte, texte_long, nombre, case, choix, liste, json), aide, facultatif, choix }. Déclencheurs : { genre: commande | outil | fin_de_tour (agent, renvois) | avant_push | version_montree | apres_commit | appel_exterieur (l'humain en crée l'adresse) | minuteur (minutes, ou heure « 07:30 » et jours 1 à 7) | evenement (sujet) | element (element) | fichier (motif) }. Des exemples : lire_flux avec modele:tester-puis-corriger ou un autre modèle de lister_flux."
+);
 
 pub(crate) fn tool_list() -> Vec<Value> {
-    let nom = json!({ "type": "string", "description": "Le nom ou l'id du flux." });
-    let execution = json!({ "type": "string", "description": "Le numéro de l'exécution." });
-    let flux = json!({ "type": "object", "description": FORMAT });
+    let nom = json!({ "type": "string", "description": tr!("Le nom ou l'id du flux.") });
+    let execution = json!({ "type": "string", "description": tr!("Le numéro de l'exécution.") });
+    let flux = json!({ "type": "object", "description": dire(FORMAT) });
     vec![
         json!({
             "name": "lister_flux",
-            "description": "Les flux de travail du projet (des étapes reliées : agents, modèles, scripts, canevas, questions à l'humain), ce qui les lance, leur dernière exécution, et les modèles livrés avec Binome.",
+            "description": tr!("Les flux de travail du projet (des étapes reliées : agents, modèles, scripts, canevas, questions à l'humain), ce qui les lance, leur dernière exécution, et les modèles livrés avec Binome."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "lire_flux",
-            "description": "La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle de la bibliothèque (voir lister_flux).",
+            "description": tr!("La définition d'un flux en JSON, telle que modifier_flux la reprend, et ce que la vérification en dit. « modele:<nom> » lit un modèle de la bibliothèque (voir lister_flux)."),
             "inputSchema": { "type": "object", "properties": { "nom": nom }, "required": ["nom"] }
         }),
         json!({
             "name": "lancer_flux",
-            "description": "Lance un flux que les agents peuvent appeler (déclencheur « outil ») et rend son résultat. S'il dure plus de 90 secondes, tu reçois son numéro et tu seras prévenu de la fin.",
+            "description": tr!("Lance un flux que les agents peuvent appeler (déclencheur « outil ») et rend son résultat. S'il dure plus de 90 secondes, tu reçois son numéro et tu seras prévenu de la fin."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "nom": nom,
-                    "entree": { "type": "object", "description": "Les champs que demande le départ du flux (voir lister_flux)." }
+                    "entree": { "type": "object", "description": tr!("Les champs que demande le départ du flux (voir lister_flux).") }
                 },
                 "required": ["nom"]
             }
         }),
         json!({
             "name": "etat_execution",
-            "description": "Où en est une exécution de flux : l'état, la sortie ou l'erreur de chaque étape. Sans numéro : les dernières exécutions.",
+            "description": tr!("Où en est une exécution de flux : l'état, la sortie ou l'erreur de chaque étape. Sans numéro : les dernières exécutions."),
             "inputSchema": { "type": "object", "properties": { "execution": execution } }
         }),
         json!({
             "name": "arreter_execution",
-            "description": "Arrête une exécution de flux que tu as lancée : ses scripts et ses agents s'arrêtent.",
+            "description": tr!("Arrête une exécution de flux que tu as lancée : ses scripts et ses agents s'arrêtent."),
             "inputSchema": { "type": "object", "properties": { "execution": execution }, "required": ["execution"] }
         }),
         json!({
             "name": "creer_flux",
-            "description": "Crée un flux de travail, visible dans la carte « Flux ». L'humain le valide avant sa première exécution. Fais-en un quand une suite d'étapes revient souvent.",
+            "description": tr!("Crée un flux de travail, visible dans la carte « Flux ». L'humain le valide avant sa première exécution. Fais-en un quand une suite d'étapes revient souvent."),
             "inputSchema": { "type": "object", "properties": { "flux": flux }, "required": ["flux"] }
         }),
         json!({
             "name": "modifier_flux",
-            "description": "Remplace la définition d'un flux (lis-la d'abord avec lire_flux) ; une étape garde sa place si elle garde son nom. L'humain le valide à nouveau.",
+            "description": tr!("Remplace la définition d'un flux (lis-la d'abord avec lire_flux) ; une étape garde sa place si elle garde son nom. L'humain le valide à nouveau."),
             "inputSchema": { "type": "object", "properties": { "nom": nom, "flux": flux }, "required": ["nom", "flux"] }
         }),
     ]
@@ -89,8 +92,8 @@ pub(crate) fn outils_du_projet(room: &Room) -> Vec<Value> {
         .filter(|f| pour_les_agents(f) && !f.a_valider)
         .map(|f| {
             let quoi = match f.flux.description.trim() {
-                "" => format!("Lance le flux « {} ».", f.flux.nom),
-                d => format!("Flux « {} » : {d}", f.flux.nom),
+                "" => tr!("Lance le flux « {} ».", f.flux.nom),
+                d => tr!("Flux « {} » : {d}", f.flux.nom),
             };
             json!({
                 "name": format!("{PREFIXE}{}", f.flux.slug()),
@@ -142,25 +145,25 @@ pub(crate) async fn call(
 /// Ce qui lance un flux, en mots.
 fn en_mots(d: &Declencheur) -> String {
     match d {
-        Declencheur::Commande {} => "commande /nom dans le fil".into(),
-        Declencheur::Outil {} => "appel d'un agent".into(),
+        Declencheur::Commande {} => tr!("commande /nom dans le fil").into(),
+        Declencheur::Outil {} => tr!("appel d'un agent").into(),
         Declencheur::FinDeTour { agent, .. } if agent.is_empty() => {
-            "fin du tour de chaque agent".into()
+            tr!("fin du tour de chaque agent").into()
         }
-        Declencheur::FinDeTour { agent, .. } => format!("fin du tour de {agent}"),
-        Declencheur::AvantPush {} => "avant l'envoi de code".into(),
-        Declencheur::VersionMontree {} => "version montrée à l'humain".into(),
-        Declencheur::ApresCommit {} => "après un commit".into(),
-        Declencheur::AppelExterieur {} => "appel depuis l'extérieur".into(),
+        Declencheur::FinDeTour { agent, .. } => tr!("fin du tour de {agent}"),
+        Declencheur::AvantPush {} => tr!("avant l'envoi de code").into(),
+        Declencheur::VersionMontree {} => tr!("version montrée à l'humain").into(),
+        Declencheur::ApresCommit {} => tr!("après un commit").into(),
+        Declencheur::AppelExterieur {} => tr!("appel depuis l'extérieur").into(),
         Declencheur::Minuteur {
             minutes: Some(m), ..
-        } => format!("toutes les {m} minutes"),
+        } => tr!("toutes les {m} minutes"),
         Declencheur::Minuteur { heure, .. } => {
-            format!("à {}", heure.as_deref().unwrap_or("?"))
+            tr!("à {}||heure", heure.as_deref().unwrap_or("?"))
         }
-        Declencheur::Evenement { sujet } => format!("événement « {sujet} »"),
-        Declencheur::Element { element } => format!("changement de l'élément {element}"),
-        Declencheur::Fichier { motif } => format!("fichier changé : {motif}"),
+        Declencheur::Evenement { sujet } => tr!("événement « {sujet} »"),
+        Declencheur::Element { element } => tr!("changement de l'élément {element}"),
+        Declencheur::Fichier { motif } => tr!("fichier changé : {motif}"),
     }
 }
 
@@ -169,34 +172,30 @@ fn lister(room: &Room) -> String {
     for f in room.fiches_flux() {
         let declencheurs: Vec<String> =
             declencheurs::du_flux(&f.flux).iter().map(en_mots).collect();
-        let mut ligne = format!("- {}", f.flux.nom);
-        if !f.flux.description.is_empty() {
-            ligne.push_str(&format!(" : {}", f.flux.description));
-        }
+        let mut ligne = match f.flux.description.as_str() {
+            "" => format!("- {}", f.flux.nom),
+            dit => tr!("- {} : {dit}", f.flux.nom),
+        };
         if !declencheurs.is_empty() {
-            ligne.push_str(&format!(" Se lance par : {}.", declencheurs.join(", ")));
+            ligne.push_str(&tr!(" Se lance par : {}.", declencheurs.join(", ")));
         }
         let entree = f.flux.entree();
         if !entree.is_empty() {
-            ligne.push_str(&format!(" Entrée : {}.", modele::schema(&entree)));
+            ligne.push_str(&tr!(" Entrée : {}.", modele::schema(&entree)));
         }
         if f.a_valider {
-            ligne.push_str(" L'humain doit encore le valider.");
+            ligne.push_str(tr!(" L'humain doit encore le valider."));
         }
         if !f.actif {
-            ligne.push_str(" Hors service : il ne part plus tout seul.");
+            ligne.push_str(tr!(" Hors service : il ne part plus tout seul."));
         }
         if let Some(r) = room.recits_flux(Some(&f.id), 1).first() {
-            ligne.push_str(&format!(
-                " Dernière exécution : {} ({}).",
-                r.id,
-                dit(r.etat)
-            ));
+            ligne.push_str(&tr!(" Dernière exécution : {} ({}).", r.id, dit(r.etat)));
         }
         out.push(ligne);
     }
     if out.is_empty() {
-        out.push("Le projet n'a pas encore de flux.".into());
+        out.push(tr!("Le projet n'a pas encore de flux.").into());
     }
     let modeles: Vec<String> = room
         .modeles_de_flux()
@@ -208,7 +207,7 @@ fn lister(room: &Room) -> String {
             format!("{LIVRE}{} ({})", m.id, dit.map_or("", |t| t))
         })
         .collect();
-    out.push(format!(
+    out.push(tr!(
         "\nModèles à lire avec lire_flux : {}",
         modeles.join(" ; ")
     ));
@@ -219,7 +218,7 @@ fn lire(room: &Room, nom: &str) -> Result<String, String> {
     if let Some(id) = nom.trim().strip_prefix(LIVRE) {
         // Celui du projet passe avant le commun, puis le livré.
         let trouve = room.modeles_de_flux().into_iter().find(|m| m.id == id);
-        let m = trouve.ok_or_else(|| format!("Pas de modèle « {id} » : voir lister_flux."))?;
+        let m = trouve.ok_or_else(|| tr!("Pas de modèle « {id} » : voir lister_flux."))?;
         return Ok(joli(&m.flux));
     }
     let f = room.fiche_flux(nom)?;
@@ -237,18 +236,18 @@ fn avis(room: &Room, f: &Flux) -> String {
         .iter()
         .map(|p| {
             let etape = p.noeud.as_ref().and_then(|id| f.noeud(id));
-            let ou = etape.map_or(String::new(), |n| format!("« {} » : ", n.nom));
+            let ou = etape.map_or(String::new(), |n| tr!("« {} » : ", n.nom));
             let sorte = if p.grave {
-                "À corriger"
+                tr!("À corriger")
             } else {
-                "À regarder"
+                tr!("À regarder")
             };
-            format!("- {sorte} : {ou}{}", p.texte)
+            tr!("- {sorte} : {ou}{}", p.texte)
         })
         .collect();
     match lignes.is_empty() {
         true => String::new(),
-        false => format!("\n\nVérification :\n{}", lignes.join("\n")),
+        false => tr!("\n\nVérification :\n{}", lignes.join("\n")),
     }
 }
 
@@ -261,10 +260,10 @@ fn ecrire(
     let donne = match args.get("flux") {
         // Certains modèles envoient l'objet sous forme de texte.
         Some(Value::String(t)) => {
-            serde_json::from_str(t).map_err(|e| format!("Le flux n'est pas du JSON : {e}."))?
+            serde_json::from_str(t).map_err(|e| tr!("Le flux n'est pas du JSON : {e}."))?
         }
         Some(v) => v.clone(),
-        None => return Err("Argument « flux » manquant : sa définition.".into()),
+        None => return Err(tr!("Argument « flux » manquant : sa définition.").into()),
     };
     let flux = Flux::lire(&donne)?;
     let homonyme = room
@@ -272,14 +271,14 @@ fn ecrire(
         .into_iter()
         .any(|f| f.flux.slug() == flux.slug() && ancien.as_ref().is_none_or(|a| a.id != f.id));
     if homonyme {
-        return Err(format!(
+        return Err(tr!(
             "Un flux s'appelle déjà « {} » : change le nom, ou modifie celui-là avec modifier_flux.",
             flux.nom
         ));
     }
     let bloquants = verifier::bloquants(&flux, &room.projet_flux());
     if !bloquants.is_empty() {
-        return Err(format!(
+        return Err(tr!(
             "Le flux n'est pas enregistré, il a des erreurs :\n- {}",
             bloquants.join("\n- ")
         ));
@@ -287,9 +286,9 @@ fn ecrire(
     let a_valider = room.chat().flux_a_valider(&actor.id, &flux.nom);
     let nouveau = ancien.is_none();
     let resume = if nouveau {
-        "flux créé"
+        tr!("flux créé")
     } else {
-        "flux modifié"
+        tr!("flux modifié")
     };
     let auteur = Some((actor.id.as_str(), actor.name.as_str()));
     room.edit(actor, resume, |d| {
@@ -302,14 +301,18 @@ fn ecrire(
         };
         doc::signer(d, &id, auteur, a_valider)
     })
-    .map_err(|e| format!("Écriture impossible : {e}"))?;
-    let fait = if nouveau { "créé" } else { "modifié" };
+    .map_err(|e| tr!("Écriture impossible : {e}"))?;
+    let fait = if nouveau {
+        tr!("créé")
+    } else {
+        tr!("modifié")
+    };
     let suite = if a_valider {
-        " L'humain doit le valider dans la carte « Flux » avant qu'il s'exécute : dis-le-lui."
+        tr!(" L'humain doit le valider dans la carte « Flux » avant qu'il s'exécute : dis-le-lui.")
     } else {
         ""
     };
-    Ok(format!(
+    Ok(tr!(
         "Flux « {} » {fait}.{suite}{}",
         flux.nom,
         avis(room, &flux)
@@ -318,54 +321,55 @@ fn ecrire(
 
 fn dit(e: Etat) -> &'static str {
     match e {
-        Etat::Attente => "attend sa place",
-        Etat::EnCours => "en cours",
-        Etat::Reussie => "réussie",
-        Etat::Refusee => "refusée",
-        Etat::Echouee => "échouée",
-        Etat::Arretee => "arrêtée",
-        Etat::Interrompue => "interrompue par l'arrêt de Binome",
+        Etat::Attente => tr!("attend sa place"),
+        Etat::EnCours => tr!("en cours"),
+        Etat::Reussie => tr!("réussie"),
+        Etat::Refusee => tr!("refusée"),
+        Etat::Echouee => tr!("échouée"),
+        Etat::Arretee => tr!("arrêtée"),
+        Etat::Interrompue => tr!("interrompue par l'arrêt de Binome"),
     }
 }
 
 fn court(v: &Value) -> String {
     let texte = gabarit::en_texte(v);
     match texte.char_indices().nth(VALEUR) {
-        Some((i, _)) => format!("{}… (coupé)", &texte[..i]),
+        Some((i, _)) => tr!("{}… (coupé)", &texte[..i]),
         None => texte,
     }
 }
 
 fn raconter(r: &Recit) -> String {
-    let mut out = format!("Flux « {} », exécution {} : {}.", r.nom, r.id, dit(r.etat));
+    let mut out = tr!("Flux « {} », exécution {} : {}.", r.nom, r.id, dit(r.etat));
     let flux = Flux::lire(&r.definition).unwrap_or_default();
     for n in &flux.noeuds {
         let Some(e) = r.etapes.get(&n.id) else {
             continue;
         };
         let etat = match e.etat {
-            EtatEtape::EnCours => "en cours",
-            EtatEtape::Humain => "attend l'humain",
-            EtatEtape::Pause => "prête, attend l'humain",
-            EtatEtape::Finie => "finie",
-            EtatEtape::Echouee => "échouée",
-            EtatEtape::Arretee => "arrêtée",
+            EtatEtape::EnCours => tr!("en cours"),
+            EtatEtape::Humain => tr!("attend l'humain"),
+            EtatEtape::Pause => tr!("prête, attend l'humain"),
+            EtatEtape::Finie => tr!("finie"),
+            EtatEtape::Echouee => tr!("échouée"),
+            EtatEtape::Arretee => tr!("arrêtée"),
         };
-        out.push_str(&format!("\n- {} : {etat}", n.nom));
-        if e.fois > 1 {
-            out.push_str(&format!(" ({} fois)", e.fois));
-        }
-        if let Some(p) = e.passages.last() {
-            let valeur = p.erreur.clone().unwrap_or_else(|| court(&p.sortie));
-            if !valeur.is_empty() {
-                out.push_str(&format!(" : {valeur}"));
-            }
-        }
+        let etat = match e.fois {
+            0 | 1 => etat.to_string(),
+            fois => tr!("{etat} ({fois} fois)"),
+        };
+        let valeur = e.passages.last().map_or_else(String::new, |p| {
+            p.erreur.clone().unwrap_or_else(|| court(&p.sortie))
+        });
+        out.push_str(&match valeur.is_empty() {
+            true => tr!("\n- {} : {etat}", n.nom),
+            false => tr!("\n- {} : {etat} : {valeur}", n.nom),
+        });
     }
     if let Some(e) = &r.erreur {
-        out.push_str(&format!("\nErreur : {e}"));
+        out.push_str(&tr!("\nErreur : {e}"));
     } else if r.etat.finie() {
-        out.push_str(&format!("\nRésultat : {}", court(&r.sortie)));
+        out.push_str(&tr!("\nRésultat : {}", court(&r.sortie)));
     }
     out
 }
@@ -377,10 +381,10 @@ fn etat(room: &Room, id: Option<&str>) -> Result<String, String> {
             let lignes: Vec<String> = room
                 .recits_flux(None, 20)
                 .iter()
-                .map(|r| format!("- {} : « {} », {} ({})", r.id, r.nom, dit(r.etat), r.debut))
+                .map(|r| tr!("- {} : « {} », {} ({})", r.id, r.nom, dit(r.etat), r.debut))
                 .collect();
             Ok(match lignes.is_empty() {
-                true => "Aucun flux ne s'est encore exécuté.".into(),
+                true => tr!("Aucun flux ne s'est encore exécuté.").into(),
                 false => lignes.join("\n"),
             })
         }
@@ -390,12 +394,12 @@ fn etat(room: &Room, id: Option<&str>) -> Result<String, String> {
 fn arreter(room: &Room, actor: &Actor, id: &str) -> Result<String, String> {
     let e = room
         .execution_flux(id.trim())
-        .ok_or("Cette exécution ne tourne pas : voir etat_execution.")?;
+        .ok_or(tr!("Cette exécution ne tourne pas : voir etat_execution."))?;
     if e.origine.genre != "agent" || e.origine.nom != actor.name {
-        return Err("Seul l'humain arrête une exécution que tu n'as pas lancée.".into());
+        return Err(tr!("Seul l'humain arrête une exécution que tu n'as pas lancée.").into());
     }
     e.arreter();
-    Ok(format!("Exécution {} arrêtée.", e.id))
+    Ok(tr!("Exécution {} arrêtée.", e.id))
 }
 
 /// Le résultat, tel que l'agent le reçoit.
@@ -403,16 +407,16 @@ fn resultat(e: &Execution) -> Result<String, String> {
     let r = e.recit();
     let sortie = gabarit::en_texte(&e.sortie());
     match r.etat {
-        Etat::Reussie if sortie.is_empty() => Ok(format!("Le flux « {} » a fini.", r.nom)),
+        Etat::Reussie if sortie.is_empty() => Ok(tr!("Le flux « {} » a fini.", r.nom)),
         Etat::Reussie => Ok(sortie),
-        Etat::Refusee => Err(format!("Le flux « {} » a refusé : {sortie}", r.nom)),
-        Etat::Echouee => Err(format!(
+        Etat::Refusee => Err(tr!("Le flux « {} » a refusé : {sortie}", r.nom)),
+        Etat::Echouee => Err(tr!(
             "Le flux « {} » a échoué. {} Détail : etat_execution {}.",
             r.nom,
             r.erreur.unwrap_or_default(),
             r.id
         )),
-        _ => Err(format!("Le flux « {} » a été arrêté.", r.nom)),
+        _ => Err(tr!("Le flux « {} » a été arrêté.", r.nom)),
     }
 }
 
@@ -425,7 +429,7 @@ async fn lancer(
     patience: Duration,
 ) -> Result<String, String> {
     if !pour_les_agents(&f) {
-        return Err(format!(
+        return Err(tr!(
             "Le flux « {} » n'est pas ouvert aux agents : il lui faut le déclencheur « outil » (modifier_flux), et d'être en service.",
             f.flux.nom
         ));
@@ -447,9 +451,10 @@ async fn lancer(
         return resultat(&e);
     }
     prevenir(room, actor, Arc::clone(&e));
-    Ok(format!(
+    Ok(tr!(
         "Le flux « {} » tourne encore. Son numéro : {}. Tu seras prévenu de la fin ; etat_execution dit où il en est.",
-        e.nom, e.id
+        e.nom,
+        e.id
     ))
 }
 
@@ -461,8 +466,8 @@ fn prevenir(room: &Room, actor: &Actor, e: Arc<Execution>) {
         // Un arrêt voulu ne réveille personne.
         if let Some(room) = me.upgrade().filter(|_| e.etat() != Etat::Arretee) {
             let texte = match resultat(&e) {
-                Ok(t) => format!("Le flux que tu as lancé (exécution {}) a fini :\n{t}", e.id),
-                Err(t) => format!("Le flux que tu as lancé (exécution {}) : {t}", e.id),
+                Ok(t) => tr!("Le flux que tu as lancé (exécution {}) a fini :\n{t}", e.id),
+                Err(t) => tr!("Le flux que tu as lancé (exécution {}) : {t}", e.id),
             };
             let de = crate::chat::flux::acteur(&e.flux, &e.nom);
             room.chat().deliver_relais(&de, &texte, &[agent]);

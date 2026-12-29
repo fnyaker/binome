@@ -1,36 +1,38 @@
 // Réglages de cet appareil (docs/telephone.md) : le téléphone et le PC ont les
 // leurs. Ils restent dans le navigateur et ne partent jamais au moteur.
 
+import { tr } from "./langues/langue";
+
 const CLE = "binome.appareil";
 
 export const TAILLES_TEXTE = [
-  { valeur: "petite", libelle: "Petite", echelle: 0.9 },
-  { valeur: "normale", libelle: "Normale", echelle: 1 },
-  { valeur: "grande", libelle: "Grande", echelle: 1.15 },
-  { valeur: "tres-grande", libelle: "Très grande", echelle: 1.3 },
+  { valeur: "petite", libelle: tr("Petite"), echelle: 0.9 },
+  { valeur: "normale", libelle: tr("Normale"), echelle: 1 },
+  { valeur: "grande", libelle: tr("Grande"), echelle: 1.15 },
+  { valeur: "tres-grande", libelle: tr("Très grande"), echelle: 1.3 },
 ] as const;
 
 /** Les vues d'un projet sur téléphone. */
 export const VUES = [
-  { valeur: "fil", libelle: "Fil" },
-  { valeur: "cartes", libelle: "Cartes" },
-  { valeur: "canevas", libelle: "Canevas" },
+  { valeur: "fil", libelle: tr("Fil") },
+  { valeur: "cartes", libelle: tr("Cartes") },
+  { valeur: "canevas", libelle: tr("Canevas") },
 ] as const;
 
 /** Ce que fait le défilement sur le canevas (molette.ts) ; pincer zoome toujours. */
 export const MOLETTES = [
-  { valeur: "auto", libelle: "Deviner" },
-  { valeur: "touchpad", libelle: "Le défilement déplace" },
-  { valeur: "souris", libelle: "Le défilement zoome" },
+  { valeur: "auto", libelle: tr("Deviner") },
+  { valeur: "touchpad", libelle: tr("Le défilement déplace") },
+  { valeur: "souris", libelle: tr("Le défilement zoome") },
 ] as const;
 
 /** Une absence plus longue vaut un résumé au retour (docs/notifications.md). */
 export const ABSENCES = [
-  { valeur: "jamais", libelle: "Jamais", minutes: 0 },
-  { valeur: "10", libelle: "Après 10 minutes", minutes: 10 },
-  { valeur: "30", libelle: "Après 30 minutes", minutes: 30 },
-  { valeur: "120", libelle: "Après 2 heures", minutes: 120 },
-  { valeur: "480", libelle: "Après 8 heures", minutes: 480 },
+  { valeur: "jamais", libelle: tr("Jamais"), minutes: 0 },
+  { valeur: "10", libelle: tr("Après 10 minutes"), minutes: 10 },
+  { valeur: "30", libelle: tr("Après 30 minutes"), minutes: 30 },
+  { valeur: "120", libelle: tr("Après 2 heures"), minutes: 120 },
+  { valeur: "480", libelle: tr("Après 8 heures"), minutes: 480 },
 ] as const;
 
 export type ModeMolette = (typeof MOLETTES)[number]["valeur"];

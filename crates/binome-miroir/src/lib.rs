@@ -12,6 +12,7 @@ mod pont;
 mod poste;
 mod trame;
 
+use binome_langue::tr;
 use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::Path;
@@ -26,11 +27,11 @@ pub use poste::Poste;
 pub enum Erreur {
     #[error(transparent)]
     Partage(#[from] Echec),
-    #[error("La liaison a été coupée : {0}")]
+    #[error("{}", tr!("La liaison a été coupée : {}", .0))]
     Flux(#[from] std::io::Error),
-    #[error("L'autre machine a répondu : {0}")]
+    #[error("{}", tr!("L'autre machine a répondu : {}", .0))]
     Distante(String),
-    #[error("L'autre machine ne parle pas la même version de Binome.")]
+    #[error("{}", tr!("L'autre machine ne parle pas la même version de Binome."))]
     Protocole,
 }
 

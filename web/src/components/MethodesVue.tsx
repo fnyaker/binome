@@ -26,6 +26,7 @@ import Liste from "./methodes/Liste";
 import "../code.css";
 import "../fichier.css";
 import "../methodes.css";
+import { tr } from "../langues/langue";
 
 /** L'attente avant de redemander où en est l'installation du modèle de sens. */
 const RELIRE_MS = 2_000;
@@ -113,13 +114,13 @@ export default function MethodesVue(props: {
     faire(async () => {
       const { version } = await api.retirer(m.source, m.nom);
       fermer();
-      avis.dire(`« ${m.nom} » est retirée.`, { libelle: "Annuler", agir: () => void remettre(m, version.id) });
+      avis.dire(tr("« {nom} » est retirée.", { nom: m.nom }), { libelle: tr("Annuler"), agir: () => void remettre(m, version.id) });
     });
   const enregistree = (m: MethodeEntiere) => {
     ouvrir(cleDe(m));
     // La version d'avant ; une neuve n'en a pas.
     const avant = m.versions[0];
-    avis.dire(`« ${m.nom} » est enregistrée.`, avant && { libelle: "Annuler", agir: () => void remettre(m, avant.id) });
+    avis.dire(tr("« {nom} » est enregistrée.", { nom: m.nom }), avant && { libelle: tr("Annuler"), agir: () => void remettre(m, avant.id) });
     relire();
   };
 
@@ -151,7 +152,7 @@ export default function MethodesVue(props: {
         <Show
           when={etat()}
           fallback={
-            <Show when={panne()} fallback={<p class="code-attente">Chargement…</p>}>
+            <Show when={panne()} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
               {(p) => <Echec texte={p()} onReessayer={() => void lireEtat()} />}
             </Show>
           }

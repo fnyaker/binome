@@ -6,12 +6,13 @@ import { type Lieu, type Zone, zoneDe } from "../../annotations";
 import type { ContexteFichier } from "./contexte";
 import { defilerVers } from "./defiler";
 import { Bouton } from "./Outils";
+import { tr } from "../../langues/langue";
 
 export function BoutonAnnoter(props: { f: ContexteFichier }) {
   const { annoter, annotable } = props.f;
   return (
     <Show when={annotable()}>
-      <Bouton nom="crayon" libelle="Annoter une zone" actif={annoter.trace()} onClick={() => annoter.setTrace(!annoter.trace())} />
+      <Bouton nom="crayon" libelle={tr("Annoter une zone")} actif={annoter.trace()} onClick={() => annoter.setTrace(!annoter.trace())} />
     </Show>
   );
 }
@@ -30,14 +31,12 @@ export function InviteTrace(props: { f: ContexteFichier; tout: string; lieu: () 
     onCleanup(() => window.removeEventListener("keydown", touche, true));
     return (
       <p class="code-avis" role="status">
-        <span>Trace un cadre autour de ce que tu veux annoter.</span>
+        <span>{tr("Trace un cadre autour de ce que tu veux annoter.")}</span>
         <span class="code-avis-gestes">
           <button class="court" onClick={() => void annoter.commencer(props.lieu())}>
             {props.tout}
           </button>
-          <button class="court" onClick={() => annoter.setTrace(false)}>
-            Annuler
-          </button>
+          <button class="court" onClick={() => annoter.setTrace(false)}>{tr("Annuler")}</button>
         </span>
       </p>
     );
@@ -121,7 +120,7 @@ export function Zones(props: { f: ContexteFichier; page?: number; tracee: Tracee
             classList={{ choisie: annoter.choisie() === a.id, resolue: a.etat === "resolue" }}
             style={place(a.ou.zone!)}
             title={a.texte}
-            aria-label={`Annotation : ${a.texte}`}
+            aria-label={tr("Annotation : {texte}", { texte: a.texte })}
             ref={(e) => {
               createEffect(() => annoter.choisie() === a.id && queueMicrotask(() => montrer(e)));
             }}

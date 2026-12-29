@@ -2,6 +2,7 @@
 //! et ses flux ;
 //! ni messages, ni fichiers, ni réglages, ni droits accordés.
 
+use binome_langue::tr;
 use loro::LoroDoc;
 use serde_json::{Map, Value, json};
 
@@ -66,10 +67,7 @@ pub fn capturer(
         let base = format!("flux-{}", f.id);
         options.push(OptionDeProjet {
             id: libre(&base, "-", |id| !options.iter().any(|o| o.id == id)),
-            nom: format!("Flux « {} »", f.nom)
-                .chars()
-                .take(MAX_NOM)
-                .collect(),
+            nom: tr!("Flux « {} »", f.nom).chars().take(MAX_NOM).collect(),
             description: f.description.chars().take(MAX_DESCRIPTION).collect(),
             coche: false,
             contenu: Contenu::default(),
@@ -134,7 +132,7 @@ impl Capture<'_> {
                     self.vus.push(cible.clone());
                     // Un portail vers un canevas d'ailleurs n'est pas un contenu.
                     if let Some((cible, nom)) = sous_canevas(self.doc, id, cible) {
-                        let nom = ou(nom.trim().into(), "Canevas");
+                        let nom = ou(nom.trim().into(), tr!("Canevas"));
                         // Deux sous-canevas du même nom n'en feraient qu'un.
                         let nom = libre(&nom, " ", |n| {
                             !c.canevas.iter().any(|s| meme_nom(&s.nom, n))
@@ -240,7 +238,7 @@ fn regles(m: &Modele, valeurs: &Map<String, Value>) -> Map<String, Value> {
 /// paramètres gardent les valeurs de la carte.
 fn fait_maison(carte: &Carte, valeurs: &Map<String, Value>, origine: Option<&Modele>) -> Modele {
     let nom: String = carte.element.text.trim().chars().take(MAX_NOM).collect();
-    let nom = ou(nom, "Carte");
+    let nom = ou(nom, tr!("Carte"));
     let id = ou(identifiant(&nom), "carte");
     let valeurs = origine.map_or_else(Map::new, |m| reprendre(&m.parametres, valeurs));
     let mut neuf = Modele::de_carte(carte, &valeurs, origine, (&id, &nom, ""), 1);

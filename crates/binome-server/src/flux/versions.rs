@@ -8,6 +8,7 @@ use binome_core::{Actor, ActorKind};
 use binome_flux::Flux;
 use binome_flux::doc::{self, Fiche};
 use binome_flux::ecarts::{ecarts, resume};
+use binome_langue::tr;
 use binome_store::flux_versions::{Nouvelle, VersionFlux};
 use binome_store::heritage::FLOW_VERSIONS;
 use serde_json::{Value, json};
@@ -20,6 +21,9 @@ use crate::room::Room;
 
 /// Les gestes d'un même humain dans ce délai ne font qu'une version.
 const SUITE: time::Duration = time::Duration::minutes(5);
+/// Ce que le journal garde d'un retour, dans toutes les langues ; [`montree`]
+/// le traduit.
+// pas-un-texte : un code du journal
 const RETOUR: &str = "retour à la version";
 
 /// Les flux tels qu'ils sont rangés, et ce qui a changé depuis.
@@ -43,6 +47,19 @@ fn se_suit(v: &VersionFlux, auteur: &Actor, maintenant: OffsetDateTime) -> bool 
         && auteur.kind == ActorKind::Human
         && v.actor_id == auteur.id
         && !v.summary.starts_with(RETOUR)
+}
+
+/// La version `n` à laquelle ce geste revient.
+fn revenue_a(geste: &str) -> Option<&str> {
+    geste.strip_prefix(RETOUR)?.strip_prefix(' ')
+}
+
+/// Une version telle que l'humain la lit.
+fn montree(mut v: VersionFlux) -> VersionFlux {
+    if let Some(n) = revenue_a(&v.summary) {
+        v.summary = tr!("retour à la version {n}");
+    }
+    v
 }
 
 impl Room {
@@ -137,7 +154,7 @@ impl Room {
                 actor_id: "",
                 actor_name: "",
                 agent: false,
-                summary: "état d'avant",
+                summary: tr!("état d'avant"),
                 a_valider: a.a_valider,
                 json: &a.flux.interne().to_string(),
             };
@@ -159,7 +176,7 @@ impl Room {
         let dit = match (geste, &change) {
             (Some(g), _) => g.to_string(),
             (None, Some(e)) => resume(e),
-            (None, None) => "création".into(),
+            (None, None) => tr!("création").into(),
         };
         neuve.summary = &dit;
         journal.flux_version_ajouter(&f.id, &neuve, garder)
@@ -170,8 +187,8 @@ impl Room {
         self.ranger_les_versions();
         let f = self.fiche_flux(flux)?;
         let lue = self.journal().flux_version(&f.id, n);
-        let version = lue.ok().flatten().ok_or(format!("Pas de version {n}."))?;
-        let mut voulu = lire(&version).ok_or("Cette version ne se lit plus.")?;
+        let version = lue.ok().flatten().ok_or(tr!("Pas de version {n}."))?;
+        let mut voulu = lire(&version).ok_or(tr!("Cette version ne se lit plus."))?;
         let pris = |x: &Fiche| x.id != f.id && x.flux.slug() == voulu.slug();
         if self.fiches_flux().iter().any(pris) {
             voulu.nom = f.flux.nom.clone();
@@ -180,10 +197,15 @@ impl Room {
         let auteur = (version.agent && version.a_valider)
             .then_some((version.actor_id.as_str(), version.actor_name.as_str()));
         let geste = format!("{RETOUR} {n}");
-        self.edit(humain, &format!("flux {} : {geste}", voulu.nom), |d| {
-            doc::remplacer(d, &f.id, &voulu)?;
-            doc::signer(d, &f.id, auteur, version.a_valider)
-        })
+        let montre = tr!("retour à la version {n}");
+        self.edit(
+            humain,
+            &tr!("flux {} : {geste}", voulu.nom, geste = montre),
+            |d| {
+                doc::remplacer(d, &f.id, &voulu)?;
+                doc::signer(d, &f.id, auteur, version.a_valider)
+            },
+        )
         .map_err(|e| e.to_string())?;
         self.ranger(&mut self.flux.versions.lock().unwrap(), Some(&geste));
         Ok(())
@@ -203,7 +225,8 @@ pub(crate) async fn lister(
     let f = room.fiche_flux(&flux).map_err(introuvable)?;
     room.ranger_les_versions();
     let versions = room.journal().flux_versions(&f.id);
-    Ok(Json(versions.map_err(introuvable)?))
+    let versions = versions.map_err(introuvable)?;
+    Ok(Json(versions.into_iter().map(montree).collect()))
 }
 
 /// `GET …/flux/{flux}/versions/{n}` : le flux tel qu'il était, et ce qui a
@@ -215,10 +238,10 @@ pub(crate) async fn une(
     let room = s.room_prete(&projet).await?;
     let f = room.fiche_flux(&flux).map_err(introuvable)?;
     let lue = room.journal().flux_version(&f.id, n).ok().flatten();
-    let v = lue.ok_or_else(|| introuvable(format!("Pas de version {n}.")))?;
-    let avant = lire(&v).ok_or_else(|| introuvable("Cette version ne se lit plus."))?;
+    let v = lue.ok_or_else(|| introuvable(tr!("Pas de version {n}.")))?;
+    let avant = lire(&v).ok_or_else(|| introuvable(tr!("Cette version ne se lit plus.")))?;
     Ok(Json(json!({
-        "version": v,
+        "version": montree(v),
         "flux": avant.interne(),
         "ecarts": ecarts(&avant, &f.flux),
     })))
@@ -268,6 +291,10 @@ mod tests {
             ..v.clone()
         };
         assert!(!se_suit(&dit("retour à la version 2"), &h, t));
+        assert_eq!(revenue_a(&format!("{RETOUR} 12")), Some("12"));
+        assert_eq!(revenue_a("création"), None);
+        let revenue = dit("retour à la version 2");
+        assert_eq!(montree(revenue.clone()), revenue);
         let sans_date = VersionFlux {
             at: "hier".into(),
             ..v

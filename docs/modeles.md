@@ -20,7 +20,7 @@ un flux et une carte d'un même niveau ne portent pas le même nom.
 
 Pour un même id, le modèle du projet passe avant le commun, celui d'un plugin, puis le livré.
 Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **Vue 3D**,
-**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
+**Électronique**, **Idées**, **Quiz et révisions**, **Prédictions**, **Débat**, **Recherche** ([recherche.md](recherche.md)), **Croquis**, **Flux** ([flux.md](flux.md)), **Aperçu**, **Navigateur**, **Qualité** ([qualite.md](qualite.md)), et le canevas **Appareil électronique**.
 
 ## 2. Ce que contient un modèle
 
@@ -39,6 +39,9 @@ Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 | `role` | le nom d'un rôle des réglages ; vide : tous les agents |
 | `liste` | des lignes, chacune avec les `champs` et un `id` stable donné par le moteur ; un champ avec `si` (`regle=file`) ne se montre que si l'autre a cette valeur |
 
+Les modèles livrés suivent la langue de Binome ; leur code est le même dans
+toutes ([langues.md](langues.md) § 5).
+
 Le moteur vérifie les valeurs (`binome_core::modeles`). Dans le manifeste,
 `{{parametre}}` prend la valeur : régler un fichier ou un sujet donne à la carte
 ce droit et rien d'autre ; un paramètre vide ne laisse rien. Ce qu'on a ajouté au
@@ -51,7 +54,8 @@ change recharge la carte ; son état reste.
 Quand son code n'est plus celui du modèle (`empreinte`), elle porte la marque
 « Modifiée ». Quand le modèle a une version plus récente, elle porte « Version n
 disponible » : rien ne change sans un geste, et la mise à jour, qui remplace le
-code, laisse l'ancien dans l'historique de la carte.
+code, laisse l'ancien dans l'historique de la carte. Exception : la carte intacte d'un
+plugin que Binome met à jour prend son nouveau code en s'ouvrant ([plugins.md](plugins.md) § 7).
 
 **Un modèle de canevas** a `canevas: { notes, cartes, canevas, cadres }` au
 lieu d'un code : des notes, des cartes (`modele`, `titre`, `parametres`, `etat`),

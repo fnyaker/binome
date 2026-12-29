@@ -6,12 +6,13 @@ import type { Handoff, ModelContext, Overrides, Settings } from "./api";
 import type { AgentContext, AgentState, HarnessCommand } from "./chat";
 import { type Fiche, declencheursDe, entreeDe, identifiant } from "./flux/modele";
 import { type Niveau, herite } from "./heritage";
+import { region, tr } from "./langues/langue";
 
 /** Seuil de compactage par défaut, en %. */
 export const COMPACTER_A = 80;
 
 // Les jetons sont des entiers : pas de décimales à régler.
-const FORMAT = new Intl.NumberFormat("fr-FR");
+const FORMAT = new Intl.NumberFormat(region());
 
 /** Un nombre de jetons, groupé par milliers. */
 export const jetons = (n: number): string => FORMAT.format(n);
@@ -34,7 +35,7 @@ export interface Jauge {
 /** Ce que dit la jauge sans mesure : au premier tour, l'agent travaille déjà
  * et ses chiffres viennent avec sa réponse. */
 export const sansMesure = (etat: AgentState | undefined): string =>
-  etat === "starting" || etat === "thinking" || etat === "waiting" ? "premier tour…" : "pas de session";
+  etat === "starting" || etat === "thinking" || etat === "waiting" ? tr("premier tour…") : tr("pas de session");
 
 /** La jauge d'un contexte ; aucune session : rien. */
 export function jauge(c: AgentContext | null | undefined): Jauge | null {
@@ -43,26 +44,29 @@ export function jauge(c: AgentContext | null | undefined): Jauge | null {
   const max = c.max || null;
   const actif = max !== null && c.compactAt > 0;
   const pct = max === null ? null : Math.floor((c.used * 100) / max);
-  const mesure = [pct === null ? null : `${pct} %`, c.estimated ? "estimation" : null].filter(Boolean).join(", ");
+  const mesure = [pct === null ? null : tr("{pourcent} %", { pourcent: pct }), c.estimated ? tr("estimation") : null].filter(Boolean).join(", ");
   const total = max === null ? "" : ` / ${jetons(max)}`;
+  const quantite = c.estimated ? tr("environ {jetons}", { jetons: `${jetons(c.used)}${total}` }) : `${jetons(c.used)}${total}`;
   const suite =
-    max === null ? "contexte max inconnu" : actif ? `compactage automatique à ${c.compactAt} %` : "pas de compactage automatique";
+    max === null ? tr("contexte max inconnu") : actif ? tr("compactage automatique à {seuil} %", { seuil: c.compactAt }) : tr("pas de compactage automatique");
   return {
     texte: `${c.estimated ? "≈ " : ""}${jetons(c.used)}${total}`,
     part: max === null ? 0 : Math.min(1, c.used / max),
     seuil: actif ? c.compactAt / 100 : null,
     depasse: actif && c.used * 100 >= max * c.compactAt,
     estimation: c.estimated,
-    titre: `Contexte : ${c.estimated ? "environ " : ""}${jetons(c.used)}${total} jetons${mesure ? ` (${mesure})` : ""}, ${suite}`,
+    titre: mesure
+      ? tr("Contexte : {quantite} jetons ({mesure}), {suite}", { quantite, mesure, suite })
+      : tr("Contexte : {quantite} jetons, {suite}", { quantite, suite }),
   };
 }
 
 /** Les commandes de Binome, toujours proposées en premier. */
 export const COMMANDES_BINOME: HarnessCommand[] = [
-  { name: "compacter", description: "Compacter le contexte, avec un résumé de passation", hint: null },
-  { name: "vider", description: "Session neuve, sans résumé", hint: null },
-  { name: "contexte", description: "Détail du contexte", hint: null },
-  { name: "arreter", description: "Arrêter le tour en cours", hint: null },
+  { name: "compacter", description: tr("Compacter le contexte, avec un résumé de passation"), hint: null },
+  { name: "vider", description: tr("Session neuve, sans résumé"), hint: null },
+  { name: "contexte", description: tr("Détail du contexte"), hint: null },
+  { name: "arreter", description: tr("Arrêter le tour en cours"), hint: null },
 ];
 
 export interface CommandCompletion {
@@ -152,13 +156,13 @@ export function lireNombre(texte: string, cle: keyof typeof BORNES): number | nu
   return Number.isInteger(n) && BORNES[cle](n) ? n : undefined;
 }
 
-const RAISONS = { threshold: "seuil atteint", command: "à ta demande", harness: "compacté seul par le harness", snapshot: "instantané" };
-const VOIES = { harness: "/compact du harness", session: "session neuve" };
+const RAISONS = { threshold: tr("seuil atteint"), command: tr("à ta demande"), harness: tr("compacté seul par le harness"), snapshot: tr("instantané") };
+const VOIES = { harness: tr("/compact du harness"), session: tr("session neuve") };
 
 /** Une ligne qui décrit un résumé de passation. */
 export function libelleHandoff(h: Pick<Handoff, "reason" | "way" | "used" | "max">): string {
   const parts = [RAISONS[h.reason]];
   if (h.reason !== "harness" && h.reason !== "snapshot") parts.push(VOIES[h.way]);
-  parts.push(`${jetons(h.used)}${h.max === null ? "" : ` / ${jetons(h.max)}`} jetons`);
+  parts.push(tr("{quantite} jetons", { quantite: `${jetons(h.used)}${h.max === null ? "" : ` / ${jetons(h.max)}`}` }));
   return parts.join(" · ");
 }

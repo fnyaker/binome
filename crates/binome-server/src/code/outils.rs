@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use binome_langue::tr;
 use binome_store::versions::{EtatProposition, Genre, Note};
 use serde_json::{Value, json};
 
@@ -20,42 +21,42 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "fichiers_modifies_par_humain",
-            "description": "Les fichiers que l'humain a changés depuis ton tour précédent : relis-les avant d'y écrire, et garde ce qu'il a fait.",
+            "description": tr!("Les fichiers que l'humain a changés depuis ton tour précédent : relis-les avant d'y écrire, et garde ce qu'il a fait."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "propositions",
-            "description": "Les changements que l'humain te propose et qui attendent ta réponse.",
+            "description": tr!("Les changements que l'humain te propose et qui attendent ta réponse."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "repondre_proposition",
-            "description": "Réponds à un changement que l'humain te propose. « appliquer » : Binome l'écrit dans le fichier, fusionné avec ce qui a changé depuis (ne l'écris pas toi-même). « refuser » : rien n'est écrit ; dis pourquoi dans « message ».",
+            "description": tr!("Réponds à un changement que l'humain te propose. « appliquer » : Binome l'écrit dans le fichier, fusionné avec ce qui a changé depuis (ne l'écris pas toi-même). « refuser » : rien n'est écrit ; dis pourquoi dans « message »."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "number", "description": "Le numéro de la proposition." },
+                    "id": { "type": "number", "description": tr!("Le numéro de la proposition.") },
                     "decision": { "type": "string", "enum": ["appliquer", "refuser"] },
-                    "message": { "type": "string", "description": "Un mot à l'humain." }
+                    "message": { "type": "string", "description": tr!("Un mot à l'humain.") }
                 },
                 "required": ["id", "decision"]
             }
         }),
         json!({
             "name": "reserver_fichier",
-            "description": "Dis aux autres agents que tu travailles sur ces fichiers ou dossiers (un dossier vaut pour tout ce qu'il contient). Refusé si un autre agent en tient déjà un. Rien n'est verrouillé, mais celui qui y écrit quand même est signalé. Réserve avant un travail qui dure, et libère dès que tu as fini.",
+            "description": tr!("Dis aux autres agents que tu travailles sur ces fichiers ou dossiers (un dossier vaut pour tout ce qu'il contient). Refusé si un autre agent en tient déjà un. Rien n'est verrouillé, mais celui qui y écrit quand même est signalé. Réserve avant un travail qui dure, et libère dès que tu as fini."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "chemins": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Relatifs au projet : src/a.rs, docs/." },
-                    "pourquoi": { "type": "string", "description": "Ce que tu y fais, en quelques mots." }
+                    "chemins": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": tr!("Relatifs au projet : src/a.rs, docs/.") },
+                    "pourquoi": { "type": "string", "description": tr!("Ce que tu y fais, en quelques mots.") }
                 },
                 "required": ["chemins"]
             }
         }),
         json!({
             "name": "liberer_fichier",
-            "description": "Rends aux autres agents ce que tu avais réservé. Sans « chemins » : tout.",
+            "description": tr!("Rends aux autres agents ce que tu avais réservé. Sans « chemins » : tout."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -73,16 +74,20 @@ fn liste(notes: &[Note]) -> String {
         .take(MAX_LISTE)
         .map(|n| {
             let genre = match n.genre {
-                Genre::Cree => "créé",
-                Genre::Modifie => "modifié",
-                Genre::Supprime => "supprimé",
+                Genre::Cree => tr!("créé"),
+                Genre::Modifie => tr!("modifié"),
+                Genre::Supprime => tr!("supprimé"),
             };
-            let dehors = if n.dehors { ", hors de Binome" } else { "" };
+            let dehors = if n.dehors {
+                tr!(", hors de Binome")
+            } else {
+                ""
+            };
             format!("- {} ({genre}{dehors})", n.chemin)
         })
         .collect();
     if notes.len() > MAX_LISTE {
-        lignes.push(format!("- … et {} autres", notes.len() - MAX_LISTE));
+        lignes.push(tr!("- … et {} autres", notes.len() - MAX_LISTE));
     }
     lignes.join("\n")
 }
@@ -90,7 +95,7 @@ fn liste(notes: &[Note]) -> String {
 /// Ce qu'un agent lit au début de son tour ; `None` : rien n'a changé.
 pub(crate) fn avis(notes: &[Note]) -> Option<String> {
     (!notes.is_empty()).then(|| {
-        format!(
+        tr!(
             "[Binome] Fichiers changés par l'humain depuis ton dernier tour (relis-les avant d'y toucher) :\n{}",
             liste(notes)
         )
@@ -110,10 +115,10 @@ fn chemins(args: &Value) -> Result<Vec<String>, String> {
     let liste = match &args["chemins"] {
         Value::Null => return Ok(Vec::new()),
         Value::Array(l) => l,
-        _ => return Err("« chemins » est une liste.".into()),
+        _ => return Err(tr!("« chemins » est une liste.").into()),
     };
     let bruts: Option<Vec<&str>> = liste.iter().map(Value::as_str).collect();
-    reserves::chemins(&bruts.ok_or("« chemins » est une liste de textes.")?)
+    reserves::chemins(&bruts.ok_or(tr!("« chemins » est une liste de textes."))?)
 }
 
 fn repondre(
@@ -126,18 +131,18 @@ fn repondre(
         "reserver_fichier" => {
             let chemins = chemins(args)?;
             if chemins.is_empty() {
-                return Err("Argument manquant : chemins.".into());
+                return Err(tr!("Argument manquant : chemins.").into());
             }
             let pourquoi = opt_text_arg(args, "pourquoi")?.unwrap_or_default();
             let pourquoi: String = pourquoi.trim().chars().take(MAX_RAISON).collect();
             code.reserver((agent, nom), &chemins, &pourquoi)?;
-            Ok(format!("Réservé : {}.", chemins.join(", ")))
+            Ok(tr!("Réservé : {}.", chemins.join(", ")))
         }
         "liberer_fichier" => {
             let chemins = chemins(args)?;
             Ok(match code.liberer(agent, &chemins).as_slice() {
-                [] => "Tu n'avais rien réservé de tel.".into(),
-                rendus => format!("Libéré : {}.", rendus.join(", ")),
+                [] => tr!("Tu n'avais rien réservé de tel.").into(),
+                rendus => tr!("Libéré : {}.", rendus.join(", ")),
             })
         }
         "fichiers_modifies_par_humain" => {
@@ -145,7 +150,7 @@ fn repondre(
                 .avec(|h| Ok(h.relire_nouveautes(agent)?))
                 .map_err(|e| e.texte())?;
             Ok(match notes.as_slice() {
-                [] => "L'humain n'a changé aucun fichier depuis ton tour précédent.".into(),
+                [] => tr!("L'humain n'a changé aucun fichier depuis ton tour précédent.").into(),
                 n => liste(n),
             })
         }
@@ -167,28 +172,29 @@ fn repondre(
                 })
                 .collect();
             Ok(if lignes.is_empty() {
-                "Aucune proposition n'attend ta réponse.".into()
+                tr!("Aucune proposition n'attend ta réponse.").into()
             } else {
                 lignes.join("\n\n")
             })
         }
         _ => {
-            let id = num_arg(args, "id")?.ok_or("Argument manquant : id.")?;
+            let id = num_arg(args, "id")?.ok_or(tr!("Argument manquant : id."))?;
             let decision = match text_arg(args, "decision")? {
                 "appliquer" => Decision::Appliquer,
                 "refuser" => Decision::Refuser,
-                _ => return Err("« decision » vaut appliquer ou refuser.".into()),
+                _ => return Err(tr!("« decision » vaut appliquer ou refuser.").into()),
             };
             let mot = opt_text_arg(args, "message")?.unwrap_or_default();
             let p = code
                 .repondre(agent, id as i64, decision, mot)
                 .map_err(|e| e.texte())?;
             Ok(match decision {
-                Decision::Appliquer => format!(
+                Decision::Appliquer => tr!(
                     "Proposition n° {} appliquée : « {} » est à jour, relis-le avant d'y toucher.",
-                    p.id, p.chemin
+                    p.id,
+                    p.chemin
                 ),
-                Decision::Refuser => format!("Proposition n° {} refusée.", p.id),
+                Decision::Refuser => tr!("Proposition n° {} refusée.", p.id),
             })
         }
     }

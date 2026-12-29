@@ -167,6 +167,8 @@ pub enum ApprovalKind {
     Card,
     /// Le travail d'un agent passe de sa copie au projet (`docs/copies.md`).
     Merge,
+    /// Une image envoyée ou demandée à un service (`docs/images.md`).
+    Image,
     /// Option d'un modèle de projet qu'un agent veut ajouter (voir
     /// `docs/modeles-de-projet.md`).
     ProjectOptions,
@@ -183,7 +185,7 @@ pub enum ApprovalKind {
 impl ApprovalKind {
     /// Celles que règle `approvals` ; les options et les méthodes ont leurs
     /// propres réglages, qui savent aussi refuser.
-    pub const ALL: [ApprovalKind; 10] = [
+    pub const ALL: [ApprovalKind; 11] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Commit,
@@ -194,6 +196,7 @@ impl ApprovalKind {
         ApprovalKind::Card,
         ApprovalKind::Merge,
         ApprovalKind::Backend,
+        ApprovalKind::Image,
     ];
 }
 
@@ -288,6 +291,11 @@ pub enum ServerMsg {
         chemin: String,
         etat: String,
         raison: Option<String>,
+    },
+    /// Une image se crée ou se retouche : le travail en entier, à chaque étape
+    /// (voir `docs/images.md` § 5).
+    ImageTravail {
+        travail: serde_json::Value,
     },
     /// Un agent demande l'autorisation de faire quelque chose.
     Permission(Permission),
@@ -894,6 +902,18 @@ mod tests {
         assert_eq!(
             json(&msg),
             serde_json::json!({ "type": "document", "chemin": "a.docx", "etat": "pret", "raison": null })
+        );
+    }
+
+    #[test]
+    fn an_image_job_says_its_state() {
+        let travail = serde_json::json!({ "id": "t" });
+        let msg = ServerMsg::ImageTravail {
+            travail: travail.clone(),
+        };
+        assert_eq!(
+            json(&msg),
+            serde_json::json!({ "type": "imageTravail", "travail": travail })
         );
     }
 

@@ -83,14 +83,14 @@ async fn an_agent_finds_and_reads_the_models() {
     let e = env(two_agents()).await;
     let liste = e.ok("a1", "lister_modeles", json!({})).await;
     let lignes: Vec<&str> = liste.lines().collect();
-    assert_eq!(lignes.len(), 28);
+    assert_eq!(lignes.len(), 30);
     assert!(
         lignes[0].starts_with("- kanban (carte, livré, version 4) : Des colonnes")
             && lignes[0].ends_with("Paramètres : colonnes."),
         "{liste}"
     );
     assert!(lignes[23].starts_with("- appareil-electronique (canevas, livré, version 2)"));
-    assert!(!lignes[18].contains("Paramètres"));
+    assert!(!lignes[19].contains("Paramètres"));
 
     let lu = e
         .ok("a1", "lire_modele", json!({ "modele": "kanban" }))
@@ -171,7 +171,10 @@ async fn a_card_comes_from_a_model_and_is_set_by_its_parameters() {
         )),
         "{texte}"
     );
-    let el = e.json(&id);
+    let mut el = e.json(&id);
+    // Les traductions du modèle suivent la carte.
+    let textes = el["manifeste"].as_object_mut().unwrap().remove("textes");
+    assert_eq!(textes.unwrap()["en"]["Ajouter une ligne"], "Add a row");
     assert_eq!(el["text"], "Mesures");
     assert_eq!(
         (el["x"].as_f64(), el["w"].as_f64(), el["h"].as_f64()),

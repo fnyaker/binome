@@ -38,9 +38,10 @@ impl Env {
         r.json().await.unwrap()
     }
 
-    /// Attend que le module de la carte ne se compile plus.
+    /// Attend que le module de la carte ne se compile plus : quelques secondes,
+    /// bien plus quand toute la suite se partage deux cœurs.
     async fn rust_fini(&self, carte: &str) -> Value {
-        for _ in 0..200 {
+        for _ in 0..600 {
             let v = self.rust("GET", carte).await;
             if v["phase"] != "compile" {
                 return v;

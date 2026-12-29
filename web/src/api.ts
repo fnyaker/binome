@@ -3,7 +3,9 @@
 import type { Qualite } from "./qualite";
 import type { Commande, EtatServices, TableauRecettes, Taille } from "./apercu";
 import type { ImageRef } from "./chat";
+import type { ModeleImage } from "./image";
 import type { Diagnostic } from "./diagnostic";
+import { sonnerieAllumee } from "./notifications";
 import type { Catalogue } from "./harness";
 import type { DuProjet, Resume } from "./nouvelles";
 import type { Budget, Couts, Periode } from "./equipe";
@@ -99,7 +101,7 @@ export interface AuteurGit {
   email: string;
 }
 
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "backend";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "backend" | "image";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
@@ -193,6 +195,7 @@ export interface Overrides {
   nestedPodman?: boolean | null;
   /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
   projectContainer?: boolean | null;
+  strongBarrier?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -364,6 +367,8 @@ export type ServeurMcp = {
 } & (
   | { kind: "command"; command: string; args: string[]; env: VariableMcp[] }
   | { kind: "http" | "sse"; url: string; headers: VariableMcp[] }
+  /** Un service relié (docs/services-relies.md) : seule sa rubrique le change. */
+  | { kind: "service"; connexion: string; ecriture: boolean }
 );
 
 /** Un dossier du PC partagé avec les agents (voir `docs/dossiers.md`). */
@@ -440,6 +445,8 @@ export interface ContainerRuntime {
 }
 
 export interface Settings {
+  /** Le code de la langue ; absent : celle du premier navigateur. */
+  language?: string;
   theme: Theme;
   /** Accent de l'application (`#rrggbb`) ; `null` : le citron vert du thème. */
   accent: string | null;
@@ -457,6 +464,8 @@ export interface Settings {
   extraFolders: ExtraFolder[];
   /** Serveurs MCP proposés aux agents de tous les projets. */
   mcpServers?: ServeurMcp[];
+  /** Modèles d'images, réglés par l'humain (docs/images.md § 4). */
+  imageModels?: ModeleImage[];
   /** Mode de chaque catégorie d'approbation ; absente : demander à chaque fois. */
   approvals: Partial<Record<ApprovalKind, ApprovalMode>>;
   /** Processeurs d'un conteneur d'agent. */
@@ -483,6 +492,7 @@ export interface Settings {
   nestedPodman: boolean;
   /** Tout ce qui tourne en conteneur part dans celui du projet. */
   projectContainer: boolean;
+  strongBarrier: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;
@@ -675,13 +685,15 @@ export interface EtatAcces {
   reglages: AccesDistant;
 }
 
-/** Un PC relié à ce Binome (docs/connecteur.md). */
+/** Un PC ou un worker relié à ce Binome (docs/connecteur.md). */
 export interface Machine {
   id: string;
   nom: string;
   inscriteLe: string;
   vueLe: string;
   reliee: boolean;
+  /** Installée pour servir Binome, sans personne devant (docs/workers.md). */
+  worker: boolean;
   /** Ce qu'elle offrait à sa dernière connexion ; 0 : elle ne l'a pas dit. */
   moyens: { coeurs: number; memoireMo: number };
   /** Il rend son travail pour s'éteindre (docs/eteindre.md). */
@@ -706,9 +718,50 @@ export interface EtatMachines {
   machines: Machine[];
 }
 
+/** Un service relié par sa page, ou à relier (docs/services-relies.md). */
+export interface ServiceRelie {
+  id: string;
+  nom: string;
+  /** Binome le connaît : son adresse n'est pas à donner. */
+  livre: boolean;
+  parties: { id: string; nom: string; reliee: boolean }[];
+  relie: boolean;
+  /** Le service a retiré l'accès. */
+  aRelier: boolean;
+  compte: string | null;
+  ecriture: boolean;
+  tous: boolean;
+  /** L'identifiant qu'il exige est déjà gardé. */
+  client: boolean;
+  /** L'humain est sur sa page. */
+  attend: boolean;
+  erreur: string | null;
+}
+
+export interface ServicesRelies {
+  services: ServiceRelie[];
+  /** La page de retour ne s'ouvrira pas sur cet appareil. */
+  aColler: boolean;
+  /** Où un service renvoie, à lui déclarer s'il le demande. */
+  retour: string;
+  /** Où créer l'identifiant qu'exige Google, et le retour à y déclarer. */
+  google: { page: string; retour: string | null };
+}
+
+/** Ce que l'humain permet à un service. */
+export interface LiaisonVoulue {
+  parties: string[];
+  adresse?: string;
+  ecriture: boolean;
+  tous: boolean;
+  client?: { id: string; secret: string };
+}
+
 export interface CodeMachine {
-  /** À coller sur le PC à relier. */
+  /** À coller sur la machine à relier. */
   commande: string;
+  /** Celui de ce Binome : un worker, qui le télécharge, doit avoir le même. */
+  processeur: string;
   invitation: string;
   secondes: number;
 }
@@ -1047,6 +1100,20 @@ export interface Discovery {
   scanning: boolean;
 }
 
+/** Les abonnements de cet appareil aux notifications (docs/sonner.md). */
+export interface EtatSonnerie {
+  /** La clé de Binome, à donner au navigateur. */
+  cle: string;
+  /** `erreur` : ce que le service a répondu au dernier envoi raté. */
+  abonnements: { adresse: string; erreur: string | null }[];
+}
+
+export interface AbonnementSonnerie {
+  adresse: string;
+  p256dh: string;
+  auth: string;
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -1266,6 +1333,10 @@ export const fluxApi = {
   /** Lance un flux au nom d'une carte, qui doit y avoir droit. */
   deCarte: (projet: string, carte: string, nom: string, entree: unknown): Lancee =>
     appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree }),
+  /** Une recherche depuis sa carte ; `web` : l'humain laisse ses chercheurs lire
+   * le web sans demander chaque site (docs/recherche.md § 3). */
+  rechercher: (projet: string, carte: string, nom: string, entree: unknown, web: boolean): Lancee =>
+    appelCarte(routeCarte(projet, carte, "/flux"), { nom, entree, web }),
   /** Exécute une seule étape, avec des valeurs d'exemple. */
   essayer: (projet: string, flux: string, etape: string, exemple: { entree: unknown; precedent: unknown; etapes: Record<string, unknown> }): Lancee =>
     appelCarte(routeFlux(projet, `/${flux}/etapes/${etape}/essayer`), exemple),
@@ -1474,7 +1545,19 @@ export const api = {
     call<JournalEntry[]>(`/api/projects/${id}/journal?limit=${limit}`),
   harnesses: () => call<Discovery>("/api/harnesses"),
   diagnostic: () => call<Diagnostic>("/api/diagnostic"),
-  notifications: () => call<DuProjet[]>("/api/notifications"),
+  notifications: () => {
+    // Cet appareil ne sonne pas tant qu'il montre Binome (docs/sonner.md).
+    const regarde = document.visibilityState === "visible" && document.hasFocus();
+    return call<DuProjet[]>(`/api/notifications${sonnerieAllumee() ? `?regarde=${regarde}` : ""}`);
+  },
+  sonnerie: {
+    etat: () => call<EtatSonnerie>("/api/sonnerie"),
+    abonner: (a: AbonnementSonnerie) => call<void>("/api/sonnerie", { method: "PUT", body: JSON.stringify(a) }),
+    desabonner: (adresse: string) => call<void>("/api/sonnerie", { method: "DELETE", body: JSON.stringify({ adresse }) }),
+    essayer: (adresse: string) => call<void>("/api/sonnerie/essai", { method: "POST", body: JSON.stringify({ adresse }) }),
+    /** L'écran s'éteint ou montre autre chose : la page n'attend pas de réponse. */
+    partir: () => void call("/api/notifications?regarde=false", { keepalive: true }).catch(() => undefined),
+  },
   /** Ce qui s'est passé depuis `depuis` (ISO), sans nos propres gestes. */
   resume: (id: string, depuis?: string) => {
     const { id: moi, name } = localActor();
@@ -1590,12 +1673,20 @@ export const api = {
     fermer: (projet: string, carte: string) => call<void>(`/api/projects/${projet}/terminal/${carte}`, { method: "DELETE" }),
   },
   retirerAppareil: (id: string) => call<EtatAcces>(`/api/acces/appareils/${id}`, { method: "DELETE" }),
-  /** Les PC reliés (docs/connecteur.md). */
+  /** Les machines reliées (docs/connecteur.md). */
   machines: () => call<EtatMachines>("/api/machines"),
-  codeMachine: () => call<CodeMachine>("/api/machines/code", { method: "POST" }),
+  codeMachine: (worker: boolean) => call<CodeMachine>("/api/machines/code", { method: "POST", body: JSON.stringify({ worker }) }),
   eteindreMachine: (id: string, forcer: boolean) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "POST", body: JSON.stringify({ forcer }) }),
   garderMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}/arret`, { method: "DELETE" }),
   retirerMachine: (id: string) => call<EtatMachines>(`/api/machines/${id}`, { method: "DELETE" }),
+  /** Les services reliés (docs/services-relies.md). */
+  servicesRelies: () => call<ServicesRelies>("/api/services"),
+  /** Rend la page du service où donner son accord. */
+  relierService: (id: string, v: LiaisonVoulue) =>
+    call<{ page: string }>(`/api/services/${encodeURIComponent(id)}/relier`, { method: "POST", body: JSON.stringify(v) }),
+  abandonnerService: (id: string) => call<ServicesRelies>(`/api/services/${id}/relier`, { method: "DELETE" }),
+  collerRetour: (adresse: string) => call<ServicesRelies>("/api/services/coller", { method: "POST", body: JSON.stringify({ adresse }) }),
+  delierService: (id: string) => call<ServicesRelies>(`/api/services/${id}`, { method: "DELETE" }),
   progressUrl: () => `/api/voix/modeles/progression?token=${sessionToken()}`,
   /** Transcrit un enregistrement WAV ; le texte revient sans être envoyé. */
   transcribe: async (wav: ArrayBuffer, projet?: string): Promise<Transcript> => {

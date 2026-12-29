@@ -5,6 +5,7 @@ import type { Secours } from "./api";
 import type { Copie } from "./copies";
 import { type Somme, jetonsDe } from "./equipe";
 import { retirer } from "./secours";
+import { tr } from "./langues/langue";
 
 /** Miroirs de `tournois.rs`. */
 export const MIN_COUREURS = 2;
@@ -69,15 +70,15 @@ const reprise = (t: Tournoi): Preparation => ({
 
 /** Pourquoi le tournoi ne peut pas partir ; `null` : il peut. */
 export function empechement(p: Preparation): string | null {
-  if (!p.consigne.trim()) return "Écris d'abord la tâche.";
-  if (p.coureurs.length < MIN_COUREURS) return "Il faut au moins deux modèles.";
-  return p.coureurs.length > MAX_COUREURS ? `${MAX_COUREURS} modèles au plus.` : null;
+  if (!p.consigne.trim()) return tr("Écris d'abord la tâche.");
+  if (p.coureurs.length < MIN_COUREURS) return tr("Il faut au moins deux modèles.");
+  return p.coureurs.length > MAX_COUREURS ? tr("{MAX_COUREURS} modèles au plus.", { MAX_COUREURS }) : null;
 }
 
 /** Un tournoi garde au moins deux modèles. */
 export const sansCoureur = (l: Secours[], i: number): Secours[] => (l.length > MIN_COUREURS ? retirer(l, i) : l);
 
-export const ETATS: Record<Coureur["etat"], string> = { court: "Au travail", fini: "Fini", echec: "En échec", arrete: "Arrêté" };
+export const ETATS: Record<Coureur["etat"], string> = { court: tr("Au travail"), fini: tr("Fini"), echec: tr("En échec"), arrete: tr("Arrêté") };
 
 /** Ce qui distingue chacun parmi ceux qui ont fini : seulement si on peut
  * comparer, et s'il est seul en tête. */
@@ -91,9 +92,9 @@ export function distinctions(coureurs: Coureur[]): Map<string, string[]> {
     if (tete.length === 1) out.set(tete[0].id, [...(out.get(tete[0].id) ?? []), mot]);
   };
   // À la seconde, comme on le montre.
-  premier("le plus rapide", (c) => Math.round(c.dureeMs / 1000));
-  if (finis.every((c) => c.somme.tours > 0 && c.somme.sansCout === 0)) premier("le moins cher", (c) => c.somme.cout);
-  else if (finis.every((c) => c.somme.estimes === 0)) premier("le moins de jetons", (c) => jetonsDe(c.somme));
+  premier(tr("le plus rapide"), (c) => Math.round(c.dureeMs / 1000));
+  if (finis.every((c) => c.somme.tours > 0 && c.somme.sansCout === 0)) premier(tr("le moins cher"), (c) => c.somme.cout);
+  else if (finis.every((c) => c.somme.estimes === 0)) premier(tr("le moins de jetons"), (c) => jetonsDe(c.somme));
   return out;
 }
 

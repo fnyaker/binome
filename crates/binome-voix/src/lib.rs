@@ -23,6 +23,7 @@ pub mod transcription;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use binome_langue::tr;
 use binome_store::{Speech, VoiceEngine};
 use serde::Serialize;
 
@@ -151,9 +152,14 @@ impl std::fmt::Display for VoiceError {
         match self {
             VoiceError::NoModel => write!(
                 f,
-                "aucun modèle de transcription installé : installe-en un, ou utilise l'outil de dictée du PC"
+                "{}",
+                tr!(
+                    "aucun modèle de transcription installé : installe-en un, ou utilise l'outil de dictée du PC"
+                )
             ),
-            VoiceError::UnknownTool(id) => write!(f, "outil de dictée introuvable : {id}"),
+            VoiceError::UnknownTool(id) => {
+                write!(f, "{}", tr!("outil de dictée introuvable : {id}"))
+            }
             VoiceError::Tool(e) => write!(f, "{e}"),
             VoiceError::Transcribe(e) => write!(f, "{e}"),
         }
@@ -299,13 +305,13 @@ impl Voice {
             let (usable, reason) = usable(spec.engine);
             out.push(ModelEntry {
                 id: spec.id.clone(),
-                name: spec.name.clone(),
+                name: catalogue::dire(&spec.name),
                 engine: spec.engine,
                 usage: spec.usage,
                 size: spec.size(),
-                languages: spec.languages.clone(),
+                languages: catalogue::dire(&spec.languages),
                 license: spec.license.clone(),
-                why: spec.why.clone(),
+                why: catalogue::dire(&spec.why),
                 source: None,
                 removable: p.state != State::Absent,
                 state: p.state,

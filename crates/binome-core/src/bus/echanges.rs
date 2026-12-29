@@ -2,8 +2,8 @@
 //! de données que le manifeste nomme à la place d'un schéma, le guide que
 //! lisent les agents, et les conseils sur les sujets d'une carte.
 
-use std::sync::OnceLock;
-
+use binome_langue::donnees::{self, ParLangue};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -19,12 +19,22 @@ pub struct TypeEchange {
     pub exemple: Value,
 }
 
+/// Les données et les documents livrés, et leur anglais (`docs/langues.md` § 5).
+const TYPES: &str = include_str!("echanges.json");
+const TYPES_EN: &str = include_str!("echanges.en.json");
+const GUIDE: &str = include_str!("guide.md");
+const GUIDE_EN: &str = include_str!("guide.en.md");
+
 /// Les types d'échange, dans l'ordre où le guide les montre.
 pub fn types() -> &'static [TypeEchange] {
-    static TYPES: OnceLock<Vec<TypeEchange>> = OnceLock::new();
-    TYPES.get_or_init(|| {
-        serde_json::from_str(include_str!("echanges.json")).expect("les types sont lisibles")
-    })
+    static LUS: ParLangue<Vec<TypeEchange>> = ParLangue::new(|code| {
+        let mut v: Value = serde_json::from_str(TYPES).expect("les types sont lisibles");
+        if code == "en" {
+            donnees::traduire(&mut v, "champs", &donnees::catalogue(TYPES_EN));
+        }
+        serde_json::from_value(v).expect("les types sont lisibles")
+    });
+    LUS.lire()
 }
 
 /// Le schéma d'un type ; l'erreur donne les types possibles.
@@ -33,7 +43,7 @@ pub fn schema_du_type(nom: &str) -> Result<&'static Value, String> {
         Some(t) => Ok(&t.schema),
         None => {
             let noms: Vec<&str> = types().iter().map(|t| t.nom.as_str()).collect();
-            Err(format!(
+            Err(tr!(
                 "type d'échange inconnu : « {nom} » (types : {})",
                 noms.join(", ")
             ))
@@ -45,11 +55,11 @@ pub fn schema_du_type(nom: &str) -> Result<&'static Value, String> {
 pub fn guide() -> String {
     let types: Vec<String> = types()
         .iter()
-        .map(|t| format!("- {} : {}. Exemple : {}", t.nom, t.role, t.exemple))
+        .map(|t| tr!("- {} : {}. Exemple : {}", t.nom, t.role, t.exemple))
         .collect();
-    format!(
+    tr!(
         "{}\nTypes (des clés en plus sont permises ; si aucun ne va, donne ton schéma JSON) :\n{}",
-        include_str!("guide.md"),
+        donnees::document(GUIDE, &[("en", GUIDE_EN)]),
         types.join("\n")
     )
 }
@@ -85,12 +95,12 @@ pub fn conseils(cartes: &[Carte], id: &str) -> Vec<String> {
             Some((autre, c.element.text.trim().to_string()))
         });
         let conseil = match autre {
-            Some((a, titre)) => format!(
+            Some((a, titre)) => tr!(
                 "« {} » est de type {} dans la carte « {titre} » : déclare-le ainsi.",
                 s.nom,
                 a.type_echange().unwrap_or_default()
             ),
-            None if mien.is_none() => format!(
+            None if mien.is_none() => tr!(
                 "« {} » n'a pas de type d'échange : voir guide_echanges.",
                 s.nom
             ),
@@ -110,6 +120,15 @@ mod tests {
     use crate::cartes::{self, Code, Manifest};
     use crate::ops;
     use serde_json::json;
+
+    #[test]
+    fn the_guide_and_the_types_are_translated() {
+        let v: Value = serde_json::from_str(TYPES).unwrap();
+        let en = serde_json::from_str(TYPES_EN).unwrap();
+        let mut fautes = donnees::fautes(&v, "champs", &[], &en, "bus/echanges.en.json");
+        fautes.extend(donnees::fautes_document(GUIDE, GUIDE_EN, "bus/guide.en.md"));
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    }
 
     #[test]
     fn every_type_accepts_its_example_and_is_in_the_guide() {

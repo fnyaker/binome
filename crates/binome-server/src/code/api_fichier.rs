@@ -7,6 +7,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
+use binome_langue::tr;
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -93,11 +94,11 @@ async fn recevoir(corps: Body, max: usize) -> Result<Vec<u8>, Echec> {
     let mut out = Vec::new();
     let mut flux = corps.into_data_stream();
     while let Some(m) = flux.next().await {
-        let m = m.map_err(|_| invalide("Le fichier n'est pas arrivé en entier."))?;
+        let m = m.map_err(|_| invalide(tr!("Le fichier n'est pas arrivé en entier.")))?;
         if out.len() + m.len() > max {
             return Err(Echec::Refus(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "Fichier trop gros pour s'enregistrer d'ici : 50 Mio au plus.".into(),
+                tr!("Fichier trop gros pour s'enregistrer d'ici : 50 Mio au plus.").into(),
             ));
         }
         out.extend_from_slice(&m);
@@ -147,14 +148,14 @@ async fn page_html(
     let trouve = v.clone();
     let contenu = sur(&*s.room(&id)?, move |c| c.contenu(&trouve)).await?;
     if contenu.vue() != super::contenu::Vue::Html {
-        return Err(invalide(format!("« {} » n'est pas une page HTML.", v.chemin)).into());
+        return Err(invalide(tr!("« {} » n'est pas une page HTML.", v.chemin)).into());
     }
     // La page vit sous l'autre nom de la machine que l'interface.
     let hote = entetes.get(header::HOST).and_then(|h| h.to_str().ok());
     let base = origine_vue_de(&s, provenance, hote.unwrap_or("localhost")).ok_or_else(|| {
         Echec::Refus(
             StatusCode::SERVICE_UNAVAILABLE,
-            "L'origine des cartes n'est pas démarrée.".into(),
+            tr!("L'origine des cartes n'est pas démarrée.").into(),
         )
     })?;
     let lecteur = appareil.map(|Extension(a)| a);

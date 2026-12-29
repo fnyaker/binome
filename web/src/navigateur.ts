@@ -2,6 +2,7 @@
 // calcule sans la page, et la liaison avec le moteur.
 
 import { wsUrl } from "./api";
+import { tr } from "./langues/langue";
 
 /** Le navigateur montré, tel que le moteur l'envoie. */
 export interface VuNavigateur {
@@ -50,10 +51,10 @@ export const urlNavigateur = (projet: string, loc?: Pick<Location, "protocol" | 
   wsUrl(projet, loc).replace("/ws/projects/", "/ws/navigateur/");
 
 export function dire(vu: VuNavigateur | null, agent: string): string {
-  if (!vu) return "Fermé";
-  if (vu.humain) return "Tu as la main";
-  if (vu.charge) return "Se charge";
-  return vu.injoignable ? "Page injoignable" : `${agent} a la main`;
+  if (!vu) return tr("Fermé");
+  if (vu.humain) return tr("Tu as la main");
+  if (vu.charge) return tr("Se charge");
+  return vu.injoignable ? tr("Page injoignable") : tr("{agent} a la main", { agent });
 }
 
 /** L'agent dont l'humain ouvre le navigateur, tant qu'il n'a pas choisi. */

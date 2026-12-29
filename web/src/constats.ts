@@ -1,6 +1,8 @@
 // Ce qu'un serveur de langage trouve dans un fichier (docs/code.md § 6), vu de
 // l'éditeur.
 
+import { tr } from "./langues/langue";
+
 export type Gravite = "erreur" | "avertissement" | "info" | "indice";
 
 /** Une remarque ; lignes et colonnes partent de 1. */
@@ -52,7 +54,7 @@ export function bilanConstats(constats: Constat[]): string {
     ...compte(de("avertissement"), "avertissement"),
     ...compte(de("info") + de("indice"), "remarque"),
   ];
-  return mots.join(", ") || "Rien à signaler";
+  return mots.join(", ") || tr("Rien à signaler");
 }
 
 const REPRISE_MS = 2000;

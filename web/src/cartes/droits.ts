@@ -2,13 +2,15 @@
 // réseau d'une carte vient du moteur (`GET …/adresse`) ; seul le mode d'un
 // canevas, pour sa barre, se calcule ici.
 
+import { tr } from "../langues/langue";
+
 /** Le réseau des cartes d'un canevas : carte par carte, toutes, aucune. */
 export type ModeReseau = "ask" | "all" | "none";
 
 export const MODES_RESEAU_CARTES: { valeur: ModeReseau; libelle: string }[] = [
-  { valeur: "ask", libelle: "carte par carte" },
-  { valeur: "all", libelle: "toutes les cartes" },
-  { valeur: "none", libelle: "aucune" },
+  { valeur: "ask", libelle: tr("carte par carte") },
+  { valeur: "all", libelle: tr("toutes les cartes") },
+  { valeur: "none", libelle: tr("aucune") },
 ];
 
 const estMode = (v: unknown): v is ModeReseau => MODES_RESEAU_CARTES.some((m) => m.valeur === v);
@@ -35,11 +37,11 @@ export interface ReseauCarte {
 }
 
 const LIBELLES: Record<string, string> = {
-  demande: "Réseau demandé",
-  accorde: "Réseau accordé",
-  refuse: "Réseau refusé",
-  libre: "Réseau libre",
-  ferme: "Réseau fermé",
+  demande: tr("Réseau demandé"),
+  accorde: tr("Réseau accordé"),
+  refuse: tr("Réseau refusé"),
+  libre: tr("Réseau libre"),
+  ferme: tr("Réseau fermé"),
 };
 
 /** La marque de l'en-tête d'une carte ; rien si elle ne demande pas le réseau. */

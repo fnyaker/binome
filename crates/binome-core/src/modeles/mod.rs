@@ -5,19 +5,21 @@
 //! les projets (fichiers), du projet (dans son document).
 
 mod doc;
+mod langues;
 mod livres;
 mod parametres;
 mod taches;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub(crate) use doc::fusionner;
 pub use doc::{
-    Boite, Copie, Genre, Lien, Plan, appliquer, composer, creer_canevas, creer_carte, du_projet,
-    effacer, enregistrer, est_a_marquer, lien, livree, marquer, plan, valeurs,
+    Boite, Copie, Genre, Lien, Plan, appliquer, composer, confier, creer_canevas, creer_carte,
+    du_projet, effacer, enregistrer, est_a_marquer, intacte, lien, livree, marquer, plan, valeurs,
 };
-pub use livres::{livres, module_livre};
+pub use livres::{livres, livres_en, module_livre};
 pub use parametres::{Choix, Parametre, Sorte, identifiant, reporter, reprendre, verifier};
 pub use taches::{
     Arrivee, Demande, Prise, Statut, Taches, a_donner, a_une_file, arrivees, prendre, prise,
@@ -46,7 +48,7 @@ impl Niveau {
     pub fn libelle(self) -> &'static str {
         match self {
             Niveau::Livre => "livré",
-            Niveau::Plugin => "d'un plugin",
+            Niveau::Plugin => tr!("d'un plugin"),
             Niveau::Commun => "commun à tous les projets",
             Niveau::Projet => "du projet",
         }

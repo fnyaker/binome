@@ -1,13 +1,14 @@
 //! La réponse structurée d'un agent ou d'un modèle : ce qu'on lui demande
 //! d'écrire, et ce qu'on en lit.
 
+use binome_langue::tr;
 use serde_json::{Map, Value};
 
 use crate::modele::{Champ, lire_champs, schema};
 
 /// Ce qu'on ajoute à la demande pour recevoir ces champs.
 pub fn consigne(champs: &[Champ]) -> String {
-    format!(
+    tr!(
         "\n\nTermine par un seul objet JSON, sans rien après, qui suit ce schéma :\n{}",
         serde_json::to_string_pretty(&schema(champs)).unwrap_or_default()
     )
@@ -15,7 +16,7 @@ pub fn consigne(champs: &[Champ]) -> String {
 
 /// Ce qu'on redemande une fois si la réponse ne se lit pas.
 pub fn reprise(champs: &[Champ], erreur: &str) -> String {
-    format!(
+    tr!(
         "Ta réponse ne se lit pas : {erreur} Donne seulement l'objet JSON, sans autre texte.{}",
         consigne(champs)
     )
@@ -41,7 +42,7 @@ fn dernier_objet(texte: &str) -> Option<Value> {
 
 /// Les champs lus dans la réponse, ou ce qui ne va pas.
 pub fn lire(champs: &[Champ], texte: &str) -> Result<Map<String, Value>, String> {
-    let objet = dernier_objet(texte).ok_or("Il n'y a pas d'objet JSON.")?;
+    let objet = dernier_objet(texte).ok_or(tr!("Il n'y a pas d'objet JSON."))?;
     lire_champs(champs, &objet)
 }
 

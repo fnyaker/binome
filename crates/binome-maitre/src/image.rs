@@ -47,6 +47,7 @@ pub const SECCOMP: &str = include_str!("image/seccomp.json");
 
 /// Le `Containerfile` de l'image.
 pub fn containerfile(podman: Podman) -> String {
+    // pas-un-texte : un Containerfile
     format!(
         r#"FROM {}
 RUN dnf install -y --setopt=install_weak_deps=False iproute podman-compose socat util-linux && dnf clean all \

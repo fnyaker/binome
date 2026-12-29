@@ -72,6 +72,7 @@ describe("le fichier", () => {
     expect(trois.traits).toHaveLength(2);
     expect(trois.remarques).toEqual(["Dessin coupé à 2 traits."]);
     expect(lireDxf(dxf({ ENTITIES: `${l} ${l}` }), 2).remarques).toEqual([]);
+    expect(lireDxf(dxf({ ENTITIES: `${l} ${l}` }), 1).remarques).toEqual(["Dessin coupé à 1 trait."]);
   });
 
   it("rend les couleurs du fichier dans celles du thème", () => {

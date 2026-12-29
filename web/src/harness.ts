@@ -2,6 +2,7 @@
 // (docs/harness-serveur.md § 4) : ce qui se calcule sans la page.
 
 import { urlPrise } from "./terminal";
+import { tr } from "./langues/langue";
 
 /** Une façon de se connecter ; les textes viennent du moteur. */
 export interface Voie {
@@ -36,6 +37,8 @@ export interface HarnessConnu {
   connexion: boolean;
   voies: Voie[];
   note: string | null;
+  /** À lire avant même de l'installer. */
+  avis: string | null;
   /** Les conditions d'un abonnement, s'il y en a à lire. */
   abonnement: string | null;
   /** L'usage de l'abonnement a des limites à lire avant. */
@@ -69,29 +72,29 @@ export function repliee(liste: HarnessConnu[], vus: string[]): boolean {
 
 /** D'où il vient, et à quelle version. */
 export function provenance(h: HarnessConnu): string {
-  const version = h.aInstaller ? `version ${h.aInstaller}` : "dernière version";
+  const version = h.aInstaller ? tr("version {aInstaller}", { aInstaller: h.aInstaller }) : tr("dernière version");
   const url = /^https:\/\/([^/]+)/.exec(h.source);
-  return url ? `installeur de ${url[1]}, ${version}` : `npm, ${version}`;
+  return url ? tr("installeur de {valeur}, {version}", { valeur: url[1], version }) : tr("npm, {version}", { version });
 }
 
 /** Où en est son installation, en une ligne. */
 export function direInstallation(i: NonNullable<HarnessConnu["installation"]>): string {
-  if (!i.commencee) return "En attente : une autre installation finit d'abord.";
-  return i.lignes.at(-1) ?? "Démarrage…";
+  if (!i.commencee) return tr("En attente : une autre installation finit d'abord.");
+  return i.lignes.at(-1) ?? tr("Démarrage…");
 }
 
 export function direCompte(h: HarnessConnu): string {
-  if (h.compte === "connecte") return "Compte connecté";
-  if (h.lecture) return "Compte : vérification…";
-  return h.compte === "nonConnecte" ? "Aucun compte connecté" : "Compte : ce harness ne dit pas s'il est connecté";
+  if (h.compte === "connecte") return tr("Compte connecté");
+  if (h.lecture) return tr("Compte : vérification…");
+  return h.compte === "nonConnecte" ? tr("Aucun compte connecté") : tr("Compte : ce harness ne dit pas s'il est connecté");
 }
 
 /** Le programme de connexion est fini : et maintenant ? */
 export function direFin(h: HarnessConnu): string {
-  if (h.lecture) return "Le programme est fini. Vérification du compte…";
-  if (h.compte === "connecte") return "Le programme est fini, et le compte est connecté.";
-  if (h.compte === "nonConnecte") return "Le programme est fini, mais aucun compte n'est connecté : lire ce qu'il en dit, puis recommencer.";
-  return "Le programme est fini. Ce harness ne dit pas s'il est connecté : un message à un agent le montrera.";
+  if (h.lecture) return tr("Le programme est fini. Vérification du compte…");
+  if (h.compte === "connecte") return tr("Le programme est fini, et le compte est connecté.");
+  if (h.compte === "nonConnecte") return tr("Le programme est fini, mais aucun compte n'est connecté : lire ce qu'il en dit, puis recommencer.");
+  return tr("Le programme est fini. Ce harness ne dit pas s'il est connecté : un message à un agent le montrera.");
 }
 
 /** Une ligne de l'écran d'un terminal (xterm). */

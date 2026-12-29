@@ -14,6 +14,7 @@
 //!    vérifier qu'il répond et connaître ses capacités.
 
 pub mod acp;
+pub mod barriere;
 pub mod catalog;
 pub mod connexion;
 pub mod container;
@@ -526,20 +527,20 @@ sleep 30
         };
         // Dans l'ordre du catalogue ; un agent décoché n'est pas lancé.
         let attendus = [
-            ("gemini", "0.1.0", false),
             ("kilo", "7.0.0", true),
             ("grok", "1.0.0", true),
+            ("gemini", "0.1.0", false),
         ];
         assert_eq!(vus().await, attendus.map(|(i, v, p)| (i, v.to_string(), p)));
         let lances = std::fs::read_to_string(dir.path().join("lances")).unwrap();
         assert_eq!(lances, "grok\nkilo\n");
         let coches = agents.snapshot().await.agents;
         let coches: Vec<_> = coches.iter().map(|a| a.enabled).collect();
-        assert_eq!(coches, [false, true, true]);
+        assert_eq!(coches, [true, true, false]);
         // Mis à jour, puis retiré ; pendant une détection, il attend sa fin.
         poser("kilo", "7.1.0");
         agents.refresh("kilo").await;
-        assert_eq!(vus().await[1].1, "7.1.0");
+        assert_eq!(vus().await[0].1, "7.1.0");
         std::fs::remove_file(dir.path().join("kilo")).unwrap();
         agents.inner.write().await.scanning = true;
         let relire = agents.refresh("kilo");

@@ -7,6 +7,7 @@ import { effacer, lister, renommer } from "../signets";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 export function GarderVue(props: { onGarder: (nom: string) => void; onClose: () => void }) {
   const [nom, setNom] = createSignal("");
@@ -18,23 +19,21 @@ export function GarderVue(props: { onGarder: (nom: string) => void; onClose: () 
   };
   return (
     <Modal
-      title="Garder cette vue"
+      title={tr("Garder cette vue")}
       onClose={props.onClose}
       pied={
         <>
-          <button onClick={props.onClose}>Annuler</button>
-          <button class="primary" disabled={!nom().trim()} onClick={garder}>
-            Garder
-          </button>
+          <button onClick={props.onClose}>{tr("Annuler")}</button>
+          <button class="primary" disabled={!nom().trim()} onClick={garder}>{tr("Garder")}</button>
         </>
       }
     >
       <form class="garder-vue" onSubmit={garder}>
         <label>
-          Nom
+          {tr("Nom")}
           <input autofocus value={nom()} onInput={(e) => setNom(e.currentTarget.value)} />
         </label>
-        <p class="muted small">Le signet montre cette place et ce zoom, à tous ceux du projet.</p>
+        <p class="muted small">{tr("Le signet montre cette place et ce zoom, à tous ceux du projet.")}</p>
       </form>
     </Modal>
   );
@@ -48,15 +47,15 @@ export default function Signets(props: { sync: ProjectSync; onAller: (id: string
   const nommer = (id: string, nom: string) => {
     if (enNom() !== id) return;
     setEnNom(null);
-    if (nom.trim() && nom.trim() !== sync.state.signets?.[id]?.nom) sync.edit((d) => renommer(d, id, nom), "signet renommé");
+    if (nom.trim() && nom.trim() !== sync.state.signets?.[id]?.nom) sync.edit((d) => renommer(d, id, nom), tr("signet renommé"));
   };
   return (
     <Show when={l().length > 0}>
-      <h3>Signets</h3>
-      <ul class="tree signets" aria-label="Signets">
+      <h3>{tr("Signets")}</h3>
+      <ul class="tree signets" aria-label={tr("Signets")}>
         <For each={l().map(([id]) => id)}>
           {(id) => {
-            const nom = () => sync.state.signets?.[id]?.nom || "Sans nom";
+            const nom = () => sync.state.signets?.[id]?.nom || tr("Sans nom");
             return (
               <li>
                 <Show
@@ -67,13 +66,13 @@ export default function Signets(props: { sync: ProjectSync; onAller: (id: string
                         <Icone nom="signet" taille={14} />
                         <span>{nom()}</span>
                       </button>
-                      <button class="icon hover-only" title={`Renommer ${nom()}`} onClick={() => setEnNom(id)}>
+                      <button class="icon hover-only" title={tr("Renommer {nom}", { nom: nom() })} onClick={() => setEnNom(id)}>
                         <Icone nom="crayon" taille={14} />
                       </button>
                       <button
                         class="icon hover-only"
-                        title={`Supprimer ${nom()}`}
-                        onClick={() => sync.edit((d) => effacer(d, id), "signet supprimé")}
+                        title={tr("Supprimer {nom}", { nom: nom() })}
+                        onClick={() => sync.edit((d) => effacer(d, id), tr("signet supprimé"))}
                       >
                         <Icone nom="fermer" taille={14} />
                       </button>
@@ -82,7 +81,7 @@ export default function Signets(props: { sync: ProjectSync; onAller: (id: string
                 >
                   <input
                     class="inline"
-                    aria-label="Nom du signet"
+                    aria-label={tr("Nom du signet")}
                     value={nom()}
                     ref={(e) => queueMicrotask(() => (e.focus(), e.select()))}
                     onBlur={(e) => nommer(id, e.currentTarget.value)}

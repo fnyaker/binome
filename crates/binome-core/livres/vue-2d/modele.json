@@ -1,7 +1,7 @@
 {
   "id": "vue-2d",
   "nom": "Vue 2D",
-  "version": 1,
+  "version": 2,
   "description": "Un plan ou une image à regarder de près et à mesurer : DXF, SVG, PNG, JPEG ou WebP, avec ses couches.",
   "aide": "La carte montre le fichier et le suit quand il change. Les mesures sont dans l'état : \"mesure:<id>\" vaut { \"nom\": \"Largeur\", \"a\": [x, y], \"b\": [x, y] }, en unités du dessin (y vers le bas) ; écris-les avec modifier_carte (etat), null en supprime une. L'échelle d'un dessin sans unité est la clé \"echelle\" : { \"parUnite\": 0.1, \"unite\": \"mm\" }. Avec publie, les mesures partent en table (Cote, Valeur, Unité) à chaque changement.",
   "largeur": 640,

@@ -5,6 +5,7 @@
 import type { Settings } from "../api";
 import type { NomIcone } from "../components/Icone";
 import type { ProjectJSON } from "../schema";
+import { tr, trn } from "../langues/langue";
 
 export type ReglageFlux = Extract<keyof Settings, "flowLimit" | "flowStepMinutes" | "flowMinutes" | "flowDepth" | "flowHistory" | "flowVersions">;
 
@@ -104,29 +105,29 @@ interface Description {
 }
 
 export const SORTES: Record<Sorte, Description> = {
-  depart: { nom: "Départ", icone: "lecture", aide: "Ce que le flux demande et ce qui le lance" },
-  agent: { nom: "Agent", icone: "agent", aide: "Un agent travaille avec ses outils, puis répond" },
-  modele: { nom: "Modèle", icone: "idee", aide: "Un modèle lit un texte et répond, sans outil" },
-  script: { nom: "Script", icone: "code", aide: "Une commande, du Python, du JavaScript, du Rust ou des recettes" },
-  condition: { nom: "Condition", icone: "bifurcation", aide: "Deux chemins, selon une valeur" },
-  boucle: { nom: "Boucle", icone: "recharger", aide: "Recommencer un nombre de fois, ou pour chaque élément" },
-  reunir: { nom: "Réunir", icone: "reunion", aide: "Attendre que plusieurs branches aient fini" },
-  sous_flux: { nom: "Autre flux", icone: "flux", aide: "Lancer un autre flux du projet" },
-  saisie: { nom: "Question", icone: "crayon", aide: "Attendre que tu remplisses quelques champs" },
-  validation: { nom: "Accord", icone: "bouclier", aide: "Attendre que tu acceptes ou refuses" },
-  afficher: { nom: "Écrire", icone: "note", aide: "Poser une note, ou écrire dans un élément du canevas" },
-  lire: { nom: "Lire", icone: "document", aide: "Un élément du canevas, un document ou un fichier" },
-  publier: { nom: "Prévenir les cartes", icone: "cloche", aide: "Publier un événement que des cartes écoutent" },
-  resultat: { nom: "Résultat", icone: "arrivee", aide: "Finir le flux et rendre une valeur" },
+  depart: { nom: tr("Départ"), icone: "lecture", aide: tr("Ce que le flux demande et ce qui le lance") },
+  agent: { nom: tr("Agent"), icone: "agent", aide: tr("Un agent travaille avec ses outils, puis répond") },
+  modele: { nom: tr("Modèle||IA"), icone: "idee", aide: tr("Un modèle lit un texte et répond, sans outil") },
+  script: { nom: tr("Script"), icone: "code", aide: tr("Une commande, du Python, du JavaScript, du Rust ou des recettes") },
+  condition: { nom: tr("Condition"), icone: "bifurcation", aide: tr("Deux chemins, selon une valeur") },
+  boucle: { nom: tr("Boucle"), icone: "recharger", aide: tr("Recommencer un nombre de fois, ou pour chaque élément") },
+  reunir: { nom: tr("Réunir"), icone: "reunion", aide: tr("Attendre que plusieurs branches aient fini") },
+  sous_flux: { nom: tr("Autre flux"), icone: "flux", aide: tr("Lancer un autre flux du projet") },
+  saisie: { nom: tr("Question"), icone: "crayon", aide: tr("Attendre que tu remplisses quelques champs") },
+  validation: { nom: tr("Accord"), icone: "bouclier", aide: tr("Attendre que tu acceptes ou refuses") },
+  afficher: { nom: tr("Écrire"), icone: "note", aide: tr("Poser une note, ou écrire dans un élément du canevas") },
+  lire: { nom: tr("Lire||étape d'un flux"), icone: "document", aide: tr("Un élément du canevas, un document ou un fichier") },
+  publier: { nom: tr("Prévenir les cartes"), icone: "cloche", aide: tr("Publier un événement que des cartes écoutent") },
+  resultat: { nom: tr("Résultat"), icone: "arrivee", aide: tr("Finir le flux et rendre une valeur") },
 };
 
 /** Le choix d'une étape, par famille. */
 export const FAMILLES: { titre: string; sortes: Sorte[] }[] = [
-  { titre: "Travailler", sortes: ["agent", "modele", "script", "sous_flux"] },
-  { titre: "Décider", sortes: ["condition", "boucle", "reunir"] },
-  { titre: "Te demander", sortes: ["saisie", "validation"] },
-  { titre: "Le canevas", sortes: ["afficher", "lire", "publier"] },
-  { titre: "Finir", sortes: ["resultat"] },
+  { titre: tr("Travailler"), sortes: ["agent", "modele", "script", "sous_flux"] },
+  { titre: tr("Décider"), sortes: ["condition", "boucle", "reunir"] },
+  { titre: tr("Te demander"), sortes: ["saisie", "validation"] },
+  { titre: tr("Le canevas"), sortes: ["afficher", "lire", "publier"] },
+  { titre: tr("Finir"), sortes: ["resultat"] },
 ];
 
 const SORTIES: Partial<Record<Sorte, string[]>> = {
@@ -140,14 +141,14 @@ const SORTIES: Partial<Record<Sorte, string[]>> = {
 export const sorties = (sorte: Sorte): string[] => SORTIES[sorte] ?? ["sortie", "erreur"];
 
 const LIBELLES: Record<string, string> = {
-  sortie: "Ensuite",
-  erreur: "En cas d'échec",
-  oui: "Oui",
-  non: "Non",
-  accepte: "Accepté",
-  refuse: "Refusé",
-  encore: "Chaque tour",
-  fini: "Fini",
+  sortie: tr("Ensuite"),
+  erreur: tr("En cas d'échec"),
+  oui: tr("Oui"),
+  non: tr("Non"),
+  accepte: tr("Accepté"),
+  refuse: tr("Refusé"),
+  encore: tr("Chaque tour"),
+  fini: tr("Fini"),
 };
 export const libelleSortie = (sortie: string): string => LIBELLES[sortie] ?? sortie;
 
@@ -242,13 +243,13 @@ export const entreeDe = (f: Flux): Champ[] => champsDe(depart(f) ?? { params: {}
 export const declencheursDe = (f: Flux): Declencheur[] => listeDe<Declencheur>(depart(f)?.params.declencheurs);
 
 export const LANGAGES = [
-  { valeur: "shell", libelle: "Shell" },
-  { valeur: "python", libelle: "Python" },
-  { valeur: "javascript", libelle: "JavaScript" },
-  { valeur: "rust", libelle: "Rust" },
-  { valeur: "recette", libelle: "Recettes du projet" },
-  { valeur: "image", libelle: "Fabriquer les images des services" },
-  { valeur: "services", libelle: "Lancer les services" },
+  { valeur: "shell", libelle: tr("Shell") },
+  { valeur: "python", libelle: tr("Python") },
+  { valeur: "javascript", libelle: tr("JavaScript") },
+  { valeur: "rust", libelle: tr("Rust") },
+  { valeur: "recette", libelle: tr("Recettes du projet") },
+  { valeur: "image", libelle: tr("Fabriquer les images des services") },
+  { valeur: "services", libelle: tr("Lancer les services") },
 ];
 
 /** Ces scripts s'écrivent en code ; les autres nomment des recettes. */
@@ -264,36 +265,36 @@ export interface Morceau extends Description {
 
 export const MORCEAUX: Morceau[] = [
   {
-    nom: "Compiler",
-    titre: "Compiler",
+    nom: tr("Compiler"),
+    titre: tr("Compiler"),
     icone: "code",
-    aide: "La recette « construire » du projet",
+    aide: tr("La recette « construire » du projet"),
     sorte: "script",
     params: { langage: "recette", code: "construire", delai: 3600 },
   },
   {
-    nom: "Images",
-    titre: "Fabriquer les images",
+    nom: tr("Images"),
+    titre: tr("Fabriquer les images"),
     icone: "code",
-    aide: "Celles du fichier Compose, sans rien lancer",
+    aide: tr("Celles du fichier Compose, sans rien lancer"),
     sorte: "script",
     params: { langage: "image", delai: 3600 },
   },
   {
-    nom: "Déployer",
-    titre: "Déployer sur ce PC",
+    nom: tr("Déployer"),
+    titre: tr("Déployer sur ce PC"),
     icone: "lecture",
-    aide: "Lance les services, rend leur adresse et leur état",
+    aide: tr("Lance les services, rend leur adresse et leur état"),
     sorte: "script",
     params: { langage: "services", delai: 3600 },
   },
   {
-    nom: "Avis",
-    titre: "Demander l'avis",
+    nom: tr("Avis"),
+    titre: tr("Demander l'avis"),
     icone: "bouclier",
-    aide: "Tu regardes l'aperçu, puis tu acceptes ou refuses",
+    aide: tr("Tu regardes l'aperçu, puis tu acceptes ou refuses"),
     sorte: "validation",
-    params: { texte: "Regarde l'aperçu : le résultat te va ?", apercu: "montrer" },
+    params: { texte: tr("Regarde l'aperçu : le résultat te va ?"), apercu: "montrer" },
   },
 ];
 
@@ -315,28 +316,28 @@ const lignesDe = (code: string) => code.split("\n").map((l) => l.trim()).filter(
 
 /** Les tests d'une condition ; `attend` : comparent à une valeur. */
 export const TESTS: { valeur: string; libelle: string; attend: boolean }[] = [
-  { valeur: "est", libelle: "est", attend: true },
-  { valeur: "n_est_pas", libelle: "n'est pas", attend: true },
-  { valeur: "contient", libelle: "contient", attend: true },
-  { valeur: "ne_contient_pas", libelle: "ne contient pas", attend: true },
-  { valeur: "plus_grand", libelle: "est plus grand que", attend: true },
-  { valeur: "plus_petit", libelle: "est plus petit que", attend: true },
-  { valeur: "est_vrai", libelle: "est vrai", attend: false },
-  { valeur: "est_faux", libelle: "est faux", attend: false },
-  { valeur: "est_vide", libelle: "est vide", attend: false },
-  { valeur: "n_est_pas_vide", libelle: "n'est pas vide", attend: false },
+  { valeur: "est", libelle: tr("est"), attend: true },
+  { valeur: "n_est_pas", libelle: tr("n'est pas"), attend: true },
+  { valeur: "contient", libelle: tr("contient"), attend: true },
+  { valeur: "ne_contient_pas", libelle: tr("ne contient pas"), attend: true },
+  { valeur: "plus_grand", libelle: tr("est plus grand que"), attend: true },
+  { valeur: "plus_petit", libelle: tr("est plus petit que"), attend: true },
+  { valeur: "est_vrai", libelle: tr("est vrai"), attend: false },
+  { valeur: "est_faux", libelle: tr("est faux"), attend: false },
+  { valeur: "est_vide", libelle: tr("est vide"), attend: false },
+  { valeur: "n_est_pas_vide", libelle: tr("n'est pas vide"), attend: false },
 ];
 export const attend = (test: string): boolean => TESTS.find((t) => t.valeur === test)?.attend ?? true;
 
-export const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+export const JOURS = [tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi"), tr("dimanche")];
 
 /** « jours », « du lundi au vendredi », « lundi, jeudi ». */
 export function direJours(jours: number[] = []): string {
   const l = [...new Set(jours)].sort((a, b) => a - b);
-  if (l.length === 0 || l.length === 7) return "tous les jours";
+  if (l.length === 0 || l.length === 7) return tr("tous les jours");
   const suite = l.length > 2 && l.at(-1)! - l[0] === l.length - 1;
   const nom = (j: number) => JOURS[j - 1];
-  return suite ? `du ${nom(l[0])} au ${nom(l.at(-1)!)}` : `le ${l.map(nom).join(", ")}`;
+  return suite ? tr("du {debut} au {fin}", { debut: nom(l[0]), fin: nom(l.at(-1)!) }) : tr("le {jours}", { jours: l.map(nom).join(", ") });
 }
 
 /** Ce qui lance le flux, en quelques mots. `titre` nomme un élément du canevas. */
@@ -345,27 +346,27 @@ export function direDeclencheur(d: Declencheur, flux: string, titre: (element: s
     case "commande":
       return `/${identifiant(flux)}`;
     case "outil":
-      return "appel d'un agent";
+      return tr("appel d'un agent");
     case "avant_push":
-      return "avant d'envoyer du code";
+      return tr("avant d'envoyer du code");
     case "version_montree":
-      return "version montrée";
+      return tr("version montrée");
     case "apres_commit":
-      return "après un commit";
+      return tr("après un commit");
     case "appel_exterieur":
-      return "appel de l'extérieur";
+      return tr("appel de l'extérieur");
     case "fin_de_tour":
-      return `fin du tour ${d.agent ? `de ${d.agent}` : "d'un agent"}`;
+      return d.agent ? tr("fin du tour de {agent}", { agent: d.agent }) : tr("fin du tour d'un agent");
     case "minuteur":
-      return d.heure ? `${direJours(d.jours)} à ${d.heure}` : `toutes les ${d.minutes ?? "?"} min`;
+      return d.heure ? tr("{jours} à {heure}", { jours: direJours(d.jours), heure: d.heure }) : tr("toutes les {minutes} min", { minutes: d.minutes ?? "?" });
     case "evenement":
-      return `événement ${d.sujet || "?"}`;
+      return tr("événement {sujet}", { sujet: d.sujet || "?" });
     case "element":
-      return `« ${titre(d.element)} » change`;
+      return tr("« {titre} » change", { titre: titre(d.element) });
     case "fichier":
-      return `fichier ${d.motif || "?"} change`;
+      return tr("fichier {motif} change", { motif: d.motif || "?" });
     default:
-      return "déclencheur inconnu";
+      return tr("déclencheur inconnu");
   }
 }
 
@@ -384,6 +385,9 @@ export const APPORTE: Record<string, string[]> = {
   fichier: ["fichiers"],
 };
 
+/** « Zoé : relis le code », ou celui des deux qui est dit. */
+const suivi = (debut: string, suite: string): string => (debut && suite ? tr("{debut} : {suite}", { debut, suite }) : debut || suite);
+
 /** Ce que montre une étape sous son nom ; vide : rien n'est encore réglé. */
 export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: string): string {
   const p = n.params;
@@ -391,22 +395,22 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: 
     case "depart": {
       const noms = champsDe(n).map((c) => c.nom);
       const quand = listeDe<Declencheur>(p.declencheurs).map((d) => direDeclencheur(d, flux, titre)).join(", ");
-      const dit = [quand && quand[0].toUpperCase() + quand.slice(1), noms.length > 0 && `Demande ${noms.join(", ")}`].filter(Boolean);
-      return dit.join(". ") || "Quand tu le lances";
+      const dit = [quand && quand[0].toUpperCase() + quand.slice(1), noms.length > 0 && tr("Demande {noms}", { noms: noms.join(", ") })].filter(Boolean);
+      return dit.join(". ") || tr("Quand tu le lances");
     }
     case "agent": {
-      const qui = p.neuf === true ? `Agent jetable${texte(p.agent) && `, comme ${texte(p.agent)}`}` : texte(p.agent);
-      const ou = p.copie === true ? "dans sa copie" : "";
-      return [[qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne))].filter(Boolean).join(" : ");
+      const qui = p.neuf === true ? (texte(p.agent) ? tr("Agent jetable, comme {agent}", { agent: texte(p.agent) }) : tr("Agent jetable")) : texte(p.agent);
+      const ou = p.copie === true ? tr("dans sa copie") : "";
+      return suivi([qui, ou].filter(Boolean).join(", "), premiereLigne(texte(p.consigne)));
     }
     case "modele":
-      return [texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte))].filter(Boolean).join(" : ");
+      return suivi(texte(p.modele) || texte(p.harness), premiereLigne(texte(p.consigne) || texte(p.texte)));
     case "script":
-      if (p.langage === "image") return "Fabrique les images des services";
-      if (p.langage === "services") return texte(p.code) ? `Lance les services de « ${texte(p.code)} »` : "Lance les services";
+      if (p.langage === "image") return tr("Fabrique les images des services");
+      if (p.langage === "services") return texte(p.code) ? tr("Lance les services de « {fichier} »", { fichier: texte(p.code) }) : tr("Lance les services");
       return premiereLigne(texte(p.code).replace(/^\s*(#|\/\/).*$/gm, ""));
     case "afficher":
-      return texte(p.element) ? `Dans « ${titre(texte(p.element))} »` : texte(p.titre) || premiereLigne(texte(p.texte));
+      return texte(p.element) ? tr("Dans « {titre} »", { titre: titre(texte(p.element)) }) : texte(p.titre) || premiereLigne(texte(p.texte));
     case "lire":
       return texte(p.element) ? `« ${titre(texte(p.element))} »` : texte(p.document) || texte(p.fichier);
     case "publier":
@@ -417,22 +421,26 @@ export function resumeEtape(n: Noeud, titre: (element: string) => string, flux: 
     case "condition":
       return direTests(n);
     case "boucle":
-      return texte(p.liste) ? `Pour chaque élément de ${texte(p.liste)}` : `${typeof p.tours === "number" ? p.tours : 10} tours au plus`;
+      return texte(p.liste) ? tr("Pour chaque élément de {liste}", { liste: texte(p.liste) }) : trn(typeof p.tours === "number" ? p.tours : 10, "{n} tour au plus", "{n} tours au plus");
     case "sous_flux":
       return texte(p.flux);
     case "resultat":
-      return [p.refus === true ? "Refuse" : "", premiereLigne(texte(p.valeur))].filter(Boolean).join(" : ") || "La dernière réponse";
+      return suivi(p.refus === true ? tr("Refuse") : "", premiereLigne(texte(p.valeur))) || tr("La dernière réponse");
     case "reunir":
-      return "Attend toutes les branches";
+      return tr("Attend toutes les branches");
   }
 }
 
 function direTests(n: Noeud): string {
   const dire = (t: Test) =>
-    [t.valeur || "la réponse d'avant", TESTS.find((x) => x.valeur === t.test)?.libelle, attend(t.test) ? String(t.attendu ?? "") : ""]
+    [t.valeur || tr("la réponse d'avant"), TESTS.find((x) => x.valeur === t.test)?.libelle, attend(t.test) ? String(t.attendu ?? "") : ""]
       .filter(Boolean)
       .join(" ");
-  return testsDe(n).map(dire).join(n.params.un_seul === true ? " ou " : " et ");
+  const joindre = (debut: string, suite: string) =>
+    n.params.un_seul === true ? tr("{debut} ou {suite}", { debut, suite }) : tr("{debut} et {suite}", { debut, suite });
+  return testsDe(n)
+    .map(dire)
+    .reduce((debut, suite) => (debut ? joindre(debut, suite) : suite), "");
 }
 
 // ---- Les valeurs citées ----------------------------------------------------
@@ -471,19 +479,19 @@ export function valeurs(f: Flux, id: string): { titre: string; valeurs: Valeur[]
       const s = identifiant(n.nom);
       const dedans =
         n.sorte === "boucle"
-          ? [v(`${s}.sortie.tour`, "le numéro du tour"), v(`${s}.sortie.element`, "l'élément du tour"), v(`${s}.sortie.resultats`, "tous les résultats")]
+          ? [v(`${s}.sortie.tour`, tr("le numéro du tour")), v(`${s}.sortie.element`, tr("l'élément du tour")), v(`${s}.sortie.resultats`, tr("tous les résultats"))]
           : n.sorte === "validation"
-            ? [v(`${s}.sortie.commentaire`, "ton commentaire")]
+            ? [v(`${s}.sortie.commentaire`, tr("ton commentaire"))]
             : champsDe(n).map((c) => v(`${s}.sortie.${c.nom}`, c.nom));
       const echoue = sorties(n.sorte).includes("erreur") && f.liens.some((l) => l.de === n.id && l.sortie === "erreur");
       return {
         titre: n.nom,
-        valeurs: [v(`${s}.sortie`, "tout ce qu'elle donne"), ...dedans, ...(echoue ? [v(`${s}.erreur`, "pourquoi elle a échoué")] : [])],
+        valeurs: [v(`${s}.sortie`, tr("tout ce qu'elle donne")), ...dedans, ...(echoue ? [v(`${s}.erreur`, tr("pourquoi elle a échoué"))] : [])],
       };
     });
   return [
-    { titre: "Juste avant", valeurs: [v("precedent", "ce que donne l'étape d'avant")] },
-    { titre: "Au lancement", valeurs: entree.map((nom) => v(`entree.${nom}`, nom)) },
+    { titre: tr("Juste avant"), valeurs: [v("precedent", tr("ce que donne l'étape d'avant"))] },
+    { titre: tr("Au lancement"), valeurs: entree.map((nom) => v(`entree.${nom}`, nom)) },
     ...etapes,
   ].filter((g) => g.valeurs.length > 0);
 }
@@ -517,7 +525,7 @@ export function paramsNeufs(sorte: Sorte, agent: string | undefined): Params {
     case "script":
       return { langage: "shell" };
     case "saisie":
-      return { champs: [{ nom: "reponse", type: "texte_long" }], carte: true };
+      return { champs: [{ nom: tr("reponse||nom d'un champ, en un mot"), type: "texte_long" }], carte: true };
     case "condition":
       return { tests: [{ valeur: "", test: "contient", attendu: "" }] };
     case "boucle":
@@ -540,18 +548,19 @@ export function confier(f: Flux, agents: string[]): Flux {
 
 /** Un flux neuf : un départ relié à un agent. */
 export function fluxNeuf(nom: string, agent: string | undefined): Flux {
+  const champ = tr("demande||nom d'un champ, en un mot");
   return {
     nom,
     description: "",
     noeuds: [
-      { id: "depart", sorte: "depart", nom: "Départ", x: 0, y: 0, params: { champs: [{ nom: "demande", type: "texte_long" }] } },
+      { id: "depart", sorte: "depart", nom: tr("Départ"), x: 0, y: 0, params: { champs: [{ nom: champ, type: "texte_long" }] } },
       {
         id: "agent",
         sorte: "agent",
-        nom: "Travail",
+        nom: tr("Travail"),
         x: 300,
         y: 0,
-        params: { ...paramsNeufs("agent", agent), consigne: "{{ entree.demande }}" },
+        params: { ...paramsNeufs("agent", agent), consigne: `{{ entree.${champ} }}` },
       },
     ],
     liens: [{ id: "lien", de: "depart", sortie: "sortie", vers: "agent" }],
@@ -581,11 +590,11 @@ export function sources(f: Flux, n: Noeud): Source[] {
   for (const [racine, champ] of chemins) {
     const s = identifiant(racine);
     const etape = f.noeuds.find((e) => identifiant(e.nom) === s);
-    if (s === "entree" && champ) noter(`entree.${champ}`, `Au lancement : ${champ}`);
-    else if (s === "precedent") noter("precedent", "L'étape d'avant");
-    else if (etape) noter(etape.nom, `Donné par « ${etape.nom} »`);
+    if (s === "entree" && champ) noter(`entree.${champ}`, tr("Au lancement : {champ}", { champ }));
+    else if (s === "precedent") noter("precedent", tr("L'étape d'avant"));
+    else if (etape) noter(etape.nom, tr("Donné par « {nom} »", { nom: etape.nom }));
   }
-  if (precedent) noter("precedent", "L'étape d'avant");
+  if (precedent) noter("precedent", tr("L'étape d'avant"));
   return [...out.values()];
 }
 

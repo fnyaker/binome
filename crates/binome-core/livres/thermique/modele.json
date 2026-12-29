@@ -1,7 +1,7 @@
 {
   "id": "thermique",
   "nom": "Thermique",
-  "version": 1,
+  "version": 2,
   "description": "La chaleur dans une plaque : des sources à placer, l'échauffement calculé en direct par un module Rust.",
   "aide": "Une plaque mince, refroidie par l'air sur ses deux faces. Chaque source est une clé de l'état \"source:<id>\" : { \"nom\": \"Régulateur\", \"x\": 30, \"y\": 20, \"cote\": 10, \"puissance\": 5 }, x, y (le centre) et cote en millimètres depuis le coin en haut à gauche, puissance en watts ; null la retire. Les dimensions, le matériau, l'air et l'échange avec lui (en W/m²K : environ 10 à l'air calme, 50 avec un ventilateur) sont des paramètres. Le calcul, dans le Rust de la carte, est explicite en deux dimensions : la température est supposée la même dans toute l'épaisseur, le rayonnement est ignoré. C'est un ordre de grandeur, pas une validation.",
   "largeur": 620,

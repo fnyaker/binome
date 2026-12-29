@@ -1,9 +1,11 @@
 // Joue les sons de la lecture à voix haute (docs/lecture.md).
 
+import { tr } from "./langues/langue";
+
 /** Un navigateur qui refuse le son ne répond pas : on n'attend pas plus (ms). */
 const PATIENCE = 1000;
 
-export const SON_BLOQUE = "Le navigateur bloque le son tant que tu n'as pas touché la page : appuie sur « Lire » sous un message.";
+export const SON_BLOQUE = tr("Le navigateur bloque le son tant que tu n'as pas touché la page : appuie sur « Lire » sous un message.");
 
 let ctx: AudioContext | null = null;
 

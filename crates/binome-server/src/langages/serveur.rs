@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_agents::detect;
+use binome_langue::tr;
 use rustix::process::Signal;
 use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
@@ -72,7 +73,7 @@ impl Serveur {
             .kill_on_drop(true);
         let mut enfant = detect::spawn(&mut c)
             .await
-            .map_err(|e| format!("Impossible de lancer {} : {e}.", p.nom))?;
+            .map_err(|e| tr!("Impossible de lancer {} : {e}.", p.nom))?;
         let (client, a_dire) = Client::nouveau(racine, r);
         let serveur = Arc::new(Serveur {
             client,
@@ -105,8 +106,8 @@ impl Serveur {
                     match code.ok().and_then(Result::ok).and_then(|c| c.code()) {
                         Some(ABSENT) => Fin::Absent,
                         _ => Fin::Tombe(match dernieres(&mots) {
-                            m if m.is_empty() => format!("{} s'est arrêté.", s.nom),
-                            m => format!("{} s'est arrêté : {m}", s.nom),
+                            m if m.is_empty() => tr!("{} s'est arrêté.", s.nom),
+                            m => tr!("{} s'est arrêté : {m}", s.nom),
                         }),
                     }
                 }
@@ -133,7 +134,7 @@ impl Serveur {
                 return Fin::Arrete;
             }
             if pid.is_some_and(|p| trop_gros(memoire(p))) {
-                return Fin::Tombe(format!("{} a dépassé 2 Gio de mémoire : arrêté.", self.nom));
+                return Fin::Tombe(tr!("{} a dépassé 2 Gio de mémoire : arrêté.", self.nom));
             }
         }
     }

@@ -8,12 +8,13 @@ mod livres;
 
 use std::collections::HashSet;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use capture::{Titre, capturer};
 pub use doc::{Recu, completer, ecrire_recu, emploie, installer, posees, recu, renommer, retenir};
-pub use livres::livres;
+pub use livres::{livres, livres_en};
 
 use crate::apprentissage::Reglages;
 use crate::modeles::{
@@ -97,14 +98,14 @@ pub struct Composition {
 
 fn verifier_nom(quoi: &str, nom: &str) -> Result<(), String> {
     if nom.trim().is_empty() || nom.chars().count() > MAX_NOM {
-        return Err(format!("{quoi} : un nom de 1 à {MAX_NOM} caractères."));
+        return Err(tr!("{quoi} : un nom de 1 à {MAX_NOM} caractères."));
     }
     Ok(())
 }
 
 fn verifier_description(texte: &str) -> Result<(), String> {
     if texte.chars().count() > MAX_DESCRIPTION {
-        return Err(format!(
+        return Err(tr!(
             "Une description fait {MAX_DESCRIPTION} caractères au plus."
         ));
     }
@@ -113,7 +114,7 @@ fn verifier_description(texte: &str) -> Result<(), String> {
 
 fn verifier_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id != identifiant(id) {
-        return Err(format!(
+        return Err(tr!(
             "Id invalide : « {id} » (minuscules, chiffres et tirets)."
         ));
     }
@@ -123,14 +124,12 @@ fn verifier_id(id: &str) -> Result<(), String> {
 /// Vérifie la forme d'un contenu ; rend son nombre d'éléments.
 fn mesurer(c: &Contenu, profondeur: usize) -> Result<usize, String> {
     if profondeur > MAX_PROFONDEUR {
-        return Err(format!(
-            "Au plus {MAX_PROFONDEUR} canevas l'un dans l'autre."
-        ));
+        return Err(tr!("Au plus {MAX_PROFONDEUR} canevas l'un dans l'autre."));
     }
     let mut n = c.notes.len() + c.cartes.len() + c.canevas.len();
     for s in &c.canevas {
         if s.nom.trim().is_empty() {
-            return Err("Un sous-canevas a un nom.".into());
+            return Err(tr!("Un sous-canevas a un nom.").into());
         }
         n += mesurer(&s.contenu, profondeur + 1)?;
     }
@@ -143,12 +142,12 @@ fn mesurer(c: &Contenu, profondeur: usize) -> Result<usize, String> {
 impl OptionDeProjet {
     fn verifier(&self) -> Result<(), String> {
         verifier_id(&self.id)?;
-        verifier_nom("Une option", &self.nom)?;
+        verifier_nom(tr!("Une option"), &self.nom)?;
         verifier_description(&self.description)?;
         for a in &self.agents {
-            verifier_nom("Un agent", &a.nom)?;
+            verifier_nom(tr!("Un agent"), &a.nom)?;
             if a.consigne.chars().count() > MAX_CONSIGNE {
-                return Err(format!(
+                return Err(tr!(
                     "La consigne d'un agent fait {MAX_CONSIGNE} caractères au plus."
                 ));
             }
@@ -162,24 +161,24 @@ impl ModeleDeProjet {
     /// ses cartes existent et leurs paramètres sont bons.
     pub fn lire(v: &Value) -> Result<ModeleDeProjet, String> {
         let m: ModeleDeProjet = serde_json::from_value(v.clone())
-            .map_err(|e| format!("Modèle de projet illisible : {e}"))?;
+            .map_err(|e| tr!("Modèle de projet illisible : {e}"))?;
         verifier_id(&m.id)?;
-        verifier_nom("Un modèle de projet", &m.nom)?;
+        verifier_nom(tr!("Un modèle de projet"), &m.nom)?;
         verifier_description(&m.description)?;
         let mut vues = HashSet::new();
         let mut elements = mesurer(&m.contenu, 0)?;
         for (reference, o, _) in m.chaque() {
             o.verifier()?;
             if reference.contains('/') && !o.options.is_empty() {
-                return Err(format!("« {} » : un seul niveau de sous-options.", o.nom));
+                return Err(tr!("« {} » : un seul niveau de sous-options.", o.nom));
             }
             elements += mesurer(&o.contenu, 0)?;
             if !vues.insert(reference.clone()) {
-                return Err(format!("Deux options s'appellent « {reference} »."));
+                return Err(tr!("Deux options s'appellent « {reference} »."));
             }
         }
         if elements > MAX_ELEMENTS {
-            return Err(format!(
+            return Err(tr!(
                 "Un modèle de projet pose {MAX_ELEMENTS} éléments au plus."
             ));
         }
@@ -187,7 +186,7 @@ impl ModeleDeProjet {
         for x in &m.modeles {
             Modele::lire(&json!(x))?;
             if x.canevas.is_some() || !ids.insert(&x.id) {
-                return Err(format!("Modèle de carte invalide : « {} ».", x.id));
+                return Err(tr!("Modèle de carte invalide : « {} ».", x.id));
             }
         }
         let modeles = m.modeles_de_cartes();
@@ -237,15 +236,18 @@ impl ModeleDeProjet {
             .find(|v| !toutes.iter().any(|(r, ..)| r == *v))
         {
             let noms: Vec<&str> = toutes.iter().map(|(r, ..)| r.as_str()).collect();
-            return Err(format!(
-                "Option inconnue : « {x} ». Options de « {} » : {}.",
-                self.nom,
-                if noms.is_empty() {
-                    "aucune".into()
-                } else {
+            return Err(if noms.is_empty() {
+                tr!(
+                    "Option inconnue : « {x} ». Options de « {} » : aucune.",
+                    self.nom
+                )
+            } else {
+                tr!(
+                    "Option inconnue : « {x} ». Options de « {} » : {}.",
+                    self.nom,
                     noms.join(", ")
-                }
-            ));
+                )
+            });
         }
         let mut out = Vec::new();
         for (reference, o, parent) in toutes {
@@ -256,9 +258,11 @@ impl ModeleDeProjet {
                 && !voulues.contains(&p.id)
                 && !deja.contains(&p.id)
             {
-                return Err(format!(
+                return Err(tr!(
                     "« {} » demande l'option « {} » ({}).",
-                    o.nom, p.nom, p.id
+                    o.nom,
+                    p.nom,
+                    p.id
                 ));
             }
             out.push(reference);

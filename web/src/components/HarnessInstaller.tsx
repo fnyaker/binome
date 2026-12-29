@@ -8,6 +8,7 @@ import { errorText } from "../dossiers";
 import { type Catalogue, type HarnessConnu, aInstaller, direInstallation, provenance, repliee } from "../harness";
 import { Groupe } from "./Ligne";
 import "../harness.css";
+import { tr } from "../langues/langue";
 
 export default function HarnessInstaller(props: {
   catalogue: Catalogue;
@@ -56,7 +57,7 @@ export default function HarnessInstaller(props: {
         <label class="installer-nom">
           <input
             type="checkbox"
-            aria-label={`Choisir ${h().nom}`}
+            aria-label={tr("Choisir {nom}", { nom: h().nom })}
             disabled={!libre(h())}
             checked={choisis().includes(rang.id)}
             onChange={(e) => cocher(e.currentTarget.checked)}
@@ -71,23 +72,24 @@ export default function HarnessInstaller(props: {
         <div class="element-actions">
           <Switch
             fallback={
-              <button class="petit" aria-label={`Installer ${h().nom}`} onClick={() => void installer([rang.id])}>
-                {h().echec && !h().echec!.annulee ? "Réessayer" : "Installer"}
+              <button class="petit" aria-label={tr("Installer {nom}", { nom: h().nom })} onClick={() => void installer([rang.id])}>
+                {h().echec && !h().echec!.annulee ? tr("Réessayer") : tr("Installer")}
               </button>
             }
           >
             <Match when={h().installation}>
-              <button class="petit" aria-label={`Annuler l'installation de ${h().nom}`} onClick={() => void annuler(rang.id)}>
-                Annuler
-              </button>
+              <button class="petit" aria-label={tr("Annuler l'installation de {nom}", { nom: h().nom })} onClick={() => void annuler(rang.id)}>{tr("Annuler")}</button>
             </Match>
             <Match when={h().installe}>
-              <span class="small muted" role="status">
-                Installé, détection en cours…
-              </span>
+              <span class="small muted" role="status">{tr("Installé, détection en cours…")}</span>
             </Match>
           </Switch>
         </div>
+        <Show when={h().avis}>
+          <div class="installer-suivi">
+            <p class="small">{h().avis}</p>
+          </div>
+        </Show>
         <Show when={h().installation}>
           {(i) => (
             <div class="installer-suivi">
@@ -108,7 +110,7 @@ export default function HarnessInstaller(props: {
                 <p class="small">{e().remede}</p>
                 <Show when={e().lignes.length > 0}>
                   <details>
-                    <summary class="small">Ce qu'a dit l'installeur</summary>
+                    <summary class="small">{tr("Ce qu'a dit l'installeur")}</summary>
                     <pre class="installer-sortie" tabindex="0">
                       {e().lignes.join("\n")}
                     </pre>
@@ -130,9 +132,9 @@ export default function HarnessInstaller(props: {
   return (
     <Groupe
       nu
-      titre="Installer un harness"
+      titre={tr("Installer un harness")}
       aide={
-        props.catalogue.refus ? undefined : "Dans le compte où tourne Binome, sans droits d'administrateur. L'installation continue si tu fermes cette page."
+        props.catalogue.refus ? undefined : tr("Dans le compte où tourne Binome, sans droits d'administrateur. L'installation continue si tu fermes cette page.")
       }
     >
       <Show
@@ -143,7 +145,7 @@ export default function HarnessInstaller(props: {
           </p>
         }
       >
-        <Show when={liste().length > 0} fallback={<p class="liste-vide">Tous les harness que Binome connaît sont installés.</p>}>
+        <Show when={liste().length > 0} fallback={<p class="liste-vide">{tr("Tous les harness que Binome connaît sont installés.")}</p>}>
           <details
             class="installer"
             open={deplie() ?? !repliee(liste(), props.vus)}
@@ -153,15 +155,15 @@ export default function HarnessInstaller(props: {
             }}
           >
             <summary>
-              À installer <span class="mono small muted">{liste().length}</span>
+              {tr("À installer")} <span class="mono small muted">{liste().length}</span>
             </summary>
             <ul class="liste-reglages">
               <For each={liste().map((h) => h.id)}>{(id) => <Rang id={id} />}</For>
             </ul>
             <div class="groupe-pied">
-              <p class="small muted">En cocher plusieurs : ils s'installent l'un après l'autre.</p>
+              <p class="small muted">{tr("En cocher plusieurs : ils s'installent l'un après l'autre.")}</p>
               <button class="primary petit" disabled={coches().length === 0} onClick={() => void installer(coches())}>
-                {coches().length > 1 ? `Installer les ${coches().length} choisis` : "Installer le choix"}
+                {coches().length > 1 ? tr("Installer les {n} choisis", { n: coches().length }) : tr("Installer le choix")}
               </button>
             </div>
           </details>

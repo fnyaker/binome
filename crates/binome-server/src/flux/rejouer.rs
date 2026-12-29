@@ -12,6 +12,7 @@ use binome_flux::gabarit;
 use binome_flux::marche::{self, Marche};
 use binome_flux::modele::{ERREUR, SORTIE};
 use binome_flux::{Flux, Noeud, Sorte};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -90,7 +91,7 @@ impl Rejeu {
         effets: bool,
     ) -> Result<Rejeu, String> {
         if r.entree_infidele {
-            return Err("L'entrée gardée était trop longue, ou contenait un secret : lance le flux avec ses valeurs.".into());
+            return Err(tr!("L'entrée gardée était trop longue, ou contenait un secret : lance le flux avec ses valeurs.").into());
         }
         let source = Flux::lire(&r.definition).unwrap_or_default();
         // Une étape changée de sorte n'est plus la même.
@@ -113,7 +114,7 @@ impl Rejeu {
                     .collect();
                 let gardees = marche::gardees(flux, &finies, id)?;
                 if !r.etapes.contains_key(id) {
-                    return Err("Cette étape n'avait pas été atteinte : repars d'une étape d'avant, ou du début.".into());
+                    return Err(tr!("Cette étape n'avait pas été atteinte : repars d'une étape d'avant, ou du début.").into());
                 }
                 gardees
             }
@@ -128,7 +129,7 @@ impl Rejeu {
             gardees,
         };
         match rejeu.inutilisable(flux) {
-            Some(nom) => Err(format!(
+            Some(nom) => Err(tr!(
                 "Ce qu'a donné « {nom} » était trop long pour être gardé en entier, ou contenait un secret : repars de cette étape."
             )),
             None => Ok(rejeu),
@@ -247,7 +248,7 @@ impl Room {
     fn rejouer(&self, execution: &str, v: Voulu) -> Result<String, String> {
         let r = self.recit_flux(execution)?;
         if !r.etat.finie() {
-            return Err("Cette exécution tourne encore.".into());
+            return Err(tr!("Cette exécution tourne encore.").into());
         }
         let f: Fiche = self.fiche_flux(&r.flux)?;
         let rejeu = Rejeu::nouveau(&r, &f.flux, v.depuis.as_deref(), v.effets)?;
@@ -301,7 +302,7 @@ pub(crate) async fn avancer(
     let parti: BTreeSet<String> =
         e.map_or_else(BTreeSet::new, |e| e.avancer(p.etape.as_deref(), p.tout));
     if parti.is_empty() {
-        return Err(refus("Aucune étape n'attend.".into()));
+        return Err(refus(tr!("Aucune étape n'attend.").into()));
     }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -4,6 +4,7 @@
 
 use binome_core::modeles::{self, Demande, Prise, Statut};
 use binome_core::{Actor, ActorKind, cartes, ops};
+use binome_langue::tr;
 use serde_json::{Map, Value, json};
 
 use super::acteur;
@@ -20,12 +21,12 @@ const MAX_RESULTAT: usize = 2000;
 pub(crate) fn tool_list() -> Vec<Value> {
     vec![json!({
         "name": "finir_tache",
-        "description": "Rends la tâche que la file de tâches t'a donnée : elle avance sur la carte, et tu pourras en recevoir une autre. Appelle-le quand elle est vraiment finie, ou avec bloquee si tu ne peux pas la faire.",
+        "description": tr!("Rends la tâche que la file de tâches t'a donnée : elle avance sur la carte, et tu pourras en recevoir une autre. Appelle-le quand elle est vraiment finie, ou avec bloquee si tu ne peux pas la faire."),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "resultat": { "type": "string", "description": "Ce que tu as fait, ou ce qui te bloque, en quelques phrases : l'humain et l'agent suivant le lisent." },
-                "bloquee": { "type": "boolean", "description": "Vrai : tu ne peux pas la finir ; elle attend l'humain." }
+                "resultat": { "type": "string", "description": tr!("Ce que tu as fait, ou ce qui te bloque, en quelques phrases : l'humain et l'agent suivant le lisent.") },
+                "bloquee": { "type": "boolean", "description": tr!("Vrai : tu ne peux pas la finir ; elle attend l'humain.") }
             },
             "required": ["resultat"]
         }
@@ -67,17 +68,18 @@ impl Tableau {
 
 /// Ce que l'agent reçoit avec sa tâche.
 fn message(carte: &str, d: &Demande) -> String {
-    let mut texte = format!(
+    let mut texte = tr!(
         "[carte « {carte} »] Cette tâche est pour toi : « {} » ({}).",
-        d.titre, d.tache
+        d.titre,
+        d.tache
     );
     if !d.detail.is_empty() {
         texte.push_str(&format!("\n{}", d.detail));
     }
     if let Some((nom, dit)) = &d.avant {
-        texte.push_str(&format!("\nCe qu'en a dit « {nom} » avant toi : {dit}"));
+        texte.push_str(&tr!("\nCe qu'en a dit « {nom} » avant toi : {dit}"));
     }
-    texte.push_str("\nQuand elle est finie, appelle finir_tache avec un court résultat (bloquee si tu ne peux pas la faire). Ne la déplace pas toi-même : la carte s'en charge.");
+    texte.push_str(tr!("\nQuand elle est finie, appelle finir_tache avec un court résultat (bloquee si tu ne peux pas la faire). Ne la déplace pas toi-même : la carte s'en charge."));
     texte
 }
 
@@ -163,7 +165,7 @@ impl Room {
                     n if n < MAX_SANS_HUMAIN => {}
                     n => {
                         if n == MAX_SANS_HUMAIN {
-                            self.chat().say_system(&format!(
+                            self.chat().say_system(&tr!(
                                 "La carte « {} » a donné {MAX_SANS_HUMAIN} tâches sans que tu y touches : la file s'arrête là. Ajoute ou déplace une tâche pour qu'elle reprenne.",
                                 t.titre
                             ));
@@ -182,7 +184,7 @@ impl Room {
         let Some(prise) = modeles::prendre(&t.parametres, &t.etat, &d.tache, qui) else {
             return;
         };
-        let resume = format!("« {} » donnée à {}", d.titre, agent.nom);
+        let resume = tr!("« {} » donnée à {}", d.titre, agent.nom);
         if !self.ecrire_tache(&Actor::system(), &resume, &t.id, &d.tache, &prise) {
             return;
         }
@@ -218,7 +220,13 @@ impl Room {
             if let Some(o) = neuve.as_object_mut() {
                 o.retain(|_, v| !v.is_null());
             }
-            self.ecrire_tache(&Actor::system(), "suivi d'une tâche", &t.id, cle, &neuve);
+            self.ecrire_tache(
+                &Actor::system(),
+                tr!("suivi d'une tâche"),
+                &t.id,
+                cle,
+                &neuve,
+            );
         }
     }
 
@@ -234,32 +242,36 @@ impl Room {
             let dit = super::couper(dit.trim(), MAX_RESULTAT);
             let titre = t.titre_de(&cle);
             let rendue = modeles::rendre(&t.parametres, &t.etat, &cle, &dit, bloquee)
-                .ok_or("Cette tâche n'est plus à toi.")?;
-            let quoi = if bloquee { "bloquée" } else { "finie" };
+                .ok_or(tr!("Cette tâche n'est plus à toi."))?;
+            let resume = if bloquee {
+                tr!("« {titre} » bloquée")
+            } else {
+                tr!("« {titre} » finie")
+            };
             let agent = Actor {
                 id: agent_id.to_string(),
                 name: self.chat().agent_name(agent_id),
                 kind: ActorKind::Agent,
             };
-            if !self.ecrire_tache(&agent, &format!("« {titre} » {quoi}"), &t.id, &cle, &rendue) {
-                return Err("La carte n'a pas pu être modifiée.".into());
+            if !self.ecrire_tache(&agent, &resume, &t.id, &cle, &rendue) {
+                return Err(tr!("La carte n'a pas pu être modifiée.").into());
             }
             return Ok(if bloquee {
-                format!("« {titre} » est marquée bloquée : l'humain la verra sur la carte.")
+                tr!("« {titre} » est marquée bloquée : l'humain la verra sur la carte.")
             } else {
-                format!("« {titre} » est finie.")
+                tr!("« {titre} » est finie.")
             });
         }
-        Err("Tu n'as pas de tâche de la file en main : l'humain l'a peut-être reprise.".into())
+        Err(tr!("Tu n'as pas de tâche de la file en main : l'humain l'a peut-être reprise.").into())
     }
 }
 
 fn sans_personne(carte: &str, d: &Demande) -> String {
-    let quoi = format!("La tâche « {} » attend dans la carte « {carte} »", d.titre);
+    let quoi = tr!("La tâche « {} » attend dans la carte « {carte} »", d.titre);
     if d.role.is_empty() {
-        return format!("{quoi} : le projet n'a pas d'agent. Ajoute-en un dans ses réglages.");
+        return tr!("{quoi} : le projet n'a pas d'agent. Ajoute-en un dans ses réglages.");
     }
-    format!(
+    tr!(
         "{quoi} : aucun agent n'a le rôle « {} ». Donne-le à un agent dans les réglages du projet, ou change le rôle de la colonne.",
         d.role
     )

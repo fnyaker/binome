@@ -1,0 +1,5 @@
+{
+  "Elle montre à l'humain les flux du projet et leurs exécutions. Une seule suffit par canevas. Pour écrire ou lancer un flux, sers-toi des outils de flux, pas de cette carte.": "It shows the human the project's flows and their runs. One is enough per canvas. To write or start a flow, use the flow tools, not this card.",
+  "Flux": "Flows",
+  "Les flux de travail du projet : des étapes qui s'enchaînent (agents, scripts, conditions, questions à l'humain). On les dessine, on les lance, on les suit en direct.": "The project's workflows: steps that follow one another (agents, scripts, conditions, questions to the human). You draw them, start them, and follow them live."
+}

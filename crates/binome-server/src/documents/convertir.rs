@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use binome_agents::acp::AcpCommand;
 use binome_agents::container;
+use binome_langue::tr;
 use sha2::{Digest, Sha256};
 use tokio::process::Command;
 
@@ -109,13 +110,11 @@ fn en_commande(c: AcpCommand) -> Command {
 /// Ce que LibreOffice a dit, en peu de mots.
 fn raison(erreur: &str) -> String {
     let dit: String = dernieres(erreur).chars().take(300).collect();
-    let dit = if dit.is_empty() {
-        String::new()
-    } else {
-        format!(" ({dit})")
-    };
-    format!(
-        "LibreOffice n'a pas pu convertir ce document{dit}. Il est peut-être abîmé, ou protégé par un mot de passe."
+    if dit.is_empty() {
+        return tr!("LibreOffice n'a pas pu convertir ce document. Il est peut-être abîmé, ou protégé par un mot de passe.").into();
+    }
+    tr!(
+        "LibreOffice n'a pas pu convertir ce document ({dit}). Il est peut-être abîmé, ou protégé par un mot de passe."
     )
 }
 
@@ -125,7 +124,7 @@ pub(super) async fn convertir(
     lieu: &Lieu,
     delai: Duration,
 ) -> Result<Vec<u8>, String> {
-    let rate = |e: io::Error| format!("Conversion impossible : {e}.");
+    let rate = |e: io::Error| tr!("Conversion impossible : {e}.");
     let base = copie.dossier.path();
     let (commande, rm) = match lieu {
         Lieu::Conteneur(c) => {
@@ -170,7 +169,7 @@ pub(super) async fn convertir(
         if let Some(rm) = rm {
             retirer(rm).await;
         }
-        return Err(format!(
+        return Err(tr!(
             "La conversion dure depuis plus de {} minutes : arrêtée.",
             delai.as_secs() / 60
         ));
@@ -181,7 +180,7 @@ pub(super) async fn convertir(
         (pdf, coupee) = lire_pdf(&base.join("sortie/document.pdf"), PDF_MAX).unwrap_or_default();
     }
     if coupee {
-        return Err("Le document converti dépasse 100 Mio : télécharge l'original.".into());
+        return Err(tr!("Le document converti dépasse 100 Mio : télécharge l'original.").into());
     }
     if fini.code != 0 || !pdf.starts_with(b"%PDF-") {
         return Err(raison(&fini.erreur));
@@ -217,6 +216,14 @@ mkdir "$sortie""#;
         let d = tempfile::tempdir().unwrap();
         let (copie, _) = copier(&Corps::Octets(b"contenu".to_vec()), "docx").unwrap();
         convertir(&copie, &faux(d.path(), script), DELAI).await
+    }
+
+    #[test]
+    fn a_failed_conversion_says_what_libreoffice_said() {
+        let fin = "Il est peut-être abîmé, ou protégé par un mot de passe.";
+        let debut = "LibreOffice n'a pas pu convertir ce document";
+        assert_eq!(raison(""), format!("{debut}. {fin}"));
+        assert_eq!(raison("mot"), format!("{debut} (mot). {fin}"));
     }
 
     #[test]

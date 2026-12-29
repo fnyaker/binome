@@ -2,6 +2,7 @@
 // l'association ; chez le propriétaire, ce que montre la rubrique des réglages.
 
 import { type AccesDistant, type AppareilAssocie, type EtatAcces, garderJeton, setLocalName } from "./api";
+import { tr } from "./langues/langue";
 
 /** Le code du QR (`#associer=…`), retiré de l'adresse. */
 export function lireCode(): string | null {
@@ -30,13 +31,13 @@ export function nomAppareil(ua: string): string {
   const noms: [RegExp, string][] = [
     [/iPhone/, "iPhone"],
     [/iPad/, "iPad"],
-    [/Android.*Mobile/, "Téléphone Android"],
-    [/Android/, "Tablette Android"],
-    [/Macintosh/, "Mac"],
-    [/Windows/, "PC Windows"],
-    [/Linux/, "PC Linux"],
+    [/Android.*Mobile/, tr("Téléphone Android")],
+    [/Android/, tr("Tablette Android")],
+    [/Macintosh/, tr("Mac")],
+    [/Windows/, tr("PC Windows")],
+    [/Linux/, tr("PC Linux")],
   ];
-  return noms.find(([motif]) => motif.test(ua))?.[1] ?? "Appareil";
+  return noms.find(([motif]) => motif.test(ua))?.[1] ?? tr("Appareil");
 }
 
 /** Échange le code contre le jeton de l'appareil, et le garde. */
@@ -46,7 +47,7 @@ export async function associer(code: string, nom: string, personne: string): Pro
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code, nom, personne }),
   }).catch(() => {
-    throw new Error("Binome ne répond pas : vérifie qu'il tourne, et que cet appareil est sur le même réseau.");
+    throw new Error(tr("Binome ne répond pas : vérifie qu'il tourne, et que cet appareil est sur le même réseau."));
   });
   if (!res.ok) throw new Error(await res.text());
   garderJeton((await res.json()).jeton);
@@ -77,19 +78,19 @@ export const nouveau = (avant: AppareilAssocie[], apres: AppareilAssocie[]): App
 export function adieu(quoi: "droit" | "retrait", id: string, appareils: Pick<AppareilAssocie, "id" | "proprietaire">[]): string {
   const perte =
     quoi === "droit"
-      ? "Cet appareil ne pourra plus associer d'appareil, ni changer les droits, même les siens."
-      : "Cet appareil n'entrera plus dans Binome, dès maintenant.";
+      ? tr("Cet appareil ne pourra plus associer d'appareil, ni changer les droits, même les siens.")
+      : tr("Cet appareil n'entrera plus dans Binome, dès maintenant.");
   const retour = appareils.some((a) => a.proprietaire && a.id !== id)
-    ? "Un autre appareil à toi pourra revenir là-dessus."
-    : "C'est le seul appareil à toi : pour revenir, il faudra la machine où tourne Binome (sur un serveur, installer.sh --associer).";
+    ? tr("Un autre appareil à toi pourra revenir là-dessus.")
+    : tr("C'est le seul appareil à toi : pour revenir, il faudra la machine où tourne Binome (sur un serveur, installer.sh --associer).");
   return `${perte} ${retour}`;
 }
 
 export function vuIlYA(vuLe: string | null, maintenant = Date.now()): string {
-  if (vuLe === null) return "jamais vu";
+  if (vuLe === null) return tr("jamais vu");
   const min = Math.floor((maintenant - Date.parse(vuLe)) / 60_000);
-  if (min < 1) return "vu à l'instant";
-  if (min < 60) return `vu il y a ${min} min`;
+  if (min < 1) return tr("vu à l'instant");
+  if (min < 60) return tr("vu il y a {min} min", { min });
   const h = Math.floor(min / 60);
-  return h < 24 ? `vu il y a ${h} h` : `vu il y a ${Math.floor(h / 24)} j`;
+  return h < 24 ? tr("vu il y a {h} h", { h }) : tr("vu il y a {floor} j", { floor: Math.floor(h / 24) });
 }

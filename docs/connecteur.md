@@ -16,6 +16,7 @@ Le serveur Binome garde tout ; une **machine** (le PC, un worker) exécute des c
 | `--nom` | le nom à montrer ; par défaut, celui du PC |
 | `--coeurs`, `--memoire` (Mo) | ce que le PC offre au plus ; par défaut, tout. Gardé pour les fois suivantes, jamais plus que ce que le PC a |
 | `--projets` | les projets dont ce PC lance les conteneurs : `tous`, `aucun` (par défaut), ou leurs identifiants. Gardé aussi |
+| `--worker` | inscrit la machine comme worker et rend la main ; l'installation s'en sert ([workers.md](workers.md)) |
 | `--eteindre` | rend le travail en cours, puis dit quand éteindre ce PC ([eteindre.md](eteindre.md)) ; `--forcer` : sans attendre ce qui bloque |
 
 Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation ne remplace l'ancienne inscription qu'une fois acceptée. La commande s'arrête d'elle-même, avec la raison, si le PC est retiré, refusé, ou remplacé par une autre commande.
@@ -25,7 +26,7 @@ Le PC garde son inscription dans `~/Binome/connecteur/`. Une nouvelle invitation
 | Route | Rôle |
 | --- | --- |
 | `GET /api/machines` | l'adresse à joindre (`null` : accès fermé) et les machines inscrites |
-| `POST /api/machines/code` | l'invitation et la commande ; 409 si l'accès est fermé |
+| `POST /api/machines/code` `{ "worker": bool }` | l'invitation et la commande ; 409 si l'accès est fermé |
 | `DELETE /api/machines/{id}` | retire la machine et la coupe |
 | `POST`, `DELETE /api/machines/{id}/arret` | « J'éteins ce PC », et y renoncer : [eteindre.md](eteindre.md) |
 | `/api/machines/lien` | la connexion d'une machine, sans jeton : elle prouve qui elle est à l'intérieur |
@@ -108,6 +109,6 @@ Les refus voyagent comme des codes (`codeInvalide`, `revoquee`, `place`…), que
 - Essayé dans un même processus, entre deux processus d'une même machine (le PC tué au milieu d'un envoi), et par un vrai WebSocket, en HTTP et derrière un relais HTTPS. **Pas essayé** entre deux vraies machines, ni par Tailscale.
 - Linux et macOS dans le code ; seul Linux est essayé. Pas de Windows.
 - Le connecteur ne passe pas par un proxy d'entreprise (`HTTPS_PROXY`).
-- `binome connecter` se lance à la main : rien ne le relance au démarrage du PC. Sur macOS, la mémoire du PC ne se lit pas : la donner avec `--memoire`.
+- `binome connecter` se lance à la main : rien ne le relance au démarrage du PC. Une machine à part, elle, s'installe en service : [workers.md](workers.md). Sur macOS, la mémoire du PC ne se lit pas : la donner avec `--memoire`.
 - La clé du PC est dans un fichier en 0600, pas encore dans le trousseau.
 - Seul le registre dit si une machine est inscrite : perdre `machines.json` ou `serveur.pem` oblige à toutes les inscrire de nouveau. Ils sont à mettre dans les sauvegardes.

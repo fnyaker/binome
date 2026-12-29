@@ -157,8 +157,9 @@ L'agent travaille dans le canevas, pas dans une bulle de chat à côté. Il lit 
 | pi | `pi` | adaptateur `npx -y pi-acp` (demande Node.js ; le chemin de `pi` détecté est transmis dans `PI_ACP_PI_COMMAND`) |
 | opencode | `opencode` | `opencode acp` |
 | Qwen Code | `qwen` | `qwen --acp` |
-| Gemini CLI | `gemini` | `gemini --acp` |
+| Antigravity | `agy` | `agy acp --process-per-session` |
 | GitHub Copilot, Cursor, Goose, Kimi, Kilo, Devin, Grok | `copilot`, `cursor-agent`, `goose`, `kimi`, `kilo`, `devin`, `grok` | sous-commande ou option `acp` propre à chacun |
+| Gemini CLI | `gemini` | `gemini --acp` (clé d'API payante ou licence d'entreprise : Google l'a coupé pour les comptes personnels le 18 juin 2026) |
 
 **Modèles locaux.** Le moteur sonde aussi les serveurs compatibles OpenAI sur la machine : l'IA locale d'Omarchy (`127.0.0.1:11435`, clé lue dans `~/.config/omarchy/agent-local/key`), Ollama (`11434`), LM Studio (`1234`) et llama.cpp (`8080`). Ces modèles n'ont pas d'outils propres : Binome les fait tourner dans sa propre boucle d'agent. Une clé d'API directe (Anthropic ou autre) reste possible, mais n'est plus nécessaire pour commencer.
 

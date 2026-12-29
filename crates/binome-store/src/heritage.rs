@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::permissions::Famille;
@@ -245,6 +246,9 @@ pub struct Overrides {
     /// `docs/conteneur-de-projet.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_container: Option<bool>,
+    /// Ses conteneurs tournent dans gVisor (voir `docs/barriere.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong_barrier: Option<bool>,
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
@@ -442,6 +446,7 @@ pub struct Effective {
     pub graphic_apps: GraphicApps,
     pub nested_podman: bool,
     pub project_container: bool,
+    pub strong_barrier: bool,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
@@ -634,6 +639,7 @@ impl Settings {
             ),
             nested_podman: value(&self.nested_podman, &project.nested_podman, None),
             project_container: value(&self.project_container, &project.project_container, None),
+            strong_barrier: value(&self.strong_barrier, &project.strong_barrier, None),
             workspace: value(
                 &self.workspace,
                 &project.workspace,
@@ -679,8 +685,14 @@ impl Settings {
             agent_guidance: consigne_de_travail(
                 &self.agent_guidance,
                 [
-                    ("ce projet", project.agent_guidance.as_deref()),
-                    ("toi", agent.and_then(|a| a.agent_guidance.as_deref())),
+                    (
+                        tr!("ce projet||consigne"),
+                        project.agent_guidance.as_deref(),
+                    ),
+                    (
+                        tr!("toi||consigne"),
+                        agent.and_then(|a| a.agent_guidance.as_deref()),
+                    ),
                 ],
             ),
             // La voix est celle du projet : le champ du fil s'adresse à
@@ -789,7 +801,7 @@ impl Settings {
 /// s'ajoutent, on partait d'une copie.
 fn consigne_de_travail(application: &str, ajouts: [(&str, Option<&str>); 2]) -> String {
     let mut out = if application.trim().is_empty() {
-        DEFAULT_AGENT_GUIDANCE.to_string()
+        default_agent_guidance().to_string()
     } else {
         application.to_string()
     };
@@ -798,10 +810,8 @@ fn consigne_de_travail(application: &str, ajouts: [(&str, Option<&str>); 2]) -> 
         if ajout.contains(out.trim()) {
             out = ajout.to_string();
         } else if !ajout.is_empty() {
-            out = format!(
-                "{}\n\nPour {qui} (cela passe avant ce qui précède) :\n\n{ajout}",
-                out.trim_end()
-            );
+            let avant = tr!("Pour {qui} (cela passe avant ce qui précède) :");
+            out = format!("{}\n\n{avant}\n\n{ajout}", out.trim_end());
         }
     }
     out
@@ -852,6 +862,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("defectMinutes", o.defect_minutes.is_some()),
         ("nestedPodman", o.nested_podman.is_some()),
         ("projectContainer", o.project_container.is_some()),
+        ("strongBarrier", o.strong_barrier.is_some()),
         ("gitIdentity", o.git_identity.is_some()),
         ("terminalPc", o.terminal_pc.is_some()),
         ("codeDiagnostics", o.code_diagnostics.is_some()),
@@ -966,6 +977,13 @@ pub fn validate_bus_rate(n: u32) -> Result<(), String> {
 /// La façon de travailler donnée d'office aux agents ; `{humain}` y devient le
 /// nom de l'humain.
 pub const DEFAULT_AGENT_GUIDANCE: &str = include_str!("consigne.md");
+const GUIDANCE_EN: &str = include_str!("consigne.en.md");
+
+/// La même, dans la langue de Binome.
+pub fn default_agent_guidance() -> &'static str {
+    binome_langue::donnees::document(DEFAULT_AGENT_GUIDANCE, &[("en", GUIDANCE_EN)])
+}
+
 /// Longueur maximale d'une consigne, en caractères : elle part au début de
 /// chaque session.
 pub const MAX_AGENT_GUIDANCE: usize = 20_000;
@@ -1392,6 +1410,12 @@ mod tests {
         let de = |app: &Settings, p: &Overrides, a: Option<&Overrides>| {
             app.effective(p, a).agent_guidance
         };
+        let fautes = binome_langue::donnees::fautes_document(
+            DEFAULT_AGENT_GUIDANCE,
+            GUIDANCE_EN,
+            "crates/binome-store/src/consigne.en.md",
+        );
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
         assert_eq!(de(&app, &none, None), DEFAULT_AGENT_GUIDANCE);
         // Ce qu'elle doit dire : le vrai canevas, pas de banc, les échanges standard.
         for mot in [
@@ -1750,6 +1774,25 @@ mod tests {
             serde_json::to_value(projet(Some(true))).unwrap(),
             serde_json::json!({ "projectContainer": true })
         );
+    }
+
+    #[test]
+    fn a_project_gets_a_stronger_barrier_only_when_asked() {
+        let projet = |v: Option<bool>| Overrides {
+            strong_barrier: v,
+            ..Default::default()
+        };
+        let choisi = |app: &Settings, v| app.effective(&projet(v), None).strong_barrier;
+        assert!(!choisi(&Settings::default(), None));
+        assert!(choisi(&Settings::default(), Some(true)));
+        let partout = Settings {
+            strong_barrier: true,
+            ..Settings::default()
+        };
+        assert!(choisi(&partout, None) && !choisi(&partout, Some(false)));
+        assert_eq!(validate_overrides(&projet(Some(true)), false), Ok(()));
+        let refus = validate_overrides(&projet(Some(false)), true).unwrap_err();
+        assert!(refus.contains("strongBarrier"), "{refus}");
     }
 
     #[test]
@@ -2264,7 +2307,8 @@ mod tests {
                 "flow",
                 "card",
                 "merge",
-                "backend"
+                "backend",
+                "image"
             ]
         );
         for (mode, text) in [

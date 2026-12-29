@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use binome_core::cartes::Carte;
 use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
 use binome_core::{Actor, ops};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -244,9 +245,13 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
         ));
     }
     if args["code"] == true {
+        let mut manifeste = m.manifeste.clone();
+        if let Some(langues) = binome_core::cartes::resumer_textes(&mut manifeste) {
+            texte.push_str(&tr!("Textes traduits : {langues}\n"));
+        }
         texte.push_str(&format!(
             "Manifeste : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
-            m.manifeste, m.html, m.css, m.js
+            manifeste, m.html, m.css, m.js
         ));
         if !m.rust.is_empty() {
             texte.push_str(&format!("\n--- rust ---\n{}", m.rust));
@@ -399,6 +404,33 @@ fn encombrement(room: &Room, modele: &Modele) -> (f64, f64) {
     modele.taille(&tous)
 }
 
+/// Pose une carte de ce modèle à la première place libre du canevas principal ;
+/// rend son id.
+fn poser_au_principal(
+    room: &Room,
+    actor: &Actor,
+    createur: Option<&str>,
+    id: &str,
+    titre: Option<&str>,
+    parametres: Map<String, Value>,
+) -> Result<String, String> {
+    let modele = trouver(room, id)?;
+    let canevas = binome_core::schema::ROOT_CANVAS;
+    let taille = encombrement(room, &modele.1);
+    let pose = Pose {
+        canevas,
+        place: room.read(|doc| place(doc, canevas, None, None, taille)),
+        taille: (None, None),
+        titre,
+        parametres,
+        createur,
+    };
+    poser_modele(room, actor, &modele, &pose)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("Le modèle « {id} » est vide."))
+}
+
 /// Pose une carte Aperçu de la recette `recette`.
 pub(crate) fn poser_apercu(
     room: &Room,
@@ -406,18 +438,30 @@ pub(crate) fn poser_apercu(
     createur: Option<&str>,
     recette: &str,
 ) -> Result<(), String> {
-    let modele = trouver(room, "apercu")?;
-    let canevas = binome_core::schema::ROOT_CANVAS;
-    let taille = encombrement(room, &modele.1);
-    let pose = Pose {
-        canevas,
-        place: room.read(|doc| place(doc, canevas, None, None, taille)),
-        taille: (None, None),
-        titre: None,
-        parametres: Map::from_iter([("recette".to_string(), json!(recette))]),
-        createur,
-    };
-    poser_modele(room, actor, &modele, &pose).map(|_| ())
+    let parametres = Map::from_iter([("recette".to_string(), json!(recette))]);
+    poser_au_principal(room, actor, createur, "apercu", None, parametres).map(|_| ())
+}
+
+/// Pose une carte de ce modèle avec cet état ; rend son id.
+pub(crate) fn poser_rempli(
+    room: &Room,
+    actor: &Actor,
+    id: &str,
+    titre: &str,
+    etat: &Map<String, Value>,
+) -> Result<String, String> {
+    if trouver(room, id)?.1.canevas.is_some() {
+        return Err(format!(
+            "« {id} » est un modèle de canevas : il en faut un de carte."
+        ));
+    }
+    let carte = poser_au_principal(room, actor, None, id, Some(titre), Map::new())?;
+    room.edit(actor, "état de la carte", |doc| {
+        etat.iter()
+            .try_for_each(|(c, v)| binome_core::cartes::ecrire_etat(doc, &carte, c, Some(v)))
+    })
+    .map_err(|e| format!("La carte n'a pas pu être remplie : {e}"))?;
+    Ok(carte)
 }
 
 /// Pose la carte Navigateur au nom de l'agent, si le projet n'en a pas.
@@ -433,18 +477,7 @@ pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String
         return Ok(());
     }
     let (_, actor) = room.chat().caller(agent_id)?;
-    let modele = trouver(room, MODELE)?;
-    let canevas = binome_core::schema::ROOT_CANVAS;
-    let taille = encombrement(room, &modele.1);
-    let pose = Pose {
-        canevas,
-        place: room.read(|doc| place(doc, canevas, None, None, taille)),
-        taille: (None, None),
-        titre: None,
-        parametres: Map::new(),
-        createur: Some(agent_id),
-    };
-    poser_modele(room, &actor, &modele, &pose).map(|_| ())
+    poser_au_principal(room, &actor, Some(agent_id), MODELE, None, Map::new()).map(|_| ())
 }
 
 /// `creer_carte` avec `modele`.
@@ -545,6 +578,31 @@ pub(crate) fn regler_carte(
     } else {
         format!("Carte {id} réglée.")
     })
+}
+
+/// Une carte qui se montre prend le code du plugin allumé ici, s'il a changé
+/// depuis (`docs/plugins.md` § 7). Rien ne bouge si on a touché à son code, ou si
+/// elle n'aurait plus les mêmes droits : l'humain décide alors.
+pub(crate) fn suivre_le_plugin(room: &Room, id: &str) {
+    if ouvert(room).is_err() {
+        return;
+    }
+    let Some((lien, carte, valeurs)) = room.read(|doc| {
+        let carte = binome_core::cartes::lire(doc, id).ok()?;
+        let lien = modeles::intacte(doc, &carte).filter(|l| l.niveau == Niveau::Plugin)?;
+        Some((lien, carte, modeles::valeurs(doc, id)))
+    }) else {
+        return;
+    };
+    let Some((_, m)) = room.modele_de(&lien) else {
+        return;
+    };
+    if modeles::empreinte(&m.code()) != lien.empreinte
+        && m.manifeste(&valeurs).is_ok_and(|n| n == carte.manifeste)
+        && let Err(e) = regler_carte(room, &Actor::system(), id, &Map::new(), true)
+    {
+        tracing::warn!("carte pas mise à jour avec son plugin : {e}");
+    }
 }
 
 /// La part « modèle » de `modifier_carte` ; `None` si rien ne la demande.
@@ -676,7 +734,7 @@ pub(crate) fn ranger(
     let modele = Modele::lire(&json!(modele))?;
     match niveau {
         Niveau::Livre => return Err("Les modèles livrés ne changent pas.".into()),
-        Niveau::Plugin => return Err("Les modèles d'un plugin ne changent pas.".into()),
+        Niveau::Plugin => return Err(tr!("Les modèles d'un plugin ne changent pas.").into()),
         Niveau::Commun => room
             .chat()
             .store()
@@ -767,9 +825,9 @@ pub(crate) async fn effacer(
     match niveau {
         Niveau::Livre => return Err(refus("Les modèles livrés ne s'effacent pas.")),
         Niveau::Plugin => {
-            return Err(refus(
-                "Les modèles d'un plugin partent avec lui : éteins-le.",
-            ));
+            return Err(refus(tr!(
+                "Les modèles d'un plugin partent avec lui : éteins-le."
+            )));
         }
         Niveau::Commun => s
             .store()
@@ -815,8 +873,22 @@ pub(crate) async fn poser(
         parametres: d.parametres,
         createur: None,
     };
+    let choisis = pose.parametres.clone();
     let ids = poser_modele(&room, &humain(), &modele, &pose).map_err(refus)?;
+    if let [carte] = &ids[..] {
+        confier(&room, carte, &modele.1, &choisis);
+    }
     Ok(Json(json!({ "elements": ids })))
+}
+
+/// Les fichiers que l'humain vient de choisir pour cette carte.
+fn confier(room: &Room, carte: &str, modele: &Modele, envoyes: &Map<String, Value>) {
+    let r = room.edit(&humain(), "fichier confié à une carte", |doc| {
+        modeles::confier(doc, carte, modele, envoyes)
+    });
+    if let Err(e) = r {
+        tracing::warn!("fichier non confié à la carte : {e}");
+    }
 }
 
 #[derive(Deserialize)]
@@ -837,5 +909,9 @@ pub(crate) async fn regler(
     let (room, _) = salle_et_carte(&s, &projet, &carte)?;
     ouvert(&room)?;
     regler_carte(&room, &humain(), &carte, &d.parametres, d.maj).map_err(refus)?;
+    let lien = room.read(|doc| modeles::lien(doc, &carte));
+    if let Some((_, m)) = lien.and_then(|l| room.modele_de(&l)) {
+        confier(&room, &carte, &m, &d.parametres);
+    }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -354,7 +354,7 @@ async fn a_failed_gesture_says_why_and_stops_the_rest() {
     );
     assert_eq!(
         essai(refuse).await,
-        "Gestes :\n1. ecrire : raté, Pas d'option « refusé »."
+        "Gestes :\n1. ecrire : raté, Pas d'option « refusé ». Options : a, b."
     );
     assert_eq!(
         essai(bizarre).await,

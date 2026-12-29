@@ -8,6 +8,7 @@ pub mod resume;
 
 use std::collections::BTreeMap;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::fichiers::{Chemin, Motif};
@@ -106,7 +107,7 @@ impl Recette {
     /// `self`, puis `suite` si elle réussit, en une seule commande.
     pub fn puis(&self, suite: &Recette) -> Result<Recette, String> {
         if self.serveur || self.dossier != suite.dossier {
-            return Err(format!(
+            return Err(tr!(
                 "la recette « {TESTER_VITE} » n'est pas un serveur et se lance dans le même dossier que « {TESTER} »."
             ));
         }
@@ -230,10 +231,10 @@ impl Recettes {
         struct Tete {
             version: u32,
         }
-        let faux = |e: serde_json::Error| format!("{FICHIER} illisible : {e}.");
+        let faux = |e: serde_json::Error| tr!("{FICHIER} illisible : {e}.");
         let tete: Tete = serde_json::from_str(texte).map_err(faux)?;
         if tete.version != VERSION {
-            return Err(format!(
+            return Err(tr!(
                 "{FICHIER} est en version {}, ce Binome lit la version {VERSION}.",
                 tete.version
             ));
@@ -253,14 +254,14 @@ impl Recettes {
 
     fn verifier(&self) -> Result<(), String> {
         if self.recettes.len() > MAX_RECETTES {
-            return Err(format!("{FICHIER} : {MAX_RECETTES} recettes au plus."));
+            return Err(tr!("{FICHIER} : {MAX_RECETTES} recettes au plus."));
         }
         if let Some(p) = self.paquets.iter().find(|p| !est_paquet(p)) {
-            return Err(format!("{FICHIER} : « {p} » n'est pas un nom de paquet."));
+            return Err(tr!("{FICHIER} : « {p} » n'est pas un nom de paquet."));
         }
         for (nom, r) in &self.recettes {
             r.verifier(nom)
-                .map_err(|e| format!("{FICHIER}, recette « {nom} » : {e}."))?;
+                .map_err(|e| tr!("{FICHIER}, recette « {nom} » : {e}."))?;
         }
         Ok(())
     }
@@ -269,7 +270,7 @@ impl Recettes {
     pub fn trouver(&self, nom: &str) -> Result<&Recette, String> {
         self.recettes.get(nom).ok_or_else(|| {
             let noms: Vec<&str> = self.recettes.keys().map(String::as_str).collect();
-            format!(
+            tr!(
                 "Recette introuvable : « {nom} ». Recettes : {}.",
                 noms.join(", ")
             )
@@ -298,7 +299,7 @@ impl Recette {
     /// Ce qu'elle lance, en une ligne.
     pub fn quoi(&self) -> String {
         if self.est_compose() {
-            format!("les services de {}", self.compose)
+            tr!("les services de {}", self.compose)
         } else {
             self.commande.clone()
         }
@@ -306,43 +307,44 @@ impl Recette {
 
     fn verifier(&self, nom: &str) -> Result<(), String> {
         if !est_nom(nom) {
-            return Err(format!(
+            return Err(tr!(
                 "un nom a de 1 à {MAX_NOM} minuscules sans accent, chiffres ou tirets"
             ));
         }
         if self.est_compose() {
             if !self.commande.is_empty() || !self.dossier.is_empty() || self.ecran {
-                return Err(
-                    "« compose » va sans « commande », sans « dossier » et sans « ecran »".into(),
-                );
+                return Err(tr!(
+                    "« compose » va sans « commande », sans « dossier » et sans « ecran »"
+                )
+                .into());
             }
             if !dedans(&self.compose) {
-                return Err("« compose » est un fichier du dossier de travail".into());
+                return Err(tr!("« compose » est un fichier du dossier de travail").into());
             }
         } else if self.service.is_some() {
-            return Err("« service » va avec « compose »".into());
+            return Err(tr!("« service » va avec « compose »").into());
         } else if self.commande.trim().is_empty() || self.commande.chars().count() > MAX_COMMANDE {
-            return Err(format!(
+            return Err(tr!(
                 "une commande de 1 à {MAX_COMMANDE} caractères est attendue"
             ));
         }
         if self.commande.contains('\0') {
-            return Err("la commande contient un caractère interdit".into());
+            return Err(tr!("la commande contient un caractère interdit").into());
         }
         if !dedans(&self.dossier) {
-            return Err("« dossier » doit rester dans le dossier de travail".into());
+            return Err(tr!("« dossier » doit rester dans le dossier de travail").into());
         }
         if !(1..=DELAI_MAX).contains(&self.delai) {
-            return Err(format!("« delai » va de 1 à {DELAI_MAX} secondes"));
+            return Err(tr!("« delai » va de 1 à {DELAI_MAX} secondes"));
         }
         if self.ecran && self.port.is_some() {
-            return Err("une recette « ecran » n'a pas de port".into());
+            return Err(tr!("une recette « ecran » n'a pas de port").into());
         }
         if self.port == Some(0) {
-            return Err("« port » va de 1 à 65535".into());
+            return Err(tr!("« port » va de 1 à 65535").into());
         }
         if let Some(m) = self.surveille.iter().find(|m| Motif::lire(m).is_err()) {
-            return Err(format!("motif « surveille » invalide : « {m} »"));
+            return Err(tr!("motif « surveille » invalide : « {m} »"));
         }
         Ok(())
     }

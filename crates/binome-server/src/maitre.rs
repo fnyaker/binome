@@ -7,13 +7,17 @@ use std::path::Path;
 use std::sync::Arc;
 
 use binome_agents::container::{self, Mount, NetworkPlan, Run, RunOptions, Runtime as Engine};
+use binome_langue::{dire, texte, tr};
 use binome_maitre::gestion::{self, Bail, Depart, Maitres};
 use binome_maitre::sous::{Montage, SANS_DROITS, Source, SousConteneur};
 use binome_store::Store;
+use binome_store::heritage::Effective;
 
 /// Podman dans un conteneur demande `/dev/fuse`, que le conteneur de projet n'a
 /// pas.
-const PAS_IMBRIQUE: &str = "« Podman dans les conteneurs » ne marche pas avec « Un conteneur par projet » : coupe l'un des deux dans les réglages.";
+const PAS_IMBRIQUE: &str = texte!(
+    "« Podman dans les conteneurs » ne marche pas avec « Un conteneur par projet » : coupe l'un des deux dans les réglages."
+);
 
 /// Les conteneurs de projet de cette machine. Deux dossiers de Binome ne
 /// partagent pas leur réserve d'images : chacun ouvre et ferme la sienne.
@@ -24,12 +28,18 @@ pub(crate) fn maitres(store: &Store) -> Arc<Maitres> {
     Maitres::new(porte, &reserve, gestion::DELAI)
 }
 
-/// Les deux réglages vont-ils ensemble ?
-pub(crate) fn verifier(maitre: bool, imbrique: bool) -> Result<(), String> {
-    if maitre && imbrique {
-        return Err(PAS_IMBRIQUE.into());
+/// Podman ne tourne pas dans gVisor.
+const PAS_DERRIERE: &str = texte!(
+    "« Barrière renforcée » ne marche ni avec « Podman dans les conteneurs » ni avec « Un conteneur par projet » : coupe l'un des deux dans les réglages."
+);
+
+/// Ces réglages vont-ils ensemble ?
+pub(crate) fn verifier(e: &Effective) -> Result<(), String> {
+    match (e.strong_barrier, e.project_container, e.nested_podman) {
+        (true, true, _) | (true, _, true) => Err(dire(PAS_DERRIERE).into()),
+        (_, true, true) => Err(dire(PAS_IMBRIQUE).into()),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// D'où partent les conteneurs de quelqu'un. À garder tant que l'un d'eux
@@ -153,7 +163,7 @@ fn retirer_les_droits(args: &mut Vec<String>) {
 }
 
 fn pas_confie(hote: &Path) -> String {
-    format!(
+    tr!(
         "Le conteneur du projet n'a pas reçu le dossier « {} ».",
         hote.display()
     )
@@ -186,7 +196,7 @@ pub(crate) fn sous_conteneur(
     let mut programme = run.program;
     let sockets = match &options.network {
         NetworkPlan::Host => {
-            return Err("Le conteneur du projet n'a pas le réseau de l'ordinateur.".into());
+            return Err(tr!("Le conteneur du projet n'a pas le réseau de l'ordinateur.").into());
         }
         NetworkPlan::Off => None,
         NetworkPlan::Filtered { dir, relays } => {
@@ -217,8 +227,27 @@ mod tests {
 
     #[test]
     fn the_two_ways_to_nest_containers_exclude_each_other() {
-        assert!(verifier(true, false).is_ok() && verifier(false, true).is_ok());
-        assert!(verifier(true, true).unwrap_err().contains("coupe l'un"));
+        let juger = |strong_barrier, project_container, nested_podman| {
+            let app = binome_store::Settings {
+                strong_barrier,
+                project_container,
+                nested_podman,
+                ..Default::default()
+            };
+            verifier(&app.effective(&Default::default(), None)).err()
+        };
+        for seul in [
+            juger(false, false, false),
+            juger(true, false, false),
+            juger(false, true, false),
+            juger(false, false, true),
+        ] {
+            assert_eq!(seul, None);
+        }
+        assert_eq!(juger(false, true, true).as_deref(), Some(PAS_IMBRIQUE));
+        for avec in [(true, false), (false, true), (true, true)] {
+            assert_eq!(juger(true, avec.0, avec.1).as_deref(), Some(PAS_DERRIERE));
+        }
     }
 
     #[test]

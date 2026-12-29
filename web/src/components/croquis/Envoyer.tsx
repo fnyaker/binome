@@ -8,6 +8,7 @@ import { FIL } from "../../chat";
 import type { AgentNomme } from "../../notifier";
 import type { ProjectSync } from "../../sync";
 import type { Image } from "../imagesNavigateur";
+import { tr } from "../../langues/langue";
 
 /** Les formes en mots : le moteur les dit, pour l'interface comme pour l'outil
  * `lire_carte`. */
@@ -15,7 +16,7 @@ async function enMots(projet: string, carte: string): Promise<string> {
   const r = await fetch(`/api/projects/${encodeURIComponent(projet)}/cartes/${encodeURIComponent(carte)}/croquis`, {
     headers: { ...entetes() },
   });
-  if (!r.ok) throw new Error((await r.text()) || `Erreur ${r.status}`);
+  if (!r.ok) throw new Error((await r.text()) || tr("Erreur {status}", { status: r.status }));
   return ((await r.json()) as { texte: string }).texte;
 }
 
@@ -48,11 +49,11 @@ export function Envoyer(props: {
       const contexte = {
         id: props.id,
         kind: "code" as const,
-        title: `Croquis « ${props.titre} »`,
-        text: `${texte}\n(Carte ${props.id} : dessiner_croquis y dessine.)`,
+        title: tr("Croquis « {titre} »", { titre: props.titre }),
+        text: tr("{texte}\n(Carte {id} : dessiner_croquis y dessine.)", { texte, id: props.id }),
       };
-      if (!sync.say(`@${a.name} ${mot().trim() || "Regarde ce croquis."}`, FIL, [contexte], images))
-        throw new Error("Pas envoyé : la connexion est coupée.");
+      if (!sync.say(`@${a.name} ${mot().trim() || tr("Regarde ce croquis.")}`, FIL, [contexte], images))
+        throw new Error(tr("Pas envoyé : la connexion est coupée."));
       setMot("");
       props.onEnvoye(a);
     } catch (e) {
@@ -65,7 +66,7 @@ export function Envoyer(props: {
   return (
     <form
       class="code-saisie croquis-envoi"
-      aria-label="Envoyer le croquis"
+      aria-label={tr("Envoyer le croquis")}
       onSubmit={(e) => (e.preventDefault(), void envoyer())}
       on:keydown={(e: KeyboardEvent) => {
         if (e.key !== "Escape") return;
@@ -75,27 +76,25 @@ export function Envoyer(props: {
       }}
     >
       <label>
-        Ton message
-        <input ref={champ} type="text" placeholder="Regarde ce croquis." value={mot()} onInput={(e) => setMot(e.currentTarget.value)} />
+        {tr("Ton message")}
+        <input ref={champ} type="text" placeholder={tr("Regarde ce croquis.")} value={mot()} onInput={(e) => setMot(e.currentTarget.value)} />
       </label>
       <Show when={props.agents.length > 1}>
         <label class="croquis-agent">
-          À qui
-          <select aria-label="À qui" value={agent().id} onChange={(e) => setVers(e.currentTarget.value)}>
+          {tr("À qui")}
+          <select aria-label={tr("À qui")} value={agent().id} onChange={(e) => setVers(e.currentTarget.value)}>
             <For each={props.agents}>{(a) => <option value={a.id}>{a.name}</option>}</For>
           </select>
         </label>
       </Show>
-      <button class="court" type="button" onClick={props.onFermer}>
-        Annuler
-      </button>
+      <button class="court" type="button" onClick={props.onFermer}>{tr("Annuler")}</button>
       <button class="court primary" type="submit" disabled={envoi()}>
-        {envoi() ? "Envoi…" : `Envoyer à ${agent().name}`}
+        {envoi() ? tr("Envoi…") : tr("Envoyer à {name}", { name: agent().name })}
       </button>
       <p class="small muted croquis-joint">
         {aveugle()
-          ? `${agent().name} ne lit pas les images : ce croquis lui arrive en mots, forme par forme.`
-          : "L'image du croquis et la liste de ses formes sont jointes."}
+          ? tr("{name} ne lit pas les images : ce croquis lui arrive en mots, forme par forme.", { name: agent().name })
+          : tr("L'image du croquis et la liste de ses formes sont jointes.")}
       </p>
     </form>
   );

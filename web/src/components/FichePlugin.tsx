@@ -11,6 +11,7 @@ import { type Examen, type Fiche, RIEN_DE_PLUS, adresseIcone, adresseSure, direC
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../plugins.css";
+import { tr } from "../langues/langue";
 
 /** Son image s'il en a une, sinon celle de tous. Un paquet qui attend n'a pas
  * encore d'adresse pour la sienne. */
@@ -39,10 +40,10 @@ export function DroitsPlugin(props: { fiche: Fiche }) {
   return (
     <>
       <Show when={props.fiche.droits.length > 0} fallback={<p class="small">{RIEN_DE_PLUS}</p>}>
-        <Liste titre="Ses cartes demanderont" noms={props.fiche.droits} />
+        <Liste titre={tr("Ses cartes demanderont")} noms={props.fiche.droits} />
       </Show>
       <Show when={props.fiche.remarques.length > 0}>
-        <Liste titre="Laissé de côté par Binome" noms={props.fiche.remarques} />
+        <Liste titre={tr("Laissé de côté par Binome")} noms={props.fiche.remarques} />
       </Show>
     </>
   );
@@ -58,16 +59,16 @@ export function OriginePlugin(props: { fiche: Fiche }) {
   const f = () => props.fiche;
   return (
     <dl class="plugin-origine small">
-      <dt>Auteur</dt>
-      <dd>{f().auteur || "Il ne le dit pas"}</dd>
-      <dt>Licence</dt>
-      <dd>{f().licence || "Il ne la dit pas"}</dd>
-      <dt>Poids</dt>
+      <dt>{tr("Auteur")}</dt>
+      <dd>{f().auteur || tr("Il ne le dit pas")}</dd>
+      <dt>{tr("Licence")}</dt>
+      <dd>{f().licence || tr("Il ne la dit pas")}</dd>
+      <dt>{tr("Poids")}</dt>
       <dd>{direTaille(f().poids)}</dd>
       <Show when={adresseSure(f().site)}>
         {(site) => (
           <>
-            <dt>Site</dt>
+            <dt>{tr("Site")}</dt>
             <dd>
               <a href={site()} target="_blank" rel="noreferrer noopener">
                 {site()}
@@ -77,7 +78,7 @@ export function OriginePlugin(props: { fiche: Fiche }) {
         )}
       </Show>
       <Show when={f().adresse}>
-        <dt>Pris à</dt>
+        <dt>{tr("Pris à")}</dt>
         <dd>{f().adresse}</dd>
       </Show>
     </dl>
@@ -108,8 +109,10 @@ export default function FichePlugin(props: {
   const autre = () => {
     const [a, f] = [props.attendu, plugins[0].fiche];
     if (!a || a.empreinte === f.empreinte) return null;
-    if (a.nom !== f.nom) return `Le projet attend « ${a.nom} » ; ce paquet est « ${f.nom} ».`;
-    return `Le projet attend « ${a.nom} » ${a.version} ; ce paquet est ${a.version === f.version ? "de cette version, avec un autre contenu" : `en version ${f.version}`}.`;
+    if (a.nom !== f.nom) return tr("Le projet attend « {nom} » ; ce paquet est « {nom2} ».", { nom: a.nom, nom2: f.nom });
+    return a.version === f.version
+      ? tr("Le projet attend « {nom} » {version} ; ce paquet est de cette version, avec un autre contenu.", { nom: a.nom, version: a.version })
+      : tr("Le projet attend « {nom} » {version} ; ce paquet est en version {autre}.", { nom: a.nom, version: a.version, autre: f.version });
   };
   const basculer = (e: string) => setChoisis(choisis().includes(e) ? choisis().filter((x) => x !== e) : [...choisis(), e]);
 
@@ -144,7 +147,7 @@ export default function FichePlugin(props: {
       <strong>{f.nom}</strong> <span class="mono small muted">{f.version}</span>
       <Show when={faits().includes(f.empreinte)}>
         {" "}
-        <span class="chip ready">Installé</span>
+        <span class="chip ready">{tr("Installé")}</span>
       </Show>
     </span>
   );
@@ -153,16 +156,16 @@ export default function FichePlugin(props: {
     // Hors de la fenêtre qui l'ouvre : dedans, elle serait coupée à son bord.
     <Portal>
       <Modal
-        title={seul ? `Installer « ${plugins[0].fiche.nom} » ?` : `Installer ${plugins.length} plugins ?`}
+        title={seul ? tr("Installer « {nom} » ?", { nom: plugins[0].fiche.nom }) : tr("Installer {length} plugins ?", { length: plugins.length })}
         onClose={fermer}
         pied={
           <>
             <button disabled={occupe()} onClick={fermer}>
-              {inutile() || faits().length > 0 ? "Fermer" : "Annuler"}
+              {inutile() || faits().length > 0 ? tr("Fermer") : tr("Annuler")}
             </button>
             <Show when={!inutile()}>
               <button class="primary" disabled={occupe() || reste().length === 0} onClick={() => void installer()}>
-                {occupe() ? "Installation…" : seul ? "Installer" : `Installer (${reste().length})`}
+                {occupe() ? tr("Installation…") : seul ? tr("Installer") : tr("Installer ({length})", { length: reste().length })}
               </button>
             </Show>
           </>
@@ -170,9 +173,13 @@ export default function FichePlugin(props: {
       >
         <p class="muted">
           {props.projet
-            ? `Allumé dans ${props.projet.nom ? `« ${props.projet.nom} »` : "ce projet"} seulement.`
-            : "Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous."}{" "}
-          Un plugin n'ouvre aucun droit : ses cartes demandent le réseau une par une, comme les autres.
+            ? props.projet.nom
+              ? tr("Allumé dans « {nom} » seulement.", { nom: props.projet.nom })
+              : tr("Allumé dans ce projet seulement.")
+            : plugins.some((p) => p.deja !== "remplace")
+              ? tr("Une fois installé, il reste éteint : tu l'allumes dans un projet, ou dans tous.")
+              : tr("Il reste allumé là où il l'était.")}{" "}
+          {tr("Un plugin n'ouvre aucun droit : ses cartes demandent le réseau une par une, comme les autres.")}
         </p>
         <Show when={autre()}>
           {(t) => (
@@ -191,7 +198,7 @@ export default function FichePlugin(props: {
                     <label>
                       <input
                         type="checkbox"
-                        aria-label={`Installer ${fiche.nom}`}
+                        aria-label={tr("Installer {nom}", { nom: fiche.nom })}
                         checked={choisis().includes(fiche.empreinte)}
                         disabled={occupe() || faits().includes(fiche.empreinte)}
                         onChange={() => basculer(fiche.empreinte)}

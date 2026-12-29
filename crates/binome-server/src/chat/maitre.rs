@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use binome_agents::barriere;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_maitre::gestion::{Confie, Ouverture};
 use binome_store::heritage::Effective;
@@ -11,6 +12,16 @@ use super::Inner;
 use crate::maitre::{Chez, verifier};
 
 impl Inner {
+    /// Ce moteur, avec la barrière si ces réglages la veulent
+    /// (`docs/barriere.md`).
+    pub(super) fn derriere(&self, moteur: Engine, effective: &Effective) -> Result<Engine, String> {
+        verifier(effective)?;
+        if !effective.strong_barrier {
+            return Ok(moteur);
+        }
+        barriere::dresser(moteur, &self.agents.search_dirs())
+    }
+
     /// D'où partent les conteneurs du projet, avec ces réglages et le moteur
     /// `moteur` ; `dire` reçoit l'étape longue.
     pub(super) async fn chez(
@@ -19,7 +30,7 @@ impl Inner {
         effective: &Effective,
         dire: impl Fn(&str),
     ) -> Result<Chez, String> {
-        verifier(effective.project_container, effective.nested_podman)?;
+        let moteur = self.derriere(moteur, effective)?;
         if !effective.project_container {
             return Ok(Chez::Machine(moteur));
         }

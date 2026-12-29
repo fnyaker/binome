@@ -1,11 +1,10 @@
 //! Les modèles livrés avec Binome, dans `crates/binome-core/livres/`.
 
-use std::sync::OnceLock;
-
 use super::Modele;
+pub use super::langues::{livres, livres_en};
 
 /// `(modele.json, html, css, js)` de chaque modèle.
-const SOURCES: [(&str, &str, &str, &str); 28] = [
+const SOURCES: [(&str, &str, &str, &str); 30] = [
     (
         include_str!("../../livres/kanban/modele.json"),
         include_str!("../../livres/kanban/carte.html"),
@@ -81,6 +80,7 @@ const SOURCES: [(&str, &str, &str, &str); 28] = [
     ),
     // L'interface dessine elle-même ces cartes : elles n'ont pas de code.
     (include_str!("../../livres/croquis/modele.json"), "", "", ""),
+    (include_str!("../../livres/image/modele.json"), "", "", ""),
     (include_str!("../../livres/flux/modele.json"), "", "", ""),
     (include_str!("../../livres/apercu/modele.json"), "", "", ""),
     (include_str!("../../livres/code/modele.json"), "", "", ""),
@@ -115,6 +115,12 @@ const SOURCES: [(&str, &str, &str, &str); 28] = [
     ),
     (
         include_str!("../../livres/methodes/modele.json"),
+        "",
+        "",
+        "",
+    ),
+    (
+        include_str!("../../livres/recherche/modele.json"),
         "",
         "",
         "",
@@ -157,25 +163,22 @@ pub fn module_livre(source: &str) -> Option<&'static [u8]> {
         .map(|(_, _, wasm)| *wasm)
 }
 
-/// Les modèles livrés, dans l'ordre où l'interface les montre.
-pub fn livres() -> &'static [Modele] {
-    static LIVRES: OnceLock<Vec<Modele>> = OnceLock::new();
-    LIVRES.get_or_init(|| {
-        SOURCES
-            .iter()
-            .map(|(json, html, css, js)| {
-                let mut m: Modele =
-                    serde_json::from_str(json).expect("un modèle livré est lisible");
-                m.html = html.to_string();
-                m.css = css.to_string();
-                m.js = js.to_string();
-                if let Some((_, rust, _)) = MODULES.iter().find(|(id, ..)| *id == m.id) {
-                    m.rust = rust.to_string();
-                }
-                m
-            })
-            .collect()
-    })
+/// Les modèles livrés tels qu'ils sont écrits, dans l'ordre où l'interface les
+/// montre.
+pub(super) fn francais() -> Vec<Modele> {
+    SOURCES
+        .iter()
+        .map(|(json, html, css, js)| {
+            let mut m: Modele = serde_json::from_str(json).expect("un modèle livré est lisible");
+            m.html = html.to_string();
+            m.css = css.to_string();
+            m.js = js.to_string();
+            if let Some((_, rust, _)) = MODULES.iter().find(|(id, ..)| *id == m.id) {
+                m.rust = rust.to_string();
+            }
+            m
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -203,6 +206,7 @@ mod tests {
                 "predictions",
                 "debat",
                 "croquis",
+                "image",
                 "flux",
                 "apercu",
                 "code",
@@ -216,6 +220,7 @@ mod tests {
                 "appareil-electronique",
                 "connaissances",
                 "methodes",
+                "recherche",
                 "thermique",
                 "rust"
             ]
@@ -238,10 +243,12 @@ mod tests {
                     "terminal",
                     "connaissances",
                     "methodes",
+                    "recherche",
                     "qualite",
                     "equipe",
                     "tournoi",
                     "croquis",
+                    "image",
                     "fichier",
                     "navigateur",
                     "editeurFlux",

@@ -1,0 +1,23 @@
+{
+  "Chaque idée est une clé de l'état : \"idee:<id>\" vaut { \"texte\", \"brut\", \"tri\", \"le\", \"confiee\" }, où brut est la transcription exacte si elle diffère, tri vaut \"nouvelle\", \"garder\", \"plus-tard\" ou \"ecartee\", le est la date RFC 3339, et confiee dit que l'humain te l'a confiée. C'est l'humain qui trie : ne change pas tri sans qu'il le demande, et n'exécute pas une idée parce qu'elle est là. Pour en ajouter une : modifier_carte avec etat { \"idee:<id>\": { … } }.": "Each idea is a state key: \"idee:<id>\" holds { \"texte\", \"brut\", \"tri\", \"le\", \"confiee\" }, where brut is the exact transcript if it differs, tri is \"nouvelle\", \"garder\", \"plus-tard\" or \"ecartee\", le is the RFC 3339 date, and confiee says that the human gave it to you. The human does the sorting: do not change tri unless asked, and do not carry out an idea just because it is there. To add one: modifier_carte with etat { \"idee:<id>\": { … } }.",
+  "Confier à l'agent": "Give to the agent",
+  "Confiée à l'agent": "Given to the agent",
+  "Effacer": "Delete",
+  "Garder": "Keep",
+  "Gardées": "Kept",
+  "Idées": "Ideas",
+  "J'ai gardé cette idée : « {idee} ». Ajoute-la au plan ou au kanban du projet, sans la réaliser.": "I am keeping this idea: “{idee}”. Add it to the project's plan or kanban, without carrying it out.",
+  "Les idées notées, à la voix ou au clavier, à trier ensuite : garder, plus tard, écarter.": "Ideas noted by voice or keyboard, to sort later: keep, later, discard.",
+  "Les idées à garder arrivent ici ; tu peux ensuite les confier à l'agent.": "Ideas you keep land here; you can then give them to the agent.",
+  "Les idées à revoir plus tard attendent ici.": "Ideas to look at again later wait here.",
+  "Les idées écartées restent ici jusqu'à ce que tu les effaces.": "Discarded ideas stay here until you delete them.",
+  "Montrer": "Show",
+  "Noter une idée": "Note an idea",
+  "Nouvelle idée": "New idea",
+  "Plus tard": "Later",
+  "Texte exact": "Exact text",
+  "À trier": "To sort",
+  "Écarter": "Discard",
+  "Écartées": "Discarded",
+  "Écris une idée ci-dessus, ou dis-la à voix haute avec « Converser », mode Noter.": "Write an idea above, or say it out loud with “Converse”, “Take notes” mode."
+}

@@ -19,6 +19,7 @@ pub mod defauts;
 pub mod echange;
 pub mod essais;
 pub mod fichiers;
+pub mod historique;
 pub mod images;
 pub mod memoire;
 pub mod modeles;

@@ -6,21 +6,25 @@
 //! `binome associer` : donner l'accès au téléphone du propriétaire (voir `associer`),
 //! et `binome connecter` : relier ce PC à un Binome sur un serveur (voir `connecter`).
 
+mod aide;
 mod associer;
+mod barriere;
 mod capture;
 mod carte;
 mod connecter;
 mod serveur;
+mod worker;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use binome_langue::tr;
 use binome_server::{AppState, Construction, Journal, Sources};
-use binome_store::Store;
-use clap::{Parser, Subcommand};
+use binome_store::{Settings, Store};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -107,6 +111,13 @@ enum Command {
     /// Relie ce PC à un Binome installé sur un serveur, tant que la commande
     /// tourne (docs/connecteur.md). Elle se copie depuis Réglages, « Machines ».
     Connecter(connecter::Options),
+    /// Fait de cette machine Linux un worker d'un serveur Binome : l'installe en
+    /// service et l'inscrit (docs/workers.md). La commande entière se copie
+    /// depuis Réglages, « Machines ».
+    Worker(worker::Options),
+    /// Installe gVisor, que demande le réglage « Barrière renforcée »
+    /// (docs/barriere.md).
+    Barriere(barriere::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -117,7 +128,16 @@ fn main() -> anyhow::Result<()> {
         // SAFETY: le programme commence, aucun autre fil ne lit l'environnement.
         unsafe { std::env::set_var("CANDLE_NUM_THREADS", "1") };
     }
-    let args = Args::parse();
+    let donnees = aide::dossier(std::env::args_os()).map_or_else(projets_par_defaut, Ok);
+    let depart = |data: &anyhow::Result<PathBuf>| {
+        let reglages = data.as_deref().map(reglages).unwrap_or_default();
+        binome_server::langue_de_depart(&reglages, aide::langue_du_systeme().as_deref());
+    };
+    depart(&donnees);
+    let args = Args::from_arg_matches(&aide::traduite(Args::command()).get_matches())
+        .unwrap_or_else(|e| e.exit());
+    let data = args.data.clone().map_or_else(projets_par_defaut, Ok);
+    depart(&data);
     let trousseau = serveur::Trousseau::de_l_environnement();
     // Lus une fois pour toutes : rien de ce que Binome lance ne les reçoit.
     for secret in serveur::SECRETS {
@@ -162,13 +182,29 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
         return associer::lancer(options, args.port, args.token).await;
     }
     if let Some(Command::Connecter(options)) = args.command {
-        return connecter::lancer(options).await;
+        let fin = connecter::lancer(options).await;
+        if let Err(e) = &fin
+            && e.is::<connecter::Definitif>()
+        {
+            eprintln!("Error: {e}");
+            std::process::exit(connecter::Definitif::CODE);
+        }
+        return fin;
+    }
+    if let Some(Command::Worker(options)) = args.command {
+        let fin = worker::lancer(options)?;
+        std::process::exit(fin.code().unwrap_or(1));
+    }
+    if let Some(Command::Barriere(options)) = args.command {
+        let (_dossier, mut commande) = barriere::preparer(&options)?;
+        let fin = commande.status().context("bash introuvable")?;
+        std::process::exit(fin.code().unwrap_or(1));
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;
     if let Some(Command::Capture(options)) = args.command {
         return capture::lancer(options, &data).await;
     }
-    let store = Store::open(&data).with_context(|| format!("ouverture de {}", data.display()))?;
+    let store = Store::open(&data).with_context(|| tr!("ouverture de {}", data.display()))?;
     // Les traces vont dans le terminal et dans le journal technique, que
     // l'humain lit depuis Diagnostic (docs/entretien.md § 3).
     let place = store.settings().unwrap_or_default().journal_size;
@@ -190,6 +226,7 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     let state = AppState::with_voice(store, token.clone(), agents, voice);
     state.suivre_journal(journal);
     let defaut = Sources::default();
+    let proposes = std::env::var("BINOME_PLUGINS_PROPOSES").ok();
     state.suivre_mises_a_jour(
         Construction {
             commit: env!("BINOME_COMMIT").into(),
@@ -200,20 +237,34 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
         Sources {
             npm: std::env::var("BINOME_MAJ_NPM").unwrap_or(defaut.npm),
             github: std::env::var("BINOME_MAJ_GITHUB").unwrap_or(defaut.github),
+            // Un catalogue donné à la main ne se fait pas remplacer.
+            plugins: match &proposes {
+                Some(_) => String::new(),
+                None => std::env::var("BINOME_MAJ_PLUGINS").unwrap_or(defaut.plugins),
+            },
         },
     );
+    // L'API d'un autre GitHub : tests (docs/code.md § 7).
+    if let Ok(adresse) = std::env::var("BINOME_GITHUB_API") {
+        state.set_github(adresse);
+    }
+    // Un faux service de notifications (tests).
+    if let Ok(debut) = std::env::var("BINOME_SONNERIE") {
+        tracing::warn!("notifications permises vers {debut} (BINOME_SONNERIE)");
+        state.set_sonnerie_essai(debut);
+    }
     if let Some(coffre) = trousseau.ouvrir().map_err(anyhow::Error::msg)? {
         state.set_vault(coffre);
     }
     // Un autre catalogue de plugins (docs/plugins.md § 7).
-    if let Ok(f) = std::env::var("BINOME_PLUGINS_PROPOSES") {
-        let json = std::fs::read_to_string(&f).with_context(|| format!("lecture de {f}"))?;
+    if let Some(f) = proposes {
+        let json = std::fs::read_to_string(&f).with_context(|| tr!("lecture de {f}"))?;
         state
             .set_plugins_proposes(&json)
             .map_err(anyhow::Error::msg)?;
     }
     // Les harness lancent ce même programme (`binome mcp …`) pour parler au moteur.
-    state.set_mcp_command(std::env::current_exe().context("chemin de binome introuvable")?);
+    state.set_mcp_command(std::env::current_exe().context(tr!("chemin de binome introuvable"))?);
     state.planifier_mises_a_jour(PREMIERE_VERIFICATION, Duration::from_secs(3600));
     if !args.no_agents {
         // Détection et connexion en arrière-plan : l'interface est utilisable tout de suite.
@@ -224,7 +275,7 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, args.port));
     let listener = TcpListener::bind(addr)
         .await
-        .with_context(|| format!("le port {} est-il déjà utilisé ?", args.port))?;
+        .with_context(|| tr!("le port {} est-il déjà utilisé ?", args.port))?;
     let port = listener.local_addr()?.port();
     let url = format!("http://127.0.0.1:{port}/#token={token}");
 
@@ -235,7 +286,7 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     });
     let cartes = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port_cartes)))
         .await
-        .with_context(|| format!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
+        .with_context(|| tr!("le port des cartes {port_cartes} est-il déjà utilisé ?"))?;
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
 
     // `binome capture` trouve le moteur par là, tant qu'il tourne.
@@ -248,7 +299,9 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     } else {
         &url
     };
-    println!("\n  Binome est prêt : {dite}\n");
+    // D'un seul coup, dernière ligne comprise : qui n'attend que l'adresse peut
+    // fermer la sortie juste après.
+    print!("{}", tr!("\n  Binome est prêt : {url}\n\n", url = dite));
     if !args.no_open
         && let Err(e) = open::that(&url)
     {
@@ -258,8 +311,18 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     binome_server::serve(listener, state).await
 }
 
+/// Les réglages lus sans ouvrir ni créer le dossier : une commande y prend sa
+/// langue. Illisibles, ceux d'origine ; le moteur dira pourquoi.
+fn reglages(data: &Path) -> Settings {
+    std::fs::read(data.join("reglages.json"))
+        .ok()
+        .and_then(|lu| serde_json::from_slice(&lu).ok())
+        .unwrap_or_default()
+}
+
 fn projets_par_defaut() -> anyhow::Result<PathBuf> {
-    let maison = dirs::home_dir().context("dossier personnel introuvable ; précisez --data")?;
+    let maison =
+        dirs::home_dir().context(tr!("dossier personnel introuvable ; précisez --data"))?;
     Ok(maison.join("Binome").join("projets"))
 }
 

@@ -8,6 +8,7 @@
 //! sont décrites dans `docs/canevas-et-sous-agents.md`.
 
 use binome_core::protocol::{MessageStatus, ServerMsg};
+use binome_langue::tr;
 use binome_store::heritage::Workspace;
 use binome_store::{ProjectAgent, ProjectInfo};
 
@@ -84,15 +85,15 @@ fn is_ordinary(agent: &ProjectAgent) -> bool {
 /// Ce qu'on ajoute à une ligne de `lister_agents` : le rôle de l'agent.
 pub(crate) fn role_suffix(agent: &ProjectAgent, agents: &[ProjectAgent]) -> String {
     if super::flux::est_jetable(agent) {
-        " — agent jetable d'un flux".into()
+        tr!(" — agent jetable d'un flux").into()
     } else if agent.is_subagent() {
-        format!(
+        tr!(
             " — sous-agent de {} (copie de {})",
             name_of(agents, agent.spawned_by.as_deref()),
             name_of(agents, agent.based_on.as_deref())
         )
     } else if agent.duplicable {
-        " — dupliquable".into()
+        tr!(" — dupliquable").into()
     } else {
         String::new()
     }
@@ -118,9 +119,13 @@ pub(super) fn name_taken(agents: &[ProjectAgent], name: &str) -> bool {
 /// ou `None` s'il le peut.
 fn role_error(agent: &ProjectAgent) -> Option<&'static str> {
     if agent.is_subagent() {
-        Some("Tu es un sous-agent : tu ne peux pas créer ni tuer de sous-agents.")
+        Some(tr!(
+            "Tu es un sous-agent : tu ne peux pas créer ni tuer de sous-agents."
+        ))
     } else if agent.duplicable {
-        Some("Tu es dupliquable : tu ne peux pas créer ni tuer de sous-agents.")
+        Some(tr!(
+            "Tu es dupliquable : tu ne peux pas créer ni tuer de sous-agents."
+        ))
     } else {
         None
     }
@@ -138,7 +143,7 @@ fn spawn_base<'a>(
         .agents
         .iter()
         .find(|a| a.id == agent_id)
-        .ok_or("Tu ne fais plus partie du projet.")?;
+        .ok_or(tr!("Tu ne fais plus partie du projet."))?;
     if let Some(error) = role_error(me) {
         return Err(error.into());
     }
@@ -148,7 +153,7 @@ fn spawn_base<'a>(
         .iter()
         .find(|a| a.name.trim().to_lowercase() == wanted)
     else {
-        return Err(format!(
+        return Err(tr!(
             "Agent inconnu : « {} ». Utilise lister_agents pour connaître les noms.",
             base.trim()
         ));
@@ -161,11 +166,11 @@ fn spawn_base<'a>(
             .map(|a| a.name.trim())
             .collect();
         let available = if names.is_empty() {
-            "Aucun agent n'est dupliquable dans ce projet.".to_string()
+            tr!("Aucun agent n'est dupliquable dans ce projet.").to_string()
         } else {
-            format!("Dupliquables : {}.", names.join(", "))
+            tr!("Dupliquables : {}.", names.join(", "))
         };
-        return Err(format!(
+        return Err(tr!(
             "« {} » n'est pas dupliquable. {available}",
             base.name.trim()
         ));
@@ -205,7 +210,7 @@ impl Chat {
         } = voulu;
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let (project, actor) = self.caller(agent_id)?;
         let base = spawn_base(&project, agent_id, base)?;
@@ -220,7 +225,7 @@ impl Chat {
             .filter(|a| a.spawned_by.as_deref() == Some(agent_id))
             .count();
         if alive >= limit as usize {
-            return Err(format!(
+            return Err(tr!(
                 "Tu as déjà {alive} sous-agents (limite {limit}) : tue ceux qui ont fini avec tuer_sous_agent."
             ));
         }
@@ -228,7 +233,7 @@ impl Chat {
         let role = role.map(|r| self.role_demande(base, r)).transpose()?;
         let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(name) if name_taken(&project.agents, name) => {
-                return Err(format!("Le nom « {name} » est déjà pris."));
+                return Err(tr!("Le nom « {name} » est déjà pris."));
             }
             Some(name) => name.to_string(),
             // Un sous-agent prend le nom de son rôle, sinon celui de son modèle.
@@ -270,28 +275,25 @@ impl Chat {
             .inner
             .store
             .update_project(&self.inner.project_id, |p| p.agents.push(copy.clone()))
-            .map_err(|e| format!("Création impossible : {e}"))?;
+            .map_err(|e| tr!("Création impossible : {e}"))?;
         self.inner.emit_agents(&info.agents);
         self.inner.post_system(
             &mut st,
-            &format!(
+            &tr!(
                 "{} a créé le sous-agent « {name} » (copie de {base_name}).",
                 actor.name.trim()
             ),
         );
-        let mut answer = format!("Sous-agent « {name} » créé à partir de « {base_name} ».");
+        let mut answer = tr!("Sous-agent « {name} » créé à partir de « {base_name} ».");
         if let Some(mission) = mission.filter(|m| !m.trim().is_empty()) {
             let members = [agent_id.to_string(), copy.id.clone()];
             let (channel, _) = self
                 .inner
                 .open_channel(agent_id, None, &members, true)
-                .map_err(|e| format!("Sous-agent créé, mais pas la mission : {e}"))?;
+                .map_err(|e| tr!("Sous-agent créé, mais pas la mission : {e}"))?;
             let message = new_message(&actor, &channel.id, mission, MessageStatus::Done);
             self.inner.post(&mut st, message);
-            answer.push_str(&format!(
-                " Mission envoyée dans le canal « {} ».",
-                channel.name
-            ));
+            answer.push_str(&tr!(" Mission envoyée dans le canal « {} ».", channel.name));
         }
         Ok(answer)
     }
@@ -303,7 +305,7 @@ impl Chat {
             .agents
             .iter()
             .find(|a| a.id == agent_id)
-            .ok_or("Tu ne fais plus partie du projet.")?;
+            .ok_or(tr!("Tu ne fais plus partie du projet."))?;
         if let Some(error) = role_error(me) {
             return Err(error.into());
         }
@@ -314,13 +316,13 @@ impl Chat {
             .find(|a| a.id == target.trim() || a.name.trim().to_lowercase() == wanted)
             .filter(|a| a.is_subagent());
         let Some(victim) = found else {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » n'est pas un sous-agent : tu ne peux tuer que des sous-agents.",
                 target.trim()
             ));
         };
         self.kill_agent(actor.name.trim(), &victim.id)?;
-        Ok(format!("Sous-agent « {} » tué.", victim.name.trim()))
+        Ok(tr!("Sous-agent « {} » tué.", victim.name.trim()))
     }
 
     /// L'humain tue un sous-agent. Un sous-agent n'en crée pas : il n'y en a
@@ -331,15 +333,15 @@ impl Chat {
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
             .is_some_and(|a| a.is_subagent());
         if !sous_agent {
-            return Err(
+            return Err(tr!(
                 "Seul un sous-agent se tue ; un agent se retire dans les réglages du projet."
-                    .into(),
-            );
+            )
+            .into());
         }
         let humain = humain.trim();
         self.kill_agent(
             if humain.is_empty() {
-                "L'humain"
+                tr!("L'humain")
             } else {
                 humain
             },
@@ -353,7 +355,7 @@ impl Chat {
     pub(crate) fn kill_agent(&self, killer: &str, agent_id: &str) -> Result<(), String> {
         let mut st = self.inner.state.lock().unwrap();
         if st.closed {
-            return Err("Le projet est fermé.".into());
+            return Err(tr!("Le projet est fermé.").into());
         }
         let name = self
             .inner
@@ -362,7 +364,7 @@ impl Chat {
             .ok()
             .and_then(|p| p.agents.into_iter().find(|a| a.id == agent_id))
             .map(|a| a.name.trim().to_string())
-            .ok_or("Cet agent n'existe plus.")?;
+            .ok_or(tr!("Cet agent n'existe plus."))?;
         let info = self
             .inner
             .store
@@ -370,13 +372,11 @@ impl Chat {
                 p.agents.retain(|a| a.id != agent_id);
                 p.pauses.remove(agent_id);
             })
-            .map_err(|e| format!("Suppression impossible : {e}"))?;
+            .map_err(|e| tr!("Suppression impossible : {e}"))?;
         self.inner.stop_runtime(&mut st, agent_id);
         self.inner.emit_agents(&info.agents);
-        self.inner.post_system(
-            &mut st,
-            &format!("{killer} a tué le sous-agent « {name} »."),
-        );
+        self.inner
+            .post_system(&mut st, &tr!("{killer} a tué le sous-agent « {name} »."));
         drop(st);
         self.inner.trier_copies();
         Ok(())

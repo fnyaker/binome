@@ -831,6 +831,19 @@ describe("conversation", () => {
     expect(recu).toHaveBeenCalledTimes(1);
   });
 
+  it("annonce les étapes d'un travail d'image, jusqu'à ce qu'on parte", () => {
+    const { sync, ws } = connected();
+    const recu = vi.fn();
+    const partir = sync.surTravail(recu);
+    const travail = { id: "t", etat: "encours" };
+    ws.receive(JSON.stringify({ type: "imageTravail", travail }));
+    expect(recu.mock.calls).toEqual([[travail]]);
+    expect(sync.chat()).toEqual(emptyChat());
+    partir();
+    ws.receive(JSON.stringify({ type: "imageTravail", travail }));
+    expect(recu).toHaveBeenCalledTimes(1);
+  });
+
   it("annonce où en est un document de bureau, jusqu'à ce qu'on parte", () => {
     const { sync, ws } = connected();
     const recu = vi.fn();

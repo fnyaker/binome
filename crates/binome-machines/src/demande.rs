@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 /// Ce que lance la demande. Un genre ne donne aucun droit de plus : il sert à
@@ -26,13 +27,13 @@ impl Genre {
     /// Son nom au pluriel, pour dire pourquoi une demande attend.
     pub(crate) fn pluriel(self) -> &'static str {
         match self {
-            Self::Fil => "fils",
-            Self::Carte => "cartes",
-            Self::Bureau => "bureaux",
-            Self::Service => "services",
-            Self::Recette => "recettes",
-            Self::Terminal => "terminaux",
-            Self::Outil => "outils",
+            Self::Fil => tr!("fils"),
+            Self::Carte => tr!("cartes"),
+            Self::Bureau => tr!("bureaux"),
+            Self::Service => tr!("services"),
+            Self::Recette => tr!("recettes"),
+            Self::Terminal => tr!("terminaux"),
+            Self::Outil => tr!("outils"),
         }
     }
 
@@ -96,14 +97,14 @@ impl TryFrom<String> for Choix {
     fn try_from(texte: String) -> Result<Self, String> {
         let (sorte, nom) = match texte.split_once(':') {
             None if texte == "auto" => return Ok(Self::Auto),
-            None => return Err(format!("choix de machine inconnu : « {texte} »")),
+            None => return Err(tr!("choix de machine inconnu : « {texte} »")),
             Some(deux) => deux,
         };
         verifier_nom(nom)?;
         match sorte {
             "prefere" => Ok(Self::Prefere(nom.into())),
             "seulement" => Ok(Self::Seulement(nom.into())),
-            _ => Err(format!("choix de machine inconnu : « {texte} »")),
+            _ => Err(tr!("choix de machine inconnu : « {texte} »")),
         }
     }
 }
@@ -123,7 +124,7 @@ impl From<Choix> for String {
 pub fn verifier_nom(nom: &str) -> Result<(), String> {
     let permis = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     if nom.is_empty() || nom.len() > 40 || nom.starts_with('-') || !nom.chars().all(permis) {
-        return Err(format!(
+        return Err(tr!(
             "nom de machine refusé : « {nom} » (minuscules, chiffres et tirets, 40 au plus)"
         ));
     }
@@ -151,7 +152,7 @@ impl TryFrom<f64> for Coeurs {
 
     fn try_from(n: f64) -> Result<Self, String> {
         if !(0.0..=1024.0).contains(&n) {
-            return Err("nombre de cœurs refusé (de 0 à 1024)".into());
+            return Err(tr!("nombre de cœurs refusé (de 0 à 1024)").into());
         }
         Ok(Self((n * 1000.0).round() as u32))
     }
@@ -230,24 +231,24 @@ impl Demande {
     /// moteur de conteneurs.
     pub fn verifier(&self) -> Result<(), String> {
         if self.projet.is_empty() {
-            return Err("demande sans projet".into());
+            return Err(tr!("demande sans projet").into());
         }
         if self.agent.as_deref() == Some("") {
-            return Err("demande avec un agent sans nom".into());
+            return Err(tr!("demande avec un agent sans nom").into());
         }
         let vide = |c: char| c.is_whitespace() || c.is_control();
         if self.image.is_empty() || self.image.starts_with('-') || self.image.contains(vide) {
-            return Err(format!("image refusée : « {} »", self.image));
+            return Err(tr!("image refusée : « {} »", self.image));
         }
         if self.commande.first().is_some_and(String::is_empty) {
-            return Err("commande sans programme".into());
+            return Err(tr!("commande sans programme").into());
         }
         if self.commande.iter().any(|a| a.contains('\0')) {
-            return Err("commande refusée : elle contient un caractère nul".into());
+            return Err(tr!("commande refusée : elle contient un caractère nul").into());
         }
         let b = self.besoins();
         if b.coeurs == Coeurs::default() || b.memoire_mo == 0 {
-            return Err("une demande a besoin d'un peu de cœur et de mémoire".into());
+            return Err(tr!("une demande a besoin d'un peu de cœur et de mémoire").into());
         }
         Ok(())
     }

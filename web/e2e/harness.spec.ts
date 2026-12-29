@@ -20,7 +20,9 @@ async function nettoyer(page: Page) {
     await page.request.delete(`/api/harnesses/${id}/installation`, { headers: entetes });
     await page.request.delete(`/api/harnesses/${id}/connexion`, { headers: entetes });
   }
-  for (const d of [".faux-npm", ".npm-global", ".grok", ".codex", ".kilo"]) rmSync(join(HOME, d), { recursive: true, force: true });
+  // Un harness qui se ferme peut encore y écrire : on efface jusqu'à ce que rien n'y revienne.
+  for (const d of [".faux-npm", ".npm-global", ".grok", ".codex", ".kilo"])
+    await expect(() => rmSync(join(HOME, d), { recursive: true, force: true })).toPass({ timeout: 10_000 });
   const lus = async () => (await page.request.get("/api/harnesses", { headers: entetes })).json();
   await expect.poll(async () => (await lus()).scanning).toBe(false);
   await page.request.post("/api/harnesses/scan", { headers: entetes });
@@ -53,6 +55,7 @@ test("en installer plusieurs d'un coup, en annuler un, les autres se trouvent se
   await f.locator("details.installer > summary").click();
   await expect(rang(f, "grok")).toContainText("xAI, npm, version 1.0.116");
   await expect(rang(f, "cursor")).toContainText("installeur de cursor.com, dernière version");
+  await expect(rang(f, "gemini")).toContainText("Ne marche plus avec un compte Google personnel depuis le 18 juin 2026");
   dire("lent");
   const choisir = f.getByRole("button", { name: "Installer le choix" });
   await expect(choisir).toBeDisabled();

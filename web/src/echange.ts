@@ -3,6 +3,7 @@
 
 import { type ProjectInfo, entetes } from "./api";
 import type { DuProjet } from "./plugins";
+import { region, tr, trn } from "./langues/langue";
 
 /** Un fichier partagé, en octets, au plus : la limite du moteur. */
 const MAX_PARTAGE = 32 * 1024 * 1024;
@@ -53,9 +54,9 @@ export interface Sorti {
 /** Un appel du moteur : son refus est une phrase, à montrer telle quelle. */
 export async function demander(route: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(route, { ...init, headers: { ...init.headers, ...entetes() } }).catch(() => {
-    throw new Error("Binome ne répond pas. Réessaie dans un instant.");
+    throw new Error(tr("Binome ne répond pas. Réessaie dans un instant."));
   });
-  if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error((await res.text()) || tr("Erreur {status}", { status: res.status }));
   return res;
 }
 
@@ -90,12 +91,12 @@ export const echangeApi = {
 
 /** Lit un fichier partagé choisi par l'humain. */
 export async function lireFichier(f: File): Promise<unknown> {
-  if (f.size > MAX_PARTAGE) throw new Error("Ce fichier est trop gros : 32 Mo au plus.");
+  if (f.size > MAX_PARTAGE) throw new Error(tr("Ce fichier est trop gros : 32 Mo au plus."));
   const texte = await f.text();
   try {
     return JSON.parse(texte);
   } catch {
-    throw new Error("Ce fichier n'a pas été partagé par Binome.");
+    throw new Error(tr("Ce fichier n'a pas été partagé par Binome."));
   }
 }
 
@@ -117,27 +118,25 @@ export async function partager(nom: string, p: Partage) {
 export const nomFichier = (nom: string): string =>
   `${nom.replace(/[^\p{L}\p{N}' _-]/gu, " ").replace(/\s+/g, " ").trim() || "partage"}.binome.json`;
 
-const compte = (n: number, un: string, plusieurs = `${un}s`) => (n === 0 ? [] : [`${n} ${n === 1 ? un : plusieurs}`]);
-
 export function direBilan(i: Importe): string {
   const arrives = [
-    ...compte(i.elements, "élément"),
-    ...compte(i.documents, "document"),
-    ...compte(i.flux, "flux", "flux"),
-    ...compte(i.messages, "message"),
-    ...compte(i.fichiers, "fichier"),
-  ];
-  return arrives.length === 0 ? "Le projet est vide." : `Arrivés : ${arrives.join(", ")}.`;
+    i.elements && trn(i.elements, "{n} élément", "{n} éléments"),
+    i.documents && trn(i.documents, "{n} document", "{n} documents"),
+    i.flux && trn(i.flux, "{n} flux", "{n} flux"),
+    i.messages && trn(i.messages, "{n} message", "{n} messages"),
+    i.fichiers && trn(i.fichiers, "{n} fichier", "{n} fichiers"),
+  ].filter(Boolean);
+  return arrives.length === 0 ? tr("Le projet est vide.") : tr("Arrivés : {arrives}.", { arrives: arrives.join(", ") });
 }
 
 export const direDeja = (d: Objet["deja"]): string =>
-  d === "identique" ? "Déjà ici" : d === "nom" ? "Ce nom est pris : il en recevra un autre" : "";
+  d === "identique" ? tr("Déjà ici") : d === "nom" ? tr("Ce nom est pris : il en recevra un autre") : "";
 
-const GENRES = { carte: "Carte", canevas: "Canevas", flux: "Flux", role: "Rôle" };
+const GENRES = { carte: tr("Carte"), canevas: tr("Canevas"), flux: tr("Flux"), role: tr("Rôle") };
 export const libelleGenre = (g: Objet["genre"]): string => GENRES[g];
 
 export function direTaille(octets: number): string {
   const mo = octets / (1024 * 1024);
-  if (mo < 1) return `${Math.ceil(octets / 1024)} Ko`;
-  return `${mo.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+  if (mo < 1) return tr("{ceil} Ko", { ceil: Math.ceil(octets / 1024) });
+  return tr("{mo} Mo", { mo: mo.toLocaleString(region(), { maximumFractionDigits: 1 }) });
 }

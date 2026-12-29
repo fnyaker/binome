@@ -1,5 +1,6 @@
 //! Les opérations sur une carte du document.
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue, ValueOrContainer};
 use serde_json::Value;
 
@@ -19,6 +20,9 @@ pub struct Carte {
     pub createur: Option<String>,
     pub accorde: Option<Vec<String>>,
     pub refuse: Option<Vec<String>>,
+    /// Les fichiers que l'humain lui a donnés lui-même : elle les enregistre
+    /// sans redemander (`docs/cartes.md` § 5).
+    pub confies: Vec<String>,
     pub couleurs: Vec<String>,
     /// Les droits du back-end que l'humain a permis, et ceux qu'il a refusés
     /// (voir [`super::Backend::droits`]).
@@ -64,7 +68,7 @@ fn carte(doc: &LoroDoc, id: &str) -> Result<LoroMap> {
     let e = ops::element(doc, id)?;
     match e.get("kind") {
         Some(ValueOrContainer::Value(LoroValue::String(k))) if k.as_str() == kind::CARTE => Ok(e),
-        _ => Err(CoreError::NotFound(format!("carte {id}"))),
+        _ => Err(CoreError::NotFound(tr!("carte {id}"))),
     }
 }
 
@@ -94,6 +98,7 @@ pub fn lire(doc: &LoroDoc, id: &str) -> Result<Carte> {
         createur: v["createur"].as_str().map(String::from),
         accorde: liste("reseauAccorde"),
         refuse: liste("reseauRefuse"),
+        confies: liste("fichiersConfies").unwrap_or_default(),
         couleurs: liste("couleursPropres").unwrap_or_default(),
         backend_accorde: liste("backendAccorde").unwrap_or_default(),
         backend_refuse: liste("backendRefuse").unwrap_or_default(),
@@ -117,7 +122,7 @@ pub fn ecrire_etat(doc: &LoroDoc, id: &str, cle: &str, valeur: Option<&Value>) -
     let etat = match e.get("etat") {
         Some(ValueOrContainer::Container(c)) if c.is_map() => c
             .into_map()
-            .map_err(|_| CoreError::NotFound(format!("état de {id}")))?,
+            .map_err(|_| CoreError::NotFound(tr!("état de {id}")))?,
         _ => e.insert_container("etat", LoroMap::new())?,
     };
     match valeur {

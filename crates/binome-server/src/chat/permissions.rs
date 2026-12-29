@@ -72,6 +72,10 @@ const OUTILS: [(Famille, &[&str]); 7] = [
             "reserver_fichier",
             "liberer_fichier",
             "diagnostics",
+            "creer_image",
+            "retoucher_image",
+            "retoucher_par_modele",
+            "suivre_image",
         ],
     ),
     (

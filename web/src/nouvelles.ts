@@ -6,6 +6,7 @@ import { createSignal } from "solid-js";
 
 import type { Ligne as Depense } from "./equipe";
 import { prevenir } from "./notifications";
+import { tr } from "./langues/langue";
 import { memes } from "./pareil";
 
 /** Où mène une ligne. */
@@ -173,9 +174,9 @@ const compte = (n: number, un: string, plusieurs: string) => (n === 0 ? [] : [`$
 export function enBref(r: Resume): string | null {
   if (r.changements.length + r.echecs.length + r.attentes.length === 0) return null;
   return [
-    ...compte(r.changements.length, "nouveauté", "nouveautés"),
-    ...compte(r.attentes.length, "chose t'attend", "choses t'attendent"),
-    ...compte(r.echecs.length, "échec", "échecs"),
+    ...compte(r.changements.length, tr("nouveauté"), tr("nouveautés")),
+    ...compte(r.attentes.length, tr("chose t'attend"), tr("choses t'attendent")),
+    ...compte(r.echecs.length, tr("échec"), tr("échecs")),
   ].join(", ");
 }
 
@@ -183,11 +184,11 @@ export type Periode = "absence" | "jour" | "semaine" | "mois" | "tout";
 
 /** Les périodes offertes ; « depuis mon absence » seulement s'il y en a eu une. */
 export const periodes = (visite: Visite | null): { valeur: Periode; libelle: string }[] => [
-  ...(visite?.absence ? [{ valeur: "absence" as const, libelle: "Depuis ma dernière absence" }] : []),
-  { valeur: "jour", libelle: "Dernières 24 heures" },
-  { valeur: "semaine", libelle: "7 derniers jours" },
-  { valeur: "mois", libelle: "30 derniers jours" },
-  { valeur: "tout", libelle: "Depuis le début" },
+  ...(visite?.absence ? [{ valeur: "absence" as const, libelle: tr("Depuis ma dernière absence") }] : []),
+  { valeur: "jour", libelle: tr("Dernières 24 heures") },
+  { valeur: "semaine", libelle: tr("7 derniers jours") },
+  { valeur: "mois", libelle: tr("30 derniers jours") },
+  { valeur: "tout", libelle: tr("Depuis le début") },
 ];
 
 const JOUR = 86_400_000;

@@ -7,6 +7,7 @@ import { avecDossier, avecExclus, decrire, retour } from "../sauvegardes";
 import { Confirmer, Nombre } from "./Champs";
 import { suivi } from "./HarnessSection";
 import Ligne, { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Rubrique « Sauvegardes » des réglages de l'application : quand, combien de
  * temps, où ; puis, par projet (même supprimé), la liste et la restauration
@@ -45,7 +46,7 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
     await refetch();
   };
   const restaurer = async (p: ProjetSauvegarde, nom: string, at: string) => {
-    await agir(() => api.restaurer(p.id, nom), `« ${p.nom} » est revenu au ${dateHeure(at)}.`);
+    await agir(() => api.restaurer(p.id, nom), tr("« {nom} » est revenu au {dateHeure}.", { nom: p.nom, dateHeure: dateHeure(at) }));
     if (erreur() === null) setRevenu(p);
   };
   const lu = () => (liste.error ? undefined : liste());
@@ -58,31 +59,27 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
         <summary>
           <span class="element-nom">{p().nom}</span>
           <Show when={!p().existe}>
-            <span class="chip">supprimé</span>
+            <span class="chip">{tr("supprimé")}</span>
           </Show>
           <Show when={p().erreur}>
-            <span class="chip failed">échec</span>
+            <span class="chip failed">{tr("échec")}</span>
           </Show>
           <span class="small muted">
-            {p().sauvegardes.length === 0 ? "pas encore sauvegardé" : dateHeure(p().sauvegardes[0].at)}
+            {p().sauvegardes.length === 0 ? tr("pas encore sauvegardé") : dateHeure(p().sauvegardes[0].at)}
           </span>
         </summary>
         <Show when={p().erreur}>
-          <p class="error small" role="alert">
-            Dernière sauvegarde automatique impossible : {p().erreur}
-          </p>
+          <p class="error small" role="alert">{tr("Dernière sauvegarde automatique impossible : {erreur}", { erreur: p().erreur })}</p>
         </Show>
         <Show when={p().existe}>
           <button
             class="petit"
             disabled={occupe()}
-            onClick={() => agir(() => api.sauvegarder(id), `« ${p().nom} » est sauvegardé.`)}
-          >
-            Sauvegarder maintenant
-          </button>
+            onClick={() => agir(() => api.sauvegarder(id), tr("« {nom} » est sauvegardé.", { nom: p().nom }))}
+          >{tr("Sauvegarder maintenant")}</button>
         </Show>
         <ul class="liste-sauvegardes">
-          <For each={p().sauvegardes} fallback={<li class="muted small">Aucune copie pour l'instant.</li>}>
+          <For each={p().sauvegardes} fallback={<li class="muted small">{tr("Aucune copie pour l'instant.")}</li>}>
             {(b) => (
               <li data-raison={b.raison}>
                 <div class="element-texte">
@@ -94,14 +91,12 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
                     class="petit discret"
                     disabled={occupe()}
                     onClick={() => void restaurer(p(), b.nom, b.at)}
-                  >
-                    Restaurer
-                  </button>
+                  >{tr("Restaurer")}</button>
                   <Confirmer
-                    nom="Effacer"
-                    confirme="Effacer pour de bon"
+                    nom={tr("Effacer")}
+                    confirme={tr("Effacer pour de bon")}
                     disabled={occupe()}
-                    onOui={() => agir(() => api.supprimerSauvegarde(id, b.nom), "Sauvegarde effacée.")}
+                    onOui={() => agir(() => api.supprimerSauvegarde(id, b.nom), tr("Sauvegarde effacée."))}
                   />
                 </div>
               </li>
@@ -121,13 +116,13 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
   return (
     <section class="sauvegardes">
       <Groupe
-        titre="Sauvegardes"
-        aide="Binome copie chaque projet tout seul. Un dossier de travail choisi hors de Binome n'est pas copié."
+        titre={tr("Sauvegardes")}
+        aide={tr("Binome copie chaque projet tout seul. Un dossier de travail choisi hors de Binome n'est pas copié.")}
       >
-        {nombre("backupEvery", "Sauvegarde automatique toutes les (heures)", 0, 8760, "0 : jamais.")}
-        {nombre("backupDays", "Garder une sauvegarde par jour, pendant (jours)", 1, 3650)}
-        {nombre("backupWeeks", "Puis une par semaine, pendant (semaines)", 0, 520)}
-        <Ligne nom="Sauvegarder aussi les fichiers du projet" refus={refusDe("fichiers")}>
+        {nombre("backupEvery", tr("Sauvegarde automatique toutes les (heures)"), 0, 8760, "0 : jamais.")}
+        {nombre("backupDays", tr("Garder une sauvegarde par jour, pendant (jours)"), 1, 3650)}
+        {nombre("backupWeeks", tr("Puis une par semaine, pendant (semaines)"), 0, 520)}
+        <Ligne nom={tr("Sauvegarder aussi les fichiers du projet")} refus={refusDe("fichiers")}>
           {(l) => (
             <input
               {...l}
@@ -137,7 +132,7 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
             />
           )}
         </Ligne>
-        <Ligne nom="Jamais sauvegardés" aide="Des noms de fichiers ou de dossiers, séparés par des virgules." large refus={refusDe("exclus")}>
+        <Ligne nom={tr("Jamais sauvegardés")} aide={tr("Des noms de fichiers ou de dossiers, séparés par des virgules.")} large refus={refusDe("exclus")}>
           {(l) => (
             <input
               {...l}
@@ -148,8 +143,8 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
           )}
         </Ligne>
         <Ligne
-          nom="Dossier des sauvegardes"
-          aide="Sur un autre disque, il protège aussi d'une panne de celui-ci."
+          nom={tr("Dossier des sauvegardes")}
+          aide={tr("Sur un autre disque, il protège aussi d'une panne de celui-ci.")}
           large
           refus={refusDe("dossier")}
         >
@@ -166,19 +161,17 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
       </Groupe>
       <Groupe
         nu
-        titre="Projets sauvegardés"
-        aide="Restaurer remplace le projet par sa copie ; son état du moment est sauvegardé juste avant."
+        titre={tr("Projets sauvegardés")}
+        aide={tr("Restaurer remplace le projet par sa copie ; son état du moment est sauvegardé juste avant.")}
       >
         <Show when={occupe() || message() || rattrapage()}>
           <div class="element-actions">
             <span class="small" role="status">
-              {occupe() ? "En cours…" : message()}
+              {occupe() ? tr("En cours…") : message()}
             </span>
             <Show when={!occupe() && rattrapage()}>
               {(b) => (
-                <button class="petit" onClick={() => void restaurer(revenu()!, b().nom, b().at)}>
-                  Annuler cette restauration
-                </button>
+                <button class="petit" onClick={() => void restaurer(revenu()!, b().nom, b().at)}>{tr("Annuler cette restauration")}</button>
               )}
             </Show>
           </div>
@@ -191,7 +184,7 @@ export default function SauvegardesSection(props: { settings: Settings; save: (s
         <div class="liste-projets">
           <For
             each={lu()?.projets.map((p) => p.id) ?? []}
-            fallback={<p class="liste-vide">{liste.loading ? "Chargement…" : "Aucun projet à sauvegarder."}</p>}
+            fallback={<p class="liste-vide">{liste.loading ? tr("Chargement…") : tr("Aucun projet à sauvegarder.")}</p>}
           >
             {projet}
           </For>

@@ -2,6 +2,7 @@
 // réglages du projet (voir docs/serveurs-mcp.md). Le moteur revérifie tout.
 
 import type { ProjectAgent, ServeurMcp, VariableMcp } from "./api";
+import { tr, trn } from "./langues/langue";
 
 // Stryker disable next-line MethodExpression: tout en majuscules se compare aussi bien
 const cle = (nom: string) => nom.trim().toLowerCase();
@@ -9,7 +10,7 @@ const cle = (nom: string) => nom.trim().toLowerCase();
 /** Ce que l'humain tape dans le formulaire. */
 export interface Saisie {
   name: string;
-  kind: ServeurMcp["kind"];
+  kind: Exclude<ServeurMcp["kind"], "service">;
   /** La ligne de commande, ou l'adresse. */
   cible: string;
   /** Variables d'environnement ou en-têtes, un `NOM=valeur` par ligne. */
@@ -65,7 +66,7 @@ export function lireVariables(texte: string, separateur: "=" | ":"): VariableMcp
   for (const ligne of texte.split("\n")) {
     if (ligne.trim() === "") continue;
     const i = ligne.indexOf(separateur);
-    if (i < 1) return `« ${ligne.trim()} » : écris NOM${separateur}valeur, une par ligne`;
+    if (i < 1) return tr("« {ligne} » : écris NOM{separateur}valeur, une par ligne", { ligne: ligne.trim(), separateur });
     sortie.push({ name: ligne.slice(0, i).trim(), value: ligne.slice(i + 1).trim() });
   }
   return sortie;
@@ -77,13 +78,13 @@ function lirePorts(texte: string): number[] | string {
   for (const mot of texte.split(/[\s,;]+/)) {
     if (mot === "") continue;
     const port = Number(mot);
-    if (!/^\d+$/.test(mot) || port < 1 || port > 65535) return `« ${mot} » n'est pas un port (1 à 65535)`;
+    if (!/^\d+$/.test(mot) || port < 1 || port > 65535) return tr("« {mot} » n'est pas un port (1 à 65535)", { mot });
     ports.push(port);
   }
   return ports;
 }
 
-const separateurDe = (kind: ServeurMcp["kind"]) => (kind === "command" ? "=" : ":");
+const separateurDe = (kind: Saisie["kind"]) => (kind === "command" ? "=" : ":");
 
 /** Le serveur que décrit la saisie, ou l'erreur en texte. */
 export function serveurDe(s: Saisie): ServeurMcp | string {
@@ -94,14 +95,17 @@ export function serveurDe(s: Saisie): ServeurMcp | string {
   const commun = { name: s.name.trim(), everyone: s.everyone, ports };
   if (s.kind !== "command") return { ...commun, kind: s.kind, url: s.cible.trim(), headers: variables };
   const mots = decouper(s.cible);
-  if (mots === null) return "un guillemet de la commande n'est pas fermé";
+  if (mots === null) return tr("un guillemet de la commande n'est pas fermé");
   return { ...commun, kind: "command", command: mots[0] ?? "", args: mots.slice(1), env: variables };
 }
 
 const lignes = (l: VariableMcp[], separateur: string) => l.map((v) => `${v.name}${separateur}${v.value}`).join("\n");
 
+/** Un serveur que cette page modifie : pas un service relié. */
+export type ServeurSaisi = Exclude<ServeurMcp, { kind: "service" }>;
+
 /** La saisie qui redonne `s`, pour le modifier. */
-export function saisieDe(s: ServeurMcp): Saisie {
+export function saisieDe(s: ServeurSaisi): Saisie {
   const commun = { name: s.name, kind: s.kind, ports: (s.ports ?? []).join(" "), everyone: s.everyone };
   return s.kind === "command"
     ? { ...commun, cible: ligneDeCommande(s.command, s.args), variables: lignes(s.env, "=") }
@@ -109,10 +113,11 @@ export function saisieDe(s: ServeurMcp): Saisie {
 }
 
 /** Le nombre d'outils trouvés par un essai. */
-export const sontOutils = (n: number): string => (n === 0 ? "aucun outil" : n === 1 ? "1 outil" : `${n} outils`);
+export const sontOutils = (n: number): string => (n === 0 ? tr("aucun outil") : trn(n, "{n} outil", "{n} outils"));
 
 /** Comment le serveur se joint, en une ligne. */
 export function resume(s: ServeurMcp): string {
+  if (s.kind === "service") return s.ecriture ? tr("Service relié, lecture et écriture") : tr("Service relié, lecture seule");
   return s.kind === "command" ? ligneDeCommande(s.command, s.args) : s.url;
 }
 
@@ -129,20 +134,20 @@ export function lireConfiguration(texte: string, everyone: boolean): ServeurMcp[
   try {
     racine = objet(JSON.parse(texte));
   } catch {
-    return "Ce texte n'est pas du JSON : copie tout le bloc, accolades comprises.";
+    return tr("Ce texte n'est pas du JSON : copie tout le bloc, accolades comprises.");
   }
   const serveurs = Object.entries(objet(racine?.mcpServers) ?? objet(racine?.servers) ?? racine ?? {});
-  if (serveurs.length === 0) return "Aucun serveur dans cette configuration.";
+  if (serveurs.length === 0) return tr("Aucun serveur dans cette configuration.");
   const sortie: ServeurMcp[] = [];
   for (const [name, brut] of serveurs) {
     const s = objet(brut) ?? {};
-    const url = s.url ?? s.httpUrl;
+    const url = s.url ?? s.httpUrl ?? s.serverUrl;
     if (typeof s.command === "string") {
       const args = Array.isArray(s.args) ? s.args.map(String) : [];
       sortie.push({ name, kind: "command", command: s.command, args, env: paires(s.env), everyone });
     } else if (typeof url === "string") {
       sortie.push({ name, kind: s.type === "sse" ? "sse" : "http", url, headers: paires(s.headers), everyone });
-    } else return `« ${name} » n'a ni commande ni adresse`;
+    } else return tr("« {name} » n'a ni commande ni adresse", { name });
   }
   return sortie;
 }

@@ -1,0 +1,13 @@
+/* « Partager vers Binome » (components/PartageRecu.tsx). */
+.partage-recu { display: flex; flex-direction: column; gap: var(--space-16); }
+.partage-recu > * { margin: 0; }
+.partage-recu blockquote {
+  max-height: 30vh; padding: var(--space-12) var(--space-16); overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--glass-1);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.partage-images, .partage-fichiers { display: flex; flex-wrap: wrap; gap: var(--space-8); padding: 0; list-style: none; }
+.partage-images img { display: block; max-width: 100%; height: 112px; border-radius: var(--radius-field); object-fit: cover; }
+.partage-fichiers { flex-direction: column; overflow-wrap: anywhere; }
+.partage-fichiers li { display: flex; align-items: center; gap: var(--space-8); }
+.partage-champ { display: flex; flex-direction: column; gap: var(--space-4); font-size: var(--size-13); font-weight: 600; }

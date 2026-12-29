@@ -24,6 +24,7 @@ import { liaisonDe } from "../../liaisonCode";
 import type { AgentNomme } from "../../notifier";
 import * as S from "../../schema";
 import type { ProjectSync } from "../../sync";
+import { tr } from "../../langues/langue";
 
 export interface VueAnnotable {
   etendue: () => { pages?: number; lignes?: number; duree?: number };
@@ -116,29 +117,30 @@ export function creerAnnoter(p: {
           etat: "ouverte",
           reponses: [],
         },
-        "annotation posée",
+        tr("annotation posée"),
       );
       setBrouillon(null);
       setChoisie(cle);
     },
-    modifier: (cle: string, texte: string) => changer(cle, { texte }, "annotation modifiée"),
+    modifier: (cle: string, texte: string) => changer(cle, { texte }, tr("annotation modifiée")),
     resoudre: (cle: string, oui: boolean) =>
-      changer(cle, { etat: oui ? "resolue" : "ouverte" }, oui ? "annotation résolue" : "annotation rouverte"),
+      changer(cle, { etat: oui ? "resolue" : "ouverte" }, oui ? tr("annotation résolue") : tr("annotation rouverte")),
     effacer(a: AnnotationLue) {
-      ecrire(a.id, null, "annotation effacée");
-      p.dire("Annotation effacée.", { libelle: "Annuler", agir: () => ecrire(a.id, valeur(a), "annotation remise") });
+      ecrire(a.id, null, tr("annotation effacée"));
+      p.dire(tr("Annotation effacée."), { libelle: tr("Annuler"), agir: () => ecrire(a.id, valeur(a), tr("annotation remise")) });
     },
     async envoyer(a: AnnotationLue, agent: AgentNomme) {
       const f = await image(a.ou);
       const images = f ? [await imagesApi.ajouter(sync.projectId, f, f.name)] : [];
       if (!sync.say(`@${agent.name} ${a.texte}`, FIL, [versAgent(a.id, a)], images))
-        throw new Error("Pas envoyé : la connexion est coupée.");
-      p.dire(`Envoyé à ${agent.name}, dans le fil.`);
+        throw new Error(tr("Pas envoyé : la connexion est coupée."));
+      p.dire(tr("Envoyé à {name}, dans le fil.", { name: agent.name }));
     },
     async citer(ou: Lieu, extrait: string) {
       const titre = etiquette(chemin, ou);
       const f = await image(ou);
-      const text = extrait || `${lieuDe(ou)} de ${nomDe(chemin)}${f ? ", sur l'image jointe" : ""}`;
+      const ici = { lieu: lieuDe(ou), fichier: nomDe(chemin) };
+      const text = extrait || (f ? tr("{lieu} de {fichier}, sur l'image jointe", ici) : tr("{lieu} de {fichier}", ici));
       liaisonDe(sync).citer({ id: `${titre} ${ou.zone ?? ""}`, kind: "code", title: titre, text }, f ? [f] : []);
     },
   };

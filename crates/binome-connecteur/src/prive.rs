@@ -5,6 +5,8 @@ use std::io::{self, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
+use binome_langue::tr;
+
 /// Crée le dossier, lisible par l'humain seul ; un dossier déjà là ne change pas.
 pub fn dossier(chemin: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(chemin)
@@ -14,7 +16,7 @@ pub fn dossier(chemin: &Path) -> io::Result<()> {
 pub fn ecrire(chemin: &Path, contenu: &[u8]) -> io::Result<()> {
     let parent = chemin
         .parent()
-        .ok_or_else(|| io::Error::other("chemin sans dossier"))?;
+        .ok_or_else(|| io::Error::other(tr!("chemin sans dossier")))?;
     dossier(parent)?;
     // `tempfile` crée en 0600.
     let mut f = tempfile::NamedTempFile::new_in(parent)?;

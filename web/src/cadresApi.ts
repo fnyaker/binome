@@ -2,6 +2,7 @@
 
 import { entetes } from "./api";
 import type { Versions } from "./sync";
+import { tr } from "./langues/langue";
 
 /** Ce qu'on range : un cadre, des éléments ou un canevas. */
 export type ARanger = { cadre: string } | { elements: string[] } | { canevas: string };
@@ -14,6 +15,6 @@ export async function ranger(projet: string, quoi: ARanger): Promise<{ elements:
     body: JSON.stringify(quoi),
   });
   const texte = await res.text();
-  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
   return JSON.parse(texte);
 }

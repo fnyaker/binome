@@ -4,6 +4,7 @@ import { actionsOffertes } from "../actions";
 import { raccourcis, regles } from "../raccourcis";
 import { retours } from "../retours";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 /** Tous les raccourcis, avec ceux que l'humain a réglés. */
 export default function Raccourcis(props: { onClose: () => void }) {
@@ -13,7 +14,7 @@ export default function Raccourcis(props: { onClose: () => void }) {
     retours.apres(() => actionsOffertes(null).find((a) => a.cle === "reglages:raccourcis")?.agir());
   };
   return (
-    <Modal title="Raccourcis clavier" onClose={props.onClose} pied={<button onClick={reglerLesTouches}>Changer les raccourcis</button>}>
+    <Modal title={tr("Raccourcis clavier")} onClose={props.onClose} pied={<button onClick={reglerLesTouches}>{tr("Changer les raccourcis")}</button>}>
       <For each={raccourcis(regles())}>
         {(g) => (
           <section class="raccourcis">

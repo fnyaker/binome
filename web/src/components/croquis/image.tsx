@@ -5,6 +5,7 @@ import { HAUTEUR, LARGEUR, type Mesurer, type Trait, corps, encreDe, epaisseur, 
 import { type Image, encoder, toile } from "../imagesNavigateur";
 import { base } from "./Feuille";
 import { dessiner } from "./trace";
+import { tr } from "../../langues/langue";
 
 /** Plus de pixels que d'unités : un agent relit mieux les petits textes. */
 const NET = 1.25;
@@ -37,7 +38,7 @@ export async function imageDe(feuille: HTMLElement, traits: Trait[], fond: strin
       const i = new Image();
       i.src = fond;
       await i.decode().catch(() => {
-        throw new Error("L'image de fond ne se lit pas : choisis-en une autre, ou retire-la.");
+        throw new Error(tr("L'image de fond ne se lit pas : choisis-en une autre, ou retire-la."));
       });
       const [w, h] = [i.naturalWidth || 300, i.naturalHeight || 150];
       const k = Math.min(LARGEUR / w, HAUTEUR / h);

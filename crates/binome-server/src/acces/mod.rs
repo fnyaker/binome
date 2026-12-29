@@ -140,6 +140,11 @@ impl Actif {
         format!("{}:{port}", self.nom)
     }
 
+    /// Son nom est-il une simple adresse IP ?
+    pub(crate) fn par_adresse(&self) -> bool {
+        self.nom.parse::<IpAddr>().is_ok()
+    }
+
     /// L'origine de l'interface.
     pub(crate) fn origine(&self) -> String {
         self.origine_de(self.port)
@@ -236,7 +241,7 @@ impl Acces {
     }
 
     /// Cet appareil est-il encore associé, et l'accès ouvert ?
-    fn admet(&self, id: &str) -> bool {
+    pub(crate) fn admet(&self, id: &str) -> bool {
         let appareils = self.appareils.lock().unwrap();
         self.actif().is_some()
             && appareils
@@ -434,6 +439,8 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
     // projets), ou lance un programme hors conteneur.
     let a_lui_seul = route.starts_with("/api/acces")
         || route.starts_with("/api/machines")
+        // Le courrier et les fichiers de l'humain.
+        || route.starts_with("/api/services")
         || route == "/api/serveurs-mcp/essai"
         || route == "/api/plugins/dossier"
         || route.contains("/harnesses/{id}/installation")
@@ -462,6 +469,9 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
                     // Qui a cette adresse lance le flux sans être associé.
                     "/api/projects/{id}/flux/{flux}/adresse",
                     "/api/secrets",
+                    "/api/github",
+                    // Les clés des modèles d'images, et leur essai.
+                    "/api/images",
                     "/api/sauvegardes",
                     "/api/mises-a-jour",
                     "/api/voix/modeles",
@@ -649,6 +659,19 @@ mod tests {
             port_cartes: 7071,
             emplacements: Emplacements::new(vec![7072, 7073]),
         }));
+    }
+
+    #[test]
+    fn un_nom_n_est_pas_une_adresse() {
+        for (nom, adresse) in [("pc.exemple.ts.net", false), ("192.168.1.4", true)] {
+            let a = Actif {
+                nom: nom.into(),
+                port: 1,
+                port_cartes: 2,
+                emplacements: Emplacements::new(vec![]),
+            };
+            assert_eq!(a.par_adresse(), adresse, "{nom}");
+        }
     }
 
     fn entetes(liste: &[(&'static str, &'static str)]) -> HeaderMap {
@@ -984,6 +1007,7 @@ mod tests {
         for (m, r) in [
             (&put, "/api/acces"),
             (&post, "/api/projects/{id}/mcp"),
+            (&post, "/api/projects/{id}/services/{service}/mcp"),
             (&post, "/api/captures"),
         ] {
             let refus = interdit(m, r, A_LUI).unwrap();
@@ -997,6 +1021,9 @@ mod tests {
             (&post, "/api/serveurs-mcp/essai"),
             (&post, "/api/plugins/dossier"),
             (&get, "/api/machines"),
+            (&get, "/api/services"),
+            (&post, "/api/services/{id}/relier"),
+            (&del, "/api/services/{id}"),
             (&post, "/api/machines/code"),
             (&del, "/api/machines/{id}"),
             (&post, "/api/harnesses/{id}/installation"),
@@ -1031,7 +1058,11 @@ mod tests {
             (&put, "/api/settings"),
             (&put, "/api/projects/{id}/settings"),
             (&put, "/api/secrets"),
+            (&post, "/api/github/connexion"),
             (&del, "/api/secrets"),
+            (&put, "/api/images/modeles/{modele}/cle"),
+            (&del, "/api/images/modeles/{modele}/cle"),
+            (&post, "/api/images/essai"),
             (&post, "/api/sauvegardes/{id}/{nom}/restaurer"),
             (&post, "/api/place/nettoyer"),
             (&get, "/api/place"),
@@ -1066,6 +1097,12 @@ mod tests {
         for (m, r) in [
             (&get, "/api/settings"),
             (&get, "/api/secrets"),
+            (
+                &post,
+                "/api/projects/{id}/code/github/{proprietaire}/{nom}/demandes/{n}/fusionner",
+            ),
+            (&get, "/api/images/modeles"),
+            (&post, "/api/projects/{id}/images/modifier"),
             (&get, "/api/projects/{id}/flux/{flux}/adresse"),
             (&post, "/api/projects/{id}/flux/{flux}/lancer"),
             (&get, "/api/moi"),

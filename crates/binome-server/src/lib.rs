@@ -16,6 +16,7 @@
 //! - `GET  /api/folders?path=`            — sous-dossiers du dossier personnel (sélecteur, voir `docs/dossiers.md`)
 //! - `POST /api/emergency-stop`           — arrêt d'urgence d'un projet ou de tout (voir `docs/securite.md`)
 //! - `GET  /api/notifications`          — ce qui attend et ce qui a échoué dans les projets ouverts (voir `docs/notifications.md`)
+//! - `GET|PUT|DELETE /api/sonnerie`, `POST /api/sonnerie/essai` — prévenir cet appareil, Binome fermé (voir `docs/sonner.md`)
 //! - `GET  /api/projects/{id}/resume`    — `?depuis=&moi=&nom=` : la même chose, ce qui a changé et des chiffres
 //! - `GET  /api/diagnostic`             — ce qui marche et ce qui manque sur le PC (voir `docs/diagnostic.md`)
 //! - `GET  /api/place`, `POST /api/place/nettoyer` — ce que Binome prend sur le disque (voir `docs/entretien.md`)
@@ -24,6 +25,7 @@
 //! - `GET  /api/connexion` — Internet manque-t-il, et ce qui marche sans lui
 //! - `GET  /api/network-lists`            — listes toutes faites du réseau des conteneurs
 //! - `GET|PUT|DELETE /api/secrets`        — coffre de secrets (noms seulement en lecture)
+//! - `/api/services…`, `POST /api/projects/{id}/services/{service}/mcp?agent=` — services reliés (voir `docs/services-relies.md`)
 //! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
@@ -36,6 +38,7 @@
 //! - `/api/projects/{id}/code/…`          — fichiers, versions et propositions (voir `docs/code.md`)
 //! - `/api/projects/{id}/flux/…`            — flux de travail (voir `docs/flux.md`)
 //! - `/api/projects/{id}/methodes/…` — manières de faire (voir `docs/methodes.md`)
+//! - `/api/projects/{id}/historique/…` — conversations importées (voir `docs/historique.md`)
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
@@ -43,6 +46,7 @@
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
+//! - `/api/projects/{id}/code/github…`, `/api/github/connexion` — demandes de fusion (voir `docs/code.md` § 7)
 //! - tout le reste                        — interface web embarquée
 //!
 //! Toutes les routes `/api` (sauf `health`) et `/ws` exigent le jeton de
@@ -62,6 +66,7 @@ mod chat;
 mod code;
 mod coffre;
 mod connaissances;
+mod connexions;
 mod conversation;
 mod croquis;
 mod depot;
@@ -69,14 +74,17 @@ mod diagnostic;
 mod documents;
 mod echange;
 mod entretien;
+mod historique;
 pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
 mod flux;
+mod github;
 mod harness;
 mod hublot;
 mod images;
 mod langages;
+mod langue;
 mod machines;
 mod maitre;
 mod mcp;
@@ -92,11 +100,13 @@ mod recettes;
 mod reseau;
 mod resume;
 mod retard;
+mod retouche;
 mod room;
 mod rust;
 pub(crate) mod sauvegardes;
 mod security;
 mod serveurs_essai;
+mod sonner;
 mod surveillance;
 mod terminal;
 mod tournois;
@@ -135,6 +145,8 @@ pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
 pub use cartes::origine::serve_cards;
 pub use connaissances::{Charger as ChargerSens, texte_pdf};
+pub use connexions::catalogue::Adresses;
+pub use langue::de_depart as langue_de_depart;
 pub use reseau::sortie_des_images;
 pub use room::Room;
 
@@ -168,8 +180,12 @@ struct Inner {
     maj: entretien::maj::Suivi,
     sauvegardes: sauvegardes::Suivi,
     acces: acces::Acces,
+    /// Où est l'API de GitHub.
+    github: Mutex<String>,
+    sonnerie: sonner::Sonnerie,
     harness: harness::Harness,
     machines: Arc<machines::Machines>,
+    liaisons: connexions::Liaisons,
     /// Les plugins proposés (`docs/plugins.md` § 7).
     plugins_proposes: Mutex<Arc<[plugins::catalogue::Propose]>>,
 }
@@ -203,6 +219,10 @@ impl AppState {
         let token = token.into();
         let default_models = voice.manager().dir();
         let acces = acces::Acces::new(&store);
+        let proposes = plugins::depot::Depot::de(&store)
+            .catalogue()
+            .unwrap_or_else(plugins::catalogue::livre);
+        let sonnerie = sonner::Sonnerie::new(store.root());
         let harness = harness::Harness::new(&agents);
         let maitres = maitre::maitres(&store);
         Self {
@@ -226,9 +246,12 @@ impl AppState {
                 sauvegardes: Default::default(),
                 maj: Default::default(),
                 acces,
+                github: Mutex::new(github::API.into()),
+                sonnerie,
                 harness,
                 machines: Default::default(),
-                plugins_proposes: Mutex::new(plugins::catalogue::livre().into()),
+                liaisons: Default::default(),
+                plugins_proposes: Mutex::new(proposes.into()),
             }),
         }
     }
@@ -259,8 +282,21 @@ impl AppState {
         &self.inner.acces
     }
 
+    pub(crate) fn sonnerie(&self) -> &sonner::Sonnerie {
+        &self.inner.sonnerie
+    }
+
     pub(crate) fn harness(&self) -> &harness::Harness {
         &self.inner.harness
+    }
+
+    pub(crate) fn liaisons(&self) -> &connexions::Liaisons {
+        &self.inner.liaisons
+    }
+
+    /// Remplace les adresses des services livrés (tests).
+    pub fn set_services(&self, adresses: Adresses) {
+        self.inner.liaisons.remplacer(adresses);
     }
 
     pub(crate) fn machines(&self) -> &Arc<machines::Machines> {
@@ -280,8 +316,12 @@ impl AppState {
     /// Un autre catalogue de plugins (essais, `BINOME_PLUGINS_PROPOSES`).
     pub fn set_plugins_proposes(&self, json: &str) -> Result<(), String> {
         let lus: Vec<_> = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        *self.inner.plugins_proposes.lock().unwrap() = lus.into();
+        self.poser_plugins_proposes(lus);
         Ok(())
+    }
+
+    pub(crate) fn poser_plugins_proposes(&self, l: Vec<plugins::catalogue::Propose>) {
+        *self.inner.plugins_proposes.lock().unwrap() = l.into();
     }
 
     /// Le port de l'interface ; 0 tant qu'elle n'est pas servie.
@@ -528,6 +568,7 @@ impl AppState {
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
+            r.retouches.arreter_tout(r, "Arrêt d'urgence.");
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -933,21 +974,26 @@ pub fn router(state: AppState) -> Router {
         .merge(machines::routes())
         .merge(code::api::routes())
         .merge(connaissances::api::routes())
+        .merge(historique::routes())
         .merge(methodes::api::routes())
         .merge(croquis::routes())
         .merge(moments::routes())
         .merge(documents::api::routes())
+        .merge(retouche::api::routes())
         .merge(tournois::routes())
         .merge(depot::api::routes())
+        .merge(github::api::routes())
         .merge(echange::routes())
         .merge(plugins::routes())
         .merge(diagnostic::routes())
         .merge(entretien::routes())
         .merge(resume::routes())
+        .merge(sonner::routes())
         .merge(chat::fil::routes())
         .route("/ws/projects/{id}", get(ws::upgrade))
         .merge(terminal::api::routes())
         .merge(harness::routes())
+        .merge(connexions::api::routes())
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
@@ -963,6 +1009,10 @@ pub fn router(state: AppState) -> Router {
         ));
     let mcp = Router::new()
         .route("/api/projects/{id}/mcp", post(mcp_endpoint))
+        .route(
+            "/api/projects/{id}/services/{service}/mcp",
+            post(connexions::relais::recevoir),
+        )
         .layer(middleware::from_fn(acteur::retenir))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -981,7 +1031,12 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/associer", post(acces::api::associer))
+        .route(connexions::api::RETOUR, get(connexions::api::retour))
         .route(binome_connecteur::CHEMIN, get(machines::lien))
+        .route(
+            "/api/machines/programme/{jeton}",
+            get(machines::programme::donner),
+        )
         .route(
             "/api/appels/{projet}/{flux}/{secret}",
             post(flux::appels::recevoir).layer(axum::extract::DefaultBodyLimit::max(
@@ -1060,6 +1115,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
     state.planifier_sauvegardes(sauvegardes::PERIODE);
     state.appliquer_acces().await;
+    state.guetter_les_sonneries();
 
     let arret = state.clone();
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
@@ -1314,7 +1370,7 @@ async fn get_settings(State(s): State<AppState>) -> Result<Json<Settings>, ApiEr
 /// La consigne que Binome donne d'office aux agents, que les réglages montrent
 /// et laissent récrire.
 async fn get_agent_guidance() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "texte": heritage::DEFAULT_AGENT_GUIDANCE }))
+    Json(serde_json::json!({ "texte": heritage::default_agent_guidance() }))
 }
 
 /// Enregistre les réglages et les applique : un agent coché est contacté.
@@ -1322,6 +1378,7 @@ async fn put_settings(
     State(s): State<AppState>,
     Json(mut settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
+    langue::verifier(settings.language.as_deref()).map_err(ApiError::BadRequest)?;
     binome_store::settings::validate_accent(settings.accent.as_deref())
         .map_err(ApiError::BadRequest)?;
     heritage::validate_limits(settings.cpus, settings.memory).map_err(ApiError::BadRequest)?;
@@ -1360,9 +1417,14 @@ async fn put_settings(
     binome_store::settings::validate_shortcuts(&settings).map_err(ApiError::BadRequest)?;
     regles_reseau::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
     permissions::normalize_settings(&mut settings).map_err(ApiError::BadRequest)?;
-    settings.mcp_servers =
-        serveurs_mcp::valider(&settings.mcp_servers).map_err(ApiError::BadRequest)?;
+    settings.image_models = binome_store::modeles_image::valider(&settings.image_models)
+        .map_err(ApiError::BadRequest)?;
     let saved = s.store().settings()?;
+    // Une page d'avant ce réglage ne l'efface pas.
+    settings.language = settings.language.or(saved.language.clone());
+    settings.mcp_servers =
+        serveurs_mcp::valider_reglages(&settings.mcp_servers, &saved.mcp_servers)
+            .map_err(ApiError::BadRequest)?;
     // Les secrets se règlent par `/api/secrets` : une page restée ouverte
     // n'efface pas ceux ajoutés depuis.
     settings.secrets = saved.secrets.clone();
@@ -1383,6 +1445,7 @@ async fn put_settings(
         })
         .map_err(ApiError::BadRequest)?;
     s.store().save_settings(&settings)?;
+    langue::poser(&settings);
     s.apply_models_dir(&settings);
     s.regler_les_places(&settings);
     if let Some(j) = s.coffre().journal() {

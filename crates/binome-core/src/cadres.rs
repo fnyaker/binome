@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 
 use crate::ops::{self, ElementInfo, string_of};
@@ -186,12 +187,12 @@ fn admis(doc: &LoroDoc, canevas: &str, ids: &[String]) -> Result<Vec<ElementInfo
     for id in ids {
         let e = ops::element_info(doc, id)?;
         if e.kind == kind::CADRE {
-            return Err(CoreError::Refus(format!(
+            return Err(CoreError::Refus(tr!(
                 "Un cadre n'entre pas dans un autre cadre ({id})."
             )));
         }
         if e.canvas != canevas {
-            return Err(CoreError::Refus(format!(
+            return Err(CoreError::Refus(tr!(
                 "L'élément {id} n'est pas sur le canevas du cadre."
             )));
         }

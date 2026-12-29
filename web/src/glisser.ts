@@ -5,6 +5,7 @@ import { avecContenu, cadreDe, libres, rejoindre, sous } from "./cadres";
 import type { Point } from "./gestes";
 import { moveElement, resizeElement } from "./schema";
 import type { ProjectSync } from "./sync";
+import { tr } from "./langues/langue";
 
 export type Mode = "move" | "resize";
 
@@ -36,7 +37,7 @@ export function tenir(
           else resizeElement(d, e.id, e.w + p.x, e.h + p.y);
         }
       },
-      mode === "move" ? "déplacement" : "redimensionnement",
+      mode === "move" ? tr("déplacement") : tr("redimensionnement"),
     );
     surCadres([...new Set(seuls().map((id) => sous(elements, id)))].filter((c) => c !== null));
   };
@@ -54,7 +55,7 @@ export function tenir(
         ecrire();
       }
       surCadres([]);
-      if (seuls().some((id) => sous(elements, id) !== cadreDe(elements, id))) sync.edit((d) => rejoindre(d, tous), "déplacement");
+      if (seuls().some((id) => sous(elements, id) !== cadreDe(elements, id))) sync.edit((d) => rejoindre(d, tous), tr("déplacement"));
       sync.undo.degrouper();
     },
   };

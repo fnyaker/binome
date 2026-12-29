@@ -1,0 +1,7 @@
+{
+  "Après chaque commit, un agent écrit trois questions sur ce qui vient de changer, dans la carte Quiz.": "After each commit, an agent writes three questions about what just changed, in the Quiz card.",
+  "Départ": "Start",
+  "Questions": "Questions",
+  "Quiz après un commit": "Quiz after a commit",
+  "Écris trois questions sur ce commit dans la carte Quiz du projet (modèle quiz : lire_modele en donne la forme, lister_canevas et lire_canevas trouvent la carte ; crée-la s'il n'y en a pas). Elles vérifient que l'humain comprend le code : pourquoi ce choix, que se passe-t-il si une valeur change, où est le piège. Pas de question sur un nom ou un détail de syntaxe. Un commit qui n'apprend rien (mise en forme, texte) : n'écris aucune question et dis-le. Ne change aucun fichier.\n\nCommit {{ entree.commit }} : {{ entree.titre }}\n{{ entree.diff }}": "Write three questions about this commit in the project's Quiz card (template quiz: lire_modele gives its format, lister_canevas and lire_canevas find the card; create it if there is none). They check that the human understands the code: why this choice, what happens if a value changes, where the trap is. No question about a name or a syntax detail. If a commit teaches nothing (formatting, text): write no question and say so. Do not change any file.\n\nCommit {{ entree.commit }}: {{ entree.titre }}\n{{ entree.diff }}"
+}

@@ -5,9 +5,11 @@ import { type Elements, cachee, cadreDe, estCadre, lecture, membres } from "../c
 import { estCode } from "../code";
 import { estConnaissances } from "../connaissances";
 import { estMethodes } from "../methodes";
+import { estRecherche } from "../recherche";
 import { estEquipe } from "../equipe";
 import { estTournoi } from "../tournoi";
 import { estCroquis } from "../croquis";
+import { estCarteImage } from "../image";
 import type { NomIcone } from "../components/Icone";
 import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
@@ -32,9 +34,11 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estFichier(e)) return "document";
   if (estConnaissances(e)) return "livre";
   if (estMethodes(e)) return "journal";
+  if (estRecherche(e)) return "recherche";
   if (estEquipe(e)) return "equipe";
   if (estTournoi(e)) return "tournoi";
   if (estCroquis(e)) return "crayon";
+  if (estCarteImage(e)) return "image";
   if (estCarteFlux(e)) return "flux";
   if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
@@ -49,9 +53,11 @@ function typeDe(e: ElementJSON): string {
   if (estFichier(e)) return "Fichier";
   if (estConnaissances(e)) return "Connaissances";
   if (estMethodes(e)) return "Méthodes";
+  if (estRecherche(e)) return "Recherche";
   if (estEquipe(e)) return "Équipe";
   if (estTournoi(e)) return "Tournoi";
   if (estCroquis(e)) return "Croquis";
+  if (estCarteImage(e)) return "Image";
   if (estCarteFlux(e)) return "Flux";
   if (estQualite(e)) return "Qualité";
   if (estHublot(e)) return "Hublot";

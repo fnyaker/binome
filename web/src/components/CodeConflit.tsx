@@ -4,12 +4,12 @@
 import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import { type Choix, type Fusion, resoudre } from "../differences";
-import { compter } from "../mots";
+import { tr, trn } from "../langues/langue";
 
 const GESTES: { id: Choix; nom: string }[] = [
-  { id: "mien", nom: "Ma version" },
-  { id: "disque", nom: "Celle du disque" },
-  { id: "deux", nom: "Les deux" },
+  { id: "mien", nom: tr("Ma version") },
+  { id: "disque", nom: tr("Celle du disque") },
+  { id: "deux", nom: tr("Les deux") },
 ];
 
 /** Lignes montrées avant et après un passage. */
@@ -43,18 +43,18 @@ export default function CodeConflit(props: {
     <div class="code-conflit">
       <div class="code-conflit-tete">
         <p>
-          <strong>Toi et le disque avez changé les mêmes lignes.</strong>{" "}
-          <span class="muted">Choisis ce qui reste ; rien n'est écrit avant.</span>
+          <strong>{tr("Toi et le disque avez changé les mêmes lignes.")}</strong>{" "}
+          <span class="muted">{tr("Choisis ce qui reste ; rien n'est écrit avant.")}</span>
         </p>
       </div>
       <div class="code-conflit-liste">
         <For each={conflits()}>
           {(c) => (
-            <section class="conflit" aria-label={`Passage ${c.rang + 1} sur ${fusion().conflits}`}>
+            <section class="conflit" aria-label={tr("Passage {rang} sur {total}", { rang: c.rang + 1, total: fusion().conflits })}>
               <pre class="conflit-autour">{c.avant.join("\n")}</pre>
-              <Cote nom="Ma version" lignes={c.mien} ecarte={choix()[c.rang] === "disque"} classe="mien" />
-              <Cote nom="Sur le disque" lignes={c.disque} ecarte={choix()[c.rang] === "mien"} classe="disque" />
-              <div class="segments" role="group" aria-label={`Garder, passage ${c.rang + 1}`}>
+              <Cote nom={tr("Ma version")} lignes={c.mien} ecarte={choix()[c.rang] === "disque"} classe="mien" />
+              <Cote nom={tr("Sur le disque")} lignes={c.disque} ecarte={choix()[c.rang] === "mien"} classe="disque" />
+              <div class="segments" role="group" aria-label={tr("Garder, passage {rang}", { rang: c.rang + 1 })}>
                 <For each={GESTES}>
                   {(g) => (
                     <button
@@ -77,18 +77,14 @@ export default function CodeConflit(props: {
         </For>
       </div>
       <footer class="code-pied small">
-        <span>{reste() > 0 ? `Encore ${compter(reste(), "passage")} à choisir.` : "Tout est choisi."}</span>
+        <span>{reste() > 0 ? trn(reste(), "Encore {n} passage à choisir.", "Encore {n} passages à choisir.") : tr("Tout est choisi.")}</span>
         <span class="code-pied-gestes">
-          <button class="court" onClick={() => props.onPlusTard()}>
-            Plus tard
-          </button>
+          <button class="court" onClick={() => props.onPlusTard()}>{tr("Plus tard")}</button>
           <button
             class="court primary"
             disabled={reste() > 0 || props.occupe}
             onClick={() => props.onEnregistrer(resoudre(fusion(), choix())!)}
-          >
-            Enregistrer
-          </button>
+          >{tr("Enregistrer")}</button>
         </span>
       </footer>
     </div>
@@ -99,7 +95,7 @@ function Cote(props: { nom: string; lignes: string[]; ecarte: boolean; classe: s
   return (
     <div class={`conflit-cote ${props.classe}`} classList={{ ecarte: props.ecarte }}>
       <span class="etiquette">{props.nom}</span>
-      <Show when={props.lignes.length > 0} fallback={<p class="muted small">Rien : ces lignes sont retirées.</p>}>
+      <Show when={props.lignes.length > 0} fallback={<p class="muted small">{tr("Rien : ces lignes sont retirées.")}</p>}>
         <pre>{props.lignes.join("\n")}</pre>
       </Show>
     </div>

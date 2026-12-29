@@ -6,6 +6,7 @@ use std::process::Stdio;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use binome_langue::tr;
 use regex::Regex;
 use tokio::process::Command;
 
@@ -99,7 +100,7 @@ pub(super) async fn capturer(
     attente: Duration,
     domaines: Option<&[String]>,
 ) -> Result<Capture, String> {
-    let rate = |e: std::io::Error| format!("Capture impossible : {e}.");
+    let rate = |e: std::io::Error| tr!("Capture impossible : {e}.");
     let dossier = tempfile::tempdir().map_err(rate)?;
     let image = dossier.path().join("apercu.png");
     let profil = dossier.path().join("profil");
@@ -113,12 +114,12 @@ pub(super) async fn capturer(
         .output();
     let sortie = tokio::time::timeout(DELAI, sortie)
         .await
-        .map_err(|_| "Capture impossible : le navigateur n'a pas fini à temps.".to_string())?
+        .map_err(|_| tr!("Capture impossible : le navigateur n'a pas fini à temps.").to_string())?
         .map_err(rate)?;
     let journal = String::from_utf8_lossy(&sortie.stderr);
     let png = std::fs::read(&image).map_err(|_| {
         let fin: Vec<&str> = journal.lines().rev().take(3).collect();
-        format!(
+        tr!(
             "Capture impossible : le navigateur n'a pas rendu d'image. {}",
             fin.into_iter().rev().collect::<Vec<_>>().join(" / ")
         )

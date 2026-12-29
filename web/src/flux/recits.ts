@@ -2,6 +2,7 @@
 
 import type { ElementJSON } from "../schema";
 import { type Champ, type Flux, identifiant, questionDe } from "./modele";
+import { region, tr } from "../langues/langue";
 
 export type Etat = "attente" | "en-cours" | "reussie" | "refusee" | "echouee" | "arretee" | "interrompue";
 export type EtatEtape = "en-cours" | "pause" | "humain" | "finie" | "echouee" | "arretee";
@@ -75,34 +76,35 @@ export function recevoir(avant: Recit[], m: MessageFlux): Recit[] {
 export const enCours = (r: Pick<Recit, "etat">): boolean => r.etat === "attente" || r.etat === "en-cours";
 
 const ETATS: Record<Etat, string> = {
-  attente: "Attend son tour",
-  "en-cours": "En cours",
-  reussie: "Réussi",
-  refusee: "Refusé",
-  echouee: "Échoué",
-  arretee: "Arrêté",
-  interrompue: "Interrompu",
+  attente: tr("Attend son tour"),
+  "en-cours": tr("En cours"),
+  reussie: tr("Réussi"),
+  refusee: tr("Refusé"),
+  echouee: tr("Échoué"),
+  arretee: tr("Arrêté"),
+  interrompue: tr("Interrompu"),
 };
 /** L'état d'une exécution ; une question posée, ou une étape prête qui attend
  * son départ, passe devant. */
 export const direEtat = (r: Pick<Recit, "etat" | "demandes"> & Partial<Pick<Recit, "etapes">>): string => {
   const attend = (r.demandes?.length ?? 0) > 0 || Object.values(r.etapes ?? {}).some((e) => e.etat === "pause");
-  return enCours(r) && attend ? "T'attend" : ETATS[r.etat];
+  return enCours(r) && attend ? tr("T'attend") : ETATS[r.etat];
 };
 
 const ETATS_ETAPE: Record<EtatEtape, string> = {
-  "en-cours": "En cours",
-  pause: "Prête",
-  humain: "T'attend",
-  finie: "Finie",
-  echouee: "Échouée",
-  arretee: "Arrêtée",
+  "en-cours": tr("En cours"),
+  pause: tr("Prête"),
+  humain: tr("T'attend"),
+  finie: tr("Finie"),
+  echouee: tr("Échouée"),
+  arretee: tr("Arrêtée"),
 };
-export const direEtape = (e: Etape): string => `${ETATS_ETAPE[e.etat]}${e.fois > 1 ? `, ${e.fois} fois` : ""}`;
+export const direEtape = (e: Etape): string => 
+  e.fois > 1 ? tr("{etat}, {fois} fois", { etat: ETATS_ETAPE[e.etat], fois: e.fois }) : ETATS_ETAPE[e.etat];
 
 /** « 0,4 s », « 12 s », « 3 min 05 s », « 2 h 10 min ». */
 export function direDuree(s: number): string {
-  if (s < 10) return `${(Math.floor(s * 10) / 10).toLocaleString("fr-FR")} s`;
+  if (s < 10) return `${(Math.floor(s * 10) / 10).toLocaleString(region())} s`;
   const n = Math.floor(s);
   if (n < 60) return `${n} s`;
   const deux = (x: number) => String(x).padStart(2, "0");
@@ -112,39 +114,38 @@ export function direDuree(s: number): string {
 
 /** Ce qui l'a lancée. */
 export function direOrigine(o: Recit["origine"], flux: string): string {
-  const de = (quoi: string) => (o.nom ? `${quoi} « ${o.nom} »` : quoi);
   switch (o.genre) {
     case "main":
-      return "à la main";
+      return tr("à la main");
     case "agent":
     case "outil":
-      return o.nom ? `par ${o.nom}` : "par un agent";
+      return o.nom ? tr("par {nom}", { nom: o.nom }) : tr("par un agent");
     case "carte":
-      return de("par la carte");
+      return o.nom ? tr("par la carte « {nom} »", { nom: o.nom }) : tr("par la carte");
     case "flux":
-      return de("par le flux");
+      return o.nom ? tr("par le flux « {nom} »", { nom: o.nom }) : tr("par le flux");
     case "essai":
-      return "essai d'une étape";
+      return tr("essai d'une étape");
     case "commande":
-      return `par /${identifiant(flux)}`;
+      return tr("par /{commande}", { commande: identifiant(flux) });
     case "avant_push":
-      return "avant un envoi de code";
+      return tr("avant un envoi de code");
     case "version_montree":
-      return o.nom ? `version montrée par ${o.nom}` : "version montrée";
+      return o.nom ? tr("version montrée par {nom}", { nom: o.nom }) : tr("version montrée");
     case "apres_commit":
-      return de("après le commit");
+      return o.nom ? tr("après le commit « {nom} »", { nom: o.nom }) : tr("après le commit");
     case "appel_exterieur":
-      return "par un appel de l'extérieur";
+      return tr("par un appel de l'extérieur");
     case "fin_de_tour":
-      return o.nom ? `fin du tour de ${o.nom}` : "fin d'un tour";
+      return o.nom ? tr("fin du tour de {nom}", { nom: o.nom }) : tr("fin d'un tour");
     case "minuteur":
-      return "par le minuteur";
+      return tr("par le minuteur");
     case "evenement":
-      return de("événement");
+      return o.nom ? tr("événement « {nom} »", { nom: o.nom }) : tr("événement");
     case "element":
-      return de("changement de");
+      return o.nom ? tr("changement de « {nom} »", { nom: o.nom }) : tr("changement de");
     case "fichier":
-      return "changement d'un fichier";
+      return tr("changement d'un fichier");
     default:
       return o.genre;
   }
@@ -188,7 +189,7 @@ export function dernieres(recits: Recit[]): Record<string, Recit> {
 }
 
 /** Ce que l'éditeur montre déjà, ou que l'histoire dit ailleurs. */
-const REGLAGES = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
+const REGLAGES = ["agent", "neuf", "copie", "role", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
 
 /** Ce qu'une étape a reçu, sans ses réglages. `depart` : ce qu'on a donné au
  * flux, où une valeur seule garde son nom. */

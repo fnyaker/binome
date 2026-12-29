@@ -10,6 +10,7 @@
 //!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
 //!     conversions/   documents convertis, qui se refont (voir `docs/fichier.md`)
 //!     pieces/        documents échangés entre cartes (voir `docs/back-end.md` § 5)
+//!     historique.sqlite  conversations importées (voir `docs/historique.md`)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
@@ -45,8 +46,10 @@ pub mod flux_versions;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod historique;
 pub mod images;
 pub mod modeles;
+pub mod modeles_image;
 mod moments;
 pub mod passations;
 pub mod permissions;

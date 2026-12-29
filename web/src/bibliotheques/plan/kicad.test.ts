@@ -49,6 +49,7 @@ describe("le fichier", () => {
     const k = sch(fil + fil + fil, LIB, "", 2);
     expect(k.scene.traits).toHaveLength(2);
     expect(k.scene.remarques).toEqual(["Le dessin est coupé à 2 traits."]);
+    expect(sch(fil + fil, LIB, "", 1).scene.remarques).toEqual(["Le dessin est coupé à 1 trait."]);
     expect(pcb("(segment (start 0 0) (end 1 1) (width 1) (layer \"F.Cu\"))", 0).scene.remarques).toHaveLength(1);
   });
 

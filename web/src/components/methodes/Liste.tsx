@@ -5,11 +5,11 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { liaisonDe } from "../../liaisonCode";
 import { type EtatMethodes, type Methode, NEUVE, SOURCES, cleDe, groupes, marques, phraseSens, phraseUsage, phraseVersion } from "../../methodes";
-import { compter } from "../../mots";
 import type { ProjectSync } from "../../sync";
 import Icone from "../Icone";
 import ModeleSens from "../ModeleSens";
 import { Rien } from "../fichier/Outils";
+import { tr, trn } from "../../langues/langue";
 
 export function Marques(props: { m: Methode }) {
   return <For each={marques(props.m)}>{(x) => <span class="meth-marque" data-ton={x.ton}>{x.texte}</span>}</For>;
@@ -31,7 +31,7 @@ export default function Liste(props: {
     <Show when={!seule()}>
       <button class="court" onClick={() => props.onOuvrir(NEUVE)}>
         <Icone nom="plus" taille={14} />
-        Nouvelle méthode
+        {tr("Nouvelle méthode")}
       </button>
     </Show>
   );
@@ -39,23 +39,21 @@ export default function Liste(props: {
     <>
       <Show when={!props.etat.actif}>
         <p class="code-avis attention">
-          <span>Les agents de ce projet ne reçoivent pas les méthodes.</span>
-          <button class="court" onClick={() => liaisonDe(props.sync).regler("Méthodes données aux agents")}>
-            Ouvrir le réglage
-          </button>
+          <span>{tr("Les agents de ce projet ne reçoivent pas les méthodes.")}</span>
+          <button class="court" onClick={() => liaisonDe(props.sync).regler("Méthodes données aux agents")}>{tr("Ouvrir le réglage")}</button>
         </p>
       </Show>
       <Show
         when={props.etat.methodes.length > 0}
         fallback={
-          <Rien icone="journal" titre="Aucune méthode pour l'instant.">
-            <p>Une méthode dit comment s'y prendre pour un genre de tâche, par exemple « corriger un bug ». L'agent la reçoit quand elle sert.</p>
+          <Rien icone="journal" titre={tr("Aucune méthode pour l'instant.")}>
+            <p>{tr("Une méthode dit comment s'y prendre pour un genre de tâche, par exemple « corriger un bug ». L'agent la reçoit quand elle sert.")}</p>
             <Nouvelle />
           </Rien>
         }
       >
         <div class="meth-tete">
-          <p>Comment s'y prendre, tâche par tâche. L'agent reçoit celle qui sert, au moment où elle sert.</p>
+          <p>{tr("Comment s'y prendre, tâche par tâche. L'agent reçoit celle qui sert, au moment où elle sert.")}</p>
           <Nouvelle />
         </div>
         <div class="code-recherche">
@@ -63,8 +61,8 @@ export default function Liste(props: {
             <Icone nom="recherche" taille={14} />
             <input
               type="search"
-              aria-label="Filtrer les méthodes"
-              placeholder="Filtrer"
+              aria-label={tr("Filtrer les méthodes")}
+              placeholder={tr("Filtrer")}
               value={props.q}
               onInput={(e) => props.onQ(e.currentTarget.value)}
             />
@@ -74,10 +72,8 @@ export default function Liste(props: {
           when={vus().length > 0}
           fallback={
             <Rien icone="recherche">
-              <p>Aucune méthode pour « {props.q.trim()} ».</p>
-              <button class="court" onClick={() => props.onQ("")}>
-                Tout montrer
-              </button>
+              <p>{tr("Aucune méthode pour « {q} ».", { q: props.q.trim() })}</p>
+              <button class="court" onClick={() => props.onQ("")}>{tr("Tout montrer")}</button>
             </Rien>
           }
         >
@@ -119,12 +115,12 @@ export default function Liste(props: {
         </Show>
       </Show>
       <Show when={!seule() && props.etat.retirees.length > 0}>
-        <section class="meth-retirees" aria-label="Retirées">
+        <section class="meth-retirees" aria-label={tr("Retirées")}>
           <button class="code-ligne" aria-expanded={retirees()} onClick={() => setRetirees((o) => !o)}>
             <span class="code-chevron" classList={{ ouvert: retirees() }}>
               <Icone nom="chevron" taille={12} />
             </span>
-            Retirées
+            {tr("Retirées")}
             <span class="code-mention">{props.etat.retirees.length}</span>
           </button>
           <Show when={retirees()}>
@@ -135,9 +131,7 @@ export default function Liste(props: {
                     <span>
                       <strong>{r.nom}</strong> {SOURCES.find((s) => s.source === r.source)!.une.toLowerCase()} · {phraseVersion(r.version, Date.now())}
                     </span>
-                    <button class="court" aria-label={`Remettre ${r.nom}`} onClick={() => props.onRemettre(r, r.version.id)}>
-                      Remettre
-                    </button>
+                    <button class="court" aria-label={tr("Remettre {nom}", { nom: r.nom })} onClick={() => props.onRemettre(r, r.version.id)}>{tr("Remettre")}</button>
                   </li>
                 )}
               </For>
@@ -146,18 +140,18 @@ export default function Liste(props: {
         </section>
       </Show>
       <Show when={installer()}>
-        <div class="meth-volet" role="group" aria-label="Modèle de sens">
-          <p>Avec lui, l'agent trouve aussi une méthode qui dit la même chose avec d'autres mots. Il se télécharge une fois, puis travaille sur ce PC.</p>
+        <div class="meth-volet" role="group" aria-label={tr("Modèle de sens")}>
+          <p>{tr("Avec lui, l'agent trouve aussi une méthode qui dit la même chose avec d'autres mots. Il se télécharge une fois, puis travaille sur ce PC.")}</p>
           <ModeleSens />
         </div>
       </Show>
       <footer class="code-pied meth-pied">
         <span>
-          {compter(props.etat.methodes.length, "méthode")} · {phraseSens(props.etat.sens)}
+          {trn(props.etat.methodes.length, "{n} méthode", "{n} méthodes")} · {phraseSens(props.etat.sens)}
         </span>
         <Show when={installer() || (props.etat.sens === "absent" && !seule())}>
           <button class="court" aria-expanded={installer()} onClick={() => setInstaller((o) => !o)}>
-            {installer() ? "Replier" : "Retrouver aussi par le sens"}
+            {installer() ? tr("Replier") : tr("Retrouver aussi par le sens")}
           </button>
         </Show>
       </footer>

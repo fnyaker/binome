@@ -161,8 +161,8 @@ pub enum Retour {
 #[serde(rename_all = "camelCase")]
 pub enum Abonnement {
     Permis,
-    /// Les conditions de l'éditeur ne sont pas claires pour un logiciel tiers.
-    AVerifier,
+    /// L'éditeur n'y accepte plus d'abonnement personnel.
+    Refuse,
     /// Le harness parle à plusieurs fournisseurs, chacun a ses conditions.
     SelonFournisseur,
 }
@@ -325,21 +325,23 @@ pub const RECETTES: &[Recette] = &[
         statut: Statut::ParAcp,
     },
     Recette {
-        id: "gemini",
-        source: Source::Npm {
-            paquet: "@google/gemini-cli",
-            node: (20, 0),
+        id: "antigravity",
+        source: Source::Installeur {
+            url: "https://antigravity.google/cli/install.sh",
+            outils: OUTILS,
+            env: &[],
+            version: None,
+            preuve: None,
         },
         voies: &[Voie {
-            env: &[("NO_BROWSER", "true")],
-            ..voie("google", &[], Parcours::CodeAColler)
+            // Comme par SSH, il range son compte dans un fichier : un conteneur
+            // ne verrait pas celui du trousseau.
+            env: &[("SSH_CONNECTION", "binome")],
+            ..voie("google", &["login", "--no-browser"], Parcours::CodeAColler)
         }],
-        abonnement: Abonnement::AVerifier,
+        abonnement: Abonnement::Permis,
         variables: &["GEMINI_API_KEY"],
-        statut: Statut::Fichier(&[
-            ".gemini/oauth_creds.json",
-            ".gemini/gemini-credentials.json",
-        ]),
+        statut: Statut::Commande(&["login", "--status"], Preuve::Code),
     },
     Recette {
         id: "copilot",
@@ -469,6 +471,23 @@ pub const RECETTES: &[Recette] = &[
         abonnement: Abonnement::Permis,
         variables: &["XAI_API_KEY"],
         statut: Statut::Fichier(&[".grok/auth.json"]),
+    },
+    Recette {
+        id: "gemini",
+        source: Source::Npm {
+            paquet: "@google/gemini-cli",
+            node: (20, 0),
+        },
+        voies: &[Voie {
+            env: &[("NO_BROWSER", "true")],
+            ..voie("google", &[], Parcours::CodeAColler)
+        }],
+        abonnement: Abonnement::Refuse,
+        variables: &["GEMINI_API_KEY"],
+        statut: Statut::Fichier(&[
+            ".gemini/oauth_creds.json",
+            ".gemini/gemini-credentials.json",
+        ]),
     },
 ];
 
@@ -794,7 +813,8 @@ impl Installateur {
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .env("HOME", &self.home)
-            // ~/.local/bin en est : aucun installeur ne touche donc à ~/.bashrc.
+            // ~/.local/bin en est : aucun installeur ne touche donc à ~/.bashrc,
+            // sauf celui d'Antigravity, qui l'ajoute au PATH quoi qu'il arrive.
             .env("PATH", std::env::join_paths(&self.dirs).unwrap_or_default())
             .env("LC_ALL", "C.UTF-8")
             .env(MARQUE, dossier)
@@ -1089,78 +1109,78 @@ pub mod textes {
     pub fn erreur(e: &Erreur) -> Texte {
         let (quoi, remede): (String, String) = match e {
             Erreur::Inconnu => (
-                "Ce harness, ou cette façon de se connecter, n'existe pas.".into(),
-                "Le choisir dans la liste.".into(),
+                binome_langue::tr!("Ce harness, ou cette façon de se connecter, n'existe pas.").into(),
+                binome_langue::tr!("Le choisir dans la liste.").into(),
             ),
             Erreur::DejaEnCours => (
-                "Ce harness est déjà en cours d'installation.".into(),
-                "Attendre la fin, ou l'annuler.".into(),
+                binome_langue::tr!("Ce harness est déjà en cours d'installation.").into(),
+                binome_langue::tr!("Attendre la fin, ou l'annuler.").into(),
             ),
             Erreur::Annulee => (
-                "Installation annulée : tout ce qu'elle avait lancé est arrêté.".into(),
-                "Relancer l'installation quand tu veux.".into(),
+                binome_langue::tr!("Installation annulée : tout ce qu'elle avait lancé est arrêté.").into(),
+                binome_langue::tr!("Relancer l'installation quand tu veux.").into(),
             ),
             Erreur::DelaiDepasse { minutes } => (
-                format!("L'installation n'a pas fini en {minutes} minutes."),
-                "Vérifier la connexion du serveur, puis relancer.".into(),
+                binome_langue::tr!("L'installation n'a pas fini en {minutes} minutes."),
+                binome_langue::tr!("Vérifier la connexion du serveur, puis relancer.").into(),
             ),
             Erreur::NodeAbsent { demande } => (
-                "Node.js et npm sont introuvables sur le serveur.".into(),
-                format!("Installer Node.js {demande} ou plus récent (nodejs.org), puis relancer."),
+                binome_langue::tr!("Node.js et npm sont introuvables sur le serveur.").into(),
+                binome_langue::tr!("Installer Node.js {demande} ou plus récent (nodejs.org), puis relancer."),
             ),
             Erreur::NodeTropVieux { trouve, demande } => (
-                format!("Node.js {trouve} est trop vieux pour ce harness."),
-                format!("Installer Node.js {demande} ou plus récent (nodejs.org), puis relancer."),
+                binome_langue::tr!("Node.js {trouve} est trop vieux pour ce harness."),
+                binome_langue::tr!("Installer Node.js {demande} ou plus récent (nodejs.org), puis relancer."),
             ),
             Erreur::OutilAbsent { outil } => (
-                format!("La commande « {outil} » manque sur le serveur."),
-                format!("Installer le paquet « {outil} » du système, puis relancer."),
+                binome_langue::tr!("La commande « {outil} » manque sur le serveur."),
+                binome_langue::tr!("Installer le paquet « {outil} » du système, puis relancer."),
             ),
             Erreur::PlusDePlace => (
-                "Il n'y a plus de place sur le disque du serveur.".into(),
-                "Libérer au moins 1 Go (Réglages, Entretien), puis relancer.".into(),
+                binome_langue::tr!("Il n'y a plus de place sur le disque du serveur.").into(),
+                binome_langue::tr!("Libérer au moins 1 Go (Réglages, Entretien), puis relancer.").into(),
             ),
             Erreur::Reseau => (
-                "Le téléchargement a échoué.".into(),
-                "Vérifier que le serveur sort en HTTPS (pare-feu, HTTPS_PROXY si un proxy est \
-                 obligatoire), puis relancer."
+                binome_langue::tr!("Le téléchargement a échoué.").into(),
+                binome_langue::tr!("Vérifier que le serveur sort en HTTPS (pare-feu, HTTPS_PROXY si un proxy est \
+                 obligatoire), puis relancer.")
                     .into(),
             ),
             Erreur::Droits => (
-                "Un dossier du compte du serveur ne lui appartient pas.".into(),
-                "Rendre ~/.npm, ~/.npm-global et ~/.local à ce compte (souvent créés par un \
-                 ancien « sudo npm »), sans installer en root, puis relancer."
+                binome_langue::tr!("Un dossier du compte du serveur ne lui appartient pas.").into(),
+                binome_langue::tr!("Rendre ~/.npm, ~/.npm-global et ~/.local à ce compte (souvent créés par un \
+                 ancien « sudo npm »), sans installer en root, puis relancer.")
                     .into(),
             ),
             Erreur::PasUnInstalleur => (
-                "L'adresse de l'installeur a répondu autre chose qu'un script ; rien n'a été \
-                 lancé."
+                binome_langue::tr!("L'adresse de l'installeur a répondu autre chose qu'un script ; rien n'a été \
+                 lancé.")
                     .into(),
-                "Réessayer plus tard ; si cela dure, l'éditeur a changé d'adresse : mettre \
-                 Binome à jour."
+                binome_langue::tr!("Réessayer plus tard ; si cela dure, l'éditeur a changé d'adresse : mettre \
+                 Binome à jour.")
                     .into(),
             ),
             Erreur::Echec { sortie } => (
                 match sortie {
-                    Some(code) => format!("L'installeur a échoué (code {code})."),
-                    None => "L'installeur a été arrêté par un signal.".into(),
+                    Some(code) => binome_langue::tr!("L'installeur a échoué (code {code})."),
+                    None => binome_langue::tr!("L'installeur a été arrêté par un signal.").into(),
                 },
-                "Lire les dernières lignes de sa sortie, puis relancer.".into(),
+                binome_langue::tr!("Lire les dernières lignes de sa sortie, puis relancer.").into(),
             ),
             Erreur::Introuvable { chemin } => (
-                format!(
+                binome_langue::tr!(
                     "La commande n'est pas là où elle devrait : {}.",
                     chemin.display()
                 ),
-                "Lancer l'installation ; si elle vient de finir, lire sa sortie.".into(),
+                binome_langue::tr!("Lancer l'installation ; si elle vient de finir, lire sa sortie.").into(),
             ),
             Erreur::Muette { chemin } => (
-                format!(
+                binome_langue::tr!(
                     "{} est installé, mais ne donne pas sa version.",
                     chemin.display()
                 ),
-                "La lancer dans un terminal avec --version ; vérifier que node est dans le PATH \
-                 du service de Binome."
+                binome_langue::tr!("La lancer dans un terminal avec --version ; vérifier que node est dans le PATH \
+                 du service de Binome.")
                     .into(),
             ),
         };
@@ -1170,47 +1190,65 @@ pub mod textes {
     pub fn parcours(p: Parcours) -> &'static str {
         match p {
             Parcours::CodeSurLaPage => {
-                "Le terminal montre une adresse et un code. Ouvrir l'adresse sur ton téléphone, \
+                binome_langue::tr!(
+                    "Le terminal montre une adresse et un code. Ouvrir l'adresse sur ton téléphone, \
                  se connecter, puis y taper le code. Le terminal continue seul."
+                )
             }
             Parcours::CodeAColler => {
-                "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter, puis \
+                binome_langue::tr!(
+                    "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter, puis \
                  copier le code que donne la page et le coller dans le terminal."
+                )
             }
             Parcours::Lien => {
-                "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter et \
+                binome_langue::tr!(
+                    "Le terminal montre une adresse. L'ouvrir sur ton téléphone, se connecter et \
                  accepter. Rien à recopier."
+                )
             }
             Parcours::Menu => {
-                "Le terminal montre un menu. Choisir le fournisseur, puis suivre ce qu'il demande : \
+                binome_langue::tr!(
+                    "Le terminal montre un menu. Choisir le fournisseur, puis suivre ce qu'il demande : \
                  un compte à ouvrir sur ton téléphone, ou une clé d'API à coller."
+                )
             }
         }
     }
 
     pub fn retour(r: Retour) -> &'static str {
         match r {
-            Retour::Aucun => "Rien ne revient vers le serveur : n'importe quel appareil convient.",
+            Retour::Aucun => binome_langue::tr!(
+                "Rien ne revient vers le serveur : n'importe quel appareil convient."
+            ),
             Retour::Evite => {
-                "La connexion habituelle revient sur localhost ; cette commande l'évite : \
+                binome_langue::tr!(
+                    "La connexion habituelle revient sur localhost ; cette commande l'évite : \
                  n'importe quel appareil convient."
+                )
             }
             Retour::Possible => {
-                "Certains fournisseurs reviennent sur localhost : choisir alors une clé d'API, ou \
+                binome_langue::tr!(
+                    "Certains fournisseurs reviennent sur localhost : choisir alors une clé d'API, ou \
                  ouvrir d'abord « ssh -L port:localhost:port serveur » depuis le PC."
+                )
             }
         }
     }
 
     pub fn abonnement(a: Abonnement) -> &'static str {
         match a {
-            Abonnement::Permis => "Un abonnement à ce service s'emploie ainsi.",
-            Abonnement::AVerifier => {
-                "L'éditeur interdit son abonnement aux logiciels tiers : dans le doute, une clé \
-                 d'API."
+            Abonnement::Permis => binome_langue::tr!("Un abonnement à ce service s'emploie ainsi."),
+            Abonnement::Refuse => {
+                binome_langue::tr!(
+                    "Aucun abonnement personnel n'y marche : une clé d'API payante, ou la licence \
+                 d'une entreprise."
+                )
             }
             Abonnement::SelonFournisseur => {
-                "Selon le fournisseur choisi : lire ses conditions avant d'employer un abonnement."
+                binome_langue::tr!(
+                    "Selon le fournisseur choisi : lire ses conditions avant d'employer un abonnement."
+                )
             }
         }
     }
@@ -1218,54 +1256,85 @@ pub mod textes {
     /// Le nom d'une façon de se connecter, dans un choix.
     pub fn voie(id: &str, voie: &str) -> &'static str {
         match (id, voie) {
-            ("claude-code", "abonnement") => "Abonnement Claude",
-            ("claude-code", "console") => "Console Anthropic, facturée à l'usage",
-            (_, "chatgpt") => "Compte ChatGPT",
-            (_, "copilot" | "github") => "Compte GitHub",
-            (_, "google") => "Compte Google ou clé d'API",
-            ("qwen-code", _) => "Compte Qwen ou clé d'API",
-            ("goose", _) => "Clé d'API d'un fournisseur",
-            (_, "menu") => "Autre fournisseur, à choisir dans un menu",
-            ("cursor", _) => "Compte Cursor",
-            ("kimi", _) => "Compte Kimi",
-            ("kilo", _) => "Compte Kilo",
-            ("devin", _) => "Compte Devin",
-            ("grok", _) => "Compte xAI",
-            _ => "Compte",
+            ("claude-code", "abonnement") => binome_langue::tr!("Abonnement Claude"),
+            ("claude-code", "console") => {
+                binome_langue::tr!("Console Anthropic, facturée à l'usage")
+            }
+            (_, "chatgpt") => binome_langue::tr!("Compte ChatGPT"),
+            (_, "copilot" | "github") => binome_langue::tr!("Compte GitHub"),
+            ("gemini", _) => binome_langue::tr!("Clé d'API payante ou licence d'entreprise"),
+            (_, "google") => binome_langue::tr!("Compte Google"),
+            ("qwen-code", _) => binome_langue::tr!("Compte Qwen ou clé d'API"),
+            ("goose", _) => binome_langue::tr!("Clé d'API d'un fournisseur"),
+            (_, "menu") => binome_langue::tr!("Autre fournisseur, à choisir dans un menu"),
+            ("cursor", _) => binome_langue::tr!("Compte Cursor"),
+            ("kimi", _) => binome_langue::tr!("Compte Kimi"),
+            ("kilo", _) => binome_langue::tr!("Compte Kilo"),
+            ("devin", _) => binome_langue::tr!("Compte Devin"),
+            ("grok", _) => binome_langue::tr!("Compte xAI"),
+            _ => binome_langue::tr!("Compte"),
         }
+    }
+
+    /// Ce qu'il faut savoir avant même d'installer ce harness.
+    pub fn avis(id: &str) -> Option<&'static str> {
+        (id == "gemini").then_some(binome_langue::tr!(
+            "Ne marche plus avec un compte Google personnel depuis le 18 juin 2026 : prends \
+             Antigravity, ou une clé d'API payante."
+        ))
     }
 
     /// Ce qu'il faut savoir en plus pour ce harness.
     pub fn note(id: &str) -> Option<&'static str> {
         Some(match id {
             "claude-code" => {
-                "Pour toi seul : connecte-toi toi-même, avec ton propre compte. Si d'autres personnes \
+                binome_langue::tr!(
+                    "Pour toi seul : connecte-toi toi-même, avec ton propre compte. Si d'autres personnes \
                  emploient ce Binome, il leur faut une clé d'API, pas ton abonnement."
+                )
             }
             "codex" => {
-                "Autoriser d'abord la connexion par code dans les réglages de sécurité de ChatGPT \
+                binome_langue::tr!(
+                    "Autoriser d'abord la connexion par code dans les réglages de sécurité de ChatGPT \
                  (ou par l'administrateur de l'espace de travail)."
+                )
             }
             "qwen-code" => {
-                "Choisir « Qwen Account with Subscription », ou un autre fournisseur et sa clé. \
+                binome_langue::tr!(
+                    "Choisir « Qwen Account with Subscription », ou un autre fournisseur et sa clé. \
                  Quitter ensuite avec /quit."
+                )
+            }
+            "antigravity" => {
+                binome_langue::tr!(
+                    "Si agy range déjà ton compte dans le trousseau du PC, un agent en conteneur ne le \
+                 voit pas : connecte-toi une fois ici."
+                )
             }
             "gemini" => {
-                "Choisir « Sign in with Google », ou « Use Gemini API Key ». Quitter ensuite avec \
-                 /quit."
+                binome_langue::tr!(
+                    "Choisir « Use Gemini API Key » ; « Sign in with Google » ne sert plus qu'à une \
+                 licence d'entreprise. Quitter ensuite avec /quit."
+                )
             }
             "pi" => {
-                "Pour Copilot, laisser vide le domaine GitHub Enterprise (Entrée). Dans le menu, \
+                binome_langue::tr!(
+                    "Pour Copilot, laisser vide le domaine GitHub Enterprise (Entrée). Dans le menu, \
                  taper /login."
+                )
             }
             "copilot" => {
-                "Sans trousseau de bureau, il demande s'il peut garder le jeton en clair dans \
+                binome_langue::tr!(
+                    "Sans trousseau de bureau, il demande s'il peut garder le jeton en clair dans \
                  ~/.copilot : sans un oui, la connexion n'est pas gardée."
+                )
             }
             "goose" => {
-                "Choisir « Manual Configuration » (« Configure Providers » les fois suivantes), puis \
+                binome_langue::tr!(
+                    "Choisir « Manual Configuration » (« Configure Providers » les fois suivantes), puis \
                  le fournisseur et sa clé : les autres \
                  choix reviennent sur localhost."
+                )
             }
             _ => return None,
         })
@@ -1431,7 +1500,12 @@ mod tests {
             ("opencode", "chatgpt", methode, Evite),
             ("opencode", "menu", "auth login", Possible),
             ("qwen-code", "menu", "", Aucun),
-            ("gemini", "google", "NO_BROWSER=true ", Evite),
+            (
+                "antigravity",
+                "google",
+                "SSH_CONNECTION=binome login --no-browser",
+                Evite,
+            ),
             ("copilot", "github", "login --device-code", Evite),
             ("cursor", "cursor", "NO_OPEN_BROWSER=1 login", Aucun),
             ("goose", "menu", "configure", Possible),
@@ -1444,6 +1518,7 @@ mod tests {
                 Evite,
             ),
             ("grok", "xai", "login --device-auth", Evite),
+            ("gemini", "google", "NO_BROWSER=true ", Evite),
         ];
         assert_eq!(vues, attendues.map(|(h, v, c, r)| (h, v, c.to_string(), r)));
     }
@@ -1460,6 +1535,7 @@ mod tests {
         assert_eq!(v("goose", &aucune).unwrap(), "1.64.0");
         assert_eq!(v("cursor", &aucune), None);
         assert_eq!(v("devin", &aucune), None);
+        assert_eq!(v("antigravity", &aucune), None);
         let choix = |v: &str| {
             ["@openai/codex", "@github/copilot", "kimi"]
                 .map(|p| (p.to_string(), v.to_string()))
@@ -1983,6 +2059,30 @@ mod tests {
         assert_eq!(c.i.etat("goose").await, Connecte);
     }
 
+    #[tokio::test]
+    async fn antigravity_says_itself_whether_it_is_connected() {
+        let c = Compte::new();
+        let agy = |code: u8| format!("[ \"$*\" = 'login --status' ] && exit {code}; exit 9");
+        c.commande("agy", &agy(1));
+        assert_eq!(c.i.etat("antigravity").await, EtatConnexion::NonConnecte);
+        c.commande("agy", &agy(0));
+        assert_eq!(c.i.etat("antigravity").await, EtatConnexion::Connecte);
+        // Son fichier peut être périmé : seule sa commande compte.
+        assert_eq!(c.i.etat_sans_lancer("antigravity"), None);
+    }
+
+    /// Un compte Google personnel ne marche plus avec Gemini CLI : il ne passe
+    /// ni devant Antigravity, ni devant un autre.
+    #[test]
+    fn gemini_is_no_longer_an_ordinary_choice() {
+        assert_eq!(RECETTES.last().unwrap().id, "gemini");
+        assert_eq!(
+            recette("antigravity").unwrap().abonnement,
+            Abonnement::Permis
+        );
+        assert_eq!(recette("gemini").unwrap().abonnement, Abonnement::Refuse);
+    }
+
     #[test]
     fn every_error_says_what_to_do() {
         let chemin = PathBuf::from("/h/.local/bin/x");
@@ -2050,7 +2150,7 @@ mod tests {
         }
         for (a, mot) in [
             (Abonnement::Permis, "abonnement"),
-            (Abonnement::AVerifier, "clé d'API"),
+            (Abonnement::Refuse, "clé d'API payante"),
             (Abonnement::SelonFournisseur, "fournisseur"),
         ] {
             assert!(textes::abonnement(a).contains(mot));
@@ -2059,7 +2159,8 @@ mod tests {
             ("claude-code", "Pour toi seul"),
             ("codex", "réglages de sécurité de ChatGPT"),
             ("qwen-code", "Qwen Account"),
-            ("gemini", "Sign in with Google"),
+            ("antigravity", "trousseau"),
+            ("gemini", "Use Gemini API Key"),
             ("copilot", "en clair"),
             ("pi", "/login"),
             ("goose", "Manual Configuration"),
@@ -2067,6 +2168,12 @@ mod tests {
             assert!(textes::note(id).unwrap().contains(mot), "{id}");
         }
         assert_eq!(textes::note("grok"), None);
+        // Ce qu'il faut lire avant d'installer, et encore avant de se connecter.
+        let avis = textes::avis("gemini").unwrap();
+        for mot in ["18 juin 2026", "Antigravity", "clé d'API payante"] {
+            assert!(avis.contains(mot), "{avis}");
+        }
+        assert_eq!(textes::avis("antigravity"), None);
         let mut noms = HashSet::new();
         for r in RECETTES {
             let siens: HashSet<_> = r.voies.iter().map(|v| textes::voie(r.id, v.id)).collect();
@@ -2074,7 +2181,7 @@ mod tests {
             assert!(!siens.contains("Compte"), "{} : sans nom", r.id);
             noms.extend(siens);
         }
-        assert_eq!(noms.len(), 13);
+        assert_eq!(noms.len(), 14);
         assert_eq!(textes::voie("autre", "x"), "Compte");
     }
 }

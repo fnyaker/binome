@@ -1,7 +1,7 @@
 {
   "id": "quiz",
   "nom": "Quiz et révisions",
-  "version": 1,
+  "version": 2,
   "description": "Des questions courtes sur ton projet, écrites par un agent, qui reviennent au bon moment pour ne pas s'oublier.",
   "aide": "Chaque question est une clé de l'état : \"question:<id>\" vaut { \"question\", \"code\", \"choix\", \"bonne\", \"reponse\", \"source\", \"notion\", \"le\" }. question et reponse (l'explication, deux phrases) sont obligatoires ; code est un extrait court ; choix est une liste de 2 à 4 réponses et bonne le numéro de la bonne (1 pour la première) ; sans choix, l'humain répond de tête et se juge ; source vaut \"src/main.rs:12\" ; notion un ou deux mots ; le est la date RFC 3339. Du code dans une phrase se met entre accents graves. Écris-les avec modifier_carte, etat { \"question:<id>\": { … } }. Une bonne question fait raisonner : pourquoi ce choix, que se passe-t-il si une valeur change, où est le piège. Une seule idée par question, des mauvais choix plausibles, jamais une question sur un nom. Regarde celles qui existent pour ne pas te répéter. La carte écrit \"revision:<id>\" (boite, prochaine, essais, reussis, su) : lis-la pour savoir ce qui n'est pas acquis, ne l'écris pas. Ne donne pas les réponses dans le fil.",
   "largeur": 440,

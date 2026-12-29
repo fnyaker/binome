@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::demande::{Choix, Coeurs, Demande, Genre, verifier_nom};
@@ -128,7 +129,7 @@ impl Parc {
     pub fn demander(&mut self, id: &str, demande: Demande) -> Result<Reponse, String> {
         demande.verifier()?;
         if self.places.contains_key(id) || self.attente.iter().any(|a| a.id == id) {
-            return Err(format!("« {id} » a déjà une place ou l'attend"));
+            return Err(tr!("« {id} » a déjà une place ou l'attend"));
         }
         match self.choisir(&demande) {
             Ok(machine) => {
@@ -171,7 +172,7 @@ impl Parc {
         let place = self
             .places
             .get(id)
-            .ok_or_else(|| format!("« {id} » n'a pas de place"))?;
+            .ok_or_else(|| tr!("« {id} » n'a pas de place"))?;
         let machine = place.machine.clone();
         if !place.pause || self.essayer_reprise(id).is_ok() {
             return Ok(Reponse::Place(machine));
@@ -275,7 +276,7 @@ impl Parc {
                     None => self.raison_reprise(&a.id),
                     Some(d) => match self.choisir(d) {
                         Err(Non::Jamais(r) | Non::PasEncore(r)) => r,
-                        Ok(machine) => format!("une place se libère sur « {machine} »"),
+                        Ok(machine) => tr!("une place se libère sur « {machine} »"),
                     },
                 };
                 (a.id.clone(), raison)
@@ -360,7 +361,7 @@ impl Parc {
             return Ok(nom.clone());
         }
         if raisons.is_empty() {
-            raisons.push("aucune machine".into());
+            raisons.push(tr!("aucune machine").into());
         }
         let raison = raisons.join(" ; ");
         Err(if possible {
@@ -377,20 +378,23 @@ impl Parc {
             .ok_or_else(|| Non::Jamais(inconnue(nom)))?;
         let b = d.besoins();
         if m.projets.as_ref().is_some_and(|p| !p.contains(&d.projet)) {
-            return Err(Non::Jamais(format!("« {nom} » n'accepte pas ce projet")));
+            return Err(Non::Jamais(tr!("« {nom} » n'accepte pas ce projet")));
         }
         let plafond = m.plafonds.get(&d.genre).copied();
         let genre = d.genre.pluriel();
         if plafond == Some(0) {
-            return Err(Non::Jamais(format!("« {nom} » n'accepte pas de {genre}")));
+            return Err(Non::Jamais(tr!("« {nom} » n'accepte pas de {genre}")));
         }
         if b.gpu && !m.gpu {
-            return Err(Non::Jamais(format!("« {nom} » n'a pas de carte graphique")));
+            return Err(Non::Jamais(tr!("« {nom} » n'a pas de carte graphique")));
         }
         if b.coeurs > m.coeurs || b.memoire_mo > m.memoire_mo {
-            return Err(Non::Jamais(format!(
+            return Err(Non::Jamais(tr!(
                 "« {nom} » offre {} cœurs et {} Mo, il en faut {} et {}",
-                m.coeurs, m.memoire_mo, b.coeurs, b.memoire_mo
+                m.coeurs,
+                m.memoire_mo,
+                b.coeurs,
+                b.memoire_mo
             )));
         }
         if !m.allumee {
@@ -401,9 +405,7 @@ impl Parc {
             .filter(|p| p.demande.genre == d.genre)
             .count();
         if let Some(max) = plafond.filter(|max| du_genre >= *max as usize) {
-            return Err(Non::PasEncore(format!(
-                "« {nom} » a déjà ses {max} {genre}"
-            )));
+            return Err(Non::PasEncore(tr!("« {nom} » a déjà ses {max} {genre}")));
         }
         let (coeurs, memoire) = self.pris(nom);
         let libres = m
@@ -411,14 +413,14 @@ impl Parc {
             .en_milliemes()
             .saturating_sub(coeurs.en_milliemes());
         if b.coeurs.en_milliemes() > libres {
-            return Err(Non::PasEncore(format!(
+            return Err(Non::PasEncore(tr!(
                 "« {nom} » n'a plus que {} cœurs libres, il en faut {}",
                 Coeurs::milliemes(libres),
                 b.coeurs
             )));
         }
         if memoire + b.memoire_mo > m.memoire_mo {
-            return Err(Non::PasEncore(format!(
+            return Err(Non::PasEncore(tr!(
                 "« {nom} » n'a plus que {} Mo libres, il en faut {}",
                 m.memoire_mo.saturating_sub(memoire),
                 b.memoire_mo
@@ -438,7 +440,7 @@ impl Parc {
             .filter(|p| !p.pause && p.demande.projet == d.projet && p.demande.agent == d.agent)
             .count();
         if en_marche >= *max as usize {
-            return Err(format!("cet agent a déjà ses {max} instances en parallèle"));
+            return Err(tr!("cet agent a déjà ses {max} instances en parallèle"));
         }
         Ok(())
     }
@@ -453,7 +455,7 @@ impl Parc {
     }
 
     fn peut_reprendre(&self, id: &str) -> Result<String, String> {
-        let place = self.places.get(id).ok_or("plus de place")?;
+        let place = self.places.get(id).ok_or(tr!("plus de place"))?;
         self.instance_libre(&place.demande)?;
         match self.accepte(&place.machine, &place.demande) {
             Ok(()) => Ok(place.machine.clone()),
@@ -464,16 +466,16 @@ impl Parc {
     fn raison_reprise(&self, id: &str) -> String {
         self.peut_reprendre(id)
             .err()
-            .unwrap_or_else(|| "une place se libère".into())
+            .unwrap_or_else(|| tr!("une place se libère").into())
     }
 }
 
 fn inconnue(nom: &str) -> String {
-    format!("machine inconnue : « {nom} »")
+    tr!("machine inconnue : « {nom} »")
 }
 
 fn eteinte(nom: &str) -> String {
-    format!("« {nom} » est éteinte")
+    tr!("« {nom} » est éteinte")
 }
 
 #[cfg(test)]

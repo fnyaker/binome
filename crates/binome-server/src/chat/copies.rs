@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use binome_core::protocol::ApprovalKind;
+use binome_langue::{texte, tr};
 use binome_store::ProjectInfo;
 use binome_store::heritage::Workspace;
 use binome_store::versions::Changement;
@@ -26,7 +27,9 @@ pub(crate) const HORS_COPIE: [&str; 6] = [
 ];
 
 /// La réponse à un outil de [`HORS_COPIE`].
-pub(crate) const HORS_COPIE_TEXTE: &str = "Tu travailles dans ta propre copie : cet outil ne voit que le projet. Rends d'abord ton travail avec rendre_copie.";
+pub(crate) const HORS_COPIE_TEXTE: &str = texte!(
+    "Tu travailles dans ta propre copie : cet outil ne voit que le projet. Rends d'abord ton travail avec rendre_copie."
+);
 
 /// Au plus autant de fichiers dans une demande à l'humain.
 const MAX_LISTE: usize = 50;
@@ -35,22 +38,22 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "etat_copie",
-            "description": "Ce que tu as changé dans ta copie de travail, et si le projet a avancé depuis.",
+            "description": tr!("Ce que tu as changé dans ta copie de travail, et si le projet a avancé depuis."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "mettre_a_jour_copie",
-            "description": "Reprend dans ta copie ce que le projet a changé depuis. Ton travail est gardé ; un changement au même endroit laisse des marques de conflit dans le fichier, à régler toi-même.",
+            "description": tr!("Reprend dans ta copie ce que le projet a changé depuis. Ton travail est gardé ; un changement au même endroit laisse des marques de conflit dans le fichier, à régler toi-même."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "rendre_copie",
-            "description": "Rend ton travail : les fichiers changés dans ta copie passent dans le projet, d'un bloc, une fois que l'humain a accepté. À appeler quand le travail est fini et vérifié. Si le projet a changé au même endroit, rien n'est écrit : mets d'abord ta copie à jour.",
+            "description": tr!("Rend ton travail : les fichiers changés dans ta copie passent dans le projet, d'un bloc, une fois que l'humain a accepté. À appeler quand le travail est fini et vérifié. Si le projet a changé au même endroit, rien n'est écrit : mets d'abord ta copie à jour."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "resume": { "type": "string", "description": "Ce que tu as fait, en une phrase : elle nomme la version." },
-                    "fichiers": { "type": "array", "items": { "type": "string" }, "description": "Seulement ceux-là (tous par défaut)." }
+                    "resume": { "type": "string", "description": tr!("Ce que tu as fait, en une phrase : elle nomme la version.") },
+                    "fichiers": { "type": "array", "items": { "type": "string" }, "description": tr!("Seulement ceux-là (tous par défaut).") }
                 },
                 "required": ["resume"]
             }
@@ -61,11 +64,17 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Ce que la consigne dit à un agent dans sa copie ; `tools` : il a les
 /// outils de Binome.
 pub(super) fn consigne(tools: bool) -> String {
-    let debut = " Tu travailles dans ta propre copie des fichiers du projet : ce que tu y écris ne change pas le projet, et les autres ne le voient pas. Ce que .gitignore écarte (dépendances installées, .env, ce qui se construit) n'y est pas : réinstalle ce qu'il te faut. Tes commits y resteraient, n'en fais pas.";
+    let debut = tr!(
+        " Tu travailles dans ta propre copie des fichiers du projet : ce que tu y écris ne change pas le projet, et les autres ne le voient pas. Ce que .gitignore écarte (dépendances installées, .env, ce qui se construit) n'y est pas : réinstalle ce qu'il te faut. Tes commits y resteraient, n'en fais pas."
+    );
     let fin = if tools {
-        " Quand ton travail est fini et vérifié, rends-le avec rendre_copie : l'humain l'accepte, et il passe dans le projet. etat_copie dit où tu en es, mettre_a_jour_copie reprend ce que le projet a changé entre-temps."
+        tr!(
+            " Quand ton travail est fini et vérifié, rends-le avec rendre_copie : l'humain l'accepte, et il passe dans le projet. etat_copie dit où tu en es, mettre_a_jour_copie reprend ce que le projet a changé entre-temps."
+        )
     } else {
-        " Dis quand ton travail est fini : l'humain le reprendra dans le projet depuis la carte Code, onglet Copies."
+        tr!(
+            " Dis quand ton travail est fini : l'humain le reprendra dans le projet depuis la carte Code, onglet Copies."
+        )
     };
     format!("{debut}{fin}")
 }
@@ -77,15 +86,15 @@ fn liste(fichiers: &[Changement]) -> String {
         .take(MAX_LISTE)
         .map(|f| {
             let genre = match f.genre.mot() {
-                "cree" => "créé",
-                "supprime" => "supprimé",
-                _ => "modifié",
+                "cree" => tr!("créé"),
+                "supprime" => tr!("supprimé"),
+                _ => tr!("modifié"),
             };
             format!("- {} ({genre}, +{} −{})", f.chemin, f.plus, f.moins)
         })
         .collect();
     if fichiers.len() > MAX_LISTE {
-        lignes.push(format!("- … et {} autres", fichiers.len() - MAX_LISTE));
+        lignes.push(tr!("- … et {} autres", fichiers.len() - MAX_LISTE));
     }
     lignes.join("\n")
 }
@@ -93,23 +102,23 @@ fn liste(fichiers: &[Changement]) -> String {
 /// `etat_copie`.
 fn etat(c: &Copie) -> String {
     if let Some(p) = &c.probleme {
-        return format!("Ta copie ne se lit pas : {p}");
+        return tr!("Ta copie ne se lit pas : {p}");
     }
     let mien = if c.fichiers.is_empty() {
-        "Tu n'as rien changé dans ta copie.".to_string()
+        tr!("Tu n'as rien changé dans ta copie.").to_string()
     } else {
-        format!("Changé dans ta copie :\n{}", liste(&c.fichiers))
+        tr!("Changé dans ta copie :\n{}", liste(&c.fichiers))
     };
     let projet = match c.retard {
-        0 => "Elle est à jour avec le projet.".to_string(),
-        n => format!("Fichiers changés dans le projet depuis : {n} (mettre_a_jour_copie)."),
+        0 => tr!("Elle est à jour avec le projet.").to_string(),
+        n => tr!("Fichiers changés dans le projet depuis : {n} (mettre_a_jour_copie)."),
     };
     format!("{mien}\n{projet}")
 }
 
 /// Les fichiers nommés par l'agent ; `None` : tous.
 fn fichiers_arg(args: &Value) -> Result<Option<Vec<String>>, String> {
-    let texte = "Argument « fichiers » invalide : une liste de chemins est attendue.";
+    let texte = tr!("Argument « fichiers » invalide : une liste de chemins est attendue.");
     match &args["fichiers"] {
         Value::Null => Ok(None),
         Value::Array(l) => l
@@ -130,7 +139,7 @@ async fn sur<T: Send + 'static>(
     let code = Arc::clone(code);
     match tokio::task::spawn_blocking(move || f(&code)).await {
         Ok(fait) => fait.map_err(|e| e.texte()),
-        Err(e) => Err(format!("Le moteur a rencontré une erreur : {e}.")),
+        Err(e) => Err(tr!("Le moteur a rencontré une erreur : {e}.")),
     }
 }
 
@@ -161,13 +170,14 @@ impl Chat {
             return None;
         }
         if !self.en_copie(agent) {
-            return Some(Err(
-                "Tu travailles directement dans le projet : tu n'as pas de copie.".into(),
-            ));
+            return Some(Err(tr!(
+                "Tu travailles directement dans le projet : tu n'as pas de copie."
+            )
+            .into()));
         }
         if nom == "rendre_copie" && self.en_tournoi(agent) {
             return Some(Err(
-                "Dans un tournoi, c'est l'humain qui choisit : laisse ton travail dans ta copie et finis ta réponse.".into(),
+                tr!("Dans un tournoi, c'est l'humain qui choisit : laisse ton travail dans ta copie et finis ta réponse.").into(),
             ));
         }
         let id = agent.to_string();
@@ -196,7 +206,7 @@ impl Chat {
     async fn rendre_copie(&self, agent: &str, args: &Value) -> Result<String, String> {
         let resume = text_arg(args, "resume")?.trim().to_string();
         if resume.is_empty() {
-            return Err("Dis en une phrase ce que tu as fait (resume).".into());
+            return Err(tr!("Dis en une phrase ce que tu as fait (resume).").into());
         }
         let chemins = fichiers_arg(args)?;
         let nom = self.caller(agent)?.1.name;
@@ -223,16 +233,16 @@ impl Chat {
             .filter(|f| faits.contains(&f.chemin))
             .collect();
         let vrai = reprise(false);
-        let titre = format!("{nom} rend son travail : {}", vrai.resume);
+        let titre = tr!("{nom} rend son travail : {}", vrai.resume);
         self.approve_detail(agent, ApprovalKind::Merge, &titre, &liste(&montres))
             .await
             .map_err(|e| {
-                format!(
+                tr!(
                     "{e} Ton travail reste dans ta copie, et l'humain peut le reprendre quand il veut depuis la carte Code, onglet Copies."
                 )
             })?;
         let faits = sur(self.code(), move |c| c.reprendre_copie(&vrai)).await?;
-        Ok(format!(
+        Ok(tr!(
             "C'est dans le projet, en une version que l'humain peut annuler : {}.",
             crate::code::copies::noms(&faits)
         ))

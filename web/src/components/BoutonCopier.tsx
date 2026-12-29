@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Copie un texte ; la coche dit que c'est fait, puis s'efface. */
 export default function BoutonCopier(props: { texte: () => string; libelle: string }) {
@@ -12,7 +13,7 @@ export default function BoutonCopier(props: { texte: () => string; libelle: stri
     clearTimeout(minuteur);
     minuteur = setTimeout(() => setEtat("pret"), 2000);
   };
-  const dit = () => ({ pret: props.libelle, fait: "Copié", echec: "Copie refusée par le navigateur" })[etat()];
+  const dit = () => ({ pret: props.libelle, fait: tr("Copié"), echec: tr("Copie refusée par le navigateur") })[etat()];
   return (
     <button class="icon copier" classList={{ [etat()]: true }} aria-label={dit()} title={dit()} onClick={copier}>
       <Icone nom={etat() === "fait" ? "coche" : etat() === "echec" ? "fermer" : "copier"} taille={14} />

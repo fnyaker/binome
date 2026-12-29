@@ -7,6 +7,7 @@ use std::sync::{Arc, RwLock};
 
 use axum::Json;
 use axum::extract::{Query, State};
+use binome_langue::tr;
 use binome_store::coffre::{self, SecretRef, Source, Trousseau};
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +47,7 @@ impl Coffre {
 
     /// Lance une opération du trousseau hors des tâches asynchrones : le
     /// Secret Service se parle par D-Bus, en bloquant.
-    async fn run<T: Send + 'static>(
+    pub(crate) async fn run<T: Send + 'static>(
         &self,
         op: impl FnOnce(&dyn Trousseau) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
@@ -54,6 +55,26 @@ impl Coffre {
         tokio::task::spawn_blocking(move || op(vault.as_ref()))
             .await
             .map_err(|e| e.to_string())?
+    }
+
+    /// Une valeur du trousseau, s'il en garde une sous cette clé ; le journal
+    /// technique ne l'écrira pas.
+    pub(crate) async fn valeur(&self, cle: String) -> Result<Option<String>, String> {
+        let nom = cle.clone();
+        let valeur = self.run(move |v| v.read(&cle)).await?;
+        if let (Some(j), Some(v)) = (self.journal.get(), &valeur) {
+            j.cacher(&[(nom, v.clone())]);
+        }
+        Ok(valeur)
+    }
+
+    /// Range une valeur sous cette clé ; `None` : la retire.
+    pub(crate) async fn ranger(&self, cle: String, valeur: Option<String>) -> Result<(), String> {
+        self.run(move |v| match &valeur {
+            Some(x) => v.write(&cle, x),
+            None => v.remove(&cle),
+        })
+        .await
     }
 
     /// Les valeurs des secrets `sources` (voir [`coffre::resolve`]). Sans
@@ -107,7 +128,7 @@ impl AppState {
             let retirer = |cles: &[String]| {
                 let mut cles = cles.iter();
                 cles.try_for_each(|cle| vault.remove(cle)).map_err(|e| {
-                    format!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
+                    tr!("Le trousseau ne répond pas, le projet reste avec ses secrets : {e}")
                 })
             };
             s.store().jeter(&dossier, retirer)
@@ -233,7 +254,7 @@ pub(crate) async fn put(
     }
     if body.project.is_none() && body.agents.is_some() {
         return Err(ApiError::BadRequest(
-            "un secret de l'application va à tous les agents".into(),
+            tr!("un secret de l'application va à tous les agents").into(),
         ));
     }
     if let Some(id) = &body.project {

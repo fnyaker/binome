@@ -4,7 +4,11 @@
 
 import RFB from "@novnc/novnc";
 
+import { langue, traducteur } from "../langues/petit";
 import { frappes } from "./clavier";
+import en from "./ecran.en.json";
+
+const { texte } = traducteur({ en });
 
 const REPRISE_MS = 1000;
 const GUET_MS = 2000;
@@ -12,6 +16,14 @@ const GUET_MS = 2000;
 const dit = document.getElementById("dit")!;
 const saisie = document.getElementById("saisie") as HTMLTextAreaElement;
 let rfb: RFB | null = null;
+
+// ecran.html est écrit en français.
+if (langue() !== "fr") {
+  document.title = texte("Écran de l'application");
+  saisie.setAttribute("aria-label", texte("Écrire dans l'application"));
+  document.getElementById("clavier")!.textContent = texte("Clavier");
+  dit.textContent = texte("Connexion à l'écran de l'application…");
+}
 
 function ouvrir() {
   const r = new RFB(document.getElementById("ecran")!, `${location.origin.replace("http", "ws")}/flux`);
@@ -26,7 +38,7 @@ function ouvrir() {
   });
   r.addEventListener("disconnect", () => {
     rfb = null;
-    dit.textContent = "L'écran de l'application ne répond plus. Nouvel essai…";
+    dit.textContent = texte("L'écran de l'application ne répond plus. Nouvel essai…");
     setTimeout(ouvrir, REPRISE_MS);
   });
 }
@@ -38,7 +50,7 @@ async function guetter() {
     .catch(() => null);
   // Regardé après la réponse : l'écran a pu se couper en l'attendant.
   if (!rfb || ouverte === null) return;
-  dit.textContent = ouverte ? "" : "Aucune fenêtre ouverte : l'application tourne toujours. Relance-la pour la rouvrir.";
+  dit.textContent = ouverte ? "" : texte("Aucune fenêtre ouverte : l'application tourne toujours. Relance-la pour la rouvrir.");
 }
 
 let avant = "";

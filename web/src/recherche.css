@@ -1,0 +1,78 @@
+/* La carte Recherche (docs/recherche.md) : la question, les agents qui
+ * cherchent, le rapport et ses sources. Elle garde les morceaux de la carte Code
+ * (code.css). Jetons du thème seulement. */
+
+.recherche { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.carte-ouverte .recherche { border-radius: 0; }
+.rech-page {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-16);
+  padding: var(--space-16) var(--space-16) var(--space-24); font-size: var(--size-14); line-height: 1.55;
+}
+/* Agrandie, les lignes restent lisibles. */
+.rech-page > * { flex: none; width: 100%; max-width: 72ch; margin-inline: auto; min-width: 0; }
+.rech-question { font-size: var(--size-16); line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; user-select: text; }
+
+/* ---- La question ---- */
+.rech-champ { display: grid; gap: var(--space-8); font-weight: 600; }
+.rech-champ textarea { font-size: var(--size-14); font-weight: 400; line-height: 1.5; }
+.rech-facons { display: grid; gap: var(--space-8); margin-block: 0; padding: 0; border: 0; }
+.rech-facons legend { padding: 0 0 var(--space-8); font-weight: 600; }
+.rech-facons label {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-12);
+  padding: var(--space-8) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-cover); cursor: pointer;
+}
+.rech-facons label:hover { background: var(--hover); }
+.rech-facons label:has(:checked) { border-color: var(--accent-ink); background: var(--accent-wash); }
+.rech-facons label > span { display: grid; }
+.rech-page .flux-case-aide { margin-top: var(--space-2); }
+.rech-gestes, .rech-barre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.rech-echec { padding-left: var(--space-12); border-left: 3px solid var(--danger); overflow-wrap: anywhere; }
+
+/* ---- Les agents au travail ---- */
+.rech-barre button.court { margin-left: auto; }
+.rech-barre .copier.pret { opacity: 1; }
+.rech-etapes { display: grid; margin-block: 0; padding: 0; list-style: none; }
+.rech-etapes li {
+  position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-12);
+  padding-bottom: var(--space-16);
+}
+.rech-etapes li:not(:last-child)::before { content: ""; position: absolute; top: 20px; bottom: 0; left: 9px; width: 2px; background: var(--line); }
+.rech-etapes li > :not(.rech-point, strong, .rech-etape-dit) { grid-column: 2 / -1; min-width: 0; }
+.rech-etapes p { color: var(--text-dim); font-size: var(--size-13); overflow-wrap: anywhere; }
+.rech-etape-dit { color: var(--text-dim); font-size: var(--size-12); font-variant-numeric: tabular-nums; }
+.rech-point { display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface-1); }
+[data-etat="a-venir"] > :is(strong, .rech-etape-dit) { color: var(--text-dim); font-weight: 400; }
+[data-etat="en-cours"] > .rech-point { border-color: var(--accent-ink); }
+[data-etat="en-cours"] > .rech-point::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); animation: rech-bat calc(var(--duration-screen) * 5) var(--ease-standard) infinite alternate; }
+[data-attend] > .rech-point { border-color: var(--warning); }
+[data-attend] > .rech-point::after { background: var(--warning); animation: none; }
+[data-attend] > .rech-etape-dit { color: var(--warning); font-weight: 600; }
+[data-etat="finie"] > .rech-point { border-color: var(--success); color: var(--success); }
+[data-etat="echouee"] > :is(.rech-point, .rech-etape-dit) { border-color: var(--danger); color: var(--danger); }
+@keyframes rech-bat { to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .rech-point::after { animation: none !important; } }
+
+/* ---- Le rapport ---- */
+.rech-page .md { overflow-wrap: anywhere; user-select: text; }
+.rech-reponse { padding: var(--space-12) var(--space-16); border-radius: var(--radius-cover); background: var(--accent-wash); font-size: var(--size-16); }
+.rech-confiance { padding: 0 var(--space-8); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); font-size: var(--size-12); line-height: 1.8; }
+.rech-confiance[data-ton="forte"] { border-color: var(--success); color: var(--success); }
+.rech-confiance[data-ton="moyenne"] { border-color: var(--warning); color: var(--warning); }
+.rech-confiance[data-ton="faible"] { border-color: var(--danger); color: var(--danger); }
+/* En ligne : ni le numéro ni le point qui le suit ne partent seuls à la ligne. */
+.rech-cite {
+  margin: 0 1px 0 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--accent-ink);
+  font-size: var(--size-11); font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; vertical-align: 2px;
+}
+/* Les crochets ne se voient pas, mais se copient avec le texte. */
+.rech-cite > span { font-size: 0; }
+.rech-reponse .rech-cite { background: var(--surface-1); }
+a.rech-cite:hover { text-decoration: underline; }
+.rech-limites { padding-left: var(--space-12); border-left: 3px solid var(--warning); }
+.recherche .rech-page h4.etiquette { padding: 0 0 var(--space-4); }
+.rech-sources { padding-top: var(--space-12); border-top: 1px solid var(--line); }
+.rech-sources ol { display: grid; gap: var(--space-8); margin: 0; padding-left: var(--space-24); }
+.rech-sources li::marker { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.rech-sources li > :first-child { overflow-wrap: anywhere; }
+.rech-source-dit { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-8); color: var(--text-dim); font-size: var(--size-12); }
+.rech-recoupee { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--success); }

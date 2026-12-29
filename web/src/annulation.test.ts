@@ -159,4 +159,27 @@ describe("Annulation", () => {
     a.undo();
     expect(cles()).toBe("");
   });
+
+  it("fait suivre au dernier geste ce qui change dehors, sans étape de plus", () => {
+    const pile = (v: number | null) =>
+      a.geste(() => {
+        doc.getMap("e").set("pile", v);
+        doc.commit();
+      });
+    const vu: string[] = [];
+    const dit = () => `${doc.getMap("e").get("pile")} ${vu.splice(0)}`;
+    pile(1);
+    pile(2);
+    pile(null);
+    a.joindre((annuler) => vu.push(annuler ? "rendu" : "refait"));
+    pile(3);
+    const pas = (agir: () => boolean) => (expect(agir()).toBe(true), dit());
+    // Deux allers-retours : le dehors ne suit que son geste, à chaque fois.
+    for (let i = 0; i < 2; i++) {
+      expect([pas(a.undo), pas(a.undo), pas(a.undo), pas(a.undo)]).toEqual(["null ", "2 rendu", "1 ", "undefined "]);
+      expect(a.canUndo()).toBe(false);
+      expect([pas(a.redo), pas(a.redo), pas(a.redo), pas(a.redo)]).toEqual(["1 ", "2 ", "null refait", "3 "]);
+      expect(a.canRedo()).toBe(false);
+    }
+  });
 });

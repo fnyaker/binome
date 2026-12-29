@@ -131,7 +131,7 @@ serveur : seul un agent sait travailler ailleurs.
 | Lancement | Genre |
 | --- | --- |
 | agent, étape « modèle » d'un flux | `fil` |
-| recette, terminal du projet, compilation Rust | `recette` |
+| recette, terminal du projet, compilation Rust, script d'une image | `recette` |
 | recette qui sert une application | `service` |
 | application à fenêtre | `bureau` |
 | services Compose | `service`, une place pour tout le fichier |

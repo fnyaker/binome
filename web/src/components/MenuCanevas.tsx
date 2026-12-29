@@ -2,6 +2,7 @@
 // avec leur raccourci.
 
 import { For, onCleanup, onMount } from "solid-js";
+import { tr } from "../langues/langue";
 
 export interface Geste {
   libelle: string;
@@ -49,7 +50,7 @@ export default function MenuCanevas(props: { x: number; y: number; gestes: Geste
       ref={menu}
       class="menu menu-canevas"
       role="menu"
-      aria-label="Gestes"
+      aria-label={tr("Gestes")}
       on:keydown={onKey}
       onContextMenu={(e) => e.preventDefault()}
     >

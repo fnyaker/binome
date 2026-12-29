@@ -82,7 +82,7 @@ describe("approbations et limites", () => {
   });
 
   it("nomme chaque catégorie", () => {
-    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "commit", "push", "pull", "network", "flow", "card", "merge", "backend"]);
+    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "commit", "push", "pull", "network", "flow", "card", "merge", "backend", "image"]);
     expect(APPROVAL_KINDS.find((k) => k.kind === "pull")!.label).toBe("Récupération Git");
     expect(permissionLabel("permission")).toBe("Autorisation du harness");
     expect(permissionLabel("delete")).toBe("Suppression");
@@ -93,6 +93,7 @@ describe("approbations et limites", () => {
     expect(permissionLabel("flow")).toBe("Flux créé par un agent");
     expect(permissionLabel("card")).toBe("Écriture d'une carte");
     expect(permissionLabel("merge")).toBe("Travail d'un agent à reprendre");
+    expect(permissionLabel("image")).toBe("Image demandée à un service");
     expect(permissionLabel("projectOptions")).toBe("Option ajoutée au projet");
     expect(permissionLabel("projectMethod")).toBe("Méthode du projet");
     expect(permissionLabel("sharedMethod")).toBe("Méthode de tous les projets");

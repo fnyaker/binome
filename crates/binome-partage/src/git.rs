@@ -6,6 +6,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 
+use binome_langue::tr;
+
 use crate::Echec;
 
 /// Le chemin du dépôt.
@@ -132,7 +134,7 @@ fn contenu(flux: &mut impl BufRead, id: &str) -> Result<Vec<u8>, Echec> {
         .strip_prefix(id)
         .and_then(|r| r.trim_end().strip_prefix(" blob "))
         .and_then(|n| n.parse::<u64>().ok())
-        .ok_or_else(|| Echec::Git(format!("contenu absent : {}", tete.trim())))?;
+        .ok_or_else(|| Echec::Git(tr!("contenu absent : {}", tete.trim())))?;
     let mut octets = Vec::new();
     flux.take(taille).read_to_end(&mut octets)?;
     // La fin de ligne manque aussi quand le contenu est coupé.

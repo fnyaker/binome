@@ -4,6 +4,7 @@
 //! passer par `Room::edit` côté serveur, qui s'en charge et diffuse le
 //! changement).
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue, ValueOrContainer};
 
 use crate::places::Boite;
@@ -18,7 +19,7 @@ pub fn init_project(doc: &LoroDoc, name: &str) -> Result<()> {
     let root = doc
         .get_map(schema::CANVASES)
         .insert_container(schema::ROOT_CANVAS, LoroMap::new())?;
-    root.insert("name", "Canevas principal")?;
+    root.insert("name", tr!("Canevas principal"))?;
     root.insert("parent", LoroValue::Null)?;
     // Crée les conteneurs racines pour qu'ils existent dans l'instantané.
     doc.get_map(schema::SECTIONS);
@@ -123,8 +124,8 @@ pub fn element_text(doc: &LoroDoc, id: &str) -> Result<LoroText> {
     match element(doc, id)?.get("text") {
         Some(ValueOrContainer::Container(c)) => c
             .into_text()
-            .map_err(|_| CoreError::NotFound(format!("texte de {id}"))),
-        _ => Err(CoreError::NotFound(format!("texte de {id}"))),
+            .map_err(|_| CoreError::NotFound(tr!("texte de {id}"))),
+        _ => Err(CoreError::NotFound(tr!("texte de {id}"))),
     }
 }
 

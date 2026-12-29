@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
+use binome_langue::tr;
 use loro::{LoroDoc, ValueOrContainer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -41,15 +42,15 @@ pub struct Sujet {
 pub fn verifier_sujet(brut: &str) -> Result<String, String> {
     let nom = brut.trim();
     if nom.is_empty() {
-        return Err("Un sujet ne peut pas être vide.".into());
+        return Err(tr!("Un sujet ne peut pas être vide.").into());
     }
     if nom.chars().count() > MAX_SUJET {
-        return Err(format!(
+        return Err(tr!(
             "Un sujet fait de 1 à {MAX_SUJET} caractères : « {nom} »."
         ));
     }
     if nom.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(format!(
+        return Err(tr!(
             "Un sujet s'écrit sans espace : « {nom} » (par exemple projet/brochage)."
         ));
     }
@@ -78,7 +79,7 @@ pub fn lire_sujets(cle: &str, v: &Value) -> Result<Vec<Sujet>, String> {
             None | Some(Value::Null | Value::Bool(true)) => None,
             Some(s) => {
                 compiler(s).map_err(|e| {
-                    format!("manifeste.{cle} : le schéma de « {nom} » est invalide : {e}")
+                    tr!("manifeste.{cle} : le schéma de « {nom} » est invalide : {e}")
                 })?;
                 Some(s.clone())
             }
@@ -88,13 +89,13 @@ pub fn lire_sujets(cle: &str, v: &Value) -> Result<Vec<Sujet>, String> {
         }
     }
     if out.len() > MAX_SUJETS {
-        return Err(format!("manifeste.{cle} : {MAX_SUJETS} sujets au plus."));
+        return Err(tr!("manifeste.{cle} : {MAX_SUJETS} sujets au plus."));
     }
     Ok(out)
 }
 
 fn forme(cle: &str) -> String {
-    format!(
+    tr!(
         "manifeste.{cle} doit être une liste de sujets, ou un objet sujet → type d'échange ou schéma JSON."
     )
 }
@@ -131,7 +132,11 @@ pub fn valider(schema: &Value, donnees: &Value) -> Result<(), String> {
         None => Ok(()),
         Some(e) => {
             let lieu = e.instance_path().as_str();
-            let lieu = if lieu.is_empty() { "la racine" } else { lieu };
+            let lieu = if lieu.is_empty() {
+                tr!("la racine")
+            } else {
+                lieu
+            };
             Err(format!("à {lieu} : {}", faute(e.kind())))
         }
     }
@@ -142,23 +147,23 @@ fn faute(kind: &jsonschema::error::ValidationErrorKind) -> String {
     use jsonschema::error::{TypeKind, ValidationErrorKind as K};
     match kind {
         K::Type { kind } => match kind {
-            TypeKind::Single(t) => format!("doit être de type {t}"),
+            TypeKind::Single(t) => tr!("doit être de type {t}"),
             TypeKind::Multiple(ts) => {
                 let noms: Vec<String> = ts.iter().map(|t| t.to_string()).collect();
-                format!("doit être de type {}", noms.join(" ou "))
+                tr!("doit être de type {}", noms.join(" ou "))
             }
         },
-        K::Required { property } => format!("la clé {property} manque"),
-        K::Minimum { limit } => format!("doit valoir au moins {limit}"),
-        K::Maximum { limit } => format!("doit valoir au plus {limit}"),
-        K::MinLength { limit } => format!("doit faire au moins {limit} caractères"),
-        K::MaxLength { limit } => format!("doit faire au plus {limit} caractères"),
-        K::Enum { options } => format!("doit être une de ces valeurs : {options}"),
-        K::Constant { expected_value } => format!("doit valoir {expected_value}"),
+        K::Required { property } => tr!("la clé {property} manque"),
+        K::Minimum { limit } => tr!("doit valoir au moins {limit}"),
+        K::Maximum { limit } => tr!("doit valoir au plus {limit}"),
+        K::MinLength { limit } => tr!("doit faire au moins {limit} caractères"),
+        K::MaxLength { limit } => tr!("doit faire au plus {limit} caractères"),
+        K::Enum { options } => tr!("doit être une de ces valeurs : {options}"),
+        K::Constant { expected_value } => tr!("doit valoir {expected_value}"),
         K::AdditionalProperties { unexpected } => {
-            format!("clés en trop : {}", unexpected.join(", "))
+            tr!("clés en trop : {}", unexpected.join(", "))
         }
-        autre => format!("la règle « {} » n'est pas respectée", autre.keyword()),
+        autre => tr!("la règle « {} » n'est pas respectée", autre.keyword()),
     }
 }
 
@@ -279,7 +284,7 @@ pub fn verifier_donnees(
 ) -> Result<(), String> {
     let taille = serde_json::to_vec(donnees).map_or(usize::MAX, |v| v.len());
     if taille > MAX_DONNEES {
-        return Err(format!(
+        return Err(tr!(
             "La donnée de « {sujet} » dépasse 64 Kio une fois en JSON."
         ));
     }
@@ -294,7 +299,7 @@ pub fn verifier_donnees(
     for (carte, liste, s) in schemas {
         if let Some(schema) = &s.schema {
             valider(schema, donnees).map_err(|e| {
-                format!(
+                tr!(
                     "Donnée refusée pour « {sujet} » : elle ne respecte pas le schéma de la carte « {} » ({}, manifeste.{liste}) {e}.",
                     carte.element.text.trim(),
                     carte.element.id
