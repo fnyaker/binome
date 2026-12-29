@@ -73,6 +73,11 @@ de `main` : un build ne peut changer ni les droits de la carte, ni son code.
 - Un travail pas enregistré (`binome.travail`) : Binome ne recharge plus la carte
   seul, et demande avant de quitter le canevas, le projet ou la page.
 
+Limite de GridCraft : la première touche ouvre la saisie d'une cellule, et ce
+qui est tapé avant l'image suivante est perdu. Cela se voit quand l'affichage est
+très lent (sans carte graphique, machine chargée) ; `essai-reel.mjs` attend donc
+après cette touche.
+
 ## PhotoCraft
 
 - Ouvrir passe par un fichier déposé, enregistrer par ses téléchargements, que la

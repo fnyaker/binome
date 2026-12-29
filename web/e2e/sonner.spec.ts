@@ -106,7 +106,12 @@ test("reçue, elle se montre ; touchée, elle mène à la demande", async ({ pag
   const { ou } = centre.find((p: { id: string }) => p.id === id).attentes[0];
   const ici = `/?projet=${id}&voir=${encodeURIComponent(`${ou.t}:${ou.id}`)}`;
 
-  // Le navigateur remet au service worker ce qu'il a déchiffré.
+  // Le navigateur remet au service worker ce qu'il a déchiffré ; pas encore
+  // actif, il ne reçoit rien.
+  await page.evaluate(async () => {
+    const lui = (await navigator.serviceWorker.ready).active!;
+    if (lui.state !== "activated") await new Promise((ok) => lui.addEventListener("statechange", ok, { once: true }));
+  });
   const cdp = await context.newCDPSession(page);
   const pret = new Promise<string>((r) =>
     cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => {

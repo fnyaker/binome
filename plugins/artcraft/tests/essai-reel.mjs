@@ -180,7 +180,11 @@ try {
   // Le logiciel lit la souris image par image : un clic instantané peut lui échapper.
   else await page.mouse.click(boite.x + boite.width / 2, boite.y + boite.height * 0.55, { delay: 150 });
   await page.waitForTimeout(500);
-  await page.keyboard.type("Zoé", { delay: 60 });
+  // La première touche ouvre la saisie d'une cellule : sans carte graphique,
+  // GridCraft perd ce qui arrive avant qu'il l'ait dessinée (LISEZ-MOI.md).
+  await page.keyboard.press("Z");
+  await page.waitForTimeout(1000);
+  await page.keyboard.type("oé", { delay: 150 });
   if (appli === "gridcraft") await page.keyboard.press("Enter");
   await page.waitForTimeout(1000);
   dire("au clavier :", await texte("#statut"));
