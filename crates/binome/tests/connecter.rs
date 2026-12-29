@@ -52,7 +52,7 @@ impl Lance {
     /// Attend une ligne qui contient `mot`.
     fn attendre(&self, mot: &str) -> String {
         let mut vues = Vec::new();
-        while let Ok(l) = self.lignes.recv_timeout(Duration::from_secs(20)) {
+        while let Ok(l) = self.lignes.recv_timeout(Duration::from_secs(60)) {
             if l.contains(mot) {
                 return l;
             }
@@ -173,6 +173,16 @@ impl Serveur {
         let l = self.api("GET", "machines", json!(null)).await;
         l["machines"].as_array().unwrap().clone()
     }
+
+    /// Cette machine, une fois reliée : le PC le dit un peu avant que le
+    /// serveur ne l'ait noté.
+    async fn reliee(&self, rang: usize) -> Value {
+        attendre("la machine reliée", async || {
+            self.machines().await[rang]["reliee"] == true
+        })
+        .await;
+        self.machines().await[rang].clone()
+    }
 }
 
 fn connecter(maison: &Path, args: &[&str]) -> Lance {
@@ -192,7 +202,7 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     let args = ["--nom", "Tour", "--coeurs", "1", "--memoire", "512"];
     let mut pc = connecter(&maison, &[&[&*s.invitation().await], &args[..]].concat());
     pc.attendre("1 cœurs et 512 Mo");
-    let m = &s.machines().await[0];
+    let m = &s.reliee(0).await;
     assert_eq!((&m["nom"], &m["reliee"]), (&json!("tour"), &json!(true)));
     let offert = json!({ "coeurs": 1, "memoireMo": 512 });
     assert_eq!(m["moyens"], offert);
@@ -210,7 +220,7 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     // Il revient sans invitation, avec les mêmes limites.
     let mut pc = connecter(&maison, &[]);
     pc.attendre("1 cœurs et 512 Mo");
-    assert_eq!(s.machines().await[0]["moyens"], offert);
+    assert_eq!(s.reliee(0).await["moyens"], offert);
 
     // Une invitation déjà prise ne lui fait pas perdre son inscription.
     let prise = s.invitation().await;
@@ -258,7 +268,7 @@ async fn un_worker_s_inscrit_puis_travaille_sans_rien_demander() {
 
     let service = connecter(&maison, &[]);
     service.attendre("tous les projets");
-    assert_eq!(s.machines().await[0]["reliee"], true);
+    s.reliee(0).await;
     // Ce que fait systemd avant d'éteindre la machine.
     connecter(&maison, &["--eteindre"]).attendre("Tu peux éteindre ce PC");
     let suite: Vec<String> = service.lignes.iter().collect();
@@ -410,7 +420,7 @@ async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
     let (bien, dit) = pc.installer(&args);
     assert!(bien, "{dit}");
     assert!(dit.contains("à chaque ouverture"), "{dit}");
-    let m = &s.machines().await[0];
+    let m = &s.reliee(0).await;
     let vu = ["nom", "worker", "reliee"].map(|c| m[c].clone());
     assert_eq!(vu, [json!("tour"), json!(false), json!(true)]);
     assert!(pc.outils.join("actif").exists());
@@ -426,7 +436,7 @@ async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
     assert!(bien, "{dit}");
     let apres = s.machines().await;
     assert_eq!((apres.len(), &apres[0]["id"]), (1, &m["id"]));
-    assert_eq!(apres[0]["reliee"], true);
+    s.reliee(0).await;
     let log = std::fs::read_to_string(pc.outils.join("service.log")).unwrap();
     assert!(log.contains("conteneurs de : p1."), "{log}");
     assert!(std::fs::metadata(pc.chez("binome")).unwrap().len() > 5);
@@ -455,7 +465,10 @@ async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
     std::fs::create_dir_all(pc.chez("foyers/p1")).unwrap();
     let (bien, dit) = fini(&mut pc.commande(&pc.chez("binome"), &["connecter", "--retirer"]));
     assert!(bien && dit.contains("copies des projets"), "{dit}");
-    assert_eq!(s.machines().await[0]["reliee"], false);
+    attendre("le PC parti", async || {
+        s.machines().await[0]["reliee"] == false
+    })
+    .await;
     assert!(!pc.outils.join("actif").exists() && !pc.unite().exists());
     assert!(std::fs::symlink_metadata(&lien).is_err());
     let reste: Vec<_> = std::fs::read_dir(pc.chez("")).unwrap().collect();
@@ -909,7 +922,9 @@ impl Monde {
 }
 
 async fn attendre(quoi: &str, vrai: impl AsyncFn() -> bool) {
-    for _ in 0..1000 {
+    // Large : sur les machines de la CI, douze essais copient et lancent
+    // ensemble des programmes de 500 Mo.
+    for _ in 0..3000 {
         if vrai().await {
             return;
         }

@@ -106,6 +106,9 @@ async fn une_machine_recoit_le_programme_qui_tourne_ici() {
         async { json_de(&r.send().await.unwrap().text().await.unwrap()) }
     };
     let de_loin = |chemin: &str| l.depuis("GET", l.port, chemin).send();
+    // Plusieurs centaines de mégaoctets : lu une fois, reçu une fois.
+    let ici = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let empreinte = binome_connecteur::Empreinte::de(&ici);
     for (corps, fichier, fin) in [
         (
             json!({}),
@@ -130,12 +133,13 @@ async fn une_machine_recoit_le_programme_qui_tourne_ici() {
         let chemin = adresse.strip_prefix(&format!("https://{NOM}:{}", l.port));
         let chemin = chemin.expect("à la même adresse que l'invitation");
         // De loin, sans être un appareil associé.
-        let r = de_loin(chemin).await.unwrap();
+        let r = l.depuis("GET", l.port, chemin);
+        let r = r.timeout(Duration::from_secs(120)).send().await.unwrap();
         assert_eq!(r.status(), 200);
-        let recu = r.bytes().await.unwrap();
-        let ici = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        assert!(recu == ici);
-        let empreinte = binome_connecteur::Empreinte::de(&ici);
+        assert_eq!(r.content_length(), Some(ici.len() as u64));
+        if fichier == "binome-pc" {
+            assert!(r.bytes().await.unwrap() == ici);
+        }
         assert_eq!(verifier, format!("{empreinte}  {fichier}"));
     }
     let faux = de_loin("/api/machines/programme/autre").await.unwrap();

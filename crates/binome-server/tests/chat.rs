@@ -628,6 +628,7 @@ impl Client {
         let mut opening = Vec::new();
         let mut history = Value::Null;
         let mut flux = Value::Null;
+        let mut pending = Value::Null;
         loop {
             match next(&mut ws).await {
                 Message::Binary(_) => {
@@ -636,7 +637,7 @@ impl Client {
                         ws,
                         opening,
                         history,
-                        pending: Value::Null,
+                        pending,
                         flux,
                     };
                 }
@@ -646,6 +647,8 @@ impl Client {
                     match v["type"].as_str() {
                         Some("history") => history = v,
                         Some("flux") => flux = v,
+                        // Le compteur ne se redit pas toujours ensuite.
+                        Some("pending") => pending = v["counts"].clone(),
                         _ => {}
                     }
                 }
