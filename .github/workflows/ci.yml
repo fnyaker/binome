@@ -149,6 +149,34 @@ jobs:
           docker build -f conteneurs/hublot/Containerfile --target essais .
           docker build -f conteneurs/hublot/Containerfile -t binome-hublot .
 
+  # Le conteneur du serveur, avec un vrai Docker et un faux Binome. Seulement
+  # quand il change.
+  serveur:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE...HEAD" -- conteneurs/serveur crates/binome-maitre/src/image/seccomp.json .github/workflows/ci.yml; then
+            echo "Rien n'a changé pour le serveur"
+          else
+            echo "oui=oui" >> "$GITHUB_OUTPUT"
+          fi
+      # Plus vieux, Docker ne laisse pas ce conteneur limiter les siens.
+      - if: github.event_name != 'pull_request' || steps.change.outputs.oui
+        uses: docker/setup-docker-action@v5
+        with:
+          version: v29.10.2
+      - if: github.event_name != 'pull_request' || steps.change.outputs.oui
+        run: |
+          shellcheck conteneurs/serveur/*.sh conteneurs/serveur/tests/*.sh
+          conteneurs/serveur/tests/lancer.sh
+
   # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
   # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
   # la fonction n'a pas bougé depuis (.github/mutants.sh). La nuit et à la

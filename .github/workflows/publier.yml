@@ -1,5 +1,5 @@
 # Publie une version de Binome : les programmes prêts à installer, l'image du
-# serveur et les fichiers qui s'en servent (docs/publier.md). Part d'une
+# serveur et les fichiers qui s'en servent (docs/installation-serveur.md § 8). Part d'une
 # étiquette « v<version> », celle de Cargo.toml.
 name: Publier
 

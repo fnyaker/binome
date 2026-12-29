@@ -17,7 +17,7 @@ docker compose up -d
 docker compose exec binome binome associer
 ```
 
-La seconde commande donne l'accès à ton téléphone ou à ton ordinateur, avec les mêmes choix que `installer.sh --associer` ([acces-distant.md](acces-distant.md)). Les harness s'installent ensuite depuis les Réglages.
+La seconde commande donne l'accès à ton téléphone ou à ton ordinateur, avec les mêmes choix que `sudo binome serveur --associer` ([acces-distant.md](acces-distant.md)). Les harness s'installent ensuite depuis les Réglages.
 
 Mettre à jour : `docker compose pull && docker compose up -d`. Rien ne revient seul à l'ancienne version si la nouvelle ne démarre pas : donne alors sa version à `image:`. Les données converties, elles, ne reviennent pas ([sauvegardes.md](sauvegardes.md)).
 
