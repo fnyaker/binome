@@ -19,6 +19,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use binome_core::cartes::Mode;
 use binome_hublot::trames::LONGUEUR_MAX;
+use binome_langue::tr;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -61,7 +62,7 @@ pub(crate) async fn ouvrir(
 ) -> Result<Response, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     let Some(tunnel) = c.manifeste.tunnel(&q.nom) else {
-        let refus = RefusDuBus::Interdit(format!(
+        let refus = RefusDuBus::Interdit(tr!(
             "La carte n'a pas de tunnel « {} » : ajoute-le à manifeste.tunnels.",
             q.nom
         ));

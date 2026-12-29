@@ -20,6 +20,8 @@ import {
   situation,
   urlHublot,
 } from "./carte";
+import en from "../langues/en.json";
+import { choisirLangue, type Catalogue } from "../langues/langue";
 import { ErreurHublot, type Transport } from "./flux";
 
 const etat = (p: Partial<EtatLien> = {}): EtatLien => ({ ...FERME, ouvert: true, ...p });
@@ -185,6 +187,11 @@ it("chaque erreur a sa phrase", () => {
   expect(direErreur(new ErreurHublot("toile"))).toBe("Ce navigateur n'arrive pas à dessiner l'image du bureau.");
   expect(direErreur(new ErreurHublot("ferme"))).toBe("Le bureau s'est fermé avant de répondre.");
   expect(direErreur(new ErreurHublot("bureau"))).toBe("Le bureau a refusé.");
+  // Les refus écrits par le moteur et le bureau se traduisent ici.
+  choisirLangue("en", en as Catalogue);
+  expect(direErreur(new ErreurHublot("bureau", "Prends d'abord la main."))).toContain(" : Take over first.");
+  expect(direErreur(new ErreurHublot("bureau", "Autre chose."))).toContain(" : Autre chose.");
+  choisirLangue("fr", {});
   expect(direErreur(new ErreurHublot("bureau", "zone vide"))).toBe("Le bureau a refusé : zone vide");
   expect(direErreur({ code: "decodage" })).toBe("Ce navigateur ne sait pas lire l'image du bureau.");
   expect(direErreur(new Error("autre"))).toBe("L'image du bureau n'a pas pu s'afficher.");

@@ -29,6 +29,12 @@ pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne t
 pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
+/// Ce que lit l'agent quand l'humain refuse `titre`, et rien d'autre ne le dit
+/// ainsi : une demande annulée ou sans réponse n'est pas un refus.
+pub(crate) fn refuse(titre: &str) -> String {
+    format!("L'humain a refusé : {titre}.")
+}
+
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
 pub(crate) const WRITE_TOOLS: [&str; 52] = [
     "deposer_document",
@@ -310,7 +316,7 @@ impl Chat {
         }
         match tokio::time::timeout(inner.approval_timeout, rx).await {
             Ok(Ok(Some(choice))) if choice == ALLOW => Ok(()),
-            Ok(Ok(_)) => Err(format!("L'humain a refusé : {title}.")),
+            Ok(Ok(_)) => Err(refuse(title)),
             Ok(Err(_)) => Err(format!("La demande a été annulée : {title}.")),
             Err(_) => {
                 let mut st = inner.state.lock().unwrap();

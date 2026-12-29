@@ -266,7 +266,7 @@ export function creerPontHote(
       }
       case "documents.deposer": {
         const { contenu } = a;
-        if (!(contenu instanceof Blob)) throw new Refus("« contenu » doit être un Blob.");
+        if (!(contenu instanceof Blob)) throw new Refus(tr("« contenu » doit être un Blob."));
         return hote.deposerDocument(contenu, texteNonVide(a.nom, "nom"), String(a.type ?? ""));
       }
       case "documents.url": {

@@ -1,6 +1,7 @@
 //! La clé `backend` du manifeste : le programme de la carte, dans son propre
 //! conteneur (voir `docs/back-end.md` § 1).
 
+use binome_langue::{dire, texte, tr};
 use binome_machines::{Choix, Vie};
 use serde_json::{Map, Value, json};
 
@@ -47,7 +48,7 @@ pub struct Backend {
 }
 
 const CLES: &str = "langage, image, commande, hublot, vie, veille, reseau, projet, machine";
-const LANGAGES: &str = "manifeste.backend.langage vaut python ou javascript.";
+const LANGAGES: &str = texte!("manifeste.backend.langage vaut python ou javascript.");
 const ARGUMENTS_MAX: usize = 100;
 /// Un jour.
 const VEILLE_MAX: u32 = 1440;
@@ -62,11 +63,11 @@ const PAQUETS_MAX: usize = 50;
 
 impl Backend {
     pub fn lire(v: &Value) -> Result<Backend, String> {
-        let o = v
-            .as_object()
-            .ok_or("manifeste.backend doit être un objet : { \"langage\": \"python\" }.")?;
+        let o = v.as_object().ok_or(tr!(
+            "manifeste.backend doit être un objet : {{ \"langage\": \"python\" }}."
+        ))?;
         if let Some(autre) = o.keys().find(|c| !CLES.split(", ").any(|x| x == *c)) {
-            return Err(format!(
+            return Err(tr!(
                 "Clé inconnue dans manifeste.backend : « {autre} ». Clés possibles : {CLES}."
             ));
         }
@@ -76,34 +77,32 @@ impl Backend {
                 None | Some("vue") => Vie::Vue,
                 Some("ouverte") => Vie::Ouverte,
                 Some("toujours") => Vie::Toujours,
-                _ => return Err("manifeste.backend.vie vaut vue, ouverte ou toujours.".into()),
+                _ => return Err(tr!("manifeste.backend.vie vaut vue, ouverte ou toujours.").into()),
             },
             veille: match o.get("veille") {
                 None => None,
                 Some(v) => {
                     let minutes = v.as_u64().and_then(|n| u32::try_from(n).ok());
                     let bon = minutes.filter(|n| (1..=VEILLE_MAX).contains(n));
-                    Some(
-                        bon.ok_or(
-                            "manifeste.backend.veille est un nombre de minutes, de 1 à 1440.",
-                        )?,
-                    )
+                    Some(bon.ok_or(tr!(
+                        "manifeste.backend.veille est un nombre de minutes, de 1 à 1440."
+                    ))?)
                 }
             },
             reseau: match o.get("reseau") {
                 None => false,
                 Some(v) => v
                     .as_bool()
-                    .ok_or("manifeste.backend.reseau vaut true ou false.")?,
+                    .ok_or(tr!("manifeste.backend.reseau vaut true ou false."))?,
             },
             projet: match mot(o, "projet")? {
                 None | Some("aucun") => AccesProjet::Aucun,
                 Some("lire") => AccesProjet::Lire,
                 Some("ecrire") => AccesProjet::Ecrire,
-                _ => return Err("manifeste.backend.projet vaut aucun, lire ou ecrire.".into()),
+                _ => return Err(tr!("manifeste.backend.projet vaut aucun, lire ou ecrire.").into()),
             },
             machine: Choix::try_from(mot(o, "machine")?.unwrap_or("auto").to_string())
-                .map_err(|e| format!("manifeste.backend.machine : {e}."))?,
+                .map_err(|e| tr!("manifeste.backend.machine : {e}."))?,
         })
     }
 
@@ -203,19 +202,19 @@ fn mot<'a>(o: &'a Map<String, Value>, cle: &str) -> Result<Option<&'a str>, Stri
         Some(v) => v
             .as_str()
             .map(Some)
-            .ok_or_else(|| format!("manifeste.backend.{cle} doit être un texte.")),
+            .ok_or_else(|| tr!("manifeste.backend.{cle} doit être un texte.")),
     }
 }
 
 fn hublot(v: &Value) -> Result<Programme, String> {
-    let o = v.as_object().ok_or(
-        "manifeste.backend.hublot est un objet : { \"depart\": \"foot\", \"paquets\": [] }.",
-    )?;
+    let o = v.as_object().ok_or(tr!(
+        "manifeste.backend.hublot est un objet : {{ \"depart\": \"foot\", \"paquets\": [] }}."
+    ))?;
     if let Some(autre) = o
         .keys()
         .find(|c| !["depart", "paquets"].contains(&c.as_str()))
     {
-        return Err(format!(
+        return Err(tr!(
             "Clé inconnue dans manifeste.backend.hublot : « {autre} ». Clés possibles : depart, paquets."
         ));
     }
@@ -224,22 +223,23 @@ fn hublot(v: &Value) -> Result<Programme, String> {
         Some(v) => v
             .as_str()
             .filter(|t| t.chars().count() <= DEPART_MAX && !t.contains('\0'))
-            .ok_or(
-                "manifeste.backend.hublot.depart est une commande de 1000 caractères au plus.",
-            )?,
+            .ok_or(tr!(
+                "manifeste.backend.hublot.depart est une commande de 1000 caractères au plus."
+            ))?,
     };
     let mut paquets: Vec<String> = match o.get("paquets") {
         None => Vec::new(),
-        Some(v) => serde_json::from_value(v.clone())
-            .map_err(|_| "manifeste.backend.hublot.paquets est une liste de paquets Debian.")?,
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| {
+            tr!("manifeste.backend.hublot.paquets est une liste de paquets Debian.")
+        })?,
     };
     if let Some(p) = paquets.iter().find(|p| !est_paquet(p)) {
-        return Err(format!("Paquet Debian refusé : « {p} »."));
+        return Err(tr!("Paquet Debian refusé : « {p} »."));
     }
     paquets.sort();
     paquets.dedup();
     if paquets.len() > PAQUETS_MAX {
-        return Err(format!("{PAQUETS_MAX} paquets au plus dans un bureau."));
+        return Err(tr!("{PAQUETS_MAX} paquets au plus dans un bureau."));
     }
     Ok(Programme::Hublot {
         depart: depart.into(),
@@ -253,31 +253,33 @@ fn programme(o: &Map<String, Value>) -> Result<Programme, String> {
             .iter()
             .any(|c| o.contains_key(*c))
         {
-            return Err("manifeste.backend.hublot va sans langage, ni image, ni commande.".into());
+            return Err(
+                tr!("manifeste.backend.hublot va sans langage, ni image, ni commande.").into(),
+            );
         }
         return hublot(v);
     }
     let Some(image) = mot(o, "image")? else {
         if o.contains_key("commande") {
-            return Err("manifeste.backend.commande ne va qu'avec image.".into());
+            return Err(tr!("manifeste.backend.commande ne va qu'avec image.").into());
         }
         return match mot(o, "langage")? {
             Some("python") => Ok(Programme::Python),
             Some("javascript") => Ok(Programme::JavaScript),
-            _ => Err(LANGAGES.into()),
+            _ => Err(dire(LANGAGES).into()),
         };
     };
     if o.contains_key("langage") {
-        return Err("manifeste.backend prend langage ou image, pas les deux.".into());
+        return Err(tr!("manifeste.backend prend langage ou image, pas les deux.").into());
     }
     // Elle finit dans les arguments du moteur de conteneurs.
     let permis = |c: char| c.is_ascii_alphanumeric() || "./:_-@".contains(c);
     let debut = image.starts_with(|c: char| c.is_ascii_alphanumeric());
     if !debut || image.len() > 255 || !image.chars().all(permis) {
-        return Err(format!("manifeste.backend.image refusée : « {image} »."));
+        return Err(tr!("manifeste.backend.image refusée : « {image} »."));
     }
     let refus = || {
-        format!(
+        tr!(
             "manifeste.backend.commande est une liste de {ARGUMENTS_MAX} textes au plus, le programme d'abord."
         )
     };

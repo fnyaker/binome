@@ -144,7 +144,9 @@ impl Sorte {
                 tr!("Ce qui permet à la carte Code de comparer et de revenir en arrière.")
             }
             Sorte::Pieces => {
-                "Les tableurs, images ou sons que des cartes se passent. Ceux que rien ne cite plus s'effacent seuls, un jour après, à l'ouverture du projet."
+                tr!(
+                    "Les tableurs, images ou sons que des cartes se passent. Ceux que rien ne cite plus s'effacent seuls, un jour après, à l'ouverture du projet."
+                )
             }
         }
     }
@@ -178,7 +180,9 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
     let (etat, perte) = if i.sorte == "hublot" {
         (
             "",
-            "Un bureau qui en a besoin la reconstruira en s'ouvrant : quelques minutes, et Internet.",
+            tr!(
+                "Un bureau qui en a besoin la reconstruira en s'ouvrant : quelques minutes, et Internet."
+            ),
         )
     } else if i.sorte == "recettes" {
         (
@@ -529,9 +533,9 @@ impl AppState {
                     detail: String::new(),
                     octets,
                     rendus,
-                    perte: "Les documents que ni l'état d'une carte, ni un sujet, ni un message ne cite plus. Les autres restent.".into(),
+                    perte: tr!("Les documents que ni l'état d'une carte, ni un sujet, ni un message ne cite plus. Les autres restent.").into(),
                     sert: (rendus == 0)
-                        .then(|| "Rien à retirer : le projet s'en sert, ou ils viennent d'arriver.".into()),
+                        .then(|| tr!("Rien à retirer : le projet s'en sert, ou ils viennent d'arriver.").into()),
                 })
             })
             .collect();

@@ -18,6 +18,7 @@ use binome_core::cartes::{self, ECRAN};
 use binome_hublot::messages::{VersBureau, VersPage, borner_taille};
 use binome_hublot::partage::{Occupe, Partage, Pour, Suite};
 use binome_hublot::qualite::Qualite;
+use binome_langue::tr;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
@@ -175,7 +176,7 @@ impl Poste {
         if !agents.is_empty() {
             room.chat().deliver(
                 &Actor::system(),
-                "L'humain t'a rendu la main sur le bureau : regarde où il en est (voir_bureau) et continue.",
+                tr!("L'humain t'a rendu la main sur le bureau : regarde où il en est (voir_bureau) et continue."),
                 &agents,
             );
         }
@@ -353,7 +354,7 @@ impl Poste {
         {
             let mut d = self.dedans.lock().unwrap();
             if !self.ouvert() {
-                return Err("Le bureau s'est fermé.".into());
+                return Err(tr!("Le bureau s'est fermé.").into());
             }
             let id = d.partage.demande_d_agent();
             d.agents.insert(id, vers);
@@ -364,8 +365,8 @@ impl Poste {
                 erreur: Some(e), ..
             })) => Err(e),
             Ok(Ok(m)) => Ok(m),
-            Ok(Err(_)) => Err("Le bureau s'est fermé avant de répondre.".into()),
-            Err(_) => Err("Le bureau ne répond pas.".into()),
+            Ok(Err(_)) => Err(tr!("Le bureau s'est fermé avant de répondre.").into()),
+            Err(_) => Err(tr!("Le bureau ne répond pas.").into()),
         }
     }
 }
@@ -427,7 +428,7 @@ impl Room {
     fn bureau(&self, carte: &str) -> Result<(), String> {
         match self.read(|doc| cartes::lire(doc, carte)) {
             Ok(c) if c.manifeste.est_hublot() => Ok(()),
-            Ok(_) => Err("Cette carte n'est pas un bureau Hublot.".into()),
+            Ok(_) => Err(tr!("Cette carte n'est pas un bureau Hublot.").into()),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -436,7 +437,7 @@ impl Room {
     pub(crate) fn poste(&self, carte: &str) -> Result<Arc<Poste>, String> {
         self.bureau(carte)?;
         let room = self.me.upgrade().filter(|r| !r.is_closed());
-        let room = room.ok_or("Le projet est fermé.")?;
+        let room = room.ok_or(tr!("Le projet est fermé."))?;
         let mut postes = self.postes.0.lock().unwrap();
         if let Some((poste, _)) = postes.get(carte) {
             return Ok(Arc::clone(poste));

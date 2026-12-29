@@ -4,6 +4,7 @@
 // accusés (« lus ») disent à l'autre qu'il peut continuer.
 
 import { sessionToken } from "../api";
+import { tr } from "../langues/langue";
 
 /** Ce que l'autre bout peut avoir à lire avant qu'on attende, comme dans le
  * moteur (tunnels/bouts.rs) : octets, et prix d'un message. */
@@ -19,7 +20,7 @@ export const TUNNELS_MAX = 20;
 export const REPRISE_MS = 250;
 export const REPRISE_MAX_MS = 5000;
 
-const TROP = "Trop de messages en attente : attends la promesse de envoyer().";
+const TROP = tr("Trop de messages en attente : attends la promesse de envoyer().");
 
 /** L'adresse du WebSocket d'un tunnel. */
 export function urlTunnel(projet: string, carte: string, nom: string, loc: Pick<Location, "protocol" | "host"> = location) {
@@ -153,8 +154,8 @@ export function creerTunnels(hote: HoteTunnels) {
   const ouvrir = (id: number, nom: string) => {
     const refuser = (refus: string) => hote.dire({ tunnel: id, refus });
     if (!hote.declares().includes(nom))
-      return refuser(`La carte n'a pas de tunnel « ${nom} » : ajoute-le à manifeste.tunnels.`);
-    if (tunnels.size >= TUNNELS_MAX) return refuser(`Trop de tunnels ouverts : ${TUNNELS_MAX} au plus par carte.`);
+      return refuser(tr("La carte n'a pas de tunnel « {nom} » : ajoute-le à manifeste.tunnels.", { nom }));
+    if (tunnels.size >= TUNNELS_MAX) return refuser(tr("Trop de tunnels ouverts : {TUNNELS_MAX} au plus par carte.", { TUNNELS_MAX }));
     if (!tunnels.has(id)) tunnels.set(id, creerTunnel(id, nom, hote));
   };
 
@@ -166,6 +167,7 @@ export function creerTunnels(hote: HoteTunnels) {
       if (typeof m.ouvrir === "string") return ouvrir(id, m.ouvrir);
       const t = tunnels.get(id);
       if (!t) return;
+      // pas-un-texte : un nom de type
       if (typeof m.n === "number" && Object.prototype.toString.call(m.octets) === "[object ArrayBuffer]")
         t.envoyer(m.n, m.octets as ArrayBuffer);
       else if (m.lu) t.lu();

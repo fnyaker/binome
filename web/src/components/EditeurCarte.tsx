@@ -132,7 +132,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   const backendDit = () => backendDuManifeste(code().manifeste);
   const commencerBackend = (langage: LangageBackend) => {
     const manifeste = avecBackend(code().manifeste, langage);
-    if (manifeste === null) return setErreur("Le manifeste n'est pas du JSON valide.");
+    if (manifeste === null) return setErreur(tr("Le manifeste n'est pas du JSON valide."));
     setCode((c) => ({ ...c, manifeste, backend: c.backend.trim() ? c.backend : DEPART_BACKEND[langage] }));
     setGeneration((g) => g + 1);
   };
@@ -251,11 +251,11 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                           <div class="backend-depart">
                             <p>
                               {code().backend.trim()
-                                ? "Ce code ne tournera pas : le manifeste ne dit pas que la carte a un back-end. En quel langage est-il ?"
-                                : "Pour ce qu'une page ne sait pas faire (calculs longs, bibliothèques, fichiers, réseau) : un programme de la carte, dans son propre conteneur."}
+                                ? tr("Ce code ne tournera pas : le manifeste ne dit pas que la carte a un back-end. En quel langage est-il ?")
+                                : tr("Pour ce qu'une page ne sait pas faire (calculs longs, bibliothèques, fichiers, réseau) : un programme de la carte, dans son propre conteneur.")}
                             </p>
-                            <button class="small" onClick={() => commencerBackend("python")}>En Python</button>
-                            <button class="small" onClick={() => commencerBackend("javascript")}>En JavaScript</button>
+                            <button class="small" onClick={() => commencerBackend("python")}>{tr("En Python")}</button>
+                            <button class="small" onClick={() => commencerBackend("javascript")}>{tr("En JavaScript")}</button>
                           </div>
                         }
                       >
@@ -263,7 +263,9 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                           <>
                             <Show when={dit().image}>
                               <p class="muted small">
-                                Son programme est dans l'image <span class="mono">{dit().image}</span>, nommée par le manifeste : le code ci-dessous ne sert pas.
+                                <For each={fragments(tr("Son programme est dans l'image <code>{image}</code>, nommée par le manifeste : le code ci-dessous ne sert pas.", { image: dit().image! }))}>
+                                  {(f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte)}
+                                </For>
                               </p>
                             </Show>
                             <Show when={backend()}>

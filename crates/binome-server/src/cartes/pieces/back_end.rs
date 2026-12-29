@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -109,7 +110,7 @@ async fn echanger(room: &Room, flux: UnixStream) -> io::Result<()> {
     let mut ligne = Vec::new();
     a_temps((&mut flux).take(MAX_LIGNE).read_until(b'\n', &mut ligne)).await?;
     match serde_json::from_slice(&ligne) {
-        Err(e) => refuser(&mut flux, &format!("Demande illisible : {e}.")).await,
+        Err(e) => refuser(&mut flux, &tr!("Demande illisible : {e}.")).await,
         Ok(Demande::Lire { document }) => lire(room, flux, &document).await,
         Ok(Demande::Deposer { nom, sorte, taille }) => {
             deposer(room, flux, (&nom, &sorte), taille).await

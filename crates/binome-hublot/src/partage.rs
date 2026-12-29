@@ -13,7 +13,10 @@ pub const MAIN_AGENT_MS: u64 = 60_000;
 /// Une page qui n'avance plus depuis ce temps ne retient plus les autres.
 const PERDUE_MS: u64 = 3_000;
 
+// Ces refus vont à la page, qui les traduit (`REFUS`, web/src/hublot/carte.ts).
+// pas-un-texte : traduit par la page
 const SANS_MAIN: &str = "Prends d'abord la main.";
+// pas-un-texte : traduit par la page
 const RESERVE: &str = "Cette demande n'est pas pour une page.";
 
 /// Une page affichée.

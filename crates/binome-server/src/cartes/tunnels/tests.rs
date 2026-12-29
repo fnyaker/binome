@@ -303,7 +303,7 @@ async fn a_message_too_long_is_refused_before_it_is_read() {
     assert!(
         erreur
             .message
-            .contains("« ecran » s'est fermé, son back-end a envoyé un message de 16777217 octets"),
+            .contains("« ecran » s'est fermé, son back-end a envoyé un message trop long"),
         "{}",
         erreur.message
     );

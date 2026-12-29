@@ -12,6 +12,7 @@ use binome_agents::hublot::ensure_hublot_image;
 use binome_agents::places::Place;
 use binome_core::cartes::{AccesProjet, Backend, Programme};
 use binome_core::recettes::Recettes;
+use binome_langue::tr;
 use binome_machines::Genre;
 use binome_store::Store;
 use binome_store::settings::ContainerPref;
@@ -148,7 +149,9 @@ impl Chat {
         let moteur = container::pick(&moteurs, runtime_choice(pref))
             .ok()
             .flatten()
-            .ok_or("Le back-end d'une carte demande Podman ou Docker, et aucun n'est installé.")?;
+            .ok_or(tr!(
+                "Le back-end d'une carte demande Podman ou Docker, et aucun n'est installé."
+            ))?;
         self.inner.chez(moteur, &effective, dire).await
     }
 
@@ -167,7 +170,7 @@ impl Chat {
         let agent = createur.filter(|a| self.droits(Some(a)).is_ok());
         let (_, _, effective) = self.droits(agent)?;
         let chez = self.chez_backend(agent, &dire).await?;
-        let rate = |e: std::io::Error| format!("Conteneur du back-end : {e}.");
+        let rate = |e: std::io::Error| tr!("Conteneur du back-end : {e}.");
         let image = match &b.programme {
             Programme::Image { image, .. } => {
                 telecharger(chez.machine(), image, &dire).await?;
@@ -228,7 +231,7 @@ impl Chat {
         };
         let mut demande = options.demande(Genre::Carte, agent, &image, b.vie);
         demande.machine = b.machine.clone();
-        let attendre = |raison: &str| dire(&format!("En attente d'une place : {raison}"));
+        let attendre = |raison: &str| dire(&tr!("En attente d'une place : {raison}"));
         let place = inner.agents.places().prendre(demande, attendre).await?;
         let suffixe = binome_core::new_id();
         let nom = container::container_name(&inner.project_id, "carte", &suffixe[..6]);
@@ -331,17 +334,17 @@ async fn telecharger(moteur: &Engine, image: &str, dire: impl Fn(&str)) -> Resul
     if container::has_image(moteur, image).await? {
         return Ok(());
     }
-    dire(&format!("Téléchargement de l'image {image}…"));
+    dire(&tr!("Téléchargement de l'image {image}…"));
     let c = moteur.commande(vec!["pull".into(), image.into()]);
     let mut p = tokio::process::Command::new(&c.program);
     p.args(&c.args);
     match executer_au_plus(p, &[], None, 1_048_576, TELECHARGER).await? {
         Some(s) if s.bonne() => Ok(()),
-        Some(s) => Err(format!(
+        Some(s) => Err(tr!(
             "Image {image} impossible à télécharger : {}",
             dernieres(&s.erreur)
         )),
-        None => Err(format!(
+        None => Err(tr!(
             "Image {image} : téléchargement arrêté après 30 minutes."
         )),
     }

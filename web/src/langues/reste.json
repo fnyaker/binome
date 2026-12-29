@@ -1,10 +1,10 @@
 {
   "src/actions.ts": 166,
-  "src/api.ts": 6,
+  "src/api.ts": 7,
   "src/bibliotheques/plan/dxf.ts": 1,
   "src/bibliotheques/plan/kicad.ts": 49,
   "src/bibliotheques/trois/lire.ts": 6,
-  "src/cartes/liste.ts": 22,
+  "src/cartes/liste.ts": 23,
   "src/chat.ts": 9,
   "src/components/Canvas.tsx": 119,
   "src/components/CarteVue.tsx": 15,
@@ -14,11 +14,11 @@
   "src/components/ReglagesHerites.tsx": 16,
   "src/components/SettingsDialog.tsx": 119,
   "src/echange.ts": 1,
-  "src/heritage.ts": 179,
+  "src/heritage.ts": 180,
   "src/modeles.ts": 5,
   "src/raccourcis.ts": 3,
   "src/rubriques.ts": 304,
-  "src/securite.ts": 15,
+  "src/securite.ts": 16,
   "src/sync.ts": 1,
   "src/touches.ts": 18
 }

@@ -132,6 +132,14 @@ mod tests {
         }
     }
 
+    /// Le bureau se compile sans les autres crates de Binome.
+    #[test]
+    fn the_shared_crate_stands_alone() {
+        let toml = include_str!("../../binome-hublot/Cargo.toml");
+        let (_, dependances) = toml.split_once("\n[dependencies]\n").unwrap();
+        assert!(!dependances.contains("binome"), "{dependances}");
+    }
+
     /// Binome récrit les sources sans leurs droits.
     #[test]
     fn the_desktop_can_start() {

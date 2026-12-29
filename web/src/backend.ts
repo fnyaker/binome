@@ -1,6 +1,8 @@
 // Le back-end d'une carte vu de l'interface (docs/back-end.md) : où il en est,
 // ce qu'en dit la carte, son langage et son premier programme.
 
+import { tr } from "./langues/langue";
+
 export type PhaseBackend = "arrete" | "accord" | "preparation" | "marche" | "echec" | "refuse";
 
 /** Où en est un back-end (`GET …/cartes/{id}/backend`). */
@@ -17,15 +19,15 @@ export interface VueBackend {
 }
 
 const LIBELLES: Record<PhaseBackend, string> = {
-  arrete: "arrêté",
-  accord: "attend ton accord",
-  preparation: "démarre…",
-  marche: "en marche",
-  echec: "en échec",
-  refuse: "droits refusés",
+  arrete: tr("arrêté"),
+  accord: tr("attend ton accord"),
+  preparation: tr("démarre…"),
+  marche: tr("en marche"),
+  echec: tr("en échec"),
+  refuse: tr("droits refusés"),
 };
 
-export const libelleBackend = (e: EtatBackend): string => `Back-end : ${LIBELLES[e.phase]}`;
+export const libelleBackend = (e: EtatBackend): string => tr("Back-end : {valeur}", { valeur: LIBELLES[e.phase] });
 
 /** Ce que l'en-tête de la carte en dit ; `null` : tout va bien. Arrêté sans
  * raison, il partira au premier besoin. */
@@ -67,14 +69,14 @@ export const DEPART_BACKEND: Record<LangageBackend, string> = {
   python: `import binome
 
 
-# Dans l'onglet JS : await binome.backend.appeler("calculer", { valeur: 2 })
+# ${tr("Dans l'onglet JS :")} await binome.backend.appeler("calculer", { valeur: 2 })
 @binome.repondre_a("calculer")
 def calculer(donnees):
     return donnees["valeur"] * 2
 `,
   javascript: `import binome from "binome";
 
-// Dans l'onglet JS : await binome.backend.appeler("calculer", { valeur: 2 })
+// ${tr("Dans l'onglet JS :")} await binome.backend.appeler("calculer", { valeur: 2 })
 binome.repondreA("calculer", (donnees) => donnees.valeur * 2);
 `,
 };

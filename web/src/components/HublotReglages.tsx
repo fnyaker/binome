@@ -21,6 +21,7 @@ import type { Qualite } from "../hublot/messages";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 type Manuelle = Extract<Qualite, { mode: "manuelle" }>;
 
@@ -30,44 +31,44 @@ const TAILLES: [string, string][] = [
   ["1600x900", "1600 × 900"],
   ["1920x1080", "1920 × 1080"],
   ["2560x1440", "2560 × 1440"],
-  ["390x844", "Téléphone, 390 × 844"],
+  ["390x844", tr("Téléphone, 390 × 844")],
 ];
 const DIRECT: [Direct, string][] = [
-  ["demande", "Quand je le lance"],
-  ["visible", "Dès que je vois la carte"],
-  ["agent", "Aussi quand un agent s'en sert"],
+  ["demande", tr("Quand je le lance")],
+  ["visible", tr("Dès que je vois la carte")],
+  ["agent", tr("Aussi quand un agent s'en sert")],
 ];
 const MANUELLE: Manuelle = { mode: "manuelle", images: 30, debit: 4000, nettete: 25 };
 const IMAGES: [number, string][] = [
-  [5, "5, très saccadé"],
-  [15, "15, un peu saccadé"],
+  [5, tr("5, très saccadé")],
+  [15, tr("15, un peu saccadé")],
   [30, "30, fluide"],
-  [60, "60, très fluide"],
+  [60, tr("60, très fluide")],
 ];
 const DEBITS: [number, string][] = [
-  [1000, "1 Mbit/s, connexion lente"],
-  [2000, "2 Mbit/s"],
-  [4000, "4 Mbit/s"],
-  [8000, "8 Mbit/s"],
-  [16_000, "16 Mbit/s"],
-  [0, "Sans limite"],
+  [1000, tr("1 Mbit/s, connexion lente")],
+  [2000, tr("2 Mbit/s")],
+  [4000, tr("4 Mbit/s")],
+  [8000, tr("8 Mbit/s")],
+  [16_000, tr("16 Mbit/s")],
+  [0, tr("Sans limite")],
 ];
 const NETTETES: [number, string][] = [
-  [12, "La plus fine"],
-  [20, "Fine"],
-  [25, "Bonne"],
-  [32, "Moyenne"],
-  [40, "Légère"],
+  [12, tr("La plus fine")],
+  [20, tr("Fine")],
+  [25, tr("Bonne")],
+  [32, tr("Moyenne")],
+  [40, tr("Légère")],
 ];
 const PROJET: [ReglagesBureau["projet"], string][] = [
-  ["aucun", "Il ne le voit pas"],
-  ["lire", "Il peut le lire"],
-  ["ecrire", "Il peut le lire et le modifier"],
+  ["aucun", tr("Il ne le voit pas")],
+  ["lire", tr("Il peut le lire")],
+  ["ecrire", tr("Il peut le lire et le modifier")],
 ];
 const VIE: [ReglagesBureau["vie"], string][] = [
-  ["vue", "Tant qu'on s'en sert"],
-  ["ouverte", "Tant que le projet est ouvert"],
-  ["toujours", "Toujours, même projet fermé"],
+  ["vue", tr("Tant qu'on s'en sert")],
+  ["ouverte", tr("Tant que le projet est ouvert")],
+  ["toujours", tr("Toujours, même projet fermé")],
 ];
 
 /** Une liste de choix, avec son nom. */
@@ -99,7 +100,7 @@ export default function HublotReglages(props: {
   const { sync } = props;
   const el = () => sync.state.elements[props.id];
   const ecrire = (cle: "taille" | "qualite" | "direct", valeur: unknown) =>
-    sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "réglages du bureau", props.id);
+    sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), tr("réglages du bureau"), props.id);
 
   const taille = () => `${props.reglages.taille.largeur}x${props.reglages.taille.hauteur}`;
   const [libre, setLibre] = createSignal(!TAILLES.some(([t]) => t === taille()));
@@ -137,7 +138,7 @@ export default function HublotReglages(props: {
     setOccupe(true);
     try {
       const { manifeste } = await api.carte.verifierManifeste(ecrireManifeste(el()?.manifeste, voulu()));
-      sync.edit((d) => S.remplacerManifeste(d, props.id, manifeste), "réglages du bureau");
+      sync.edit((d) => S.remplacerManifeste(d, props.id, manifeste), tr("réglages du bureau"));
       setChange({});
     } catch (e) {
       setErreur(errorText(e));
@@ -146,35 +147,35 @@ export default function HublotReglages(props: {
   };
 
   return (
-    <section class="hublot-reglages small" aria-label="Réglages du bureau" onPointerDown={(e) => e.stopPropagation()}>
+    <section class="hublot-reglages small" aria-label={tr("Réglages du bureau")} onPointerDown={(e) => e.stopPropagation()}>
       <header>
-        <strong>Réglages du bureau</strong>
-        <button class="icon" aria-label="Fermer les réglages" title="Fermer les réglages" onClick={props.onFermer}>
+        <strong>{tr("Réglages du bureau")}</strong>
+        <button class="icon" aria-label={tr("Fermer les réglages")} title={tr("Fermer les réglages")} onClick={props.onFermer}>
           <Icone nom="fermer" taille={16} />
         </button>
       </header>
       <fieldset disabled={sync.readOnly()}>
-        <legend>Image</legend>
+        <legend>{tr("Image")}</legend>
         <Choix
-          nom="Taille de l'écran"
-          choix={[...TAILLES, ["libre", "Autre…"]]}
+          nom={tr("Taille de l'écran")}
+          choix={[...TAILLES, ["libre", tr("Autre…")]]}
           valeur={libre() ? "libre" : taille()}
           onChange={changerTaille}
         />
         <Show when={libre()}>
           <form class="hublot-taille" onSubmit={tailleLibre}>
-            <input ref={largeur} type="number" required min={MIN.largeur} max={MAX.largeur} aria-label="Largeur en points" value={props.reglages.taille.largeur} />
+            <input ref={largeur} type="number" required min={MIN.largeur} max={MAX.largeur} aria-label={tr("Largeur en points")} value={props.reglages.taille.largeur} />
             ×
-            <input ref={hauteur} type="number" required min={MIN.hauteur} max={MAX.hauteur} aria-label="Hauteur en points" value={props.reglages.taille.hauteur} />
-            <button class="small">Changer la taille</button>
+            <input ref={hauteur} type="number" required min={MIN.hauteur} max={MAX.hauteur} aria-label={tr("Hauteur en points")} value={props.reglages.taille.hauteur} />
+            <button class="small">{tr("Changer la taille")}</button>
           </form>
         </Show>
-        <Choix nom="Montrer en direct" choix={DIRECT} valeur={props.reglages.direct} onChange={(v) => ecrire("direct", v)} />
+        <Choix nom={tr("Montrer en direct")} choix={DIRECT} valeur={props.reglages.direct} onChange={(v) => ecrire("direct", v)} />
         <Choix
-          nom="Qualité"
+          nom={tr("Qualité")}
           choix={[
-            ["auto", "Automatique"],
-            ["manuelle", "Je la choisis"],
+            ["auto", tr("Automatique")],
+            ["manuelle", tr("Je la choisis")],
           ]}
           valeur={props.reglages.qualite.mode}
           onChange={(v) => ecrire("qualite", v === "auto" ? { mode: "auto" } : MANUELLE)}
@@ -182,65 +183,61 @@ export default function HublotReglages(props: {
         <Show when={manuelle()}>
           {(q) => (
             <>
-              <Choix nom="Images par seconde" choix={avecCourante(IMAGES, q().images, String)} valeur={q().images} onChange={(images) => regler({ images })} />
+              <Choix nom={tr("Images par seconde")} choix={avecCourante(IMAGES, q().images, String)} valeur={q().images} onChange={(images) => regler({ images })} />
               <Choix
-                nom="Débit au plus"
+                nom={tr("Débit au plus")}
                 choix={avecCourante(DEBITS, q().debit, (d) => `${(d / 1000).toLocaleString("fr")} Mbit/s`)}
                 valeur={q().debit}
                 onChange={(debit) => regler({ debit })}
               />
-              <Choix nom="Netteté" choix={avecCourante(NETTETES, q().nettete, (n) => `Réglée à ${n}`)} valeur={q().nettete} onChange={(nettete) => regler({ nettete })} />
+              <Choix nom={tr("Netteté")} choix={avecCourante(NETTETES, q().nettete, (n) => tr("Réglée à {n}", { n }))} valeur={q().nettete} onChange={(nettete) => regler({ nettete })} />
             </>
           )}
         </Show>
       </fieldset>
       <form onSubmit={appliquer}>
         <fieldset disabled={sync.readOnly() || occupe()}>
-          <legend>Bureau</legend>
-          <p class="muted">Changer ces réglages rouvre le bureau : les programmes ouverts se ferment. Ses fichiers restent.</p>
+          <legend>{tr("Bureau")}</legend>
+          <p class="muted">{tr("Changer ces réglages rouvre le bureau : les programmes ouverts se ferment. Ses fichiers restent.")}</p>
           <label class="field">
-            Programme de départ
-            <input type="text" class="mono" maxLength={1000} placeholder="Aucun" spellcheck={false} autocapitalize="off" value={voulu().depart} onInput={(e) => changer({ depart: e.currentTarget.value })} />
+            {tr("Programme de départ")}
+            <input type="text" class="mono" maxLength={1000} placeholder={tr("Aucun")} spellcheck={false} autocapitalize="off" value={voulu().depart} onInput={(e) => changer({ depart: e.currentTarget.value })} />
           </label>
           <label class="field">
-            Paquets Debian à ajouter
-            <input type="text" class="mono" placeholder="gimp firefox-esr" spellcheck={false} autocapitalize="off" value={actuel().paquets.join(" ")} onInput={(e) => changer({ paquets: lirePaquets(e.currentTarget.value) })} />
+            {tr("Paquets Debian à ajouter")}
+            <input type="text" class="mono" placeholder={tr("gimp firefox-esr")} spellcheck={false} autocapitalize="off" value={actuel().paquets.join(" ")} onInput={(e) => changer({ paquets: lirePaquets(e.currentTarget.value) })} />
           </label>
           <label class="field">
-            Internet
+            {tr("Internet")}
             <input type="checkbox" checked={voulu().reseau} onChange={(e) => changer({ reseau: e.currentTarget.checked })} />
           </label>
-          <Choix nom="Dossier du projet" choix={PROJET} valeur={voulu().projet} onChange={(projet) => changer({ projet })} />
-          <Choix nom="Reste allumé" choix={VIE} valeur={voulu().vie} onChange={(vie) => changer({ vie })} />
+          <Choix nom={tr("Dossier du projet")} choix={PROJET} valeur={voulu().projet} onChange={(projet) => changer({ projet })} />
+          <Choix nom={tr("Reste allumé")} choix={VIE} valeur={voulu().vie} onChange={(vie) => changer({ vie })} />
           <Show when={voulu().vie === "vue"}>
             <label class="field">
-              S'éteint sans usage après (minutes)
+              {tr("S'éteint sans usage après (minutes)")}
               <input
                 type="number"
                 min={1}
-                placeholder="Par défaut"
+                placeholder={tr("Par défaut")}
                 value={actuel().veille ?? ""}
                 onInput={(e) => changer({ veille: e.currentTarget.valueAsNumber || null })}
               />
             </label>
           </Show>
           <Show when={neuf() && accord()}>
-            <p class="muted">Binome te demandera ton accord pour ce que ce bureau n'a pas encore le droit de faire.</p>
+            <p class="muted">{tr("Binome te demandera ton accord pour ce que ce bureau n'a pas encore le droit de faire.")}</p>
           </Show>
           <Show when={erreur()}>
             <p class="error" role="alert">
               {erreur()}
             </p>
           </Show>
-          <button class="small primary" disabled={!neuf()}>
-            Appliquer et rouvrir
-          </button>
+          <button class="small primary" disabled={!neuf()}>{tr("Appliquer et rouvrir")}</button>
         </fieldset>
       </form>
       <Show when={props.onCarte}>
-        <button class="small ghost" onClick={props.onCarte}>
-          Autres réglages de la carte
-        </button>
+        <button class="small ghost" onClick={props.onCarte}>{tr("Autres réglages de la carte")}</button>
       </Show>
     </section>
   );

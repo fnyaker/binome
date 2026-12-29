@@ -17,6 +17,7 @@ import BackendCarte from "./BackendCarte";
 import HublotReglages from "./HublotReglages";
 import Icone from "./Icone";
 import "../hublot.css";
+import { tr } from "../langues/langue";
 
 export default function HublotVue(
   props: PropsActions & { sync: ProjectSync; id: string; agents: AgentNomme[]; entete: (actions: JSX.Element) => JSX.Element },
@@ -46,7 +47,7 @@ export default function HublotVue(
   let scene!: HTMLDivElement;
   let boutonMain: HTMLButtonElement | undefined;
 
-  const nomDe = (id: string) => props.agents.find((a) => a.id === id)?.name ?? "Un agent";
+  const nomDe = (id: string) => props.agents.find((a) => a.id === id)?.name ?? tr("Un agent");
   const moi = createMemo(() => {
     const m = etat().main;
     return m?.sorte === "humain" && m.moi;
@@ -194,11 +195,11 @@ export default function HublotVue(
 
   const empeche = createMemo(() => situation(etat().ouvert, backend()));
   const pasDImage = (): Situation | null =>
-    vue() ? null : { titre: direct() || occupe() ? "L'image arrive…" : "Aucune image pour l'instant." };
+    vue() ? null : { titre: direct() || occupe() ? tr("L'image arrive…") : tr("Aucune image pour l'instant.") };
   const sorte = () => {
-    if (!liee()) return "Reconnexion…";
-    if (!etat().ouvert) return "Fermé";
-    return direct() ? "En direct" : "Image fixe";
+    if (!liee()) return tr("Reconnexion…");
+    if (!etat().ouvert) return tr("Fermé");
+    return direct() ? tr("En direct") : tr("Image fixe");
   };
   const sans = (e: Event) => e.stopPropagation();
 
@@ -237,13 +238,11 @@ export default function HublotVue(
           <Show when={etat().ouvert}>
             <span class="hublot-commandes">
               <Show when={!direct()}>
-                <button class="carte-marque" disabled={occupe()} onClick={() => void actualiser()}>
-                  Actualiser l'image
-                </button>
+                <button class="carte-marque" disabled={occupe()} onClick={() => void actualiser()}>{tr("Actualiser l'image")}</button>
               </Show>
               <Show when={!moi()}>
                 <button class="carte-marque" onClick={() => setClic(!direct())}>
-                  {direct() ? "Arrêter le direct" : "En direct"}
+                  {direct() ? tr("Arrêter le direct") : tr("En direct")}
                 </button>
               </Show>
               <Show when={moi() && doigt()}>
@@ -255,7 +254,7 @@ export default function HublotVue(
                   onClick={() => (tape() ? clavier.blur() : clavier.focus({ preventScroll: true }))}
                 >
                   <Icone nom="clavier" taille={16} />
-                  Clavier
+                  {tr("Clavier")}
                 </button>
               </Show>
               <Show when={!sync.readOnly()}>
@@ -263,10 +262,10 @@ export default function HublotVue(
                   ref={boutonMain}
                   class="carte-marque"
                   aria-pressed={moi() ? "true" : "false"}
-                  title={moi() ? "Maj+Échap te rend le clavier sans rendre la main" : undefined}
+                  title={moi() ? tr("Maj+Échap te rend le clavier sans rendre la main") : undefined}
                   onClick={() => (moi() ? rendre() : prendre())}
                 >
-                  {moi() ? "Rendre la main" : "Prendre la main"}
+                  {moi() ? tr("Rendre la main") : tr("Prendre la main")}
                 </button>
               </Show>
             </span>
@@ -275,13 +274,13 @@ export default function HublotVue(
         <Show when={moi() && etat().attend}>
           <p class="hublot-avis small" role="status">
             <Icone nom="agent" taille={16} />
-            Un agent attend que tu rendes la main.
+            {tr("Un agent attend que tu rendes la main.")}
           </p>
         </Show>
         <Show when={erreur()}>
           <p class="hublot-avis hublot-erreur small" role="alert">
             <span>{erreur()}</span>
-            <button class="icon" aria-label="Fermer ce message" title="Fermer ce message" onClick={() => setErreur(null)}>
+            <button class="icon" aria-label={tr("Fermer ce message")} title={tr("Fermer ce message")} onClick={() => setErreur(null)}>
               <Icone nom="fermer" taille={16} />
             </button>
           </p>
@@ -309,7 +308,7 @@ export default function HublotVue(
                 </div>
               )}
             </Show>
-            <canvas ref={toile} hidden={!vue()} role="img" aria-label={`Écran du bureau « ${el()?.text || "Hublot"} »`} />
+            <canvas ref={toile} hidden={!vue()} role="img" aria-label={tr("Écran du bureau « {nom} »", { nom: el()?.text || tr("Hublot") })} />
             <textarea
               ref={clavier}
               class="hublot-clavier"
@@ -318,7 +317,7 @@ export default function HublotVue(
               autocapitalize="off"
               autocomplete="off"
               spellcheck={false}
-              aria-label="Clavier du bureau (Maj+Échap pour en sortir)"
+              aria-label={tr("Clavier du bureau (Maj+Échap pour en sortir)")}
               onFocus={() => setTape(true)}
               onBlur={() => setTape(false)}
             />

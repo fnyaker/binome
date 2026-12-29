@@ -585,17 +585,18 @@ export function installerPont(init: Init, env: Environnement) {
         const { name, type: sien } = (contenu instanceof Blob ? contenu : {}) as Partial<File>;
         const octets = contenu instanceof ArrayBuffer || ArrayBuffer.isView(contenu);
         if (typeof contenu !== "string" && sien === undefined && !octets)
-          throw new Error("Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets.");
+          throw new Error(texte("Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets."));
         return (await appeler("documents.deposer", {
           // Un Blob passe d'une page à l'autre sans que ses octets soient copiés.
           contenu: new Blob([contenu as BlobPart]),
+          // pas-un-texte : un nom de fichier
           nom: nom ?? name ?? "document",
           type: type ?? sien ?? (octets ? "" : "text/plain"),
         })) as ReferenceDocument;
       },
       lire: async (reference) => {
         const r = await charger(await urlDocument(reference));
-        if (!r.ok) throw new Error(`Lecture impossible : « ${reference.nom} » (${r.status}).`);
+        if (!r.ok) throw new Error(texte("Lecture impossible : « {nom} » ({statut}).", { nom: reference.nom, statut: r.status }));
         return r.arrayBuffer();
       },
       url: urlDocument,

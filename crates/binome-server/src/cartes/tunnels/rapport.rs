@@ -1,6 +1,7 @@
 //! Ce qu'un essai de carte (`essayer_carte`) dit de ses tunnels.
 
 use binome_core::cartes::Carte;
+use binome_langue::{tr, trn};
 
 use super::{Cote, Passage, Passages};
 
@@ -23,15 +24,18 @@ pub(crate) fn rapport(cartes: &[Carte], avant: &Passages, apres: &Passages) -> V
             };
             let (page, fond) = (depuis(Cote::Page), depuis(Cote::BackEnd));
             let dit = if page.ouvert == 0 {
-                "la page ne l'a pas ouvert (binome.tunnel)".to_string()
+                tr!("la page ne l'a pas ouvert (binome.tunnel)").to_string()
             } else if page.relie == 0 {
-                "ouvert par la page, mais personne n'était en face".to_string()
+                tr!("ouvert par la page, mais personne n'était en face").to_string()
             } else {
-                let mut dit = format!("la page a envoyé {}", envoi(&page));
-                if fond.messages > 0 {
-                    dit.push_str(&format!(", son back-end {}", envoi(&fond)));
+                match fond.messages {
+                    0 => tr!("la page a envoyé {}", envoi(&page)),
+                    _ => tr!(
+                        "la page a envoyé {}, son back-end {}",
+                        envoi(&page),
+                        envoi(&fond)
+                    ),
                 }
-                dit
             };
             lignes.push(format!(
                 "- « {} », {} ({}) : {dit}",
@@ -46,12 +50,15 @@ pub(crate) fn rapport(cartes: &[Carte], avant: &Passages, apres: &Passages) -> V
 
 /// « 1 message (12 octets) », « 40 messages (2048 Kio) ».
 fn envoi(p: &Passage) -> String {
-    let s = if p.messages > 1 { "s" } else { "" };
     let taille = match p.octets {
-        n @ 0..=9999 => format!("{n} octets"),
-        n => format!("{} Kio", n / 1024),
+        n @ 0..=9999 => tr!("{n} octets"),
+        n => tr!("{} Kio", n / 1024),
     };
-    format!("{} message{s} ({taille})", p.messages)
+    trn!(
+        p.messages,
+        "{n} message ({taille})",
+        "{n} messages ({taille})"
+    )
 }
 
 #[cfg(test)]

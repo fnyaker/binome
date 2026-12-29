@@ -18,6 +18,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use binome_core::fichiers::{nettoyer_nom, taille_lisible};
 use binome_core::plugins::est_empreinte;
+use binome_langue::tr;
 use binome_store::pieces::{DOSSIER, relever_empreintes};
 use binome_store::{Journal, Store};
 use futures_util::{Stream, StreamExt};
@@ -89,17 +90,17 @@ impl Default for EnCours {
 }
 
 fn panne(e: impl std::fmt::Display) -> Refus {
-    let texte = format!("Document impossible à garder : {e}.");
+    let texte = tr!("Document impossible à garder : {e}.");
     Refus(StatusCode::INTERNAL_SERVER_ERROR, texte)
 }
 
 fn trop_gros(max: u64) -> Refus {
-    let texte = format!("Document trop gros : {} au plus.", taille_lisible(max));
+    let texte = tr!("Document trop gros : {} au plus.", taille_lisible(max));
     Refus(StatusCode::PAYLOAD_TOO_LARGE, texte)
 }
 
 fn plein(max: u64) -> Refus {
-    let texte = format!(
+    let texte = tr!(
         "Plus de place pour ce document : les cartes de ce projet s'en servent déjà pour {}. Retire des cartes ou de leur état ceux qui ne servent plus.",
         taille_lisible(max)
     );
@@ -107,7 +108,9 @@ fn plein(max: u64) -> Refus {
 }
 
 fn introuvable() -> Refus {
-    let texte = "Document introuvable : il n'est pas dans ce projet, ou plus rien ne le citait et il s'est effacé.";
+    let texte = tr!(
+        "Document introuvable : il n'est pas dans ce projet, ou plus rien ne le citait et il s'est effacé."
+    );
     Refus(StatusCode::NOT_FOUND, texte.into())
 }
 
@@ -291,14 +294,14 @@ impl Rangement {
         E: std::fmt::Display,
     {
         let interrompu = |pourquoi: &str| {
-            let texte = format!("Dépôt interrompu : {pourquoi}.");
+            let texte = tr!("Dépôt interrompu : {pourquoi}.");
             Refus(StatusCode::BAD_REQUEST, texte)
         };
         let max = self.bornes.document;
         let mut depot = self.commencer().map_err(panne)?;
         loop {
             let suite = tokio::time::timeout(SILENCE, flux.next()).await;
-            let Some(morceau) = suite.map_err(|_| interrompu("plus rien n'arrive"))? else {
+            let Some(morceau) = suite.map_err(|_| interrompu(tr!("plus rien n'arrive")))? else {
                 break;
             };
             let morceau = morceau.map_err(|e| interrompu(&e.to_string()))?;
@@ -311,7 +314,7 @@ impl Rangement {
             ecrit.map_err(panne)?;
         }
         if annoncee.is_some_and(|a| a != depot.taille) {
-            return Err(interrompu("il manque des octets"));
+            return Err(interrompu(tr!("il manque des octets")));
         }
         self.poser(depot).await
     }
@@ -410,7 +413,7 @@ impl Room {
         E: std::fmt::Display,
     {
         if self.lecture_seule() || self.chat().is_archived() {
-            let texte = "Le projet est en lecture seule : rien n'y est déposé.";
+            let texte = tr!("Le projet est en lecture seule : rien n'y est déposé.");
             return Err(Refus(StatusCode::FORBIDDEN, texte.into()));
         }
         let rangement = self.rangement();

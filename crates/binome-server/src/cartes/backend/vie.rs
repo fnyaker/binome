@@ -10,6 +10,7 @@ use binome_agents::acp::AcpCommand;
 use binome_core::cartes::{self, Backend, Carte, Programme};
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, modeles};
+use binome_langue::tr;
 use binome_machines::Vie;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
@@ -19,6 +20,7 @@ use tokio::process::Command;
 use super::{Etat, Phase, Vivant, cle, droit_en_mots, droits_manquants, empreinte, messages};
 use crate::cartes::prise::Prise;
 use crate::cartes::{Erreur, pieces, tunnels};
+use crate::chat::securite::refuse;
 use crate::recettes::execution::{retirer_conteneur, signaler};
 use crate::reseau::Tache;
 use crate::room::Room;
@@ -116,19 +118,19 @@ pub(super) async fn vivre(room: Weak<Room>, v: Arc<Vivant>) {
                 return;
             }
             Fin::Fini(code) => {
-                let code = code.map_or("tué".into(), |c| format!("code {c}"));
-                format!("le programme s'est arrêté ({code})")
+                let code = code.map_or(tr!("tué").into(), |c| format!("code {c}"));
+                tr!("le programme s'est arrêté ({code})")
             }
         };
         if debut.elapsed() >= TENU {
             echecs = 0;
         }
         echecs += 1;
-        let ligne = format!("[Binome] Arrêt : {raison}.");
+        let ligne = tr!("[Binome] Arrêt : {raison}.");
         let dit = salle.backends.fin_du_journal(&v.carte, 20);
         salle.backends.noter(&v.carte, &ligne);
         let erreur = Erreur::nouvelle(
-            &format!("Back-end : {raison}."),
+            &tr!("Back-end : {raison}."),
             Some("backend"),
             None,
             None,
@@ -136,7 +138,7 @@ pub(super) async fn vivre(room: Weak<Room>, v: Arc<Vivant>) {
         );
         crate::cartes::api::signaler(&salle, &v.carte, &c, erreur);
         if echecs >= ESSAIS {
-            poser(Phase::Echec, &format!("{raison}, {ESSAIS} fois de suite"));
+            poser(Phase::Echec, &tr!("{raison}, {ESSAIS} fois de suite"));
             return;
         }
         poser(Phase::Preparation, "nouvel essai");
@@ -166,7 +168,7 @@ async fn une_fois(room: &Weak<Room>, v: &Arc<Vivant>, c: &Carte, b: &Backend) ->
         },
     };
     if b.a_son_code() {
-        dire(room, v, Phase::Preparation, "Démarrage…");
+        dire(room, v, Phase::Preparation, tr!("Démarrage…"));
     } else {
         // Une image d'ailleurs ne se connecte pas forcément.
         dire(room, v, Phase::Marche, "");
@@ -257,7 +259,7 @@ async fn demander_les_droits(
         return Ok(());
     }
     dire(room, v, Phase::Accord, &en_mots(&manquent));
-    let titre = format!(
+    let titre = tr!(
         "Le back-end de la carte « {} » demande à {}",
         c.element.text.trim(),
         en_mots(&manquent)
@@ -269,12 +271,12 @@ async fn demander_les_droits(
         .await;
     let (cle, mut droits) = match &reponse {
         Ok(()) => ("backendAccorde", c.backend_accorde),
-        Err(t) if t.starts_with("L'humain a refusé") => ("backendRefuse", c.backend_refuse),
+        Err(t) if *t == refuse(&titre) => ("backendRefuse", c.backend_refuse),
         // Annulée (arrêt d'urgence, archivage) : personne n'a répondu.
         Err(_) => return Err(Fin::Arret),
     };
     droits.extend(manquent.iter().cloned());
-    let _ = salle.edit(&Actor::system(), "droits du back-end", |doc| {
+    let _ = salle.edit(&Actor::system(), tr!("droits du back-end"), |doc| {
         cartes::ecrire_valeur(doc, &v.carte, cle, Some(&json!(droits)))
     });
     reponse.map_err(|_| Fin::Refus(en_mots(&manquent)))
@@ -297,11 +299,16 @@ async fn preparer(
     c: &Carte,
     b: &Backend,
 ) -> Result<Lance, String> {
-    let salle = room.upgrade().ok_or("Le projet est fermé.")?;
+    let salle = room.upgrade().ok_or(tr!("Le projet est fermé."))?;
     if b.a_son_code() && c.code.backend.trim().is_empty() {
-        return Err("Le champ backend de la carte est vide : son code y va.".into());
+        return Err(tr!("Le champ backend de la carte est vide : son code y va.").into());
     }
-    dire(room, v, Phase::Preparation, "Préparation du conteneur…");
+    dire(
+        room,
+        v,
+        Phase::Preparation,
+        tr!("Préparation du conteneur…"),
+    );
     // Son journal ne montre aucun secret, même avant le premier agent.
     salle.chat().ensure_masque().await;
     let ouvrir = |dossier: &Path| {
@@ -335,7 +342,7 @@ async fn preparer(
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("Lancement impossible : {e}."))?;
+        .map_err(|e| tr!("Lancement impossible : {e}."))?;
     let lecteurs = [
         suivre(room, v, enfant.stdout.take().expect("tube")),
         suivre(room, v, enfant.stderr.take().expect("tube")),

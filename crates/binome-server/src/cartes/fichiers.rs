@@ -458,7 +458,7 @@ pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<Sta
     // Un fichier que l'humain a choisi pour elle, tant que son code est celui du
     // modèle qu'il a posé : c'est déjà son accord.
     let confie = c.confies.contains(&chemin.texte())
-        && room.read(|doc| binome_core::modeles::intacte(doc, &c).is_some());
+        && room.read(|doc| binome_core::modeles::intacte(doc, c).is_some());
     if !confie {
         let agent = c.createur.clone().unwrap_or_default();
         room.chat()

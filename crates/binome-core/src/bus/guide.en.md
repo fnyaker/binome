@@ -16,7 +16,19 @@ Take the first one that fits; do not write your own protocol (a timer that re-re
 5. Having several steps done (agent, script, human approval): a workflow, not code in the card.
    const r = await binome.flux.lancer("relecture", { texte });   // the result, once finished; a refusal or a failure rejects
    The card names its flows in its manifest: "flux": ["relecture"]. A flow publishes on the same topics, with the same types, and a topic can start it (lister_flux, creer_flux).
-6. The state of a single card (shared between tabs, kept in the project): binome.etat, not the bus.
+6. Large content (spreadsheet, PDF, image, sound, more than a few KiB): upload it, and pass its reference, of type document.
+   const ref = await binome.documents.deposer(contenu, { nom: "mesures.csv", type: "text/csv" });   // a text, an ArrayBuffer or a Blob
+   binome.emettre("projet/releve", ref);                                    // { document, nom, type, taille }
+   const octets = await binome.documents.lire(ref);                         // an ArrayBuffer, in the card that receives it
+   image.src = await binome.documents.url(ref);                             // an address for <img>, <audio> or <video>
+   A card's back end has the same ones: binome.documents.deposer and lire, and deposer_fichier and lire_dans (JavaScript: deposerFichier, lireDans) without loading the content in memory.
+   A document that nothing cites anymore (state of a card, last value of a topic, message) is deleted after a day: keep its reference in binome.etat. You read it with lire_document and upload one with deposer_document.
+7. Continuous bytes (sound, image, fast measurements), too large or too frequent for an event: a tunnel.
+   const t = binome.tunnel("projet/son");
+   t.surMessage = (octets) => { … };                 // one Uint8Array per message, 16 MiB at most
+   t.surOuverture = () => { t.envoyer(octets); };    // someone is on the other side; surFermeture: nobody anymore
+   In the manifest, "tunnels": { "projet/son": "direct" }. direct: a late reader only gets the latest message; complet: nothing is lost, and await t.envoyer(…) follows its pace. A name in projet/ or canevas/ links the cards that declare it; any other, the card to its back end. Nothing is kept: a card opened later only receives what follows.
+8. The state of a single card (shared between tabs, kept in the project): binome.etat, not the bus.
 
 Declare each topic with its type, on both sides:
    "publie": { "projet/seuil": "valeur" }, "ecoute": { "projet/seuil": "valeur" }

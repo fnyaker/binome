@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use binome_core::bus::Evenement;
 use binome_core::cartes::{self, Backend, Carte};
 use binome_core::protocol::ServerMsg;
+use binome_langue::tr;
 use binome_machines::Vie;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -78,13 +79,13 @@ impl Etat {
     /// En mots, pour un agent.
     pub(crate) fn decrire(&self) -> String {
         let dit = match self.phase {
-            Phase::Arrete if self.raison.is_empty() => "arrêté, il partira au premier besoin",
-            Phase::Arrete => "arrêté",
-            Phase::Accord => "attend l'accord de l'humain",
-            Phase::Preparation => "démarre",
-            Phase::Marche => "en marche",
-            Phase::Echec => "en échec",
-            Phase::Refuse => "l'humain a refusé ses droits",
+            Phase::Arrete if self.raison.is_empty() => tr!("arrêté, il partira au premier besoin"),
+            Phase::Arrete => tr!("arrêté"),
+            Phase::Accord => tr!("attend l'accord de l'humain"),
+            Phase::Preparation => tr!("démarre"),
+            Phase::Marche => tr!("en marche"),
+            Phase::Echec => tr!("en échec"),
+            Phase::Refuse => tr!("l'humain a refusé ses droits"),
         };
         if self.raison.is_empty() {
             dit.into()
@@ -179,7 +180,7 @@ impl Vivant {
         }
         self.abonnes.lock().unwrap().clear();
         for (_, reponse) in self.appels.lock().unwrap().drain() {
-            let _ = reponse.send(Err("Le back-end s'est arrêté pendant l'appel.".into()));
+            let _ = reponse.send(Err(tr!("Le back-end s'est arrêté pendant l'appel.").into()));
         }
     }
 }
@@ -264,14 +265,14 @@ fn droits_manquants(c: &Carte, b: &Backend) -> Result<Vec<String>, Vec<String>> 
 /// Un droit, dit à l'humain.
 fn droit_en_mots(droit: &str) -> String {
     match droit.split_once(':') {
-        Some(("image", image)) => format!("lancer l'image « {image} »"),
+        Some(("image", image)) => tr!("lancer l'image « {image} »"),
         Some(("paquets", paquets)) => {
-            format!("installer dans son bureau {}", paquets.replace(' ', ", "))
+            tr!("installer dans son bureau {}", paquets.replace(' ', ", "))
         }
-        Some(("projet", "lire")) => "lire le dossier du projet".into(),
-        Some(("projet", _)) => "lire et modifier le dossier du projet".into(),
-        _ if droit == "reseau" => "utiliser le réseau du projet".into(),
-        _ => "tourner même quand le projet est fermé".into(),
+        Some(("projet", "lire")) => tr!("lire le dossier du projet").into(),
+        Some(("projet", _)) => tr!("lire et modifier le dossier du projet").into(),
+        _ if droit == "reseau" => tr!("utiliser le réseau du projet").into(),
+        _ => tr!("tourner même quand le projet est fermé").into(),
     }
 }
 
@@ -286,22 +287,22 @@ impl Room {
     /// s'en sert.
     pub(crate) fn reveiller_backend(&self, carte: &str) -> Result<Usage, String> {
         if self.backend_de(carte).is_none() {
-            return Err("Cette carte n'a pas de back-end : ajoute « backend » à son manifeste et son code dans le champ backend.".into());
+            return Err(tr!("Cette carte n'a pas de back-end : ajoute « backend » à son manifeste et son code dans le champ backend.").into());
         }
         let (Some(room), false) = (self.me.upgrade(), self.fige()) else {
-            return Err("Le back-end ne part pas : le projet est archivé ou fermé.".into());
+            return Err(tr!("Le back-end ne part pas : le projet est archivé ou fermé.").into());
         };
         if self.backends.suspendus.lock().unwrap().contains(carte) {
-            return Err(
+            return Err(tr!(
                 "Le back-end a été arrêté à la main : relance-le depuis l'éditeur de la carte."
-                    .into(),
-            );
+            )
+            .into());
         }
         let mut vivants = self.backends.vivants.lock().unwrap();
         if let Some((v, _)) = vivants.get(carte) {
             let etat = v.etat();
             if etat.phase.bloquee() {
-                return Err(format!("Le back-end ne tourne pas : {}.", etat.decrire()));
+                return Err(tr!("Le back-end ne tourne pas : {}.", etat.decrire()));
             }
             if etat.phase != Phase::Arrete {
                 return Ok(Usage::de(v));
@@ -327,7 +328,7 @@ impl Room {
         let delai = delai.unwrap_or(DELAI);
         if !DELAI_BORNES.contains(&delai) {
             return Err(Refus::Invalide(
-                "Le délai d'un appel va de 100 à 600000 millisecondes.".into(),
+                tr!("Le délai d'un appel va de 100 à 600000 millisecondes.").into(),
             ));
         }
         let usage = self.reveiller_backend(carte).map_err(Refus::Interdit)?;
@@ -335,7 +336,7 @@ impl Room {
         let (n, reponse) = {
             let mut appels = v.appels.lock().unwrap();
             if appels.len() >= APPELS_MAX {
-                return Err(Refus::Debit(format!(
+                return Err(Refus::Debit(tr!(
                     "Trop d'appels sans réponse : {APPELS_MAX} au plus."
                 )));
             }
@@ -347,7 +348,7 @@ impl Room {
         let _attente = AppelEnCours(v, n);
         let appel = json!({ "n": n, "op": "appel", "args": { "nom": nom, "donnees": donnees } });
         let tard = |t: Duration| {
-            Refus::SansReponse(format!(
+            Refus::SansReponse(tr!(
                 "Pas de réponse du back-end à « {nom} » après {} s ({}).",
                 t.as_secs_f64(),
                 v.etat().decrire()
@@ -363,7 +364,7 @@ impl Room {
         };
         let pret = tokio::time::timeout(patience, pret).await;
         let Some(pret) = pret.map_err(|_| tard(patience))? else {
-            return Err(Refus::Echec(format!(
+            return Err(Refus::Echec(tr!(
                 "Le back-end ne tourne pas : {}.",
                 v.etat().decrire()
             )));
@@ -373,7 +374,7 @@ impl Room {
             let _ = pret.send(appel.to_string()).await;
             match reponse.await {
                 Ok(r) => r.map_err(Refus::Echec),
-                Err(_) => Err(Refus::Echec("Le back-end s'est arrêté.".into())),
+                Err(_) => Err(Refus::Echec(tr!("Le back-end s'est arrêté.").into())),
             }
         };
         let delai = Duration::from_millis(delai);
@@ -396,7 +397,7 @@ impl Room {
             return Some(v.etat());
         }
         let a_la_main = self.backends.suspendus.lock().unwrap().contains(carte);
-        let raison = if a_la_main { "à la main" } else { "" };
+        let raison = if a_la_main { tr!("à la main") } else { "" };
         Some(Etat::nouveau(Phase::Arrete, raison))
     }
 

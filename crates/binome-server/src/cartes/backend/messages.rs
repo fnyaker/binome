@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use binome_core::cartes::{self, Carte};
 use binome_core::{fichiers::Chemin, ops};
+use binome_langue::tr;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -99,14 +100,16 @@ async fn lecteur(
         }
         let Some(room) = room.upgrade() else { return };
         if ligne.last() != Some(&b'\n') {
-            let trop = "[Binome] Message de plus de 1 Mio : connexion fermée. Un gros contenu passe par un document ou un tunnel.";
+            let trop = tr!(
+                "[Binome] Message de plus de 1 Mio : connexion fermée. Un gros contenu passe par un document ou un tunnel."
+            );
             room.backends.noter(&v.carte, trop);
             return;
         }
         let Ok(m) = serde_json::from_slice::<Value>(&ligne) else {
             room.backends.noter(
                 &v.carte,
-                "[Binome] Message illisible : du JSON est attendu.",
+                tr!("[Binome] Message illisible : du JSON est attendu."),
             );
             continue;
         };
@@ -126,7 +129,7 @@ async fn lecteur(
             v: Arc::clone(v),
         };
         if !op.starts_with("bus.") && !debit.permis(Instant::now()) {
-            let trop = format!("Trop d'appels : {PAR_SECONDE} par seconde au plus.");
+            let trop = tr!("Trop d'appels : {PAR_SECONDE} par seconde au plus.");
             let _ = envoi.send(reponse(n, Err(trop))).await;
         } else if est_longue(&op) {
             let (envoi, longues) = (envoi.clone(), Arc::clone(&longues));
@@ -176,7 +179,10 @@ fn repondu(v: &Vivant, n: u64, m: &Value) {
     let _ = attendu.send(if m["ok"] == true {
         Ok(m["valeur"].clone())
     } else {
-        Err(m["erreur"].as_str().unwrap_or("Erreur du back-end.").into())
+        Err(m["erreur"]
+            .as_str()
+            .unwrap_or(tr!("Erreur du back-end."))
+            .into())
     });
 }
 
@@ -187,7 +193,7 @@ fn erreur(room: &Room, v: &Vivant, e: &Value) {
     };
     let masque = room.chat().masque();
     let texte = |cle: &str| e[cle].as_str().map(|t| masque.mask(t));
-    let message = texte("message").unwrap_or_else(|| "Erreur du back-end.".into());
+    let message = texte("message").unwrap_or_else(|| tr!("Erreur du back-end.").into());
     let ligne = e["ligne"].as_u64().and_then(|l| u32::try_from(l).ok());
     let pile = texte("pile");
     let erreur = Erreur::nouvelle(&message, Some("backend"), ligne, None, pile.as_deref());
@@ -199,7 +205,7 @@ fn invalide(texte: impl Into<String>) -> Refus {
 }
 
 fn lire_args<T: DeserializeOwned>(args: Value) -> Result<T, Refus> {
-    serde_json::from_value(args).map_err(|e| invalide(format!("Argument invalide : {e}.")))
+    serde_json::from_value(args).map_err(|e| invalide(tr!("Argument invalide : {e}.")))
 }
 
 struct Demande {
@@ -212,7 +218,7 @@ impl Demande {
     fn carte(&self) -> Result<Carte, Refus> {
         let c = self.room.backend_de(&self.v.carte);
         c.map(|(c, _)| c)
-            .ok_or_else(|| invalide("La carte n'est plus là."))
+            .ok_or_else(|| invalide(tr!("La carte n'est plus là.")))
     }
 
     fn courte(&self, op: &str, args: Value) -> Result<Value, Refus> {
@@ -237,7 +243,7 @@ impl Demande {
             "fichiers.lister" => {
                 Ok(fichiers::lister_de(room, &c, lire_args(args)?)?["fichiers"].take())
             }
-            autre => Err(invalide(format!(
+            autre => Err(invalide(tr!(
                 "Opération inconnue pour un back-end : « {autre} »."
             ))),
         }
@@ -263,7 +269,7 @@ impl Demande {
                 let recit = e.recit();
                 match recit.erreur {
                     None if recit.etat == crate::flux::execution::Etat::Reussie => Ok(e.sortie()),
-                    erreur => Err(invalide(erreur.unwrap_or("Le flux a échoué.".into()))),
+                    erreur => Err(invalide(erreur.unwrap_or(tr!("Le flux a échoué.").into()))),
                 }
             }
         }
@@ -282,22 +288,22 @@ impl Demande {
     fn ecrire_etat(&self, c: &Carte, args: &Value) -> Result<Value, Refus> {
         let cle = args["cle"].as_str().unwrap_or_default();
         if cle.is_empty() || cle.chars().count() > CLE_MAX {
-            return Err(invalide(format!(
+            return Err(invalide(tr!(
                 "La clé d'état doit faire de 1 à {CLE_MAX} caractères."
             )));
         }
         let valeur = &args["valeur"];
         if valeur.to_string().len() > VALEUR_MAX {
-            return Err(invalide(
-                "La valeur d'état dépasse 64 Kio une fois en JSON.",
-            ));
+            return Err(invalide(tr!(
+                "La valeur d'état dépasse 64 Kio une fois en JSON."
+            )));
         }
         if self.room.fige() {
-            return Err(invalide("Le projet est archivé ou en lecture seule."));
+            return Err(invalide(tr!("Le projet est archivé ou en lecture seule.")));
         }
         let id = &c.element.id;
         let qui = acteur(id, &c.element.text);
-        let ecrit = self.room.edit(&qui, "état de la carte", |doc| {
+        let ecrit = self.room.edit(&qui, tr!("état de la carte"), |doc| {
             cartes::ecrire_etat(doc, id, cle, Some(valeur))
         });
         ecrit
@@ -308,7 +314,7 @@ impl Demande {
     fn lire_element(&self, c: &Carte, args: &Value) -> Result<Value, Refus> {
         let id = args["id"].as_str().unwrap_or_default();
         if !c.manifeste.peut_lire(id) {
-            return Err(invalide(format!(
+            return Err(invalide(tr!(
                 "La carte n'a pas le droit de lire « {id} » : ajoute-le à manifeste.lit."
             )));
         }
@@ -323,7 +329,7 @@ impl Demande {
             }
             Some(lu)
         });
-        lu.ok_or_else(|| invalide(format!("Élément introuvable : « {id} ».")))
+        lu.ok_or_else(|| invalide(tr!("Élément introuvable : « {id} ».")))
     }
 
     fn lire_fichier(&self, c: &Carte, args: &Value) -> Result<Value, Refus> {
@@ -336,9 +342,9 @@ impl Demande {
                 let base64 = base64::engine::general_purpose::STANDARD.encode(octets);
                 Ok(json!({ "sorte": "binaire", "base64": base64 }))
             }
-            Contenu::Gros { .. } => Err(invalide(
-                "Fichier de plus de 512 Kio : demande « projet » dans manifeste.backend et lis-le dans /projet.",
-            )),
+            Contenu::Gros { .. } => Err(invalide(tr!(
+                "Fichier de plus de 512 Kio : demande « projet » dans manifeste.backend et lis-le dans /projet."
+            ))),
         }
     }
 }

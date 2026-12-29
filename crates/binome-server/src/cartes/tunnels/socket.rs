@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use binome_core::cartes;
 use binome_hublot::trames::{Decoupeur, encadrer};
+use binome_langue::tr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
@@ -91,11 +92,13 @@ async fn suivre(flux: UnixStream, room: &Arc<Room>, carte: &str, nom: &str) {
     };
     let (lecture, ecriture) = flux.into_split();
     let faute = tokio::select! {
-        r = lire(lecture, &bout) => r.err(),
-        _ = ecrire(ecriture, boite) => None,
+        r = lire(lecture, &bout) => r.is_err(),
+        _ = ecrire(ecriture, boite) => false,
     };
-    if let Some(faute) = faute {
-        let message = format!("Le tunnel « {nom} » s'est fermé, son back-end a envoyé un {faute}.");
+    if faute {
+        let message = tr!(
+            "Le tunnel « {nom} » s'est fermé, son back-end a envoyé un message trop long (16 Mio au plus)."
+        );
         let erreur = Erreur::nouvelle(&message, Some("bus"), None, None, None);
         api::signaler(room, carte, &c, erreur);
     }

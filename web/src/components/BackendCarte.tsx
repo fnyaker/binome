@@ -4,6 +4,7 @@ import { Show, createEffect, createSignal, on } from "solid-js";
 
 import { api } from "../api";
 import { type EtatBackend, libelleBackend } from "../backend";
+import { tr } from "../langues/langue";
 
 /** Où en est le back-end d'une carte (docs/back-end.md) : ce qu'il affiche, et
  * de quoi le relancer ou l'arrêter. */
@@ -43,27 +44,27 @@ export default function BackendCarte(props: {
         </Show>
       </p>
       <Show when={props.etat.phase === "accord"}>
-        <p class="muted">La demande t'attend dans la conversation.</p>
+        <p class="muted">{tr("La demande t'attend dans la conversation.")}</p>
       </Show>
       <Show when={props.etat.phase === "arrete" && !props.etat.raison}>
-        <p class="muted">Il part dès qu'une page affichée ou un appel en a besoin.</p>
+        <p class="muted">{tr("Il part dès qu'une page affichée ou un appel en a besoin.")}</p>
       </Show>
       <Show when={journal()}>
-        <pre ref={zone} class="backend-journal mono" tabindex="0" aria-label="Journal du back-end">{journal()}</pre>
+        <pre ref={zone} class="backend-journal mono" tabindex="0" aria-label={tr("Journal du back-end")}>{journal()}</pre>
       </Show>
       <Show when={refus()}>
         <p class="error" role="alert">{refus()}</p>
       </Show>
       <div class="backend-gestes">
         <button class="small" disabled={occupe()} onClick={() => faire("relancer")}>
-          {tourne() ? "Relancer" : "Lancer"}
+          {tourne() ? tr("Relancer") : tr("Lancer")}
         </button>
         <Show when={tourne()}>
-          <button class="small" disabled={occupe()} onClick={() => faire("arreter")}>Arrêter</button>
+          <button class="small" disabled={occupe()} onClick={() => faire("arreter")}>{tr("Arrêter")}</button>
         </Show>
-        <button class="small ghost" onClick={() => void lire()}>Relire le journal</button>
+        <button class="small ghost" onClick={() => void lire()}>{tr("Relire le journal")}</button>
         <Show when={props.onCode}>
-          <button class="small ghost" onClick={props.onCode}>Ouvrir le code</button>
+          <button class="small ghost" onClick={props.onCode}>{tr("Ouvrir le code")}</button>
         </Show>
       </div>
     </div>

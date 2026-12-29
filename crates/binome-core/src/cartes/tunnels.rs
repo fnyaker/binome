@@ -1,6 +1,7 @@
 //! Les tunnels du manifeste (voir `docs/back-end.md` § 4) : leurs noms, leurs
 //! modes, et qui ils relient.
 
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::Carte;
@@ -81,7 +82,7 @@ fn verifier_nom(brut: &str) -> Result<String, String> {
     let nom = bus::verifier_sujet(brut)?;
     let permis = |c: char| c.is_ascii_alphanumeric() || "-_./".contains(c);
     if nom.len() > MAX_NOM || !nom.chars().all(permis) {
-        return Err(format!(
+        return Err(tr!(
             "un tunnel se nomme avec des lettres sans accent, des chiffres et - _ . /, {MAX_NOM} au plus : « {nom} »."
         ));
     }
@@ -91,33 +92,32 @@ fn verifier_nom(brut: &str) -> Result<String, String> {
 /// Lit la clé `tunnels` : un objet nom → mode.
 pub(super) fn lire(v: &Value) -> Result<Vec<Tunnel>, String> {
     let objet = v.as_object().ok_or(
-        "manifeste.tunnels doit être un objet nom → mode : { \"ecran\": \"complet\" } (complet ou direct).",
+        tr!("manifeste.tunnels doit être un objet nom → mode : {{ \"ecran\": \"complet\" }} (complet ou direct)."),
     )?;
     let mut out: Vec<Tunnel> = Vec::new();
     for (brut, mode) in objet {
-        let nom = verifier_nom(brut).map_err(|e| format!("manifeste.tunnels : {e}"))?;
+        let nom = verifier_nom(brut).map_err(|e| tr!("manifeste.tunnels : {e}"))?;
         let mode = match mode.as_str() {
             Some("complet") => Mode::Complet,
             Some("direct") => Mode::Direct,
             _ => {
-                return Err(format!(
+                return Err(tr!(
                     "manifeste.tunnels : le mode de « {nom} » vaut complet ou direct."
                 ));
             }
         };
         let tunnel = Tunnel { nom, mode };
         if let Some(autre) = out.iter().find(|t| t.socket() == tunnel.socket()) {
-            return Err(format!(
+            return Err(tr!(
                 "manifeste.tunnels : « {} » et « {} » ont la même socket, change un des deux noms.",
-                autre.nom, tunnel.nom
+                autre.nom,
+                tunnel.nom
             ));
         }
         out.push(tunnel);
     }
     if out.len() > MAX_TUNNELS {
-        return Err(format!(
-            "manifeste.tunnels : {MAX_TUNNELS} tunnels au plus."
-        ));
+        return Err(tr!("manifeste.tunnels : {MAX_TUNNELS} tunnels au plus."));
     }
     Ok(out)
 }

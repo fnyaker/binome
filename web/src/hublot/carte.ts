@@ -5,6 +5,7 @@ import { wsUrl } from "../api";
 import type { EtatBackend } from "../backend";
 import type { CodeErreur, Transport } from "./flux";
 import type { Qualite } from "./messages";
+import { tr } from "../langues/langue";
 
 type Objet = Record<string, unknown>;
 const objet = (v: unknown): Objet => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Objet) : {});
@@ -132,9 +133,9 @@ export const FERME: EtatLien = { ouvert: false, main: null, attend: false, agent
 export const occupant = (e: EtatLien): string | null => (e.main?.sorte === "agent" ? e.main.id : e.agent);
 
 export function direMain(e: EtatLien, nomDe: (agent: string) => string): string | null {
-  if (e.main?.sorte === "humain") return e.main.moi ? "Tu as la main" : `${e.main.nom} a la main`;
-  if (e.main) return `${nomDe(e.main.id)} a la main`;
-  return e.agent === null ? null : `${nomDe(e.agent)} s'en sert`;
+  if (e.main?.sorte === "humain") return e.main.moi ? tr("Tu as la main") : tr("{nom} a la main", { nom: e.main.nom });
+  if (e.main) return tr("{nomDe} a la main", { nomDe: nomDe(e.main.id) });
+  return e.agent === null ? null : tr("{nomDe} s'en sert", { nomDe: nomDe(e.agent) });
 }
 
 /** Faut-il le direct maintenant ? */
@@ -160,35 +161,43 @@ export interface Situation {
 }
 
 const SITUATIONS: Record<EtatBackend["phase"], Situation> = {
-  arrete: { titre: "Le bureau est éteint.", bouton: { libelle: "Rallumer", geste: "vue" } },
-  accord: { titre: "Ce bureau attend ton accord.", detail: "La demande t'attend dans la conversation." },
-  preparation: { titre: "Le bureau s'allume…" },
-  marche: { titre: "Le bureau s'ouvre…" },
-  echec: { titre: "Le bureau n'a pas pu s'allumer.", bouton: { libelle: "Réessayer", geste: "relancer" } },
-  refuse: { titre: "Tu as refusé ce que ce bureau demande.", bouton: { libelle: "Redemander", geste: "relancer" } },
+  arrete: { titre: tr("Le bureau est éteint."), bouton: { libelle: tr("Rallumer"), geste: "vue" } },
+  accord: { titre: tr("Ce bureau attend ton accord."), detail: tr("La demande t'attend dans la conversation.") },
+  preparation: { titre: tr("Le bureau s'allume…") },
+  marche: { titre: tr("Le bureau s'ouvre…") },
+  echec: { titre: tr("Le bureau n'a pas pu s'allumer."), bouton: { libelle: tr("Réessayer"), geste: "relancer" } },
+  refuse: { titre: tr("Tu as refusé ce que ce bureau demande."), bouton: { libelle: tr("Redemander"), geste: "relancer" } },
 };
 
 export function situation(ouvert: boolean, b: EtatBackend | null): Situation | null {
   if (ouvert) return null;
-  if (!b) return { titre: "Un instant…" };
+  if (!b) return { titre: tr("Un instant…") };
   const s = SITUATIONS[b.phase];
   if (!b.raison || s.detail) return s;
   const detail = b.raison[0].toUpperCase() + b.raison.slice(1).replace(/([^.…])$/, "$1.");
   // Arrêté par l'humain, le bureau ne repart pas d'un simple signe de la page.
-  return { ...s, detail, ...(b.phase === "arrete" && { bouton: { libelle: "Rallumer", geste: "relancer" } }) };
+  return { ...s, detail, ...(b.phase === "arrete" && { bouton: { libelle: tr("Rallumer"), geste: "relancer" } }) };
 }
 
 const ERREURS: Record<CodeErreur, string> = {
-  decodage: "Ce navigateur ne sait pas lire l'image du bureau.",
-  toile: "Ce navigateur n'arrive pas à dessiner l'image du bureau.",
-  ferme: "Le bureau s'est fermé avant de répondre.",
-  bureau: "Le bureau a refusé",
+  decodage: tr("Ce navigateur ne sait pas lire l'image du bureau."),
+  toile: tr("Ce navigateur n'arrive pas à dessiner l'image du bureau."),
+  ferme: tr("Le bureau s'est fermé avant de répondre."),
+  bureau: tr("Le bureau a refusé"),
 };
+
+/** Les refus que le bureau et `binome-hublot` écrivent en français : ils ne
+ * connaissent pas la langue. */
+const refus = (): Record<string, string> => ({
+  "Prends d'abord la main.": tr("Prends d'abord la main."),
+  "Cette demande n'est pas pour une page.": tr("Cette demande n'est pas pour une page."),
+  "Capture trop lourde : demander une zone plus petite.": tr("Capture trop lourde : demander une zone plus petite."),
+});
 
 export function direErreur(e: unknown): string {
   const { code, detail } = objet(e) as { code?: CodeErreur; detail?: string };
-  if (code === "bureau") return ERREURS.bureau + (detail ? ` : ${detail}` : ".");
-  return code ? ERREURS[code] : "L'image du bureau n'a pas pu s'afficher.";
+  if (code === "bureau") return ERREURS.bureau + (detail ? ` : ${refus()[detail] ?? detail}` : ".");
+  return code ? ERREURS[code] : tr("L'image du bureau n'a pas pu s'afficher.");
 }
 
 // ---- La liaison -------------------------------------------------------------

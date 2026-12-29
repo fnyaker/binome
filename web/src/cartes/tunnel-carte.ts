@@ -2,6 +2,8 @@
 // back-end ou d'autres cartes. L'interface tient la connexion ; les octets lui
 // passent par transfert.
 
+import { texte } from "./textes-pont";
+
 export interface Tunnel {
   readonly nom: string;
   /** Envoie un message, de 16 Mio au plus ; le tableau reste à l'appelant. La
@@ -50,8 +52,8 @@ export function creerTunnelsCarte(lien: LienTunnel) {
     const partir = (octets: ArrayBuffer | ArrayBufferView) =>
       new Promise<void>((ok, ko) => {
         const copie = copier(octets);
-        if (copie.byteLength > LONGUEUR_MAX) throw new Error("Un message fait 16 Mio au plus.");
-        if (!t.ouvert) throw new Error(t.refus ?? `Le tunnel « ${nom} » n'est pas ouvert.`);
+        if (copie.byteLength > LONGUEUR_MAX) throw new Error(texte("Un message fait 16 Mio au plus."));
+        if (!t.ouvert) throw new Error(t.refus ?? texte("Le tunnel « {nom} » n'est pas ouvert.", { nom }));
         const n = ++numero;
         t.attentes.set(n, { ok, ko });
         lien.dire({ tunnel: id, n, octets: copie }, [copie]);
@@ -81,7 +83,7 @@ export function creerTunnelsCarte(lien: LienTunnel) {
 
   const fermer = (t: Ouvert) => {
     t.ouvert = false;
-    for (const a of t.attentes.values()) a.ko(new Error(`Le tunnel « ${t.tunnel.nom} » s'est fermé.`));
+    for (const a of t.attentes.values()) a.ko(new Error(texte("Le tunnel « {nom} » s'est fermé.", { nom: t.tunnel.nom })));
     // Stryker disable next-line CallExpression: une promesse ne se règle qu'une fois ; ceci rend la mémoire.
     t.attentes.clear();
   };

@@ -8,6 +8,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use binome_langue::tr;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
@@ -116,7 +117,7 @@ impl Visite {
         if prendre && self.room.fige() {
             return self.poste.refuser(
                 self.page,
-                "Le projet est archivé : son bureau ne se touche plus.",
+                tr!("Le projet est archivé : son bureau ne se touche plus."),
             );
         }
         let nom: String = nom.chars().take(NOM_MAX).collect();

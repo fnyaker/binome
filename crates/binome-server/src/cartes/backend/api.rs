@@ -2,6 +2,7 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -51,9 +52,11 @@ pub(crate) async fn geste(
         Quoi::Vue => room.backend_vu(&carte),
         Quoi::Arreter => room.suspendre_backend(&carte).await,
         Quoi::Relancer => {
-            let _ = room.edit(&binome_core::Actor::system(), "droits du back-end", |doc| {
-                binome_core::cartes::ecrire_valeur(doc, &carte, "backendRefuse", None)
-            });
+            let _ = room.edit(
+                &binome_core::Actor::system(),
+                tr!("droits du back-end"),
+                |doc| binome_core::cartes::ecrire_valeur(doc, &carte, "backendRefuse", None),
+            );
             room.redemarrer_backend(&carte)
                 .await
                 .map_err(|t| Refus(axum::http::StatusCode::CONFLICT, t))?;

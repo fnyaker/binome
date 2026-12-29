@@ -115,14 +115,14 @@ pub(crate) fn tool_list() -> Vec<Value> {
         }),
         json!({
             "name": "backend_carte",
-            "description": "Le back-end d'une carte : son état et la fin de son journal (ce qu'il affiche). Avec appeler, appelle une de ses fonctions comme la page et rend sa réponse ; avec relancer, le redémarre d'abord.",
+            "description": tr!("Le back-end d'une carte : son état et la fin de son journal (ce qu'il affiche). Avec appeler, appelle une de ses fonctions comme la page et rend sa réponse ; avec relancer, le redémarre d'abord."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": id,
-                    "appeler": { "type": "string", "description": "Le nom de la fonction déclarée par repondre_a / repondreA." },
-                    "donnees": { "description": "Ce qu'elle reçoit (toute valeur JSON)." },
-                    "delai": { "type": "integer", "minimum": 100, "maximum": 110000, "default": 30000, "description": "Le temps d'attente, en millisecondes ; préparer le conteneur se compte à part." },
+                    "appeler": { "type": "string", "description": tr!("Le nom de la fonction déclarée par repondre_a / repondreA.") },
+                    "donnees": { "description": tr!("Ce qu'elle reçoit (toute valeur JSON).") },
+                    "delai": { "type": "integer", "minimum": 100, "maximum": 110000, "default": 30000, "description": tr!("Le temps d'attente, en millisecondes ; préparer le conteneur se compte à part.") },
                     "relancer": { "type": "boolean" }
                 },
                 "required": ["id"]
@@ -217,11 +217,11 @@ fn dire_backend(room: &Room, id: &str, carte: &Carte) -> String {
     let code = !carte.code.backend.trim().is_empty();
     match (room.etat_backend(id), &carte.manifeste.backend) {
         (Some(_), Some(b)) if b.a_son_code() && !code => {
-            " Son manifeste a un back-end, mais le champ backend est vide.".into()
+            tr!(" Son manifeste a un back-end, mais le champ backend est vide.").into()
         }
-        (Some(e), _) => format!(" Son back-end : {} (backend_carte).", e.decrire()),
+        (Some(e), _) => tr!(" Son back-end : {} (backend_carte).", e.decrire()),
         (None, _) if code => {
-            " Elle a du code de back-end, mais pas de « backend » dans son manifeste : il ne tournera pas.".into()
+            tr!(" Elle a du code de back-end, mais pas de « backend » dans son manifeste : il ne tournera pas.").into()
         }
         (None, _) => String::new(),
     }
@@ -233,8 +233,9 @@ pub(crate) async fn backend(room: &Room, agent_id: &str, args: &Value) -> Result
     caller(room, agent_id)?;
     carte_ou_erreur(room, id)?;
     let etat = |room: &Room| {
-        room.etat_backend(id)
-            .ok_or("Cette carte n'a pas de back-end : ajoute « backend » à son manifeste.")
+        room.etat_backend(id).ok_or(tr!(
+            "Cette carte n'a pas de back-end : ajoute « backend » à son manifeste."
+        ))
     };
     etat(room)?;
     if args["relancer"] == true {
@@ -249,16 +250,16 @@ pub(crate) async fn backend(room: &Room, agent_id: &str, args: &Value) -> Result
         let appel = room.appeler_backend(id, nom, donnees, Some(delai), patience);
         let r = appel.await;
         texte = match r {
-            Ok(v) => format!("Réponse de « {nom} » : {}\n", crate::bus::court(&v)),
-            Err(e) => format!("« {nom} » a échoué : {}\n", e.texte()),
+            Ok(v) => tr!("Réponse de « {nom} » : {}\n", crate::bus::court(&v)),
+            Err(e) => tr!("« {nom} » a échoué : {}\n", e.texte()),
         };
     }
-    texte.push_str(&format!("Back-end : {}.\n", etat(room)?.decrire()));
+    texte.push_str(&tr!("Back-end : {}.\n", etat(room)?.decrire()));
     let journal = room.backends.fin_du_journal(id, 40);
     if journal.is_empty() {
-        texte.push_str("Son journal est vide.");
+        texte.push_str(tr!("Son journal est vide."));
     } else {
-        texte.push_str(&format!("Fin de son journal :\n{journal}"));
+        texte.push_str(&tr!("Fin de son journal :\n{journal}"));
     }
     Ok(texte)
 }
@@ -500,7 +501,7 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         texte.push_str(&tr!("Module Rust : {}\n", vu.etat.decrire()));
     }
     if let Some(e) = room.etat_backend(id) {
-        texte.push_str(&format!("Back-end : {}\n", e.decrire()));
+        texte.push_str(&tr!("Back-end : {}\n", e.decrire()));
     }
     let modele = crate::modeles::decrire_carte(room, id);
     if let Some((description, _)) = &modele {
