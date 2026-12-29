@@ -9,6 +9,7 @@ use std::sync::Arc;
 use binome_agents::{Event, HANDSHAKE_TIMEOUT, Session, SessionConfig, StopReason};
 use binome_core::protocol::{Activity, AgentState, ApprovalKind, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind};
+use binome_langue::{dire, texte, tr};
 use binome_store::heritage::{ApprovalMode, Overrides};
 use binome_store::{AuditKind, ProjectAgent};
 use tokio::sync::{mpsc, oneshot};
@@ -22,11 +23,13 @@ use super::{
 use crate::room::Room;
 
 /// Un agent arrêté avant d'avoir répondu.
-pub(crate) const ARRETE: &str = "L'agent a été arrêté.";
+pub(crate) const ARRETE: &str = texte!("L'agent a été arrêté.");
 /// L'auteur de ce qu'écrit un flux, et le créateur d'un agent jetable.
 pub(crate) const PREFIXE: &str = "flux:";
 /// Ce qui suit chaque consigne : la réponse passe telle quelle à la suite.
-const SUITE: &str = "\n\n(Ta réponse est donnée telle quelle à l'étape suivante du flux : finis par le résultat seul.)";
+const SUITE: &str = texte!(
+    "\n\n(Ta réponse est donnée telle quelle à l'étape suivante du flux : finis par le résultat seul.)"
+);
 
 /// Une réponse qu'un flux attend.
 pub(crate) struct Attente {
@@ -82,7 +85,7 @@ impl Renvoi {
 pub(crate) fn acteur(flux: &str, nom: &str) -> Actor {
     Actor {
         id: format!("{PREFIXE}{flux}"),
-        name: format!("Flux « {nom} »"),
+        name: tr!("Flux « {nom} »"),
         kind: ActorKind::System,
     }
 }
@@ -164,8 +167,12 @@ impl Chat {
         let inner = &self.inner;
         let mode = inner.approval_mode(agent_id, ApprovalKind::Flow);
         let accorde = inner.granted(agent_id, ApprovalKind::Flow, mode);
-        let issue = if accorde { "automatique" } else { "demandée" };
-        let titre = format!("Flux « {nom} »");
+        let issue = if accorde {
+            tr!("automatique")
+        } else {
+            tr!("demandée")
+        };
+        let titre = tr!("Flux « {nom} »");
         let sorte = super::securite::kind_label(ApprovalKind::Flow);
         inner.audit(agent_id, AuditKind::Approval, &titre, sorte, issue);
         !accorde
@@ -177,9 +184,15 @@ impl Chat {
         if inner.approval_mode(agent_id, ApprovalKind::Flow) == ApprovalMode::First {
             inner.remember(agent_id, ApprovalKind::Flow);
         }
-        let titre = format!("Flux « {nom} »");
+        let titre = tr!("Flux « {nom} »");
         let sorte = super::securite::kind_label(ApprovalKind::Flow);
-        inner.audit(agent_id, AuditKind::Approval, &titre, sorte, "accordée");
+        inner.audit(
+            agent_id,
+            AuditKind::Approval,
+            &titre,
+            sorte,
+            tr!("accordée"),
+        );
     }
 
     /// Un flux écrit dans le fil ou un canal ; personne ne le reçoit.
@@ -270,11 +283,16 @@ impl Chat {
     ) -> Result<ChatMessage, String> {
         let etape = Etape {
             de: acteur(flux.0, flux.1),
-            canal: format!("Flux · {}", flux.1),
+            canal: tr!("Flux · {}", flux.1),
             execution: execution.to_string(),
         };
-        self.demander(etape, agent_id, &format!("{texte}{SUITE}"), commence)
-            .await
+        self.demander(
+            etape,
+            agent_id,
+            &format!("{texte}{}", dire(SUITE)),
+            commence,
+        )
+        .await
     }
 
     /// Comme [`Chat::demander_pour_flux`], au nom de `etape`.
@@ -293,7 +311,7 @@ impl Chat {
         {
             let mut st = self.inner.state.lock().unwrap();
             if st.closed {
-                return Err("Le projet est fermé.".into());
+                return Err(tr!("Le projet est fermé.").into());
             }
             self.inner.publish(&mut message);
             let attente = Attente {
@@ -311,7 +329,7 @@ impl Chat {
             agent: qui,
             execution,
         };
-        reponse.await.unwrap_or_else(|_| Err(ARRETE.into()))
+        reponse.await.unwrap_or_else(|_| Err(dire(ARRETE).into()))
     }
 
     /// Ajoute au projet un agent le temps d'une étape ; il part avec l'objet
@@ -329,7 +347,7 @@ impl Chat {
             (Some(h), Some(b)) => (h.clone(), Some(b).filter(|b| b.harness == h)),
             (Some(h), None) => (h, None),
             (None, Some(b)) => (b.harness.clone(), Some(b)),
-            (None, None) => return Err("L'étape n'a ni agent ni programme.".into()),
+            (None, None) => return Err(tr!("L'étape n'a ni agent ni programme.").into()),
         };
         let mut agent = ProjectAgent {
             id: binome_core::new_id(),
@@ -359,7 +377,7 @@ impl Chat {
                 };
                 p.agents.push(agent.clone());
             })
-            .map_err(|e| format!("Agent jetable impossible à créer : {e}"))?;
+            .map_err(|e| tr!("Agent jetable impossible à créer : {e}"))?;
         self.inner.emit_agents(&info.agents);
         Ok(Jetable {
             inner: Arc::clone(&self.inner),
@@ -402,18 +420,16 @@ impl Chat {
                 .local_servers
                 .iter()
                 .find(|s| s.id == qui.serveur.trim())
-                .ok_or_else(|| {
-                    format!("Le serveur de modèles « {} » ne répond pas.", qui.serveur)
-                })?;
+                .ok_or_else(|| tr!("Le serveur de modèles « {} » ne répond pas.", qui.serveur))?;
             return binome_agents::local::demander(serveur, qui.modele, consigne, texte)
                 .await
-                .map_err(|e| format!("Le modèle « {} » n'a pas répondu : {e}.", qui.modele));
+                .map_err(|e| tr!("Le modèle « {} » n'a pas répondu : {e}.", qui.modele));
         }
         let inner = &self.inner;
-        let project = self.project().ok_or("Projet illisible.")?;
+        let project = self.project().ok_or(tr!("Projet illisible."))?;
         let agent = ProjectAgent {
             id: binome_core::new_id(),
-            name: "Modèle".into(),
+            name: tr!("Modèle").into(),
             harness: qui.harness.trim().to_string(),
             model: rempli(qui.modele),
             effort: rempli(qui.effort),
@@ -438,12 +454,12 @@ impl Chat {
             }
             _ => tempfile::tempdir(),
         };
-        let vide = vide.map_err(|e| format!("Dossier temporaire : {e}"))?;
-        let echec = |e: binome_agents::SessionError| format!("Le modèle n'a pas pu démarrer : {e}");
+        let vide = vide.map_err(|e| tr!("Dossier temporaire : {e}"))?;
+        let echec = |e: binome_agents::SessionError| tr!("Le modèle n'a pas pu démarrer : {e}");
         let (command, agent_cwd, cleanup, _ouvert) = match resolu.launch {
             Launch::Pc(command) => (command, None, None, None),
             Launch::Container(mut plan) => {
-                let raison = "un modèle sans projet tourne sur le serveur";
+                let raison = tr!("un modèle sans projet tourne sur le serveur");
                 plan.machine = ailleurs::au_serveur(&plan.machine, raison)?;
                 let place = Place {
                     workdir: vide.path().to_path_buf(),
@@ -504,9 +520,9 @@ impl Chat {
             lire(e);
         }
         match fin {
-            Ok(StopReason::Cancelled) => Err(ARRETE.into()),
+            Ok(StopReason::Cancelled) => Err(dire(ARRETE).into()),
             Ok(_) => Ok(inner.masque().mask(recu.trim())),
-            Err(e) => Err(format!("Le modèle n'a pas répondu : {e}")),
+            Err(e) => Err(tr!("Le modèle n'a pas répondu : {e}")),
         }
     }
 }

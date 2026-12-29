@@ -7,6 +7,7 @@
 //! un instantané binaire ; ensuite chaque côté envoie ses mises à jour Loro au
 //! fil de l'eau.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::{Actor, ActorKind, CoreError, Result};
@@ -42,7 +43,7 @@ impl Frame {
         match tag {
             TAG_UPDATE => Ok(Frame::Update(body.to_vec())),
             TAG_SNAPSHOT => Ok(Frame::Snapshot(body.to_vec())),
-            t => Err(CoreError::BadFrame(format!("étiquette inconnue {t}"))),
+            t => Err(CoreError::BadFrame(tr!("étiquette inconnue {t}"))),
         }
     }
 }

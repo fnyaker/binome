@@ -22,6 +22,7 @@ import { messageNotifier } from "./notifier";
 import type { EtatBackend } from "./backend";
 import type { EtatRust } from "./rust";
 import { ProjectJSON, emptyProject, removeElement } from "./schema";
+import { tr } from "./langues/langue";
 
 const TAG_UPDATE = 1;
 const TAG_SNAPSHOT = 2;
@@ -257,7 +258,7 @@ export class ProjectSync {
     }
     this.edit((d) => {
       for (const b of blocs.reverse()) d.applyDiff(d.diff(b.apres, b.avant));
-    }, "écriture d'un agent annulée");
+    }, tr("écriture d'un agent annulée"));
   }
 
   /** Reçoit ce que les agents écrivent ; rend de quoi se désabonner. */

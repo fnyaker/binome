@@ -1,7 +1,7 @@
 //! Sécurité de la conversation : approbations, arrêt d'urgence, projet
 //! archivé. Les règles sont décrites dans `docs/securite.md`.
 
-use binome_langue::tr;
+use binome_langue::{dire, texte, tr};
 use std::time::Duration;
 
 use binome_agents::Agents;
@@ -23,16 +23,20 @@ const ALLOW: &str = "autoriser";
 /// L'option qui la refuse.
 const REFUSE: &str = "refuser";
 
-pub(crate) const HALTED_TEXT: &str = "Arrêt d'urgence : agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer.";
-pub(crate) const ARCHIVING_TEXT: &str = "Projet archivé : les agents sont arrêtés.";
-pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du projet pour les relancer.";
+pub(crate) const HALTED_TEXT: &str = texte!(
+    "Arrêt d'urgence : agents et conteneurs arrêtés. Rien ne repart seul : écris un message pour relancer."
+);
+pub(crate) const ARCHIVING_TEXT: &str = texte!("Projet archivé : les agents sont arrêtés.");
+pub(crate) const ARCHIVED_TEXT: &str = texte!(
+    "Ce projet est archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du projet pour les relancer."
+);
 pub(crate) const ARCHIVED_TOOL_TEXT: &str =
-    "Le projet est archivé : il est en lecture seule pour les agents.";
+    texte!("Le projet est archivé : il est en lecture seule pour les agents.");
 
 /// Ce que lit l'agent quand l'humain refuse `titre`, et rien d'autre ne le dit
 /// ainsi : une demande annulée ou sans réponse n'est pas un refus.
 pub(crate) fn refuse(titre: &str) -> String {
-    format!("L'humain a refusé : {titre}.")
+    tr!("L'humain a refusé : {titre}.")
 }
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
@@ -103,18 +107,18 @@ pub(crate) fn allow_option(options: &[PermissionOption]) -> Option<String> {
 /// La catégorie d'une approbation, en mots (comme sur la carte).
 pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
     match kind {
-        ApprovalKind::Permission => "Autorisation du harness",
-        ApprovalKind::Delete => "Suppression",
-        ApprovalKind::Commit => "Commit Git",
-        ApprovalKind::Push => "Push Git",
-        ApprovalKind::Pull => "Récupération Git",
-        ApprovalKind::Network => "Accès réseau nouveau",
-        ApprovalKind::Flow => "Flux créé par un agent",
-        ApprovalKind::Card => "Écriture d'une carte",
-        ApprovalKind::Merge => "Travail d'un agent à reprendre",
-        ApprovalKind::Backend => "Droits du back-end d'une carte",
-        ApprovalKind::Image => "Image demandée à un service",
-        ApprovalKind::ProjectOptions => "Option de projet",
+        ApprovalKind::Permission => tr!("Autorisation du harness"),
+        ApprovalKind::Delete => tr!("Suppression"),
+        ApprovalKind::Commit => tr!("Commit Git"),
+        ApprovalKind::Push => tr!("Push Git"),
+        ApprovalKind::Pull => tr!("Récupération Git"),
+        ApprovalKind::Network => tr!("Accès réseau nouveau"),
+        ApprovalKind::Flow => tr!("Flux créé par un agent"),
+        ApprovalKind::Card => tr!("Écriture d'une carte"),
+        ApprovalKind::Merge => tr!("Travail d'un agent à reprendre"),
+        ApprovalKind::Backend => tr!("Droits du back-end d'une carte"),
+        ApprovalKind::Image => tr!("Image demandée à un service"),
+        ApprovalKind::ProjectOptions => tr!("Option de projet"),
         ApprovalKind::ProjectMethod => tr!("Méthode du projet"),
         ApprovalKind::SharedMethod => tr!("Méthode de tous les projets"),
     }
@@ -158,7 +162,11 @@ impl Inner {
                     e.apprentissage.consigne()
                 };
                 let ajouts = [
-                    if e.preview_first { MONTRER_TOT } else { "" },
+                    if e.preview_first {
+                        dire(MONTRER_TOT)
+                    } else {
+                        ""
+                    },
                     apprendre.as_str(),
                 ];
                 for ajout in ajouts.into_iter().filter(|a| !a.is_empty()) {
@@ -203,6 +211,7 @@ impl Inner {
             .unwrap()
             .remember_approval(agent_id, kind)
         {
+            // pas-un-texte : journal technique.
             Self::log_store_error("approbation non retenue", &e);
         }
     }
@@ -245,7 +254,9 @@ impl Inner {
 
 /// Ce que la consigne ajoute quand le projet montre d'abord et teste ensuite
 /// (voir `docs/apercu.md` § 6).
-const MONTRER_TOT: &str = "Montre tôt. Quand ton travail se voit dans une application, fais-en d'abord une version avec le strict nécessaire : elle compile, elle démarre, un test rapide dit que l'essentiel marche. Regarde-la avec capturer_apercu, puis demande l'avis avec demander_avis avant d'écrire tous les tests. Binome se charge de lancer la recette « tester » en arrière-plan, et l'arrête si la version est rejetée. Rien n'est fini, ni bon à commiter, sans un avis favorable et des tests complets réussis. Si le projet demande d'écrire les tests avant le code, suis sa règle.";
+const MONTRER_TOT: &str = texte!(
+    "Montre tôt. Quand ton travail se voit dans une application, fais-en d'abord une version avec le strict nécessaire : elle compile, elle démarre, un test rapide dit que l'essentiel marche. Regarde-la avec capturer_apercu, puis demande l'avis avec demander_avis avant d'écrire tous les tests. Binome se charge de lancer la recette « tester » en arrière-plan, et l'arrête si la version est rejetée. Rien n'est fini, ni bon à commiter, sans un avis favorable et des tests complets réussis. Si le projet demande d'écrire les tests avant le code, suis sa règle."
+);
 
 impl Chat {
     /// Cette sorte d'action de l'agent passe-t-elle sans demander ?
@@ -281,13 +292,13 @@ impl Chat {
             inner.audit(qui, AuditKind::Approval, title, label, "automatique");
             return Ok(());
         }
-        inner.audit(qui, AuditKind::Approval, title, label, "demandée");
+        inner.audit(qui, AuditKind::Approval, title, label, tr!("demandée"));
         let (tx, rx) = tokio::sync::oneshot::channel();
         let request_id = binome_core::new_id();
         {
             let mut st = inner.state.lock().unwrap();
             if st.closed {
-                return Err("Le projet est fermé.".into());
+                return Err(tr!("Le projet est fermé.").into());
             }
             // La carte va sous le message en cours de l'agent, s'il en a un.
             let message_id = st
@@ -318,15 +329,15 @@ impl Chat {
         match tokio::time::timeout(inner.approval_timeout, rx).await {
             Ok(Ok(Some(choice))) if choice == ALLOW => Ok(()),
             Ok(Ok(_)) => Err(refuse(title)),
-            Ok(Err(_)) => Err(format!("La demande a été annulée : {title}.")),
+            Ok(Err(_)) => Err(tr!("La demande a été annulée : {title}.")),
             Err(_) => {
                 let mut st = inner.state.lock().unwrap();
                 st.permissions.retain(|p| p.info.request_id != request_id);
                 inner.emit(&ServerMsg::PermissionDone { request_id });
                 inner.resume_after_answer(&mut st, qui);
                 drop(st);
-                inner.audit(qui, AuditKind::Approval, title, label, "sans réponse");
-                Err("L'humain n'a pas répondu à temps.".into())
+                inner.audit(qui, AuditKind::Approval, title, label, tr!("sans réponse"));
+                Err(tr!("L'humain n'a pas répondu à temps.").into())
             }
         }
     }
@@ -341,7 +352,7 @@ impl Chat {
             return 0;
         }
         let stopped = inner.stop_everything(&mut st);
-        inner.post_system(&mut st, HALTED_TEXT);
+        inner.post_system(&mut st, dire(HALTED_TEXT));
         stopped
     }
 
@@ -353,7 +364,7 @@ impl Chat {
             return;
         }
         inner.stop_everything(&mut st);
-        inner.post_system(&mut st, ARCHIVING_TEXT);
+        inner.post_system(&mut st, dire(ARCHIVING_TEXT));
     }
 
     /// Le projet est-il archivé ?

@@ -20,7 +20,7 @@ use binome_core::fichiers::{Chemin, Motif, Racine};
 use binome_core::modeles::{self, Modele, Niveau};
 use binome_core::protocol::{ApprovalKind, ChangementFichier, FichiersCarte, ServerMsg};
 use binome_core::{bus, ops};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -421,7 +421,10 @@ pub(crate) async fn ecrire(
 pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<StatusCode, Refus> {
     let chemin = Chemin::lire(&e.chemin).map_err(invalide)?;
     if room.chat().is_archived() {
-        return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
+        return Err(Refus(
+            StatusCode::FORBIDDEN,
+            dire(ARCHIVED_TOOL_TEXT).into(),
+        ));
     }
     if !c.manifeste.peut_ecrire_fichier(&chemin) {
         return Err(Refus(

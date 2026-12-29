@@ -10,6 +10,7 @@ use binome_agents::Agents;
 use binome_core::loro::{ExportMode, IdSpan, LoroDoc, VersionVector};
 use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
+use binome_langue::{texte, tr};
 use binome_maitre::gestion::Maitres;
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
@@ -115,10 +116,10 @@ fn versions(doc: &LoroDoc) -> Vec<Version> {
 
 /// Les gestes qu'un navigateur envoie par petits pas (glisser, régler une carte).
 const CONTINUS: [&str; 4] = [
-    "déplacement",
-    "redimensionnement",
-    "état de la carte",
-    "taille de la carte",
+    texte!("déplacement"),
+    texte!("redimensionnement"),
+    texte!("état de la carte"),
+    texte!("taille de la carte"),
 ];
 /// Longueur maximale du résumé qu'un navigateur donne à son geste.
 const RESUME_MAX: usize = 120;
@@ -224,7 +225,11 @@ impl Room {
 
     /// Refuse d'écrire dans un projet ouvert en lecture seule.
     fn modifiable(&self) -> anyhow::Result<()> {
-        anyhow::ensure!(!self.lecture_seule, "projet ouvert en lecture seule");
+        anyhow::ensure!(
+            !self.lecture_seule,
+            "{}",
+            tr!("projet ouvert en lecture seule")
+        );
         Ok(())
     }
 
@@ -250,7 +255,7 @@ impl Room {
             match geste {
                 // Ce qui s'écrit par petits pas se suit dans une même entrée.
                 Some(g) if !CONTINUS.contains(&g.as_str()) => journal.append(actor, &g, update)?,
-                g => journal.append_suite(actor, g.as_deref().unwrap_or("édition"), update)?,
+                g => journal.append_suite(actor, g.as_deref().unwrap_or(tr!("édition")), update)?,
             }
         }
         self.dirty.store(true, Ordering::Release);
@@ -409,7 +414,8 @@ impl Room {
         self.terminaux.arreter();
         self.langages.arreter();
         self.fermer_tunnels();
-        self.retouches.arreter_tout(self, "Le projet est fermé.");
+        self.retouches
+            .arreter_tout(self, tr!("Le projet est fermé."));
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

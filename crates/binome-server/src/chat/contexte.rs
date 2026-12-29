@@ -337,7 +337,7 @@ impl Inner {
                     self.post_system(st, &text);
                 }
                 Command::Compact if project.archived => {
-                    self.post_system(st, securite::ARCHIVED_TEXT);
+                    self.post_system(st, dire(securite::ARCHIVED_TEXT));
                 }
                 Command::Compact => self.request(st, qui, Control::Compact),
                 Command::Clear => self.request(st, qui, Control::Clear),

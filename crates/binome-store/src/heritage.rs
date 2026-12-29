@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use binome_langue::tr;
+use binome_langue::{dire, texte, tr};
 use serde::{Deserialize, Serialize};
 
 use crate::permissions::Famille;
@@ -863,7 +863,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("codeDiagnostics", o.code_diagnostics.is_some()),
     ];
     if let Some((name, _)) = project_only.iter().find(|(_, set)| agent && *set) {
-        return Err(format!("le réglage {name} n'existe pas pour un agent"));
+        return Err(tr!("le réglage {name} n'existe pas pour un agent"));
     }
     if let Some(l) = &o.voice_language {
         crate::settings::validate_language(l)?;
@@ -949,7 +949,7 @@ pub fn validate_observation_delay(ms: u32) -> Result<(), String> {
     if (MIN_OBSERVATION_DELAY_MS..=MAX_OBSERVATION_DELAY_MS).contains(&ms) {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "le délai des observations va de {MIN_OBSERVATION_DELAY_MS} ms à {MAX_OBSERVATION_DELAY_MS} ms (une heure)"
     ))
 }
@@ -964,7 +964,7 @@ pub fn validate_bus_rate(n: u32) -> Result<(), String> {
     if (1..=MAX_BUS_RATE).contains(&n) {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "le débit du bus des cartes va de 1 à {MAX_BUS_RATE} événements par seconde"
     ))
 }
@@ -988,7 +988,7 @@ pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
     if texte.chars().count() <= MAX_AGENT_GUIDANCE {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "la consigne des agents fait {MAX_AGENT_GUIDANCE} caractères au plus"
     ))
 }
@@ -997,7 +997,7 @@ pub fn validate_agent_guidance(texte: &str) -> Result<(), String> {
 pub fn validate_knowledge_exclude(motifs: &[String]) -> Result<(), String> {
     use binome_core::fichiers::{MAX_MOTIFS, Motif};
     if motifs.len() > MAX_MOTIFS {
-        return Err(format!("la recherche écarte {MAX_MOTIFS} motifs au plus"));
+        return Err(tr!("la recherche écarte {MAX_MOTIFS} motifs au plus"));
     }
     motifs.iter().try_for_each(|m| Motif::lire(m).map(|_| ()))
 }
@@ -1013,7 +1013,7 @@ pub struct Borne {
 
 /// La place des versions du code (voir `docs/code.md` § 2) ; 0 : ne rien garder.
 pub const CODE_HISTORY: Borne = Borne {
-    quoi: "la place des versions du code (en Mo)",
+    quoi: texte!("la place des versions du code (en Mo)"),
     defaut: 300,
     min: 0,
     max: 100_000,
@@ -1022,7 +1022,7 @@ pub const CODE_HISTORY: Borne = Borne {
 /// Au bout de quoi un fichier réservé se libère seul (voir
 /// `docs/reserves.md`) ; 0 : jamais.
 pub const RESERVE_MINUTES: Borne = Borne {
-    quoi: "la durée d'une réservation sans nouvelles de l'agent (en minutes)",
+    quoi: texte!("la durée d'une réservation sans nouvelles de l'agent (en minutes)"),
     defaut: 60,
     min: 0,
     max: 10_080,
@@ -1030,25 +1030,25 @@ pub const RESERVE_MINUTES: Borne = Borne {
 
 /// Images jointes et clips (voir `docs/captures.md`).
 pub const IMAGE_MAX_MB: Borne = Borne {
-    quoi: "la taille d'une image jointe (en Mo)",
+    quoi: texte!("la taille d'une image jointe (en Mo)"),
     defaut: 5,
     min: 1,
     max: 20,
 };
 pub const IMAGE_MAX_COUNT: Borne = Borne {
-    quoi: "le nombre d'images par message",
+    quoi: texte!("le nombre d'images par message"),
     defaut: 8,
     min: 1,
     max: 20,
 };
 pub const CLIP_SECONDS: Borne = Borne {
-    quoi: "la durée d'un clip (en secondes)",
+    quoi: texte!("la durée d'un clip (en secondes)"),
     defaut: 5,
     min: 1,
     max: 30,
 };
 pub const CLIP_FRAMES: Borne = Borne {
-    quoi: "le nombre d'images d'un clip",
+    quoi: texte!("le nombre d'images d'un clip"),
     defaut: 4,
     min: 2,
     max: 20,
@@ -1056,44 +1056,44 @@ pub const CLIP_FRAMES: Borne = Borne {
 
 /// Flux de travail (voir `docs/flux.md`).
 pub const FLOW_LIMIT: Borne = Borne {
-    quoi: "le nombre de flux en même temps",
+    quoi: texte!("le nombre de flux en même temps"),
     defaut: 3,
     min: 1,
     max: 20,
 };
 pub const FLOW_STEP_MINUTES: Borne = Borne {
-    quoi: "la durée d'une étape de flux (en minutes)",
+    quoi: texte!("la durée d'une étape de flux (en minutes)"),
     defaut: 10,
     min: 1,
     max: 1440,
 };
 pub const FLOW_MINUTES: Borne = Borne {
-    quoi: "la durée d'un flux (en minutes)",
+    quoi: texte!("la durée d'un flux (en minutes)"),
     defaut: 60,
     min: 1,
     max: 1440,
 };
 pub const FLOW_DEPTH: Borne = Borne {
-    quoi: "le nombre de flux lancés l'un par l'autre",
+    quoi: texte!("le nombre de flux lancés l'un par l'autre"),
     defaut: 3,
     min: 1,
     max: 10,
 };
 pub const FLOW_HISTORY: Borne = Borne {
-    quoi: "le nombre d'exécutions gardées par flux",
+    quoi: texte!("le nombre d'exécutions gardées par flux"),
     defaut: 50,
     min: 1,
     max: 1000,
 };
 pub const FLOW_VERSIONS: Borne = Borne {
-    quoi: "le nombre de versions gardées par flux",
+    quoi: texte!("le nombre de versions gardées par flux"),
     defaut: 30,
     min: 1,
     max: 500,
 };
 /// Ce que gardent les compilations Rust d'un projet (voir `docs/rust.md`).
 pub const RUST_CACHE_MB: Borne = Borne {
-    quoi: "la place des compilations Rust, en Mio",
+    quoi: texte!("la place des compilations Rust, en Mio"),
     defaut: 2048,
     min: 256,
     max: 51_200,
@@ -1102,7 +1102,7 @@ pub const RUST_CACHE_MB: Borne = Borne {
 /// Temps donné aux petits défauts glissés dans une bonne version (voir
 /// `docs/qualite.md` § 4) ; 0 : jamais sans que l'humain le demande.
 pub const DEFECT_MINUTES: Borne = Borne {
-    quoi: "le nombre de minutes données à éprouver les tests",
+    quoi: texte!("le nombre de minutes données à éprouver les tests"),
     defaut: 5,
     min: 0,
     max: 120,
@@ -1110,7 +1110,7 @@ pub const DEFECT_MINUTES: Borne = Borne {
 
 /// Versions montrées en attente d'un avis (voir `docs/apercu.md` § 6).
 pub const PREVIEW_PENDING: Borne = Borne {
-    quoi: "le nombre de versions montrées en attente d'un avis",
+    quoi: texte!("le nombre de versions montrées en attente d'un avis"),
     defaut: 1,
     min: 1,
     max: 10,
@@ -1137,7 +1137,7 @@ impl Borne {
         if (self.min..=self.max).contains(&n) {
             return Ok(());
         }
-        Err(format!("{} va de {} à {}", self.quoi, self.min, self.max))
+        Err(tr!("{} va de {} à {}", dire(self.quoi), self.min, self.max))
     }
 }
 
@@ -1152,10 +1152,10 @@ pub fn validate_images(s: &Settings) -> Result<(), String> {
 /// Vérifie les limites de l'application.
 pub fn validate_limits(cpus: Limit, memory: Limit) -> Result<(), String> {
     if matches!(cpus, Limit::Fixed(0)) {
-        return Err("il faut au moins 1 processeur".into());
+        return Err(tr!("il faut au moins 1 processeur").into());
     }
     if matches!(memory, Limit::Fixed(n) if n < MIN_MEMORY_MB) {
-        return Err(format!("il faut au moins {MIN_MEMORY_MB} Mo de mémoire"));
+        return Err(tr!("il faut au moins {MIN_MEMORY_MB} Mo de mémoire"));
     }
     Ok(())
 }
@@ -1167,10 +1167,10 @@ pub const MIN_MACHINE_MB: u32 = 1024;
 /// Vérifie ce que l'ordinateur offre à tous les conteneurs ensemble.
 pub fn validate_machine(s: &Settings) -> Result<(), String> {
     if s.machine_cores == Limit::Fixed(0) {
-        return Err("il faut offrir au moins 1 cœur aux conteneurs".into());
+        return Err(tr!("il faut offrir au moins 1 cœur aux conteneurs").into());
     }
     if matches!(s.machine_memory, Limit::Fixed(n) if n < MIN_MACHINE_MB) {
-        return Err(format!(
+        return Err(tr!(
             "il faut offrir au moins {MIN_MACHINE_MB} Mo aux conteneurs"
         ));
     }

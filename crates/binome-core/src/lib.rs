@@ -34,6 +34,7 @@ pub mod recettes;
 pub mod rust;
 pub mod schema;
 
+use binome_langue::tr;
 pub use loro;
 use serde::{Deserialize, Serialize};
 
@@ -71,11 +72,11 @@ pub fn new_id() -> String {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
-    #[error("erreur Loro : {0}")]
+    #[error("{}", tr!("erreur Loro : {}", .0))]
     Loro(#[from] loro::LoroError),
-    #[error("objet introuvable : {0}")]
+    #[error("{}", tr!("objet introuvable : {}", .0))]
     NotFound(String),
-    #[error("trame invalide : {0}")]
+    #[error("{}", tr!("trame invalide : {}", .0))]
     BadFrame(String),
     /// Une demande refusée, dite telle quelle à qui l'a faite.
     #[error("{0}")]

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use binome_agents::session::PermissionRequest;
 use binome_core::protocol::{ApprovalKind, PermissionKind, PermissionOption};
+use binome_langue::tr;
 use binome_store::heritage::{BrowserAccess, Effective};
 use binome_store::permissions::{Famille, Regle};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
@@ -157,7 +158,7 @@ pub(super) fn retires(e: &Effective) -> Vec<&'static str> {
 
 /// La réponse à un outil retiré.
 fn refus(nom: &str) -> String {
-    format!(
+    tr!(
         "L'humain t'a retiré cet outil (famille « {nom} »). Fais sans, ou dis-lui pourquoi il te le faut : ça se règle dans tes réglages."
     )
 }
@@ -167,13 +168,13 @@ fn consigne(e: &Effective) -> String {
     let mut texte = String::new();
     let retires = retires(e);
     if !retires.is_empty() {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "\n\nL'humain t'a retiré ces outils de Binome : {}. Fais sans.",
             retires.join(", ")
         ));
     }
     if !e.command_block.is_empty() {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "\n\nCommandes que l'humain t'interdit : {}. Ne cherche pas à faire la même chose autrement.",
             e.command_block.join(", ")
         ));
@@ -251,7 +252,7 @@ impl Inner {
         let regle = match self.droits(agent_id) {
             Some(e) => e.regle(&brute),
             // Réglages illisibles : on demande.
-            None => Regle::Demandee("réglages illisibles".into()),
+            None => Regle::Demandee(tr!("réglages illisibles").into()),
         };
         let commande = self.masque().mask(&brute);
         // Le titre est souvent la commande elle-même.
@@ -266,7 +267,7 @@ impl Inner {
                 if !detail.is_empty() {
                     detail.push_str("\n\n");
                 }
-                detail.push_str(&format!(
+                detail.push_str(&tr!(
                     "Commande toujours soumise à ton accord (« {motif} »)."
                 ));
                 request.options = sans_toujours(request.options);
@@ -278,15 +279,15 @@ impl Inner {
                     agent_id,
                     AuditKind::Approval,
                     &commande,
-                    &format!(
+                    &tr!(
                         "{} : commande interdite (« {motif} »)",
                         securite::kind_label(ApprovalKind::Permission)
                     ),
-                    "refusée d'office",
+                    tr!("refusée d'office"),
                 );
                 if active.interdites.lock().unwrap().insert(motif.clone()) {
                     let nom = self.nom_agent(agent_id);
-                    self.post_system(st, &format!(
+                    self.post_system(st, &tr!(
                         "« {nom} » voulait lancer une commande interdite (« {motif} ») : elle est refusée. Pour la permettre, change ses réglages, « Commandes interdites »."
                     ));
                 }

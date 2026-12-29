@@ -52,6 +52,7 @@ import ReglagesHerites from "./ReglagesHerites";
 import Rubriques from "./Rubriques";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
+import { tr } from "../langues/langue";
 
 /** Réglages du projet, une rubrique à la fois (rubriques.ts) : agents (le
  * premier est l'agent par défaut), comportement, dossiers, serveurs MCP,
@@ -234,7 +235,7 @@ export default function ProjectSettingsDialog(props: {
     (discovery()?.harnesses ?? []).filter((h) => settings() && (settings()!.harnesses[h.id]?.enabled ?? true));
 
   const roles = () => settings()?.roles ?? [];
-  const choixRoles = () => [{ valeur: "", libelle: "Sans rôle" }, ...roles().map((r) => ({ valeur: r.id, libelle: r.name }))];
+  const choixRoles = () => [{ valeur: "", libelle: tr("Sans rôle") }, ...roles().map((r) => ({ valeur: r.id, libelle: r.name }))];
   const [roleAjout, setRoleAjout] = createSignal("");
 
   const fiche = (id: string) => {
@@ -256,29 +257,27 @@ export default function ProjectSettingsDialog(props: {
         <header class="fiche-tete">
           <input
             class="fiche-nom"
-            aria-label={`Nom de l'agent ${pa().name}`}
+            aria-label={tr("Nom de l'agent {name}", { name: pa().name })}
             aria-invalid={!!errors()[id]}
             value={pa().name}
             onChange={(e) => rename(id, e.currentTarget.value)}
           />
           <span class="small muted fiche-version" classList={{ error: !!discovery() && !h() }}>
             {h()?.name ?? pa().harness}
-            {discovery() && !h() ? " : absent de ce PC" : ""}
+            {discovery() && !h() ? tr(" : absent de ce PC") : ""}
           </span>
           <Show when={!pa().spawnedBy} fallback={<span class="chip">{agentRole(agents(), pa())}</span>}>
             <Show
               when={agents()[0]?.id !== id}
-              fallback={<span class="chip ready">par défaut</span>}
+              fallback={<span class="chip ready">{tr("par défaut")}</span>}
             >
-              <button class="petit discret" onClick={() => save(makeDefaultAgent(agents(), id))}>
-                Mettre par défaut
-              </button>
+              <button class="petit discret" onClick={() => save(makeDefaultAgent(agents(), id))}>{tr("Mettre par défaut")}</button>
             </Show>
           </Show>
           <Confirmer
-            nom="Retirer"
-            titre={`Retirer ${pa().name}`}
-            confirme="Retirer du projet"
+            nom={tr("Retirer")}
+            titre={tr("Retirer {name}", { name: pa().name })}
+            confirme={tr("Retirer du projet")}
             onOui={() => save(removeAgent(agents(), id))}
           />
         </header>
@@ -289,31 +288,31 @@ export default function ProjectSettingsDialog(props: {
         </Show>
         <Show when={risqueDe(id)}>
           {(r) => (
-            <div class="fiche-risque small" role="note" aria-label={`Risque pour ${pa().name}`}>
+            <div class="fiche-risque small" role="note" aria-label={tr("Risque pour {name}", { name: pa().name })}>
               <p>
-                <strong>Une page piégée pourrait lui faire envoyer tes données dehors.</strong> {r().constat}
+                <strong>{tr("Une page piégée pourrait lui faire envoyer tes données dehors.")}</strong> {r().constat}
               </p>
-              <p>Pour l'éviter, dans « Comportement » de cet agent : {r().gestes.join(" ; ")}. Ou ne lui donne plus ces dossiers ni ces secrets.</p>
+              <p>{tr("Pour l'éviter, dans « Comportement » de cet agent : {gestes}. Ou ne lui donne plus ces dossiers ni ces secrets.", { gestes: r().gestes.join(" ; ") })}</p>
             </div>
           )}
         </Show>
         <div class="fiche-champs">
-          <Champ nom="Rôle">
+          <Champ nom={tr("Rôle")}>
             {(l) => (
               <Choix
                 {...l}
-                label={`Rôle de ${pa().name}`}
+                label={tr("Rôle de {name}", { name: pa().name })}
                 valeur={roleDe(roles(), pa().role)?.id ?? ""}
                 options={choixRoles()}
                 onChange={(r) => change(donnerRole(roleDe(roles(), r)))}
               />
             )}
           </Champ>
-          <Champ nom="Modèle">
+          <Champ nom={tr("Modèle")}>
             {(l) => (
               <OptionSelect
                 {...l}
-                label={`Modèle de ${pa().name}`}
+                label={tr("Modèle de {name}", { name: pa().name })}
                 harness={h()}
                 categorie="model"
                 value={pa().model}
@@ -321,11 +320,11 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
-          <Champ nom="Effort">
+          <Champ nom={tr("Effort")}>
             {(l) => (
               <OptionSelect
                 {...l}
-                label={`Effort de ${pa().name}`}
+                label={tr("Effort de {name}", { name: pa().name })}
                 harness={h()}
                 categorie="thought_level"
                 value={pa().effort}
@@ -339,7 +338,7 @@ export default function ProjectSettingsDialog(props: {
                 {(l) => (
                   <ChoixOption
                     {...l}
-                    label={`${o.name} de ${pa().name}`}
+                    label={tr("{name} de {name2}", { name: o.name, name2: pa().name })}
                     option={o}
                     value={pa().options?.[o.id] ?? null}
                     onChange={(v) => change({ options: withOption(pa().options, o.id, v) })}
@@ -349,11 +348,11 @@ export default function ProjectSettingsDialog(props: {
             )}
           </For>
           <Show when={settings() && montrerMachine(discovery()?.machines, pa().machine)}>
-            <Champ nom="Machine">
+            <Champ nom={tr("Machine")}>
               {(l) => (
                 <Choix
                   {...l}
-                  label={`Machine de ${pa().name}`}
+                  label={tr("Machine de {name}", { name: pa().name })}
                   valeur={pa().machine ?? ""}
                   options={choixDeMachine(discovery()?.machines, harnessPrefs(settings()!, pa().harness))}
                   onChange={(m) => change({ machine: m || null })}
@@ -361,23 +360,23 @@ export default function ProjectSettingsDialog(props: {
               )}
             </Champ>
           </Show>
-          <Champ nom="Contexte max (jetons)">
+          <Champ nom={tr("Contexte max (jetons)")}>
             {(l) => (
               <ChampContexte
                 {...l}
-                label={`Contexte max de ${pa().name}`}
+                label={tr("Contexte max de {name}", { name: pa().name })}
                 cle="contextMax"
                 value={pa().contextMax}
-                placeholder={herite()?.max != null ? jetons(herite()!.max!) : "Annoncé par le harness"}
+                placeholder={herite()?.max != null ? jetons(herite()!.max!) : tr("Annoncé par le harness")}
                 onChange={(contextMax) => change({ contextMax })}
               />
             )}
           </Champ>
-          <Champ nom="Compacter à (%, 0 : jamais)">
+          <Champ nom={tr("Compacter à (%, 0 : jamais)")}>
             {(l) => (
               <ChampContexte
                 {...l}
-                label={`Compacter ${pa().name} à`}
+                label={tr("Compacter {name} à", { name: pa().name })}
                 cle="compactAt"
                 value={pa().compactAt}
                 placeholder={herite() ? `${herite()!.compactAt} %` : ""}
@@ -385,22 +384,22 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
-          <Champ nom="Dossiers partagés">
+          <Champ nom={tr("Dossiers partagés")}>
             {(l) => (
               <Choix
                 {...l}
-                label={`Dossiers de ${pa().name}`}
+                label={tr("Dossiers de {name}", { name: pa().name })}
                 valeur={pa().folders == null ? "tous" : "selection"}
                 options={[
-                  { valeur: "tous", libelle: "Tous" },
-                  { valeur: "selection", libelle: "Sélection" },
+                  { valeur: "tous", libelle: tr("Tous") },
+                  { valeur: "selection", libelle: tr("Sélection") },
                 ]}
                 onChange={(v) => save(setSelection(agents(), id, v === "tous" ? null : visible().map((f) => f.name)))}
               />
             )}
           </Champ>
           <Show when={!pa().spawnedBy}>
-            <Champ nom="Travaux en parallèle">
+            <Champ nom={tr("Travaux en parallèle")}>
               {(l) => (
                 <input
                   {...l}
@@ -408,9 +407,9 @@ export default function ProjectSettingsDialog(props: {
                   min="1"
                   max="1000"
                   step="1"
-                  aria-label={`Travaux en parallèle de ${pa().name}`}
+                  aria-label={tr("Travaux en parallèle de {name}", { name: pa().name })}
                   aria-describedby={`aide-fils-${id}`}
-                  placeholder={`${instancesParDefaut(pa())} (par défaut)`}
+                  placeholder={tr("{instancesParDefaut} (par défaut)", { instancesParDefaut: instancesParDefaut(pa()) })}
                   value={pa().maxInstances ?? ""}
                   onChange={(e) => {
                     const n = lireInstances(e.currentTarget.value);
@@ -423,13 +422,13 @@ export default function ProjectSettingsDialog(props: {
             </Champ>
             <Show when={h() && optionOf(h()!, "thought_level")}>
               {(o) => {
-                const borne = (cle: "min" | "max", nom: string, aucune: string) => (
-                  <Champ nom={`Effort permis, ${nom}`}>
+                const borne = (cle: "min" | "max", nom: string, label: string, aucune: string) => (
+                  <Champ nom={nom}>
                     {(l) => (
                       <Choix
                         {...l}
                         aria-describedby={`aide-efforts-${id}`}
-                        label={`Effort permis de ${pa().name}, ${nom}`}
+                        label={label}
                         valeur={pa().efforts?.[cle] ?? ""}
                         options={[{ valeur: "", libelle: aucune }, ...o().values.map((v) => ({ valeur: v.value, libelle: v.name }))]}
                         onChange={(v) => regler({ [cle]: v || null })}
@@ -441,43 +440,39 @@ export default function ProjectSettingsDialog(props: {
                   change({ efforts: withEfforts(pa().efforts, plage, o().values.map((v) => v.value)) });
                 return (
                   <>
-                    {borne("min", "de", "sans minimum")}
-                    {borne("max", "à", "sans maximum")}
+                    {borne("min", tr("Effort permis, de"), tr("Effort permis de {name}, de", { name: pa().name }), tr("sans minimum"))}
+                    {borne("max", tr("Effort permis, à"), tr("Effort permis de {name}, à", { name: pa().name }), tr("sans maximum"))}
                     <label class="fiche-case">
                       <input
                         type="checkbox"
-                        aria-label={`Imposer la plage d'effort de ${pa().name}`}
+                        aria-label={tr("Imposer la plage d'effort de {name}", { name: pa().name })}
                         aria-describedby={`aide-efforts-${id}`}
                         // Sans borne, il n'y a rien à imposer.
                         disabled={!pa().efforts}
                         checked={!!pa().efforts?.strict}
                         onChange={(e) => regler({ strict: e.currentTarget.checked })}
                       />
-                      Imposer cette plage
+                      {tr("Imposer cette plage")}
                     </label>
                   </>
                 );
               }}
             </Show>
-            <p id={`aide-fils-${id}`} class="ligne-aide champ-large">
-              Travaux en parallèle : dans combien de fils il travaille à la fois. Au-delà, un fil attend son tour.
-            </p>
+            <p id={`aide-fils-${id}`} class="ligne-aide champ-large">{tr("Travaux en parallèle : dans combien de fils il travaille à la fois. Au-delà, un fil attend son tour.")}</p>
             <Show when={h() && optionOf(h()!, "thought_level")}>
-              <p id={`aide-efforts-${id}`} class="ligne-aide champ-large">
-                Effort permis : ce qu'un agent peut demander en lui confiant un fil. Imposée, la plage fait refuser le reste ; sinon, elle est conseillée.
-              </p>
+              <p id={`aide-efforts-${id}`} class="ligne-aide champ-large">{tr("Effort permis : ce qu'un agent peut demander en lui confiant un fil. Imposée, la plage fait refuser le reste ; sinon, elle est conseillée.")}</p>
             </Show>
           </Show>
         </div>
         <Show when={pa().folders != null}>
-          <div class="element-cases" role="group" aria-label={`Dossiers vus par ${pa().name}`}>
-            <span class="ligne-aide">Voit</span>
-            <For each={visible()} fallback={<span class="muted small">aucun dossier : il n'y en a pas à partager.</span>}>
+          <div class="element-cases" role="group" aria-label={tr("Dossiers vus par {name}", { name: pa().name })}>
+            <span class="ligne-aide">{tr("Voit")}</span>
+            <For each={visible()} fallback={<span class="muted small">{tr("aucun dossier : il n'y en a pas à partager.")}</span>}>
               {(f) => (
                 <label>
                   <input
                     type="checkbox"
-                    aria-label={`${pa().name} voit ${f.name}`}
+                    aria-label={tr("{name} voit {name2}", { name: pa().name, name2: f.name })}
                     checked={agentSees(pa(), f.name)}
                     onChange={() => save(toggleFolder(agents(), id, f.name))}
                   />
@@ -492,8 +487,8 @@ export default function ProjectSettingsDialog(props: {
   };
 
   const rubriqueAgents = () => (
-    <Groupe nu cle="Agents du projet">
-      <For each={agents().map((a) => a.id)} fallback={<p class="liste-vide">Aucun agent : ajoute-en un.</p>}>
+    <Groupe nu cle={tr("Agents du projet")}>
+      <For each={agents().map((a) => a.id)} fallback={<p class="liste-vide">{tr("Aucun agent : ajoute-en un.")}</p>}>
         {fiche}
       </For>
       <form
@@ -504,15 +499,15 @@ export default function ProjectSettingsDialog(props: {
         }}
       >
         <Choix
-          label="Harness de l'agent"
+          label={tr("Harness de l'agent")}
           valeur={adding()}
-          options={[{ valeur: "", libelle: "Choisir un harness…" }, ...available().map((h) => ({ valeur: h.id, libelle: h.name }))]}
+          options={[{ valeur: "", libelle: tr("Choisir un harness…") }, ...available().map((h) => ({ valeur: h.id, libelle: h.name }))]}
           onChange={setAdding}
         />
-        <Choix label="Rôle du nouvel agent" valeur={roleAjout()} options={choixRoles()} onChange={setRoleAjout} />
+        <Choix label={tr("Rôle du nouvel agent")} valeur={roleAjout()} options={choixRoles()} onChange={setRoleAjout} />
         <button type="submit" disabled={!adding()}>
           <Icone nom="plus" taille={16} />
-          Ajouter un agent
+          {tr("Ajouter un agent")}
         </button>
       </form>
     </Groupe>
@@ -520,25 +515,21 @@ export default function ProjectSettingsDialog(props: {
 
   const rubriqueDossiers = () => (
     <>
-      <Groupe titre="Dossier de travail" aide="Les agents y lisent et y écrivent ; dans un conteneur, il est monté sur /projet.">
+      <Groupe titre={tr("Dossier de travail")} aide={tr("Les agents y lisent et y écrivent ; dans un conteneur, il est monté sur /projet.")}>
         <div class="dossier-travail">
           <span class="mono small workdir">{workdirLabel(workdir())}</span>
           <Show when={!pickingWorkdir()}>
             <div class="element-actions">
               <Show when={workdir()}>
-                <button class="petit discret" onClick={() => chooseWorkdir(null)}>
-                  Revenir à espace-agents
-                </button>
+                <button class="petit discret" onClick={() => chooseWorkdir(null)}>{tr("Revenir à espace-agents")}</button>
               </Show>
-              <button class="petit" onClick={() => setPickingWorkdir(true)}>
-                Choisir un dossier de travail
-              </button>
+              <button class="petit" onClick={() => setPickingWorkdir(true)}>{tr("Choisir un dossier de travail")}</button>
             </div>
           </Show>
         </div>
         <Show when={pickingWorkdir()}>
           <FolderPicker
-            title="Choisir le dossier de travail"
+            title={tr("Choisir le dossier de travail")}
             onPick={(path) => chooseWorkdir(path)}
             onCancel={() => setPickingWorkdir(false)}
           />
@@ -561,19 +552,19 @@ export default function ProjectSettingsDialog(props: {
   );
 
   return (
-    <Modal title="Réglages du projet" onClose={props.onClose} rubriques>
+    <Modal title={tr("Réglages du projet")} onClose={props.onClose} rubriques>
       <Rubriques
-        nom="Rubriques des réglages du projet"
+        nom={tr("Rubriques des réglages du projet")}
         rubriques={RUBRIQUES_PROJET}
         depart={props.montrer}
-        etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
+        etat={enCours() > 0 ? tr("Enregistrement…") : tr("Enregistré automatiquement.")}
         erreur={erreur()}
       >
         {(id) => (
           <Switch>
             <Match when={id === "agents"}>{rubriqueAgents()}</Match>
             <Match when={id === "comportement"}>
-              <Show when={settings()} fallback={<p class="liste-vide">{lecture.error ? errorText(lecture.error) : "Chargement…"}</p>}>
+              <Show when={settings()} fallback={<p class="liste-vide">{lecture.error ? errorText(lecture.error) : tr("Chargement…")}</p>}>
                 {(s) => (
                   <ReglagesHerites
                     settings={s()}
@@ -616,18 +607,18 @@ export default function ProjectSettingsDialog(props: {
               <GarderProjet projet={props.project} />
             </Match>
             <Match when={id === "apparence"}>
-              <Groupe titre="Apparence">
+              <Groupe titre={tr("Apparence")}>
                 <AccentField
-                  label="Accent du projet"
-                  inherit="Celui de l'application"
+                  label={tr("Accent du projet")}
+                  inherit={tr("Celui de l'application")}
                   value={accent()}
                   onChange={(c) => save(agents(), { accent: c })}
                 />
               </Groupe>
-              <Groupe titre="Archivage">
+              <Groupe titre={tr("Archivage")}>
                 <Ligne
-                  nom="Archiver le projet"
-                  aide="Les agents s'arrêtent, ne se réveillent plus et n'écrivent plus. Tout reste consultable."
+                  nom={tr("Archiver le projet")}
+                  aide={tr("Les agents s'arrêtent, ne se réveillent plus et n'écrivent plus. Tout reste consultable.")}
                 >
                   {(l) => (
                     <input

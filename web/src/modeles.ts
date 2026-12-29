@@ -10,10 +10,10 @@ import type { LienModele } from "./schema";
 type Valeurs = Record<string, unknown>;
 
 const NIVEAUX: { niveau: ModeleInfo["niveau"]; titre: string }[] = [
-  { niveau: "projet", titre: "De ce projet" },
-  { niveau: "commun", titre: "Communs à tous les projets" },
+  { niveau: "projet", titre: tr("De ce projet") },
+  { niveau: "commun", titre: tr("Communs à tous les projets") },
   { niveau: "plugin", titre: tr("Plugin") },
-  { niveau: "livre", titre: "Livrés avec Binome" },
+  { niveau: "livre", titre: tr("Livrés avec Binome") },
 ];
 
 /** Le plugin d'un modèle, d'après son id (`meteo:carte`). */
@@ -81,8 +81,8 @@ export function marqueModele(lien: LienModele | undefined, modeles: ModeleInfo[]
   if (!lien) return "";
   const actuel = modeleDe(lien, modeles);
   return [
-    lien.modifiee ? "Modifiée" : "",
-    actuel && actuel.version > lien.version ? `Version ${actuel.version} disponible` : "",
+    lien.modifiee ? tr("Modifiée") : "",
+    actuel && actuel.version > lien.version ? tr("Version {version} disponible", { version: actuel.version }) : "",
   ]
     .filter(Boolean)
     .join(" · ");

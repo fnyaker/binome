@@ -150,7 +150,7 @@ impl Ecarts {
 
     pub fn rendre(mut self) -> Vec<String> {
         if self.tus > 0 {
-            self.dits.push(format!("… et {} de plus", self.tus));
+            self.dits.push(tr!("… et {} de plus", self.tus));
         }
         self.dits
     }
@@ -245,7 +245,7 @@ pub(super) fn exporter<W: Write + Seek>(
     choix: &Choix,
     z: &mut Ecriture<W>,
 ) -> Result<Vec<String>, String> {
-    let dit = |e: &dyn std::fmt::Display| format!("Export impossible : {e}.");
+    let dit = |e: &dyn std::fmt::Display| tr!("Export impossible : {e}.");
     let mut ecarts = Ecarts::default();
     let vrais: Vec<&ProjectAgent> = s.info.agents.iter().filter(|a| !a.de_passage()).collect();
     let role = |a: &ProjectAgent| roles::de(s.roles, a.role.as_deref()).cloned();
@@ -286,14 +286,18 @@ pub(super) fn exporter<W: Write + Seek>(
     }
     let marque = masquer(s.masque, v.clone());
     if marque != v {
-        ecarts.dire("Un secret était écrit dans le projet : il est remplacé par son nom");
+        ecarts.dire(tr!(
+            "Un secret était écrit dans le projet : il est remplacé par son nom"
+        ));
     }
     z.json(DOCUMENT, &marque)?;
 
     let mut citees = HashSet::new();
     relever_empreintes(&marque.to_string(), &mut citees);
     if s.store.historique(&s.info.id).is_ok_and(|h| h.is_some()) {
-        ecarts.dire("Les conversations importées de ChatGPT et de Claude restent ici");
+        ecarts.dire(tr!(
+            "Les conversations importées de ChatGPT et de Claude restent ici"
+        ));
     }
     if choix.conversation {
         exporter_conversation(s, z, &mut ecarts, &mut citees).map_err(|e| dit(&e))?;
@@ -361,7 +365,7 @@ fn exporter_conversation<W: Write + Seek>(
         }
         match s.store.lire_image(id, &image.id) {
             Ok((octets, _)) => z.ajouter(&format!("{IMAGES}{}", image.id), &octets[..], false)?,
-            Err(_) => ecarts.dire(format!("Image « {} » introuvable", image.name)),
+            Err(_) => ecarts.dire(tr!("Image « {} » introuvable", image.name)),
         }
     }
     let conversation = masquer(s.masque, json!(c));
@@ -388,11 +392,13 @@ fn exporter_pieces<W: Write + Seek>(
         match s.masque.dans(f, taille) {
             Ok(false) => {}
             Ok(true) => {
-                ecarts.dire("Un document des cartes contient un secret du coffre : il reste ici");
+                ecarts.dire(tr!(
+                    "Un document des cartes contient un secret du coffre : il reste ici"
+                ));
                 continue;
             }
             Err(_) => {
-                ecarts.dire("Un document des cartes est illisible");
+                ecarts.dire(tr!("Un document des cartes est illisible"));
                 continue;
             }
         }
@@ -409,7 +415,9 @@ fn exporter_fichiers<W: Write + Seek>(
     ecarts: &mut Ecarts,
 ) -> Result<(), String> {
     if s.info.workdir.is_some() {
-        ecarts.dire("Le projet travaille dans un dossier à toi : ses fichiers restent chez toi");
+        ecarts.dire(tr!(
+            "Le projet travaille dans un dossier à toi : ses fichiers restent chez toi"
+        ));
         return Ok(());
     }
     let racine = s.store.root().join(&s.info.id).join("espace-agents");
@@ -422,14 +430,14 @@ fn exporter_fichiers<W: Write + Seek>(
         .into_iter();
     while let Some(entree) = parcours.next() {
         let Ok(entree) = entree else {
-            ecarts.dire("Un dossier illisible");
+            ecarts.dire(tr!("Un dossier illisible"));
             continue;
         };
         let nom = entree.file_name().to_string_lossy();
         let chemin = entree.path().strip_prefix(&racine).unwrap_or(entree.path());
         let dossier = entree.file_type().is_dir();
         let pourquoi = if est_git(&nom) {
-            Some("l'historique du code ne voyage pas")
+            Some(tr!("l'historique du code ne voyage pas"))
         } else if s.exclus.iter().any(|x| *x == nom) {
             // Se refait tout seul : inutile de le dire.
             if dossier {
@@ -437,11 +445,11 @@ fn exporter_fichiers<W: Write + Seek>(
             }
             continue;
         } else if a_l_air_secret(&nom) {
-            Some("il a l'air d'un secret")
+            Some(tr!("il a l'air d'un secret"))
         } else if entree.file_type().is_symlink() {
-            Some("c'est un lien")
+            Some(tr!("c'est un lien"))
         } else if chemin.to_str().is_none() {
-            Some("son nom est illisible")
+            Some(tr!("son nom est illisible"))
         } else {
             None
         };
@@ -467,14 +475,14 @@ fn exporter_fichiers<W: Write + Seek>(
             }
         };
         if secret {
-            ecarts.dire(format!(
+            ecarts.dire(tr!(
                 "{} : il contient un secret du coffre",
                 s.masque.mask(&texte)
             ));
             continue;
         }
         let executable = meta.is_some_and(|m| m.permissions().mode() & 0o100 != 0);
-        let f = ouvrir().map_err(|e| format!("Export impossible : {e}."))?;
+        let f = ouvrir().map_err(|e| tr!("Export impossible : {e}."))?;
         z.ajouter(&format!("{FICHIERS}{texte}"), f, executable)?;
     }
     Ok(())
@@ -514,13 +522,13 @@ pub(crate) struct Importe {
 fn lire_fiche(v: Value) -> Result<Fiche, String> {
     let genre = v["binome"].as_str().unwrap_or_default().to_string();
     if genre == super::partage::GENRE {
-        return Err("Ce fichier contient des cartes, des flux ou des rôles, pas un projet : ouvre-le depuis Modèles.".into());
+        return Err(tr!("Ce fichier contient des cartes, des flux ou des rôles, pas un projet : ouvre-le depuis Modèles.").into());
     }
     if genre != GENRE {
-        return Err("Ce fichier n'est pas un projet exporté par Binome.".into());
+        return Err(tr!("Ce fichier n'est pas un projet exporté par Binome.").into());
     }
     super::verifier_version(&v, VERSION)?;
-    serde_json::from_value(v).map_err(|e| format!("La fiche du projet est illisible : {e}."))
+    serde_json::from_value(v).map_err(|e| tr!("La fiche du projet est illisible : {e}."))
 }
 
 /// Les agents, l'id d'ici de chacun, et les rôles à ajouter.
@@ -532,14 +540,15 @@ fn agents(fiche: &mut Fiche, ici: &Ici, ecarts: &mut Ecarts) -> Result<Agents, S
     let mut out: Vec<ProjectAgent> = Vec::new();
     let mut neufs: Vec<Role> = Vec::new();
     if fiche.agents.len() > MAX_AGENTS {
-        return Err(format!("Un projet a {MAX_AGENTS} agents au plus."));
+        return Err(tr!("Un projet a {MAX_AGENTS} agents au plus."));
     }
     for a in fiche.agents.drain(..) {
         let connu = (ici.connus)(&a.harness);
         let Some(harness) = connu.then(|| a.harness.clone()).or(ici.harness.clone()) else {
-            ecarts.dire(format!(
+            ecarts.dire(tr!(
                 "Agent « {} » : « {} » est inconnu ici, et aucun agent par défaut n'est choisi",
-                a.nom, a.harness
+                a.nom,
+                a.harness
             ));
             continue;
         };
@@ -549,9 +558,10 @@ fn agents(fiche: &mut Fiche, ici: &Ici, ecarts: &mut Ecarts) -> Result<Agents, S
             neuf.model = a.modele;
             neuf.effort = a.effort;
         } else {
-            ecarts.dire(format!(
+            ecarts.dire(tr!(
                 "Agent « {} » : « {} » est inconnu ici, il passe par « {harness} »",
-                a.nom, a.harness
+                a.nom,
+                a.harness
             ));
         }
         neuf.overrides.agent_guidance = a.consigne.filter(|c| !c.trim().is_empty()).map(|c| {
@@ -579,7 +589,7 @@ fn agents(fiche: &mut Fiche, ici: &Ici, ecarts: &mut Ecarts) -> Result<Agents, S
     validate_agents(&out)?;
     let tous: Vec<Role> = ici.roles.iter().chain(&neufs).cloned().collect();
     if let Err(e) = roles::validate(&tous) {
-        ecarts.dire(format!("Rôles non repris : {e}"));
+        ecarts.dire(tr!("Rôles non repris : {e}"));
         for a in &mut out {
             a.role = a
                 .role
@@ -601,8 +611,8 @@ fn lire_flux(document: &Value, ecarts: &mut Ecarts) -> Vec<(String, Flux)> {
             let pris = out.iter().any(|(_, x)| x.slug() == f.slug());
             match (sur, pris) {
                 (true, false) => Ok(f),
-                (false, _) => Err("son id est illisible".into()),
-                _ => Err("un autre a le même nom".into()),
+                (false, _) => Err(tr!("son id est illisible").into()),
+                _ => Err(tr!("un autre a le même nom").into()),
             }
         });
         match lu {
@@ -614,7 +624,7 @@ fn lire_flux(document: &Value, ecarts: &mut Ecarts) -> Vec<(String, Flux)> {
                     .chars()
                     .take(60)
                     .collect();
-                ecarts.dire(format!("Flux « {nom} » : {e}"));
+                ecarts.dire(tr!("Flux « {nom} » : {e}"));
             }
         }
     }
@@ -631,7 +641,7 @@ fn lire_conversation(
     let mut c: Conversation = match serde_json::from_value(v) {
         Ok(c) => c,
         Err(e) => {
-            ecarts.dire(format!("Conversation illisible : {e}"));
+            ecarts.dire(tr!("Conversation illisible : {e}"));
             return Conversation::default();
         }
     };
@@ -665,10 +675,7 @@ fn lire_conversation(
     c.messages.retain(|m| garde(m) && vus.insert(m.id.clone()));
     c.messages.truncate(MAX_MESSAGES);
     if c.messages.len() < avant {
-        ecarts.dire(format!(
-            "Messages illisibles : {}",
-            avant - c.messages.len()
-        ));
+        ecarts.dire(tr!("Messages illisibles : {}", avant - c.messages.len()));
     }
     for m in &mut c.messages {
         if m.author_kind == ActorKind::Agent {
@@ -688,12 +695,12 @@ pub(super) fn importer<R: Read + Seek>(
     preparation: &Preparation,
 ) -> Result<Importe, String> {
     let Some(fiche) = a.json(FICHE, MAX_JSON)? else {
-        return Err("Ce fichier n'est pas un projet exporté par Binome.".into());
+        return Err(tr!("Ce fichier n'est pas un projet exporté par Binome.").into());
     };
     let mut fiche = lire_fiche(fiche)?;
     let document = a
         .json(DOCUMENT, MAX_JSON)?
-        .ok_or("Il manque le document du projet dans ce fichier.")?;
+        .ok_or(tr!("Il manque le document du projet dans ce fichier."))?;
     let mut ecarts = Ecarts::default();
     let (agents, ids, roles) = agents(&mut fiche, ici, &mut ecarts)?;
     let flux = lire_flux(&document, &mut ecarts);
@@ -714,15 +721,17 @@ pub(super) fn importer<R: Read + Seek>(
         .take(10)
         .collect();
     if !lanceurs.is_empty() {
-        attention.push(format!(
+        attention.push(tr!(
             "Ces fichiers peuvent faire lancer des commandes, relis-les : {}.",
             lanceurs.join(", ")
         ));
     }
     if agents.iter().any(|a| a.overrides.agent_guidance.is_some()) || !roles.is_empty() {
         attention.push(
-            "Des agents arrivent avec leurs consignes : relis-les dans les réglages du projet."
-                .into(),
+            tr!(
+                "Des agents arrivent avec leurs consignes : relis-les dans les réglages du projet."
+            )
+            .into(),
         );
     }
 
@@ -730,7 +739,7 @@ pub(super) fn importer<R: Read + Seek>(
     // Deux projets du même nom ne se distingueraient pas à l'accueil.
     let projets = ici.store.list_projects().map_err(|e| e.to_string())?;
     if projets.iter().any(|p| p.name == nom) {
-        nom.push_str(" (importé)");
+        nom.push_str(tr!(" (importé)"));
     }
     let messages = conversation.messages.len();
     let apport = Apport {
@@ -749,15 +758,15 @@ pub(super) fn importer<R: Read + Seek>(
             }
             Ok(())
         })
-        .map_err(|e| format!("Import impossible : {e}."))?;
+        .map_err(|e| tr!("Import impossible : {e}."))?;
     if bilan.reseau > 0 {
-        attention.push(format!(
+        attention.push(tr!(
             "Cartes qui veulent aller sur Internet : {}. Chacune te le demandera.",
             bilan.reseau
         ));
     }
     if !flux.is_empty() {
-        attention.push(format!(
+        attention.push(tr!(
             "Flux à relire et valider avant qu'ils tournent : {}.",
             flux.len()
         ));
@@ -854,7 +863,7 @@ fn extraire_fichiers<R: Read + Seek>(
         .into_iter()
         .partition(|n| n.split('/').any(est_git));
     if !git.is_empty() {
-        ecarts.dire(format!(
+        ecarts.dire(tr!(
             "Fichiers de git refusés, ils peuvent lancer des programmes : {}",
             git.len()
         ));
@@ -879,7 +888,7 @@ fn extraire_pieces<R: Read + Seek>(
         a.extraire(PIECES, &bons, &dossier)?;
         for nom in &bons {
             let chemin = dossier.join(nom);
-            let panne = |e: std::io::Error| format!("Écriture impossible : {e}.");
+            let panne = |e: std::io::Error| tr!("Écriture impossible : {e}.");
             let mut calcul = Sha256::new();
             let mut f = fs::File::open(&chemin).map_err(panne)?;
             std::io::copy(&mut f, &mut calcul).map_err(panne)?;
@@ -895,7 +904,7 @@ fn extraire_pieces<R: Read + Seek>(
         }
     }
     if refuses > 0 {
-        ecarts.dire(format!("Documents des cartes abîmés : {refuses}"));
+        ecarts.dire(tr!("Documents des cartes abîmés : {refuses}"));
     }
     Ok(())
 }
@@ -916,12 +925,12 @@ fn extraire_images<R: Read + Seek>(
         let id_sur =
             !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric());
         if !id_sur || reconnaitre(&octets).ok().map(|s| s.extension()) != Some(extension) {
-            ecarts.dire(format!("Image « {nom} » illisible"));
+            ecarts.dire(tr!("Image « {nom} » illisible"));
             continue;
         }
         fs::create_dir_all(&dossier)
             .and_then(|()| fs::write(dossier.join(&nom), octets))
-            .map_err(|e| format!("Écriture impossible : {e}."))?;
+            .map_err(|e| tr!("Écriture impossible : {e}."))?;
         gardees.insert(nom);
     }
     Ok(gardees)

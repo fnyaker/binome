@@ -191,7 +191,7 @@ it("chaque erreur a sa phrase", () => {
   expect(direErreur(new ErreurHublot("bureau"))).toBe("Le bureau a refusé.");
   // Les refus écrits par le moteur et le bureau se traduisent ici.
   choisirLangue("en", en as Catalogue);
-  expect(direErreur(new ErreurHublot("bureau", "Prends d'abord la main."))).toContain(" : Take over first.");
+  expect(direErreur(new ErreurHublot("bureau", "Prends d'abord la main."))).toContain(" : Take control first.");
   expect(direErreur(new ErreurHublot("bureau", "Autre chose."))).toContain(" : Autre chose.");
   choisirLangue("fr", {});
   expect(direErreur(new ErreurHublot("bureau", "zone vide"))).toBe("Le bureau a refusé : zone vide");

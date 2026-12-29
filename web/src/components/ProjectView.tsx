@@ -6,14 +6,13 @@ import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { travailEnCours } from "../cartes/travail";
 import { nommerActeurs } from "../couleurs";
 import { corpsDuProjet } from "../heritage";
-import { tr } from "../langues/langue";
+import { region, tr, trn } from "../langues/langue";
 import { titreOnglet } from "../onglet";
 import { garderLieu, lieuGarde } from "../vues";
 import { VUES, type Vue, lireAppareil } from "../appareil";
 import { creerCouches } from "../couche";
 import { retours } from "../retours";
 import { etroite } from "../ecran";
-import { compter } from "../mots";
 import { actionDe, regles } from "../raccourcis";
 import { clavierLibre, ecrit } from "../saisie";
 import * as S from "../schema";
@@ -171,7 +170,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     niveau: "livre" | "plugin" = "livre",
   ) => {
     const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === niveau && m.id === id);
-    if (!m) throw new Error(niveau === "livre" ? `Ce moteur n'a pas la carte « ${id} ».` : tr("La carte « {id} » n'est pas là : son plugin est éteint, ou ne l'a plus dans cette version.", { id }));
+    if (!m) throw new Error(niveau === "livre" ? tr("Ce moteur n'a pas la carte « {id} ».", { id }) : tr("La carte « {id} » n'est pas là : son plugin est éteint, ou ne l'a plus dans cette version.", { id }));
     const voisine = pres ? st.elements[pres] : undefined;
     const canevas = voisine?.canvas ?? currentCanvas();
     const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
@@ -199,7 +198,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         if (ouvert("carte") !== id) couches.ouvrir({ sorte: "carte", id });
       } else setVise((v) => ({ n: (v?.n ?? 0) + 1, id }));
     } catch (e) {
-      setEchecOuvrir({ titre: "Le fichier ne s'ouvre pas", texte: (e as Error).message });
+      setEchecOuvrir({ titre: tr("Le fichier ne s'ouvre pas"), texte: (e as Error).message });
     } finally {
       poseEnCours = false;
     }
@@ -214,7 +213,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       if (panneau()) couches.fermer(ouvrir);
       else ouvrir();
     } catch (e) {
-      setEchecOuvrir({ titre: "La carte Équipe ne s'ouvre pas", texte: (e as Error).message });
+      setEchecOuvrir({ titre: tr("La carte Équipe ne s'ouvre pas"), texte: (e as Error).message });
     } finally {
       poseEnCours = false;
     }
@@ -352,7 +351,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   // regarde ailleurs : une notification du système, s'il les a allumées.
   const signaler = (a: Avis) => {
     const regardee = document.visibilityState === "visible" && document.hasFocus();
-    void prevenir(a, untrack(info)?.name ?? "Binome", regardee);
+    void prevenir(a, untrack(info)?.name ?? tr("Binome"), regardee);
   };
   const guet = creerGuet(signaler);
   onCleanup(guet.arreter);
@@ -373,7 +372,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       const montre = Object.keys(st.elements).find((c) => apercuDe(st.elements[c]) === id);
       return void ouvrirCarte(() => montre ?? poserModele("apercu", { parametres: { recette: id } }));
     }
-    if (!st.elements[id]) return void setEchecOuvrir({ titre: "Cette carte n'est plus là", texte: "Elle a été supprimée depuis." });
+    if (!st.elements[id]) return void setEchecOuvrir({ titre: tr("Cette carte n'est plus là"), texte: tr("Elle a été supprimée depuis.") });
     liaison.aller({ t, id });
   };
   createEffect(() => {
@@ -398,7 +397,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     const aVoir = nonLus() + sync.chat().permissions.length + avis().length + attentes().length;
     document.title = titreOnglet(st.meta.name, aVoir);
   });
-  onCleanup(() => (document.title = "Binome"));
+  onCleanup(() => (document.title = tr("Binome")));
   createEffect(() =>
     nommerActeurs([...(info()?.agents ?? []).map((a) => a.id), sync.actor.id, ...Object.values(sync.peers()).map((p) => p.actor.id)]),
   );
@@ -415,8 +414,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const harnessEnPanne = (id: string) => {
     if (!discovery() || discovery()!.scanning) return null;
     const h = harnessOf(id);
-    if (!h) return "Harness introuvable sur ce PC";
-    return h.status.state === "failed" ? `Injoignable : ${h.status.message}` : null;
+    if (!h) return tr("Harness introuvable sur ce PC");
+    return h.status.state === "failed" ? tr("Injoignable : {message}", { message: h.status.message }) : null;
   };
   /** Un projet sans agent en reçoit un d'un clic, depuis le fil. */
   const harnessPrets = () =>
@@ -459,25 +458,25 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       .sort(([, a], [, b]) => a.order - b.order);
 
   const addSection = () => {
-    sync.edit((d) => S.createSection(d, "Nouvelle section", Date.now()), "nouvelle section");
+    sync.edit((d) => S.createSection(d, tr("Nouvelle section"), Date.now()), tr("nouvelle section"));
   };
   /** Une section ou un sous-canevas à supprimer avec ce qu'il contient : ce
    * contenu ne se voit pas d'ici, l'humain confirme. Vide, il part aussitôt. */
   const [aSupprimer, setASupprimer] = createSignal<{ titre: string; quoi: string; agir: () => void } | null>(null);
-  const supprimer = (titre: string, nom: string, n: number, mot: string, agir: () => void) =>
-    n === 0 ? agir() : setASupprimer({ titre, quoi: `« ${nom || "Sans nom"} » · ${compter(n, mot)}`, agir });
+  const supprimer = (titre: string, nom: string, n: number, compte: string, agir: () => void) =>
+    n === 0 ? agir() : setASupprimer({ titre, quoi: tr("« {nom} » · {compte}", { nom: nom || tr("Sans nom"), compte }), agir });
   const removeSection = (id: string, name: string) =>
-    supprimer("Supprimer la section ?", name, docsOf(id).length, "document", () =>
-      sync.edit((d) => S.deleteSection(d, id), `suppression de la section ${name}`),
+    supprimer(tr("Supprimer la section ?"), name, docsOf(id).length, trn(docsOf(id).length, "{n} document", "{n} documents"), () =>
+      sync.edit((d) => S.deleteSection(d, id), tr("suppression de la section {name}", { name })),
     );
   const removeCanvas = (id: string, name: string) =>
-    supprimer("Supprimer le sous-canevas ?", name, S.contenuDe(st, id), "élément", () => {
+    supprimer(tr("Supprimer le sous-canevas ?"), name, S.contenuDe(st, id), trn(S.contenuDe(st, id), "{n} élément", "{n} éléments"), () => {
       if (S.canvasPath(st, currentCanvas()).includes(id)) setCanvas(S.ROOT_CANVAS);
-      sync.edit((d) => S.deleteCanvas(d, id), `suppression du sous-canevas ${name}`);
+      sync.edit((d) => S.deleteCanvas(d, id), tr("suppression du sous-canevas {name}", { name }));
     });
   const addDocument = (section: string) => {
     let id = "";
-    sync.edit((d) => (id = S.createDocument(d, section, "Sans titre")), "nouveau document");
+    sync.edit((d) => (id = S.createDocument(d, section, tr("Sans titre"))), tr("nouveau document"));
     ouvrirDoc(id);
   };
 
@@ -526,7 +525,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       ecrire: { si: () => !info()?.archived, agir: () => joindre([]) },
     },
     autres: () => [
-      ...(info() ? entreesReglages("projet", "Réglages du projet", RUBRIQUES_PROJET, montrerReglage("project")) : []),
+      ...(info() ? entreesReglages("projet", tr("Réglages du projet"), RUBRIQUES_PROJET, montrerReglage("project")) : []),
       ...reglagesApplication(montrerReglage("settings")),
     ],
     lieux: () =>
@@ -559,9 +558,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
               style={{ "padding-left": `calc(var(--space-8) + ${p.depth} * var(--space-12))` }}
               onClick={() => choisirCanevas(id)}
             >
-              {c.name || "Sans nom"}
+              {c.name || tr("Sans nom")}
             </button>
-            <button class="icon hover-only" title={`Supprimer ${c.name || "ce sous-canevas"}`} onClick={() => removeCanvas(id, c.name)}>
+            <button class="icon hover-only" title={c.name ? tr("Supprimer {nom}", { nom: c.name }) : tr("Supprimer ce sous-canevas")} onClick={() => removeCanvas(id, c.name)}>
               <Icone nom="fermer" taille={14} />
             </button>
           </li>
@@ -580,7 +579,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <header class="barre-haut">
           <button
             class="icon"
-            aria-label="Ouvrir le panneau du projet"
+            aria-label={tr("Ouvrir le panneau du projet")}
             aria-expanded={panneau()}
             onClick={() => couches.ouvrir({ sorte: "panneau" })}
           >
@@ -589,7 +588,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           <span class="barre-nom">{st.meta.name}</span>
           <Show when={sync.status() !== "online"}>
             <span class={`status ${sync.status()}`} role="status">
-              {sync.status() === "connecting" ? "Connexion…" : "Hors ligne"}
+              {sync.status() === "connecting" ? tr("Connexion…") : tr("Hors ligne")}
             </span>
           </Show>
           <SansInternet court />
@@ -603,9 +602,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <aside class="sidebar" classList={{ ouverte: panneau() }}>
         <header class="cote-tete">
           <div class="cote-haut">
-            <button class="ghost back" aria-label="← Projets" onClick={() => quitter(props.onLeave)}>
+            <button class="ghost back" aria-label={tr("← Projets")} onClick={() => quitter(props.onLeave)}>
               <Icone nom="retour" />
-              Projets
+              {tr("Projets")}
             </button>
             <Show
               when={etroite()}
@@ -616,7 +615,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 </>
               }
             >
-              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label="Fermer le panneau" onClick={() => couches.fermer()}>
+              <button ref={fermerPanneau} class="icon fermer-panneau" aria-label={tr("Fermer le panneau")} onClick={() => couches.fermer()}>
                 <Icone nom="fermer" />
               </button>
             </Show>
@@ -626,17 +625,17 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </Show>
           <input
             class="project-name"
-            aria-label="Nom du projet"
+            aria-label={tr("Nom du projet")}
             value={st.meta.name}
-            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), "projet renommé")}
+            onChange={(e) => sync.edit((d) => S.renameProject(d, e.currentTarget.value), tr("projet renommé"))}
           />
           <div class={`status ${sync.status()}`} role="status">
             {
               {
-                online: "Synchronisé",
-                connecting: "Connexion…",
-                offline: "Hors ligne, reconnexion…",
-                closed: `Fermé : ${sync.closedReason() ?? ""}`,
+                online: tr("Synchronisé"),
+                connecting: tr("Connexion…"),
+                offline: tr("Hors ligne, reconnexion…"),
+                closed: tr("Fermé : {valeur}", { valeur: sync.closedReason() ?? "" }),
               }[sync.status()]
             }
           </div>
@@ -644,14 +643,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
         <div class="cote-corps">
           <h3>
-            Fils
-            <button class="icon" title="Nouveau fil" aria-label="Nouveau fil" disabled={!info()?.agents.length} onClick={ouvrirNouveauFil}>
+            {tr("Fils")}
+            <button class="icon" title={tr("Nouveau fil")} aria-label={tr("Nouveau fil")} disabled={!info()?.agents.length} onClick={ouvrirNouveauFil}>
               <Icone nom="plus" taille={16} />
             </button>
           </h3>
           <ListeFils fils={fils} sync={sync} agents={info()?.agents ?? []} onChoisir={montrerFil} />
 
-          <h3>Canevas</h3>
+          <h3>{tr("Canevas")}</h3>
           <ul class="tree">
             <li>
               <button
@@ -660,7 +659,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                 aria-current={currentCanvas() === S.ROOT_CANVAS ? "page" : undefined}
                 onClick={() => choisirCanevas(S.ROOT_CANVAS)}
               >
-                {st.canvases[S.ROOT_CANVAS]?.name ?? "Canevas principal"}
+                {st.canvases[S.ROOT_CANVAS]?.name ?? tr("Canevas principal")}
               </button>
             </li>
             <CanvasTree parent={S.ROOT_CANVAS} depth={1} />
@@ -669,25 +668,25 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           <Signets sync={sync} onAller={allerAuSignet} />
 
           <h3>
-            Documents
-            <button class="icon" title="Nouvelle section" aria-label="Nouvelle section" onClick={addSection}>
+            {tr("Documents")}
+            <button class="icon" title={tr("Nouvelle section")} aria-label={tr("Nouvelle section")} onClick={addSection}>
               <Icone nom="plus" taille={16} />
             </button>
           </h3>
-          <For each={sections()} fallback={<p class="muted small cote-vide">Aucune section</p>}>
+          <For each={sections()} fallback={<p class="muted small cote-vide">{tr("Aucune section")}</p>}>
             {([sid, s]) => (
               <div class="section">
                 <div class="section-head">
                   <input
                     class="inline"
-                    aria-label="Nom de la section"
+                    aria-label={tr("Nom de la section")}
                     value={s.name}
-                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value), "section renommée")}
+                    onChange={(e) => sync.edit((d) => S.renameSection(d, sid, e.currentTarget.value), tr("section renommée"))}
                   />
-                  <button class="icon" title="Nouveau document" aria-label={`Nouveau document dans ${s.name}`} onClick={() => addDocument(sid)}>
+                  <button class="icon" title={tr("Nouveau document")} aria-label={tr("Nouveau document dans {name}", { name: s.name })} onClick={() => addDocument(sid)}>
                     <Icone nom="plus" taille={16} />
                   </button>
-                  <button class="icon hover-only" title={`Supprimer la section ${s.name}`} onClick={() => removeSection(sid, s.name)}>
+                  <button class="icon hover-only" title={tr("Supprimer la section {name}", { name: s.name })} onClick={() => removeSection(sid, s.name)}>
                     <Icone nom="fermer" taille={14} />
                   </button>
                 </div>
@@ -701,7 +700,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                           aria-current={currentDoc() === did ? "page" : undefined}
                           onClick={() => ouvrirDoc(did)}
                         >
-                          {d.title || "Sans titre"}
+                          {d.title || tr("Sans titre")}
                         </button>
                       </li>
                     )}
@@ -712,11 +711,11 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </For>
 
           <h3>
-            Agents
+            {tr("Agents")}
             <button
               class="icon"
-              title="Réglages du projet"
-              aria-label="Réglages du projet"
+              title={tr("Réglages du projet")}
+              aria-label={tr("Réglages du projet")}
               onClick={() => ouvrirFenetre("project")}
               disabled={!info()}
             >
@@ -724,7 +723,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             </button>
           </h3>
           <ul class="project-agents">
-            <For each={info()?.agents ?? []} fallback={<li class="muted small cote-vide">{info() ? "Aucun agent" : "Chargement…"}</li>}>
+            <For each={info()?.agents ?? []} fallback={<li class="muted small cote-vide">{info() ? tr("Aucun agent") : tr("Chargement…")}</li>}>
               {(a, i) => (
                 <li>
                   <span class="agent-ligne">
@@ -744,7 +743,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     ]
                       .filter(Boolean)
                       .join(" · ")}
-                    {i() === 0 ? " (par défaut)" : ""}
+                    {i() === 0 ? ` ${tr("(par défaut)")}` : ""}
                   </span>
                   <Show when={harnessEnPanne(a.harness)}>
                     {(cause) => <span class="error small">{cause()}</span>}
@@ -767,10 +766,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </ul>
           <button class="equipe-ouvrir petit" onClick={() => void ouvrirEquipe()}>
             <Icone nom="equipe" taille={15} />
-            Équipe et coûts
+            {tr("Équipe et coûts")}
           </button>
 
-          <h3>Présents</h3>
+          <h3>{tr("Présents")}</h3>
           <ul class="peers">
             <MonNom sync={sync} />
             <For each={Object.values(sync.peers())}>
@@ -788,7 +787,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
           <details class="journal">
             <summary>
-              Modifications
+              {tr("Modifications")}
               <Icone nom="chevron" />
             </summary>
             <ul>
@@ -798,10 +797,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                     <span class="dot" style={{ background: actorColor(e.actorId) }} />
                     <span class="journal-quoi">
                       <strong>{e.actorName}</strong> {e.summary}
-                      {e.fois > 1 ? ` (${e.fois} fois)` : ""}
+                      {e.fois > 1 ? ` ${tr("({n} fois)", { n: e.fois })}` : ""}
                     </span>
                     <time class="muted mono" datetime={e.at}>
-                      {new Date(e.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(e.at).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" })}
                     </time>
                   </li>
                 )}
@@ -810,20 +809,20 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </details>
         </div>
 
-        <nav class="cote-pied" aria-label="Application">
+        <nav class="cote-pied" aria-label={tr("Application")}>
           <button class="link" onClick={() => ouvrirFenetre("settings")}>
             <Icone nom="reglages" />
-            Réglages
+            {tr("Réglages")}
           </button>
           <button class="link" onClick={() => ouvrirFenetre("audit")}>
             <Icone nom="journal" />
-            Journal d'audit
+            {tr("Journal d'audit")}
           </button>
         </nav>
       </aside>
 
       <Show when={!etroite() || (vue() !== "fil" && !currentDoc())}>
-        <Show when={sync.ready()} fallback={<div class="loading">Chargement du projet…</div>}>
+        <Show when={sync.ready()} fallback={<div class="loading">{tr("Chargement du projet…")}</div>}>
           <Show
             when={etroite() && vue() === "cartes"}
             fallback={
@@ -906,12 +905,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             onClose={() => setASupprimer(null)}
             pied={
               <>
-                <button autofocus onClick={() => setASupprimer(null)}>
-                  Annuler
-                </button>
-                <button class="danger" onClick={() => (setASupprimer(null), s.agir())}>
-                  Supprimer
-                </button>
+                <button autofocus onClick={() => setASupprimer(null)}>{tr("Annuler")}</button>
+                <button class="danger" onClick={() => (setASupprimer(null), s.agir())}>{tr("Supprimer")}</button>
               </>
             }
           >
@@ -925,9 +920,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
             title={echec.titre}
             onClose={() => setEchecOuvrir(null)}
             pied={
-              <button autofocus onClick={() => setEchecOuvrir(null)}>
-                Fermer
-              </button>
+              <button autofocus onClick={() => setEchecOuvrir(null)}>{tr("Fermer")}</button>
             }
           >
             <p class="doc-suppression">{echec.texte}</p>
@@ -937,11 +930,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={fichierEnAttente()}>
         {(m) => (
           <p class="avis avis-montrer" role="status">
-            <span>Un agent te montre {nomDe(m().chemin)}.</span>
-            <button class="small" onClick={() => allerMontrer(m())}>
-              Voir
-            </button>
-            <button class="icon" aria-label="Fermer l'avis" onClick={() => setFichierEnAttente(null)}>
+            <span>{tr("Un agent te montre {nomDe}.", { nomDe: nomDe(m().chemin) })}</span>
+            <button class="small" onClick={() => allerMontrer(m())}>{tr("Voir")}</button>
+            <button class="icon" aria-label={tr("Fermer l'avis")} onClick={() => setFichierEnAttente(null)}>
               <Icone nom="fermer" taille={14} />
             </button>
           </p>
@@ -982,16 +973,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         <JournalAudit projectId={props.projectId} agents={info()?.agents ?? []} onClose={() => setDialog(null)} />
       </Show>
       <Show when={sync.readOnly()}>
-        <div class="closed-banner" role="note">
-          Lecture seule : ce projet vient d'une version plus récente de Binome. Mets Binome à jour pour le modifier.
-        </div>
+        <div class="closed-banner" role="note">{tr("Lecture seule : ce projet vient d'une version plus récente de Binome. Mets Binome à jour pour le modifier.")}</div>
       </Show>
       <Show when={sync.status() === "closed"}>
         <div class="closed-banner">
-          Ce projet n'est plus disponible ({sync.closedReason()}).{" "}
-          <button class="link" onClick={props.onLeave}>
-            Retour aux projets
-          </button>
+          {tr("Ce projet n'est plus disponible ({closedReason}).", { closedReason: sync.closedReason() })}
+          <button class="link" onClick={props.onLeave}>{tr("Retour aux projets")}</button>
         </div>
       </Show>
 
@@ -1024,7 +1011,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       {/* Au pouce : les demandes d'autorisation, puis les vues, quelle que soit la vue. */}
       <Show when={etroite()}>
         <Show when={sync.chat().permissions.length > 0 || avisAilleurs().length > 0 || fluxAilleurs()}>
-          <div class="approbations" role="region" aria-label="Approbations en attente">
+          <div class="approbations" role="region" aria-label={tr("Approbations en attente")}>
             <Show when={fluxAilleurs()}>
               <AttentesFlux sync={sync} onVoir={voirFlux} onVoirApercu={voirCarte} />
             </Show>
@@ -1033,13 +1020,13 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </div>
         </Show>
         <Show when={!ouvert("carte")}>
-          <div class="barre-vues" role="tablist" aria-label="Vues du projet">
+          <div class="barre-vues" role="tablist" aria-label={tr("Vues du projet")}>
             <For each={VUES}>
               {(v) => (
                 <button role="tab" aria-selected={vue() === v.valeur} onClick={() => allerA(v.valeur)}>
                   {v.libelle}
                   <Show when={v.valeur === "fil" && nonLus() > 0}>
-                    <span class="badge" aria-label={`${nonLus()} non lus`}>{nonLus()}</span>
+                    <span class="badge" aria-label={tr("{nonLus} non lus", { nonLus: nonLus() })}>{nonLus()}</span>
                   </Show>
                 </button>
               )}

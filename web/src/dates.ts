@@ -1,8 +1,10 @@
-// Les dates de l'interface, toujours en français, quel que soit le navigateur.
+// Les dates de l'interface, dans la langue de Binome, quel que soit le navigateur.
+
+import { region } from "./langues/langue";
 
 /** « 5 déc. 2026, 09:04 » ; avec les secondes à la demande. */
 export function dateHeure(d: string | Date, secondes = false): string {
-  return new Date(d).toLocaleString("fr-FR", {
+  return new Date(d).toLocaleString(region(), {
     day: "numeric",
     month: "short",
     year: "numeric",

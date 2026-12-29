@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use binome_connaissances::mots::cherches;
 use binome_core::memoire::{self, Note, Souvenir};
 use binome_core::{Actor, CoreError, ops};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use serde::{Deserialize, Serialize};
 
 use super::resultats::{Resultat, portees};
@@ -216,7 +216,10 @@ pub(crate) fn humain(nom: &str) -> Actor {
 /// Un projet archivé, ou venu d'un Binome plus récent, se lit seulement.
 pub(crate) fn ouvert(room: &Room) -> Rendu<()> {
     if room.chat().is_archived() {
-        return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
+        return Err(Refus(
+            StatusCode::FORBIDDEN,
+            dire(ARCHIVED_TOOL_TEXT).into(),
+        ));
     }
     if room.lecture_seule() {
         let texte =

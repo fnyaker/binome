@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex};
 use binome_core::loro::{ExportMode, LoroDoc};
 use binome_core::protocol::{Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind, ops};
+use binome_langue::tr;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -83,23 +84,23 @@ const JOURNAL_FILE: &str = "journal.sqlite";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    #[error("projet introuvable : {0}")]
+    #[error("{}", tr!("projet introuvable : {}", .0))]
     NotFound(String),
-    #[error("identifiant de projet invalide : {0}")]
+    #[error("{}", tr!("identifiant de projet invalide : {}", .0))]
     BadId(String),
-    #[error("entrée/sortie : {0}")]
+    #[error("{}", tr!("entrée/sortie : {}", .0))]
     Io(#[from] std::io::Error),
-    #[error("JSON : {0}")]
+    #[error("{}", tr!("JSON : {}", .0))]
     Json(#[from] serde_json::Error),
-    #[error("SQLite : {0}")]
+    #[error("{}", tr!("SQLite : {}", .0))]
     Sql(#[from] rusqlite::Error),
     #[error(transparent)]
     Core(#[from] binome_core::CoreError),
-    #[error("Loro : {0}")]
+    #[error("{}", tr!("Loro : {}", .0))]
     Loro(String),
-    #[error("« {0} » vient d'une version plus récente de Binome : il s'ouvre en lecture seule")]
+    #[error("{}", tr!("« {} » vient d'une version plus récente de Binome : il s'ouvre en lecture seule", .0))]
     ReadOnly(String),
-    #[error("la sauvegarde est abîmée ({0})")]
+    #[error("{}", tr!("la sauvegarde est abîmée ({})", .0))]
     Abimee(String),
 }
 
@@ -216,7 +217,7 @@ impl Store {
     ) -> Result<ProjectInfo> {
         let name = name.trim();
         let name = if name.is_empty() {
-            "Projet sans titre"
+            tr!("Projet sans titre")
         } else {
             name
         };
@@ -278,7 +279,7 @@ impl Store {
         journal.add_engine_peer(doc.peer_id())?;
         journal.append(
             &Actor::system(),
-            "création du projet",
+            tr!("création du projet"),
             &doc.export(ExportMode::all_updates())
                 .map_err(|e| StoreError::Loro(e.to_string()))?,
         )?;
@@ -416,7 +417,7 @@ impl Store {
         avant: impl Fn(&[String]) -> std::result::Result<(), String>,
     ) -> std::result::Result<(), String> {
         let jete = self.corbeille().into_iter().find(|j| j.dossier == dossier);
-        let jete = jete.ok_or("Ce projet n'est plus dans la corbeille.")?;
+        let jete = jete.ok_or(tr!("Ce projet n'est plus dans la corbeille."))?;
         let cles = self
             .secrets_orphelins(&jete.chemin)
             .map_err(|e| e.to_string())?;

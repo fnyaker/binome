@@ -8,7 +8,7 @@ use binome_core::cadres::{self, Quoi};
 use binome_core::protocol::Version;
 use binome_core::schema::kind;
 use binome_core::{Actor, CoreError, ops};
-use binome_langue::{tr, trn};
+use binome_langue::{dire, tr, trn};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -271,7 +271,7 @@ pub(crate) async fn ranger_humain(
 ) -> Result<Json<Value>, ApiError> {
     let room = s.room(&projet)?;
     if room.lecture_seule() || room.chat().is_archived() {
-        return Err(ApiError::Forbidden(ARCHIVED_TOOL_TEXT.into()));
+        return Err(ApiError::Forbidden(dire(ARCHIVED_TOOL_TEXT).into()));
     }
     let (elements, avant, apres) = faire(&room, &humain(), &d).map_err(ApiError::BadRequest)?;
     Ok(Json(

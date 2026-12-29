@@ -72,7 +72,7 @@ export const echangeApi = {
     );
     const nom = /filename\*=UTF-8''(\S+)/.exec(r.headers.get("content-disposition") ?? "")?.[1];
     return {
-      nom: nom ? decodeURIComponent(nom) : "projet.binome",
+      nom: nom ? decodeURIComponent(nom) : tr("projet.binome"),
       contenu: await r.blob(),
       ecarts: JSON.parse(decodeURIComponent(r.headers.get("x-binome-ecarts") ?? "[]")) as string[],
     };

@@ -4,7 +4,7 @@
 use std::os::unix::fs::FileExt;
 
 use binome_core::fichiers::{Chemin, DEBUT_TEXTE, est_texte, taille_lisible};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::settings::DEFAULT_DROP_FOLDER;
 use futures_util::stream;
 use serde_json::{Value, json};
@@ -76,10 +76,10 @@ async fn lire(room: &Room, agent: &Instance, args: &Value) -> Result<String, Str
     if let Some(nom) = copie {
         // L'outil lit ; ceci écrit dans le projet.
         if room.chat().lecture_seule(agent) {
-            return Err(LECTURE_SEULE.into());
+            return Err(dire(LECTURE_SEULE).into());
         }
         if room.chat().is_archived() {
-            return Err(crate::chat::securite::ARCHIVED_TOOL_TEXT.into());
+            return Err(dire(crate::chat::securite::ARCHIVED_TOOL_TEXT).into());
         }
         let dossier = room
             .chat()

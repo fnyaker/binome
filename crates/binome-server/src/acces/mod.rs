@@ -21,6 +21,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, header};
 use axum::response::Response;
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 use binome_store::acces::{AccesDistant, Appareil, Mode, trouver};
 use futures_util::{StreamExt, stream};
@@ -69,7 +70,7 @@ pub(crate) fn jusqu_a(coupure: Coupure, r: Response) -> Response {
             let (mut corps, mut coupure) = etat?;
             tokio::select! {
                 biased;
-                () = &mut coupure => Some((Err(axum::Error::new("accès coupé")), None)),
+                () = &mut coupure => Some((Err(axum::Error::new(tr!("accès coupé"))), None)),
                 m = corps.next() => Some((m?, Some((corps, coupure)))),
             }
         }))
@@ -357,7 +358,7 @@ impl Acces {
     ) -> Result<T, ApiError> {
         self.changer(store, |l| peut_associer(l, auteur).then(|| f(l)))
             .map_err(ApiError::Unavailable)?
-            .ok_or_else(|| ApiError::Forbidden(AU_PROPRIETAIRE.into()))
+            .ok_or_else(|| ApiError::Forbidden(dire(AU_PROPRIETAIRE).into()))
     }
 
     /// Un nouveau code ; le précédent ne vaut plus rien.
@@ -412,7 +413,9 @@ impl Droits {
 }
 
 /// Le refus de ce qui ouvre la porte à d'autres.
-const AU_PROPRIETAIRE: &str = "Cela se fait seulement sur la machine où tourne Binome, ou depuis un appareil de son propriétaire.";
+const AU_PROPRIETAIRE: &str = texte!(
+    "Cela se fait seulement sur la machine où tourne Binome, ou depuis un appareil de son propriétaire."
+);
 
 impl From<&Appareil> for Droits {
     fn from(a: &Appareil) -> Self {
@@ -430,7 +433,9 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
     // Fermer l'accès de loin couperait celui qui le demande, sans retour.
     let regler_l_acces = route == "/api/acces" && methode != Method::GET;
     if regler_l_acces || route == "/api/captures" || route.ends_with("/mcp") {
-        return Some("Cela se fait seulement sur la machine où tourne Binome.");
+        return Some(tr!(
+            "Cela se fait seulement sur la machine où tourne Binome."
+        ));
     }
     if droits.proprietaire {
         return None;
@@ -446,11 +451,11 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         || route.contains("/harnesses/{id}/installation")
         || route.contains("/harnesses/{id}/connexion");
     if a_lui_seul {
-        return Some(AU_PROPRIETAIRE);
+        return Some(dire(AU_PROPRIETAIRE));
     }
     if route.contains("/terminal") {
         return (!droits.terminal).then_some(
-            "Cet appareil ne peut pas ouvrir de terminal. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi.",
+            tr!("Cet appareil ne peut pas ouvrir de terminal. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi."),
         );
     }
     let lecture = methode == Method::GET;
@@ -487,7 +492,7 @@ pub(crate) fn interdit(methode: &Method, route: &str, droits: Droits) -> Option<
         }
     };
     (reglage && !droits.reglages).then_some(
-        "Cet appareil ne peut pas changer les réglages. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi.",
+        tr!("Cet appareil ne peut pas changer les réglages. Permets-le dans Réglages, « Accès depuis un téléphone », sur la machine où tourne Binome ou sur un appareil à toi."),
     )
 }
 
@@ -509,11 +514,11 @@ impl AppState {
     fn ports_acces(&self, r: &AccesDistant) -> Result<Vec<u16>, String> {
         let port = Some(self.port()).filter(|p| *p != 0);
         let (Some(port), Some(cartes)) = (port, self.origine().port()) else {
-            return Err("le moteur n'a pas fini de démarrer".into());
+            return Err(tr!("le moteur n'a pas fini de démarrer").into());
         };
         let mut ports = vec![port, cartes];
         for i in 1..=u16::from(r.apercus) {
-            ports.push(cartes.checked_add(i).ok_or("il manque des ports")?);
+            ports.push(cartes.checked_add(i).ok_or(tr!("il manque des ports"))?);
         }
         Ok(ports)
     }
@@ -591,7 +596,7 @@ impl AppState {
                 }
             }
             Mode::Certificat => {
-                let ip: IpAddr = r.nom.parse().map_err(|_| "adresse IP attendue")?;
+                let ip: IpAddr = r.nom.parse().map_err(|_| tr!("adresse IP attendue"))?;
                 let tls = certificat::serveur(self.store().root(), ip)?;
                 let apps = [
                     crate::router(self.clone()),
@@ -631,7 +636,7 @@ async fn attacher(adresse: SocketAddr) -> Result<TcpListener, String> {
     tokio::time::timeout(Duration::from_secs(1), insister)
         .await
         .unwrap_or_else(|_| Err(ErrorKind::AddrInUse.into()))
-        .map_err(|e| format!("impossible d'écouter sur {adresse} : {e}"))
+        .map_err(|e| tr!("impossible d'écouter sur {adresse} : {e}"))
 }
 
 /// Sert `app` en HTTPS ; ses requêtes sont marquées [`ParReseau`].

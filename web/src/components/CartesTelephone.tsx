@@ -21,7 +21,6 @@ import { plier } from "../cadres";
 import { estQualite } from "../qualite";
 import { type CarteListee, iconeDe, listeCartes, voisines } from "../cartes/liste";
 import type { ProjectAgent } from "../api";
-import { compter } from "../mots";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
 import ApercuVue from "./ApercuVue";
@@ -47,6 +46,7 @@ import CarteDesFlux from "./flux/FluxVue";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
 import "../reperes.css";
+import { tr, trn } from "../langues/langue";
 
 export default function CartesTelephone(props: {
   sync: ProjectSync;
@@ -70,7 +70,7 @@ export default function CartesTelephone(props: {
 
   const noter = () => {
     let id = "";
-    sync.edit((d) => (id = S.createNote(d, props.canvasId, 0, 0)), "nouvelle note");
+    sync.edit((d) => (id = S.createNote(d, props.canvasId, 0, 0)), tr("nouvelle note"));
     // Lecture seule : rien n'a été écrit.
     if (id) props.onOuvrir(id);
   };
@@ -80,17 +80,17 @@ export default function CartesTelephone(props: {
       when={place() && props.ouverte}
       keyed
       fallback={
-        <main class="cartes-telephone" aria-label="Cartes du canevas">
+        <main class="cartes-telephone" aria-label={tr("Cartes du canevas")}>
           <Chemin sync={sync} canvasId={props.canvasId} onNavigate={props.onNavigate} />
           <ul class="liste-cartes" role="list">
             <For
               each={liste()}
               fallback={
                 <li class="vide">
-                  Rien sur ce canevas
+                  {tr("Rien sur ce canevas")}
                   <button onClick={noter}>
                     <Icone nom="note" />
-                    Écrire une note
+                    {tr("Écrire une note")}
                   </button>
                 </li>
               }
@@ -113,16 +113,16 @@ export default function CartesTelephone(props: {
       }
     >
       {(id) => (
-        <main class="carte-ouverte" aria-label="Carte ouverte">
+        <main class="carte-ouverte" aria-label={tr("Carte ouverte")}>
           <Contenu sync={sync} id={id} agents={props.agents} />
-          <nav class="barre-carte" aria-label="Cartes">
-            <button aria-label="Retour à la liste" onClick={props.onFermer}>
+          <nav class="barre-carte" aria-label={tr("Cartes")}>
+            <button aria-label={tr("Retour à la liste")} onClick={props.onFermer}>
               <Icone nom="retour" />
-              Retour
+              {tr("Retour")}
             </button>
             <button
               class="precedente"
-              aria-label="Carte précédente"
+              aria-label={tr("Carte précédente")}
               disabled={!place()?.precedente}
               onClick={() => props.onOuvrir(place()!.precedente!)}
             >
@@ -132,7 +132,7 @@ export default function CartesTelephone(props: {
               {place()?.rang} / {place()?.total}
             </span>
             <button
-              aria-label="Carte suivante"
+              aria-label={tr("Carte suivante")}
               disabled={!place()?.suivante}
               onClick={() => props.onOuvrir(place()!.suivante!)}
             >
@@ -152,13 +152,13 @@ function LigneCadre(props: { sync: ProjectSync; carte: CarteListee }) {
     <li>
       <button
         aria-expanded={!plie}
-        onClick={() => props.sync.edit((d) => plier(d, props.carte.id, !plie), plie ? "cadre déplié" : "cadre plié")}
+        onClick={() => props.sync.edit((d) => plier(d, props.carte.id, !plie), plie ? tr("cadre déplié") : tr("cadre plié"))}
       >
         <Icone nom="cadre" />
         <span class="liste-titre">
           <strong>{props.carte.titre}</strong>
         </span>
-        <span class="etiquette">{compter(nombre, "élément")}</span>
+        <span class="etiquette">{trn(nombre, "{n} élément", "{n} éléments")}</span>
         <Icone nom="chevron" taille={16} />
       </button>
     </li>
@@ -176,11 +176,11 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
   const entete = (actions?: JSX.Element) => (
     <header class="carte-entete">
       <Icone nom={iconeDe(el())} />
-      <Show when={el().kind === "carte"} fallback={<span class="etiquette">Note</span>}>
+      <Show when={el().kind === "carte"} fallback={<span class="etiquette">{tr("Note")}</span>}>
         <input
           class="carte-titre"
-          aria-label="Titre de la carte"
-          placeholder="Sans titre"
+          aria-label={tr("Titre de la carte")}
+          placeholder={tr("Sans titre")}
           value={el().text}
           onInput={(e) => ecrire(e.currentTarget.value)}
         />
@@ -196,8 +196,8 @@ function Contenu(props: { sync: ProjectSync; id: string; agents: ProjectAgent[] 
           <>
             {entete()}
             <textarea
-              aria-label="Texte de la note"
-              placeholder="Écris une idée, une question, une hypothèse…"
+              aria-label={tr("Texte de la note")}
+              placeholder={tr("Écris une idée, une question, une hypothèse…")}
               value={el().text}
               onInput={(e) => ecrire(e.currentTarget.value)}
             />

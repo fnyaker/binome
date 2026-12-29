@@ -424,7 +424,7 @@ impl Room {
                     c.dit = conclusion(&m);
                     c.message = Some(m.id);
                 }
-                Err(e) if e == crate::chat::flux::ARRETE => c.etat = EtatCoureur::Arrete,
+                Err(e) if e == dire(crate::chat::flux::ARRETE) => c.etat = EtatCoureur::Arrete,
                 Err(e) => {
                     c.etat = EtatCoureur::Echec;
                     c.dit = e;

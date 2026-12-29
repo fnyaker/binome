@@ -4,7 +4,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::settings::KnowledgeModel;
 use serde::{Deserialize, Serialize};
 
@@ -133,7 +133,10 @@ fn etat(room: &Room) -> Etat {
         sens: room.methodes.etat_du_sens(auto),
         outils: mcp::LIBELLES
             .iter()
-            .map(|(nom, libelle)| Outil { nom, libelle })
+            .map(|(nom, libelle)| Outil {
+                nom,
+                libelle: dire(libelle),
+            })
             .collect(),
         methodes: entrees(room).into_iter().map(vue).collect(),
         retirees,

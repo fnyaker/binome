@@ -21,14 +21,23 @@ const DITES = (): Record<string, string> => ({
   "Flèche bas": tr("Flèche bas||touche"),
   "Flèche gauche": tr("Flèche gauche||touche"),
   "Flèche droite": tr("Flèche droite||touche"),
+  Flèches: tr("Flèches||touche"),
+  clic: tr("clic||geste"),
+  glisser: tr("glisser||geste"),
+  "Double-clic": tr("Double-clic||geste"),
+  "Double-clic sur son en-tête": tr("Double-clic sur son en-tête||geste"),
+  "champ vide": tr("champ vide||geste"),
 });
 
-/** Une combinaison (« Ctrl+Maj+Suppr ») dans la langue de l'interface. */
+/** Une combinaison (« Ctrl+Maj+Suppr »), ou plusieurs (« Entrée, Échap »), dans la langue de l'interface. */
 export function dite(combinaison: string): string {
   if (langue() === "fr") return combinaison;
   const noms = DITES();
   // « Ctrl++ » : la touche est le signe lui-même.
-  return combinaison.replace(/[^+]+/g, (t) => noms[t] ?? t);
+  return combinaison
+    .split(", ")
+    .map((c) => c.replace(/[^+]+/g, (t) => noms[t] ?? t))
+    .join(", ");
 }
 
 const NAVIGATEUR = ["Ctrl+T", "Ctrl+N", "Ctrl+W", "Ctrl+Maj+T", "Ctrl+Maj+N", "Ctrl+Maj+W"];

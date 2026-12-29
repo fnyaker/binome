@@ -105,7 +105,7 @@ pub(crate) fn apres(quand: &str, depuis: OffsetDateTime) -> bool {
 fn nom(texte: &str) -> String {
     let net = texte.split_whitespace().collect::<Vec<_>>().join(" ");
     if net.is_empty() {
-        return "sans nom".into();
+        return tr!("sans nom").into();
     }
     match net.char_indices().nth(MAX_NOM) {
         Some((i, _)) => format!("{}…", &net[..i]),
@@ -131,7 +131,7 @@ fn compte(n: usize, mot: &str) -> String {
 fn fois(n: usize) -> String {
     match n {
         0 | 1 => String::new(),
-        n => format!(" {n} fois"),
+        n => tr!(" {n} fois"),
     }
 }
 
@@ -154,18 +154,18 @@ fn dernieres(f: &Faits) -> impl Iterator<Item = &VersionMontree> {
 
 fn sujet(genre: ApprovalKind) -> &'static str {
     match genre {
-        ApprovalKind::Permission => "attend ton autorisation",
-        ApprovalKind::Delete => "demande à supprimer un élément",
-        ApprovalKind::Commit => "demande à faire un commit",
-        ApprovalKind::Push => "demande à pousser le code",
-        ApprovalKind::Pull => "demande à récupérer le code",
-        ApprovalKind::Network => "demande un accès au réseau",
-        ApprovalKind::Flow => "demande ton accord pour un flux",
-        ApprovalKind::Card => "demande ton accord pour une carte",
-        ApprovalKind::Merge => "demande à remettre son travail au projet",
-        ApprovalKind::Backend => "demande des droits pour une carte",
-        ApprovalKind::Image => "demande une image à un service",
-        ApprovalKind::ProjectOptions => "demande à ajouter une option au projet",
+        ApprovalKind::Permission => tr!("attend ton autorisation"),
+        ApprovalKind::Delete => tr!("demande à supprimer un élément"),
+        ApprovalKind::Commit => tr!("demande à faire un commit"),
+        ApprovalKind::Push => tr!("demande à pousser le code"),
+        ApprovalKind::Pull => tr!("demande à récupérer le code"),
+        ApprovalKind::Network => tr!("demande un accès au réseau"),
+        ApprovalKind::Flow => tr!("demande ton accord pour un flux"),
+        ApprovalKind::Card => tr!("demande ton accord pour une carte"),
+        ApprovalKind::Merge => tr!("demande à remettre son travail au projet"),
+        ApprovalKind::Backend => tr!("demande des droits pour une carte"),
+        ApprovalKind::Image => tr!("demande une image à un service"),
+        ApprovalKind::ProjectOptions => tr!("demande à ajouter une option au projet"),
         ApprovalKind::ProjectMethod => tr!("demande à changer une méthode du projet"),
         ApprovalKind::SharedMethod => tr!("demande à changer une méthode de tous les projets"),
     }
@@ -182,12 +182,12 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     for v in dernieres(f) {
         let (ou, qui) = (Lieu::Apercu(v.recette.clone()), f.nom(&v.nom));
         if v.avis.is_none() {
-            let texte = format!("{qui} attend ton avis sur ce qu'il te montre.");
+            let texte = tr!("{qui} attend ton avis sur ce qu'il te montre.");
             let quand = Some(v.quand.as_str());
             l.push(ligne(format!("avis:{}", v.id), texte, quand, ou.clone()));
         }
         if v.reculs_a_voir() {
-            let texte = format!("Des tests ont disparu du travail de {qui} : à accepter ou non.");
+            let texte = tr!("Des tests ont disparu du travail de {qui} : à accepter ou non.");
             let quand = Some(v.quand.as_str());
             l.push(ligne(format!("reculs:{}", v.id), texte, quand, ou));
         }
@@ -196,7 +196,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         for d in &r.demandes {
             l.push(ligne(
                 format!("question:{}:{}:{}", r.id, d.etape, d.debut),
-                format!("Le flux « {} » attend ta réponse.", f.nom(&r.nom)),
+                tr!("Le flux « {} » attend ta réponse.", f.nom(&r.nom)),
                 Some(&d.debut),
                 Lieu::Flux(r.flux.clone()),
             ));
@@ -205,7 +205,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     for x in f.fiches.iter().filter(|x| x.a_valider) {
         l.push(ligne(
             format!("relecture:{}", x.id),
-            format!("Le flux « {} » attend ta relecture.", f.nom(&x.flux.nom)),
+            tr!("Le flux « {} » attend ta relecture.", f.nom(&x.flux.nom)),
             None,
             Lieu::Flux(x.id.clone()),
         ));
@@ -213,7 +213,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
     for c in f.cartes.iter().filter(|c| c.reseau) {
         l.push(ligne(
             format!("reseau:{}", c.id),
-            format!("La carte « {} » demande le réseau.", f.nom(&c.titre)),
+            tr!("La carte « {} » demande le réseau.", f.nom(&c.titre)),
             None,
             Lieu::Carte(c.id.clone()),
         ));
@@ -222,16 +222,16 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         let (id, qui) = (&a.id, f.nom(&a.nom));
         let ou = || Lieu::Agent(id.clone());
         if a.etat == AgentState::NeedsAuth {
-            let texte = format!("{qui} a besoin que tu te connectes à son compte.");
+            let texte = tr!("{qui} a besoin que tu te connectes à son compte.");
             l.push(ligne(format!("connexion:{id}"), texte, None, ou()));
         }
         match a.pause {
             Some(Pause::Budget) => {
-                let texte = format!("{qui} est en pause : son budget est atteint.");
+                let texte = tr!("{qui} est en pause : son budget est atteint.");
                 l.push(ligne(format!("budget:{id}"), texte, None, ou()));
             }
             Some(Pause::Economy) => {
-                let texte = format!("{qui} est en pause : son abonnement approche de sa limite.");
+                let texte = tr!("{qui} est en pause : son abonnement approche de sa limite.");
                 l.push(ligne(format!("economie:{id}"), texte, None, ou()));
             }
             // L'humain l'a voulu.
@@ -242,7 +242,7 @@ pub(crate) fn attentes(f: &Faits) -> Vec<Ligne> {
         let n = compte(c.fichiers.len(), "fichier");
         l.push(ligne(
             format!("copie:{}:{}", c.id, c.sceau),
-            format!(
+            tr!(
                 "Le travail de {} attend d'être repris ({n}).",
                 f.nom(&c.nom)
             ),
@@ -303,7 +303,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for (m, n) in &pannes {
         l.push(ligne(
             format!("erreur:{}", m.id),
-            format!("{} s'est arrêté{} sur une erreur.", f.nom(&m.nom), fois(*n)),
+            tr!("{} s'est arrêté{} sur une erreur.", f.nom(&m.nom), fois(*n)),
             Some(&m.quand),
             Lieu::Message(m.id.clone()),
         ));
@@ -313,7 +313,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for a in en_panne.filter(|a| !deja(&a.id)) {
         l.push(ligne(
             format!("panne:{}", a.id),
-            format!(
+            tr!(
                 "{} ne peut pas travailler : voir son erreur.",
                 f.nom(&a.nom)
             ),
@@ -324,7 +324,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
     for (r, n) in flux_finis(f, &[Etat::Echouee, Etat::Interrompue]) {
         l.push(ligne(
             format!("flux:{}", r.id),
-            format!("Le flux « {} » a échoué{}.", f.nom(&r.nom), fois(n)),
+            tr!("Le flux « {} » a échoué{}.", f.nom(&r.nom), fois(n)),
             Some(&r.debut),
             Lieu::Flux(r.flux.clone()),
         ));
@@ -337,7 +337,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
         if fini.is_some_and(|q| q > f.depuis) {
             l.push(ligne(
                 format!("tests:{}", v.id),
-                format!("Les tests du travail de {} ont échoué.", f.nom(&v.nom)),
+                tr!("Les tests du travail de {} ont échoué.", f.nom(&v.nom)),
                 Some(&v.quand),
                 Lieu::Apercu(v.recette.clone()),
             ));
@@ -347,7 +347,7 @@ pub(crate) fn echecs(f: &Faits) -> Vec<Ligne> {
         let n = compte(c.erreurs, "erreur");
         l.push(ligne(
             format!("carte:{}", c.id),
-            format!("La carte « {} » a {n}.", f.nom(&c.titre)),
+            tr!("La carte « {} » a {n}.", f.nom(&c.titre)),
             None,
             Lieu::Carte(c.id.clone()),
         ));
@@ -381,7 +381,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
     for (m, n) in par_auteur(f, false) {
         l.push(ligne(
             format!("reponse:{}", m.id),
-            format!("{} a répondu{}.", f.nom(&m.nom), fois(n)),
+            tr!("{} a répondu{}.", f.nom(&m.nom), fois(n)),
             Some(&m.quand),
             Lieu::Message(m.id.clone()),
         ));
@@ -402,12 +402,12 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
     for (v, t) in code {
         let n = compte(t.fichiers.len(), "fichier");
         let texte = match v.auteur.sorte {
-            Sorte::Dehors => format!("{n} du code changé hors de Binome"),
+            Sorte::Dehors => tr!("{n} du code changé hors de Binome"),
             Sorte::Agent if v.auteur.id.is_none() => {
-                format!("Plusieurs agents ont changé {n} du code")
+                tr!("Plusieurs agents ont changé {n} du code")
             }
             Sorte::Agent | Sorte::Humain => {
-                format!("{} a changé {n} du code", f.nom(&v.auteur.nom))
+                tr!("{} a changé {n} du code", f.nom(&v.auteur.nom))
             }
         };
         l.push(ligne(
@@ -426,7 +426,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
         }
         l.push(Ligne {
             cle: format!("canevas:{}", e.auteur),
-            texte: format!(
+            texte: tr!(
                 "{} a changé le canevas ({}).",
                 f.nom(&e.nom),
                 compte(e.nombre as usize, "geste")
@@ -438,7 +438,7 @@ pub(crate) fn changements(f: &Faits, moi: &str, mon_nom: &str) -> Vec<Ligne> {
     for (r, n) in flux_finis(f, &[Etat::Reussie, Etat::Refusee]) {
         l.push(ligne(
             format!("flux:{}", r.id),
-            format!("Le flux « {} » a tourné{}.", f.nom(&r.nom), fois(n)),
+            tr!("Le flux « {} » a tourné{}.", f.nom(&r.nom), fois(n)),
             Some(&r.debut),
             Lieu::Flux(r.flux.clone()),
         ));

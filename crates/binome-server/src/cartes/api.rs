@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use binome_core::memoire::{self, Note};
 use binome_core::protocol::ApprovalKind;
 use binome_core::{Actor, cartes, ops};
+use binome_langue::{dire, tr};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -48,7 +49,7 @@ impl From<ApiError> for Refus {
 fn introuvable(carte: &str) -> Refus {
     Refus(
         StatusCode::NOT_FOUND,
-        format!("Carte introuvable : « {carte} »."),
+        tr!("Carte introuvable : « {carte} »."),
     )
 }
 
@@ -135,7 +136,7 @@ pub(crate) async fn adresse(
     let origine = origine.ok_or_else(|| {
         Refus(
             StatusCode::SERVICE_UNAVAILABLE,
-            "L'origine des cartes n'est pas démarrée.".into(),
+            tr!("L'origine des cartes n'est pas démarrée.").into(),
         )
     })?;
     let theme = match q.theme.as_deref() {
@@ -233,7 +234,7 @@ pub(crate) async fn erreur(
     let message = e
         .message
         .filter(|m| !m.trim().is_empty())
-        .ok_or_else(|| invalide("« message » manquant (texte attendu)."))?;
+        .ok_or_else(|| invalide(tr!("« message » manquant (texte attendu).")))?;
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     let erreur = Erreur::nouvelle(
         &message,
@@ -271,7 +272,7 @@ pub(crate) fn signaler(room: &Room, carte: &str, c: &cartes::Carte, erreur: Erre
             } else {
                 format!(" ({lieu})")
             };
-            let texte = format!(
+            let texte = tr!(
                 "@{} La carte « {} » ({carte}) a une erreur : {}{lieu}. Lis le détail avec erreurs_carte et corrige-la avec modifier_carte.",
                 chat.agent_name(createur),
                 c.element.text.trim(),
@@ -443,7 +444,7 @@ struct Champs {
 
 fn lire_champs(champs: &serde_json::Map<String, Value>) -> Result<Champs, String> {
     if champs.is_empty() {
-        return Err("Rien à modifier : donne texte, x, y, largeur ou hauteur.".into());
+        return Err(tr!("Rien à modifier : donne texte, x, y, largeur ou hauteur.").into());
     }
     let mut out = Champs::default();
     for (cle, valeur) in champs {
@@ -451,14 +452,14 @@ fn lire_champs(champs: &serde_json::Map<String, Value>) -> Result<Champs, String
             valeur
                 .as_f64()
                 .map(Some)
-                .ok_or_else(|| format!("« {cle} » doit être un nombre."))
+                .ok_or_else(|| tr!("« {cle} » doit être un nombre."))
         };
         match cle.as_str() {
             "texte" => {
                 out.texte = Some(
                     valeur
                         .as_str()
-                        .ok_or("« texte » doit être un texte.")?
+                        .ok_or(tr!("« texte » doit être un texte."))?
                         .to_string(),
                 )
             }
@@ -467,7 +468,7 @@ fn lire_champs(champs: &serde_json::Map<String, Value>) -> Result<Champs, String
             "largeur" => out.w = nombre()?,
             "hauteur" => out.h = nombre()?,
             autre => {
-                return Err(format!(
+                return Err(tr!(
                     "Champ inconnu : « {autre} » (texte, x, y, largeur ou hauteur)."
                 ));
             }
@@ -496,10 +497,10 @@ pub(crate) async fn modifier_de(
     m: Modification,
 ) -> Result<StatusCode, Refus> {
     if room.chat().is_archived() {
-        return Err(interdit(ARCHIVED_TOOL_TEXT));
+        return Err(interdit(dire(ARCHIVED_TOOL_TEXT)));
     }
     if !c.manifeste.peut_modifier(&m.element) {
-        return Err(interdit(format!(
+        return Err(interdit(tr!(
             "La carte n'a pas le droit de modifier « {} » : ajoute-le à manifeste.modifie.",
             m.element
         )));
@@ -509,14 +510,14 @@ pub(crate) async fn modifier_de(
         .map_err(|_| {
             Refus(
                 StatusCode::NOT_FOUND,
-                format!("Élément introuvable : « {} ».", m.element),
+                tr!("Élément introuvable : « {} ».", m.element),
             )
         })?;
     if cible.kind == binome_core::schema::kind::CARTE {
-        return Err(interdit("Une carte ne modifie pas une autre carte."));
+        return Err(interdit(tr!("Une carte ne modifie pas une autre carte.")));
     }
     let champs = lire_champs(&m.champs).map_err(invalide)?;
-    let titre = format!(
+    let titre = tr!(
         "La carte « {} » veut modifier {}",
         c.element.text.trim(),
         designation(&cible)
@@ -529,7 +530,7 @@ pub(crate) async fn modifier_de(
     let id = m.element.as_str();
     room.edit(
         &acteur(&c.element.id, &c.element.text),
-        "élément modifié par une carte",
+        tr!("élément modifié par une carte"),
         |doc| {
             if let Some(t) = &champs.texte {
                 ops::set_element_text(doc, id, t)?;
@@ -556,7 +557,7 @@ pub(crate) async fn modifier_de(
     .map_err(|e| {
         Refus(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Modification impossible : {e}"),
+            tr!("Modification impossible : {e}"),
         )
     })?;
     Ok(StatusCode::NO_CONTENT)
@@ -590,18 +591,18 @@ pub(crate) async fn retenir_de(
     d: ARetenir,
 ) -> Result<Value, Refus> {
     if room.lecture_seule() || room.chat().is_archived() {
-        return Err(interdit(ARCHIVED_TOOL_TEXT));
+        return Err(interdit(dire(ARCHIVED_TOOL_TEXT)));
     }
     if !c.manifeste.memoire {
-        return Err(interdit(
-            "La carte n'a pas le droit d'écrire dans la mémoire du projet : ajoute « memoire » à son manifeste.",
-        ));
+        return Err(interdit(tr!(
+            "La carte n'a pas le droit d'écrire dans la mémoire du projet : ajoute « memoire » à son manifeste."
+        )));
     }
     room.chat().ensure_masque().await;
     let masque = room.chat().masque();
     let (titre, texte) = (masque.mask(&d.titre), masque.mask(&d.texte));
     if !room.read(|doc| binome_core::modeles::livree(doc, c)) {
-        let demande = format!(
+        let demande = tr!(
             "La carte « {} » veut écrire dans la mémoire du projet",
             c.element.text.trim()
         );
@@ -627,9 +628,11 @@ pub(crate) async fn retenir_de(
     };
     // Comme un agent : une note épinglée par l'humain ne se change pas.
     let souvenir = room
-        .edit(&acteur, "mémoire : note écrite par une carte", |doc| {
-            memoire::retenir(doc, &note, true)
-        })
+        .edit(
+            &acteur,
+            tr!("mémoire : note écrite par une carte"),
+            |doc| memoire::retenir(doc, &note, true),
+        )
         .map_err(|e| invalide(e.to_string()))?;
     Ok(json!({ "id": souvenir.id }))
 }
@@ -656,7 +659,7 @@ pub(crate) async fn demander(
 pub(crate) fn demander_de(room: &Room, c: &cartes::Carte, d: Demande) -> Result<StatusCode, Refus> {
     let question = d.question.trim();
     if question.is_empty() || question.chars().count() > MAX_QUESTION {
-        return Err(invalide(format!(
+        return Err(invalide(tr!(
             "La question doit faire de 1 à {MAX_QUESTION} caractères."
         )));
     }
@@ -665,20 +668,20 @@ pub(crate) fn demander_de(room: &Room, c: &cartes::Carte, d: Demande) -> Result<
         Some(nom) if !nom.is_empty() => agents
             .iter()
             .find(|a| a.id == nom || a.name.to_lowercase() == nom.to_lowercase())
-            .ok_or_else(|| invalide(format!("Agent inconnu : « {nom} ».")))?,
+            .ok_or_else(|| invalide(tr!("Agent inconnu : « {nom} ».")))?,
         _ => agents
             .iter()
             .find(|a| Some(&a.id) == c.createur.as_ref())
             .or(agents.first())
-            .ok_or_else(|| invalide("Le projet n'a aucun agent."))?,
+            .ok_or_else(|| invalide(tr!("Le projet n'a aucun agent.")))?,
     };
     if !room.cartes.demande_permise(&c.element.id, Instant::now()) {
         return Err(Refus(
             StatusCode::TOO_MANY_REQUESTS,
-            format!("Trop de demandes : {MAX_DEMANDES} par minute au plus."),
+            tr!("Trop de demandes : {MAX_DEMANDES} par minute au plus."),
         ));
     }
-    let texte = format!("[carte « {} »] {question}", c.element.text.trim());
+    let texte = tr!("[carte « {} »] {question}", c.element.text.trim());
     if !room.chat().deliver(
         &acteur(&c.element.id, &c.element.text),
         &texte,
@@ -686,7 +689,7 @@ pub(crate) fn demander_de(room: &Room, c: &cartes::Carte, d: Demande) -> Result<
     ) {
         return Err(Refus(
             StatusCode::CONFLICT,
-            "La question n'est pas partie : le projet est archivé ou arrêté.".into(),
+            tr!("La question n'est pas partie : le projet est archivé ou arrêté.").into(),
         ));
     }
     Ok(StatusCode::NO_CONTENT)
@@ -714,7 +717,7 @@ pub(crate) async fn version(
     let version = room.journal().card_version(&carte, n).ok().flatten();
     version
         .map(|v| Json(json!(v)))
-        .ok_or_else(|| Refus(StatusCode::NOT_FOUND, format!("Pas de version {n}.")))
+        .ok_or_else(|| Refus(StatusCode::NOT_FOUND, tr!("Pas de version {n}.")))
 }
 
 #[derive(Deserialize, Default)]

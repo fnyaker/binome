@@ -138,9 +138,9 @@ impl Inner {
                 Some(tr!("autorisé (serveur MCP)"))
             }
             Verdict::NotListed if self.web_ouvert(policy.qui.agent(), host) => {
-                Some("autorisé (recherche)")
+                Some(tr!("autorisé (recherche)"))
             }
-            Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
+            Verdict::NotListed if mode == ApprovalMode::Auto => Some(tr!("autorisé (automatique)")),
             _ => None,
         };
         self.noter_reseau(policy, host, &format!("{host}:{port}"), allowed, verdict);
@@ -240,6 +240,7 @@ impl Inner {
                     if let (true, Some(inner)) = (remember, inner.upgrade()) {
                         match inner.journal.lock().unwrap().grant_domain(&agent, &host) {
                             Ok(()) => return,
+                            // pas-un-texte : journal technique.
                             Err(e) => Inner::log_store_error("domaine non retenu", &e),
                         }
                     }
