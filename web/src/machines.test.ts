@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type ArretMachine, type Machine, api } from "./api";
-import { arrivee, details, garder, sorte, vueArret } from "./machines";
+import { arrivee, commandesPc, details, garder, sorte, vueArret } from "./machines";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -52,6 +52,14 @@ describe("les machines", () => {
   it("portent leur nom : un PC, ou un worker", () => {
     expect(sorte(m("a"))).toBe("PC");
     expect(sorte({ ...m("a"), worker: true })).toBe("worker");
+  });
+
+  it("se relient par une commande qui dit les projets acceptés", () => {
+    const code = { commande: "curl x", telecharge: true, processeur: "x86_64", invitation: "https://a.b#c", secondes: 900 };
+    expect(commandesPc(code, true)).toEqual({ neuf: "curl x --projets tous", deja: "binome connecter 'https://a.b#c' --projets tous" });
+    expect(commandesPc(code, false).neuf).toBe("curl x --projets aucun");
+    // Un Binome qui n'est pas pour Linux ne s'envoie pas.
+    expect(commandesPc({ ...code, telecharge: false }, false)).toEqual({ neuf: null, deja: "binome connecter 'https://a.b#c' --projets aucun" });
   });
 
   it("se reconnaissent à leur arrivée", () => {

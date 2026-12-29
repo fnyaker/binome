@@ -22,10 +22,10 @@ pub const NOM_MAX: usize = 60;
 pub enum Mode {
     /// Tailscale Serve fournit le nom et le certificat, dans le réseau privé
     /// de l'humain ; le moteur n'écoute toujours que sur le PC.
-    #[default]
     Tailscale,
     /// Le moteur écoute sur une adresse du réseau local, avec un certificat
     /// fait ici, à installer sur l'appareil.
+    #[default]
     Certificat,
 }
 
@@ -219,7 +219,7 @@ mod tests {
         let a: AccesDistant = serde_json::from_str("{}").unwrap();
         assert_eq!(a, AccesDistant::default());
         assert!(!a.actif);
-        assert_eq!((a.mode, a.apercus), (Mode::Tailscale, 3));
+        assert_eq!((a.mode, a.apercus), (Mode::Certificat, 3));
         assert!(a.valider().is_ok(), "sans nom tant qu'il est fermé");
     }
 

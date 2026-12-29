@@ -1,9 +1,9 @@
 // Deux versions d'un même fichier (docs/code.md § 3) : ce qui va de soi est
 // déjà réuni ; pour chaque passage changé des deux côtés, l'humain choisit.
 
-import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 
-import { type Choix, type Fusion, resoudre } from "../differences";
+import { type Choix, type Fusion, clesConflits, resoudre } from "../differences";
 import { tr, trn } from "../langues/langue";
 
 const GESTES: { id: Choix; nom: string }[] = [
@@ -21,10 +21,12 @@ export default function CodeConflit(props: {
   onPlusTard: () => void;
   onEnregistrer: (texte: string) => void;
 }) {
-  // Un disque relu à l'identique ne fait pas refaire les choix.
+  // Un disque relu à l'identique ne redessine rien.
   const fusion = createMemo(() => props.fusion, undefined, { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-  const [choix, choisir] = createSignal<(Choix | undefined)[]>([]);
-  createEffect(on(fusion, () => choisir([]), { defer: true }));
+  // Un choix vaut pour ce passage : il se retrouve si le disque change et revient.
+  const [choisis, choisir] = createSignal<Record<string, Choix>>({});
+  const cles = createMemo(() => clesConflits(fusion()));
+  const choix = createMemo(() => cles().map((c): Choix | undefined => choisis()[c]));
   const conflits = createMemo(() =>
     fusion().morceaux.flatMap((m, i, l) => {
       if (m.t !== "conflit") return [];
@@ -60,11 +62,7 @@ export default function CodeConflit(props: {
                     <button
                       class="court"
                       aria-pressed={choix()[c.rang] === g.id}
-                      onClick={() => {
-                        const l = [...choix()];
-                        l[c.rang] = g.id;
-                        choisir(l);
-                      }}
+                      onClick={() => choisir((l) => ({ ...l, [cles()[c.rang]]: g.id }))}
                     >
                       {g.nom}
                     </button>

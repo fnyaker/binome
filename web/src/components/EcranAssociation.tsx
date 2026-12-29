@@ -39,7 +39,7 @@ export default function EcranAssociation(props: { code: string | null; retire: b
         </Show>
         <p class="muted">
           {fragments(
-            tr("Il faut un code. Dans Binome, sur la machine où il tourne ou sur un appareil à toi déjà associé : Réglages, « Appareils », « Associer un appareil ». Sur un serveur : <code>installer.sh --associer</code>."),
+            tr("Il faut un code. Dans Binome, sur la machine où il tourne ou sur un appareil à toi déjà associé : Réglages, « Appareils », « Associer un appareil ». Sur un serveur : <code>sudo binome serveur --associer</code>."),
           ).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte))}
         </p>
         <label>

@@ -93,6 +93,15 @@ test("une carte vide propose les récents et cherche ; un lien ouvre la carte de
   await expect(c.locator(".md-document")).toContainText("<img src=x onerror=alert(1)>");
   await expect(c.locator(".md-document img")).toHaveCount(0);
 
+  // La carte arrive par la synchro avant la réponse à sa pose : un lien pressé
+  // entre les deux attend son tour, il ne se perd pas.
+  let repondre = () => {};
+  const retenue = new Promise<void>((r) => (repondre = r));
+  await page.route(/\/poser$/, async (r) => {
+    const reponse = await r.fetch();
+    await retenue;
+    await r.fulfill({ response: reponse });
+  });
   await c.getByRole("button", { name: "le plan" }).click();
   await expect(page.locator(".fichier")).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "Le plan" })).toBeVisible();
@@ -103,6 +112,7 @@ test("une carte vide propose les récents et cherche ; un lien ouvre la carte de
   expect(bas.y - haut.y - haut.height).toBeGreaterThan(4);
   // Un lien avec sa ligne ouvre le même fichier, et la montre.
   await c.getByRole("button", { name: "sa fin" }).press("Enter");
+  repondre();
   await expect(page.locator(".fichier")).toHaveCount(2);
   await expect(page.locator(".md-document .montre")).toHaveText("Un paragraphe.");
 });

@@ -1,68 +1,69 @@
 # Installer Binome sur un serveur
 
 Un serveur Linux toujours allumé, sans écran, fait tourner Binome jour et nuit :
-il démarre avec la machine et se relance seul après une panne. Tout est dans le
-dossier [`installation/`](../installation).
+il démarre avec la machine et se relance seul après une panne.
 
-## 1. Ce qu'il faut
-
-- Linux avec **systemd 247** ou plus récent et les **cgroups v2** (le défaut de
-  Debian 11, Ubuntu 22.04, Fedora, Arch et de leurs suivants). Podman 6 ne
-  démarre pas sans cgroups v2.
-- **Podman**, conseillé, qui tourne sans root ; ou un Docker **sans root**.
-- `curl`, et Node.js 20.19, ou 22.12 et plus récent, avec npm, pour les harness.
-- 5 Go libres au moins, 20 conseillés.
-
-| | Commande |
+| Ta machine | Quoi faire |
 | --- | --- |
-| Debian, Ubuntu | `sudo apt install podman uidmap passt dbus-user-session curl nodejs npm` |
-| Fedora | `sudo dnf install podman curl nodejs-npm` |
-| Arch | `sudo pacman -S podman shadow passt curl nodejs npm` |
+| neuve, ou consacrée à Binome (une VM par exemple) | une commande, § 1 |
+| elle a déjà Docker | [Docker Compose](compose.md) |
 
-Podman 4 (Ubuntu 24.04) se sert de `slirp4netns` au lieu de `passt`. Les services
-Compose qui partagent **une partie** du projet demandent des versions précises :
-voir [services.md](services.md) § 2.
-
-La machine se vérifie seule, sans rien changer :
+## 1. Installer, mettre à jour
 
 ```sh
-sudo installation/verifier.sh
+curl -fsSL https://github.com/fnyaker/binome/releases/latest/download/setup.sh | sudo bash
+sudo binome serveur --associer
 ```
 
-Chaque ligne est « bon », « à savoir » (Binome marche, avec une limite) ou
-« bloquant », avec le remède.
+La première commande télécharge le programme prêt à l'emploi, vérifie son
+empreinte, installe les paquets qui manquent (Podman, Node.js…) et pose Binome en
+service. La seconde l'ouvre à ton téléphone ou à ton ordinateur, **sur le réseau
+local** (§ 4).
 
-## 2. Construire le programme
-
-Aucune version n'est publiée pour l'instant. Avec Rust 1.89, Node.js, cmake, un
-compilateur C++ et libclang :
-
-```sh
-cd web && npm ci && npm run build && cd ..
-cargo build --release -p binome
-```
-
-Le programme est `target/release/binome`. Il peut se construire ailleurs, mais
-pas sur une distribution plus récente que le serveur (sa glibc serait trop
-neuve) : l'installation l'essaie avant de toucher à quoi que ce soit. Sans la
-dictée ni la recherche par le sens, `--no-default-features` évite cmake et
-libclang.
-
-## 3. Installer, mettre à jour
-
-```sh
-sudo installation/installer.sh --binaire target/release/binome --essai   # montre sans rien faire
-sudo installation/installer.sh --binaire target/release/binome
-```
-
-La même commande met à jour, avec un programme plus récent. L'ancien reste dans
+La première met aussi à jour. L'ancien programme reste dans
 `/usr/local/lib/binome/` ; si le nouveau ne répond pas, l'ancien revient et
 Binome repart avec lui. **Seul le programme revient, pas les données** : un
 projet déjà converti par la version neuve ne s'ouvre plus qu'en lecture seule
 avec l'ancienne ([sauvegardes.md](sauvegardes.md)). Copie `/var/lib/binome`
 avant une grosse mise à jour.
 
-Relancer l'installation ne refait que ce qui manque.
+| À la place de `sudo bash` | Effet |
+| --- | --- |
+| `bash -s -- --essai` | montre ce qui serait fait, sans rien changer |
+| `sudo bash -s -- --version v0.1.0` | une version précise |
+
+L'empreinte vient de la même page que le programme : elle écarte un
+téléchargement abîmé, pas un dépôt GitHub volé.
+
+## 2. Ce qu'il faut
+
+- Un processeur x86 ou ARM, 64 bits.
+- Linux avec **systemd 247** ou plus récent, les **cgroups v2** et une glibc 2.36 ou
+  plus récente : Debian 13, Ubuntu 24.04, Fedora, Arch, openSUSE Tumbleweed et leurs suivants.
+- 5 Go libres au moins, 20 conseillés.
+
+Les paquets s'installent seuls (`installation/dependances.sh`). À la main :
+
+| | Commande |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt install podman uidmap passt dbus-user-session curl nodejs npm` |
+| Fedora | `sudo dnf install podman shadow-utils passt curl nodejs-npm` |
+| Arch | `sudo pacman -S podman shadow passt curl nodejs npm` |
+| openSUSE | `sudo zypper install podman shadow passt curl nodejs-default npm-default` |
+
+Podman 4 (Ubuntu 24.04) se sert de `slirp4netns` au lieu de `passt`, et le
+Node.js de cette version est trop vieux pour certains harness : il faut 20.19, ou 22.12 et plus
+récent. Les services Compose qui partagent **une partie** du projet demandent des
+versions précises : voir [services.md](services.md) § 2.
+
+`sudo binome serveur --verifier` regarde la machine sans rien changer. Chaque ligne
+est « bon », « à savoir » (Binome marche, avec une limite) ou « bloquant », avec le
+remède.
+
+## 3. Ce qui est posé
+
+`binome serveur` porte les scripts du dossier [`installation/`](../installation) ;
+`--aide` dit ses options. Relancer l'installation ne refait que ce qui manque.
 
 | Chemin | Contenu | Lisible par |
 | --- | --- | --- |
@@ -95,13 +96,14 @@ et `/etc/binome/moteur.env` la ligne
 
 ## 4. Joindre Binome
 
-Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`). **N'ouvre pas ses
-ports dans le pare-feu**, et ne mets pas de relais devant.
+Le moteur n'écoute que sur le serveur lui-même (`127.0.0.1`), puis, une fois l'accès
+ouvert, sur son adresse de réseau privé. **N'ouvre jamais ses ports à Internet**
+(ni sur ta box, ni chez ton hébergeur), et ne mets pas de relais devant.
 
 Sur le serveur :
 
 ```sh
-sudo installation/installer.sh --associer
+sudo binome serveur --associer
 ```
 
 La commande ouvre l'accès en HTTPS, puis montre une adresse, un code et un QR à
@@ -110,14 +112,25 @@ lire avec ton téléphone, ou à ouvrir sur ton ordinateur. Cet appareil est alo
 suivants depuis Réglages, « Appareils ». Relance-la pour en associer un autre, ou
 si tu n'en as plus aucun.
 
-Elle passe par Tailscale s'il est connecté (conseillé : il marche aussi dehors),
-sinon par un certificat si le serveur n'a qu'une adresse de réseau privé. Sinon
-elle dit les choix, à donner par `--mode tailscale|certificat` et `--nom <nom ou
-adresse>`. Pour Tailscale, permets-le d'abord au compte :
+Elle s'ouvre par un certificat, sur l'adresse privée de la machine : **réseau local
+seulement**, jamais une adresse publique. Si la machine n'en a pas (un serveur loué),
+ou en a plusieurs sans que l'une serve à sortir, elle dit les choix, à donner par
+`--mode tailscale|certificat` et `--nom <nom ou adresse>`.
+
+**Un pare-feu sur le serveur** (Fedora Server, `ufw`) bloque ton téléphone tant que tu
+n'y laisses pas entrer ton réseau. Par exemple, pour un réseau en 192.168.1 :
+
+```sh
+sudo ufw allow from 192.168.1.0/24 to any port 7070:7074 proto tcp
+sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.1.0/24 port port=7070-7074 protocol=tcp accept' && sudo firewall-cmd --reload
+```
+
+Pour joindre Binome du dehors, Tailscale est possible. Permets-le d'abord au compte :
 
 ```sh
 sudo tailscale up
 sudo tailscale set --operator=binome
+sudo binome serveur --associer --mode tailscale
 ```
 
 L'accès se rouvre seul au redémarrage de la machine. Le détail, et ce que peut
@@ -136,7 +149,7 @@ Puis, sur le serveur, demande l'adresse et ouvre-la dans le navigateur de
 l'ordinateur :
 
 ```sh
-sudo installation/installer.sh --adresse
+sudo binome serveur --adresse
 ```
 
 Si l'ordinateur a déjà un Binome sur ces ports, change celui du serveur
@@ -198,14 +211,37 @@ sudo -u binome env HOME=/var/lib/binome XDG_RUNTIME_DIR=/run/user/$n \
 ```
 
 ```sh
-sudo installation/retirer.sh                            # garde projets, coffre, clé et compte
-sudo installation/retirer.sh --effacer-donnees-et-cle   # efface tout, sans retour
+sudo binome serveur --retirer                            # garde projets, coffre, clé et compte
+sudo binome serveur --retirer --effacer-donnees-et-cle   # efface tout, sans retour
 ```
 
 `--essai` montre d'abord ce qui serait fait. Une réinstallation reprend les
 données et la clé gardées.
 
-## 7. Tests
+## 7. Construire le programme
+
+Pour un autre état du dépôt que les versions publiées, avec Docker :
+
+```sh
+docker build -f conteneurs/serveur/Containerfile --target programme-seul --output sortie .
+sudo sortie/binome serveur --paquets
+```
+
+Sans Docker : Rust 1.89, Node.js, cmake, un compilateur C++ et libclang, puis
+`cd web && npm ci && npm run build`, et `cargo build --release -p binome`. Ce
+programme-là ne tourne pas sur une distribution plus ancienne que celle où il est
+construit ; l'installation l'essaie avant de toucher à quoi que ce soit.
+
+## 8. Publier une version
+
+Mets la version dans `Cargo.toml`, puis pousse l'étiquette du même nom (`v0.1.0`).
+`.github/workflows/publier.yml` construit les programmes x86 et ARM, les lance sur
+Debian 12, Ubuntu 24.04 et Fedora, pousse l'image `ghcr.io/fnyaker/binome`, puis publie
+le tout d'un coup : `binome-linux-x86_64`, `binome-linux-aarch64`, `SHA256SUMS`,
+`setup.sh`, `compose.yaml` et `seccomp.json`. Une version publiée ne se remplace pas.
+À la première, rends l'image publique dans les réglages du paquet, sur GitHub.
+
+## 9. Tests
 
 ```sh
 installation/tests/lancer.sh            # tout ; un mot en plus choisit les essais
@@ -229,5 +265,14 @@ puis relancé, redémarrage de la machine, mise à jour ratée puis retour, port
 déjà pris, réinstallation avec la même clé. Les options de durcissement écartées
 sont dites, avec la raison, dans `installation/binome.service`.
 
-Pas encore essayé : Arch, Docker sans root, Tailscale sur un serveur, un vrai
+Le 29 décembre 2026, `setup.sh` entier, servi par un dépôt local et lancé sur les images
+« cloud » d'origine de Debian 13, Ubuntu 26.04, Fedora 45 et Arch : paquets, service,
+ouverture sur l'adresse privée, puis, avec la commande des Réglages, la même machine
+reliée comme PC. Sur Fedora aussi : redémarrage, mise à jour, retrait. Sur Arch, une image
+vieille de deux semaines oblige à mettre tout le système à jour et à redémarrer ; le
+script le fait et le dit. Ubuntu 24.04 (Podman 4.9)
+marche comme serveur, mais son Podman est refusé pour un PC relié : la commande dit quoi
+faire et n'installe rien. Sur openSUSE Tumbleweed, seuls les paquets ont été essayés.
+
+Pas encore essayé : ARM, une version vraiment publiée, un pare-feu, Docker sans root, Tailscale sur un serveur, un vrai
 harness dans son conteneur sous ce service.
