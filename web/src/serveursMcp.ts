@@ -9,7 +9,7 @@ const cle = (nom: string) => nom.trim().toLowerCase();
 /** Ce que l'humain tape dans le formulaire. */
 export interface Saisie {
   name: string;
-  kind: ServeurMcp["kind"];
+  kind: Exclude<ServeurMcp["kind"], "service">;
   /** La ligne de commande, ou l'adresse. */
   cible: string;
   /** Variables d'environnement ou en-têtes, un `NOM=valeur` par ligne. */
@@ -83,7 +83,7 @@ function lirePorts(texte: string): number[] | string {
   return ports;
 }
 
-const separateurDe = (kind: ServeurMcp["kind"]) => (kind === "command" ? "=" : ":");
+const separateurDe = (kind: Saisie["kind"]) => (kind === "command" ? "=" : ":");
 
 /** Le serveur que décrit la saisie, ou l'erreur en texte. */
 export function serveurDe(s: Saisie): ServeurMcp | string {
@@ -100,8 +100,11 @@ export function serveurDe(s: Saisie): ServeurMcp | string {
 
 const lignes = (l: VariableMcp[], separateur: string) => l.map((v) => `${v.name}${separateur}${v.value}`).join("\n");
 
+/** Un serveur que cette page modifie : pas un service relié. */
+export type ServeurSaisi = Exclude<ServeurMcp, { kind: "service" }>;
+
 /** La saisie qui redonne `s`, pour le modifier. */
-export function saisieDe(s: ServeurMcp): Saisie {
+export function saisieDe(s: ServeurSaisi): Saisie {
   const commun = { name: s.name, kind: s.kind, ports: (s.ports ?? []).join(" "), everyone: s.everyone };
   return s.kind === "command"
     ? { ...commun, cible: ligneDeCommande(s.command, s.args), variables: lignes(s.env, "=") }
@@ -113,6 +116,7 @@ export const sontOutils = (n: number): string => (n === 0 ? "aucun outil" : n ==
 
 /** Comment le serveur se joint, en une ligne. */
 export function resume(s: ServeurMcp): string {
+  if (s.kind === "service") return `Service relié, ${s.ecriture ? "lecture et écriture" : "lecture seule"}`;
   return s.kind === "command" ? ligneDeCommande(s.command, s.args) : s.url;
 }
 
@@ -136,7 +140,7 @@ export function lireConfiguration(texte: string, everyone: boolean): ServeurMcp[
   const sortie: ServeurMcp[] = [];
   for (const [name, brut] of serveurs) {
     const s = objet(brut) ?? {};
-    const url = s.url ?? s.httpUrl;
+    const url = s.url ?? s.httpUrl ?? s.serverUrl;
     if (typeof s.command === "string") {
       const args = Array.isArray(s.args) ? s.args.map(String) : [];
       sortie.push({ name, kind: "command", command: s.command, args, env: paires(s.env), everyone });

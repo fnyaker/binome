@@ -53,6 +53,7 @@ test("en installer plusieurs d'un coup, en annuler un, les autres se trouvent se
   await f.locator("details.installer > summary").click();
   await expect(rang(f, "grok")).toContainText("xAI, npm, version 1.0.116");
   await expect(rang(f, "cursor")).toContainText("installeur de cursor.com, dernière version");
+  await expect(rang(f, "gemini")).toContainText("Ne marche plus avec un compte Google personnel depuis le 18 juin 2026");
   dire("lent");
   const choisir = f.getByRole("button", { name: "Installer le choix" });
   await expect(choisir).toBeDisabled();

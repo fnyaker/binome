@@ -136,7 +136,7 @@ impl Loin {
     }
 
     /// De même, avec un code du propriétaire.
-    async fn associer_le_sien(&self, nom: &str) -> String {
+    pub(super) async fn associer_le_sien(&self, nom: &str) -> String {
         let voulu = json!({ "proprietaire": true });
         let (_, c) = self.pc("POST", "/code", voulu).await;
         self.echanger(&c, nom).await.expect("associé")
