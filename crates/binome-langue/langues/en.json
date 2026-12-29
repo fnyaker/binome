@@ -713,8 +713,14 @@
   "Essai : simple": "Trial: simple",
   "Essai : {0}": "Trial: {0}",
   "Essai : {0} avant {nom}": "Trial: {nom} after {0}",
-  "Essai : {n} mot de {nom}": { "one": "Trial: {n} word from {nom}", "other": "Trial: {n} words from {nom}" },
-  "Essai de la carte « {nom} » ({id}) avec {n} autre, ouverte pour de vrai dans le projet.": { "one": "Trial of the card “{nom}” ({id}) with {n} other, opened for real in the project.", "other": "Trial of the card “{nom}” ({id}) with {n} others, opened for real in the project." },
+  "Essai : {n} mot de {nom}": {
+    "one": "Trial: {n} word from {nom}",
+    "other": "Trial: {n} words from {nom}"
+  },
+  "Essai de la carte « {nom} » ({id}) avec {n} autre, ouverte pour de vrai dans le projet.": {
+    "one": "Trial of the card “{nom}” ({id}) with {n} other, opened for real in the project.",
+    "other": "Trial of the card “{nom}” ({id}) with {n} others, opened for real in the project."
+  },
   "Essai de la carte « {nom} » ({id}), ouverte pour de vrai dans le projet.": "Trial of the card “{nom}” ({id}), opened for real in the project.",
   "Essaie d'abord : {0}": "Try first: {0}",
   "Essaie d'abord : {humain} veut chercher avant toi. Devant un choix ou un problème qui apprend quelque chose (une valeur, un composant, un algorithme, la cause d'une panne), demande-lui sa proposition avant de donner la tienne. Pose la question dans la carte « Prédictions » (modèle predictions ; lire_modele dit comment, crée-la si le projet n'en a pas), ou dans le fil si tu ne peux pas écrire dans une carte. Dis-le en une phrase, sans indice, puis finis ton tour. Si {humain} passe, dans la carte ou en écrivant « passe », réponds tout de suite, sans insister. Une tâche simple, urgente ou déjà tranchée se fait sans rien demander.": "Try first: {humain} wants to look for an answer before you do. When a choice or a problem teaches something (a value, a component, an algorithm, the cause of a failure), ask them for their proposal before giving yours. Ask the question in the “Predictions” card (template predictions; lire_modele says how, create it if the project has none), or in the thread if you can’t write in a card. Say so in one sentence, without a hint, then end your turn. If {humain} passes, in the card or by writing “pass”, answer right away, without insisting. A task that is simple, urgent or already settled gets done without asking.",
@@ -1165,7 +1171,10 @@
   "Le flux « {nom_du_flux} » n'a pas pu partir : {e}": "The flow “{nom_du_flux}” couldn't start: {e}",
   "Le flux « {nom} » n'a pas pu relire cet envoi. {raison}": "The flow “{nom}” couldn't review this submission. {raison}",
   "Le flux « {nom} » refuse cet envoi. {texte}": "The flow “{nom}” rejects this submission. {texte}",
-  "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprise : à toi de voir. {texte}": { "one": "The flow “{nom}” still rejects the reply from {agent} after {n} retry: it’s up to you. {texte}", "other": "The flow “{nom}” still rejects the reply from {agent} after {n} retries: it’s up to you. {texte}" },
+  "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprise : à toi de voir. {texte}": {
+    "one": "The flow “{nom}” still rejects the reply from {agent} after {n} retry: it’s up to you. {texte}",
+    "other": "The flow “{nom}” still rejects the reply from {agent} after {n} retries: it’s up to you. {texte}"
+  },
   "Le harness de « {name} » a compacté son contexte.": "The harness of “{name}” compacted its context.",
   "Le journal de ces tests n'est plus gardé.": "The log of these tests is no longer kept.",
   "Le juge a besoin d'un agent dans le projet.": "The judge needs an agent in the project.",
@@ -1392,7 +1401,10 @@
   "Message de Binome : ton travail n'entre pas dans le projet tant qu'il reste des marques de conflit (<<<<<<<, >>>>>>>) dans : {0}.": "Message from Binome: your work does not enter the project as long as there are conflict markers (<<<<<<<, >>>>>>>) in: {0}.",
   "Message de {0}": "Message from {0}",
   "Message non envoyé : l'image « {0} » est introuvable. Joins-la de nouveau.": "Message not sent: the image “{0}” can't be found. Attach it again.",
-  "Message non envoyé : {n} image au plus par message (réglage « Images par message »).": { "one": "Message not sent: at most {n} image per message (“Images per message” setting).", "other": "Message not sent: at most {n} images per message (“Images per message” setting)." },
+  "Message non envoyé : {n} image au plus par message (réglage « Images par message »).": {
+    "one": "Message not sent: at most {n} image per message (“Images per message” setting).",
+    "other": "Message not sent: at most {n} images per message (“Images per message” setting)."
+  },
   "Message non envoyé, le canal n'existe plus : « {texte} »": "Message not sent, the channel no longer exists: “{texte}”",
   "Message publié dans {name}.": "Message published in {name}.",
   "Met la carte en un fichier à partager, à importer dans Binome": "Packs the card into one file to share, to import into Binome",
@@ -1568,7 +1580,10 @@
   "Quand l'humain veut choisir entre deux ou trois façons de faire : une page de l'application pour chacune (par exemple /?variante=b). Il en garde une.": "When the human wants to choose between two or three ways of doing something: one application page for each (for example /?variante=b). They keep one.",
   "Que dit {n} ?": "What does {n} say?",
   "Question": "Question",
-  "Rangé : {n} élément déplacé.": { "one": "Tidied: {n} item moved.", "other": "Tidied: {n} items moved." },
+  "Rangé : {n} élément déplacé.": {
+    "one": "Tidied: {n} item moved.",
+    "other": "Tidied: {n} items moved."
+  },
   "Recette introuvable : « {nom} ». Recettes : {0}.": "Recipe not found: “{nom}”. Recipes: {0}.",
   "Recettes des projets": "Project recipes",
   "Recettes et aperçu": "Recipes and preview",
@@ -1770,7 +1785,10 @@
   "Tournoi": "Tournament",
   "Tournoi : {tache}": "Tournament: {tache}",
   "Tournoi « {titre} » : {dit}.{suite}": "Tournament “{titre}”: {dit}.{suite}",
-  "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.": { "one": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card.", "other": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card." },
+  "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.": {
+    "one": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card.",
+    "other": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card."
+  },
   "Tournoi · {titre}": "Tournament · {titre}",
   "Tout est déjà rangé.": "Everything is already tidy.",
   "Transcription exacte du message {id} :\n{brut}": "Exact transcription of message {id}:\n{brut}",
@@ -2192,7 +2210,10 @@
   "l'adresse n'a pas d'hôte": "the address has no host",
   "l'adresse ne doit contenir qu'un hôte et un port": "the address must only contain a host and a port",
   "l'agent a refusé : {e}": "the agent refused: {e}",
-  "l'agent n'a pas répondu dans les {n} secondes": { "one": "the agent did not answer within {n} second", "other": "the agent did not answer within {n} seconds" },
+  "l'agent n'a pas répondu dans les {n} secondes": {
+    "one": "the agent did not answer within {n} second",
+    "other": "the agent did not answer within {n} seconds"
+  },
   "l'agent n'est plus dans le projet": "the agent is no longer in the project",
   "l'agent s'est arrêté sans répondre{detail}": "the agent stopped without answering{detail}",
   "l'aperçu": "the preview",
@@ -2249,7 +2270,10 @@
   "le fichier reçu n'est pas celui annoncé": "the file received is not the one announced",
   "le flux est coupé": "the stream was cut",
   "le harness a refusé : {e}": "the harness refused: {e}",
-  "le harness n'a pas répondu dans les {n} secondes": { "one": "the harness did not answer within {n} second", "other": "the harness did not answer within {n} seconds" },
+  "le harness n'a pas répondu dans les {n} secondes": {
+    "one": "the harness did not answer within {n} second",
+    "other": "the harness did not answer within {n} seconds"
+  },
   "le harness s'est arrêté{detail}": "the harness stopped{detail}",
   "le juge compare": "the judge is comparing",
   "le juge garderait « {0} »": "the judge would keep “{0}”",
@@ -2526,7 +2550,10 @@
   "un sous-agent copie de « {base} » sera créé": "a subagent copy of “{base}” will be created",
   "un texte": "a string",
   "un volume est de type « bind », « volume » ou « tmpfs »": "a volume is of type “bind”, “volume” or “tmpfs”",
-  "un événement": { "one": "one event", "other": "{n} events" },
+  "un événement": {
+    "one": "one event",
+    "other": "{n} events"
+  },
   "une ancienne version": "an old version",
   "une commande de 1 à {MAX_COMMANDE} caractères est attendue": "a command of 1 to {MAX_COMMANDE} characters is expected",
   "une conversation démesurée": "an oversized conversation",
@@ -2656,8 +2683,14 @@
   "{faute} Paramètres possibles : aucun.": "{faute} Possible parameters: none.",
   "{faute} Paramètres possibles : {0}.": "{faute} Possible parameters: {0}.",
   "{feuille}. Rien n'y est dessiné.": "{feuille}. Nothing is drawn on it.",
-  "{feuille}. {n} forme, du fond au devant :": { "one": "{feuille}. {n} shape, from back to front:", "other": "{feuille}. {n} shapes, from back to front:" },
-  "{fichiers} et {n} autre": { "one": "{fichiers} and {n} other", "other": "{fichiers} and {n} others" },
+  "{feuille}. {n} forme, du fond au devant :": {
+    "one": "{feuille}. {n} shape, from back to front:",
+    "other": "{feuille}. {n} shapes, from back to front:"
+  },
+  "{fichiers} et {n} autre": {
+    "one": "{fichiers} and {n} other",
+    "other": "{fichiers} and {n} others"
+  },
   "{f} est illisible": "{f} is unreadable",
   "{geste} la méthode « {nom} », pour {ou}": "{geste} the “{nom}” playbook, for {ou}",
   "{h} h {m}": "{h} h {m} min",
@@ -2680,20 +2713,62 @@
   "{nom} n'a pas rendu de son": "{nom} returned no sound",
   "{nom} rend son travail : {0}": "{nom} hands in its work: {0}",
   "{nom} t'a rendu la main sur le navigateur : relis la page (lire_page) et continue.": "{nom} has handed the browser back to you: reread the page (lire_page) and continue.",
-  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.": { "one": "{n} old automatic backup. You won’t be able to go back to that date; the latest backup stays.", "other": "{n} old automatic backups. You won’t be able to go back to those dates; the latest backup stays." },
-  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.": { "one": "{n} old automatic backup. You won’t be able to go back to that date; {restent} backups stay, including the latest.", "other": "{n} old automatic backups. You won’t be able to go back to those dates; {restent} backups stay, including the latest." },
-  "{n} carte le reçoit": { "one": "{n} card receives it", "other": "{n} cards receive it" },
-  "{n} changement plus récent sur la branche main.": { "one": "{n} newer change on the main branch.", "other": "{n} newer changes on the main branch." },
-  "{n} commit": { "one": "{n} commit", "other": "{n} commits" },
-  "{n} commit de plus : « {branche} » est au niveau du distant.": { "one": "{n} more commit: “{branche}” is level with the remote.", "other": "{n} more commits: “{branche}” is level with the remote." },
-  "{n} fichier": { "one": "{n} file", "other": "{n} files" },
-  "{n} forme dessinée": { "one": "{n} shape drawn", "other": "{n} shapes drawn" },
-  "{n} forme effacée": { "one": "{n} shape erased", "other": "{n} shapes erased" },
-  "{n} modèle||d'IA": { "one": "{n} model", "other": "{n} models" },
-  "{n} passage pour « {question} ». {donnee}\n": { "one": "{n} passage for “{question}”. {donnee}\n", "other": "{n} passages for “{question}”. {donnee}\n" },
-  "{n} sauvegarde": { "one": "{n} backup", "other": "{n} backups" },
-  "{n} version": { "one": "{n} version", "other": "{n} versions" },
-  "{n} élément": { "one": "{n} item", "other": "{n} items" },
+  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.": {
+    "one": "{n} old automatic backup. You won’t be able to go back to that date; the latest backup stays.",
+    "other": "{n} old automatic backups. You won’t be able to go back to those dates; the latest backup stays."
+  },
+  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.": {
+    "one": "{n} old automatic backup. You won’t be able to go back to that date; {restent} backups stay, including the latest.",
+    "other": "{n} old automatic backups. You won’t be able to go back to those dates; {restent} backups stay, including the latest."
+  },
+  "{n} carte le reçoit": {
+    "one": "{n} card receives it",
+    "other": "{n} cards receive it"
+  },
+  "{n} changement plus récent sur la branche main.": {
+    "one": "{n} newer change on the main branch.",
+    "other": "{n} newer changes on the main branch."
+  },
+  "{n} commit": {
+    "one": "{n} commit",
+    "other": "{n} commits"
+  },
+  "{n} commit de plus : « {branche} » est au niveau du distant.": {
+    "one": "{n} more commit: “{branche}” is level with the remote.",
+    "other": "{n} more commits: “{branche}” is level with the remote."
+  },
+  "{n} fichier": {
+    "one": "{n} file",
+    "other": "{n} files"
+  },
+  "{n} forme dessinée": {
+    "one": "{n} shape drawn",
+    "other": "{n} shapes drawn"
+  },
+  "{n} forme effacée": {
+    "one": "{n} shape erased",
+    "other": "{n} shapes erased"
+  },
+  "{n} modèle||d'IA": {
+    "one": "{n} model",
+    "other": "{n} models"
+  },
+  "{n} passage pour « {question} ». {donnee}\n": {
+    "one": "{n} passage for “{question}”. {donnee}\n",
+    "other": "{n} passages for “{question}”. {donnee}\n"
+  },
+  "{n} sauvegarde": {
+    "one": "{n} backup",
+    "other": "{n} backups"
+  },
+  "{n} version": {
+    "one": "{n} version",
+    "other": "{n} versions"
+  },
+  "{n} élément": {
+    "one": "{n} item",
+    "other": "{n} items"
+  },
   "{ou} : « {cle} » est laissé de côté.": "{ou}: “{cle}” is left out.",
   "{ou} est illisible : {e}": "{ou} is unreadable: {e}",
   "{qui} n'a pas de canevas : donne la portée projet, ou l'id ou le nom d'un canevas.": "{qui} has no canvas: give the projet scope, or the id or name of a canvas.",
