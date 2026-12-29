@@ -170,8 +170,6 @@ impl Chat {
             travail = copie.to_path_buf();
             dossiers.iter_mut().for_each(|c| c.folder.write = false);
         }
-        std::fs::create_dir_all(&travail)
-            .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
         let moteur = self.moteur_des_recettes(agent).await?;
         let bureau = recette.ecran && effective.graphic_apps != GraphicApps::Card;
         let chez = match moteur {

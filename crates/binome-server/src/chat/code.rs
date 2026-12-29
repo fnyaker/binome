@@ -31,15 +31,20 @@ const MO: u64 = 1_000_000;
 /// Ces outils lisent : citer un fichier ne dit pas l'avoir changé.
 const LECTURES: [&str; 4] = ["read", "search", "think", "fetch"];
 
-/// Le dossier de travail du projet : `espace-agents`, ou celui que l'humain a
-/// choisi, revérifié.
+/// Le dossier de travail du projet : `espace-agents`, créé au besoin, ou celui
+/// que l'humain a choisi, revérifié et jamais recréé.
 pub(super) fn dossier_de_travail(
     store: &Store,
     project: &ProjectInfo,
     forbidden: &Forbidden,
 ) -> Result<PathBuf, String> {
     match &project.workdir {
-        None => Ok(store.root().join(&project.id).join("espace-agents")),
+        None => {
+            let dossier = store.root().join(&project.id).join("espace-agents");
+            std::fs::create_dir_all(&dossier)
+                .map_err(|e| tr!("Dossier de travail inutilisable : {e}."))?;
+            Ok(dossier)
+        }
         Some(dir) => folders::check_path(dir, forbidden).map_err(|e| {
             tr!(
                 "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."

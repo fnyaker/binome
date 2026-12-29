@@ -75,15 +75,14 @@ fn hors(chemin: &Chemin) -> String {
 }
 
 impl Racines {
-    /// Le dossier de travail (créé s'il n'existe pas encore) et les dossiers
-    /// `(nom, chemin, écriture)` ; un dossier qui n'existe plus est laissé de
-    /// côté.
+    /// Le dossier de travail et les dossiers `(nom, chemin, écriture)` ; un
+    /// dossier qui n'existe plus est laissé de côté. Rien n'est créé : supprimé
+    /// par l'humain, le dossier de travail reviendrait vide.
     pub(crate) fn nouvelles(
         travail: &Path,
         dossiers: &[(String, PathBuf, bool)],
     ) -> Result<Racines, String> {
         let erreur = |e: std::io::Error| tr!("Dossier de travail inutilisable : {e}.");
-        std::fs::create_dir_all(travail).map_err(erreur)?;
         let travail = travail.canonicalize().map_err(erreur)?;
         let dossiers = dossiers
             .iter()

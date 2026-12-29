@@ -101,7 +101,6 @@ fn preparer(depot: &Depot, fil: &str, projet: &Path, dossier: &Path) -> Result<(
     let fait = if connu {
         depot.refaire(&cle(fil), &neuf)
     } else {
-        std::fs::create_dir_all(projet)?;
         depot.ouvrir_fil(&cle(fil), projet, &neuf).map(drop)
     };
     let fait = fait.and_then(|()| Ok(std::fs::rename(&neuf, dossier)?));

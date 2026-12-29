@@ -39,7 +39,11 @@ fn manques(dossiers: &[PathBuf]) -> Vec<&'static str> {
 }
 
 /// Propose d'installer ce qui manque. `reponse` : le clavier.
-fn completer(manques: &[&str], reponse: &mut dyn BufRead) -> anyhow::Result<()> {
+fn completer(
+    manques: &[&str],
+    dossiers: &[PathBuf],
+    reponse: &mut dyn BufRead,
+) -> anyhow::Result<()> {
     let dossier = tempfile::tempdir().context("dossier temporaire")?;
     let script = dossier.path().join("dependances.sh");
     std::fs::write(&script, DEPENDANCES)?;
@@ -60,12 +64,13 @@ fn completer(manques: &[&str], reponse: &mut dyn BufRead) -> anyhow::Result<()> 
             dit.trim().to_lowercase().as_str(),
             "o" | "oui" | "y" | "yes"
         ) {
-            let fait = Command::new("sudo")
+            let sudo = find_command("sudo", dossiers).context(tr!("sudo introuvable"))?;
+            let fait = Command::new(&sudo)
                 .arg("bash")
                 .arg(&script)
                 .arg("--pc")
                 .status()
-                .context(tr!("sudo introuvable"))?;
+                .with_context(|| sudo.display().to_string())?;
             if fait.success() {
                 return Ok(());
             }
@@ -75,6 +80,20 @@ fn completer(manques: &[&str], reponse: &mut dyn BufRead) -> anyhow::Result<()> 
         "{}",
         tr!("Installe ce qui manque, puis relance. Rien d'autre n'a été changé.")
     )
+}
+
+/// Rend la main quand rien ne manque dans `dossiers`.
+fn pourvoir(dossiers: &[PathBuf], reponse: &mut dyn BufRead) -> anyhow::Result<()> {
+    let absents = manques(dossiers);
+    if absents.is_empty() {
+        return Ok(());
+    }
+    completer(&absents, dossiers, reponse)?;
+    let absents = manques(dossiers);
+    if !absents.is_empty() {
+        bail!("{}", tr!("Il manque toujours : {}.", absents.join(", ")));
+    }
+    Ok(())
 }
 
 /// Refuse, avant tout changement, un PC où ça ne marcherait pas.
@@ -88,14 +107,7 @@ pub fn verifier(reponse: &mut dyn BufRead) -> anyhow::Result<()> {
     if systemctl(&["show-environment"]).is_err() {
         bail!(dire(SANS_SESSION));
     }
-    let absents = manques(&search_dirs());
-    if !absents.is_empty() {
-        completer(&absents, reponse)?;
-        let absents = manques(&search_dirs());
-        if !absents.is_empty() {
-            bail!("{}", tr!("Il manque toujours : {}.", absents.join(", ")));
-        }
-    }
+    pourvoir(&search_dirs(), reponse)?;
     let moteur = pick(&find_runtimes(&search_dirs()), RuntimeChoice::Auto);
     let moteur = moteur
         .ok()
@@ -341,6 +353,46 @@ mod tests {
         poser("newgidmap");
         poser("pasta");
         assert_eq!(dit(), "");
+    }
+
+    /// Rien ne s'installe sans un oui, et sudo peut échouer.
+    #[test]
+    fn ce_qui_manque_ne_s_installe_qu_apres_un_oui() {
+        let _seul = crate::PROGRAMMES.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        let ici = d.path();
+        for nom in ["podman", "newuidmap", "newgidmap"] {
+            poser(b"#!/bin/sh\n", &ici.join(nom), 0o755).unwrap();
+        }
+        let journal = ici.join("journal");
+        let sudo = |fait: &str| {
+            let script = format!(
+                "#!/bin/sh\ncd {}\necho \"$*\" >> journal\n{fait}\n",
+                ici.display()
+            );
+            poser(script.as_bytes(), &ici.join("sudo"), 0o755).unwrap();
+        };
+        let dire =
+            |mot: &str| pourvoir(&[ici.into()], &mut mot.as_bytes()).map_err(|e| e.to_string());
+        let refus = |mot: &str, voulu: &str| {
+            let dit = dire(mot).unwrap_err();
+            assert!(dit.contains(voulu), "{voulu} : {dit}");
+        };
+        sudo("exit 1");
+        refus("", "Installe ce qui manque");
+        refus("non\n", "Installe ce qui manque");
+        assert!(!journal.exists());
+        refus("Oui\n", "Installe ce qui manque");
+        let lance = std::fs::read_to_string(&journal).unwrap();
+        assert!(lance.starts_with("bash ") && lance.ends_with("dependances.sh --pc\n"));
+        sudo("exit 0");
+        refus("o\n", "Il manque toujours : pasta.");
+        sudo("cp newuidmap pasta");
+        assert_eq!(dire("yes\n"), Ok(()));
+        // Plus rien ne manque : plus de question.
+        std::fs::remove_file(&journal).unwrap();
+        assert_eq!(dire(""), Ok(()));
+        assert!(!journal.exists());
     }
 
     #[test]

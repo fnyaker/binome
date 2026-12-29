@@ -227,11 +227,20 @@ fn a_root_that_is_gone_is_left_out() {
     )
     .unwrap();
     assert!(r.lire_chemin(&c("/dossiers/Parti/x")).is_err());
-    // Le dossier de travail est créé s'il n'existe pas encore.
-    let neuf = w.travail.join("neuf");
-    let r = Racines::nouvelles(&neuf, &[]).unwrap();
-    assert!(neuf.is_dir());
-    assert_eq!(r.travail(), neuf.as_path());
+}
+
+#[test]
+fn a_working_folder_that_is_gone_never_comes_back_empty() {
+    let w = monde();
+    let parti = w.travail.join("parti");
+    let Err(e) = Racines::nouvelles(&parti, &[]) else {
+        panic!("un dossier absent est refusé");
+    };
+    assert!(e.starts_with("Dossier de travail inutilisable : "), "{e}");
+    assert!(
+        !parti.exists(),
+        "lire ne recrée pas ce que l'humain a supprimé"
+    );
 }
 
 #[test]
