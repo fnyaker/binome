@@ -166,8 +166,11 @@ async fn two_clients_edit_the_same_canvas_live() {
     for (x, geste) in [
         (1.0, "déplacement"),
         (2.0, "déplacement"),
-        (3.0, "note posée"),
-        (4.0, "note posée"),
+        // La page le dit dans sa langue.
+        (3.0, "move"),
+        (4.0, "move"),
+        (5.0, "note posée"),
+        (6.0, "note posée"),
     ] {
         send_edit(&mut a, &doc_a, |d| {
             ops::move_element(d, &note, x, 0.0).unwrap();
@@ -177,12 +180,12 @@ async fn two_clients_edit_the_same_canvas_live() {
         recv_update(&mut b, &doc_b).await;
     }
     let gestes = || {
-        let l = state.store().journal(&p.id).unwrap().recent(4).unwrap();
+        let l = state.store().journal(&p.id).unwrap().recent(5).unwrap();
         l.into_iter().map(|e| e.summary).collect::<Vec<_>>()
     };
     assert_eq!(
         gestes(),
-        ["note posée", "note posée", "déplacement", "édition"]
+        ["note posée", "note posée", "move", "déplacement", "édition"]
     );
 
     // Le journal attribue chaque changement ; un navigateur ne peut pas se
@@ -208,6 +211,7 @@ async fn two_clients_edit_the_same_canvas_live() {
     assert_eq!(
         who,
         [
+            ("A", "human"),
             ("A", "human"),
             ("A", "human"),
             ("A", "human"),
