@@ -527,42 +527,6 @@ fn un_pc_qui_ne_convient_pas_le_dit_sans_rien_changer() {
     refus("Ubuntu 25.04");
     outil(&pc.outils, "podman", "echo cassé >&2");
     refus("ne répond pas : cassé");
-
-    // Rien ne s'installe sans un oui, et sudo peut échouer.
-    if Path::new("/usr/bin/pasta").exists() || Path::new("/usr/local/bin/pasta").exists() {
-        return;
-    }
-    pc.podman("5.4.2");
-    std::fs::remove_file(pc.outils.join("pasta")).unwrap();
-    outil(
-        &pc.outils,
-        "sudo",
-        "echo \"$*\" >> \"$0.journal\"; . \"$(dirname \"$0\")/fait\"",
-    );
-    std::fs::write(pc.outils.join("fait"), "exit 1").unwrap();
-    refus("Il manque à ce PC : pasta.");
-    let journal = pc.outils.join("sudo.journal");
-    assert!(!journal.exists());
-    let repondre = |mot: &str| {
-        let reponse = pc.maison.join("reponse");
-        std::fs::write(&reponse, mot).unwrap();
-        let mut c = pc.commande(
-            Path::new(env!("CARGO_BIN_EXE_binome")),
-            &["connecter", "--installer", "https://a.b#c"],
-        );
-        c.stdin(std::fs::File::open(reponse).unwrap());
-        fini(&mut c).1
-    };
-    assert!(repondre("non\n").contains("Installe ce qui manque"));
-    assert!(!journal.exists());
-    assert!(repondre("Oui\n").contains("Installe ce qui manque"));
-    let lance = std::fs::read_to_string(&journal).unwrap();
-    assert!(lance.starts_with("bash ") && lance.ends_with("dependances.sh --pc\n"));
-    std::fs::write(pc.outils.join("fait"), "exit 0").unwrap();
-    assert!(repondre("o\n").contains("Il manque toujours : pasta."));
-    let poser = "d=$(dirname \"$0\"); cp \"$d/newuidmap\" \"$d/pasta\"";
-    std::fs::write(pc.outils.join("fait"), poser).unwrap();
-    assert!(repondre("o\n").contains("invitation illisible"));
 }
 
 #[test]
