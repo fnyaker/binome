@@ -270,7 +270,9 @@ Le 29 décembre 2026, `setup.sh` entier, servi par un dépôt local et lancé su
 ouverture sur l'adresse privée, puis, avec la commande des Réglages, la même machine
 reliée comme PC. Sur Fedora aussi : redémarrage, mise à jour, retrait. Sur Arch, une image
 vieille de deux semaines oblige à mettre tout le système à jour et à redémarrer ; le
-script le fait et le dit. Sur openSUSE Tumbleweed, seuls les paquets ont été essayés.
+script le fait et le dit. Ubuntu 24.04 (Podman 4.9)
+marche comme serveur, mais son Podman est refusé pour un PC relié : la commande dit quoi
+faire et n'installe rien. Sur openSUSE Tumbleweed, seuls les paquets ont été essayés.
 
 Pas encore essayé : ARM, une version vraiment publiée, un pare-feu, Docker sans root, Tailscale sur un serveur, un vrai
 harness dans son conteneur sous ce service.
