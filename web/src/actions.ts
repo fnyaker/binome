@@ -59,6 +59,7 @@ export const ACTIONS = [
   { id: "terminal", nom: "Ouvrir un terminal", groupe: "Canevas", icone: "terminal", mots: "shell console bash commande ligne" },
   { id: "connaissances", nom: "Ouvrir la recherche et la mémoire", groupe: "Canevas", icone: "livre", mots: "chercher trouver connaissances notes retenir" },
   { id: "methodes", nom: "Ouvrir les méthodes", groupe: "Canevas", icone: "journal", mots: "manière façon de faire savoir-faire skill" },
+  { id: "recherche", nom: "Lancer une recherche sur le web", groupe: "Canevas", icone: "recherche", mots: "chercher internet approfondie sources rapport enquête" },
   { id: "equipe", nom: "Ouvrir l'équipe", groupe: "Canevas", icone: "equipe", mots: "agents coûts budget abonnements" },
   { id: "flux", nom: "Ouvrir les flux de travail", groupe: "Canevas", icone: "flux", mots: "automatiser étapes" },
   { id: "plusieurs", nom: "Choisir plusieurs éléments", groupe: "Canevas", touches: "Maj+glisser" },

@@ -8,6 +8,7 @@ import BoutonCopier from "./BoutonCopier";
 import { Confirmer } from "./Champs";
 import Icone from "./Icone";
 import Ligne, { Groupe } from "./Ligne";
+import { fragments, tr } from "../langues/langue";
 
 /** Pendant que l'humain est sur la page du service. */
 const RELECTURE = 1500;
@@ -35,7 +36,7 @@ export default function ServicesSection(props: {
     mutate(e);
     for (const s of e.services) {
       if (s.attend || !avant.some((a) => a.id === s.id && a.attend)) continue;
-      if (s.relie && !s.erreur && !s.aRelier) setFait(`${s.nom} est relié.`);
+      if (s.relie && !s.erreur && !s.aRelier) setFait(tr("{nom} est relié.", { nom: s.nom }));
       void props.onChange();
     }
   };
@@ -97,7 +98,7 @@ export default function ServicesSection(props: {
   const delier = (s: ServiceRelie) =>
     agir(async () => {
       mutate(await api.delierService(s.id));
-      setFait(`${s.nom} n'est plus relié.`);
+      setFait(tr("{nom} n'est plus relié.", { nom: s.nom }));
       void props.onChange();
     });
   const coller = (e: Event) => {
@@ -108,31 +109,25 @@ export default function ServicesSection(props: {
   const Attente = (p: { s: ServiceRelie }) => (
     <div class="service-attente">
       <p role="status">
-        Donne ton accord sur la page de {p.s.nom}. <Show when={!lu()!.aColler}>Cet écran se met à jour tout seul.</Show>
+        {tr("Donne ton accord sur la page de {nom}.", { nom: p.s.nom })}{" "}<Show when={!lu()!.aColler}>{tr("Cet écran se met à jour tout seul.")}</Show>
       </p>
       <Show when={lu()!.aColler}>
-        <form class="service-coller" aria-label="Adresse de retour" onSubmit={coller}>
+        <form class="service-coller" aria-label={tr("Adresse de retour")} onSubmit={coller}>
           <label>
-            Après ton accord, une page ne s'ouvre pas : c'est normal ici. Copie son adresse et colle-la.
+            {tr("Après ton accord, une page ne s'ouvre pas : c'est normal ici. Copie son adresse et colle-la.")}
             <input class="mono" placeholder="http://127.0.0.1…" value={colle()} onInput={(e) => setColle(e.currentTarget.value)} />
           </label>
-          <button type="submit" disabled={occupe() || colle().trim() === ""}>
-            Terminer
-          </button>
+          <button type="submit" disabled={occupe() || colle().trim() === ""}>{tr("Terminer")}</button>
         </form>
       </Show>
       <Erreur />
       <div class="service-gestes">
         <Show when={pages()[p.s.id]}>
           {(page) => (
-            <a class="connexion-lien" href={page()} target="_blank" rel="noopener noreferrer">
-              Ouvrir la page de {p.s.nom}
-            </a>
+            <a class="connexion-lien" href={page()} target="_blank" rel="noopener noreferrer">{tr("Ouvrir la page de {nom}", { nom: p.s.nom })}</a>
           )}
         </Show>
-        <button type="button" disabled={occupe()} onClick={() => void abandonner(p.s)}>
-          Annuler
-        </button>
+        <button type="button" disabled={occupe()} onClick={() => void abandonner(p.s)}>{tr("Annuler")}</button>
       </div>
     </div>
   );
@@ -145,35 +140,40 @@ export default function ServicesSection(props: {
         <div class="service-etapes">
           <Show
             when={google()}
-            fallback={<p>Seulement si le service refuse Binome : crée une application chez lui, avec ce retour, et colle ce qu'il donne.</p>}
+            fallback={<p>{tr("Seulement si le service refuse Binome : crée une application chez lui, avec ce retour, et colle ce qu'il donne.")}</p>}
           >
-            <p>Google demande une chose de plus, une seule fois : un identifiant à toi, qui ne marche qu'avec ton compte.</p>
+            <p>{tr("Google demande une chose de plus, une seule fois : un identifiant à toi, qui ne marche qu'avec ton compte.")}</p>
             <ol>
               <li>
-                <a href={lu()!.google.page} target="_blank" rel="noopener noreferrer">
-                  Ouvre la page de Google
-                </a>{" "}
-                et crée l'identifiant en mode personnel.
+                {fragments(tr("<a>Ouvre la page de Google</a> et crée l'identifiant en mode personnel.")).map((f) =>
+                  f.balise ? (
+                    <a href={lu()!.google.page} target="_blank" rel="noopener noreferrer">
+                      {f.texte}
+                    </a>
+                  ) : (
+                    f.texte
+                  ),
+                )}
               </li>
               <Show when={declarer()}>
-                <li>Déclare-y l'adresse de retour ci-dessous.</li>
+                <li>{tr("Déclare-y l'adresse de retour ci-dessous.")}</li>
               </Show>
-              <li>Colle ici l'identifiant et le secret qu'elle affiche.</li>
+              <li>{tr("Colle ici l'identifiant et le secret qu'elle affiche.")}</li>
             </ol>
           </Show>
           <Show when={declarer()}>
             {(adresse) => (
               <div class="machines-commande">
                 <code>{adresse()}</code>
-                <BoutonCopier texte={adresse} libelle="Copier l'adresse de retour" />
+                <BoutonCopier texte={adresse} libelle={tr("Copier l'adresse de retour")} />
               </div>
             )}
           </Show>
         </div>
-        <Ligne nom="Identifiant">
+        <Ligne nom={tr("Identifiant")}>
           {(l) => <input {...l} class="mono" autocomplete="off" value={p.d.client} onInput={(e) => changer({ client: e.currentTarget.value })} />}
         </Ligne>
-        <Ligne nom="Secret" aide="Gardé dans le trousseau, jamais montré.">
+        <Ligne nom={tr("Secret")} aide={tr("Gardé dans le trousseau, jamais montré.")}>
           {(l) => (
             <input {...l} class="mono" type="password" autocomplete="off" value={p.d.secret} onInput={(e) => changer({ secret: e.currentTarget.value })} />
           )}
@@ -183,21 +183,21 @@ export default function ServicesSection(props: {
   };
 
   const Formulaire = (p: { d: Saisie; s?: ServiceRelie }) => (
-    <form class="service-form" aria-label={p.s ? `Relier ${p.s.nom}` : "Relier un autre service"} onSubmit={envoyer}>
+    <form class="service-form" aria-label={p.s ? tr("Relier {nom}", { nom: p.s.nom }) : tr("Relier un autre service")} onSubmit={envoyer}>
       <Show when={!p.s}>
-        <Ligne nom="Nom" aide="Celui que verront les agents.">
-          {(l) => <input {...l} placeholder="linear" value={p.d.nom} onInput={(e) => changer({ nom: e.currentTarget.value })} />}
+        <Ligne nom={tr("Nom")} aide={tr("Celui que verront les agents.")}>
+          {(l) => <input {...l} placeholder={tr("linear")} value={p.d.nom} onInput={(e) => changer({ nom: e.currentTarget.value })} />}
         </Ligne>
-        <Ligne nom="Adresse" aide="Celle de son serveur MCP, donnée dans son aide." large>
+        <Ligne nom={tr("Adresse")} aide={tr("Celle de son serveur MCP, donnée dans son aide.")} large>
           {(l) => (
             <input {...l} class="mono" placeholder="https://mcp.linear.app/mcp" value={p.d.adresse} onInput={(e) => changer({ adresse: e.currentTarget.value })} />
           )}
         </Ligne>
       </Show>
       <Show when={(p.s?.parties.length ?? 0) > 1}>
-        <Ligne nom="Ce que les agents voient" sansChamp>
+        <Ligne nom={tr("Ce que les agents voient")} sansChamp>
           {() => (
-            <div class="service-parties" role="group" aria-label="Ce que les agents voient">
+            <div class="service-parties" role="group" aria-label={tr("Ce que les agents voient")}>
               <For each={p.s!.parties}>
                 {(x) => (
                   <label>
@@ -215,12 +215,12 @@ export default function ServicesSection(props: {
         </Ligne>
       </Show>
       <Ligne
-        nom="Laisser les agents y écrire"
-        aide={p.s?.id === "google" ? "Ils préparent des brouillons, sans pouvoir envoyer un mail, et changent l'agenda et leurs fichiers." : "Sinon, ils ne font que lire."}
+        nom={tr("Laisser les agents y écrire")}
+        aide={p.s?.id === "google" ? tr("Ils préparent des brouillons, sans pouvoir envoyer un mail, et changent l'agenda et leurs fichiers.") : tr("Sinon, ils ne font que lire.")}
       >
         {(l) => <input {...l} type="checkbox" checked={p.d.ecriture} onChange={(e) => changer({ ecriture: e.currentTarget.checked })} />}
       </Ligne>
-      <Ligne nom="Donner à tous les agents" aide="Sinon, choisis-les dans les réglages de chaque projet, « Serveurs MCP ».">
+      <Ligne nom={tr("Donner à tous les agents")} aide={tr("Sinon, choisis-les dans les réglages de chaque projet, « Serveurs MCP ».")}>
         {(l) => <input {...l} type="checkbox" checked={p.d.tous} onChange={(e) => changer({ tous: e.currentTarget.checked })} />}
       </Ligne>
       <Show
@@ -228,7 +228,7 @@ export default function ServicesSection(props: {
         fallback={
           <Show when={!p.s?.livre || p.s.id === "google"}>
             <details class="service-identifiant">
-              <summary>{p.s?.id === "google" ? "Changer d'identifiant Google" : "Le service demande un identifiant"}</summary>
+              <summary>{p.s?.id === "google" ? tr("Changer d'identifiant Google") : tr("Le service demande un identifiant")}</summary>
               <Identifiant d={p.d} s={p.s} />
             </details>
           </Show>
@@ -238,11 +238,9 @@ export default function ServicesSection(props: {
       </Show>
       <div class="groupe-pied">
         <Erreur />
-        <button type="button" onClick={() => setSaisie(null)}>
-          Annuler
-        </button>
+        <button type="button" onClick={() => setSaisie(null)}>{tr("Annuler")}</button>
         <button type="submit" class="primaire" disabled={occupe()}>
-          {occupe() ? "Un instant…" : `Continuer${p.s ? ` chez ${p.s.nom}` : ""}`}
+          {occupe() ? tr("Un instant…") : p.s ? tr("Continuer chez {nom}", { nom: p.s.nom }) : tr("Continuer")}
         </button>
       </div>
     </form>
@@ -279,14 +277,14 @@ export default function ServicesSection(props: {
               <button
                 class="petit"
                 classList={{ primaire: !s().relie || s().aRelier }}
-                aria-label={`${s().relie && !s().aRelier ? "Modifier" : "Relier"} ${s().nom}`}
+                aria-label={`${s().relie && !s().aRelier ? tr("Modifier") : tr("Relier")} ${s().nom}`}
                 disabled={occupe()}
                 onClick={() => ouvrir(saisieDe(s()))}
               >
-                {s().relie && !s().aRelier ? "Modifier" : "Relier"}
+                {s().relie && !s().aRelier ? tr("Modifier") : tr("Relier")}
               </button>
               <Show when={s().relie}>
-                <Confirmer nom="Délier" titre={`Délier ${s().nom}`} confirme="Délier pour de bon" disabled={occupe()} onOui={() => void delier(s())} />
+                <Confirmer nom={tr("Délier")} titre={tr("Délier {nom}", { nom: s().nom })} confirme={tr("Délier pour de bon")} disabled={occupe()} onOui={() => void delier(s())} />
               </Show>
             </div>
           </Show>
@@ -309,11 +307,11 @@ export default function ServicesSection(props: {
   return (
     <section class="services">
       <Groupe
-        cle="Services reliés"
-        titre="Tes comptes"
-        aide="Tu te connectes sur la page du service, sans jeton à copier. Les agents passent par Binome et ne voient jamais l'accès."
+        cle={tr("Services reliés")}
+        titre={tr("Tes comptes")}
+        aide={tr("Tu te connectes sur la page du service, sans jeton à copier. Les agents passent par Binome et ne voient jamais l'accès.")}
       >
-        <Show when={lu()} fallback={<p class="liste-vide">{lus.error ? errorText(lus.error) : "Chargement…"}</p>}>
+        <Show when={lu()} fallback={<p class="liste-vide">{lus.error ? errorText(lus.error) : tr("Chargement…")}</p>}>
           <ul class="machines-liste">
             <For each={ids()}>{ligne}</For>
           </ul>
@@ -326,7 +324,7 @@ export default function ServicesSection(props: {
               </Show>
               <button onClick={() => ouvrir(saisieNeuve())}>
                 <Icone nom="plus" taille={16} />
-                Relier un autre service
+                {tr("Relier un autre service")}
               </button>
             </div>
           </Show>

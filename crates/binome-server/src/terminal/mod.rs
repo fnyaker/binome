@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_agents::acp::AcpCommand;
+use binome_langue::tr;
 use binome_store::AuditKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -179,11 +180,13 @@ impl Room {
     /// peut changer.
     fn terminal_permis(&self, carte: &str) -> Result<(), String> {
         if self.fige() {
-            return Err("Le projet est en lecture seule : aucun terminal ne s'y ouvre.".into());
+            return Err(
+                tr!("Le projet est en lecture seule : aucun terminal ne s'y ouvre.").into(),
+            );
         }
         let lue = self.read(|doc| binome_core::cartes::lire(doc, carte));
         if !lue.is_ok_and(|c| c.manifeste.terminal) {
-            return Err("Ce n'est pas une carte Terminal.".into());
+            return Err(tr!("Ce n'est pas une carte Terminal.").into());
         }
         Ok(())
     }
@@ -228,39 +231,39 @@ impl Room {
         taille: Taille,
     ) -> Result<(), String> {
         self.terminal_permis(carte)?;
-        let room = self.me.upgrade().ok_or("Le projet est fermé.")?;
+        let room = self.me.upgrade().ok_or(tr!("Le projet est fermé."))?;
         let agent = match &lieu {
             Lieu::Agent { id } => {
                 let tous = self.chat().conteneurs_des_agents();
                 let sien = tous.into_iter().find(|c| &c.agent == id);
-                Some(sien.ok_or("Cet agent n'a pas de conteneur en marche.")?)
+                Some(sien.ok_or(tr!("Cet agent n'a pas de conteneur en marche."))?)
             }
             _ => None,
         };
         if lieu == Lieu::Projet && self.chat().moteur_des_recettes(None).await?.is_none() {
-            return Err("Les conteneurs sont coupés : le projet n'a pas de conteneur.".into());
+            return Err(tr!("Les conteneurs sont coupés : le projet n'a pas de conteneur.").into());
         }
         let nom = match (&lieu, &agent) {
-            (Lieu::Pc, _) => "Sur ce PC".to_string(),
-            (_, Some(a)) => format!("Conteneur de {}", a.nom),
-            _ => "Conteneur du projet".to_string(),
+            (Lieu::Pc, _) => tr!("Sur ce PC").to_string(),
+            (_, Some(a)) => tr!("Conteneur de {}", a.nom),
+            _ => tr!("Conteneur du projet").to_string(),
         };
         if lieu == Lieu::Pc {
             if !self.terminal_pc_permis() {
-                return Err("Les terminaux sur ce PC sont coupés dans les réglages.".into());
+                return Err(tr!("Les terminaux sur ce PC sont coupés dans les réglages.").into());
             }
             if !accord {
-                return Err("Un terminal sur ce PC a tous tes droits : confirme-le.".into());
+                return Err(tr!("Un terminal sur ce PC a tous tes droits : confirme-le.").into());
             }
         }
         let (travail, _) = self.chat().lieux_carte(None)?;
         std::fs::create_dir_all(&travail)
-            .map_err(|e| format!("Dossier de travail inutilisable : {e}."))?;
+            .map_err(|e| tr!("Dossier de travail inutilisable : {e}."))?;
         let (s, gestes) = Session::nouvelle(lieu.clone(), &nom);
         self.terminaux.ranger(carte, &s).map_err(|p| match p {
-            Plein::Pris => "Cette carte a déjà un terminal ouvert.".to_string(),
+            Plein::Pris => tr!("Cette carte a déjà un terminal ouvert.").to_string(),
             Plein::Trop => {
-                format!("{MAX} terminaux sont déjà ouverts dans ce projet : ferme-en un.")
+                tr!("{MAX} terminaux sont déjà ouverts dans ce projet : ferme-en un.")
             }
         })?;
         let qui = crate::acteur::humain();
@@ -287,7 +290,7 @@ impl Room {
                 }
             };
             s.vivre(preparation, taille, gestes).await;
-            noter(&room, "Terminal fermé", "terminé");
+            noter(&room, tr!("Terminal fermé"), tr!("terminé"));
         });
         Ok(())
     }

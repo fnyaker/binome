@@ -37,6 +37,7 @@ import ChampConsigne, { AIDE_CONSIGNE } from "./ChampConsigne";
 import { AIDE_RACCOURCI, Choix, Familles, Motifs, Nombre, Raccourci } from "./Champs";
 import DiagnosticSection from "./DiagnosticSection";
 import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
+import ChampLangue from "./ChampLangue";
 import ChampIdentite, { AIDE_IDENTITE } from "./ChampIdentite";
 import JournalTechnique from "./JournalTechnique";
 import EntretienSection from "./EntretienSection";
@@ -53,6 +54,7 @@ import PluginsSection from "./PluginsSection";
 import RaccourcisSection from "./RaccourcisSection";
 import SauvegardesSection from "./SauvegardesSection";
 import RolesSection from "./RolesSection";
+import ModelesImageSection from "./ModelesImageSection";
 import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import ServicesSection from "./ServicesSection";
@@ -150,6 +152,7 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
+      <ChampLangue onChange={(language) => tenter({ ...s(), language })} />
       <Ligne nom="Thème">
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>
@@ -466,6 +469,19 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Barrière renforcée"
+          aide="À l'essai, pour du code dont tu te méfies. Une faille de Linux ne suffit plus pour sortir d'un conteneur, mais lire et écrire beaucoup de petits fichiers est bien plus lent. Il faut Podman et gVisor : lance « sudo binome barriere » sur le serveur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().strongBarrier}
+              onChange={(e) => save({ ...s(), strongBarrier: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Arrêt d'urgence">
         <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>
@@ -719,6 +735,7 @@ export default function SettingsDialog(props: {
                     <VoixSection settings={s()} save={saveVerifie} />
                   </Match>
                   <Match when={id === "images"}>
+                    <ModelesImageSection modeles={s().imageModels ?? []} onChange={(imageModels) => saveVerifie({ ...s(), imageModels })} />
                     <CapturesSection settings={s()} save={save} />
                   </Match>
                   <Match when={id === "flux"}>

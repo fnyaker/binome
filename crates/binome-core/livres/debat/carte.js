@@ -39,7 +39,7 @@ async function lancer(d) {
       await binome.etat.ecrire("debat", { ...d, lance: new Date().toISOString() });
       await binome.flux.lancer("Débat", { question: d.question, position_a: d.a, position_b: d.b, repliques: d.repliques === true, carte: binome.carte.id });
     },
-    "Les deux camps préparent leurs arguments. Une ou deux minutes.",
+    binome.texte("Les deux camps préparent leurs arguments. Une ou deux minutes."),
     "",
   );
   enCours = false;
@@ -49,7 +49,7 @@ async function lancer(d) {
 /** Ce qu'un camp défend, en une phrase. */
 const these = (d, camps, camp) => {
   const i = CAMPS.indexOf(camp);
-  return String(camps[i]?.these || d[camp] || `Position ${camp.toUpperCase()}`);
+  return String(camps[i]?.these || d[camp] || binome.texte("Position {camp}", { camp: camp.toUpperCase() }));
 };
 
 function trancher(d, camps) {
@@ -58,12 +58,15 @@ function trancher(d, camps) {
       const autre = choix.camp === "a" ? "b" : "a";
       const decision =
         choix.camp === "aucun"
-          ? `Ni l'un ni l'autre (${these(d, camps, "a")} ; ${these(d, camps, "b")}).`
-          : `${these(d, camps, choix.camp)}\nÉcarté : ${these(d, camps, autre)}`;
+          ? binome.texte("Ni l'un ni l'autre ({a} ; {b}).", { a: these(d, camps, "a"), b: these(d, camps, "b") })
+          : binome.texte("{choisi}\nÉcarté : {autre}", { choisi: these(d, camps, choix.camp), autre: these(d, camps, autre) });
       const raison = choix.raison.trim();
       const note = {
-        titre: `Décision : ${d.question}`.replace(/\s+/g, " ").slice(0, 80).trim(),
-        texte: `Question : ${d.question}\nDécision : ${decision}${raison ? `\nRaison : ${raison}` : ""}`.slice(0, 2000),
+        titre: binome.texte("Décision : {question}", { question: d.question }).replace(/\s+/g, " ").slice(0, 80).trim(),
+        texte: (raison
+          ? binome.texte("Question : {question}\nDécision : {decision}\nRaison : {raison}", { question: d.question, decision, raison })
+          : binome.texte("Question : {question}\nDécision : {decision}", { question: d.question, decision })
+        ).slice(0, 2000),
       };
       const ancienne = binome.etat.lire("verdict")?.memoire;
       let retenue;
@@ -71,23 +74,23 @@ function trancher(d, camps) {
         retenue = await binome.memoire.retenir(ancienne ? { ...note, id: ancienne } : note);
       } catch (e) {
         // La note a pu être effacée depuis : on en écrit une autre.
-        if (!ancienne || !e.message.includes("introuvable")) throw e;
+        if (!ancienne) throw e;
         retenue = await binome.memoire.retenir(note);
       }
       revient = false;
       await binome.etat.ecrire("verdict", { choix: choix.camp, raison, le: new Date().toISOString(), memoire: retenue.id });
     },
-    "Envoi...",
-    "Décision gardée dans la mémoire du projet : tous les agents la retrouvent.",
+    binome.texte("Envoi..."),
+    binome.texte("Décision gardée dans la mémoire du projet : tous les agents la retrouvent."),
   );
 }
 
 function formulaire(d, camps) {
-  const raison = element("textarea", { id: "raison", rows: 2, value: choix.raison, placeholder: "Ce qui t'a convaincu, avec tes mots" });
+  const raison = element("textarea", { id: "raison", rows: 2, value: choix.raison, placeholder: binome.texte("Ce qui t'a convaincu, avec tes mots") });
   raison.oninput = () => (choix.raison = raison.value);
-  const groupe = element("div", { className: "actions", role: "group", ariaLabel: "Ta décision" });
-  const valider = element("button", { textContent: "Trancher", className: "primaire", disabled: !choix.camp });
-  for (const [camp, nom] of [["a", "A a raison"], ["b", "B a raison"], ["aucun", "Ni l'un ni l'autre"]]) {
+  const groupe = element("div", { className: "actions", role: "group", ariaLabel: binome.texte("Ta décision") });
+  const valider = element("button", { textContent: binome.texte("Trancher"), className: "primaire", disabled: !choix.camp });
+  for (const [camp, nom] of [["a", binome.texte("A a raison")], ["b", binome.texte("B a raison")], ["aucun", binome.texte("Ni l'un ni l'autre")]]) {
     const p = bouton(
       nom,
       () => {
@@ -100,7 +103,7 @@ function formulaire(d, camps) {
     p.setAttribute("aria-pressed", String(choix.camp === camp));
     groupe.append(p);
   }
-  const f = element("form", { id: "trancher" }, element("label", { textContent: "À toi de trancher", htmlFor: "raison" }), groupe, raison, element("div", {}, valider));
+  const f = element("form", { id: "trancher" }, element("label", { textContent: binome.texte("À toi de trancher"), htmlFor: "raison" }), groupe, raison, element("div", {}, valider));
   f.onsubmit = (e) => {
     e.preventDefault();
     void trancher(d, camps);
@@ -109,27 +112,33 @@ function formulaire(d, camps) {
 }
 
 function decision(d, camps, v) {
-  const quoi = CAMPS.includes(v.choix) ? these(d, camps, v.choix) : "Ni l'un ni l'autre.";
+  const decrite = { question: d.question.slice(0, 1000), raison: String(v.raison ?? "").slice(0, 1500) };
+  const quoi = CAMPS.includes(v.choix) ? these(d, camps, v.choix) : binome.texte("Ni l'un ni l'autre.");
   return element(
     "article",
     { className: "choisi" },
-    element("p", { className: "etiquette", textContent: "Ta décision" }),
+    element("p", { className: "etiquette", textContent: binome.texte("Ta décision") }),
     element("p", {}, ...riche(quoi)),
     ...(v.raison ? [element("p", { className: "texte", textContent: v.raison })] : []),
     element(
       "div",
       { className: "actions" },
       bouton(
-        "Le dire à l'agent",
+        binome.texte("Le dire à l'agent"),
         () =>
           essayer(
-            () => binome.demander(`J'ai tranché. Question : ${d.question.slice(0, 1000)}\nDécision : ${quoi.slice(0, 1000)}${v.raison ? `\nRaison : ${v.raison.slice(0, 1500)}` : ""}\nTiens-en compte.`),
-            "Envoi...",
-            "Envoyé à l'agent.",
+            () =>
+              binome.demander(
+                v.raison
+                  ? binome.texte("J'ai tranché. Question : {question}\nDécision : {decision}\nRaison : {raison}\nTiens-en compte.", { ...decrite, decision: quoi.slice(0, 1000) })
+                  : binome.texte("J'ai tranché. Question : {question}\nDécision : {decision}\nTiens-en compte.", { ...decrite, decision: quoi.slice(0, 1000) }),
+              ),
+            binome.texte("Envoi..."),
+            binome.texte("Envoyé à l'agent."),
           ),
         "primaire",
       ),
-      bouton("Changer d'avis", () => {
+      bouton(binome.texte("Changer d'avis"), () => {
         revient = true;
         Object.assign(choix, { camp: v.choix, raison: v.raison ?? "" });
         dessiner();
@@ -172,8 +181,8 @@ function redessiner() {
   if (!Array.isArray(camps)) {
     if (!enCours)
       vue.push(
-        element("p", { className: "aide", textContent: "Pas encore d'arguments. S'ils n'arrivent pas, regarde le flux Débat ou relance." }),
-        element("div", { className: "actions" }, bouton("Relancer", () => lancer(d), "primaire"), bouton("Nouveau débat", nouveau)),
+        element("p", { className: "aide", textContent: binome.texte("Pas encore d'arguments. S'ils n'arrivent pas, regarde le flux Débat ou relance.") }),
+        element("div", { className: "actions" }, bouton(binome.texte("Relancer"), () => lancer(d), "primaire"), bouton(binome.texte("Nouveau débat"), nouveau)),
       );
   } else {
     vue.push(
@@ -184,17 +193,17 @@ function redessiner() {
           element(
             "article",
             { className: verdict?.choix === camp ? "choisi" : "" },
-            element("p", { className: "etiquette", textContent: `Position ${camp.toUpperCase()}` }),
+            element("p", { className: "etiquette", textContent: binome.texte("Position {camp}", { camp: camp.toUpperCase() }) }),
             element("h3", {}, ...riche(these(d, camps, camp))),
             element("ul", {}, ...lignes(camps[i]?.arguments).map((l) => element("li", {}, ...riche(l)))),
-            ...(camps[i]?.faille ? [element("p", { className: "aide" }, "Aurait tort si : ", ...riche(camps[i].faille))] : []),
-            ...(repliques?.[i]?.texte ? [element("p", { className: "texte" }, "Réplique : ", ...riche(repliques[i].texte))] : []),
+            ...(camps[i]?.faille ? [element("p", { className: "aide" }, ...riche(binome.texte("Aurait tort si : {faille}", { faille: camps[i].faille })))] : []),
+            ...(repliques?.[i]?.texte ? [element("p", { className: "texte" }, ...riche(binome.texte("Réplique : {texte}", { texte: repliques[i].texte })))] : []),
           ),
         ),
       ),
     );
     vue.push(verdict && !revient ? decision(d, camps, verdict) : formulaire(d, camps));
-    if (!enCours) vue.push(element("div", {}, bouton("Nouveau débat", nouveau, "discret")));
+    if (!enCours) vue.push(element("div", {}, bouton(binome.texte("Nouveau débat"), nouveau, "discret")));
   }
   $("debat").replaceChildren(...vue);
 }

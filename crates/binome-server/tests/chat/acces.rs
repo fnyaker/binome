@@ -98,7 +98,7 @@ impl Loin {
     }
 
     /// Une requête de l'appareil, telle que Tailscale Serve la transmet.
-    fn depuis(&self, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
+    pub(super) fn depuis(&self, methode: &str, port: u16, chemin: &str) -> reqwest::RequestBuilder {
         self.vers(&format!("{NOM}:{port}"), methode, port, chemin)
     }
 
@@ -1091,4 +1091,61 @@ async fn the_local_certificate_serves_https_only_after_a_restart_too() {
         .header("host", format!("127.0.0.1:{port}"))
         .header("x-binome-token", TOKEN);
     assert_eq!(triche.send().await.unwrap().status(), 403);
+}
+
+#[tokio::test]
+async fn a_paired_device_keeps_its_own_subscription_until_it_is_removed() {
+    let l = loin().await;
+    l.activer().await;
+    let jeton = l.associer("Téléphone").await;
+    let autre = l.associer("Tablette").await;
+    let abonnement = |n: u8| {
+        json!({
+            "adresse": format!("https://web.push.apple.com/{n}"),
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+        })
+    };
+    let siens = async |jeton: &str| {
+        let (code, r) = l.api(jeton, "GET", "/api/sonnerie", Value::Null).await;
+        assert_eq!(code, 200, "{r}");
+        let l = json_de(&r)["abonnements"].as_array().unwrap().clone();
+        l.iter()
+            .map(|a| a["adresse"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    // Sans droit sur les réglages : c'est son propre téléphone. Un seul
+    // abonnement par appareil, le dernier.
+    for (j, n) in [(&jeton, 1), (&jeton, 2), (&autre, 3)] {
+        assert_eq!(l.api(j, "PUT", "/api/sonnerie", abonnement(n)).await.0, 204);
+    }
+    assert_eq!(siens(&jeton).await, ["https://web.push.apple.com/2"]);
+    assert_eq!(siens(&autre).await, ["https://web.push.apple.com/3"]);
+    // Il ne touche pas à celui d'un autre.
+    let sien = json!({ "adresse": "https://web.push.apple.com/3" });
+    assert_eq!(
+        l.api(&jeton, "DELETE", "/api/sonnerie", sien.clone())
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        l.api(&jeton, "POST", "/api/sonnerie/essai", sien).await.0,
+        409
+    );
+    assert_eq!(siens(&autre).await.len(), 1);
+    // Retiré, il est oublié ; l'autre reste.
+    let (_, etat) = l.pc("GET", "", json!(null)).await;
+    let id = etat["appareils"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        l.pc("DELETE", &format!("/appareils/{id}"), json!(null))
+            .await
+            .0,
+        200
+    );
+    let garde = std::fs::read_to_string(l.e.data.path().join(".sonnerie.json")).unwrap();
+    assert!(
+        !garde.contains("apple.com/2") && garde.contains("apple.com/3"),
+        "{garde}"
+    );
 }

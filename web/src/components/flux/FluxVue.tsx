@@ -21,6 +21,7 @@ import QuestionFlux, { CarteQuestion, type PropsNative } from "./Question";
 import SuiviFlux, { EtatRecit, creerHeure, dureeDe } from "./SuiviFlux";
 import { titreElement } from "./reglages";
 import "../../flux.css";
+import { tr } from "../../langues/langue";
 
 type Vue = { genre: "liste" } | { genre: "flux"; id: string } | { genre: "suivi"; execution: string };
 type Onglet = "flux" | "cours" | "historique";
@@ -88,16 +89,16 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
   const creer = (f: Flux) => {
     let id = "";
     const nom = nomLibre(f.nom, fiches().map((x) => x.nom));
-    sync.edit((d) => (id = creerFlux(d, { ...confier(f, props.agents.map((a) => a.name)), nom })), `nouveau flux ${nom}`);
+    sync.edit((d) => (id = creerFlux(d, { ...confier(f, props.agents.map((a) => a.name)), nom })), tr("nouveau flux {nom}", { nom }));
     if (!id) return;
     setNeuf(false);
     ouvrir(id);
   };
   const Choix = () => (
     <div class="flux-neufs">
-      <button class="flux-modele" onClick={() => creer(fluxNeuf("Nouveau flux", props.agents[0]?.name))}>
-        <strong>Partir de zéro</strong>
-        <span class="muted small">Un départ, une étape, et tu dessines la suite.</span>
+      <button class="flux-modele" onClick={() => creer(fluxNeuf(tr("Nouveau flux"), props.agents[0]?.name))}>
+        <strong>{tr("Partir de zéro")}</strong>
+        <span class="muted small">{tr("Un départ, une étape, et tu dessines la suite.")}</span>
       </button>
       <For each={parNiveau(modeles.latest ?? [])}>
         {(g) => (
@@ -108,13 +109,13 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
                 <div class="flux-modele-garde">
                   <button class="flux-modele" onClick={() => creer(m.flux)}>
                     <strong>{m.flux.nom}</strong>
-                    <span class="muted small">{m.flux.description || `Version ${m.version}`}</span>
+                    <span class="muted small">{m.flux.description || tr("Version {version}", { version: m.version })}</span>
                   </button>
                   <Show when={aToi(m)}>
                     <button
                       class="icon"
-                      aria-label={`Ne plus garder ${m.flux.nom}`}
-                      title="Ne plus garder ce modèle"
+                      aria-label={tr("Ne plus garder {nom}", { nom: m.flux.nom })}
+                      title={tr("Ne plus garder ce modèle")}
                       onClick={() => agir(async () => (await api.modeles.effacer(sync.projectId, m), await refetch()))}
                     >
                       <Icone nom="fermer" taille={14} />
@@ -127,8 +128,8 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
         )}
       </For>
       <button class="flux-modele" onClick={() => setPartage(true)}>
-        <strong>Ouvrir un fichier partagé…</strong>
-        <span class="muted small">Un flux qu'on t'a donné.</span>
+        <strong>{tr("Ouvrir un fichier partagé…")}</strong>
+        <span class="muted small">{tr("Un flux qu'on t'a donné.")}</span>
       </button>
     </div>
   );
@@ -158,9 +159,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
               <span class="muted small mono">{dureeDe(r(), heure())}</span>
               <EtatRecit recit={r()} />
               <Show when={p.arreter}>
-                <button class="petit" aria-label={`Arrêter ${r().nom}`} onClick={() => agir(() => api.flux.arreter(sync.projectId, id))}>
-                  Arrêter
-                </button>
+                <button class="petit" aria-label={tr("Arrêter {nom}", { nom: r().nom })} onClick={() => agir(() => api.flux.arreter(sync.projectId, id))}>{tr("Arrêter")}</button>
               </Show>
             </li>
           );
@@ -183,32 +182,30 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
             </Show>
           </button>
           <Show when={!f().aValider} fallback={
-            <button class="petit primary" onClick={() => ouvrir(p.id)}>
-              Relire
-            </button>
+            <button class="petit primary" onClick={() => ouvrir(p.id)}>{tr("Relire")}</button>
           }>
-            <button class="petit" aria-expanded={entreeDe(f()).length > 0 ? aLancer() === p.id : undefined} aria-label={`Lancer ${f().nom}`} onClick={() => lancer(f())}>
+            <button class="petit" aria-expanded={entreeDe(f()).length > 0 ? aLancer() === p.id : undefined} aria-label={tr("Lancer {nom}", { nom: f().nom })} onClick={() => lancer(f())}>
               <Icone nom="lecture" taille={16} />
-              Lancer
+              {tr("Lancer")}
             </button>
           </Show>
         </div>
         <div class="flux-fiche-pied">
           <Show when={f().aValider}>
-            <span class="carte-marque attention">À valider</span>
+            <span class="carte-marque attention">{tr("À valider")}</span>
           </Show>
           <Show when={f().auteurNom}>
-            <span class="muted small">Écrit par {f().auteurNom}</span>
+            <span class="muted small">{tr("Écrit par {auteurNom}", { auteurNom: f().auteurNom })}</span>
           </Show>
           <Show when={lance().length > 0}>
-            <label class="flux-case small" title="Éteint, il ne part plus tout seul ; « Lancer » marche toujours">
+            <label class="flux-case small" title={tr("Éteint, il ne part plus tout seul ; « Lancer » marche toujours")}>
               <input
                 type="checkbox"
-                aria-label={`${f().nom} part tout seul`}
+                aria-label={tr("{nom} part tout seul", { nom: f().nom })}
                 checked={f().actif}
                 onChange={(e) => {
                   const v = e.currentTarget.checked;
-                  sync.edit((d) => reglerFlux(d, p.id, "actif", v), `flux ${f().nom} ${v ? "allumé" : "éteint"}`);
+                  sync.edit((d) => reglerFlux(d, p.id, "actif", v), v ? tr("flux {nom} allumé", { nom: f().nom }) : tr("flux {nom} éteint", { nom: f().nom }));
                 }}
               />
               <span class="muted">{lance().join(", ")}</span>
@@ -216,7 +213,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
           </Show>
           <Show when={der()}>
             {(r) => (
-              <button class="flux-derniere" aria-label={`Dernière exécution de ${f().nom}`} onClick={() => suivre(r().id)}>
+              <button class="flux-derniere" aria-label={tr("Dernière exécution de {nom}", { nom: f().nom })} onClick={() => suivre(r().id)}>
                 <EtatRecit recit={r()} />
                 <span class="muted small">{enCours(r()) ? dureeDe(r(), heure()) : ilYA(r().debut, heure())}</span>
               </button>
@@ -231,9 +228,9 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
   };
 
   const ONGLETS = (): { id: Onglet; nom: string }[] => [
-    { id: "flux", nom: "Flux" },
-    { id: "cours", nom: tournent().length > 0 ? `En cours (${tournent().length})` : "En cours" },
-    { id: "historique", nom: "Historique" },
+    { id: "flux", nom: tr("Flux") },
+    { id: "cours", nom: tournent().length > 0 ? tr("En cours ({length})", { length: tournent().length }) : tr("En cours") },
+    { id: "historique", nom: tr("Historique") },
   ];
   /** Dans la carte, ces touches sont à elle : elles ne touchent pas au canevas. */
   const surTouche = (e: KeyboardEvent) => {
@@ -257,7 +254,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
           fallback={
             <>
               <div class="flux-barre">
-                <div class="onglets" role="tablist" aria-label="Flux de travail">
+                <div class="onglets" role="tablist" aria-label={tr("Flux de travail")}>
                   <For each={["flux", "cours", "historique"] as Onglet[]}>
                     {(o) => (
                       <button role="tab" class="petit" aria-selected={onglet() === o ? "true" : "false"} onClick={() => setOnglet(o)}>
@@ -270,7 +267,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
                   <span class="flux-barre-fin">
                     <button class="petit" aria-expanded={neuf() ? "true" : "false"} onClick={() => setNeuf(!neuf())}>
                       <Icone nom="plus" taille={16} />
-                      Nouveau flux
+                      {tr("Nouveau flux")}
                     </button>
                   </span>
                 </Show>
@@ -286,10 +283,13 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
                   <Match when={onglet() === "flux"}>
                     <Show when={ids().length === 0}>
                       <div class="flux-accueil">
-                        <h3>Aucun flux pour l'instant</h3>
+                        <h3>{tr("Aucun flux pour l'instant")}</h3>
                         <p class="muted">
-                          Un flux enchaîne des étapes : un agent écrit, un autre relit, un script vérifie, tu tranches. Pars d'un modèle, ou demande-en un à
-                          {props.agents[0] ? ` ${props.agents[0].name}` : " un agent"}.
+                          {props.agents[0]
+                            ? tr("Un flux enchaîne des étapes : un agent écrit, un autre relit, un script vérifie, tu tranches. Pars d'un modèle, ou demande-en un à {agent}.", {
+                                agent: props.agents[0].name,
+                              })
+                            : tr("Un flux enchaîne des étapes : un agent écrit, un autre relit, un script vérifie, tu tranches. Pars d'un modèle, ou demande-en un à un agent.")}
                         </p>
                       </div>
                     </Show>
@@ -301,10 +301,10 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
                     </ul>
                   </Match>
                   <Match when={onglet() === "cours"}>
-                    <Lignes liste={tournent()} vide="Rien ne tourne." arreter />
+                    <Lignes liste={tournent()} vide={tr("Rien ne tourne.")} arreter />
                   </Match>
                   <Match when={onglet() === "historique"}>
-                    <Lignes liste={passees()} vide={histoire.loading ? "Lecture…" : "Aucun flux n'a encore tourné."} />
+                    <Lignes liste={passees()} vide={histoire.loading ? tr("Lecture…") : tr("Aucun flux n'a encore tourné.")} />
                   </Match>
                 </Switch>
               </div>

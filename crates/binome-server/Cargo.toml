@@ -9,17 +9,19 @@ license.workspace = true
 time.workspace = true
 jiff.workspace = true
 binome-core.workspace = true
+binome-langue.workspace = true
 binome-flux.workspace = true
 mutants.workspace = true
 binome-store.workspace = true
 binome-connaissances.workspace = true
 binome-agents.workspace = true
+binome-images.workspace = true
 binome-connecteur = { path = "../binome-connecteur" }
 binome-distant = { path = "../binome-distant" }
 binome-machines = { path = "../binome-machines" }
 binome-maitre = { path = "../binome-maitre" }
 binome-miroir = { path = "../binome-miroir" }
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
 binome-partage = { path = "../binome-partage" }
 binome-voix.workspace = true
 anyhow.workspace = true
@@ -55,6 +57,7 @@ libc.workspace = true
 pty-process.workspace = true
 regex.workspace = true
 rcgen.workspace = true
+ring.workspace = true
 rustls.workspace = true
 tokio-rustls.workspace = true
 qrcode.workspace = true

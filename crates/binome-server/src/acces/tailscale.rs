@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -32,7 +33,7 @@ async fn lancer(outil: &Path, args: &[String], delai: Duration) -> Result<String
         .kill_on_drop(true);
     let mut enfant = binome_agents::detect::spawn(&mut commande)
         .await
-        .map_err(|e| format!("tailscale : {e}"))?;
+        .map_err(|e| tr!("tailscale : {e}"))?;
     let (mut o, mut e) = (enfant.stdout.take().unwrap(), enfant.stderr.take().unwrap());
     let (mut sortie, mut erreurs) = (Vec::new(), Vec::new());
     let fini = tokio::time::timeout(delai, async {
@@ -50,9 +51,9 @@ async fn lancer(outil: &Path, args: &[String], delai: Duration) -> Result<String
         .collect::<Vec<_>>()
         .join("\n");
     Err(match (dit.is_empty(), fini.is_ok()) {
-        (false, _) => format!("Tailscale a répondu : {dit}"),
-        (true, true) => "Tailscale a échoué sans rien dire.".into(),
-        (true, false) => "Tailscale ne répond pas.".into(),
+        (false, _) => tr!("Tailscale a répondu : {dit}"),
+        (true, true) => tr!("Tailscale a échoué sans rien dire.").into(),
+        (true, false) => tr!("Tailscale ne répond pas.").into(),
     })
 }
 

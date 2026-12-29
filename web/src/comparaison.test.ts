@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { choisirLangue } from "./langues/langue";
 import { type Pixels, SEUIL, ecarts, partDite } from "./comparaison";
 
 const image = (width: number, ...pixels: number[][]): Pixels => ({
@@ -84,4 +85,10 @@ describe("comparer deux images", () => {
     [0.0234, "2,3 % a changé"],
     [1, "100 % a changé"],
   ])("dit %s", (part, mot) => expect(partDite(part)).toBe(mot));
+});
+
+it("la part changée s'écrit à la façon de la région", () => {
+  choisirLangue("en", { "{part} % a changé": "{part}% changed" });
+  expect(partDite(0.1234)).toBe("12.3% changed");
+  choisirLangue("fr", {});
 });

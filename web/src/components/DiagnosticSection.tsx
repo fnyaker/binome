@@ -5,6 +5,7 @@ import { api } from "../api";
 import { ETATS, bilan, parGroupe, rapport, redetecter } from "../diagnostic";
 import { errorText } from "../dossiers";
 import { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Rubrique « Diagnostic » : ce dont Binome se sert sur ce PC, ce qui manque,
  * pourquoi et quoi faire (docs/diagnostic.md). */
@@ -33,21 +34,19 @@ export default function DiagnosticSection() {
       await navigator.clipboard.writeText(rapport(d()!));
       setCopie(true);
     } catch {
-      setErreur("Le navigateur a refusé la copie.");
+      setErreur(tr("Le navigateur a refusé la copie."));
     }
   };
 
   return (
     <>
-      <Groupe cle="Diagnostic du PC" nu>
+      <Groupe cle={tr("Diagnostic du PC")} nu>
         <div class="diagnostic-tete" aria-busy={occupe() || lu.loading}>
-          <p role="status">{occupe() || !d() ? (lu.error ? "" : "Binome regarde ce PC…") : bilan(d()!.points)}</p>
-          <button onClick={copier} disabled={!d()} title="Sans secret ni nom de ton dossier personnel">
-            {copie() ? "Rapport copié" : "Copier le rapport"}
+          <p role="status">{occupe() || !d() ? (lu.error ? "" : tr("Binome regarde ce PC…")) : bilan(d()!.points)}</p>
+          <button onClick={copier} disabled={!d()} title={tr("Sans secret ni nom de ton dossier personnel")}>
+            {copie() ? tr("Rapport copié") : tr("Copier le rapport")}
           </button>
-          <button onClick={relancer} disabled={occupe() || lu.loading}>
-            Relancer
-          </button>
+          <button onClick={relancer} disabled={occupe() || lu.loading}>{tr("Relancer")}</button>
         </div>
         <Show when={erreur() ?? (lu.error && errorText(lu.error))}>
           <p class="error small" role="alert">

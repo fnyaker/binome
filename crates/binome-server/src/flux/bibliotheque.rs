@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use binome_core::Actor;
 use binome_core::modeles::{Modele, Niveau, identifiant};
 use binome_flux::{Flux, livres};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -55,12 +56,12 @@ impl Room {
     fn garder_flux(&self, actor: &Actor, id: &str, niveau: Niveau) -> Result<Modele, String> {
         let f = self.fiche_flux(id)?;
         if f.a_valider {
-            return Err("Relis et valide ce flux avant d'en faire un modèle.".into());
+            return Err(tr!("Relis et valide ce flux avant d'en faire un modèle.").into());
         }
         let mut flux = f.flux;
         let id = identifiant(&flux.nom);
         if id.is_empty() {
-            return Err("Donne au flux un nom avec une lettre ou un chiffre.".into());
+            return Err(tr!("Donne au flux un nom avec une lettre ou un chiffre.").into());
         }
         if niveau == Niveau::Commun {
             livres::detacher(&mut flux);

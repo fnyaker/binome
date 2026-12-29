@@ -8,10 +8,11 @@ import { Attente } from "./Image";
 import type { ContexteFichier } from "./contexte";
 import { Rien, Telecharger } from "./Outils";
 import VuePdf from "./Pdf";
+import { tr } from "../../langues/langue";
 
 const EN_COURS: Partial<Record<EtatDocument["etat"], string>> = {
-  preparation: "Préparation de l'affichage des documents…",
-  conversion: "Conversion du document…",
+  preparation: tr("Préparation de l'affichage des documents…"),
+  conversion: tr("Conversion du document…"),
 };
 
 export default function VueBureau(props: { f: ContexteFichier }) {
@@ -42,9 +43,7 @@ export default function VueBureau(props: { f: ContexteFichier }) {
 
   const Reessayer = () => (
     <Show when={!f.seule()}>
-      <button class="court" onClick={() => void demander(true)}>
-        Réessayer
-      </button>
+      <button class="court" onClick={() => void demander(true)}>{tr("Réessayer")}</button>
     </Show>
   );
   const Avis = (p: { children: JSX.Element }) => (
@@ -59,14 +58,10 @@ export default function VueBureau(props: { f: ContexteFichier }) {
       fallback={
         <Switch fallback={<Attente erreur={erreur()} onReessayer={() => void demander()} />}>
           <Match when={!erreur() && etat()?.etat === "a-preparer"}>
-            <Rien icone="document" titre="Voir les documents de bureau">
-              <p>
-                Binome les convertit avec LibreOffice, dans un conteneur sans réseau. Il faut le télécharger une fois{"\u00a0"}:{"\u00a0"}environ 1{"\u00a0"}Go, quelques minutes.
-              </p>
+            <Rien icone="document" titre={tr("Voir les documents de bureau")}>
+              <p>{tr("Binome les convertit avec LibreOffice, dans un conteneur sans réseau. Il faut le télécharger une fois\u00a0:\u00a0environ 1\u00a0Go, quelques minutes.")}</p>
               <Show when={!f.seule()}>
-                <button class="court primary" onClick={() => void demander(true)}>
-                  Préparer l'affichage des documents
-                </button>
+                <button class="court primary" onClick={() => void demander(true)}>{tr("Préparer l'affichage des documents")}</button>
               </Show>
               <Telecharger f={f} />
             </Rien>
@@ -75,7 +70,7 @@ export default function VueBureau(props: { f: ContexteFichier }) {
             {(mot) => (
               <Rien icone="document" titre={mot()}>
                 <Show when={etat()?.etat === "preparation"}>
-                  <p>Environ 1 Go à télécharger, une seule fois. Tu peux continuer pendant ce temps.</p>
+                  <p>{tr("Environ 1 Go à télécharger, une seule fois. Tu peux continuer pendant ce temps.")}</p>
                 </Show>
                 <progress class="fichier-attente" aria-label={mot()} />
                 <Telecharger f={f} />
@@ -83,7 +78,7 @@ export default function VueBureau(props: { f: ContexteFichier }) {
             )}
           </Match>
           <Match when={!erreur() && etat()?.etat === "erreur"}>
-            <Rien icone="document" titre="Ce document ne s'affiche pas.">
+            <Rien icone="document" titre={tr("Ce document ne s'affiche pas.")}>
               <p class="error">{etat()!.raison}</p>
               <Reessayer />
               <Telecharger f={f} />
@@ -97,14 +92,14 @@ export default function VueBureau(props: { f: ContexteFichier }) {
           <Show when={erreur() ?? (etat()?.etat === "erreur" ? etat()!.raison : null)}>
             {(e) => (
               <Avis>
-                <span>La nouvelle version ne s'affiche pas : {e()}</span>
+                <span>{tr("La nouvelle version ne s'affiche pas : {e}", { e: e() })}</span>
                 <Reessayer />
               </Avis>
             )}
           </Show>
           <Show when={!erreur() && enCours()}>
             <Avis>
-              <span>Le document a changé : sa nouvelle version arrive.</span>
+              <span>{tr("Le document a changé : sa nouvelle version arrive.")}</span>
             </Avis>
           </Show>
           <VuePdf f={f} adresse={adresse()} />

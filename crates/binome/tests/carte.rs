@@ -6,13 +6,19 @@ use std::process::{Child, Command, Output, Stdio};
 
 use serde_json::Value;
 
+/// La commande, dans un dossier `ici`, avec un Binome installé en français.
+fn commande(args: &[&str], ici: &Path) -> Command {
+    let data = ici.join("donnees");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("reglages.json"), r#"{"language":"fr"}"#).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_binome"));
+    c.arg("--data").arg(data).arg("carte").args(args);
+    c.current_dir(ici);
+    c
+}
+
 fn binome(args: &[&str], ici: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_binome"))
-        .arg("carte")
-        .args(args)
-        .current_dir(ici)
-        .output()
-        .unwrap()
+    commande(args, ici).output().unwrap()
 }
 
 /// Un moteur d'essai, arrêté quoi qu'il arrive.
@@ -37,16 +43,23 @@ fn essayer(ici: &Path, options: &[&str]) -> Essai {
     std::fs::set_permissions(faux.join("xdg-open"), droits).unwrap();
     let chemins = std::env::var("PATH").unwrap_or_default();
     Essai(
-        Command::new(env!("CARGO_BIN_EXE_binome"))
-            .args(["carte", "essayer", "jauge", "--port-essai", "0"])
+        commande(&["essayer", "jauge", "--port-essai", "0"], ici)
             .args(options)
             .env("PATH", format!("{}:{chemins}", faux.display()))
-            .current_dir(ici)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap(),
     )
+}
+
+#[test]
+fn the_help_is_in_the_language_of_the_settings() {
+    let t = tempfile::tempdir().unwrap();
+    let r = binome(&["--help"], t.path());
+    assert!(r.status.success());
+    let aide = String::from_utf8_lossy(&r.stdout).to_string();
+    assert!(aide.contains("Prépare un dossier"), "{aide}");
 }
 
 #[test]
@@ -109,4 +122,22 @@ fn a_trial_opens_in_the_browser() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     panic!("{dit:?} ne s'est pas ouvert");
+}
+
+/// Le gabarit s'écrit dans la langue de Binome ; sans réglage, en anglais.
+#[test]
+fn a_new_card_speaks_the_language_of_binome() {
+    let t = tempfile::tempdir().unwrap();
+    assert!(binome(&["nouvelle", "a"], t.path()).status.success());
+    let r = Command::new(env!("CARGO_BIN_EXE_binome"))
+        .arg("--data")
+        .arg(t.path().join("vide"))
+        .args(["carte", "nouvelle", "b"])
+        .current_dir(t.path())
+        .status()
+        .unwrap();
+    assert!(r.success());
+    let html = |d: &str| std::fs::read_to_string(t.path().join(d).join("carte.html")).unwrap();
+    assert!(html("a").contains(">Ajouter</button>"), "{}", html("a"));
+    assert!(html("b").contains(">Add</button>"), "{}", html("b"));
 }

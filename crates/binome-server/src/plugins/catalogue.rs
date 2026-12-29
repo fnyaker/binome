@@ -1,20 +1,21 @@
 //! Les plugins que Binome propose sans les contenir (`docs/plugins.md` § 7), et
 //! les cartes de plugin qui ouvrent un fichier (§ 6).
 
+use binome_agents::versions::Version;
 use binome_core::fichiers::{Chemin, Motif};
+use binome_core::plugins::{est_empreinte, est_nom};
 use binome_store::ProjectInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::depot::{Depot, Installe};
-use super::paquet::Ouvre;
+use super::paquet::{Fiche, Ouvre};
 
 /// Un plugin proposé : assez pour le montrer et le reconnaître.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Propose {
     pub(crate) nom: String,
-    titre: String,
+    pub(crate) titre: String,
     version: String,
     pub(crate) empreinte: String,
     pub(crate) adresse: String,
@@ -33,9 +34,40 @@ pub(crate) fn livre() -> Vec<Propose> {
         .expect("le catalogue livré est lisible")
 }
 
+/// Le dossier où un paquet est publié.
+fn publie_dans(adresse: &str) -> Option<&str> {
+    adresse.rsplit_once('/').map(|(d, _)| d)
+}
+
+/// Deux paquets publiés au même endroit.
+pub(crate) fn meme_source(a: Option<&str>, b: Option<&str>) -> bool {
+    a.and_then(publie_dans)
+        .is_some_and(|d| b.and_then(publie_dans) == Some(d))
+}
+
 impl Propose {
-    pub(crate) fn vu(&self, ici: &[Installe]) -> Value {
+    /// Lisible, et publié à côté du catalogue (`base`).
+    pub(crate) fn fiable(&self, base: &str) -> bool {
+        est_nom(&self.nom)
+            && est_empreinte(&self.empreinte)
+            && publie_dans(&self.adresse) == Some(base)
+            && self.ouvre.iter().all(|o| Motif::lire(&o.motif).is_ok())
+    }
+
+    /// Il remplace celui-ci : même endroit, et pas plus ancien.
+    pub(crate) fn suit(&self, f: &Fiche) -> bool {
+        let versions = Version::lire(&self.version).zip(Version::lire(&f.version));
+        self.nom == f.nom
+            && self.empreinte != f.empreinte
+            && meme_source(Some(&self.adresse), f.adresse.as_deref())
+            && versions.is_some_and(|(neuve, ici)| !ici.plus_recente_que(&neuve))
+    }
+
+    /// `en_plus` : les droits que sa nouvelle version demande, et qui attendent
+    /// un accord.
+    pub(crate) fn vu(&self, ici: &[Installe], en_plus: &[String]) -> Value {
         json!({
+            "enPlus": en_plus,
             "nom": self.nom, "titre": self.titre, "version": self.version,
             "empreinte": self.empreinte, "description": self.description,
             "licence": self.licence, "poids": self.poids,
@@ -125,7 +157,6 @@ pub(crate) fn avec(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use binome_core::plugins::{est_empreinte, est_nom};
 
     #[test]
     fn the_shipped_catalogue_can_be_used() {
@@ -137,6 +168,29 @@ mod tests {
                 Motif::lire(&o.motif).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn a_published_line_must_be_beside_its_catalogue() {
+        let bon = json!({ "nom": "m", "titre": "M", "version": "1.0.0",
+            "empreinte": "a".repeat(64), "adresse": "https://a.fr/p/m.zip", "description": "",
+            "licence": "MIT", "poids": 1,
+            "ouvre": [{ "motif": "*.csv", "modele": "m", "parametre": "f" }] });
+        let fiable = |champ: &str, v: Value| {
+            let mut l = bon.clone();
+            l[champ] = v;
+            let p: Propose = serde_json::from_value(l).unwrap();
+            p.fiable("https://a.fr/p")
+        };
+        assert!(fiable("nom", json!("m")));
+        assert!(!fiable("nom", json!("../m")));
+        assert!(!fiable("empreinte", json!("a")));
+        for a in ["https://a.fr/m.zip", "https://b.fr/p/m.zip", "m.zip"] {
+            assert!(!fiable("adresse", json!(a)), "{a}");
+        }
+        let motif = json!([{ "motif": "../*", "modele": "m", "parametre": "f" }]);
+        assert!(!fiable("ouvre", motif));
+        assert!(!meme_source(None, None) && !meme_source(Some("a"), Some("a")));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! des accolades n'est jamais relue.
 
 use binome_core::modeles::identifiant;
+use binome_langue::tr;
 use serde_json::{Map, Value};
 
 /// Ce que le flux a reçu, et ce que donne l'étape d'avant.
@@ -23,10 +24,10 @@ fn decouper(texte: &str) -> Result<Vec<Morceau<'_>>, String> {
     while let Some((avant, suite)) = reste.split_once("{{") {
         let (dedans, apres) = suite
             .split_once("}}")
-            .ok_or("Des accolades « {{ » ne sont pas refermées.")?;
+            .ok_or(tr!("Des accolades « {{{{ » ne sont pas refermées."))?;
         let chemin: Vec<&str> = dedans.trim().split('.').map(str::trim).collect();
         if chemin.iter().any(|c| c.is_empty()) {
-            return Err(format!("« {{{{{dedans}}}}} » ne désigne aucune valeur."));
+            return Err(tr!("« {{{{{dedans}}}}} » ne désigne aucune valeur."));
         }
         if !avant.is_empty() {
             out.push(Morceau::Texte(avant));

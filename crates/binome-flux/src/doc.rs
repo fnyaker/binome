@@ -8,6 +8,7 @@
 
 use binome_core::loro::{Container, LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 use binome_core::{CoreError, Result, new_id};
+use binome_langue::tr;
 use serde_json::{Map, Value};
 
 use crate::modele::{Flux, Lien, Noeud, Sorte};
@@ -144,7 +145,7 @@ pub fn trouver(doc: &LoroDoc, reference: &str) -> Option<Fiche> {
 fn existant(doc: &LoroDoc, id: &str) -> Result<LoroMap> {
     table(doc)
         .and_then(|t| carte(&t, id))
-        .ok_or_else(|| CoreError::NotFound(format!("flux {id}")))
+        .ok_or_else(|| CoreError::NotFound(tr!("flux {id}")))
 }
 
 /// Écrit une valeur seulement si elle change : l'autre garde ses gestes.

@@ -1,4 +1,5 @@
 import type { HarnessPrefs, LieuDeTravail } from "./api";
+import { tr } from "./langues/langue";
 
 /** Où un agent peut travailler (docs/machines.md) : « auto »,
  * « prefere:<machine> » ou « seulement:<machine> ». Avec une seule machine, il
@@ -13,15 +14,15 @@ type Option = { valeur: string; libelle: string };
  * d'un agent, qui les suit d'office. */
 export function choixDeMachine(machines: LieuDeTravail[] | undefined, harness?: Pick<HarnessPrefs, "machine">): Option[] {
   const chacune = (machines ?? []).flatMap(({ nom, allumee }) => {
-    const laquelle = `« ${nom} »${allumee ? "" : " (éteinte)"}`;
+    const laquelle = allumee ? tr("« {nom} »", { nom }) : tr("« {nom} » (éteinte)", { nom });
     return [
-      { valeur: `prefere:${nom}`, libelle: `De préférence sur ${laquelle}` },
-      { valeur: `seulement:${nom}`, libelle: `Seulement sur ${laquelle}` },
+      { valeur: `prefere:${nom}`, libelle: tr("De préférence sur {laquelle}", { laquelle }) },
+      { valeur: `seulement:${nom}`, libelle: tr("Seulement sur {laquelle}", { laquelle }) },
     ];
   });
-  if (!harness) return [{ valeur: "", libelle: "Automatique" }, ...chacune];
-  const tous = [{ valeur: "auto", libelle: "Automatique" }, ...chacune];
+  if (!harness) return [{ valeur: "", libelle: tr("Automatique") }, ...chacune];
+  const tous = [{ valeur: "auto", libelle: tr("Automatique") }, ...chacune];
   const sien = harness.machine ?? "auto";
   const libelle = tous.find((o) => o.valeur === sien)?.libelle ?? sien;
-  return [{ valeur: "", libelle: `Comme son harness (${libelle})` }, ...tous];
+  return [{ valeur: "", libelle: tr("Comme son harness ({libelle})", { libelle }) }, ...tous];
 }

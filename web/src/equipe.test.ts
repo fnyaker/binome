@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { ProjectAgent } from "./api";
 import {
@@ -22,6 +22,7 @@ import {
   rangs,
   temps,
 } from "./equipe";
+import { choisirLangue } from "./langues/langue";
 
 const somme = (s: Partial<Somme> = {}): Somme => ({
   tours: 1,
@@ -188,4 +189,15 @@ describe("les limites d'abonnement", () => {
 
 it("les périodes d'un budget, telles qu'on les choisit", () => {
   expect(PERIODES.map((p) => p.libelle)).toEqual(["24 heures", "7 jours", "30 jours", "depuis le début"]);
+});
+
+describe("en anglais", () => {
+  afterEach(() => choisirLangue("fr", {}));
+
+  it("les montants s'écrivent à la façon de la région", () => {
+    choisirLangue("en", { "{montant} $": "${montant}", "{heures} h {minutes}": "{heures} h {minutes} min" });
+    expect(dollars(1_234_560_000)).toBe("$1,234.56");
+    expect(jetons(12_345)).toBe("12.3 k");
+    expect(temps(3_900_000)).toBe("1 h 05 min");
+  });
 });

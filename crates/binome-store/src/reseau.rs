@@ -6,8 +6,9 @@
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::sync::OnceLock;
 
+use binome_langue::donnees::{self, ParLangue};
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::heritage::{Effective, Overrides};
@@ -56,13 +57,19 @@ pub struct NetworkList {
     pub domains: Vec<String>,
 }
 
-/// Les listes toutes faites.
+const LISTS: &str = include_str!("reseau-listes.json");
+const LISTS_EN: &str = include_str!("reseau-listes.en.json");
+
+/// Les listes toutes faites, dans la langue de Binome.
 pub fn catalog() -> &'static Catalog {
-    static CATALOG: OnceLock<Catalog> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("reseau-listes.json"))
-            .expect("reseau-listes.json est lisible (vérifié par les tests)")
-    })
+    static CATALOG: ParLangue<Catalog> = ParLangue::new(|code| {
+        let mut v = serde_json::from_str(LISTS).expect("reseau-listes.json est lisible (testé)");
+        if code == "en" {
+            donnees::traduire(&mut v, "", &donnees::catalogue(LISTS_EN));
+        }
+        serde_json::from_value(v).expect("reseau-listes.json est lisible (testé)")
+    });
+    CATALOG.lire()
 }
 
 /// Les domaines d'une liste toute faite, pour un agent du harness `harness`.
@@ -120,7 +127,7 @@ pub fn normalize_domain(entry: &str) -> Result<String, String> {
     Some(bare)
         .filter(|b| !b.starts_with('['))
         .and_then(normalize_host)
-        .ok_or_else(|| format!("« {trimmed} » n'est pas un nom de domaine"))
+        .ok_or_else(|| tr!("« {trimmed} » n'est pas un nom de domaine"))
 }
 
 /// `entry` (un domaine normalisé) couvre-t-il `host` : le domaine lui-même ou
@@ -197,7 +204,7 @@ fn check_lists(lists: &[String]) -> Result<(), String> {
         .iter()
         .find(|id| *id != PROVIDER_LIST && !catalog.lists.iter().any(|l| &l.id == *id))
     {
-        Some(id) => Err(format!("liste réseau inconnue : {id}")),
+        Some(id) => Err(tr!("liste réseau inconnue : {id}")),
         None => Ok(()),
     }
 }
@@ -219,6 +226,15 @@ pub fn normalize_settings(s: &mut Settings) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shipped_lists_are_translated() {
+        let v = serde_json::from_str(LISTS).unwrap();
+        let en = serde_json::from_str(LISTS_EN).unwrap();
+        let fichier = "crates/binome-store/src/reseau-listes.en.json";
+        let fautes = donnees::fautes(&v, "", &[], &en, fichier);
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    }
 
     #[test]
     fn the_data_file_is_read_and_every_list_is_well_formed() {

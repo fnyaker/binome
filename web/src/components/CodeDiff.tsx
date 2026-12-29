@@ -1,15 +1,15 @@
 // La différence d'un fichier, bloc par bloc (docs/code.md § 3) : chaque bloc se
 // garde ou se rejette, et des lignes choisies se citent ou se commentent.
 
-import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Index, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import { empreinteBloc, langueDe, versEditeur } from "../code";
 import { blocs, compterLignes, lignes, mots, rangees } from "../differences";
 import type { Plage } from "../liaisonCode";
-import { compter } from "../mots";
 import type { Avis } from "../revus";
 import Icone from "./Icone";
 import { type Jeton, colorer } from "./editeurCode";
+import { tr, trn } from "../langues/langue";
 
 /** Lignes inchangées montrées autour d'un bloc. */
 const CONTEXTE = 3;
@@ -31,6 +31,8 @@ export default function CodeDiff(props: {
   occupe?: boolean;
   choix: Plage | null;
   onChoix: (p: Plage | null) => void;
+  /** Ce qui se montre sous une ligne : ses numéros d'avant et d'après. */
+  sous?: (a: number | null, b: number | null) => JSX.Element;
 }) {
   const avant = createMemo(() => lignes(versEditeur(props.avant)));
   const apres = createMemo(() => lignes(versEditeur(props.apres)));
@@ -105,26 +107,26 @@ export default function CodeDiff(props: {
         when={liste().length > 0}
         fallback={
           <p class="code-attente">
-            {props.avant === props.apres ? "Rien n'a changé dans ce fichier." : "Seules les fins de ligne ont changé."}
+            {props.avant === props.apres ? tr("Rien n'a changé dans ce fichier.") : tr("Seules les fins de ligne ont changé.")}
           </p>
         }
       >
         <div class="diff-resume small">
           <span>
-            {compter(liste().length, "bloc")}
-            <Show when={revus() > 0}> · {compter(revus(), "revu")}</Show>
+            {trn(liste().length, "{n} bloc", "{n} blocs")}
+            <Show when={revus() > 0}> · {trn(revus(), "{n} revu", "{n} revus")}</Show>
           </span>
           <Bilan {...compterLignes(liste())} />
           <span class="diff-sauts">
-            <button class="icon" aria-label="Bloc précédent" title="Bloc précédent" disabled={ici() <= 0} onClick={() => allerBloc(-1)}>
+            <button class="icon" aria-label={tr("Bloc précédent")} title={tr("Bloc précédent")} disabled={ici() <= 0} onClick={() => allerBloc(-1)}>
               <span class="vers-haut">
                 <Icone nom="chevron" taille={14} />
               </span>
             </button>
             <button
               class="icon"
-              aria-label="Bloc suivant"
-              title="Bloc suivant"
+              aria-label={tr("Bloc suivant")}
+              title={tr("Bloc suivant")}
               disabled={ici() >= liste().length - 1}
               onClick={() => allerBloc(1)}
             >
@@ -134,23 +136,21 @@ export default function CodeDiff(props: {
             </button>
           </span>
         </div>
-        <div class="diff-lignes" ref={cadre} tabindex="0" role="region" aria-label={`Différence de ${props.chemin}`}>
+        <div class="diff-lignes" ref={cadre} tabindex="0" role="region" aria-label={tr("Différence de {chemin}", { chemin: props.chemin })}>
           <For each={vues()}>
             {(r) => {
               if (r.t === "pli") {
                 return (
-                  <button class="diff-pli small" onClick={() => setDeplies((d) => new Set([...d, r.de]))}>
-                    {r.a - r.de} lignes inchangées
-                  </button>
+                  <button class="diff-pli small" onClick={() => setDeplies((d) => new Set([...d, r.de]))}>{trn(r.a - r.de, "{n} ligne inchangée", "{n} lignes inchangées")}</button>
                 );
               }
               if (r.t === "bloc") {
                 const b = liste()[r.bloc];
-                const nom = `bloc ${r.bloc + 1}`;
+                const bloc = r.bloc + 1;
                 return (
                   <div class="diff-bloc small" data-bloc={r.bloc} data-avis={avisDe(r.bloc)}>
                     <span class="diff-ou mono">
-                      {b.b1 > b.b0 ? `Ligne ${b.b0 + 1}` : `Après la ligne ${b.b0}`}
+                      {b.b1 > b.b0 ? tr("Ligne {ligne}", { ligne: b.b0 + 1 }) : tr("Après la ligne {ligne}", { ligne: b.b0 })}
                     </span>
                     <Show when={props.onAvis}>
                       {(decider) => (
@@ -160,38 +160,38 @@ export default function CodeDiff(props: {
                             <span class="diff-gestes">
                               <button
                                 class="court"
-                                aria-label={`Garder le ${nom}`}
+                                aria-label={tr("Garder le bloc {bloc}", { bloc })}
                                 disabled={props.occupe}
                                 onClick={() => decider()(r.bloc, empreintes()[r.bloc], "garde", empreintes())}
                               >
                                 <Icone nom="coche" taille={14} />
-                                Garder
+                                {tr("Garder")}
                               </button>
                               <button
                                 class="court"
-                                aria-label={`Rejeter le ${nom}`}
-                                title="Remet ce qu'il y avait avant"
+                                aria-label={tr("Rejeter le bloc {bloc}", { bloc })}
+                                title={tr("Remet ce qu'il y avait avant")}
                                 disabled={props.occupe}
                                 onClick={() => decider()(r.bloc, empreintes()[r.bloc], "rejete", empreintes())}
                               >
                                 <Icone nom="annuler" taille={14} />
-                                Rejeter
+                                {tr("Rejeter")}
                               </button>
                             </span>
                           }
                         >
                           {(a) => (
                             <>
-                              <span class="diff-decision">{a() === "garde" ? "Gardé" : "Rejeté"}</span>
+                              <span class="diff-decision">{a() === "garde" ? tr("Gardé") : tr("Rejeté")}</span>
                               <Bilan {...compterLignes([b])} />
                               <span class="diff-gestes">
                                 <button
                                   class="court discret"
-                                  aria-label={a() === "garde" ? `Revoir le ${nom}` : `Remettre le ${nom}`}
+                                  aria-label={a() === "garde" ? tr("Revoir le bloc {bloc}", { bloc }) : tr("Remettre le bloc {bloc}", { bloc })}
                                   disabled={props.occupe}
                                   onClick={() => decider()(r.bloc, empreintes()[r.bloc], null, empreintes())}
                                 >
-                                  {a() === "garde" ? "Revoir" : "Remettre"}
+                                  {a() === "garde" ? tr("Revoir||un bloc gardé") : tr("Remettre")}
                                 </button>
                               </span>
                             </>
@@ -208,6 +208,7 @@ export default function CodeDiff(props: {
                 return (r.t === "moins" ? c?.avant?.[r.a - 1] : c?.apres?.[r.b - 1]) ?? [[r.texte, ""] as Jeton];
               };
               return (
+                <>
                 <div class={`diff-ligne ${r.t}`} classList={{ choisie: choisie(r.b) }}>
                   <span class="diff-num" aria-hidden="true">
                     {r.a}
@@ -215,7 +216,7 @@ export default function CodeDiff(props: {
                   <span
                     class="diff-num"
                     classList={{ choisissable: r.b !== null }}
-                    title={r.b === null ? undefined : "Choisir cette ligne, pour la citer ou la commenter"}
+                    title={r.b === null ? undefined : tr("Choisir cette ligne, pour la citer ou la commenter")}
                     data-ligne={r.b}
                     onPointerDown={(e) => {
                       if (r.b === null || e.button !== 0) return;
@@ -229,7 +230,7 @@ export default function CodeDiff(props: {
                   >
                     {r.b}
                   </span>
-                  <span class="diff-signe" aria-label={{ egal: undefined, moins: "Retirée", plus: "Ajoutée" }[r.t]}>
+                  <span class="diff-signe" aria-label={{ egal: undefined, moins: tr("Retirée"), plus: tr("Ajoutée") }[r.t]}>
                     {{ egal: "", moins: "−", plus: "+" }[r.t]}
                   </span>
                   <span class="diff-texte">
@@ -238,12 +239,14 @@ export default function CodeDiff(props: {
                     </Index>
                   </span>
                 </div>
+                {props.sous?.(r.a, r.b)}
+                </>
               );
             }}
           </For>
           <Show when={toutes().length > vues().length}>
             <button class="diff-pli small" onClick={() => setPages((p) => p + 1)}>
-              Montrer la suite ({compter(toutes().length - vues().length, "ligne")})
+              {trn(toutes().length - vues().length, "Montrer la suite ({n} ligne)", "Montrer la suite ({n} lignes)")}
             </button>
           </Show>
         </div>
@@ -274,6 +277,7 @@ function souligner(jetons: Jeton[], change: [number, number] | undefined): Jeton
   for (const [t, c] of jetons) {
     const bornes = [0, change[0] - p, change[1] - p, t.length].map((x) => Math.max(0, Math.min(t.length, x)));
     for (let i = 0; i < 3; i++) {
+      // pas-un-texte : classe CSS
       if (bornes[i] < bornes[i + 1]) out.push([t.slice(bornes[i], bornes[i + 1]), i === 1 ? `${c} change` : c]);
     }
     p += t.length;

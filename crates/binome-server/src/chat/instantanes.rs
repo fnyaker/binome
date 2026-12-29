@@ -2,6 +2,7 @@
 //! instantané est un résumé de passation que l'humain demande : aucun harness
 //! ne sait rouvrir deux fois une même session, un résumé si.
 
+use binome_langue::tr;
 use binome_store::ProjectAgent;
 use time::OffsetDateTime;
 
@@ -29,7 +30,7 @@ impl Chat {
             .unwrap()
             .handoff(passation)
             .map_err(|e| e.to_string())?
-            .ok_or("Ce résumé n'existe plus.")?;
+            .ok_or(tr!("Ce résumé n'existe plus."))?;
         let mut agent = self.agent(&resume.agent_id)?;
         let mut st = self.inner.state.lock().unwrap();
         if nouveau {
@@ -56,7 +57,7 @@ impl Chat {
             .entry(agent.id.clone())
             .or_insert_with(Runtime::new);
         if rt.running {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » travaille : attends la fin de son tour, ou arrête-le.",
                 agent.name
             ));
@@ -69,22 +70,25 @@ impl Chat {
         }
         self.inner.post_system(
             &mut st,
-            &format!(
-                "« {} » repart d'un instantané{} : il l'aura à son prochain message.",
-                agent.name,
-                if nouveau {
-                    format!(" de « {} »", resume.agent_name)
-                } else {
-                    String::new()
-                }
-            ),
+            &if nouveau {
+                tr!(
+                    "« {} » repart d'un instantané de « {} » : il l'aura à son prochain message.",
+                    agent.name,
+                    resume.agent_name
+                )
+            } else {
+                tr!(
+                    "« {} » repart d'un instantané : il l'aura à son prochain message.",
+                    agent.name
+                )
+            },
         );
         Ok(agent.name)
     }
 
     /// Un agent du projet, si l'on peut le faire travailler.
     fn agent(&self, agent_id: &str) -> Result<ProjectAgent, String> {
-        let project = self.project().ok_or("Projet illisible.")?;
+        let project = self.project().ok_or(tr!("Projet illisible."))?;
         if project.archived {
             return Err(securite::ARCHIVED_TEXT.into());
         }
@@ -92,6 +96,6 @@ impl Chat {
             .agents
             .into_iter()
             .find(|a| a.id == agent_id)
-            .ok_or("Cet agent n'est plus dans le projet.".into())
+            .ok_or(tr!("Cet agent n'est plus dans le projet.").into())
     }
 }

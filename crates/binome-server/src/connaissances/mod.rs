@@ -61,6 +61,8 @@ enum Fichiers {
 struct Signal {
     document: bool,
     messages: bool,
+    /// Les conversations importées.
+    historique: bool,
     fichiers: Fichiers,
     refaire: bool,
     /// Les réglages, les secrets ou le modèle ont pu changer.
@@ -72,6 +74,7 @@ impl Signal {
         Signal {
             document: true,
             messages: true,
+            historique: true,
             fichiers: Fichiers::Tout,
             refaire: false,
             reglages: true,
@@ -81,6 +84,7 @@ impl Signal {
     fn ajouter(&mut self, autre: Signal) {
         self.document |= autre.document;
         self.messages |= autre.messages;
+        self.historique |= autre.historique;
         self.refaire |= autre.refaire;
         self.reglages |= autre.reglages;
         self.fichiers = match (std::mem::take(&mut self.fichiers), autre.fichiers) {
@@ -271,6 +275,14 @@ impl Connaissances {
     pub(crate) fn messages(&self) {
         self.partage.signaler(Signal {
             messages: true,
+            ..Default::default()
+        });
+    }
+
+    /// Des conversations ont été importées ou effacées (docs/historique.md).
+    pub(crate) fn historique(&self) {
+        self.partage.signaler(Signal {
+            historique: true,
             ..Default::default()
         });
     }
@@ -466,13 +478,14 @@ mod tests {
         assert_eq!(s.fichiers, Fichiers::Tout);
         s.ajouter(ceux(&["a"]));
         assert_eq!(s.fichiers, Fichiers::Tout);
-        assert!(!s.messages && !s.refaire && !s.reglages);
+        assert!(!s.messages && !s.refaire && !s.reglages && !s.historique);
         s.ajouter(Signal {
             messages: true,
+            historique: true,
             refaire: true,
             reglages: true,
             ..Default::default()
         });
-        assert!(s.messages && s.refaire && s.reglages && s.document);
+        assert!(s.messages && s.refaire && s.reglages && s.document && s.historique);
     }
 }

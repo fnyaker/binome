@@ -14,6 +14,7 @@ use binome_agents::catalog::CATALOG;
 use binome_agents::container::{self, Runtime, RuntimeKind};
 use binome_agents::images::{self, Image};
 use binome_agents::versions::Choisies;
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::Speech;
 use binome_store::poids::{Poids, peser};
 use binome_store::sauvegardes::Depot;
@@ -30,7 +31,7 @@ use crate::{ApiError, AppState, recettes, rust};
 /// Un nettoyage à la fois : deux gestes ne se marchent pas dessus.
 static UN: Mutex<()> = Mutex::const_new(());
 
-const TRAVAILLE: &str = "Un agent, une recette ou un flux travaille dans ce projet.";
+const TRAVAILLE: &str = texte!("Un agent, une recette ou un flux travaille dans ce projet.");
 
 /// Une chose que Binome garde.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -106,30 +107,36 @@ impl Sorte {
 
     fn nom(self) -> &'static str {
         match self {
-            Sorte::Images => "Images de conteneurs",
-            Sorte::Modeles => "Modèles",
-            Sorte::Compilations => "Compilations et téléchargements",
-            Sorte::Corbeille => "Corbeille",
-            Sorte::Sauvegardes => "Sauvegardes",
-            Sorte::Versions => "Versions des fichiers",
+            Sorte::Images => tr!("Images de conteneurs"),
+            Sorte::Modeles => tr!("Modèles"),
+            Sorte::Compilations => tr!("Compilations et téléchargements"),
+            Sorte::Corbeille => tr!("Corbeille"),
+            Sorte::Sauvegardes => tr!("Sauvegardes"),
+            Sorte::Versions => tr!("Versions des fichiers"),
         }
     }
 
     fn aide(self) -> &'static str {
         match self {
             Sorte::Images => {
-                "Celles que Binome a construites, et elles seules. Elles partagent des couches : en retirer une rend parfois moins que sa taille."
+                tr!(
+                    "Celles que Binome a construites, et elles seules. Elles partagent des couches : en retirer une rend parfois moins que sa taille."
+                )
             }
-            Sorte::Modeles => "Ceux que Binome a téléchargés pour la voix et la recherche.",
+            Sorte::Modeles => tr!("Ceux que Binome a téléchargés pour la voix et la recherche."),
             Sorte::Compilations => {
-                "Ce que gardent les cartes en Rust et les recettes, pour aller plus vite la fois suivante."
+                tr!(
+                    "Ce que gardent les cartes en Rust et les recettes, pour aller plus vite la fois suivante."
+                )
             }
-            Sorte::Corbeille => "Les projets supprimés. Ils s'effacent seuls après 30 jours.",
+            Sorte::Corbeille => tr!("Les projets supprimés. Ils s'effacent seuls après 30 jours."),
             Sorte::Sauvegardes => {
-                "Un fichier inchangé n'est compté qu'une fois. La dernière copie automatique de chaque projet reste toujours, celles faites à la main aussi."
+                tr!(
+                    "Un fichier inchangé n'est compté qu'une fois. La dernière copie automatique de chaque projet reste toujours, celles faites à la main aussi."
+                )
             }
             Sorte::Versions => {
-                "Ce qui permet à la carte Code de comparer et de revenir en arrière."
+                tr!("Ce qui permet à la carte Code de comparer et de revenir en arrière.")
             }
         }
     }
@@ -153,25 +160,28 @@ fn nom_moteur(k: RuntimeKind) -> &'static str {
 /// les documents prendront à leur prochain lancement.
 fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> Ligne {
     let nom = match i.sorte.as_str() {
-        "recettes" => "Recettes des projets",
-        "documents" => "Documents (LibreOffice)",
+        "recettes" => tr!("Recettes des projets"),
+        "documents" => tr!("Documents (LibreOffice)"),
+        "images" => tr!("Retouche d'images"),
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);
     let (etat, perte) = if i.sorte == "recettes" {
         (
             "",
-            "Un projet qui en a besoin la reconstruira à sa prochaine recette : quelques minutes, et Internet.",
+            tr!(
+                "Un projet qui en a besoin la reconstruira à sa prochaine recette : quelques minutes, et Internet."
+            ),
         )
     } else if actuelles.contains(court) {
         (
-            "la version en cours",
-            "Elle se reconstruira à la prochaine utilisation : quelques minutes, et Internet.",
+            tr!("la version en cours"),
+            tr!("Elle se reconstruira à la prochaine utilisation : quelques minutes, et Internet."),
         )
     } else {
         (
-            "une ancienne version",
-            "Rien : Binome ne se sert plus de cette version.",
+            tr!("une ancienne version"),
+            tr!("Rien : Binome ne se sert plus de cette version."),
         )
     };
     let detail = [etat, court].into_iter().filter(|t| !t.is_empty());
@@ -184,7 +194,7 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
         perte: perte.into(),
         sert: i
             .sert
-            .then(|| "Un conteneur en est fait en ce moment.".into()),
+            .then(|| tr!("Un conteneur en est fait en ce moment.").into()),
     }
 }
 
@@ -193,7 +203,7 @@ fn images_actuelles(versions: &Choisies) -> HashSet<String> {
     let recettes = CATALOG.iter().filter_map(|a| Some((a.id, a.container?)));
     recettes
         .flat_map(|(id, r)| [false, true].map(|n| container::image_tag(id, &r, n, versions)))
-        .chain([container::documents_tag()])
+        .chain([container::documents_tag(), container::images_tag()])
         .collect()
 }
 
@@ -214,23 +224,23 @@ fn lignes_modeles(modeles: &[ModelEntry], e: &Emplois) -> Vec<Ligne> {
         .filter(|m| m.source.is_none() && m.state != EtatModele::Absent && m.received > 0);
     presents
         .map(|m| {
-            let voix = "Pour le retirer quand même : Réglages, Voix.";
+            let voix = tr!("Pour le retirer quand même : Réglages, Voix.");
             let sert = match m.usage {
                 _ if m.state == EtatModele::Downloading => {
-                    Some("Il se télécharge en ce moment.".to_string())
+                    Some(tr!("Il se télécharge en ce moment.").to_string())
                 }
                 _ if !m.ready() => None,
                 Usage::Transcription if e.transcrivent.contains(&m.id) => {
-                    Some(format!("Le micro s'en sert. {voix}"))
+                    Some(tr!("Le micro s'en sert. {voix}"))
                 }
                 Usage::Vad if !e.transcrivent.is_empty() => {
-                    Some(format!("Le micro s'en sert. {voix}"))
+                    Some(tr!("Le micro s'en sert. {voix}"))
                 }
                 Usage::Lecture if e.lecture => {
-                    Some(format!("Il lit les messages à voix haute. {voix}"))
+                    Some(tr!("Il lit les messages à voix haute. {voix}"))
                 }
                 Usage::Sens if e.sens => Some(
-                    "La recherche par le sens s'en sert. Pour le retirer quand même : Réglages, Connaissances."
+                    tr!("La recherche par le sens s'en sert. Pour le retirer quand même : Réglages, Connaissances.")
                         .into(),
                 ),
                 _ => None,
@@ -239,13 +249,13 @@ fn lignes_modeles(modeles: &[ModelEntry], e: &Emplois) -> Vec<Ligne> {
             Ligne {
                 cle: format!("modeles:{}", m.id),
                 nom: m.name.clone(),
-                detail: if entier { "" } else { "téléchargement inachevé" }.into(),
+                detail: if entier { "" } else { tr!("téléchargement inachevé") }.into(),
                 octets: m.received,
                 rendus: m.received,
                 perte: if entier {
-                    "Il faudra le télécharger de nouveau pour t'en resservir.".into()
+                    tr!("Il faudra le télécharger de nouveau pour t'en resservir.").into()
                 } else {
-                    "Le téléchargement repartira de zéro.".into()
+                    tr!("Le téléchargement repartira de zéro.").into()
                 },
                 sert,
             }
@@ -264,8 +274,20 @@ fn sous_dossiers(base: &Path) -> Vec<String> {
     noms
 }
 
-fn pluriel(n: usize, un: &str, plusieurs: &str) -> String {
-    format!("{n} {}", if n < 2 { un } else { plusieurs })
+/// Ce qu'on perd à retirer ces `vieilles` sauvegardes, quand `restent` copies.
+fn perte_des_copies(vieilles: usize, restent: usize) -> String {
+    if restent < 2 {
+        return trn!(
+            vieilles,
+            "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.",
+            "{n} anciennes sauvegardes automatiques. Tu ne pourras plus revenir à ces dates ; la dernière copie reste."
+        );
+    }
+    trn!(
+        vieilles,
+        "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.",
+        "{n} anciennes sauvegardes automatiques. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière."
+    )
 }
 
 /// Le contenu d'une corvée finie : ce que le disque a retrouvé.
@@ -302,7 +324,7 @@ impl AppState {
         for m in self.moteurs() {
             match images::lister(&m).await {
                 Ok(l) => lignes.extend(l.iter().map(|i| ligne_image(m.kind, i, &actuelles))),
-                Err(e) => erreurs.push(format!("Images illisibles : {e}.")),
+                Err(e) => erreurs.push(tr!("Images illisibles : {e}.")),
             }
         }
         (lignes, erreurs)
@@ -341,9 +363,11 @@ impl AppState {
             let (quoi, perte) = match nom {
                 Some(_) => (
                     base.join("home"),
-                    "La prochaine compilation repart de zéro : plus lente, et les crates se reprennent sur Internet. Les cartes gardent leur module.",
+                    tr!(
+                        "La prochaine compilation repart de zéro : plus lente, et les crates se reprennent sur Internet. Les cartes gardent leur module."
+                    ),
                 ),
-                None => (base, "Rien : ce projet n'existe plus."),
+                None => (base, tr!("Rien : ce projet n'existe plus.")),
             };
             lignes.push(self.ligne_projet("compilations:rust", &id, nom, "Rust", &quoi, perte));
         }
@@ -352,15 +376,17 @@ impl AppState {
             let nom = projets.get(&id);
             let perte = match nom {
                 Some(_) => {
-                    "Ce que les recettes ont téléchargé ou installé dans leur dossier personnel (npm, Cargo, pip…) se reprendra sur Internet. Les fichiers du projet ne bougent pas."
+                    tr!(
+                        "Ce que les recettes ont téléchargé ou installé dans leur dossier personnel (npm, Cargo, pip…) se reprendra sur Internet. Les fichiers du projet ne bougent pas."
+                    )
                 }
-                None => "Rien : ce projet n'existe plus.",
+                None => tr!("Rien : ce projet n'existe plus."),
             };
             lignes.push(self.ligne_projet(
                 "compilations:recettes",
                 &id,
                 nom,
-                "recettes",
+                tr!("recettes"),
                 &quoi,
                 perte,
             ));
@@ -381,12 +407,12 @@ impl AppState {
         let Poids { octets, rendus } = peser(&[quoi.to_path_buf()]);
         Ligne {
             cle: format!("{debut}:{id}"),
-            nom: nom.map_or_else(|| "Projet supprimé".into(), String::clone),
+            nom: nom.map_or_else(|| tr!("Projet supprimé").into(), String::clone),
             detail: detail.into(),
             octets,
             rendus,
             perte: perte.into(),
-            sert: self.en_travail(id).then(|| TRAVAILLE.into()),
+            sert: self.en_travail(id).then(|| dire(TRAVAILLE).into()),
         }
     }
 
@@ -397,12 +423,12 @@ impl AppState {
                 let Poids { octets, rendus } = peser(&[j.chemin]);
                 Ligne {
                     cle: format!("corbeille:{}", j.dossier),
-                    nom: j.nom.unwrap_or_else(|| "Projet illisible".into()),
+                    nom: j.nom.unwrap_or_else(|| tr!("Projet illisible").into()),
                     // La date, telle quelle : l'interface la dit en français.
                     detail: j.quand,
                     octets,
                     rendus,
-                    perte: "Le projet et ses fichiers, pour de bon, avec les valeurs de ses secrets. Seule une sauvegarde pourrait encore le ramener.".into(),
+                    perte: tr!("Le projet et ses fichiers, pour de bon, avec les valeurs de ses secrets. Seule une sauvegarde pourrait encore le ramener.").into(),
                     sert: None,
                 }
             })
@@ -414,33 +440,20 @@ impl AppState {
         let lignes = depot.projets().into_iter().map(|id| {
             let toutes = depot.lister(&id);
             let vieilles = depot.anciennes(&id);
-            let restent = toutes.len() - vieilles.len();
             Ligne {
                 cle: format!("sauvegardes:{id}"),
                 nom: projets
                     .get(&id)
                     .cloned()
-                    .or_else(|| Some(format!("{} (supprimé)", toutes.first()?.projet)))
+                    .or_else(|| Some(tr!("{} (supprimé)", toutes.first()?.projet)))
                     .unwrap_or_default(),
-                detail: pluriel(toutes.len(), "sauvegarde", "sauvegardes"),
+                detail: trn!(toutes.len(), "{n} sauvegarde", "{n} sauvegardes"),
                 octets: peser(&depot.dossiers(&id, &toutes)).octets,
                 rendus: peser(&depot.dossiers(&id, &vieilles)).rendus,
-                perte: format!(
-                    "{}. Tu ne pourras plus revenir à ces dates ; {}.",
-                    pluriel(
-                        vieilles.len(),
-                        "ancienne sauvegarde automatique",
-                        "anciennes sauvegardes automatiques"
-                    ),
-                    if restent < 2 {
-                        "la dernière copie reste".to_string()
-                    } else {
-                        format!("{restent} copies restent, dont la dernière")
-                    }
-                ),
+                perte: perte_des_copies(vieilles.len(), toutes.len() - vieilles.len()),
                 sert: vieilles
                     .is_empty()
-                    .then(|| "Rien à retirer : il ne reste que l'utile.".into()),
+                    .then(|| tr!("Rien à retirer : il ne reste que l'utile.").into()),
             }
         });
         Ok(lignes.collect())
@@ -461,14 +474,14 @@ impl AppState {
                 Some(Ligne {
                     cle: format!("versions:{id}"),
                     nom: nom.clone(),
-                    detail: pluriel(nombre, "version", "versions"),
+                    detail: trn!(nombre, "{n} version", "{n} versions"),
                     octets: peser(&[dossier]).octets,
                     rendus,
-                    perte: "La carte Code ne montrera plus les changements passés et ne pourra plus y revenir. Les fichiers d'aujourd'hui ne bougent pas.".into(),
+                    perte: tr!("La carte Code ne montrera plus les changements passés et ne pourra plus y revenir. Les fichiers d'aujourd'hui ne bougent pas.").into(),
                     sert: if nombre == 0 {
-                        Some("Rien à retirer : il ne reste que la dernière mesure des fichiers.".into())
+                        Some(tr!("Rien à retirer : il ne reste que la dernière mesure des fichiers.").into())
                     } else {
-                        self.en_travail(id).then(|| TRAVAILLE.into())
+                        self.en_travail(id).then(|| dire(TRAVAILLE).into())
                     },
                 })
             })
@@ -516,10 +529,10 @@ impl AppState {
     async fn effacer(&self, sorte: Sorte, reste: &str) -> Result<(), String> {
         match sorte {
             Sorte::Images => {
-                let (moteur, nom) = reste.split_once(':').ok_or("clé illisible")?;
+                let (moteur, nom) = reste.split_once(':').ok_or(tr!("clé illisible"))?;
                 let moteurs = self.moteurs();
                 let m = moteurs.iter().find(|m| nom_moteur(m.kind) == moteur);
-                images::retirer(m.ok_or("Ce moteur de conteneurs n'est plus là.")?, nom).await
+                images::retirer(m.ok_or(tr!("Ce moteur de conteneurs n'est plus là."))?, nom).await
             }
             Sorte::Modeles => {
                 let r = self.voice().manager().remove(reste);
@@ -528,9 +541,10 @@ impl AppState {
             }
             Sorte::Compilations => {
                 // Aucune compilation ne commence pendant qu'on efface.
-                let _une = rust::pause()
-                    .ok_or("Une compilation est en cours : réessaie quand elle aura fini.")?;
-                let (quoi, id) = reste.split_once(':').ok_or("clé illisible")?;
+                let _une = rust::pause().ok_or(tr!(
+                    "Une compilation est en cours : réessaie quand elle aura fini."
+                ))?;
+                let (quoi, id) = reste.split_once(':').ok_or(tr!("clé illisible"))?;
                 let dossier = match quoi {
                     "recettes" => recettes::dossier_caches(self.store(), id),
                     _ if self.store().project(id).is_ok() => {
@@ -569,10 +583,9 @@ async fn a_part(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Resu
 /// Efface un dossier ; ce que le PC refuse (un fichier d'un autre compte) se dit.
 fn vider(dossier: &PathBuf) -> Result<(), String> {
     match std::fs::remove_dir_all(dossier) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
-            "Le PC a refusé d'effacer {} : {e}.",
-            dossier.display()
-        )),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(tr!("Le PC a refusé d'effacer {} : {e}.", dossier.display()))
+        }
         _ => Ok(()),
     }
 }
@@ -608,7 +621,7 @@ pub(crate) async fn nettoyer(
         .find(|l| l.cle == d.cle);
     let Some(ligne) = ligne else {
         return Err(ApiError::Conflict(
-            "Cette ligne n'est plus là : la liste a changé entre-temps.".into(),
+            tr!("Cette ligne n'est plus là : la liste a changé entre-temps.").into(),
         ));
     };
     if let Some(sert) = ligne.sert {
@@ -648,7 +661,7 @@ mod tests {
     #[test]
     fn an_image_says_whether_it_still_serves() {
         let actuelles = images_actuelles(&Choisies::new());
-        assert_eq!(actuelles.len(), 7 * 2 + 1);
+        assert_eq!(actuelles.len(), 7 * 2 + 2);
         let courante = {
             let r = binome_agents::catalog::agent("opencode").unwrap();
             container::image_tag("opencode", &r.container.unwrap(), false, &Choisies::new())
@@ -679,6 +692,8 @@ mod tests {
         let l = dire(&image(&container::documents_tag(), "documents", false));
         assert!(l.nom.starts_with("Documents") && l.detail.starts_with("la version en cours"));
         assert_eq!((l.octets, l.rendus), (5, 5));
+        let l = dire(&image(&container::images_tag(), "images", false));
+        assert!(l.nom == "Retouche d'images" && l.detail.starts_with("la version en cours"));
     }
 
     fn modele(id: &str, usage: Usage, state: EtatModele, received: u64) -> ModelEntry {
@@ -817,7 +832,42 @@ mod tests {
         let err = vider(&d.path().join("f")).unwrap_err();
         assert!(err.contains("refusé"), "{err}");
         assert_eq!(sous_dossiers(d.path()), Vec::<String>::new());
-        assert_eq!(pluriel(1, "un", "des"), "1 un");
-        assert_eq!(pluriel(2, "un", "des"), "2 des");
+    }
+
+    #[test]
+    fn the_loss_of_old_backups_agrees_with_their_number() {
+        let suite = "Tu ne pourras plus revenir à ces dates ;";
+        for (vieilles, restent, dit) in [
+            (
+                0,
+                0,
+                "0 ancienne sauvegarde automatique. {} la dernière copie reste.",
+            ),
+            (
+                1,
+                1,
+                "1 ancienne sauvegarde automatique. {} la dernière copie reste.",
+            ),
+            (
+                2,
+                1,
+                "2 anciennes sauvegardes automatiques. {} la dernière copie reste.",
+            ),
+            (
+                1,
+                2,
+                "1 ancienne sauvegarde automatique. {} 2 copies restent, dont la dernière.",
+            ),
+            (
+                3,
+                5,
+                "3 anciennes sauvegardes automatiques. {} 5 copies restent, dont la dernière.",
+            ),
+        ] {
+            assert_eq!(
+                perte_des_copies(vieilles, restent),
+                dit.replace("{}", suite)
+            );
+        }
     }
 }

@@ -2,6 +2,8 @@
 // sert déjà à ses cartes. Le dessin sort en image isolée : même mal assaini, il
 // ne lancerait et ne chargerait rien.
 
+import { tr } from "../../langues/langue";
+
 interface Mermaid {
   initialize: (c: object) => void;
   render: (id: string, texte: string) => Promise<{ svg: string }>;
@@ -16,7 +18,7 @@ function charger(): Promise<Mermaid> {
     s.onerror = () => {
       charge = undefined;
       s.remove();
-      non(new Error("L'outil de dessin ne s'est pas chargé. Recharge la page."));
+      non(new Error(tr("L'outil de dessin ne s'est pas chargé. Recharge la page.")));
     };
     document.head.append(s);
   });
@@ -96,16 +98,19 @@ export async function dessiner(texte: string): Promise<string> {
   }
 }
 
-/** L'erreur de Mermaid, en français : sa ligne, l'extrait, puis son message. */
+/** L'erreur de Mermaid, expliquée : sa ligne, l'extrait, puis son message. */
 export function expliquerMermaid(e: unknown): string {
   const brut = String((e as Error)?.message ?? e).trim();
   const lu = /^Error at line (\d+), column (\d+): (.*)\n([^]*)$/.exec(brut) ?? /^Parse error on line (\d+)()():\n([^]*)$/.exec(brut);
   if (lu) {
     const extrait = lu[4].split("\n").slice(0, 2).join("\n");
-    const colonne = lu[2] ? `, colonne ${lu[2]}` : "";
-    return `Erreur à la ligne ${lu[1]}${colonne} :\n${extrait}${lu[3] ? `\nMermaid dit : ${lu[3]}` : ""}`;
+    const lieu = lu[2]
+      ? tr("Erreur à la ligne {ligne}, colonne {colonne} :", { ligne: lu[1], colonne: lu[2] })
+      : tr("Erreur à la ligne {ligne} :", { ligne: lu[1] });
+    return [lieu, extrait, ...(lu[3] ? [tr("Mermaid dit : {message}", { message: lu[3] })] : [])].join("\n");
   }
+  // pas-un-texte : le message de Mermaid, en anglais
   if (brut.startsWith("No diagram type"))
-    return "La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…";
-  return `Ce diagramme ne se dessine pas. Mermaid dit : ${brut}`;
+    return tr("La première ligne doit dire le genre de diagramme : flowchart LR, sequenceDiagram, stateDiagram-v2, gantt…");
+  return tr("Ce diagramme ne se dessine pas. Mermaid dit : {message}", { message: brut });
 }

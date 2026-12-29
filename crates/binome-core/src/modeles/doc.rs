@@ -1,12 +1,14 @@
 //! Les modèles dans le document : la carte garde le sien (`modele`,
 //! `parametres`), et le projet a les siens (`modeles`).
 
+use binome_langue::tr;
 use loro::LoroDoc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{Contenu, Modele, Niveau, empreinte, reprendre, verifier};
+use super::{Contenu, Modele, Niveau, Sorte, empreinte, reprendre, verifier};
 use crate::cartes::{self, Carte, Code, Manifest};
+use crate::fichiers::Chemin;
 use crate::schema::{self, kind};
 use crate::{CoreError, Result, cadres, ops};
 
@@ -47,11 +49,42 @@ pub fn lien(doc: &LoroDoc, id: &str) -> Option<Lien> {
     serde_json::from_value(champ(doc, id, "modele").ok()?).ok()
 }
 
+/// Le modèle dont cette carte a encore le code, à l'octet près.
+pub fn intacte(doc: &LoroDoc, carte: &Carte) -> Option<Lien> {
+    lien(doc, &carte.element.id).filter(|l| l.empreinte == empreinte(&carte.code))
+}
+
 /// Cette carte a-t-elle encore le code d'un modèle livré avec Binome ? Alors on
 /// sait ce qu'elle fait de ses droits.
 pub fn livree(doc: &LoroDoc, carte: &Carte) -> bool {
-    lien(doc, &carte.element.id)
-        .is_some_and(|l| l.niveau == Niveau::Livre && l.empreinte == empreinte(&carte.code))
+    intacte(doc, carte).is_some_and(|l| l.niveau == Niveau::Livre)
+}
+
+/// L'humain vient d'envoyer ces paramètres : les fichiers qu'il y a mis sont
+/// confiés à la carte. Un fichier qu'elle n'a plus en paramètre ne l'est plus.
+pub fn confier(
+    doc: &LoroDoc,
+    id: &str,
+    modele: &Modele,
+    envoyes: &Map<String, Value>,
+) -> Result<()> {
+    let avant = cartes::lire(doc, id)?.confies;
+    let valeurs = valeurs(doc, id);
+    let fichiers = modele
+        .parametres
+        .iter()
+        .filter(|p| p.sorte == Sorte::Fichier);
+    let confies: Vec<String> = fichiers
+        .filter_map(|p| {
+            let c = Chemin::lire(valeurs.get(&p.nom)?.as_str()?).ok()?.texte();
+            (envoyes.contains_key(&p.nom) || avant.contains(&c)).then_some(c)
+        })
+        .collect();
+    if confies == avant {
+        return Ok(());
+    }
+    let neuf = (!confies.is_empty()).then(|| json!(confies));
+    cartes::ecrire_valeur(doc, id, "fichiersConfies", neuf.as_ref())
 }
 
 /// Les valeurs des paramètres d'une carte.
@@ -88,7 +121,7 @@ pub fn composer<'a>(
     donnes: &Map<String, Value>,
 ) -> std::result::Result<Copie<'a>, String> {
     if modele.canevas.is_some() {
-        return Err(format!(
+        return Err(tr!(
             "« {} » est un modèle de canevas, pas de carte.",
             modele.id
         ));
@@ -232,7 +265,7 @@ pub fn creer_canevas(
 ) -> std::result::Result<Vec<String>, String> {
     let plan = plan(contenu, modeles)?;
     poser(doc, canevas, (x, y), contenu, &plan, modeles, createur)
-        .map_err(|e| format!("Création impossible : {e}"))
+        .map_err(|e| tr!("Création impossible : {e}"))
 }
 
 fn copie_de<'a>(
@@ -240,7 +273,7 @@ fn copie_de<'a>(
     modeles: &'a [(Niveau, Modele)],
 ) -> std::result::Result<Copie<'a>, String> {
     let m = super::trouver(modeles, &c.modele)
-        .ok_or_else(|| format!("Modèle introuvable : « {} ».", c.modele))?;
+        .ok_or_else(|| tr!("Modèle introuvable : « {} ».", c.modele))?;
     composer(m, &c.parametres)
 }
 
@@ -297,7 +330,7 @@ pub fn plan(contenu: &Contenu, modeles: &[(Niveau, Modele)]) -> std::result::Res
     let mut dedans = Vec::new();
     for c in &contenu.cadres {
         if !c.contenu.cadres.is_empty() {
-            return Err("Un cadre n'entre pas dans un autre cadre.".into());
+            return Err(tr!("Un cadre n'entre pas dans un autre cadre.").into());
         }
         dedans.push(plan(&c.contenu, modeles)?);
     }
@@ -442,7 +475,7 @@ pub fn appliquer(
         cartes::ecrire_valeur(doc, id, "manifeste", Some(&manifeste.json()))?;
         ecrire(doc, id, &l, &valeurs)
     };
-    ecrire_tout().map_err(|e| format!("Modification impossible : {e}"))
+    ecrire_tout().map_err(|e| tr!("Modification impossible : {e}"))
 }
 
 /// Le manifeste `neuf`, plus ce que `actuel` a de plus que `ancien`.
@@ -529,7 +562,7 @@ pub fn enregistrer(doc: &LoroDoc, modele: &Modele) -> Result<()> {
 pub fn effacer(doc: &LoroDoc, id: &str) -> Result<()> {
     let m = doc.get_map(schema::MODELES);
     if m.get(id).is_none() {
-        return Err(CoreError::NotFound(format!("modèle {id}")));
+        return Err(CoreError::NotFound(tr!("modèle {id}")));
     }
     m.delete(id)?;
     Ok(())
@@ -974,5 +1007,33 @@ mod tests {
         );
         assert_eq!(doc.get_deep_value(), avant);
         assert!(creer_canevas(&doc, "absent", (0.0, 0.0), &contenu, &modeles, None).is_err());
+    }
+
+    #[test]
+    fn a_file_stays_entrusted_as_long_as_the_card_keeps_it() {
+        let doc = projet();
+        let m = Modele::lire(&json!({ "id": "m", "nom": "M", "version": 1, "html": "x",
+            "parametres": [{ "nom": "f", "libelle": "F", "sorte": "fichier" },
+                { "nom": "g", "libelle": "G", "sorte": "fichier" },
+                { "nom": "t", "libelle": "T", "sorte": "texte" }] }))
+        .unwrap();
+        let objet = |v: Value| v.as_object().unwrap().clone();
+        let modele = (Niveau::Commun, m);
+        let tous = objet(json!({ "f": "a.csv", "g": "b.csv", "t": "c.csv" }));
+        let copie = composer(&modele, &tous).unwrap();
+        let place = (0.0, 0.0, 300.0, 200.0);
+        let id = creer_carte(&doc, schema::ROOT_CANVAS, place, "C", &copie, None).unwrap();
+        let confies = |envoyes: Value| {
+            confier(&doc, &id, &modele.1, &objet(envoyes)).unwrap();
+            cartes::lire(&doc, &id).unwrap().confies
+        };
+        assert!(confies(json!({ "t": "c.csv" })).is_empty());
+        assert_eq!(confies(json!({ "f": "a.csv" })), ["a.csv"]);
+        assert_eq!(confies(json!({ "g": "b.csv" })), ["a.csv", "b.csv"]);
+        appliquer(&doc, &id, &modele, &objet(json!({ "f": "d.csv" })), false).unwrap();
+        assert_eq!(confies(json!({})), ["b.csv"]);
+        appliquer(&doc, &id, &modele, &objet(json!({ "g": "" })), false).unwrap();
+        assert!(confies(json!({ "g": "" })).is_empty());
+        assert!(champ(&doc, &id, "fichiersConfies").unwrap().is_null());
     }
 }

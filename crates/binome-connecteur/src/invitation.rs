@@ -6,6 +6,7 @@ use std::str::FromStr;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use tokio_tungstenite::tungstenite::http::Uri;
 
@@ -40,18 +41,24 @@ impl FromStr for Adresse {
 
     fn from_str(s: &str) -> Result<Self, Erreur> {
         let faux = Erreur::Invitation;
-        let uri: Uri = s.parse().map_err(|_| faux("l'adresse est mal écrite"))?;
+        let uri: Uri = s
+            .parse()
+            .map_err(|_| faux(tr!("l'adresse est mal écrite")))?;
         let https = match uri.scheme_str() {
             Some("https") => true,
             Some("http") => false,
-            _ => return Err(faux("l'adresse doit commencer par https://")),
+            _ => return Err(faux(tr!("l'adresse doit commencer par https://"))),
         };
-        let autorite = uri.authority().ok_or(faux("l'adresse n'a pas d'hôte"))?;
+        let autorite = uri
+            .authority()
+            .ok_or(faux(tr!("l'adresse n'a pas d'hôte")))?;
         if autorite.as_str().contains('@') || uri.path() != "/" || uri.query().is_some() {
-            return Err(faux("l'adresse ne doit contenir qu'un hôte et un port"));
+            return Err(faux(tr!(
+                "l'adresse ne doit contenir qu'un hôte et un port"
+            )));
         }
         if autorite.host().is_empty() {
-            return Err(faux("l'adresse n'a pas d'hôte"));
+            return Err(faux(tr!("l'adresse n'a pas d'hôte")));
         }
         Ok(Self {
             https,
@@ -112,8 +119,8 @@ impl FromStr for Invitation {
         let (adresse, secret) = s
             .trim()
             .split_once('#')
-            .ok_or(Erreur::Invitation("il manque la partie après #"))?;
-        let coupee = || Erreur::Invitation("elle semble coupée, copie-la en entier");
+            .ok_or(Erreur::Invitation(tr!("il manque la partie après #")))?;
+        let coupee = || Erreur::Invitation(tr!("elle semble coupée, copie-la en entier"));
         let octets = URL_SAFE_NO_PAD.decode(secret).map_err(|_| coupee())?;
         let octets: [u8; 48] = octets.try_into().map_err(|_| coupee())?;
         let (serveur, code) = octets.split_at(32);

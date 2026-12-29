@@ -46,7 +46,7 @@ fn moteur(data: &Path) -> Moteur {
             .lines()
             .map_while(Result::ok)
             .take(100)
-            .any(|l| l.contains("Binome est prêt")),
+            .any(|l| l.contains("/#token=")),
         "le moteur démarre"
     );
     moteur
@@ -89,6 +89,11 @@ async fn a_capture_waits_in_the_page_of_the_open_project() {
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
     outil(bin.path(), "scrot", ECRIT);
+
+    // Sans réglage, la commande parle anglais, puis la langue des réglages.
+    let o = capture(data.path(), bin.path(), &[]).await;
+    assert!(erreur(&o).contains("Binome is not running"), "{o:?}");
+    std::fs::write(data.path().join("reglages.json"), r#"{"language":"fr"}"#).unwrap();
 
     // Sans moteur : dit clairement, et aucune image n'est prise pour rien.
     let o = capture(data.path(), bin.path(), &[]).await;

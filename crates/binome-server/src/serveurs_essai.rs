@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
+use binome_langue::{dire, texte, tr};
 use binome_store::coffre::{self, Masque};
 use binome_store::serveurs_mcp::{Adresse, ServeurMcp, Transport, adresse, valider};
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ use crate::{ApiError, AppState};
 
 /// Un premier lancement peut télécharger le serveur (`uvx`, `npx`).
 const DELAI: Duration = Duration::from_secs(60);
-const MUET: &str = "Pas de réponse en 60 secondes.";
+const MUET: &str = texte!("Pas de réponse en 60 secondes.");
 /// Pages d'outils lues au plus : un serveur ne nous retient pas.
 const PAGES: usize = 20;
 
@@ -53,7 +54,7 @@ pub(crate) async fn essayer(
         let mut lien = relais::Essai::new(&s, connexion, &d.serveur.name);
         let outils = tokio::time::timeout(DELAI, outils(&mut lien)).await;
         let outils = outils
-            .unwrap_or_else(|_| Err(MUET.into()))
+            .unwrap_or_else(|_| Err(dire(MUET).into()))
             .map_err(ApiError::Conflict)?;
         return Ok(Json(Essai { outils }));
     }
@@ -71,7 +72,7 @@ pub(crate) async fn essayer(
         .await
         .map_err(ApiError::Unavailable)?;
     let description = serveur.description(&valeurs).map_err(|absents| {
-        ApiError::Conflict(format!(
+        ApiError::Conflict(tr!(
             "Pas de valeur pour {} : ajoute-la dans « Secrets ».",
             absents.join(", ")
         ))
@@ -88,7 +89,7 @@ pub(crate) async fn essayer(
     };
     let outils = tokio::time::timeout(DELAI, essai)
         .await
-        .unwrap_or_else(|_| Err(MUET.into()))
+        .unwrap_or_else(|_| Err(dire(MUET).into()))
         .map_err(|e| ApiError::Conflict(Masque::new(valeurs).mask(&e)))?;
     Ok(Json(Essai { outils }))
 }
@@ -154,7 +155,7 @@ pub(crate) fn reponse(message: &Value, id: &Value) -> Option<Result<Value, Strin
         return None;
     }
     Some(match message.get("error") {
-        Some(e) => Err(format!(
+        Some(e) => Err(tr!(
             "Le serveur refuse : {}",
             e["message"].as_str().unwrap_or("sans raison")
         )),
@@ -210,10 +211,10 @@ async fn par_commande(d: &Value, dossier: &Path) -> Result<Vec<Outil>, String> {
     let mut enfant = binome_agents::detect::spawn(&mut commande)
         .await
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => format!(
+            std::io::ErrorKind::NotFound => tr!(
                 "« {programme} » n'est pas installé sur ce PC. Un agent dans un conteneur prend celui de l'image."
             ),
-            _ => format!("« {programme} » ne se lance pas : {e}"),
+            _ => tr!("« {programme} » ne se lance pas : {e}"),
         })?;
     let mut lien = ParCommande {
         entree: enfant.stdin.take().expect("entrée"),
@@ -242,9 +243,9 @@ async fn par_commande(d: &Value, dossier: &Path) -> Result<Vec<Outil>, String> {
                 .and_then(Result::ok)
                 .unwrap_or_default();
             Err(if dit.is_empty() {
-                "Le serveur s'est arrêté sans rien dire.".into()
+                tr!("Le serveur s'est arrêté sans rien dire.").into()
             } else {
-                format!("Le serveur s'est arrêté : {dit}")
+                tr!("Le serveur s'est arrêté : {dit}")
             })
         }
         r => r,
@@ -272,7 +273,7 @@ impl Flux {
             }
             match self.reponse.chunk().await.map_err(joindre)? {
                 Some(b) => self.tampon.extend_from_slice(&b),
-                None => return Err("Le serveur a fermé la connexion sans répondre.".into()),
+                None => return Err(tr!("Le serveur a fermé la connexion sans répondre.").into()),
             }
         }
     }
@@ -298,9 +299,9 @@ pub(crate) fn joindre(e: reqwest::Error) -> String {
         cause = c;
     }
     if e.is_connect() {
-        format!("Personne ne répond à cette adresse ({cause}). Le logiciel est-il lancé ?")
+        tr!("Personne ne répond à cette adresse ({cause}). Le logiciel est-il lancé ?")
     } else {
-        format!("La connexion a échoué ({}).", cause)
+        tr!("La connexion a échoué ({}).", cause)
     }
 }
 
@@ -354,13 +355,16 @@ impl ParHttp {
         match recu.status().as_u16() {
             200..=299 => Ok(recu),
             401 | 403 => {
-                Err("Le serveur refuse l'accès : vérifie la clé dans les en-têtes.".into())
+                Err(tr!("Le serveur refuse l'accès : vérifie la clé dans les en-têtes.").into())
             }
-            404 | 405 => {
-                Err("Rien ne parle MCP à cette adresse : vérifie son chemin (souvent /mcp).".into())
+            404 | 405 => Err(tr!(
+                "Rien ne parle MCP à cette adresse : vérifie son chemin (souvent /mcp)."
+            )
+            .into()),
+            300..=399 => {
+                Err(tr!("Ce serveur renvoie vers une autre adresse : donne la sienne.").into())
             }
-            300..=399 => Err("Ce serveur renvoie vers une autre adresse : donne la sienne.".into()),
-            code => Err(format!("Le serveur répond par une erreur {code}.")),
+            code => Err(tr!("Le serveur répond par une erreur {code}.")),
         }
     }
 }
@@ -393,7 +397,8 @@ impl Lien for ParHttp {
         }
         let corps = recu.bytes().await.map_err(joindre)?;
         let recu = serde_json::from_slice(&corps).unwrap_or(Value::Null);
-        reponse(&recu, &id).unwrap_or_else(|| Err("Cette adresse répond, mais pas en MCP.".into()))
+        reponse(&recu, &id)
+            .unwrap_or_else(|| Err(tr!("Cette adresse répond, mais pas en MCP.").into()))
     }
 }
 
@@ -420,7 +425,7 @@ async fn par_sse(d: &Value) -> Result<Vec<Outil>, String> {
     let cible = base.join(&ou).map_err(|e| e.to_string())?;
     // Les en-têtes portent des clés : elles ne partent pas ailleurs.
     if cible.origin() != base.origin() {
-        return Err("Le serveur renvoie vers une autre adresse : Binome n'y va pas.".into());
+        return Err(tr!("Le serveur renvoie vers une autre adresse : Binome n'y va pas.").into());
     }
     lien.url = cible.into();
     lien.flux = Some(flux);

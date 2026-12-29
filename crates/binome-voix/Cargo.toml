@@ -13,6 +13,7 @@ whisper = ["dep:whisper-rs"]
 parakeet = ["dep:parakeet-rs"]
 
 [dependencies]
+binome-langue.workspace = true
 mutants.workspace = true
 binome-agents.workspace = true
 binome-store.workspace = true

@@ -3,6 +3,11 @@
 
 import { Box3, type Camera, type Intersection, Mesh, type Object3D, Plane, Vector3 } from "three";
 
+import { traducteur } from "../../langues/petit";
+import en from "./trois.en.json";
+
+const { texte } = traducteur({ en });
+
 /** Une ligne de l'arbre des pièces. */
 export interface Noeud {
   nom: string;
@@ -17,7 +22,7 @@ export function arbre(racine: Object3D): Noeud[] {
   const suivre = (o: Object3D, niveau: number) => {
     const seul = o.children.length === 1 ? o.children[0] : null;
     const muet = !(o instanceof Mesh) && (o.name === "" || o.name === seul?.name);
-    if (!muet) out.push({ nom: o.name || `Pièce ${out.length + 1}`, niveau, objet: o });
+    if (!muet) out.push({ nom: o.name || texte("Pièce {n}", { n: out.length + 1 }), niveau, objet: o });
     for (const e of o.children) suivre(e, muet ? niveau : niveau + 1);
   };
   suivre(racine, 0);

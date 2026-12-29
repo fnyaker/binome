@@ -4,6 +4,7 @@
 use binome_core::fichiers::Chemin;
 use binome_core::protocol::ServerMsg;
 use binome_core::{bus, modeles, schema};
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::fichiers::copie_livree;
@@ -15,14 +16,14 @@ use crate::room::{ENGINE_CONN, Room};
 pub(crate) fn tool_list() -> Vec<Value> {
     vec![json!({
         "name": "montrer_fichier",
-        "description": "Ouvre un fichier du projet chez l'humain, dans une carte Fichier qui sait le montrer : Markdown, PDF, page HTML, image, table, classeur, document, audio, vidéo, code. Sers-t'en quand tu as produit quelque chose à regarder. La carte existe déjà pour ce fichier : elle va à l'endroit donné ; sinon elle se pose à une place libre.",
+        "description": tr!("Ouvre un fichier du projet chez l'humain, dans une carte Fichier qui sait le montrer : Markdown, PDF, page HTML, image, table, classeur, document, audio, vidéo, code. Sers-t'en quand tu as produit quelque chose à regarder. La carte existe déjà pour ce fichier : elle va à l'endroit donné ; sinon elle se pose à une place libre."),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "chemin": { "type": "string", "description": "Relatif au dossier de travail (docs/rapport.pdf), ou /dossiers/<nom>/… pour un dossier supplémentaire." },
-                "page": { "type": "integer", "minimum": 1, "description": "La page d'un PDF ou d'un document." },
-                "ligne": { "type": "integer", "minimum": 1, "description": "La ligne d'un texte." },
-                "instant": { "type": "number", "minimum": 0, "description": "Où aller dans un son ou une vidéo, en secondes." }
+                "chemin": { "type": "string", "description": tr!("Relatif au dossier de travail (docs/rapport.pdf), ou /dossiers/<nom>/… pour un dossier supplémentaire.") },
+                "page": { "type": "integer", "minimum": 1, "description": tr!("La page d'un PDF ou d'un document.") },
+                "ligne": { "type": "integer", "minimum": 1, "description": tr!("La ligne d'un texte.") },
+                "instant": { "type": "number", "minimum": 0, "description": tr!("Où aller dans un son ou une vidéo, en secondes.") }
             },
             "required": ["chemin"]
         }
@@ -34,9 +35,7 @@ fn numero(args: &Value, cle: &str) -> Result<Option<u32>, String> {
     match num_arg(args, cle)? {
         None => Ok(None),
         Some(n) if n >= 1.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(Some(n as u32)),
-        Some(_) => Err(format!(
-            "Argument « {cle} » invalide (entier à partir de 1)."
-        )),
+        Some(_) => Err(tr!("Argument « {cle} » invalide (entier à partir de 1).")),
     }
 }
 
@@ -62,7 +61,7 @@ fn montrer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     let (page, ligne) = (numero(args, "page")?, numero(args, "ligne")?);
     let instant = num_arg(args, "instant")?;
     if instant.is_some_and(|i| i < 0.0) {
-        return Err("Argument « instant » invalide (des secondes, à partir de 0).".into());
+        return Err(tr!("Argument « instant » invalide (des secondes, à partir de 0).").into());
     }
     let (_, acteur) = room.chat().caller(agent_id)?;
     // Seulement ce que cet agent voit, une fois les liens résolus.
@@ -70,19 +69,19 @@ fn montrer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     room.racines_de(Some(agent_id))?.lire_chemin(&chemin)?;
     let texte = chemin.texte();
     let (carte, ou) = match carte_de(room, &texte) {
-        Some(id) => (id, "dans sa carte"),
+        Some(id) => (id, tr!("dans sa carte")),
         None => {
             let copie = copie_livree("fichier", json!({ "chemin": texte }))?;
             let nom = chemin.relatif.rsplit('/').next().unwrap_or(&texte);
             let taille = copie.taille();
             let id = room
-                .edit(&acteur, "fichier montré", |doc| {
+                .edit(&acteur, tr!("fichier montré"), |doc| {
                     let (x, y) = place(doc, schema::ROOT_CANVAS, None, None, taille);
                     let ici = (x, y, taille.0, taille.1);
                     modeles::creer_carte(doc, schema::ROOT_CANVAS, ici, nom, &copie, Some(agent_id))
                 })
-                .map_err(|e| format!("Carte impossible à poser : {e}"))?;
-            (id, "dans une nouvelle carte du canevas principal")
+                .map_err(|e| tr!("Carte impossible à poser : {e}"))?;
+            (id, tr!("dans une nouvelle carte du canevas principal"))
         }
     };
     room.broadcast_json(
@@ -98,9 +97,9 @@ fn montrer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> 
     // Personne ne regarde : la carte l'attend, et l'agent le sait.
     let humain = |p: &binome_core::protocol::Peer| p.actor.kind == binome_core::ActorKind::Human;
     Ok(if room.peers().iter().any(humain) {
-        format!("« {texte} » est ouvert chez l'humain, {ou} ({carte}).")
+        tr!("« {texte} » est ouvert chez l'humain, {ou} ({carte}).")
     } else {
-        format!("L'humain n'a pas ce projet ouvert : « {texte} » l'attend {ou} ({carte}).")
+        tr!("L'humain n'a pas ce projet ouvert : « {texte} » l'attend {ou} ({carte}).")
     })
 }
 

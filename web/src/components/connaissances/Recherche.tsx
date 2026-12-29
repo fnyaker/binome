@@ -16,11 +16,11 @@ import {
   rang,
 } from "../../connaissances";
 import type { ConnaissancesApi } from "../../connaissancesApi";
-import { compter } from "../../mots";
 import type { ProjectSync } from "../../sync";
 import { Echec } from "../CodeDifference";
 import Icone from "../Icone";
 import { Rien } from "../fichier/Outils";
+import { tr, trn } from "../../langues/langue";
 
 export default function Recherche(props: {
   sync: ProjectSync;
@@ -137,7 +137,7 @@ export default function Recherche(props: {
         <span class="conn-place" title={place(p.r)}>
           {place(p.r)}
           <Show when={p.r.par.length === 1 && p.r.par[0] === "sens"}>
-            <span class="conn-sens" title="Aucun de tes mots, mais une idée proche"> · par le sens</span>
+            <span class="conn-sens" title={tr("Aucun de tes mots, mais une idée proche")}>{" "}{tr("· par le sens")}</span>
           </Show>
         </span>
         <span class="conn-extrait">
@@ -146,7 +146,7 @@ export default function Recherche(props: {
       </button>
       <Show when={props.onCiter}>
         {(citer) => (
-          <button class="icon" aria-label={`Citer dans le fil : ${p.r.titre || p.r.ref}`} title="Citer dans le fil" onClick={() => citer()(p.r)}>
+          <button class="icon" aria-label={tr("Citer dans le fil : {titre}", { titre: p.r.titre || p.r.ref })} title={tr("Citer dans le fil")} onClick={() => citer()(p.r)}>
             <Icone nom="citer" taille={16} />
           </button>
         )}
@@ -159,11 +159,9 @@ export default function Recherche(props: {
       when={props.etat.actif}
       fallback={
         <div class="conn-corps">
-          <Rien icone="recherche" titre="La recherche est éteinte pour ce projet.">
-            <p>Allumée, elle retrouve ses fichiers, ses cartes, ses documents et ses messages. Rien ne quitte ce PC.</p>
-            <button class="court" onClick={props.onAllumer}>
-              Ouvrir le réglage
-            </button>
+          <Rien icone="recherche" titre={tr("La recherche est éteinte pour ce projet.")}>
+            <p>{tr("Allumée, elle retrouve ses fichiers, ses cartes, ses documents et ses messages. Rien ne quitte ce PC.")}</p>
+            <button class="court" onClick={props.onAllumer}>{tr("Ouvrir le réglage")}</button>
           </Rien>
         </div>
       }
@@ -175,14 +173,14 @@ export default function Recherche(props: {
             <input
               ref={champ}
               type="search"
-              aria-label="Chercher dans le projet"
-              placeholder="Chercher dans le projet"
+              aria-label={tr("Chercher dans le projet")}
+              placeholder={tr("Chercher dans le projet")}
               value={props.vue.q}
               onInput={(e) => props.onVue({ q: e.currentTarget.value })}
             />
           </span>
         </div>
-        <div class="conn-filtres" role="group" aria-label="Chercher seulement dans">
+        <div class="conn-filtres" role="group" aria-label={tr("Chercher seulement dans")}>
           <For each={SOURCES}>
             {(s) => (
               <button class="puce" aria-pressed={props.vue.types.includes(s.type)} onClick={() => basculer(s.type)}>
@@ -200,13 +198,13 @@ export default function Recherche(props: {
                 when={(questions()?.length ?? 0) > 0}
                 fallback={
                   <Show when={!questions.loading}>
-                    <Rien icone="livre" titre="Tout le projet, en une question.">
-                      <p>Ce que contiennent ses fichiers, ses cartes, ses documents et ses messages se retrouvera ici.</p>
+                    <Rien icone="livre" titre={tr("Tout le projet, en une question.")}>
+                      <p>{tr("Ce que contiennent ses fichiers, ses cartes, ses documents et ses messages se retrouvera ici.")}</p>
                     </Rien>
                   </Show>
                 }
               >
-                <h4 class="etiquette">Essaie par exemple</h4>
+                <h4 class="etiquette">{tr("Essaie par exemple")}</h4>
                 <For each={questions()}>
                   {(q) => (
                     <button class="code-ligne" onClick={() => poser(q)}>
@@ -224,24 +222,22 @@ export default function Recherche(props: {
             <Show
               when={trouves.liste.length > 0}
               fallback={
-                <Show when={repondu() && !occupe()} fallback={<p class="code-attente">Recherche…</p>}>
-                  <Rien icone="recherche" titre={`Rien trouvé pour « ${question()} ».`}>
+                <Show when={repondu() && !occupe()} fallback={<p class="code-attente">{tr("Recherche…")}</p>}>
+                  <Rien icone="recherche" titre={tr("Rien trouvé pour « {question} ».", { question: question() })}>
                     <Show
                       when={props.vue.types.length > 0}
                       fallback={
-                        <p>{props.etat.reste > 0 ? "Le projet est encore en cours de lecture : la suite s'affichera ici." : "Essaie un autre mot, ou une question plus courte."}</p>
+                        <p>{props.etat.reste > 0 ? tr("Le projet est encore en cours de lecture : la suite s'affichera ici.") : tr("Essaie un autre mot, ou une question plus courte.")}</p>
                       }
                     >
-                      <button class="court" onClick={() => props.onVue({ types: [] })}>
-                        Chercher partout
-                      </button>
+                      <button class="court" onClick={() => props.onVue({ types: [] })}>{tr("Chercher partout")}</button>
                     </Show>
                   </Rien>
                 </Show>
               }
             >
               <p class="conn-compte" role="status">
-                {compter(trouves.liste.length, "résultat")}
+                {trn(trouves.liste.length, "{n} résultat", "{n} résultats")}
               </p>
               <ul class="conn-liste" role="list" ref={liste} aria-busy={occupe()}>
                 <For each={trouves.liste}>{(r) => <Un r={r} />}</For>

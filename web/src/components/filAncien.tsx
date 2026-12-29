@@ -9,6 +9,7 @@ import { introuvable, routesCode } from "../codeApi";
 import { errorText } from "../dossiers";
 import { type Page, type Segment, ajouterApres, ajouterAvant, montres, plusAnciens, segmentDe, trou } from "../remonter";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 export function creerRemontee(o: {
   projet: string;
@@ -40,7 +41,7 @@ export function creerRemontee(o: {
       setSegments((l) => ({ ...l, [p.canal]: ranger(p, l[p.canal]) }));
       return p.canal;
     } catch (e) {
-      setErreur(introuvable(e) ? "Ce message n'est plus dans ce projet." : errorText(e));
+      setErreur(introuvable(e) ? tr("Ce message n'est plus dans ce projet.") : errorText(e));
       return null;
     } finally {
       setOccupe(false);

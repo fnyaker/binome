@@ -6,6 +6,7 @@ import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { travailEnCours } from "../cartes/travail";
 import { nommerActeurs } from "../couleurs";
 import { corpsDuProjet } from "../heritage";
+import { tr } from "../langues/langue";
 import { titreOnglet } from "../onglet";
 import { garderLieu, lieuGarde } from "../vues";
 import { VUES, type Vue, lireAppareil } from "../appareil";
@@ -34,7 +35,9 @@ import { placeLibre as placeAuBord } from "../captures";
 import { estCarteFlux, listerFlux } from "../flux/modele";
 import { vouloirFlux } from "../flux/voulu";
 import { type Ou, cible, relireCentre, setCible } from "../nouvelles";
+import { appelee, setAppelee } from "../micro";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
+import { aJoindre, setAJoindre } from "../partageRecu";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import JournalAudit from "./JournalAudit";
@@ -78,11 +81,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   const setCanvas = (id: string) => (id === canvas() ? undefined : quitter(() => poserCanvas(id)));
   const [openDoc, setOpenDoc] = createSignal(lieu.doc);
   createEffect(() => garderLieu(props.projectId, { canevas: canvas(), doc: openDoc() }));
-  const [chatOpen, setChatOpen] = createSignal(innerWidth > FIL_OUVERT);
+  // Un partage ou le raccourci « Dicter » arrive dans le fil.
+  const versLeFil = appelee() !== null || aJoindre()?.projet === props.projectId;
+  onCleanup(() => setAppelee(null));
+  const [chatOpen, setChatOpen] = createSignal(versLeFil || innerWidth > FIL_OUVERT);
 
   // Sur téléphone (docs/telephone.md) : une vue à la fois, et ce qui s'ouvre
   // par-dessus se ferme par le bouton retour du navigateur.
-  const [vue, setVue] = createSignal<Vue>(lireAppareil().vue);
+  const [vue, setVue] = createSignal<Vue>(versLeFil ? "fil" : lireAppareil().vue);
   const couches = creerCouches(window, retours.quandCalme);
   onCleanup(couches.arreter);
   /** L'id de ce qui est ouvert de cette sorte, sur téléphone. */
@@ -102,7 +108,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
   // Sélection du canevas, partagée avec « Demander à l'agent ».
   const [selected, setSelected] = createSignal<string | null>(null);
-  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[]; images?: File[] } | null>(null);
+  const [attach, setAttach] = createSignal<{ n: number; items: ContextItem[]; images?: File[]; texte?: string } | null>(null);
   const ask = (ids: string[]) => {
     const items = contextFromSelection(st, ids);
     if (items.length === 0) return;
@@ -130,6 +136,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   onCleanup(() => window.removeEventListener(PROJET_CHANGE, relireProjet));
   // Une carte dont le plugin manque mène à ceux du projet.
   const versPlugins = () => {
+    // pas-un-texte : la rubrique, par son nom
     setAMontrer("Plugins");
     ouvrirFenetre("project");
   };
@@ -156,7 +163,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     niveau: "livre" | "plugin" = "livre",
   ) => {
     const m = (await api.modeles.lister(props.projectId)).find((m) => m.niveau === niveau && m.id === id);
-    if (!m) throw new Error(niveau === "livre" ? `Ce moteur n'a pas la carte « ${id} ».` : `La carte « ${id} » n'est pas là : son plugin est éteint, ou ne l'a plus dans cette version.`);
+    if (!m) throw new Error(niveau === "livre" ? `Ce moteur n'a pas la carte « ${id} ».` : tr("La carte « {id} » n'est pas là : son plugin est éteint, ou ne l'a plus dans cette version.", { id }));
     const voisine = pres ? st.elements[pres] : undefined;
     const canevas = voisine?.canvas ?? currentCanvas();
     const boites = Object.values(st.elements).filter((e) => e.canvas === canevas);
@@ -204,11 +211,18 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       poseEnCours = false;
     }
   };
-  const joindre = (items: ContextItem[], images: File[] = []) => {
+  const joindre = (items: ContextItem[], images: File[] = [], texte?: string) => {
     if (etroite()) allerA("fil");
     setChatOpen(true);
-    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items, images }));
+    setAttach((a) => ({ n: (a?.n ?? 0) + 1, items, images, texte }));
   };
+  // Ce qu'une autre application a partagé vers ce projet.
+  createEffect(() => {
+    const p = aJoindre();
+    if (p?.projet !== props.projectId || !sync.ready() || !info()) return;
+    setAJoindre(null);
+    untrack(() => joindre([], p.fichiers, p.texte));
+  });
   /** La carte de ce modèle livré qui montre déjà ce fichier. */
   const carteModele = (id: string, chemin: string) =>
     Object.keys(st.elements).find((c) => {
@@ -236,10 +250,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         setChatOpen(true);
         return void setMessageVise((m) => ({ n: (m?.n ?? 0) + 1, id: c.id }));
       }
-      if (c.t === "memoire")
+      if (c.t === "memoire" || c.t === "conversation")
         return void ouvrirCarte(
           () => carteConnaissances(st.elements, currentCanvas()) ?? poserModele("connaissances"),
-          (carte) => liaison.montrerNote({ carte, id: c.id }),
+          (carte) => (c.t === "conversation" ? liaison.montrerConversation({ carte, id: c.id, message: c.message }) : liaison.montrerNote({ carte, id: c.id })),
         );
       // Sur téléphone, un sous-canevas s'ouvre en liste : sa tuile n'a rien à montrer.
       const dedans = etroite() && st.elements[c.id]?.target;
@@ -264,6 +278,8 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       setAMontrer(reglage);
       setDialog("project");
     },
+    reglerApplication: (reglage) => montrerReglage("settings")(reglage),
+    archive: () => !!info()?.archived,
   });
   // Un agent montre un fichier : on y va, sauf si l'humain écrit.
   let derniereTouche = 0;
@@ -850,20 +866,20 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
       <Show when={aQuitter()} keyed>
         {(agir) => (
           <Modal
-            title="Quitter sans enregistrer ?"
+            title={tr("Quitter sans enregistrer ?")}
             onClose={() => setAQuitter(null)}
             pied={
               <>
                 <button autofocus onClick={() => setAQuitter(null)}>
-                  Rester
+                  {tr("Rester")}
                 </button>
                 <button class="danger" onClick={() => (setAQuitter(null), agir())}>
-                  Quitter
+                  {tr("Quitter")}
                 </button>
               </>
             }
           >
-            <p>Une carte de ce canevas a des changements pas encore enregistrés : ils seront perdus.</p>
+            <p>{tr("Une carte de ce canevas a des changements pas encore enregistrés : ils seront perdus.")}</p>
           </Modal>
         )}
       </Show>

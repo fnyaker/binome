@@ -70,7 +70,7 @@ const lignes = () => (fichier || ecoute ? externes : deLEtat());
 function comparer(a, b) {
   const [x, y] = [a.valeurs[tri.id] ?? "", b.valeurs[tri.id] ?? ""];
   const nombres = x !== "" && y !== "" && !Number.isNaN(Number(x)) && !Number.isNaN(Number(y));
-  return tri.sens * (nombres ? Number(x) - Number(y) : String(x).localeCompare(String(y), "fr"));
+  return tri.sens * (nombres ? Number(x) - Number(y) : String(x).localeCompare(String(y), binome.langue));
 }
 
 function envoyer() {
@@ -95,7 +95,7 @@ function marquer(oui) {
   modifie = oui;
   if (oui) saisies++;
   $("enregistrer").disabled = !oui;
-  $("message").textContent = oui ? "Modifications non enregistrées dans le fichier." : "";
+  $("message").textContent = oui ? binome.texte("Modifications non enregistrées dans le fichier.") : "";
 }
 
 function cellule(l, c, rang) {
@@ -103,7 +103,7 @@ function cellule(l, c, rang) {
   if (lecture) return Object.assign(document.createElement("td"), { className: `lue ${c.sorte ?? ""}`, textContent: v ?? "" });
   const td = Object.assign(document.createElement("td"), { className: c.sorte ?? "" });
   const i = document.createElement("input");
-  i.setAttribute("aria-label", `${c.nom}, ligne ${rang + 1}`);
+  i.setAttribute("aria-label", binome.texte("{colonne}, ligne {n}", { colonne: c.nom, n: rang + 1 }));
   if (c.sorte === "case") {
     i.type = "checkbox";
     i.checked = v === true || v === "true";
@@ -116,7 +116,7 @@ function cellule(l, c, rang) {
       const nombre = c.sorte === "nombre" && i.value.trim() !== "";
       if (nombre && Number.isNaN(n)) {
         i.value = v ?? "";
-        $("message").textContent = `« ${c.nom} » attend un nombre.`;
+        $("message").textContent = binome.texte("« {colonne} » attend un nombre.", { colonne: c.nom });
         return;
       }
       changer(l, c, nombre ? n : i.value);
@@ -148,8 +148,8 @@ function dessiner() {
   $("tete").replaceChildren(tete);
   $("vide").hidden = lignes().length > 0;
   $("vide").textContent = lecture
-    ? `Rien reçu sur « ${ecoute} » : la carte qui publie ce sujet n'a pas encore de lignes.`
-    : "Aucune ligne. Ajoutes-en une ci-dessous ; Entrée passe à la ligne suivante.";
+    ? binome.texte("Rien reçu sur « {sujet} » : la carte qui publie ce sujet n'a pas encore de lignes.", { sujet: ecoute })
+    : binome.texte("Aucune ligne. Ajoutes-en une ci-dessous ; Entrée passe à la ligne suivante.");
   const liste = tri ? [...lignes()].sort(comparer) : lignes();
   rangees = liste;
   $("corps").replaceChildren(
@@ -158,8 +158,8 @@ function dessiner() {
       tr.append(...colonnes.map((c) => cellule(l, c, rang)));
       if (!lecture) {
         const td = Object.assign(document.createElement("td"), { className: "actions" });
-        const b = Object.assign(document.createElement("button"), { type: "button", className: "icon", textContent: "×", title: "Supprimer la ligne" });
-        b.setAttribute("aria-label", `Supprimer la ligne ${rang + 1}`);
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "icon", textContent: "×", title: binome.texte("Supprimer la ligne") });
+        b.setAttribute("aria-label", binome.texte("Supprimer la ligne {n}", { n: rang + 1 }));
         b.onclick = () => {
           if (fichier) {
             externes = externes.filter((x) => x !== l);
@@ -250,7 +250,7 @@ async function ouvrirFichier() {
   if (texte !== null && texte === connu) return;
   // Des modifications en cours ne sont pas écrasées par le disque.
   if (modifie) {
-    $("message").textContent = "Le fichier a changé sur le disque : enregistrer le remplacera.";
+    $("message").textContent = binome.texte("Le fichier a changé sur le disque : enregistrer le remplacera.");
     return;
   }
   try {
@@ -274,7 +274,7 @@ async function ouvrirFichier() {
 }
 
 $("enregistrer").onclick = async () => {
-  $("message").textContent = "Enregistrement…";
+  $("message").textContent = binome.texte("Enregistrement…");
   const table = [colonnes.map((c) => c.nom), ...externes.map((l) => colonnes.map((c) => l.valeurs[c.id]))];
   const texte = ecrireCsv(table, separateur);
   const avant = connu;
@@ -285,7 +285,7 @@ $("enregistrer").onclick = async () => {
     // Une cellule changée pendant l'écriture reste à enregistrer.
     if (saisies !== saisie) return;
     marquer(false);
-    $("message").textContent = "Fichier enregistré.";
+    $("message").textContent = binome.texte("Fichier enregistré.");
   } catch (e) {
     connu = avant;
     $("message").textContent = e?.message ?? String(e);

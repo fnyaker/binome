@@ -16,6 +16,7 @@ use binome_core::modeles::module_livre;
 use binome_core::ops;
 use binome_core::protocol::ServerMsg;
 use binome_core::rust::{self, Diagnostic, Sorte};
+use binome_langue::{dire, texte, tr};
 use binome_store::Store;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -86,13 +87,13 @@ impl Etat {
     /// En mots, pour un agent.
     pub(crate) fn decrire(&self) -> String {
         let dit = match self.phase {
-            Phase::Compile => "en compilation".to_string(),
-            Phase::Prete => "compilé".to_string(),
-            Phase::Echec => "ne se compile pas (erreurs_carte)".to_string(),
-            Phase::Impossible => format!("pas compilé : {}", self.raison),
+            Phase::Compile => tr!("en compilation").to_string(),
+            Phase::Prete => tr!("compilé").to_string(),
+            Phase::Echec => tr!("ne se compile pas (erreurs_carte)").to_string(),
+            Phase::Impossible => tr!("pas compilé : {}", self.raison),
         };
         if self.ancien {
-            format!("{dit} ; la carte garde le dernier module qui marchait")
+            tr!("{dit} ; la carte garde le dernier module qui marchait")
         } else {
             dit
         }
@@ -114,7 +115,7 @@ impl Vu {
             None if self.etat.phase == Phase::Compile => json!({ "attente": true }),
             None => json!({ "raison": match self.etat.phase {
                 Phase::Impossible => &self.etat.raison,
-                _ => "Le module Rust ne se compile pas encore.",
+                _ => tr!("Le module Rust ne se compile pas encore."),
             } }),
         }
     }
@@ -271,15 +272,15 @@ fn module_rendu(s: &Sortie, sorte: Sorte) -> Result<Vec<u8>, Etat> {
         let octets = octets.filter(|o| o.starts_with(signature(sorte)));
         return match octets {
             Some(o) if o.len() <= MODULE_MAX => Ok(o),
-            Some(_) => Err(Etat::nouveau(Phase::Impossible, TROP_LOURD)),
+            Some(_) => Err(Etat::nouveau(Phase::Impossible, dire(TROP_LOURD))),
             None => Err(Etat::nouveau(
                 Phase::Impossible,
-                "la compilation n'a pas rendu de module.",
+                tr!("la compilation n'a pas rendu de module."),
             )),
         };
     }
     if s.coupee {
-        return Err(Etat::nouveau(Phase::Impossible, TROP_LOURD));
+        return Err(Etat::nouveau(Phase::Impossible, dire(TROP_LOURD)));
     }
     let erreurs = rust::erreurs(&texte);
     Err(if erreurs.is_empty() {
@@ -292,12 +293,12 @@ fn module_rendu(s: &Sortie, sorte: Sorte) -> Result<Vec<u8>, Etat> {
     })
 }
 
-const TROP_LOURD: &str = "le module compilé dépasse 8 Mio.";
+const TROP_LOURD: &str = texte!("le module compilé dépasse 8 Mio.");
 
 /// Les erreurs d'un programme, pour celui qui lit le flux.
 fn en_texte(e: &Etat) -> String {
     if e.erreurs.is_empty() {
-        return format!("Le programme Rust n'a pas pu être compilé : {}", e.raison);
+        return tr!("Le programme Rust n'a pas pu être compilé : {}", e.raison);
     }
     let lignes = e.erreurs.iter().map(|d| {
         let lieu = d.ligne.map_or_else(String::new, |l| {
@@ -309,11 +310,11 @@ fn en_texte(e: &Etat) -> String {
         let aide = if d.aide.is_empty() {
             String::new()
         } else {
-            format!("\n  aide : {}", d.aide)
+            tr!("\n  aide : {}", d.aide)
         };
         format!("\n{lieu}{}{aide}", d.message)
     });
-    "Le programme Rust ne se compile pas.".to_string() + &lignes.collect::<String>()
+    tr!("Le programme Rust ne se compile pas.").to_string() + &lignes.collect::<String>()
 }
 
 /// La compilation n'a échoué que parce qu'une crate n'est pas encore là.
@@ -377,7 +378,7 @@ impl Room {
             .map_err(|e| en_texte(&e))?;
         garde
             .ranger(&empreinte, &octets)
-            .map_err(|e| format!("Programme Rust non rangé : {e}."))?;
+            .map_err(|e| tr!("Programme Rust non rangé : {e}."))?;
         garde.trier(&[]);
         Ok(octets)
     }
@@ -425,7 +426,7 @@ impl Room {
         let (Some(room), false) = (self.me.upgrade(), self.fige()) else {
             return Etat::nouveau(
                 Phase::Impossible,
-                "le projet est archivé ou en lecture seule.",
+                tr!("le projet est archivé ou en lecture seule."),
             );
         };
         let etat = Etat::nouveau(Phase::Compile, "");
@@ -466,7 +467,7 @@ impl Room {
                     garde.trier(&self.read(toutes_les_cartes));
                     Etat::nouveau(Phase::Prete, "")
                 }
-                Err(e) => Etat::nouveau(Phase::Impossible, format!("module non rangé : {e}.")),
+                Err(e) => Etat::nouveau(Phase::Impossible, tr!("module non rangé : {e}.")),
             },
             Err(etat) => etat,
         };
@@ -477,7 +478,7 @@ impl Room {
 
     async fn compiler(&self, sorte: Sorte, cargo: &str, source: &str) -> Result<Vec<u8>, Etat> {
         let impossible = |t: String| Etat::nouveau(Phase::Impossible, t);
-        let rate = |e: std::io::Error| impossible(format!("compilation impossible : {e}."));
+        let rate = |e: std::io::Error| impossible(tr!("compilation impossible : {e}."));
         // Là où le conteneur du projet les voit aussi.
         let a_part = self.garde_rust().base;
         std::fs::create_dir_all(&a_part).map_err(rate)?;
@@ -509,7 +510,7 @@ impl Room {
                 Ok(Some(s)) => Ok(s),
                 Ok(None) => {
                     retirer(en_commande(c.retirer)).await;
-                    let long = "la compilation durait plus de 10 minutes : arrêtée.";
+                    let long = tr!("la compilation durait plus de 10 minutes : arrêtée.");
                     Err(impossible(long.into()))
                 }
                 Err(e) => Err(impossible(e)),
@@ -519,7 +520,7 @@ impl Room {
         if manque_une_crate(&s) {
             let prises = lancer("prendre", false).await?;
             if !prises.bonne() {
-                return Err(impossible(format!(
+                return Err(impossible(tr!(
                     "les crates n'ont pas pu être prises ({}). Le réseau du projet doit autoriser crates.io.",
                     dernieres(&prises.erreur)
                 )));
@@ -554,7 +555,7 @@ impl Room {
                 .erreurs
                 .iter()
                 .map(|d| {
-                    let aide = (!d.aide.is_empty()).then(|| format!("aide : {}", d.aide));
+                    let aide = (!d.aide.is_empty()).then(|| tr!("aide : {}", d.aide));
                     Erreur::nouvelle(
                         &d.message,
                         Some("rust"),

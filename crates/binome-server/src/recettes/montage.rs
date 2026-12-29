@@ -8,6 +8,7 @@ use std::process::Stdio;
 use binome_agents::container::{Runtime, RuntimeKind};
 use binome_agents::detect;
 use binome_core::compose::Compose;
+use binome_langue::tr;
 use tokio::process::Command;
 
 /// Les deux premiers nombres d'une version.
@@ -71,7 +72,7 @@ pub(crate) async fn verifier(
     if sait_monter(moteur.kind, &sienne, &son_compose) {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "Ces services partagent une partie du projet ({}), et {nom} {} ne sait pas la garder fermée : il faut Docker 26, Podman 6, ou podman-compose 1.6 avec Podman 5.4. Sinon, partage le projet entier (« .:/app ») et choisis le dossier avec « working_dir ».",
         partiels.join(", "),
         sienne.trim(),

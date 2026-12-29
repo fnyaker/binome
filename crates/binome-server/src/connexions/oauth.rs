@@ -4,6 +4,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use binome_langue::tr;
 use binome_store::serveurs_mcp::{Adresse, adresse};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -75,7 +76,7 @@ pub(crate) enum Echec {
 impl Echec {
     pub(crate) fn dire(self) -> String {
         match self {
-            Self::Perdu => "Le service a refusé cette connexion : recommence.".into(),
+            Self::Perdu => tr!("Le service a refusé cette connexion : recommence.").into(),
             Self::Autre(e) => e,
         }
     }
@@ -88,7 +89,7 @@ pub(crate) fn est_locale(url: &str) -> bool {
 /// Une adresse où un jeton peut aller : chiffrée, ou sur la machine même si
 /// `local`. Un service distant ne nous envoie donc pas sur le PC.
 pub(crate) fn sure(url: &str, local: bool) -> Result<Url, String> {
-    let refus = || format!("« {url} » n'est pas une adresse https:// sûre.");
+    let refus = || tr!("« {url} » n'est pas une adresse https:// sûre.");
     let u = Url::parse(url).map_err(|_| refus())?;
     let bonne = adresse(url).is_some() && u.fragment().is_none() && u.username().is_empty();
     let chiffree = u.scheme() == "https" && !est_locale(url);
@@ -145,7 +146,7 @@ async fn chercher(url: &Url) -> Result<Option<Value>, String> {
 }
 
 fn injoignable(url: &str) -> String {
-    format!("{} ne répond pas.", site(url))
+    tr!("{} ne répond pas.", site(url))
 }
 
 /// Le paramètre `nom` d'un en-tête `WWW-Authenticate`.
@@ -206,7 +207,7 @@ pub(crate) async fn decouvrir(url: &str) -> Result<Decouverte, String> {
         .await
         .map_err(|_| injoignable(url))?;
     if r.status().as_u16() == 404 {
-        return Err(format!(
+        return Err(tr!(
             "{} ne connaît pas cette adresse : vérifie son chemin.",
             site(url)
         ));
@@ -232,7 +233,7 @@ pub(crate) async fn decouvrir(url: &str) -> Result<Decouverte, String> {
     }
     let ressource = texte(&fiche["resource"]).unwrap_or_else(|| url.to_string());
     if !est_la_sienne(&ressource, &serveur) {
-        return Err(format!(
+        return Err(tr!(
             "{} se présente sous une autre adresse ({ressource}) : Binome ne s'y connecte pas.",
             site(url)
         ));
@@ -243,10 +244,10 @@ pub(crate) async fn decouvrir(url: &str) -> Result<Decouverte, String> {
     let annonce = qui.is_some();
     let emetteur = match interroger(&qui.unwrap_or(origine), local).await {
         Err(_) if ouvert && !annonce => {
-            return Err(
+            return Err(tr!(
                 "Ce service ne demande aucune connexion : ajoute son adresse dans « Serveurs MCP »."
-                    .into(),
-            );
+            )
+            .into());
         }
         e => e?,
     };
@@ -288,20 +289,20 @@ pub(crate) async fn interroger(emetteur: &str, local: bool) -> Result<Emetteur, 
         }
     }
     let fiche = fiche.ok_or_else(|| {
-        format!(
+        tr!(
             "{} ne dit pas comment s'y connecter : Binome ne sait pas le relier.",
             site(emetteur)
         )
     })?;
     let nom = texte(&fiche["issuer"]).unwrap_or_default();
     if sans_barre(&nom) != sans_barre(emetteur) {
-        return Err(format!(
+        return Err(tr!(
             "{} se présente sous un autre nom ({nom}) : Binome ne s'y connecte pas.",
             site(emetteur)
         ));
     }
     if !textes(&fiche["code_challenge_methods_supported"]).contains(&"S256".into()) {
-        return Err(format!(
+        return Err(tr!(
             "{} ne protège pas assez sa connexion (PKCE) : Binome ne s'y connecte pas.",
             site(emetteur)
         ));
@@ -311,7 +312,7 @@ pub(crate) async fn interroger(emetteur: &str, local: bool) -> Result<Emetteur, 
         p.map(|u| sure(&u, local).map(String::from)).transpose()
     };
     let exige =
-        |cle: &str| point(cle)?.ok_or_else(|| format!("{} ne donne pas sa page.", site(emetteur)));
+        |cle: &str| point(cle)?.ok_or_else(|| tr!("{} ne donne pas sa page.", site(emetteur)));
     Ok(Emetteur {
         page: exige("authorization_endpoint")?,
         jetons: exige("token_endpoint")?,
@@ -354,11 +355,10 @@ pub(crate) async fn enregistrer(e: &Emetteur, retour: &str) -> Result<Option<Cli
     let v = lire_json(r).await.unwrap_or_default();
     let id = texte(&v["client_id"]).filter(|_| bon).ok_or_else(|| {
         let raison = texte(&v["error_description"]).or(texte(&v["error"]));
-        format!(
-            "{} n'a pas accepté Binome{}.",
-            site(ou),
-            raison.map(|r| format!(" : {r}")).unwrap_or_default()
-        )
+        match raison {
+            Some(r) => tr!("{} n'a pas accepté Binome : {r}.", site(ou)),
+            None => tr!("{} n'a pas accepté Binome.", site(ou)),
+        }
     })?;
     let choisie = texte(&v["token_endpoint_auth_method"]);
     Ok(Some(Client {
@@ -455,7 +455,7 @@ async fn demander(
             compte: compte(&v),
         }),
         None if v["error"] == "invalid_grant" => Err(Echec::Perdu),
-        None => Err(Echec::Autre(format!(
+        None => Err(Echec::Autre(tr!(
             "{} refuse la connexion : {}.",
             site(ou),
             texte(&v["error_description"])

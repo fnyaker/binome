@@ -252,6 +252,11 @@ fn a_file_is_replaced_only_if_it_is_still_the_same() {
     b.mesurer();
     b.annonces();
     let base = empreinte(b"\0un");
+    // Avant de calculer : le chemin au propre, et si quelque chose y est déjà.
+    let ecrire = |c| b.code.peut_ecrire(c).unwrap();
+    assert_eq!(ecrire("./a.pdf"), ("a.pdf".into(), true));
+    assert_eq!(ecrire("neuf/b.pdf"), ("neuf/b.pdf".into(), false));
+    assert_eq!(refus(b.code.peut_ecrire(".git/config")).0, 403);
     let r = b.code.remplacer("a.pdf", b"\0deux", &base, "Maître");
     assert_eq!(r.unwrap().empreinte, empreinte(b"\0deux"));
     assert_eq!(b.dites(), ["Maître : Modifie a.pdf [modifie a.pdf +0 -0]"]);

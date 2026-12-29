@@ -3,6 +3,7 @@
 
 import css from "./jetons.css?raw";
 import { AccentCorrige, corrigerAccent, estAccent, lireJetons } from "./jetons";
+import { tr } from "../langues/langue";
 
 /** Les jetons du thème, lus dans le fichier de jetons lui-même. */
 export const JETONS = lireJetons(css);
@@ -47,8 +48,8 @@ export function definirAccents(change: { app?: string | null; projet?: string | 
 export function noteAccent(c: AccentCorrige | null): string | null {
   if (!c) return null;
   const parts = [
-    c.ajuste.encre ? `Encre corrigée à 4,5:1 : ${c.encre}` : "",
-    c.ajuste.papier ? `Papier corrigé à 4,5:1 : ${c.papier}` : "",
+    c.ajuste.encre ? tr("Encre corrigée à 4,5:1 : {encre}", { encre: c.encre }) : "",
+    c.ajuste.papier ? tr("Papier corrigé à 4,5:1 : {papier}", { papier: c.papier }) : "",
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }

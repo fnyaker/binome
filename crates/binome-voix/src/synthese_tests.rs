@@ -266,6 +266,9 @@ async fn un_serveur_kokoro_de_ce_pc_prete_ses_voix() {
     let v = l.voix(&[]).await;
     assert_eq!(ids(&v), ["kokoro:ff_siwis", "kokoro:af_heart"]);
     assert_eq!(v[0].name, "ff_siwis (français)");
+    // Gardée sans sa langue, qui s'écrit dans celle de Binome au moment voulu.
+    let gardees = l.trouvees.lock().await.clone().unwrap();
+    assert_eq!(gardees[0].name, "ff_siwis");
     assert_eq!((v[0].french, v[1].french), (true, false));
     assert_eq!(
         l.lire(&[], &phrase("Oui.", "auto")).await.unwrap(),

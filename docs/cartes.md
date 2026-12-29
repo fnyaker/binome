@@ -29,6 +29,7 @@ dans `cartes.rs`) :
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
 | `reseauAccorde` | liste, facultative | les origines que l'humain a accordées (§ 6) |
 | `reseauRefuse` | liste, facultative | les origines qu'il a refusées : plus redemandées tant que le manifeste ne change pas |
+| `fichiersConfies` | liste, facultative | les fichiers que l'humain a choisis pour elle dans ses réglages : elle les enregistre sans demander (§ 6) |
 | `couleursPropres` | liste, facultative | les couleurs écrites en dur repérées (§ 9) ; absente s'il n'y en a pas |
 
 Taille par défaut : 360×240. `lire_canevas` liste une carte comme les autres
@@ -82,10 +83,14 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   versions et Git (voir [code.md](code.md)) ;
 - `fichier` : `true` ; l'interface montre alors le fichier du paramètre
   `chemin` (voir [fichier.md](fichier.md)) ;
+- `image` : `true` ; l'interface montre alors l'image du paramètre `chemin`, à
+  créer ou à retoucher (voir [images.md](images.md)) ;
 - `connaissances` : `true` ; l'interface montre alors la recherche dans le
   projet et sa mémoire (voir [connaissances.md](connaissances.md)) ;
 - `methodes` : `true` ; l'interface montre alors les méthodes du projet (voir
   [methodes.md](methodes.md)) ;
+- `recherche` : `true` ; l'interface montre alors une recherche sur le web (voir
+  [recherche.md](recherche.md)) ;
 - `croquis` : `true` ; l'interface montre alors la feuille à dessiner (voir
   [reperes.md](reperes.md) § 6) ;
 - `terminal` : `true` ; la carte est un terminal, que seul l'humain ouvre
@@ -96,10 +101,15 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
 - `flux` : les flux de travail que la carte peut lancer, par leur nom ;
   `editeurFlux` et `demandeFlux` : l'interface montre alors les flux du projet,
   ou une question d'un flux (voir [flux.md](flux.md)) ;
+- `textes` : les textes de la carte dans d'autres langues, `{ "en": { "Ajouter":
+  "Add" } }` ; 20 langues, 500 textes par langue et 128 Kio au plus ; une
+  traduction garde les `{noms}` de son texte. `lire_carte` n'en montre que le
+  compte, et `modifier_carte` les garde quand le nouveau manifeste n'en a pas
+  (voir [langues.md](langues.md) § 5) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
   possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
   fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
-  qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux. »), pour qu'une faute
+  qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes. »), pour qu'une faute
   de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -283,6 +293,9 @@ est la fenêtre de la carte, ou son parent).
 | `binome.etat.ecrire(clé, valeur)` | écrit une clé (valeur JSON ; `undefined` ou `null` la retire) ; promesse |
 | `binome.etat.surChangement(f)` | `f(état)` à chaque changement, d'où qu'il vienne (autre onglet, agent, la carte) ; rend de quoi se désabonner |
 | `binome.parametres.lire(nom?)` | les paramètres du modèle de la carte, ou l'un d'eux ; elle se recharge quand ils changent ([modeles.md](modeles.md)) |
+| `binome.langue`, `binome.region` | la langue de Binome (`fr`, `en`) et la région (`en-GB`) pour les nombres et les dates ; la même que `<html lang>` |
+| `binome.texte(texte, valeurs?)` | le texte, traduit par `textes` du manifeste s'il y est, avec ses `{noms}` remplis |
+| `binome.accord(n, un, plusieurs, valeurs?)` | le même, accordé avec `n`, que `{n}` écrit à la façon de la région |
 | `binome.canevas.lire(id)` | `{ id, sorte, texte, x, y, largeur, hauteur }` (et `etat` pour une carte), si `id` est dans `lit` ou `modifie` |
 | `binome.canevas.modifier(id, champs)` | `texte`, `x`, `y`, `largeur`, `hauteur` d'un élément de `modifie` ; suit l'approbation `card` (§ 6) |
 | `binome.demander(question, agent?)` | un message à un agent (§ 7) |
@@ -303,7 +316,10 @@ est la fenêtre de la carte, ou son parent).
 | `binome.flux.lancer(nom, entree?)` | lance un flux nommé dans `flux` ; promesse de son résultat, rejetée s'il échoue, refuse ou est arrêté ([flux.md](flux.md) § 8) |
 | `binome.memoire.retenir({ titre, texte, id? })` | garde une note dans la mémoire du projet, ou corrige celle de cet `id` ; promesse de `{ id }` (§ 6) |
 
-Une promesse rejetée porte un message en français (« La carte n'a pas le droit
+Les textes écrits dans `html`, et les attributs `title`, `aria-label` et
+`placeholder`, passent par le même dictionnaire avant que `js` démarre.
+
+Une promesse rejetée porte un message dans la langue de Binome (« La carte n'a pas le droit
 de lire « x » : ajoute-le à manifeste.lit. »).
 
 **Messages** (champ `binome: 1` partout) :
@@ -447,6 +463,13 @@ siens.
 /api/projects/{id}/cartes/{carte}/retenir { titre, texte, id? }` → `{ id }`, signé du nom
 de la carte, avec le même accord `card`. Exception : une carte livrée avec Binome et
 restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de l'humain.
+
+**Enregistrer un fichier** (`fichiersEcrits`) demande l'accord `card`, sauf si
+l'humain a choisi lui-même ce fichier pour cette carte, en la posant ou dans ses
+réglages (`fichiersConfies`), et que la carte a encore exactement le code et le
+manifeste de son modèle. Dès qu'on change l'un des deux, ou pour tout autre fichier,
+elle redemande. Ce choix ne se copie, ne s'exporte et ne se restaure pas ; un agent
+ne peut pas le donner.
 Comme un agent, une carte ne change pas une note épinglée ; les secrets sont masqués.
 
 **Réseau**, à deux niveaux (décision de Maître), puis carte par carte. Le mode

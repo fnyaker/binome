@@ -82,4 +82,6 @@ describe("les crates permises", () => {
 it("les départs rendent et lisent par la crate binome", () => {
   expect(DEPART_RUST).toContain("binome::exporter!(calculer);");
   expect(DEPART_PROGRAMME).toContain("binome::rendre(");
+  expect(DEPART_RUST).toContain("// Dans l'onglet JS : const module");
+  expect(DEPART_PROGRAMME).toContain("// Ce que reçoit l'étape : entree, precedent,");
 });

@@ -9,6 +9,7 @@ import { type Cible, type Resultat, absente, cibleDe } from "./connaissances";
 import type { Endroit } from "./fichier";
 import type { Avec } from "./plugins";
 import type { ProjectSync } from "./sync";
+import { tr } from "./langues/langue";
 
 export interface Plage {
   de: number;
@@ -34,7 +35,7 @@ interface Branches {
   sansHistorique: () => boolean;
   /** Montre un fichier dans sa carte Fichier ; il n'en a pas : elle se pose. */
   enCarte: (chemin: string, endroit?: Endroit) => void;
-  /** Va à une carte, un document, un message ou une note de mémoire du projet. */
+  /** Va à une carte, un document, un message, une note de mémoire ou une conversation importée. */
   aller: (c: Exclude<Cible, { t: "fichier" }>) => void;
   /** Ouvre un fichier dans la carte de ce modèle livré, posée près de `pres`. */
   modele: (id: string, chemin: string, pres?: string) => Promise<void>;
@@ -44,6 +45,10 @@ interface Branches {
   enCopie: () => boolean;
   /** Ouvre les réglages du projet sur celui-ci. */
   regler: (reglage: string) => void;
+  /** Ouvre les réglages de l'application sur celui-ci. */
+  reglerApplication: (reglage: string) => void;
+  /** Le projet est archivé. */
+  archive: () => boolean;
 }
 
 /** Une carte Fichier va à un endroit ; `n` change à chaque demande. */
@@ -57,6 +62,7 @@ function creerLiaison() {
   const [demande, setDemande] = createSignal<DemandeCode | null>(null);
   const [demandeFichier, setDemandeFichier] = createSignal<DemandeFichier | null>(null);
   const [noteVoulue, setNoteVoulue] = createSignal<{ carte: string; id: string } | null>(null);
+  const [conversationVoulue, setConversationVoulue] = createSignal<{ carte: string; id: string; message: number } | null>(null);
   const [aChercher, setAChercher] = createSignal<string | null>(null);
   let branches: Branches | null = null;
   return {
@@ -72,6 +78,9 @@ function creerLiaison() {
     /** La note de mémoire qu'une carte Connaissances doit montrer ; `null` : aucune. */
     noteVoulue,
     montrerNote: (n: { carte: string; id: string } | null) => setNoteVoulue(n),
+    /** La conversation importée qu'une carte Connaissances doit ouvrir ; `null` : aucune. */
+    conversationVoulue,
+    montrerConversation: (c: { carte: string; id: string; message: number } | null) => setConversationVoulue(c),
     brancher(b: Branches) {
       branches = b;
     },
@@ -85,6 +94,8 @@ function creerLiaison() {
     sansHistorique: () => branches?.sansHistorique() ?? false,
     enCopie: () => branches?.enCopie() ?? false,
     regler: (reglage: string) => branches?.regler(reglage),
+    reglerApplication: (reglage: string) => branches?.reglerApplication(reglage),
+    archive: () => branches?.archive() ?? false,
   };
 }
 
@@ -92,7 +103,7 @@ function creerLiaison() {
 export function raisonFermee(sync: ProjectSync, r: Resultat): string | null {
   const c = cibleDe(r);
   const { elements, documents } = sync.state;
-  return c ? absente(c, { elements, documents }) : "Cette source ne s'ouvre pas d'ici.";
+  return c ? absente(c, { elements, documents }) : tr("Cette source ne s'ouvre pas d'ici.");
 }
 
 /** Va à la source d'un résultat. */
@@ -112,7 +123,7 @@ export function liaisonDe(sync: ProjectSync) {
 
 /** Ce que montrait une carte Code, gardé par ce navigateur. */
 export interface VueCode {
-  onglet: "fichiers" | "changements" | "copies" | "git";
+  onglet: "fichiers" | "changements" | "copies" | "git" | "github";
   chemin: string | null;
   suivre: boolean;
   /** Les dossiers dépliés. */

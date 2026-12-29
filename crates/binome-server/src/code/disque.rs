@@ -8,6 +8,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use binome_langue::tr;
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags, Stat};
 
 /// Le début du nom d'un fichier que Binome est en train d'écrire.
@@ -173,7 +174,7 @@ fn remplacer(
             let anciens = Mode::from_raw_mode(s.st_mode);
             Some(modele.map_or(anciens, |m| avec_execution(anciens, est_executable(m))))
         }
-        Ok(_) => return Err(io::Error::other("ce n'est pas un fichier")),
+        Ok(_) => return Err(io::Error::other(tr!("ce n'est pas un fichier"))),
         // Pas encore là ; une autre erreur se redira en le posant.
         Err(_) => modele,
     };

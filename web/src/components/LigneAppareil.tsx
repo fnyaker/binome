@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { adieu, vuIlYA } from "../acces";
 import type { AppareilAssocie } from "../api";
 import { Confirmer } from "./Champs";
+import { tr } from "../langues/langue";
 
 /** Se retirer son droit de propriétaire, ou tout accès. */
 export type Depart = "droit" | "retrait";
@@ -25,7 +26,7 @@ export default function LigneAppareil(props: {
       <div class="element-texte">
         <span class="element-nom">
           {a().nom}
-          <Show when={a().cetAppareil}> (cet appareil)</Show>
+          <Show when={a().cetAppareil}>{" "}{tr("(cet appareil)")}</Show>
         </span>
         <span class="ligne-aide">
           {a().personne ? `${a().personne}, ` : ""}
@@ -36,7 +37,7 @@ export default function LigneAppareil(props: {
         <label>
           <input
             type="checkbox"
-            aria-label={`${a().nom} est à moi`}
+            aria-label={tr("{nom} est à moi", { nom: a().nom })}
             checked={a().proprietaire}
             disabled={props.occupe}
             onChange={(e) => {
@@ -45,46 +46,42 @@ export default function LigneAppareil(props: {
               props.onDepart("droit");
             }}
           />
-          À moi
+          {tr("À moi")}
         </label>
         <label>
           <input
             type="checkbox"
-            aria-label={`${a().nom} peut changer les réglages`}
+            aria-label={tr("{nom} peut changer les réglages", { nom: a().nom })}
             checked={a().reglages || a().proprietaire}
             disabled={props.occupe || a().proprietaire}
             onChange={(e) => props.onPermettre({ reglages: e.currentTarget.checked })}
           />
-          Peut changer les réglages
+          {tr("Peut changer les réglages")}
         </label>
-        <label title="Dans un conteneur, ou sur la machine si tu l'as permis dans « Code et terminal »">
+        <label title={tr("Dans un conteneur, ou sur la machine si tu l'as permis dans « Code et terminal »")}>
           <input
             type="checkbox"
-            aria-label={`${a().nom} peut ouvrir un terminal`}
+            aria-label={tr("{nom} peut ouvrir un terminal", { nom: a().nom })}
             checked={a().terminal || a().proprietaire}
             disabled={props.occupe || a().proprietaire}
             onChange={(e) => props.onPermettre({ terminal: e.currentTarget.checked })}
           />
-          Peut ouvrir un terminal
+          {tr("Peut ouvrir un terminal")}
         </label>
         <Show
           when={a().cetAppareil}
-          fallback={<Confirmer nom="Retirer" titre={`Retirer ${a().nom}`} confirme="Retirer pour de bon" disabled={props.occupe} onOui={props.onRetirer} />}
+          fallback={<Confirmer nom={tr("Retirer")} titre={tr("Retirer {nom}", { nom: a().nom })} confirme={tr("Retirer pour de bon")} disabled={props.occupe} onOui={props.onRetirer} />}
         >
-          <button type="button" class="petit discret" disabled={props.occupe} onClick={() => props.onDepart("retrait")}>
-            Retirer cet appareil
-          </button>
+          <button type="button" class="petit discret" disabled={props.occupe} onClick={() => props.onDepart("retrait")}>{tr("Retirer cet appareil")}</button>
         </Show>
       </div>
       <Show when={props.depart}>
         {(quoi) => (
-          <div class="element-depart" role="alertdialog" aria-label="Te retirer toi-même ?" aria-describedby="element-depart">
+          <div class="element-depart" role="alertdialog" aria-label={tr("Te retirer toi-même ?")} aria-describedby="element-depart">
             <p id="element-depart">{adieu(quoi(), a().id, props.tous)}</p>
-            <button type="button" onClick={() => props.onDepart(null)} ref={(b) => queueMicrotask(() => b.focus())}>
-              Annuler
-            </button>
+            <button type="button" onClick={() => props.onDepart(null)} ref={(b) => queueMicrotask(() => b.focus())}>{tr("Annuler")}</button>
             <button type="button" class="danger" disabled={props.occupe} onClick={props.onPartir}>
-              {quoi() === "droit" ? "Il n'est plus à moi" : "Me retirer"}
+              {quoi() === "droit" ? tr("Il n'est plus à moi") : tr("Me retirer")}
             </button>
           </div>
         )}

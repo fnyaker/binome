@@ -3,6 +3,7 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
+use binome_langue::tr;
 use binome_store::{Accord, Oubli};
 use serde::Serialize;
 
@@ -46,7 +47,7 @@ pub(crate) async fn oublier(
 ) -> Result<Json<Vec<Vu>>, ApiError> {
     if s.store().project(&id)?.read_only {
         return Err(ApiError::Conflict(
-            "ce projet est ouvert en lecture seule".into(),
+            tr!("ce projet est ouvert en lecture seule").into(),
         ));
     }
     s.store().journal(&id)?.oublier_accords(&oubli)?;

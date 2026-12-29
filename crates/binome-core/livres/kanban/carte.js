@@ -38,8 +38,9 @@ function placer(cle, colonne, rang) {
   const ordre =
     avant === undefined ? (apres ?? 1) - 1 : apres === undefined ? avant + 1 : (avant + apres) / 2;
   void ecrire(cle, { colonne, ordre });
+  const { titre } = binome.etat.lire(cle);
   const nom = colonnes.find((c) => c.id === colonne)?.nom;
-  annonce.textContent = `« ${binome.etat.lire(cle).titre} » dans « ${nom} », place ${Math.min(rang, liste.length) + 1}.`;
+  annonce.textContent = binome.texte("« {titre} » dans « {nom} », place {n}.", { titre, nom, n: Math.min(rang, liste.length) + 1 });
 }
 
 function ajouter(colonne, titre) {
@@ -108,20 +109,20 @@ function saisir(e, t, li) {
 /** Qui tient la tâche : vrai seulement dans la colonne où il l'a prise. */
 const prise = (t) => (t.prise?.colonne === t.colonne ? t.prise : null);
 const SUIVI = {
-  encours: (nom) => `${nom} y travaille`,
-  attente: (nom) => `${nom} s'est arrêté sans la rendre. Réponds-lui, ou déplace la tâche pour la lui reprendre.`,
-  bloquee: (nom) => `${nom} est bloqué. Remets la tâche dans la file quand c'est réglé.`,
-  faite: (nom) => `Finie par ${nom}`,
+  encours: (nom) => binome.texte("{nom} y travaille", { nom }),
+  attente: (nom) => binome.texte("{nom} s'est arrêté sans la rendre. Réponds-lui, ou déplace la tâche pour la lui reprendre.", { nom }),
+  bloquee: (nom) => binome.texte("{nom} est bloqué. Remets la tâche dans la file quand c'est réglé.", { nom }),
+  faite: (nom) => binome.texte("Finie par {nom}", { nom }),
 };
 const aUneFile = colonnes.some((c) => c.regle === "file");
 
 function formulaire(t) {
   const titre = element("input", { value: t.titre ?? "" });
-  titre.setAttribute("aria-label", "Titre");
-  const detail = element("textarea", { value: t.detail ?? "", rows: 4, placeholder: "Détail" });
-  detail.setAttribute("aria-label", "Détail");
-  const role = element("input", { value: t.role ?? "", placeholder: "Rôle voulu (vide : celui de la colonne)" });
-  role.setAttribute("aria-label", "Rôle voulu");
+  titre.setAttribute("aria-label", binome.texte("Titre"));
+  const detail = element("textarea", { value: t.detail ?? "", rows: 4, placeholder: binome.texte("Détail") });
+  detail.setAttribute("aria-label", binome.texte("Détail"));
+  const role = element("input", { value: t.role ?? "", placeholder: binome.texte("Rôle voulu (vide : celui de la colonne)") });
+  role.setAttribute("aria-label", binome.texte("Rôle voulu"));
   const fermer = () => {
     ouverte = null;
     dessiner();
@@ -138,16 +139,16 @@ function formulaire(t) {
     titre,
     detail,
     ...(aUneFile ? [role] : []),
-    ...(t.resultat?.texte ? [element("p", { className: "resultat", textContent: `${t.resultat.nom} : ${t.resultat.texte}` })] : []),
+    ...(t.resultat?.texte ? [element("p", { className: "resultat", textContent: binome.texte("{nom} : {texte}", t.resultat) })] : []),
     element(
       "div",
       {},
-      element("button", { type: "submit", textContent: "Enregistrer" }),
-      element("button", { type: "button", textContent: "Annuler", onclick: fermer }),
+      element("button", { type: "submit", textContent: binome.texte("Enregistrer") }),
+      element("button", { type: "button", textContent: binome.texte("Annuler"), onclick: fermer }),
       element("button", {
         type: "button",
         className: "danger",
-        textContent: "Supprimer",
+        textContent: binome.texte("Supprimer"),
         onclick: () => {
           void binome.etat.ecrire(t.cle, null);
           fermer();
@@ -168,12 +169,13 @@ function carteDe(t) {
   }
   li.append(element("p", { textContent: t.titre ?? "" }));
   if (t.detail) li.append(element("p", { className: "detail", textContent: t.detail }));
-  if (t.role) li.append(element("p", { className: "suivi", textContent: `Pour : ${t.role}` }));
+  if (t.role) li.append(element("p", { className: "suivi", textContent: binome.texte("Pour : {role}", { role: t.role }) }));
   const p = prise(t);
   const suivi = p && SUIVI[p.statut]?.(p.nom);
   if (suivi) li.append(element("p", { className: `suivi ${p.statut}`, textContent: suivi }));
-  if (t.resultat?.texte) li.append(element("p", { className: "resultat court", textContent: `${t.resultat.nom} : ${t.resultat.texte}` }));
-  li.setAttribute("aria-label", `${t.titre}. ${suivi ? `${suivi}. ` : ""}Entrée pour modifier, flèches pour déplacer.`);
+  if (t.resultat?.texte) li.append(element("p", { className: "resultat court", textContent: binome.texte("{nom} : {texte}", t.resultat) }));
+  const dit = suivi ? `${t.titre}. ${suivi}` : t.titre;
+  li.setAttribute("aria-label", binome.texte("{tache}. Entrée pour modifier, flèches pour déplacer.", { tache: dit }));
   li.onkeydown = (e) => clavier(e, t);
   li.onpointerdown = (e) => saisir(e, t, li);
   return li;
@@ -182,9 +184,9 @@ function carteDe(t) {
 /** Une colonne sans tâche dit quoi faire : la première d'un tableau vide, et
  * celle qui réveille un agent. */
 function conseil(c, i, total) {
-  if (c.regle === "file") return "Ajoute des tâches ici : chaque agent libre en prend une, de haut en bas.";
-  if (total === 0 && i === 0) return "Écris une première tâche ci-dessous, puis glisse-la de colonne en colonne.";
-  if (c.regle === "agent") return "Glisse une tâche ici pour la confier à l'agent.";
+  if (c.regle === "file") return binome.texte("Ajoute des tâches ici : chaque agent libre en prend une, de haut en bas.");
+  if (total === 0 && i === 0) return binome.texte("Écris une première tâche ci-dessous, puis glisse-la de colonne en colonne.");
+  if (c.regle === "agent") return binome.texte("Glisse une tâche ici pour la confier à l'agent.");
   return "";
 }
 
@@ -192,7 +194,7 @@ function dessiner() {
   // Redessinée, la tâche tenue échapperait à la main : « finir » le fera.
   if (tenue) return;
   if (colonnes.length === 0) {
-    zone.replaceChildren(element("p", { className: "vide", textContent: "Aucune colonne : ajoutes-en dans les réglages de la carte." }));
+    zone.replaceChildren(element("p", { className: "vide", textContent: binome.texte("Aucune colonne : ajoutes-en dans les réglages de la carte.") }));
     return;
   }
   const total = toutes().length;
@@ -205,17 +207,17 @@ function dessiner() {
     ...colonnes.map((c, i) => {
       const liste = dans(c.id);
       const aide = liste.length === 0 ? conseil(c, i, total) : "";
-      const champ = element("input", { name: c.id, placeholder: "Ajouter une tâche", value: saisies.get(c.id) ?? "" });
-      champ.setAttribute("aria-label", `Ajouter une tâche dans « ${c.nom} »`);
+      const champ = element("input", { name: c.id, placeholder: binome.texte("Ajouter une tâche"), value: saisies.get(c.id) ?? "" });
+      champ.setAttribute("aria-label", binome.texte("Ajouter une tâche dans « {nom} »", { nom: c.nom }));
       const s = element(
         "section",
         { className: "colonne" },
         element("h2", {}, c.nom, element("span", { textContent: String(liste.length) })),
         ...(c.regle === "agent"
-          ? [element("p", { className: "regle", textContent: `Réveille ${c.agent || "l'agent"}` })]
+          ? [element("p", { className: "regle", textContent: c.agent ? binome.texte("Réveille {agent}", { agent: c.agent }) : binome.texte("Réveille l'agent") })]
           : []),
         ...(c.regle === "file"
-          ? [element("p", { className: "regle", textContent: c.role ? `Donne aux agents libres : ${c.role}` : "Donne aux agents libres" })]
+          ? [element("p", { className: "regle", textContent: c.role ? binome.texte("Donne aux agents libres : {role}", { role: c.role }) : binome.texte("Donne aux agents libres") })]
           : []),
         ...(aide ? [element("p", { className: "conseil", textContent: aide })] : []),
         element("ul", { className: "taches" }, ...liste.map(carteDe)),

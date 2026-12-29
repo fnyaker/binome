@@ -16,6 +16,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use binome_langue::tr;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
@@ -156,7 +157,7 @@ impl Auteur {
         Auteur {
             sorte: Sorte::Agent,
             id: None,
-            nom: "Plusieurs agents".into(),
+            nom: tr!("Plusieurs agents").into(),
         }
     }
 
@@ -172,7 +173,7 @@ impl Auteur {
         Auteur {
             sorte: Sorte::Dehors,
             id: None,
-            nom: "Hors de Binome".into(),
+            nom: tr!("Hors de Binome").into(),
         }
     }
 }

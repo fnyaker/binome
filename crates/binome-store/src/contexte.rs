@@ -2,6 +2,7 @@
 //! modèle au niveau de l'application, remplacés par le projet puis par
 //! l'agent (voir `docs/contexte.md`).
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::heritage::{Overrides, inherit};
@@ -68,7 +69,7 @@ pub fn validate(context_max: Option<u64>, compact_at: Option<u8>) -> Result<(), 
     if let Some(max) = context_max
         && !(MIN_CONTEXT_MAX..=MAX_CONTEXT_MAX).contains(&max)
     {
-        return Err(format!(
+        return Err(tr!(
             "le contexte max doit être entre {MIN_CONTEXT_MAX} et {MAX_CONTEXT_MAX} jetons"
         ));
     }
@@ -76,7 +77,7 @@ pub fn validate(context_max: Option<u64>, compact_at: Option<u8>) -> Result<(), 
         && pct != 0
         && !(MIN_COMPACT_AT..=100).contains(&pct)
     {
-        return Err(format!(
+        return Err(tr!(
             "le seuil de compactage doit valoir 0 (jamais) ou être entre {MIN_COMPACT_AT} et 100 %"
         ));
     }

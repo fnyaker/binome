@@ -1,0 +1,21 @@
+{
+  "id": "image",
+  "nom": "Image",
+  "version": 1,
+  "description": "Une image du projet, à créer d'après une description ou à retoucher : proprement, par des outils et des scripts, ou redessinée par un modèle d'images.",
+  "aide": "L'humain y crée, retouche et compare une image. Toi : creer_image pour en créer une, retoucher_image pour un changement net (recadrer, lumière, couleurs, fond transparent, cacher une zone, ou un script), retoucher_par_modele seulement quand il faut redessiner. Donne-leur « carte » : la carte passe sur la nouvelle image et garde l'ancienne à comparer. Pour montrer une image déjà là : creer_carte avec modele « image » et parametres { \"chemin\": \"images/logo.png\" }. L'état « operations » est la pile de retouches en cours de l'humain, pas encore enregistrée.",
+  "largeur": 720,
+  "hauteur": 560,
+  "parametres": [
+    {
+      "nom": "chemin",
+      "libelle": "Image",
+      "sorte": "fichier",
+      "motif": "**/*.{png,jpg,jpeg,webp,gif,bmp,tif,tiff}",
+      "aide": "Relatif au dossier de travail : images/logo.png. Vide : la carte propose d'en créer une."
+    }
+  ],
+  "manifeste": {
+    "image": true
+  }
+}

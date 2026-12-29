@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use binome_core::fichiers::Chemin;
+use binome_langue::tr;
 use serde::Serialize;
 
 use super::tours::maintenant;
@@ -55,7 +56,7 @@ impl Reserve {
             "" => String::new(),
             p => format!(" ({p})"),
         };
-        format!("{}, réservé par « {} »{raison}", self.chemin, self.nom)
+        tr!("{}, réservé par « {} »{raison}", self.chemin, self.nom)
     }
 }
 
@@ -91,7 +92,7 @@ impl Reserves {
                 .iter()
                 .find(|r| r.agent != agent && (couvre(&r.chemin, c) || couvre(c, &r.chemin)));
             if let Some(r) = prise {
-                return Err(format!(
+                return Err(tr!(
                     "Déjà pris : {}. Rien n'est réservé. Vois avec cet agent, ou travaille ailleurs.",
                     r.dite()
                 ));
@@ -101,7 +102,7 @@ impl Reserves {
         self.liste
             .retain(|r| r.agent != agent || !chemins.contains(&r.chemin));
         if self.liste.iter().filter(|r| r.agent == agent).count() + chemins.len() > MAX_RESERVES {
-            return Err(format!(
+            return Err(tr!(
                 "Un agent réserve {MAX_RESERVES} chemins au plus : réserve plutôt un dossier."
             ));
         }
@@ -140,16 +141,17 @@ impl Reserves {
             .liste
             .iter()
             .find(|r| r.agent != agent && couvre(&r.chemin, chemin))?;
-        let lui = format!("- Tu as écrit dans {chemin} ({}).", r.dite());
+        let lui = tr!("- Tu as écrit dans {chemin} ({}).", r.dite());
         let siens = self.avis.entry(agent.into()).or_default();
         if siens.contains(&lui) {
             return None;
         }
         siens.push(lui);
-        self.avis.entry(r.agent.clone()).or_default().push(format!(
-            "- « {nom} » a écrit dans {chemin}, que tu as réservé."
-        ));
-        Some(format!(
+        self.avis
+            .entry(r.agent.clone())
+            .or_default()
+            .push(tr!("- « {nom} » a écrit dans {chemin}, que tu as réservé."));
+        Some(tr!(
             "« {nom} » a écrit dans {chemin}, que « {} » avait réservé. Les deux seront prévenus à leur prochain tour.",
             r.nom
         ))
@@ -160,7 +162,7 @@ impl Reserves {
     fn a_dire(&mut self, agent: &str) -> Option<String> {
         let mut dit = Vec::new();
         if let Some(avis) = self.avis.remove(agent) {
-            dit.push(format!(
+            dit.push(tr!(
                 "[Binome] Deux agents sur le même fichier : relisez-le et mettez-vous d'accord avant d'y revenir.\n{}",
                 avis.join("\n")
             ));
@@ -174,9 +176,9 @@ impl Reserves {
         if !autres.is_empty() {
             let mut lignes = autres[..autres.len().min(MAX_LIGNES)].join("\n");
             if autres.len() > MAX_LIGNES {
-                lignes.push_str(&format!("\n- … et {} autres", autres.len() - MAX_LIGNES));
+                lignes.push_str(&tr!("\n- … et {} autres", autres.len() - MAX_LIGNES));
             }
-            dit.push(format!(
+            dit.push(tr!(
                 "[Binome] Réservé par d'autres agents, n'y écris pas sans leur accord :\n{lignes}"
             ));
         }
@@ -270,7 +272,7 @@ pub(super) fn chemins(bruts: &[&str]) -> Result<Vec<String>, String> {
     let mut lus = Vec::new();
     for brut in bruts {
         let chemin = Chemin::lire(brut.trim_end_matches('/'))
-            .map_err(|e| format!("« {brut} » : {e}"))?
+            .map_err(|e| tr!("« {brut} » : {e}"))?
             .texte();
         if !lus.contains(&chemin) {
             lus.push(chemin);

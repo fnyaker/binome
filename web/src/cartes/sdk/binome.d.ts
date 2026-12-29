@@ -1,6 +1,6 @@
 // Le pont `binome` : tout ce qu'une carte peut faire. Ce fichier donne la
 // complétion et la vérification dans un éditeur ; il ne s'exécute pas.
-// Une promesse rejetée porte un message en français, prêt à montrer.
+// Une promesse rejetée porte un message dans la langue de Binome, prêt à montrer.
 
 /** Un événement reçu d'une autre carte ou d'un agent. */
 export interface Evenement {
@@ -33,6 +33,20 @@ export interface Theme {
 
 export interface Binome {
   carte: { id: string; titre: string };
+
+  /** La langue de Binome : `"fr"`, `"en"`. La carte se recharge quand elle change. */
+  langue: string;
+
+  /** La région, pour les nombres et les dates : `n.toLocaleString(binome.region)`. */
+  region: string;
+
+  /** Le texte traduit d'après `manifeste.textes`, sinon tel quel ; `{nom}` y
+   * prend une valeur : `binome.texte("Pièce {n}", { n: 3 })`. */
+  texte(texte: string, valeurs?: Record<string, string | number | null | undefined>): string;
+
+  /** Un texte accordé avec `n`, que `{n}` écrit à la façon de la région :
+   * `binome.accord(n, "{n} pièce", "{n} pièces")`. */
+  accord(n: number, un: string, plusieurs: string, valeurs?: Record<string, string | number | null | undefined>): string;
 
   /** L'état de la carte : gardé dans le projet, vu par tous et par les agents.
    * Une clé de 1 à 200 caractères, une valeur JSON de 64 Kio au plus. */

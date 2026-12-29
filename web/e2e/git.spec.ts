@@ -39,7 +39,7 @@ test("récupérer avance la branche, et une divergence se confie", async ({ page
   const d = distant();
   const travail = await projetAvecCode(page, `Récupérer ${info.project.name}`, { "a.txt": "un\n" });
   const c = carte(page);
-  await c.getByRole("tab", { name: "Git" }).click();
+  await c.getByRole("tab", { name: "Git", exact: true }).click();
   await c.getByRole("button", { name: "Créer le dépôt" }).click();
   await c.getByLabel("Message du commit").fill("Premier");
   await c.getByRole("button", { name: "Commiter 1 fichier" }).click();
@@ -86,7 +86,7 @@ test("récupérer avance la branche, et une divergence se confie", async ({ page
 test("l'auteur des commits se change au moment de commiter et dans les réglages", async ({ page }, info) => {
   await projetAvecCode(page, `Signer ${info.project.name}`, { "a.txt": "un\n" });
   const c = carte(page);
-  await c.getByRole("tab", { name: "Git" }).click();
+  await c.getByRole("tab", { name: "Git", exact: true }).click();
   await c.getByRole("button", { name: "Créer le dépôt" }).click();
   await expect(c.locator(".git-signe")).toContainText("Signé Camille (camille@exemple.fr)");
   await c.getByRole("button", { name: "Changer" }).click();

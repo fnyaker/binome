@@ -9,6 +9,7 @@ import type { Recit } from "../../flux/recits";
 import { departsPossibles, effetsJoues } from "../../flux/rejouer";
 import { TetePanneau } from "./PanneauEtape";
 import { Case } from "./reglages";
+import { tr } from "../../langues/langue";
 
 export default function Rejouer(props: {
   projet: string;
@@ -40,36 +41,34 @@ export default function Rejouer(props: {
     }
   };
   return (
-    <aside class="flux-panneau" aria-label="Rejouer">
-      <TetePanneau titre="Rejouer" aide="La même entrée, avec le flux tel qu'il est maintenant" onFermer={props.onFermer} />
+    <aside class="flux-panneau" aria-label={tr("Rejouer")}>
+      <TetePanneau titre={tr("Rejouer")} aide={tr("La même entrée, avec le flux tel qu'il est maintenant")} onFermer={props.onFermer} />
       <form class="flux-panneau-corps" onSubmit={rejouer}>
         <label class="flux-reglage">
-          <span class="muted small">À partir de</span>
+          <span class="muted small">{tr("À partir de")}</span>
           <select value={depuis() ?? ""} onChange={(e) => setDepuis(e.currentTarget.value || null)}>
-            <option value="">Du début</option>
+            <option value="">{tr("Du début")}</option>
             <For each={departsPossibles(props.flux, props.recit.etapes)}>{(n) => <option value={n.id}>{n.nom}</option>}</For>
           </select>
           <Show when={depuis()}>
-            <span class="muted small">Ce qu'ont donné les étapes d'avant est gardé.</span>
+            <span class="muted small">{tr("Ce qu'ont donné les étapes d'avant est gardé.")}</span>
           </Show>
         </label>
         <Show when={agissent().length > 0}>
           <Case
-            nom={`Refaire aussi : ${agissent().map((n) => n.nom).join(", ")}`}
-            aide="Sinon, chacune rend ce qu'elle avait donné. Si elle devait agir sur autre chose, le flux s'arrête et te le demande."
+            nom={tr("Refaire aussi : {etapes}", { etapes: agissent().map((n) => n.nom).join(", ") })}
+            aide={tr("Sinon, chacune rend ce qu'elle avait donné. Si elle devait agir sur autre chose, le flux s'arrête et te le demande.")}
             valeur={effets()}
             onChange={setEffets}
           />
         </Show>
-        <Case nom="Pas à pas" aide="Le flux attend avant chaque étape." valeur={pas()} onChange={setPas} />
+        <Case nom={tr("Pas à pas")} aide={tr("Le flux attend avant chaque étape.")} valeur={pas()} onChange={setPas} />
         <Show when={erreur()}>
           <p class="error small" role="alert">
             {erreur()}
           </p>
         </Show>
-        <button type="submit" class="petit primary" disabled={envoi()}>
-          Rejouer
-        </button>
+        <button type="submit" class="petit primary" disabled={envoi()}>{tr("Rejouer")}</button>
       </form>
     </aside>
   );

@@ -374,6 +374,10 @@ pub const DEFAULT_EMERGENCY_SHORTCUT: &str = "Ctrl+Shift+Backspace";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// La langue de Binome, un code de `binome_langue::LANGUES` ; absente : celle
+    /// du premier navigateur qui l'ouvre (voir `docs/langues.md`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub theme: Theme,
     /// Accent de l'application (`#rrggbb`) ; aucun : le citron vert du thème.
     /// Un projet peut le remplacer.
@@ -396,6 +400,9 @@ pub struct Settings {
     /// Serveurs MCP proposés aux agents de tous les projets (voir
     /// `docs/serveurs-mcp.md`).
     pub mcp_servers: Vec<crate::serveurs_mcp::ServeurMcp>,
+    /// Les services et serveurs qui créent et modifient des images (voir
+    /// `docs/images.md` § 4).
+    pub image_models: Vec<crate::modeles_image::ModeleImage>,
     /// Les rôles des agents, partagés par les projets (voir `docs/roles.md`).
     pub roles: Vec<crate::roles::Role>,
     /// L'accès depuis un autre appareil, réglé par `/api/acces` (voir
@@ -486,6 +493,9 @@ pub struct Settings {
     /// `docs/conteneur-de-projet.md`).
     #[serde(default)]
     pub project_container: bool,
+    /// Les conteneurs tournent dans gVisor (voir `docs/barriere.md`).
+    #[serde(default)]
+    pub strong_barrier: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -701,6 +711,7 @@ pub fn validate_backups(s: &Settings, projects: &std::path::Path) -> Result<(), 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: None,
             theme: Theme::default(),
             update_check: UpdateCheck::default(),
             harness_versions: BTreeMap::new(),
@@ -715,6 +726,7 @@ impl Default for Settings {
             subagent_limit: DEFAULT_SUBAGENT_LIMIT,
             extra_folders: Vec::new(),
             mcp_servers: Vec::new(),
+            image_models: Vec::new(),
             roles: crate::roles::livres(),
             remote: Default::default(),
             approvals: BTreeMap::new(),
@@ -757,6 +769,7 @@ impl Default for Settings {
             graphic_apps: Default::default(),
             nested_podman: false,
             project_container: false,
+            strong_barrier: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),

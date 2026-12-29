@@ -11,7 +11,9 @@ export interface Pression {
   shiftKey: boolean;
 }
 
-/** Les touches qui ont un nom, tel qu'il est gravé ou dit en français. */
+/** Les touches qui ont un nom, tel qu'il est gravé ou dit en français. Une
+ * combinaison s'enregistre ainsi dans toutes les langues ; touches-dites.ts
+ * l'écrit dans celle de l'interface. */
 const NOMS: Record<string, string> = {
   " ": "Espace",
   Space: "Espace",
@@ -66,17 +68,3 @@ export function normale(texte: string): string {
 /** La même pour `aria-keyshortcuts`, dont les noms sont anglais. */
 export const ariaDe = (c: string) =>
   c.replace("Ctrl+", "Control+").replace("Maj+", "Shift+").replace(/[^+]+$/, (t) => Object.keys(NOMS).find((k) => k.trim() && NOMS[k] === t) ?? t);
-
-const NAVIGATEUR = ["Ctrl+T", "Ctrl+N", "Ctrl+W", "Ctrl+Maj+T", "Ctrl+Maj+N", "Ctrl+Maj+W"];
-const COPIER = ["Ctrl+C", "Ctrl+X", "Ctrl+V"];
-const CIRCULER = /(^|\+)(Entrée|Tab|Échap|Flèche .*)$/;
-/** Seules, elles n'écrivent rien ; « ? » est là d'origine. */
-const SEULES = /^(\?|Suppr|Retour arrière|Inser|Début|Fin|Page .*|F\d+)$/;
-
-/** Pourquoi une combinaison ne peut pas être un raccourci ; `null` : elle peut. */
-export function refusDe(c: string): string | null {
-  if (COPIER.includes(c) || CIRCULER.test(c)) return `« ${c} » sert déjà à circuler, à valider ou à copier.`;
-  if (NAVIGATEUR.includes(c)) return `« ${c} » est gardé par le navigateur : Binome ne le verrait pas.`;
-  if (/^(Ctrl|Alt|Maj)\+/.test(c) || SEULES.test(c)) return null;
-  return `« ${c} » seule sert à écrire et aux outils des cartes : ajoute Ctrl, Alt ou Maj.`;
-}

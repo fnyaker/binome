@@ -19,13 +19,14 @@ async fn the_engine_writes_its_log_without_its_token() {
         // Personne n'écoute là : une demande de trop échouerait ici.
         .env("BINOME_MAJ_NPM", "http://127.0.0.1:1")
         .env("BINOME_MAJ_GITHUB", "http://127.0.0.1:1")
+        .env("BINOME_MAJ_PLUGINS", "http://127.0.0.1:1")
         .args(["--port", "0", "--no-open", "--no-agents", "--token", JETON])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
     let sortie = BufReader::new(moteur.stdout.take().unwrap());
-    let pret = |l: std::io::Result<String>| l.unwrap().contains("Binome est prêt");
+    let pret = |l: std::io::Result<String>| l.unwrap().contains("/#token=");
     assert!(sortie.lines().any(pret));
     let annonce = std::fs::read(data.path().join(".moteur.json")).unwrap();
     let port = serde_json::from_slice::<Value>(&annonce).unwrap()["port"].clone();

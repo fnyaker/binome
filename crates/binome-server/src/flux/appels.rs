@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use binome_flux::declencheurs::Declencheur;
 use binome_flux::doc::Fiche;
 use binome_flux::modele::lire_champs;
+use binome_langue::tr;
 use binome_store::appels::Adresse;
 use serde_json::{Map, Value, json};
 
@@ -54,7 +55,7 @@ pub(crate) async fn creer(
 ) -> Result<Json<Value>, Refus> {
     let room = s.room_prete(&projet).await?;
     if room.lecture_seule() {
-        return Err(refus("Le projet est ouvert en lecture seule."));
+        return Err(refus(tr!("Le projet est ouvert en lecture seule.")));
     }
     let f = room.fiche_flux(&flux).map_err(refus)?;
     let secret = random_token();
@@ -96,7 +97,7 @@ pub(crate) async fn recevoir(
         .store()
         .appels(&projet)
         .is_ok_and(|l| l.get(&flux).is_some_and(|a| a.est(&secret)));
-    let inconnue = || Refus(StatusCode::NOT_FOUND, "Adresse inconnue.".into());
+    let inconnue = || Refus(StatusCode::NOT_FOUND, tr!("Adresse inconnue.").into());
     if !connue {
         return inconnue().into_response();
     }
@@ -105,9 +106,9 @@ pub(crate) async fn recevoir(
         Err(e) => {
             let trop = e.status() == StatusCode::PAYLOAD_TOO_LARGE;
             let texte = if trop {
-                "Le corps dépasse 256 Kio."
+                tr!("Le corps dépasse 256 Kio.")
             } else {
-                "Le corps n'est pas arrivé en entier."
+                tr!("Le corps n'est pas arrivé en entier.")
             };
             return Refus(e.status(), texte.into()).into_response();
         }
@@ -150,7 +151,7 @@ fn noter(s: &AppState, projet: &str, flux: &str) {
 fn entree(f: &Fiche, corps: &[u8]) -> Result<Value, String> {
     let corps: Value = match corps.trim_ascii() {
         [] => json!({}),
-        c => serde_json::from_slice(c).map_err(|e| format!("Le corps n'est pas du JSON : {e}."))?,
+        c => serde_json::from_slice(c).map_err(|e| tr!("Le corps n'est pas du JSON : {e}."))?,
     };
     let champs = f.flux.entree();
     let mut donnees = Map::new();
@@ -170,23 +171,23 @@ impl Room {
     fn appeler_de_l_exterieur(&self, flux: &str, corps: &[u8]) -> Result<String, Refus> {
         let f = self
             .fiche_flux(flux)
-            .map_err(|_| Refus(StatusCode::NOT_FOUND, "Adresse inconnue.".into()))?;
+            .map_err(|_| Refus(StatusCode::NOT_FOUND, tr!("Adresse inconnue.").into()))?;
         if !a_declencheur(&f, |d| matches!(d, Declencheur::AppelExterieur {})) {
-            return Err(refus(
-                "Ce flux est hors service, ou n'attend plus d'appel de l'extérieur.",
-            ));
+            return Err(refus(tr!(
+                "Ce flux est hors service, ou n'attend plus d'appel de l'extérieur."
+            )));
         }
         if self.chat().is_archived() || self.chat().is_halted() {
-            return Err(refus("Rien ne part de ce projet pour l'instant."));
+            return Err(refus(tr!("Rien ne part de ce projet pour l'instant.")));
         }
         if !self.valide(&f) {
-            return Err(refus("Ce flux attend d'être validé dans Binome."));
+            return Err(refus(tr!("Ce flux attend d'être validé dans Binome.")));
         }
         let donnees = entree(&f, corps).map_err(|e| Refus(StatusCode::BAD_REQUEST, e))?;
         if !self.compter_depart(&f) {
             return Err(Refus(
                 StatusCode::TOO_MANY_REQUESTS,
-                "Trop d'appels en une minute.".into(),
+                tr!("Trop d'appels en une minute.").into(),
             ));
         }
         let l = Lancement::de(Origine::de(GENRE, ""));

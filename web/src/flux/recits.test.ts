@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { choisirLangue } from "../langues/langue";
 import type { ElementJSON } from "../schema";
 import {
   recu,
@@ -78,8 +79,8 @@ describe("dire où elle en est", () => {
       "à la main", "par un agent", "par un agent", "par la carte", "par le flux", "essai d'une étape", "par /mon-flux", "avant un envoi de code",
       "fin d'un tour", "par le minuteur", "événement", "changement de", "changement d'un fichier", "version montrée", "après le commit", "par un appel de l'extérieur", "astre",
     ]);
-    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit"].map((g) => dire(g, "X"))).toEqual([
-      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »",
+    expect(["agent", "outil", "carte", "flux", "fin_de_tour", "evenement", "element", "apres_commit", "version_montree"].map((g) => dire(g, "X"))).toEqual([
+      "par X", "par X", "par la carte « X »", "par le flux « X »", "fin du tour de X", "événement « X »", "changement de « X »", "après le commit « X »", "version montrée par X",
     ]);
   });
 
@@ -130,11 +131,21 @@ it("dit chaque état, d'une exécution et d'une étape", () => {
 });
 
 it("ne dit reçu que ce qui n'est pas un réglage", () => {
-  const reglages = ["agent", "neuf", "copie", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
+  const reglages = ["agent", "neuf", "copie", "role", "serveur", "harness", "modele", "effort", "champs", "essais", "delai", "langage", "code", "crates", "dossier", "carte", "portee", "declencheur"];
   expect(recu(Object.fromEntries(reglages.map((c) => [c, 1])))).toBeUndefined();
 });
 
 it("un réglage seul n'est jamais ce qu'on a reçu, dix secondes se disent rond", () => {
   for (const c of ["carte", "portee", "declencheur"]) expect(recu({ [c]: 1 })).toBeUndefined();
   expect(direDuree(10)).toBe("10 s");
+});
+
+it("écrit les dixièmes à la façon de la région, et nomme l'origine en une phrase", () => {
+  choisirLangue("en", { "par la carte « {nom} »": "by the card “{nom}”" });
+  try {
+    expect(direDuree(0.44)).toBe("0.4 s");
+    expect(direOrigine({ genre: "carte", nom: "Météo" }, "x")).toBe("by the card “Météo”");
+  } finally {
+    choisirLangue("fr", {});
+  }
 });

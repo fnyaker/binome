@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use binome_langue::tr;
 use binome_server::AppState;
 use binome_server::atelier::{self, Atelier};
 use binome_store::Store;
@@ -47,8 +48,11 @@ pub async fn lancer(action: Action) -> anyhow::Result<()> {
         Action::Nouvelle { dossier } => {
             atelier::gabarit(&dossier)?;
             println!(
-                "Carte prête dans {d}.\nEssaie-la : binome carte essayer \"{d}\"",
-                d = dossier.display()
+                "{}",
+                tr!(
+                    "Carte prête dans {d}.\nEssaie-la : binome carte essayer \"{d}\"",
+                    d = dossier.display()
+                )
             );
             Ok(())
         }
@@ -56,10 +60,13 @@ pub async fn lancer(action: Action) -> anyhow::Result<()> {
             let (nom, fichier) = atelier::emballer(&dossier).map_err(anyhow::Error::msg)?;
             let sortie = sortie.unwrap_or_else(|| nom.into());
             std::fs::write(&sortie, serde_json::to_string_pretty(&fichier)? + "\n")
-                .with_context(|| format!("{} impossible à écrire", sortie.display()))?;
+                .with_context(|| tr!("{} impossible à écrire", sortie.display()))?;
             println!(
-                "Écrit : {}. Pour la garder : bibliothèque de modèles de Binome, « Ouvrir un fichier partagé… ».",
-                sortie.display()
+                "{}",
+                tr!(
+                    "Écrit : {}. Pour la garder : bibliothèque de modèles de Binome, « Ouvrir un fichier partagé… ».",
+                    sortie.display()
+                )
             );
             Ok(())
         }
@@ -82,9 +89,7 @@ async fn essayer(dossier: PathBuf, port: u16, sans_navigateur: bool) -> anyhow::
     let ecouter = async |port: u16| {
         TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
             .await
-            .with_context(|| {
-                format!("le port {port} est pris : choisis-en un autre avec --port-essai")
-            })
+            .with_context(|| tr!("le port {port} est pris : choisis-en un autre avec --port-essai"))
     };
     let listener = ecouter(port).await?;
     let cartes = ecouter(if port == 0 { 0 } else { port.saturating_add(1) }).await?;
@@ -94,16 +99,19 @@ async fn essayer(dossier: PathBuf, port: u16, sans_navigateur: bool) -> anyhow::
         atelier.projet
     );
     tokio::spawn(binome_server::serve_cards(cartes, state.clone()));
-    println!("\n  Carte à l'essai : {url}\n  Ctrl+C pour arrêter.\n");
+    println!(
+        "{}",
+        tr!("\n  Carte à l'essai : {url}\n  Ctrl+C pour arrêter.\n")
+    );
     if !sans_navigateur && let Err(e) = open::that(&url) {
-        println!("  Ouvre cette adresse toi-même ({e}).");
+        println!("{}", tr!("  Ouvre cette adresse toi-même ({e})."));
     }
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(PAS).await;
             match atelier.suivre() {
-                Some(Ok(())) => println!("  Carte mise à jour."),
-                Some(Err(e)) => println!("  Pas mise à jour : {e}"),
+                Some(Ok(())) => println!("{}", tr!("  Carte mise à jour.")),
+                Some(Err(e)) => println!("{}", tr!("  Pas mise à jour : {e}")),
                 None => {}
             }
         }

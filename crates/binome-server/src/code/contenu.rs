@@ -7,6 +7,7 @@ use std::os::unix::fs::FileExt;
 
 use axum::http::StatusCode;
 use binome_core::fichiers::{Chemin, DEBUT_TEXTE, est_image, est_texte};
+use binome_langue::tr;
 use binome_store::versions::{MAX_OBJET, empreinte};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -192,7 +193,7 @@ fn rfc3339(secondes: i64) -> String {
 }
 
 fn absent(chemin: &str) -> Echec {
-    introuvable(format!("Fichier introuvable : « {chemin} »."))
+    introuvable(tr!("Fichier introuvable : « {chemin} »."))
 }
 
 /// Ouvre un fichier du disque ; `None` : il n'existe pas.
@@ -200,10 +201,7 @@ fn ouvrir(lieu: &Lieu, ecriture: bool) -> Result<Option<Contenu>, Echec> {
     let (f, s) = match disque::ouvrir(&lieu.racine, &lieu.relatif)? {
         Ouvert::Absent => return Ok(None),
         Ouvert::Autre => {
-            return Err(invalide(format!(
-                "« {} » n'est pas un fichier.",
-                lieu.chemin()
-            )));
+            return Err(invalide(tr!("« {} » n'est pas un fichier.", lieu.chemin())));
         }
         Ouvert::Fichier(f, s) => (f, s),
     };
@@ -237,12 +235,12 @@ impl Code {
         let chemin = Chemin::lire(&v.chemin).map_err(invalide)?.texte();
         self.avec(|h| {
             let quand = h.version(version)?.map(|v| v.quand);
-            let quand = quand.ok_or_else(|| introuvable("Cette version n'est plus gardée."))?;
+            let quand = quand.ok_or_else(|| introuvable(tr!("Cette version n'est plus gardée.")))?;
             let traces = h.traces(version)?;
             let t = traces
                 .into_iter()
                 .find(|t| t.chemin == chemin)
-                .ok_or_else(|| introuvable("Cette version n'a pas changé ce fichier."))?;
+                .ok_or_else(|| introuvable(tr!("Cette version n'a pas changé ce fichier.")))?;
             let e = match v.cote {
                 Cote::Avant => t.avant,
                 Cote::Apres => t.apres,
@@ -253,7 +251,7 @@ impl Code {
             let octets = h.contenu(&empreinte)?.ok_or_else(|| {
                 Echec::Refus(
                     StatusCode::GONE,
-                    "Le contenu de cette version n'a pas été gardé : le fichier était trop gros, ou la place des versions manquait.".into(),
+                    tr!("Le contenu de cette version n'a pas été gardé : le fichier était trop gros, ou la place des versions manquait.").into(),
                 )
             })?;
             let contenu = Contenu {
@@ -322,7 +320,9 @@ impl Code {
             return self.contenu(page);
         }
         if demande.starts_with('/') {
-            return Err(interdit("Une page ne lit que les fichiers de son dossier."));
+            return Err(interdit(tr!(
+                "Une page ne lit que les fichiers de son dossier."
+            )));
         }
         let demande = Chemin::lire(demande).map_err(invalide)?.relatif;
         let r = self.reglages()?;
@@ -335,7 +335,9 @@ impl Code {
         };
         let lieu = situer_dans(&r.racines, &chemin.racine, &voulu)?;
         if !lieu.relatif.starts_with(&prefixe) {
-            return Err(interdit("Une page ne lit que les fichiers de son dossier."));
+            return Err(interdit(tr!(
+                "Une page ne lit que les fichiers de son dossier."
+            )));
         }
         ouvrir(&lieu, false)?.ok_or_else(|| absent(&voulu))
     }
@@ -360,6 +362,18 @@ impl Code {
         Ok(out)
     }
 
+    /// L'humain peut-il écrire à ce chemin ? Le chemin remis au propre, et s'il
+    /// y a déjà quelque chose.
+    pub(crate) fn peut_ecrire(&self, chemin: &str) -> Result<(String, bool), Echec> {
+        let r = self.reglages()?;
+        if let Some(refus) = r.refus {
+            return Err(interdit(refus));
+        }
+        let lieu = situer_pour_ecrire(&r.racines, chemin)?;
+        let la = disque::ouvrir(&lieu.racine, &lieu.relatif)?;
+        Ok((lieu.chemin(), !matches!(la, Ouvert::Absent)))
+    }
+
     /// Remplace un fichier par `octets`, s'il est encore celui que l'humain a
     /// lu (`base` : son empreinte, vide s'il n'existait pas).
     pub(crate) fn remplacer(
@@ -374,17 +388,14 @@ impl Code {
             let ici = match g.lire(&lieu)? {
                 Lu::Absent => String::new(),
                 Lu::Autre => {
-                    return Err(invalide(format!(
-                        "« {} » n'est pas un fichier.",
-                        lieu.chemin()
-                    )));
+                    return Err(invalide(tr!("« {} » n'est pas un fichier.", lieu.chemin())));
                 }
                 Lu::Fichier(f, o) => lecture::empreinte_de(&f, o.as_deref()),
             };
             if ici != base {
                 return Err(Echec::Refus(
                     StatusCode::CONFLICT,
-                    format!(
+                    tr!(
                         "« {} » a changé entre-temps : recharge-le avant d'enregistrer.",
                         lieu.chemin()
                     ),
@@ -398,7 +409,11 @@ impl Code {
                     .map(|c| c.empreinte)
                     .unwrap_or_default()
             };
-            let verbe = if base.is_empty() { "Crée" } else { "Modifie" };
+            let verbe = if base.is_empty() {
+                tr!("Crée")
+            } else {
+                tr!("Modifie")
+            };
             let fait = Enregistre {
                 empreinte,
                 texte: None,

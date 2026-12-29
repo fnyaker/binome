@@ -2,6 +2,7 @@ import { For, Show, onCleanup } from "solid-js";
 
 import { ModelProgress, VoiceModel, api } from "../api";
 import { formatSize, modelState } from "../voix";
+import { tr } from "../langues/langue";
 
 /** Suit la progression des téléchargements de modèles (SSE) tant que le
  * composant qui l'appelle est affiché. */
@@ -28,7 +29,7 @@ export default function Modeles(props: {
             <div class="modele-titre">
               <span class="agent-name">{m.name}</span>
               <Show when={props.conseille && i() === 0 && props.models.length > 1}>
-                <span class="chip ready">conseillé</span>
+                <span class="chip ready">{tr("conseillé")}</span>
               </Show>
               <span class="muted small">
                 {formatSize(m.size)} · {m.license}
@@ -42,23 +43,19 @@ export default function Modeles(props: {
                 {modelState(m)}
               </span>
               <Show when={m.state === "downloading"}>
-                <progress aria-label={`Téléchargement de ${m.name}`} max={m.size} value={m.received} />
+                <progress aria-label={tr("Téléchargement de {name}", { name: m.name })} max={m.size} value={m.received} />
               </Show>
               <span class="row-actions">
                 <Show when={m.source === null && m.state !== "installed" && m.state !== "downloading"}>
-                  <button class="petit" aria-label={`Installer ${m.name}`} onClick={() => props.onInstall(m.id)}>
-                    {m.state === "absent" ? "Installer" : "Reprendre"}
+                  <button class="petit" aria-label={tr("Installer {name}", { name: m.name })} onClick={() => props.onInstall(m.id)}>
+                    {m.state === "absent" ? tr("Installer") : tr("Reprendre")}
                   </button>
                 </Show>
                 <Show when={m.state === "downloading"}>
-                  <button class="petit discret" aria-label={`Annuler ${m.name}`} onClick={() => props.onRemove(m.id)}>
-                    Annuler
-                  </button>
+                  <button class="petit discret" aria-label={tr("Annuler {name}", { name: m.name })} onClick={() => props.onRemove(m.id)}>{tr("Annuler")}</button>
                 </Show>
                 <Show when={m.removable && m.state !== "downloading"}>
-                  <button class="petit discret" aria-label={`Supprimer ${m.name}`} onClick={() => props.onRemove(m.id)}>
-                    Supprimer
-                  </button>
+                  <button class="petit discret" aria-label={tr("Supprimer {name}", { name: m.name })} onClick={() => props.onRemove(m.id)}>{tr("Supprimer")}</button>
                 </Show>
               </span>
             </div>

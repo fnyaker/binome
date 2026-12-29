@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use binome_connecteur::{Entrant, Lien};
 use binome_distant::{Dossiers, Foyer, Offre, Pret, Trame};
+use binome_langue::tr;
 use binome_maitre::gestion::Confie;
 use binome_miroir::{Poste, sur_un_flux};
 use futures_util::future::BoxFuture;
@@ -58,9 +59,9 @@ impl Dossiers for Dedans {
         Box::pin(async move {
             let dossier = self.0.poste.dossier(projet).map_err(|e| e.to_string())?;
             if !dossier.is_dir() {
-                return Err("Le dossier du projet n'est pas encore sur ce PC.".into());
+                return Err(tr!("Le dossier du projet n'est pas encore sur ce PC.").into());
             }
-            std::fs::create_dir_all(&foyers).map_err(|e| format!("Disque de ce PC : {e}"))?;
+            std::fs::create_dir_all(&foyers).map_err(|e| tr!("Disque de ce PC : {e}"))?;
             Ok(Pret {
                 projet: dossier,
                 confies: vec![Confie {
@@ -74,10 +75,10 @@ impl Dossiers for Dedans {
 
     fn ranger(&self, projet: &str, foyer: &Foyer) -> Result<(), String> {
         let dossier = self.0.foyers.join(projet).join(&foyer.harness);
-        std::fs::create_dir_all(&dossier).map_err(|e| format!("Disque de ce PC : {e}"))?;
+        std::fs::create_dir_all(&dossier).map_err(|e| tr!("Disque de ce PC : {e}"))?;
         for (chemin, contenu) in &foyer.fichiers {
             binome_partage::deposer(&dossier, chemin, contenu.as_bytes())
-                .map_err(|e| format!("« {chemin} » ne s'écrit pas sur ce PC : {e}"))?;
+                .map_err(|e| tr!("« {chemin} » ne s'écrit pas sur ce PC : {e}"))?;
         }
         Ok(())
     }

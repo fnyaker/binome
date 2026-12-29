@@ -1,10 +1,10 @@
 // Idées : chacune est une clé d'état « idee:<id> » (voir l'aide du modèle).
 // La conversation vocale en ajoute en mode « Noter ».
 const TRIS = [
-  { id: "nouvelle", nom: "À trier", vide: "Écris une idée ci-dessus, ou dis-la à voix haute avec « Converser », mode Noter." },
-  { id: "garder", nom: "Gardées", geste: "Garder", vide: "Les idées à garder arrivent ici ; tu peux ensuite les confier à l'agent." },
-  { id: "plus-tard", nom: "Plus tard", geste: "Plus tard", vide: "Les idées à revoir plus tard attendent ici." },
-  { id: "ecartee", nom: "Écartées", geste: "Écarter", vide: "Les idées écartées restent ici jusqu'à ce que tu les effaces." },
+  { id: "nouvelle", nom: binome.texte("À trier"), vide: binome.texte("Écris une idée ci-dessus, ou dis-la à voix haute avec « Converser », mode Noter.") },
+  { id: "garder", nom: binome.texte("Gardées"), geste: binome.texte("Garder"), vide: binome.texte("Les idées à garder arrivent ici ; tu peux ensuite les confier à l'agent.") },
+  { id: "plus-tard", nom: binome.texte("Plus tard"), geste: binome.texte("Plus tard"), vide: binome.texte("Les idées à revoir plus tard attendent ici.") },
+  { id: "ecartee", nom: binome.texte("Écartées"), geste: binome.texte("Écarter"), vide: binome.texte("Les idées écartées restent ici jusqu'à ce que tu les effaces.") },
 ];
 const zone = document.getElementById("idees");
 const filtres = document.getElementById("filtres");
@@ -30,18 +30,18 @@ const trier = (i, tri) => binome.etat.ecrire(i.cle, { ...binome.etat.lire(i.cle)
 function ligne(i) {
   const li = element("li", { className: i.tri }, element("p", { textContent: i.texte }));
   li.dataset.cle = i.cle;
-  if (i.brut) li.append(element("details", {}, element("summary", { textContent: "Texte exact" }), element("p", { textContent: i.brut })));
+  if (i.brut) li.append(element("details", {}, element("summary", { textContent: binome.texte("Texte exact") }), element("p", { textContent: i.brut })));
   const actions = element("div", { className: "actions" });
   for (const t of TRIS) if (t.geste && t.id !== i.tri) actions.append(bouton(t.geste, () => trier(i, t.id)));
   if (i.tri === "garder")
     actions.append(
       bouton(
-        i.confiee ? "Confiée à l'agent" : "Confier à l'agent",
+        i.confiee ? binome.texte("Confiée à l'agent") : binome.texte("Confier à l'agent"),
         async (e) => {
           const b = e.currentTarget;
           b.disabled = true;
           try {
-            await binome.demander(`J'ai gardé cette idée : « ${i.texte} ». Ajoute-la au plan ou au kanban du projet, sans la réaliser.`);
+            await binome.demander(binome.texte("J'ai gardé cette idée : « {idee} ». Ajoute-la au plan ou au kanban du projet, sans la réaliser.", { idee: i.texte }));
             await binome.etat.ecrire(i.cle, { ...binome.etat.lire(i.cle), confiee: true });
           } catch (erreur) {
             b.disabled = false;
@@ -52,7 +52,7 @@ function ligne(i) {
       ),
     );
   if (i.tri === "garder" && i.confiee) actions.lastElementChild.disabled = true;
-  if (i.tri === "ecartee") actions.append(bouton("Effacer", () => binome.etat.ecrire(i.cle, null), "small danger"));
+  if (i.tri === "ecartee") actions.append(bouton(binome.texte("Effacer"), () => binome.etat.ecrire(i.cle, null), "small danger"));
   li.append(actions);
   return li;
 }

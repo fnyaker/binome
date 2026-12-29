@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use binome_langue::tr;
 use binome_machines::{
     Choix, Coeurs, Demande, Genre, Machine, Maximum, Parc, Reponse, Reseau, SERVEUR, Vie,
 };
@@ -99,7 +100,7 @@ impl Place {
         // Abandonner l'attente remet la place au repos.
         let au_travail = AuTravail(self);
         dire(&raison);
-        attente.await.map_err(|_| "Attente abandonnée.")?;
+        attente.await.map_err(|_| tr!("Attente abandonnée."))?;
         Ok(au_travail)
     }
 }
@@ -219,7 +220,7 @@ impl Places {
         };
         let (raison, attente) = attente;
         dire(&raison);
-        place.machine = attente.await.map_err(|_| "Attente abandonnée.")?;
+        place.machine = attente.await.map_err(|_| tr!("Attente abandonnée."))?;
         Ok(place)
     }
 }

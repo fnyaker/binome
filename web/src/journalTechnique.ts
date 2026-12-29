@@ -1,11 +1,13 @@
 // Le journal technique du moteur (docs/entretien.md § 3) : le choix de ce qui
 // se montre. Le moteur l'a déjà masqué.
 
+import { tr } from "./langues/langue";
+
 export type Filtre = "tout" | "problemes";
 
 export const FILTRES = [
-  { valeur: "tout", libelle: "Tout" },
-  { valeur: "problemes", libelle: "Avertissements et erreurs" },
+  { valeur: "tout", libelle: tr("Tout") },
+  { valeur: "problemes", libelle: tr("Avertissements et erreurs") },
 ] as const;
 
 export type Niveau = "erreur" | "avertissement" | null;

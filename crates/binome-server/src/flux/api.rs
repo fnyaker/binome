@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use binome_core::Actor;
 use binome_core::modeles::livree;
 use binome_flux::{Flux, verifier};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -53,9 +54,14 @@ pub(crate) struct DeCarte {
     nom: String,
     #[serde(default)]
     entree: Value,
+    /// Les chercheurs lisent le web sans demander chaque site. Seule la carte
+    /// Recherche, que l'interface dessine, l'envoie : le pont d'une carte ne le
+    /// connaît pas.
+    #[serde(default)]
+    web: bool,
 }
 
-/// `POST …/cartes/{carte}/flux` `{ nom, entree }` : `binome.flux.lancer`,
+/// `POST …/cartes/{carte}/flux` `{ nom, entree, web? }` : `binome.flux.lancer`,
 /// pour un flux que le manifeste de la carte nomme.
 pub(crate) async fn lancer_de_carte(
     State(s): State<AppState>,
@@ -64,19 +70,24 @@ pub(crate) async fn lancer_de_carte(
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     if !c.manifeste.peut_lancer(&d.nom) {
-        let texte = format!(
+        let texte = tr!(
             "La carte n'a pas le droit de lancer « {} » : ajoute-le à manifeste.flux.",
             d.nom
         );
         return Err(Refus(StatusCode::FORBIDDEN, texte));
     }
-    let l = Lancement::de(Origine::de("carte", c.element.text.trim()));
+    let l = Lancement {
+        web: d.web && c.manifeste.recherche,
+        ..Lancement::de(Origine::de("carte", c.element.text.trim()))
+    };
     // Une carte livrée marche sans qu'on ajoute d'abord son flux au projet ;
     // celui du projet, que l'humain a pu régler, passe devant.
     let livre = match room.fiche_flux(&d.nom) {
         Err(_) if room.read(|doc| livree(doc, &c)) => room.flux_livre(&d.nom),
         _ => None,
     };
+    // Ajouté au projet dans une autre langue, il y porte son nom traduit.
+    let livre = livre.map(|f| room.fiche_flux(&f.flux.nom).unwrap_or(f));
     let quoi = livre.map_or(Quoi::Reference(&d.nom), |f| Quoi::Fiche(Box::new(f)));
     let e = room.lancer_flux(quoi, d.entree, l).map_err(refus)?;
     Ok(Json(json!({ "execution": e.id })))

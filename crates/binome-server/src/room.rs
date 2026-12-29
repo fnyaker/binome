@@ -10,6 +10,7 @@ use binome_agents::Agents;
 use binome_core::loro::{ExportMode, IdSpan, LoroDoc, VersionVector};
 use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
+use binome_langue::{LANGUES, texte, tr, traduit_en};
 use binome_maitre::gestion::Maitres;
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
@@ -84,6 +85,8 @@ pub struct Room {
     pub(crate) langages: crate::langages::Langages,
     /// Les documents de bureau convertis en PDF (voir `docs/fichier.md` § 5).
     pub(crate) documents: crate::documents::Documents,
+    /// Les images créées et retouchées (voir `docs/images.md`).
+    pub(crate) retouches: crate::retouche::Retouches,
     /// L'index du projet (voir `docs/connaissances.md`).
     pub(crate) connaissances: crate::connaissances::Connaissances,
     /// Les manières de faire du projet (voir `docs/methodes.md`).
@@ -105,11 +108,22 @@ fn versions(doc: &LoroDoc) -> Vec<Version> {
 
 /// Les gestes qu'un navigateur envoie par petits pas (glisser, régler une carte).
 const CONTINUS: [&str; 4] = [
-    "déplacement",
-    "redimensionnement",
-    "état de la carte",
-    "taille de la carte",
+    texte!("déplacement"),
+    texte!("redimensionnement"),
+    texte!("état de la carte"),
+    texte!("taille de la carte"),
 ];
+
+/// La page dit ses gestes dans sa langue, qui n'est plus forcément celle du moteur.
+fn continu(geste: &str) -> bool {
+    let traduit = |cle| {
+        LANGUES
+            .iter()
+            .any(|l| traduit_en(l.code, cle) == Some(geste))
+    };
+    CONTINUS.iter().any(|cle| *cle == geste || traduit(cle))
+}
+
 /// Longueur maximale du résumé qu'un navigateur donne à son geste.
 const RESUME_MAX: usize = 120;
 
@@ -183,6 +197,7 @@ impl Room {
             terminaux: Default::default(),
             langages: Default::default(),
             documents: Default::default(),
+            retouches: Default::default(),
             methodes: crate::methodes::Methodes::new(Arc::clone(&sens)),
             connaissances: crate::connaissances::Connaissances::new(sens),
             frise: Default::default(),
@@ -232,8 +247,8 @@ impl Room {
             let journal = self.journal.lock().unwrap();
             match geste {
                 // Ce qui s'écrit par petits pas se suit dans une même entrée.
-                Some(g) if !CONTINUS.contains(&g.as_str()) => journal.append(actor, &g, update)?,
-                g => journal.append_suite(actor, g.as_deref().unwrap_or("édition"), update)?,
+                Some(g) if !continu(&g) => journal.append(actor, &g, update)?,
+                g => journal.append_suite(actor, g.as_deref().unwrap_or(tr!("édition")), update)?,
             }
         }
         self.dirty.store(true, Ordering::Release);
@@ -390,6 +405,7 @@ impl Room {
         self.fermer_navigateurs();
         self.terminaux.arreter();
         self.langages.arreter();
+        self.retouches.arreter_tout(self, "Le projet est fermé.");
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

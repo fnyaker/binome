@@ -7,12 +7,13 @@ RACINE=${BINOME_RACINE:-}
 # shellcheck disable=SC2034
 {
   COMPTE=binome
-  SERVICE=binome.service
   MAISON=$RACINE/var/lib/binome
   CONFIG=$RACINE/etc/binome
   PROGRAMME=$RACINE/usr/local/bin/binome
   RESERVE=$RACINE/usr/local/lib/binome
-  UNITE=$RACINE/etc/systemd/system/$SERVICE
+  UNITES=$RACINE/etc/systemd/system
+  # L'inscription d'un worker auprès de son serveur.
+  INSCRIPTION=$MAISON/Binome/connecteur/machine.json
 }
 ESSAI=
 

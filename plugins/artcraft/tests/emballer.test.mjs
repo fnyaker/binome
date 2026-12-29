@@ -8,26 +8,15 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ALLEGE, LICENCES, faireBuild } from "./faux-build.mjs";
+
 const ICI = fileURLToPath(new URL("..", import.meta.url));
 const PART = "io.github.fnyaker.binome";
 const APPLIS = ["wordcraft", "gridcraft", "deckcraft"];
 const travail = mkdtempSync(join(tmpdir(), "artcraft-"));
 after(() => rmSync(travail, { recursive: true }));
 
-const section = (id, ...octets) => [id, octets.length, ...octets];
-const nommee = (nom, ...suite) => section(0, nom.length, ...Buffer.from(nom), ...suite);
-const ENTETE = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
-const TYPES = section(1, 0);
-
-function build(appli) {
-  const d = join(travail, `build-${appli}`);
-  mkdirSync(join(d, "snippets/a"), { recursive: true });
-  writeFileSync(join(d, `${appli}-web.js`), "export default 1;");
-  const outils = nommee("target_features", 7);
-  writeFileSync(join(d, `${appli}-web_bg.wasm`), Buffer.from([...ENTETE, ...TYPES, ...nommee("name", 1, 2, 3), ...nommee(".debug_info", 1), ...outils]));
-  writeFileSync(join(d, "snippets/a/inline0.js"), "export {};");
-  return d;
-}
+const build = (appli) => faireBuild(appli, join(travail, `build-${appli}`));
 
 const emballer = (appli, sortie, dossier = build(appli)) =>
   execFileSync(join(ICI, "emballer.sh"), [appli, dossier, sortie], { stdio: "pipe", encoding: "utf8" });
@@ -44,7 +33,7 @@ for (const appli of APPLIS)
     const plugin = json("plugin.json");
     const reglages = JSON.parse(readFileSync(join(ICI, appli, "appli.json"), "utf8"));
     assert.equal(plugin.name, appli);
-    assert.equal(plugin.license, "MIT OR Apache-2.0");
+    assert.equal(plugin.license, "(MIT OR Apache-2.0) AND AGPL-3.0-only");
     assert.match(plugin.description, /non officiel/);
     const [regle, ...autres] = plugin.extensions[PART].ouvre;
     assert.deepEqual(autres, []);
@@ -68,13 +57,14 @@ for (const appli of APPLIS)
     assert.ok(js.length < 2 ** 21);
 
     // Sans les sections de débogage, et rien d'autre en moins.
-    const attendu = [...ENTETE, ...TYPES, ...nommee("target_features", 7)];
-    assert.deepEqual([...readFileSync(join(d, wasm))], attendu);
+    assert.deepEqual([...readFileSync(join(d, wasm))], ALLEGE);
     assert.equal(lire(`${PART}/fichiers/snippets/a/inline0.js`), "export {};");
 
-    assert.match(lire("licences/LICENSE-MIT"), /MIT License[\s\S]*ArtCraft Team/);
-    assert.match(lire("licences/LICENSE-APACHE"), /Apache License/);
-    for (const f of ["NOTICE", "ATTRIBUTION.md", "NOTICE-craft-libs"]) assert.ok(lire(`licences/${f}`).length > 1000);
+    // Celles du build, qui viennent des sources compilées.
+    assert.deepEqual(readdirSync(join(d, "licences")).sort(), [...LICENCES].sort());
+    for (const f of LICENCES) assert.equal(lire(`licences/${f}`), `texte de ${f}`);
+    for (const f of LICENCES.filter((f) => !f.startsWith("LICENSE"))) assert.ok(lire("AVIS.md").includes(f), f);
+    assert.match(lire("AVIS.md"), new RegExp(`${reglages.commit}[\\s\\S]*AGPL-3\\.0`));
     assert.match(lire("AVIS.md"), /non officiel[\s\S]*marques/);
   });
 
@@ -89,9 +79,12 @@ test("un appel faux est refusé avec sa raison, sans rien écrire", () => {
   const sortie = join(travail, "non.binome-plugin");
   const vide = join(travail, "vide");
   mkdirSync(vide);
+  const sansLicences = faireBuild("gridcraft", join(travail, "sans-licences"));
+  rmSync(join(sansLicences, "licences/BIBLIOTHEQUES-RUST.txt"));
   for (const [appli, dossier, raison] of [
     ["paint", build("gridcraft"), /Appli inconnue/],
     ["gridcraft", vide, /gridcraft-web\.js/],
+    ["gridcraft", sansLicences, /BIBLIOTHEQUES-RUST\.txt/],
   ]) {
     assert.throws(() => emballer(appli, sortie, dossier), (e) => raison.test(e.stderr));
     assert.throws(() => statSync(sortie));

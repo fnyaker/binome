@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use binome_core::recettes::DEPLOYER;
 use binome_flux::{Noeud, recettes};
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::etapes::{derouler, questionner};
@@ -53,7 +54,7 @@ async fn accepter(
     {
         return Ok(Some(plan));
     }
-    let texte = format!("Lancer « {nom} » ?\n\n{}", plan.detail());
+    let texte = tr!("Lancer « {nom} » ?\n\n{}", plan.detail());
     let reponse = questionner(room, e, n, texte).await?;
     e.etape_part(&n.id);
     room.annoncer_flux(e);
@@ -61,14 +62,14 @@ async fn accepter(
         let pourquoi = reponse.get("commentaire").and_then(Value::as_str);
         let pourquoi = pourquoi.map(str::trim).filter(|t| !t.is_empty());
         let suite = pourquoi.map_or(".".into(), |t| format!(" : {t}"));
-        return Err(format!("Tu as refusé de lancer « {nom} »{suite}"));
+        return Err(tr!("Tu as refusé de lancer « {nom} »{suite}"));
     }
     // Le fichier a pu changer pendant que l'humain lisait.
     let relu = room.recettes()?.unwrap_or_default();
     let pareil = relu.recettes.get(nom) == Some(recette)
         && room.plan_services(recette, None)?.empreinte() == empreinte;
     if !pareil {
-        return Err(format!(
+        return Err(tr!(
             "{} a changé entre-temps : relance le flux.",
             recette.compose
         ));
@@ -91,11 +92,13 @@ pub(super) async fn images(
 ) -> Result<Value, String> {
     let nom = room.recette_services(recettes::une(n.texte("code"))?.as_deref())?;
     let plan = accepter(room, e, n, &nom).await?;
-    let plan = plan.ok_or("Les recettes ont changé entre-temps : relance le flux.")?;
+    let plan = plan.ok_or(tr!(
+        "Les recettes ont changé entre-temps : relance le flux."
+    ))?;
     let images = fabriques(&plan);
     if !images.is_empty() {
         let l = room.preparer_images(&nom, &plan).await?;
-        derouler("La fabrication", &l, String::new()).await?;
+        derouler(tr!("La fabrication"), &l, String::new()).await?;
     }
     Ok(json!({ "recette": nom, "images": images }))
 }
@@ -151,7 +154,7 @@ pub(super) async fn lancer(
     }
     if dits.is_empty() {
         let noms: Vec<&str> = voulues.iter().map(|v| v.nom.as_str()).collect();
-        dits.push(format!(
+        dits.push(tr!(
             "Le projet n'a aucune de ces recettes : {}.",
             noms.join(", ")
         ));

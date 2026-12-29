@@ -17,6 +17,7 @@ import Choisir from "./fichier/Choisir";
 import Ouvert from "./fichier/Ouvert";
 import "../code.css";
 import "../fichier.css";
+import { tr } from "../langues/langue";
 
 /** En deçà, la source et le résultat ne tiennent plus côte à côte. */
 const ETROITE_PX = 600;
@@ -84,7 +85,7 @@ export default function FichierVue(props: {
       >
         <Show when={brouillons.enDanger()}>
           <p class="code-avis attention" role="alert">
-            <span>Ce navigateur n'a plus de place : enregistre tes textes avant de fermer la page.</span>
+            <span>{tr("Ce navigateur n'a plus de place : enregistre tes textes avant de fermer la page.")}</span>
           </p>
         </Show>
         <AvisCarte a={avis} />

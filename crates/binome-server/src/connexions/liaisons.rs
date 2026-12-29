@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use binome_langue::{texte, tr};
 use binome_store::serveurs_mcp::{ServeurMcp, Transport};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -194,7 +195,9 @@ fn choisir(
         });
     }
     if serveurs.is_empty() {
-        return Err(ApiError::BadRequest("Choisis au moins une partie.".into()));
+        return Err(ApiError::BadRequest(
+            tr!("Choisis au moins une partie.").into(),
+        ));
     }
     Ok((serveurs, portees))
 }
@@ -209,7 +212,7 @@ impl AppState {
     ) -> Result<String, ApiError> {
         if super::cle(id).is_err() {
             return Err(ApiError::BadRequest(
-                "Le nom s'écrit en minuscules, chiffres et tirets.".into(),
+                tr!("Le nom s'écrit en minuscules, chiffres et tirets.").into(),
             ));
         }
         let avant = lire(self.coffre(), id)
@@ -236,15 +239,14 @@ impl AppState {
             }
             None => {
                 if !libre(id) {
-                    return Err(ApiError::BadRequest(format!("Le nom « {id} » est pris.")));
+                    return Err(ApiError::BadRequest(tr!("Le nom « {id} » est pris.")));
                 }
                 // Sans adresse : celle d'avant, pour relier de nouveau.
                 let connue = avant.as_ref().map(|g| g.serveurs[0].url.clone());
                 let url = voulu.adresse.as_deref().map(str::trim).map(String::from);
-                let url = url
-                    .filter(|u| !u.is_empty())
-                    .or(connue)
-                    .ok_or_else(|| ApiError::BadRequest("Donne l'adresse du service.".into()))?;
+                let url = url.filter(|u| !u.is_empty()).or(connue).ok_or_else(|| {
+                    ApiError::BadRequest(tr!("Donne l'adresse du service.").into())
+                })?;
                 let d = oauth::decouvrir(&url).await.map_err(refus)?;
                 let serveur = Serveur {
                     nom: id.into(),
@@ -273,7 +275,7 @@ impl AppState {
             (None, None) => oauth::enregistrer(&emetteur, &retour.adresse)
                 .await
                 .map_err(refus)?
-                .ok_or_else(|| refus(SANS_CLIENT))?,
+                .ok_or_else(|| refus(binome_langue::dire(SANS_CLIENT)))?,
         };
         let (etat, verificateur) = (random_token(), random_token());
         let page = oauth::page(
@@ -316,7 +318,7 @@ impl AppState {
         let autre = pris.iter().filter(|s| s.connexion() != Some(id));
         for s in autre {
             if serveurs.iter().any(|v| v.nom.eq_ignore_ascii_case(&s.name)) {
-                return Err(refus(format!(
+                return Err(refus(tr!(
                     "Un serveur MCP s'appelle déjà « {} » : renomme-le ou retire-le d'abord.",
                     s.name
                 )));
@@ -327,7 +329,8 @@ impl AppState {
 
     /// Le service renvoie l'humain : `Ok` rend le nom du service relié.
     pub(crate) async fn conclure(&self, r: Reponse) -> Result<String, String> {
-        let perimee = || "Cette demande n'est plus valable : recommence depuis Binome.".to_string();
+        let perimee =
+            || tr!("Cette demande n'est plus valable : recommence depuis Binome.").to_string();
         let (id, garde, verificateur, tous) = {
             let mut l = self.liaisons().attentes.lock().unwrap();
             l.retain(|_, a| vaut_encore(a.debut.elapsed()));
@@ -368,13 +371,15 @@ impl AppState {
             None => !garde.emetteur.signe,
         };
         if !bon {
-            return Err("La réponse ne vient pas du service demandé : rien n'est relié.".into());
+            return Err(
+                tr!("La réponse ne vient pas du service demandé : rien n'est relié.").into(),
+            );
         }
         if let Some(e) = &r.error {
             return Err(match (e.as_str(), &r.error_description) {
-                ("access_denied", _) => "Tu as refusé l'accès sur la page du service.".into(),
-                (_, Some(d)) => format!("{} répond : {d}", garde.nom),
-                (e, None) => format!("{} répond : {e}", garde.nom),
+                ("access_denied", _) => tr!("Tu as refusé l'accès sur la page du service.").into(),
+                (_, Some(d)) => tr!("{} répond : {d}", garde.nom),
+                (e, None) => tr!("{} répond : {e}", garde.nom),
             });
         }
         let code = r.code.as_deref().unwrap_or_default();
@@ -395,7 +400,7 @@ impl AppState {
                 .serveurs
                 .retain(|s| s.portees.iter().all(|p| permises.contains(p)));
             if garde.serveurs.is_empty() {
-                return Err("Rien n'a été permis sur la page du service : coche les accès demandés, puis recommence.".into());
+                return Err(tr!("Rien n'a été permis sur la page du service : coche les accès demandés, puis recommence.").into());
             }
         }
         let verrou = self.liaisons().verrou(id);
@@ -527,13 +532,13 @@ impl AppState {
     }
 }
 
-const SANS_CLIENT: &str = "Ce service ne connaît pas encore Binome : crée un identifiant d'application chez lui, puis donne-le ici.";
+const SANS_CLIENT: &str = texte!(
+    "Ce service ne connaît pas encore Binome : crée un identifiant d'application chez lui, puis donne-le ici."
+);
 
 /// Ce que l'agent dit alors à l'humain.
 fn a_relier(nom: &str) -> String {
-    format!(
-        "« {nom} » n'est plus relié : l'humain doit le relier dans Réglages, « Services reliés »."
-    )
+    tr!("« {nom} » n'est plus relié : l'humain doit le relier dans Réglages, « Services reliés ».")
 }
 
 fn dire(e: ApiError) -> String {
@@ -541,7 +546,7 @@ fn dire(e: ApiError) -> String {
         ApiError::Conflict(m) | ApiError::BadRequest(m) => m,
         e => {
             tracing::error!("service relié : {e:?}");
-            "Les réglages n'ont pas pu être enregistrés.".into()
+            tr!("Les réglages n'ont pas pu être enregistrés.").into()
         }
     }
 }

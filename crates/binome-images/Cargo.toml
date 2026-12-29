@@ -1,0 +1,12 @@
+[package]
+name = "binome-images"
+description = "Retouche d'images par calcul exact, sans modèle : des octets, une pile d'opérations, des octets."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+binome-langue.workspace = true
+image.workspace = true
+rayon.workspace = true
+serde_json.workspace = true

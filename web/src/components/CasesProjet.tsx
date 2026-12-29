@@ -7,6 +7,7 @@ import { type ModeleProjet, type OptionProjet, ranger } from "../projets";
 import Icone from "./Icone";
 
 import "../projets.css";
+import { tr } from "../langues/langue";
 
 /** Les modèles, un seul choisi ; `vierge` : partir de rien, en tête. */
 export function ListeProjets(props: { modeles: ModeleProjet[]; choisi: string; vierge?: boolean; onChoisir: (id: string) => void }) {
@@ -21,9 +22,9 @@ export function ListeProjets(props: { modeles: ModeleProjet[]; choisi: string; v
     </label>
   );
   return (
-    <div class="projet-modeles" role="radiogroup" aria-label="Modèle de projet">
+    <div class="projet-modeles" role="radiogroup" aria-label={tr("Modèle de projet")}>
       <Show when={props.vierge}>
-        <Un id="" titre="Projet vierge" detail="Un canevas vide." />
+        <Un id="" titre={tr("Projet vierge")} detail={tr("Un canevas vide.")} />
       </Show>
       <For each={ranger(props.modeles)}>
         {(g) => (
@@ -66,7 +67,7 @@ export function CasesOptions(props: {
           <p class="projet-case projet-posee">
             <Icone nom="coche" />
             {p.option.nom}
-            <span class="chip">déjà dans le projet</span>
+            <span class="chip">{tr("déjà dans le projet")}</span>
           </p>
         </Show>
         <div class="projet-option-detail" id={id}>
@@ -77,7 +78,7 @@ export function CasesOptions(props: {
             {(a) => (
               <p>
                 <Icone nom="agent" taille={14} />
-                Ajoute l'agent {a}
+                {tr("Ajoute l'agent {a}", { a })}
               </p>
             )}
           </For>
@@ -85,7 +86,7 @@ export function CasesOptions(props: {
             {(f) => (
               <p>
                 <Icone nom="flux" taille={14} />
-                Ajoute le flux {f}
+                {tr("Ajoute le flux {f}", { f })}
               </p>
             )}
           </For>
@@ -100,7 +101,7 @@ export function CasesOptions(props: {
         </div>
         <Show when={posee()}>
           <div class="projet-encore">
-            <Case libelle="Poser de nouveau" nom={`Poser de nouveau ${p.option.nom}`} />
+            <Case libelle={tr("Poser de nouveau")} nom={tr("Poser de nouveau {nom}", { nom: p.option.nom })} />
           </div>
         </Show>
       </>
@@ -108,12 +109,12 @@ export function CasesOptions(props: {
   };
   return (
     <ul class="projet-options" role="list">
-      <For each={props.options} fallback={<li class="muted">Ce modèle n'a pas d'option.</li>}>
+      <For each={props.options} fallback={<li class="muted">{tr("Ce modèle n'a pas d'option.")}</li>}>
         {(o) => (
           <li>
             <Une chemin={o.id} option={o} />
             <Show when={o.options.length > 0}>
-              <div role="group" aria-label={`Sous-options de ${o.nom}`}>
+              <div role="group" aria-label={tr("Sous-options de {nom}", { nom: o.nom })}>
                 <ul role="list">
                   <For each={o.options}>
                     {(s) => (

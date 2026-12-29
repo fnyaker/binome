@@ -9,6 +9,7 @@
 //!     images/        images jointes aux messages (voir `docs/captures.md`)
 //!     apercus/       versions montrées à l'humain (voir `docs/apercu.md`)
 //!     conversions/   documents convertis, qui se refont (voir `docs/fichier.md`)
+//!     historique.sqlite  conversations importées (voir `docs/historique.md`)
 //!     versions/      versions des fichiers (voir `docs/code.md`)
 //! ```
 //!
@@ -44,8 +45,10 @@ pub mod flux_versions;
 pub mod folders;
 pub mod format;
 pub mod heritage;
+pub mod historique;
 pub mod images;
 pub mod modeles;
+pub mod modeles_image;
 mod moments;
 pub mod passations;
 pub mod permissions;
@@ -1217,7 +1220,11 @@ fn now() -> String {
 }
 
 /// Écrit dans un fichier temporaire puis renomme : jamais de fichier à moitié écrit.
+/// Une seule écriture à la fois : deux pour un même fichier se prendraient le
+/// temporaire, qui garde un nom fixe pour qu'un arrêt brutal n'en laisse qu'un.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    static ECRITURE: Mutex<()> = Mutex::new(());
+    let _seul = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(&tmp, path)?;
@@ -1280,6 +1287,25 @@ mod tests {
         fs::create_dir_all(dir.path().join("p1").join(SNAPSHOT_FILE)).unwrap();
         assert!(store.ecrire_nouveau("p1", "P", Vec::new(), &doc).is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn several_writers_of_one_file_never_trip_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let ici = dir.path().join("a.json");
+        std::thread::scope(|s| {
+            for n in 0..4u8 {
+                let ici = &ici;
+                s.spawn(move || {
+                    for _ in 0..500 {
+                        write_atomic(ici, &[n; 64]).unwrap();
+                    }
+                });
+            }
+        });
+        let ecrit = fs::read(&ici).unwrap();
+        assert!(ecrit.len() == 64 && ecrit.iter().all(|o| *o == ecrit[0]));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

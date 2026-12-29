@@ -204,11 +204,10 @@ test("un tableau : saisir, trier, un fichier CSV relu et enregistré", async ({ 
   // Changé sur le disque : relu.
   writeFileSync(fichier, "Pièce;Note\nVis;M4\nÉcrou;M4\n");
   await expect.poll(() => colonne(1)).toEqual(["Vis", "Écrou"]);
-  // Modifié ici : enregistré après l'accord de l'humain.
+  // Modifié ici : enregistré sans rien demander, c'est le fichier choisi dans ses réglages.
   await t.getByLabel("Note, ligne 2").fill("M4; frein");
   await t.getByLabel("Note, ligne 2").blur();
   await t.getByRole("button", { name: "Enregistrer le fichier" }).click();
-  await page.getByRole("button", { name: "Autoriser", exact: true }).click();
   await expect(t.locator("#message")).toHaveText("Fichier enregistré.");
   expect(readFileSync(fichier, "utf8")).toBe('Pièce;Note\nVis;M4\nÉcrou;"M4; frein"\n');
   expect(existsSync(`${fichier}.tmp`)).toBe(false);

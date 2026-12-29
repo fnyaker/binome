@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use binome_langue::tr;
 use rcgen::{
     BasicConstraints, Certificate, CertificateParams, CidrSubnet, DnType, ExtendedKeyUsagePurpose,
     GeneralSubtree, IsCa, KeyPair, KeyUsagePurpose, NameConstraints, SanType,
@@ -33,7 +34,7 @@ pub(super) fn fichier(racine: &Path) -> PathBuf {
 fn autorite(cle: &KeyPair) -> Result<Certificate, rcgen::Error> {
     let mut p = CertificateParams::default();
     p.distinguished_name
-        .push(DnType::CommonName, "Binome (ce PC)");
+        .push(DnType::CommonName, tr!("Binome (ce PC)"));
     p.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     p.not_before = time::macros::datetime!(2026-01-01 0:00 UTC);
@@ -55,7 +56,7 @@ fn autorite(cle: &KeyPair) -> Result<Certificate, rcgen::Error> {
 
 /// La clé et le certificat de l'autorité, faits la première fois.
 fn lire_autorite(racine: &Path) -> Result<(KeyPair, Certificate), String> {
-    let rate = |e: &dyn std::fmt::Display| format!("certificat local : {e}");
+    let rate = |e: &dyn std::fmt::Display| tr!("certificat local : {e}");
     let publie = fichier(racine);
     let dossier = publie.parent().expect("dans un dossier");
     let chemin = dossier.join("autorite.pem");
@@ -106,7 +107,7 @@ pub(super) fn serveur(racine: &Path, ip: IpAddr) -> Result<Arc<ServerConfig>, St
         let cle = KeyPair::generate()?;
         Ok((p.signed_by(&cle, &autorite, &cle_autorite)?, cle))
     };
-    let (certificat, cle) = faire().map_err(|e| format!("certificat local : {e}"))?;
+    let (certificat, cle) = faire().map_err(|e| tr!("certificat local : {e}"))?;
     let mut config = ServerConfig::builder_with_provider(fournisseur())
         .with_safe_default_protocol_versions()
         .and_then(|b| {
@@ -115,7 +116,7 @@ pub(super) fn serveur(racine: &Path, ip: IpAddr) -> Result<Arc<ServerConfig>, St
                 PrivateKeyDer::Pkcs8(cle.serialize_der().into()),
             )
         })
-        .map_err(|e| format!("certificat local : {e}"))?;
+        .map_err(|e| tr!("certificat local : {e}"))?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(Arc::new(config))
 }

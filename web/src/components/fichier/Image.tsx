@@ -2,7 +2,7 @@
 // de près ; elle se déplace au doigt, à la souris ou à la molette. Un SVG reste
 // dans une balise <img> : le navigateur n'y lance rien et n'y charge rien.
 
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { type JSX, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 
 import type { Lieu } from "../../annotations";
 import { nomDe } from "../../code";
@@ -12,6 +12,7 @@ import { type ContexteFichier, creerPlace } from "./contexte";
 import { decouper } from "./decoupe";
 import { BarreOutils, CommandesZoom, Rien, toucheZoom } from "./Outils";
 import { BoutonAnnoter, InviteTrace, Zones, creerTrace } from "./Zones";
+import { tr } from "../../langues/langue";
 
 /** Les octets du fichier en adresse d'image, relus quand il change ; l'ancienne
  * reste en attendant. */
@@ -52,7 +53,7 @@ export default function VueImage(props: { f: ContexteFichier }) {
 
 export function Attente(props: { erreur: string | null; onReessayer: () => void }) {
   return (
-    <Show when={props.erreur} fallback={<p class="code-attente">Chargement…</p>}>
+    <Show when={props.erreur} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
       {(e) => <Echec texte={e()} onReessayer={props.onReessayer} />}
     </Show>
   );
@@ -62,11 +63,22 @@ export function Attente(props: { erreur: string | null; onReessayer: () => void 
 const MARGE = 32;
 
 /** Une image à regarder de près. Son zoom et sa place se gardent. */
-export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni?: boolean; annotable?: boolean }) {
+export function Loupe(props: {
+  f: ContexteFichier;
+  src: string;
+  alt: string;
+  uni?: boolean;
+  annotable?: boolean;
+  /** La vraie taille, quand `src` n'en est qu'un aperçu. */
+  taille?: Taille | null;
+  /** Ce qui se pose sur l'image, à sa mesure. */
+  dessus?: JSX.Element;
+}) {
   const { f } = props;
   const depart = f.gardee();
   const [zoom, setZoom] = createSignal<Zoom | undefined>(depart.zoom);
-  const [image, setImage] = createSignal<Taille | null>(null);
+  const [lue, setLue] = createSignal<Taille | null>(null);
+  const image = () => lue() && (props.taille ?? lue());
   const [cadre, setCadre] = createSignal<Taille>({ w: 0, h: 0 });
   const [illisible, setIllisible] = createSignal(false);
   const echelle = () => echelleDe(zoom(), image() ?? { w: 0, h: 0 }, { w: cadre().w - MARGE, h: cadre().h - MARGE });
@@ -148,21 +160,21 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
         </Show>
         <Show when={image()}>
           {(t) => (
-            <span class="fichier-detail mono" title="Taille de l'image, en pixels">
+            <span class="fichier-detail mono" title={tr("Taille de l'image, en pixels")}>
               {Math.round(t().w)} × {Math.round(t().h)}
             </span>
           )}
         </Show>
       </BarreOutils>
       <Show when={props.annotable}>
-        <InviteTrace f={f} tout="Toute l'image" lieu={() => ({})} />
+        <InviteTrace f={f} tout={tr("Toute l'image")} lieu={() => ({})} />
       </Show>
       <div
         ref={scene}
         class="fichier-scene fichier-image"
         classList={{ tirable: agrandissable(), uni: props.uni, trace: props.annotable && f.annoter.trace() }}
         role="region"
-        aria-label={`Image ${props.alt}`}
+        aria-label={tr("Image {alt}", { alt: props.alt })}
         tabindex="0"
         on:keydown={(e: KeyboardEvent) => toucheZoom(e, parCran, regler)}
         onScroll={surDefilement}
@@ -175,8 +187,8 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
         <Show
           when={!illisible()}
           fallback={
-            <Rien icone="image" titre="Cette image ne se lit pas.">
-              <p>Le fichier est peut-être abîmé, ou encore en train de s'écrire.</p>
+            <Rien icone="image" titre={tr("Cette image ne se lit pas.")}>
+              <p>{tr("Le fichier est peut-être abîmé, ou encore en train de s'écrire.")}</p>
             </Rien>
           }
         >
@@ -188,7 +200,7 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
               onLoad={(e) => {
                 const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
                 // Un SVG sans taille : le navigateur n'en donne pas toujours.
-                setImage(w > 0 && h > 0 ? { w, h } : { w: 300, h: 150 });
+                setLue(w > 0 && h > 0 ? { w, h } : { w: 300, h: 150 });
                 queueMicrotask(placer);
               }}
               onError={() => setIllisible(true)}
@@ -196,6 +208,7 @@ export function Loupe(props: { f: ContexteFichier; src: string; alt: string; uni
             <Show when={props.annotable && image()}>
               <Zones f={f} tracee={trace.tracee()} />
             </Show>
+            <Show when={image()}>{props.dessus}</Show>
           </div>
         </Show>
       </div>

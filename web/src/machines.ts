@@ -1,18 +1,22 @@
-// Les PC reliés à ce Binome (docs/connecteur.md) : ce que montre la rubrique
+// Les machines reliées à ce Binome (docs/connecteur.md) : ce que montre la rubrique
 // « Machines » des réglages.
 
 import { vuIlYA } from "./acces";
 import { duree } from "./activite";
 import type { ArretMachine, Machine } from "./api";
+import { tr, trn } from "./langues/langue";
+
+/** Un worker est une machine sans personne devant (docs/workers.md). */
+export const sorte = (m: Machine) => (m.worker ? "worker" : "PC");
 
 /** Ce qu'offre une machine, s'il est connu, et quand elle était là si elle n'y
  * est plus. */
 export function details(m: Machine, maintenant = Date.now()): string {
   const { coeurs, memoireMo } = m.moyens;
-  const memoire = memoireMo < 1024 ? `${memoireMo} Mo` : `${Math.floor(memoireMo / 1024)} Go`;
+  const memoire = memoireMo < 1024 ? tr("{memoireMo} Mo", { memoireMo }) : tr("{floor} Go", { floor: Math.floor(memoireMo / 1024) });
   return [
-    coeurs > 0 && `${coeurs} cœur${coeurs > 1 ? "s" : ""}`,
-    memoireMo > 0 && `${memoire} de mémoire`,
+    coeurs > 0 && trn(coeurs, "{n} cœur", "{n} cœurs"),
+    memoireMo > 0 && tr("{memoire} de mémoire", { memoire }),
     !m.reliee && vuIlYA(m.vueLe, maintenant),
   ]
     .filter(Boolean)
@@ -43,16 +47,18 @@ export interface VueArret {
   restes: string[];
 }
 
-export function vueArret(a: ArretMachine, maintenant = Date.now()): VueArret {
+export function vueArret(a: ArretMachine, quoi: string, maintenant = Date.now()): VueArret {
   const depuis = maintenant - Date.parse(a.depuis);
   const { etape } = a;
   const bloque = etape.genre === "bloque";
   const envoi = a.projet
-    ? `Dernier envoi du projet « ${a.projet} »${a.total > 1 ? ` (${a.faits + 1} sur ${a.total})` : ""}`
-    : "Arrêt de ce qui y tourne";
-  let texte = "Tu peux éteindre ce PC.";
-  if (etape.genre === "bloque") texte = `${envoi} bloqué : ${etape.raison}`;
-  else if (etape.genre === "enCours") texte = depuis >= LONG ? `${envoi}, depuis ${duree(depuis)}…` : `${envoi}…`;
+    ? a.total > 1
+      ? tr("Dernier envoi du projet « {projet} » ({rang} sur {total})", { projet: a.projet, rang: a.faits + 1, total: a.total })
+      : tr("Dernier envoi du projet « {projet} »", { projet: a.projet })
+    : tr("Arrêt de ce qui y tourne");
+  let texte = tr("Tu peux éteindre ce {quoi}.", { quoi });
+  if (etape.genre === "bloque") texte = tr("{envoi} bloqué : {raison}", { envoi, raison: etape.raison });
+  else if (etape.genre === "enCours") texte = depuis >= LONG ? tr("{envoi}, depuis {duree}…", { envoi, duree: duree(depuis) }) : `${envoi}…`;
   return {
     texte,
     bloque,
@@ -60,8 +66,10 @@ export function vueArret(a: ArretMachine, maintenant = Date.now()): VueArret {
     pret: etape.genre === "pret",
     restes: a.restes.map((r) => {
       const autres = r.nombre - r.fichiers.length;
-      const fichiers = r.fichiers.join(", ") + (autres > 0 ? ` et ${autres} autre${autres > 1 ? "s" : ""}` : "");
-      return `${r.projet} : ${r.raison}${fichiers && ` (${fichiers})`}.`;
+      const cites = r.fichiers.join(", ");
+      const fichiers = autres > 0 ? trn(autres, "{fichiers} et {n} autre", "{fichiers} et {n} autres", { fichiers: cites }) : cites;
+      const { projet, raison } = r;
+      return fichiers ? tr("{projet} : {raison} ({fichiers}).", { projet, raison, fichiers }) : tr("{projet} : {raison}.", { projet, raison });
     }),
   };
 }

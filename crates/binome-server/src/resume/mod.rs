@@ -5,11 +5,12 @@
 
 pub(crate) mod regles;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use binome_core::cartes::{self, CardNetwork, Reseau};
 use binome_core::ops;
+use binome_langue::tr;
 use binome_store::bilan::{Ecritures, Fini};
 use binome_store::conso::Portee;
 use binome_store::versions::{MAX_VERSIONS, Version};
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::acces::Associe;
 use crate::code::api::sur;
 use crate::room::Room;
 use crate::{ApiError, AppState};
@@ -25,7 +27,7 @@ use regles::{Faits, Ligne, Stats};
 /// Autant d'exécutions de flux relues, au plus.
 const FLUX_LUS: u32 = 500;
 /// Le centre de notifications garde les échecs aussi longtemps.
-const GARDE: time::Duration = time::Duration::hours(24);
+pub(crate) const GARDE: time::Duration = time::Duration::hours(24);
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -71,7 +73,7 @@ fn ecrire(quand: OffsetDateTime) -> String {
 }
 
 /// Ce qu'un projet a à dire, son code à part.
-fn faits(room: &Room, depuis: OffsetDateTime) -> anyhow::Result<Faits> {
+pub(crate) fn faits(room: &Room, depuis: OffsetDateTime) -> anyhow::Result<Faits> {
     let chat = room.chat();
     let texte = ecrire(depuis);
     let (finis, ecritures): (Vec<Fini>, Vec<Ecritures>) = {
@@ -123,7 +125,7 @@ async fn resume(
         .as_deref()
         .map(|d| OffsetDateTime::parse(d, &Rfc3339))
         .transpose()
-        .map_err(|_| ApiError::BadRequest("Cette date ne se lit pas.".into()))?;
+        .map_err(|_| ApiError::BadRequest(tr!("Cette date ne se lit pas.").into()))?;
     let room = s.room_prete(&id).await?;
     let mut f =
         faits(&room, depuis.unwrap_or(OffsetDateTime::UNIX_EPOCH)).map_err(ApiError::Internal)?;
@@ -152,8 +154,22 @@ async fn resume(
 /// (les leurs sont en hexadécimal).
 const APPLICATION: &str = "binome";
 
+#[derive(Deserialize)]
+struct Regard {
+    /// L'humain regarde-t-il la page ? Son appareil ne sonne pas alors.
+    regarde: Option<bool>,
+}
+
 /// Les projets ouverts dans le moteur : les autres n'ont aucun agent au travail.
-async fn notifications(State(s): State<AppState>) -> Result<Json<Vec<DuProjet>>, ApiError> {
+async fn notifications(
+    State(s): State<AppState>,
+    de: Option<Extension<Associe>>,
+    Query(r): Query<Regard>,
+) -> Result<Json<Vec<DuProjet>>, ApiError> {
+    if let Some(regarde) = r.regarde {
+        let de = de.map(|Extension(a)| a);
+        s.sonnerie().noter_regard(de.as_ref(), regarde);
+    }
     let depuis = OffsetDateTime::now_utc() - GARDE;
     let mut tous = Vec::new();
     for room in s.rooms() {

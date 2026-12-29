@@ -21,6 +21,7 @@ use binome_agents::installer::{
 };
 use binome_agents::versions::Choisies;
 use binome_agents::{AgentStatus, Agents, DetectedAgent};
+use binome_langue::tr;
 use binome_store::coffre::Masque;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -100,8 +101,12 @@ fn conflit(raison: impl Into<String>) -> Refus {
 }
 
 fn recette(id: &str) -> Result<&'static Recette, Refus> {
-    installer::recette(id)
-        .ok_or_else(|| Refus(StatusCode::NOT_FOUND, "Ce harness n'existe pas.".into()))
+    installer::recette(id).ok_or_else(|| {
+        Refus(
+            StatusCode::NOT_FOUND,
+            tr!("Ce harness n'existe pas.").into(),
+        )
+    })
 }
 
 fn nom(id: &str) -> &'static str {
@@ -123,7 +128,7 @@ impl Harness {
     fn installateur(&self) -> Result<&Installateur, Refus> {
         self.installateur
             .as_ref()
-            .ok_or_else(|| conflit("Le compte de Binome n'a pas de dossier personnel."))
+            .ok_or_else(|| conflit(tr!("Le compte de Binome n'a pas de dossier personnel.")))
     }
 
     fn suivi<T>(&self, id: &'static str, f: impl FnOnce(&mut Suivi) -> T) -> T {
@@ -160,10 +165,12 @@ impl Harness {
                 return Err(conflit(Erreur::DejaEnCours.to_string()));
             }
             if self.connexions.ouvert(id) {
-                return Err(conflit("Sa connexion est ouverte : la fermer d'abord."));
+                return Err(conflit(tr!(
+                    "Sa connexion est ouverte : la fermer d'abord."
+                )));
             }
             if *self.ferme.borrow() {
-                return Err(conflit("Binome s'arrête."));
+                return Err(conflit(tr!("Binome s'arrête.")));
             }
             let (arret, recu) = watch::channel(false);
             s.echec = None;
@@ -403,7 +410,7 @@ async fn installer(State(s): State<AppState>, Path(id): Path<String>) -> Result<
 fn lisible(ligne: &str, maison: Option<&std::path::Path>, masque: Option<&Masque>) -> String {
     match masque {
         Some(m) => m.mask(&sans_chemin(ligne, maison)),
-        None => "… (caché : le trousseau ne dit pas quels secrets masquer)".into(),
+        None => tr!("… (caché : le trousseau ne dit pas quels secrets masquer)").into(),
     }
 }
 
@@ -444,13 +451,17 @@ async fn connecter(
             return Err(erreur(Erreur::DejaEnCours));
         }
         if *s.harness().ferme.borrow() {
-            return Err(conflit("Binome s'arrête."));
+            return Err(conflit(tr!("Binome s'arrête.")));
         }
-        let titre = format!("Connexion de {}", nom(id));
+        let titre = tr!("Connexion de {}", nom(id));
         let h = s.harness();
         h.connexions
             .lancer(id, &titre, programme, maison.clone(), o.taille)
-            .map_err(|_| conflit("Une connexion est déjà ouverte : la finir ou la fermer."))
+            .map_err(|_| {
+                conflit(tr!(
+                    "Une connexion est déjà ouverte : la finir ou la fermer."
+                ))
+            })
     })?;
     tokio::spawn(async move {
         let h = s.harness();

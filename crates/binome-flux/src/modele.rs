@@ -3,6 +3,7 @@
 //! nom ; un `id` est facultatif et ne sert qu'à l'interface.
 
 use binome_core::modeles::identifiant;
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -91,8 +92,8 @@ impl Sorte {
         match self {
             Sorte::Depart => &["champs", "declencheurs"],
             Sorte::Agent => &[
-                "agent", "neuf", "copie", "harness", "modele", "effort", "consigne", "champs",
-                "delai", "essais",
+                "agent", "neuf", "copie", "role", "harness", "modele", "effort", "consigne",
+                "champs", "delai", "essais",
             ],
             Sorte::Modele => &[
                 "serveur", "harness", "modele", "effort", "consigne", "texte", "champs", "delai",
@@ -101,7 +102,7 @@ impl Sorte {
             Sorte::Script => &[
                 "langage", "code", "crates", "entree", "dossier", "delai", "essais",
             ],
-            Sorte::Afficher => &["element", "titre", "texte", "ajouter"],
+            Sorte::Afficher => &["element", "modele", "titre", "texte", "ajouter"],
             Sorte::Lire => &["element", "document", "fichier"],
             Sorte::Publier => &["sujet", "donnees", "portee"],
             Sorte::Saisie => &["texte", "champs", "carte", "delai"],
@@ -234,13 +235,13 @@ impl Champ {
     /// La valeur donnée, si elle convient. Un texte tapé dans un formulaire ou
     /// après une commande vaut un nombre, une case ou une liste.
     fn lire(&self, v: &Value) -> Result<Value, String> {
-        let faux = |attendu: &str| Err(format!("« {} » : il faut {attendu}.", self.nom));
+        let faux = |attendu: &str| Err(tr!("« {} » : il faut {attendu}.", self.nom));
         let texte = v.as_str().map(str::trim);
         match self.sorte {
             Type::Texte | Type::TexteLong => match v {
                 Value::String(_) => Ok(v.clone()),
                 Value::Number(_) | Value::Bool(_) => Ok(json!(v.to_string())),
-                _ => faux("un texte"),
+                _ => faux(tr!("un texte")),
             },
             Type::Nombre => {
                 let lu = texte.and_then(|t| t.replace(',', ".").parse::<f64>().ok());
@@ -248,18 +249,18 @@ impl Champ {
                     Some(n) if n.fract() == 0.0 && n.abs() < 1e15 => Ok(json!(n as i64)),
                     Some(n) => Ok(json!(n)),
                     None if v.is_number() => Ok(v.clone()),
-                    None => faux("un nombre"),
+                    None => faux(tr!("un nombre")),
                 }
             }
             Type::Case => match (v, texte) {
                 (Value::Bool(_), _) => Ok(v.clone()),
                 (_, Some("oui" | "vrai" | "true")) => Ok(json!(true)),
                 (_, Some("non" | "faux" | "false")) => Ok(json!(false)),
-                _ => faux("vrai ou faux"),
+                _ => faux(tr!("vrai ou faux")),
             },
             Type::Choix => match texte.filter(|t| self.choix.iter().any(|c| c == t)) {
                 Some(t) => Ok(json!(t)),
-                None => faux(&format!("un choix parmi {}", self.choix.join(", "))),
+                None => faux(&tr!("un choix parmi {}", self.choix.join(", "))),
             },
             Type::Liste => match (v, texte) {
                 (Value::Array(_), _) => Ok(v.clone()),
@@ -269,7 +270,7 @@ impl Champ {
                         .filter(|l| !l.is_empty())
                         .collect::<Vec<_>>()
                 )),
-                _ => faux("une liste"),
+                _ => faux(tr!("une liste")),
             },
             Type::Json => Ok(v.clone()),
         }
@@ -298,7 +299,7 @@ pub fn lire_champs(champs: &[Champ], donnees: &Value) -> Result<Map<String, Valu
     let mut out = match donnees {
         Value::Object(o) => o.clone(),
         Value::Null => Map::new(),
-        _ => return Err("Un objet JSON est attendu.".into()),
+        _ => return Err(tr!("Un objet JSON est attendu.").into()),
     };
     let mut erreurs = Vec::new();
     for c in champs {
@@ -310,7 +311,7 @@ pub fn lire_champs(champs: &[Champ], donnees: &Value) -> Result<Map<String, Valu
             Some(Ok(v)) => drop(out.insert(c.nom.clone(), v)),
             Some(Err(e)) => erreurs.push(e),
             None if c.facultatif => {}
-            None => erreurs.push(format!("« {} » manque.", c.nom)),
+            None => erreurs.push(tr!("« {} » manque.", c.nom)),
         }
     }
     if erreurs.is_empty() {
@@ -404,15 +405,21 @@ impl Flux {
     /// mais ne peut pas marcher est dit par [`crate::verifier::verifier`]. Sans
     /// position, les étapes sont rangées toutes seules.
     pub fn lire(v: &Value) -> Result<Flux, String> {
-        let objet = v.as_object().ok_or("Le flux doit être un objet JSON.")?;
-        connus(objet, &["nom", "description", "noeuds", "liens"], "du flux")?;
-        let nom = texte(objet, "nom", "du flux")?;
+        let objet = v
+            .as_object()
+            .ok_or(tr!("Le flux doit être un objet JSON."))?;
+        connus(
+            objet,
+            &["nom", "description", "noeuds", "liens"],
+            tr!("du flux"),
+        )?;
+        let nom = texte(objet, "nom", tr!("du flux"))?;
         if identifiant(&nom).is_empty() {
-            return Err("Donne un nom au flux (« nom »), avec au moins une lettre.".into());
+            return Err(tr!("Donne un nom au flux (« nom »), avec au moins une lettre.").into());
         }
         let bruts = liste(objet, "noeuds")?;
         if bruts.len() > MAX_NOEUDS {
-            return Err(format!("Un flux a {MAX_NOEUDS} étapes au plus."));
+            return Err(tr!("Un flux a {MAX_NOEUDS} étapes au plus."));
         }
         let mut places = true;
         let mut noeuds = Vec::with_capacity(bruts.len());
@@ -422,7 +429,7 @@ impl Flux {
             noeuds.push(n);
         }
         let mut flux = Flux {
-            description: texte(objet, "description", "du flux")?,
+            description: texte(objet, "description", tr!("du flux"))?,
             nom,
             noeuds,
             liens: Vec::new(),
@@ -444,7 +451,7 @@ impl Flux {
 
 fn connus(o: &Map<String, Value>, cles: &[&str], ou: &str) -> Result<(), String> {
     match o.keys().find(|c| !cles.contains(&c.as_str())) {
-        Some(c) => Err(format!(
+        Some(c) => Err(tr!(
             "Clé inconnue {ou} : « {c} ». Clés possibles : {}.",
             cles.join(", ")
         )),
@@ -456,7 +463,7 @@ fn texte(o: &Map<String, Value>, cle: &str, ou: &str) -> Result<String, String> 
     match o.get(cle) {
         None | Some(Value::Null) => Ok(String::new()),
         Some(Value::String(t)) => Ok(t.trim().to_string()),
-        Some(_) => Err(format!("La clé « {cle} » {ou} doit être un texte.")),
+        Some(_) => Err(tr!("La clé « {cle} » {ou} doit être un texte.")),
     }
 }
 
@@ -464,20 +471,20 @@ fn liste<'a>(o: &'a Map<String, Value>, cle: &str) -> Result<&'a [Value], String
     match o.get(cle) {
         None | Some(Value::Null) => Ok(&[]),
         Some(Value::Array(l)) => Ok(l),
-        Some(_) => Err(format!("La clé « {cle} » du flux doit être une liste.")),
+        Some(_) => Err(tr!("La clé « {cle} » du flux doit être une liste.")),
     }
 }
 
 /// L'étape, et si sa position est donnée.
 fn lire_noeud(v: &Value, rang: usize) -> Result<(Noeud, bool), String> {
-    let ou = format!("de l'étape {rang}");
+    let ou = tr!("de l'étape {rang}");
     let o = v
         .as_object()
-        .ok_or_else(|| format!("L'étape {rang} doit être un objet."))?;
+        .ok_or_else(|| tr!("L'étape {rang} doit être un objet."))?;
     connus(o, &["id", "nom", "sorte", "params", "x", "y"], &ou)?;
     let sorte = texte(o, "sorte", &ou)?;
     let sorte = Sorte::depuis(&sorte).ok_or_else(|| {
-        format!(
+        tr!(
             "Sorte inconnue {ou} : « {sorte} ». Sortes possibles : {}.",
             Sorte::TOUTES.map(Sorte::nom).join(", ")
         )
@@ -485,13 +492,9 @@ fn lire_noeud(v: &Value, rang: usize) -> Result<(Noeud, bool), String> {
     let params = match o.get("params") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(p)) => p.clone(),
-        Some(_) => return Err(format!("La clé « params » {ou} doit être un objet.")),
+        Some(_) => return Err(tr!("La clé « params » {ou} doit être un objet.")),
     };
-    connus(
-        &params,
-        sorte.parametres(),
-        &format!("dans « params » {ou}"),
-    )?;
+    connus(&params, sorte.parametres(), &tr!("dans « params » {ou}"))?;
     let id = texte(o, "id", &ou)?;
     let place = |cle: &str| o.get(cle).and_then(Value::as_f64);
     Ok((
@@ -512,16 +515,16 @@ fn lire_noeud(v: &Value, rang: usize) -> Result<(Noeud, bool), String> {
 }
 
 fn lire_lien(flux: &Flux, v: &Value, rang: usize) -> Result<Lien, String> {
-    let ou = format!("du lien {rang}");
+    let ou = tr!("du lien {rang}");
     let o = v
         .as_object()
-        .ok_or_else(|| format!("Le lien {rang} doit être un objet."))?;
+        .ok_or_else(|| tr!("Le lien {rang} doit être un objet."))?;
     connus(o, &["id", "de", "sortie", "vers"], &ou)?;
     let bout = |cle: &str| {
         let nom = texte(o, cle, &ou)?;
         flux.noeud(&nom)
             .or_else(|| flux.nomme(&nom))
-            .ok_or_else(|| format!("Étape inconnue dans « {cle} » {ou} : « {nom} »."))
+            .ok_or_else(|| tr!("Étape inconnue dans « {cle} » {ou} : « {nom} »."))
     };
     let (de, vers) = (bout("de")?, bout("vers")?);
     let mut sortie = texte(o, "sortie", &ou)?;
@@ -533,12 +536,12 @@ fn lire_lien(flux: &Flux, v: &Value, rang: usize) -> Result<Lien, String> {
     }
     if !possibles.contains(&sortie.as_str()) {
         return Err(if possibles.is_empty() {
-            format!(
+            tr!(
                 "L'étape « {} » finit le flux : aucun lien n'en part.",
                 de.nom
             )
         } else {
-            format!(
+            tr!(
                 "Sortie inconnue {ou} : « {sortie} ». Sorties de « {} » : {}.",
                 de.nom,
                 possibles.join(", ")

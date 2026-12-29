@@ -135,7 +135,7 @@ test("un fichier touché par un outil s'ouvre depuis le fil", async ({ page }) =
 
 test("créer le dépôt, commiter ce qu'on a choisi", async ({ page }) => {
   await projetAvecCode(page, "Code et Git", { "a.txt": "un\n", "b.txt": "deux\n" });
-  await carte(page).getByRole("tab", { name: "Git" }).click();
+  await carte(page).getByRole("tab", { name: "Git", exact: true }).click();
   await carte(page).getByRole("button", { name: "Créer le dépôt" }).click();
   await carte(page).getByLabel("Prendre b.txt dans le commit").uncheck();
   await carte(page).getByLabel("Message du commit").fill("Premier commit");

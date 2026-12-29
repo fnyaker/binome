@@ -9,6 +9,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use binome_flux::declencheurs::Declencheur;
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::lancer::{Commande, Git};
@@ -238,7 +239,7 @@ impl Room {
                         room.declencher(&f, "apres_commit", &titre, d.clone());
                     }
                 }
-                Err(e) => room.chat().say_system(&format!(
+                Err(e) => room.chat().say_system(&tr!(
                     "Les flux « après un commit » ne sont pas partis : {e}"
                 )),
             }

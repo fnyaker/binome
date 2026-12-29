@@ -3,6 +3,7 @@
 exports[`rubriques des deux fenêtres > application, au propriétaire : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
+  Langue de Binome (language) | language english français anglais traduction
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
@@ -39,6 +40,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
   Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
@@ -53,6 +55,7 @@ Sécurité et conteneurs [securite, bouclier]
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
   Un conteneur par projet | docker podman isolé serveur machine
+  Barrière renforcée | gvisor sécurité isolation méfiance bac à sable noyau
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -124,6 +127,7 @@ Voix [voix, voix]
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
 Images et captures [images, image]
+  Modèles d'images | créer générer retoucher openai gemini google stable diffusion localai clé api service
   Taille d'une image (Mo) | 
   Images par message | 
   Clip : durée (secondes) | vidéo
@@ -148,12 +152,13 @@ Diagnostic [diagnostic, recherche]
   Journal technique | log trace erreur moteur exporter bug aide
   Place du journal technique (Mo, 0 : pas de journal) | log trace taille éteindre
 Machines [machines, lien]
-  PC reliés | ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter
+  Machines reliées | PC ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter
 Appareils [appareils, ecran]
   Taille du texte | police grand
   Vue ouverte au départ, sur téléphone | fil cartes canevas
   Défilement sur le canevas | molette touchpad pavé tactile souris trackpad zoom pincer deux doigts
   Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
+  Même quand Binome est fermé | notification push sonner téléphone prévenir alerte écran verrouillé
   Résumé à mon retour | absence nouveautés notifications bilan pause
   Accès depuis un téléphone | tailscale certificat qr associer appareil https distant propriétaire"
 `;
@@ -161,6 +166,7 @@ Appareils [appareils, ecran]
 exports[`rubriques des deux fenêtres > application, à un invité : le plan 1`] = `
 "Général [general, reglages]
   Ton nom | pseudo
+  Langue de Binome (language) | language english français anglais traduction
   Thème | encre papier sombre clair apparence
   Accent | couleur
 Agents et modèles [agents, agent]
@@ -197,6 +203,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
   Approbation : Méthode de tous les projets | permission autoriser demander refuser écrire commune
@@ -211,6 +218,7 @@ Sécurité et conteneurs [securite, bouclier]
   Applications à fenêtre | graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | docker imbriqué compose
   Un conteneur par projet | docker podman isolé serveur machine
+  Barrière renforcée | gvisor sécurité isolation méfiance bac à sable noyau
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -280,6 +288,7 @@ Voix [voix, voix]
   Dire pour garder la demande ouverte | commande vocale
   Dire pour oublier la demande | commande vocale
 Images et captures [images, image]
+  Modèles d'images | créer générer retoucher openai gemini google stable diffusion localai clé api service
   Taille d'une image (Mo) | 
   Images par message | 
   Clip : durée (secondes) | vidéo
@@ -308,6 +317,7 @@ Appareils [appareils, ecran]
   Vue ouverte au départ, sur téléphone | fil cartes canevas
   Défilement sur le canevas | molette touchpad pavé tactile souris trackpad zoom pincer deux doigts
   Me prévenir quand les agents ont fini ou m'attendent | notification alerte approbation accord avis navigateur
+  Même quand Binome est fermé | notification push sonner téléphone prévenir alerte écran verrouillé
   Résumé à mon retour | absence nouveautés notifications bilan pause"
 `;
 
@@ -338,6 +348,7 @@ Comportement [comportement, reglages]
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
+  Approbation : image demandée à un service | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
   Approbation : méthodes du projet | hériter remplacer
   Approbation : méthodes de tous les projets | hériter remplacer
@@ -352,6 +363,7 @@ Comportement [comportement, reglages]
   Applications à fenêtre | hériter remplacer graphique bureau wayland x11 gtk qt sdl jeu son écran
   Podman dans les conteneurs | hériter remplacer docker imbriqué compose
   Un conteneur par projet | hériter remplacer docker podman isolé serveur machine
+  Barrière renforcée | hériter remplacer gvisor sécurité isolation méfiance bac à sable noyau
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer

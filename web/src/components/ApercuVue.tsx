@@ -37,6 +37,7 @@ import ApercuServices, { EffacerDonnees } from "./ApercuServices";
 import ApercuTests, { VersionsMontrees } from "./ApercuTests";
 import ApercuVariantes from "./ApercuVariantes";
 import Icone, { type NomIcone } from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Le journal ouvert se relit à ce rythme tant que la recette tourne. */
 const RELECTURE_MS = 1500;
@@ -102,7 +103,7 @@ export default function ApercuVue(props: {
   };
 
   const effacer = async (nom: string) => {
-    setRemise({ dit: "Les données d'essai s'effacent, puis tout repart…", finie: false });
+    setRemise({ dit: tr("Les données d'essai s'effacent, puis tout repart…"), finie: false });
     let dit = "";
     await agir(async () => {
       dit = await api.recettes.donnees(projet, nom);
@@ -137,7 +138,7 @@ export default function ApercuVue(props: {
   const demander = (texte: string) => {
     setErreur(null);
     setDemandee(props.sync.say(texte, FIL));
-    if (!demandee()) setErreur("Pas envoyé : la connexion est coupée.");
+    if (!demandee()) setErreur(tr("Pas envoyé : la connexion est coupée."));
   };
 
   const lireJournal = async (nom: string) => {
@@ -214,7 +215,7 @@ export default function ApercuVue(props: {
             {dire(execution())}
           </span>
           <Show when={page()}>
-            <span class="apercu-tailles" role="group" aria-label="Taille de l'écran">
+            <span class="apercu-tailles" role="group" aria-label={tr("Taille de l'écran")}>
               <For each={TAILLES}>
                 {(t) => (
                   <button
@@ -232,28 +233,20 @@ export default function ApercuVue(props: {
           </Show>
           <span class="apercu-commandes">
             <Show when={definition() && (enCours(execution()) || page())}>
-              <button class="carte-marque" title={quoi(definition()!)} onClick={() => lancer(recette())}>
-                Relancer
-              </button>
+              <button class="carte-marque" title={quoi(definition()!)} onClick={() => lancer(recette())}>{tr("Relancer")}</button>
             </Show>
             <Show when={enCours(execution()) || execution()?.montree}>
-              <button class="carte-marque" onClick={() => arreter(recette())}>
-                Arrêter
-              </button>
+              <button class="carte-marque" onClick={() => arreter(recette())}>{tr("Arrêter")}</button>
             </Show>
             <Show when={adresse()}>
-              <a class="carte-marque" href={adresse()!} target="_blank" rel="noopener noreferrer">
-                Ouvrir
-              </a>
+              <a class="carte-marque" href={adresse()!} target="_blank" rel="noopener noreferrer">{tr("Ouvrir")}</a>
             </Show>
             <Show when={definition()?.compose && adresse()}>
               <button
                 class="carte-marque"
                 aria-expanded={panneau() === recette() ? "true" : "false"}
                 onClick={() => setServices(panneau() === recette() ? null : recette())}
-              >
-                Services
-              </button>
+              >{tr("Services")}</button>
             </Show>
             <button
               class="carte-marque"
@@ -262,15 +255,11 @@ export default function ApercuVue(props: {
                 setListe(false);
                 setHistorique(!historique());
               }}
-            >
-              Versions
-            </button>
+            >{tr("Versions")}</button>
             <button class="carte-marque" aria-expanded={liste() ? "true" : "false"} onClick={() => {
                 setHistorique(false);
                 setListe(!liste());
-              }}>
-              Recettes
-            </button>
+              }}>{tr("Recettes")}</button>
           </span>
         </div>
 
@@ -285,7 +274,7 @@ export default function ApercuVue(props: {
         <Show when={demandee() && agent()}>
           {(a) => (
             <p class="carte-note small">
-              <span role="status">Demandé à {a().name}, dans le fil.</span>
+              <span role="status">{tr("Demandé à {name}, dans le fil.", { name: a().name })}</span>
               <Suite sync={props.sync} agents={props.agents} agent={a().id} />
             </p>
           )}
@@ -314,37 +303,31 @@ export default function ApercuVue(props: {
                       <button
                         class="small"
                         disabled={nom === DONNEES && !quiEfface(nom)}
-                        aria-label={nom === DONNEES ? "Remettre les données d'essai à zéro" : `Lancer ${nom}`}
+                        aria-label={nom === DONNEES ? tr("Remettre les données d'essai à zéro") : tr("Lancer {nom}", { nom })}
                         title={quoi(r)}
                         onClick={() => (nom === DONNEES ? setAEffacer(true) : lancer(nom))}
                       >
-                        {nom === DONNEES ? "Remettre à zéro" : "Lancer"}
+                        {nom === DONNEES ? tr("Remettre à zéro") : tr("Lancer")}
                       </button>
                     }
                   >
-                    <button class="small" aria-label={`Arrêter ${nom}`} onClick={() => arreter(nom)}>
-                      Arrêter
-                    </button>
+                    <button class="small" aria-label={tr("Arrêter {nom}", { nom })} onClick={() => arreter(nom)}>{tr("Arrêter")}</button>
                   </Show>
                   <Show when={r.compose}>
                     <button
                       class="small"
-                      aria-label={`Services de ${nom}`}
+                      aria-label={tr("Services de {nom}", { nom })}
                       aria-expanded={services() === nom ? "true" : "false"}
                       onClick={() => setServices(services() === nom ? null : nom)}
-                    >
-                      Services
-                    </button>
+                    >{tr("Services")}</button>
                   </Show>
                   <Show when={executionDe(nom)}>
                     <button
                       class="small"
-                      aria-label={`Journal de ${nom}`}
+                      aria-label={tr("Journal de {nom}", { nom })}
                       aria-expanded={suivie() === nom ? "true" : "false"}
                       onClick={() => suivre(nom)}
-                    >
-                      Journal
-                    </button>
+                    >{tr("Journal")}</button>
                   </Show>
                 </li>
               )}
@@ -362,8 +345,8 @@ export default function ApercuVue(props: {
           />
         </Show>
         <Show when={suivie()}>
-          <pre class="apercu-journal mono small" aria-label={`Journal de ${suivie()}`}>
-            {journal() || "Rien d'écrit."}
+          <pre class="apercu-journal mono small" aria-label={tr("Journal de {suivie}", { suivie: suivie() })}>
+            {journal() || tr("Rien d'écrit.")}
           </pre>
         </Show>
 
@@ -385,16 +368,12 @@ export default function ApercuVue(props: {
                 class="small"
                 aria-expanded={suivie() === recette() ? "true" : "false"}
                 onClick={() => suivre(recette())}
-              >
-                Journal complet
-              </button>
+              >{tr("Journal complet")}</button>
               <Show when={page() && agent()}>
                 <button
                   class="small"
                   onClick={() => demander(demandes.corriger(recette(), execution()!.resume ?? ""))}
-                >
-                  Demander à {agent()!.name} de corriger
-                </button>
+                >{tr("Demander à {name} de corriger", { name: agent()!.name })}</button>
               </Show>
             </div>
           </div>
@@ -404,7 +383,7 @@ export default function ApercuVue(props: {
             when={page()}
             keyed
             fallback={
-              <Show when={tableau()} fallback={<div class="carte-figee">Chargement…</div>}>
+              <Show when={tableau()} fallback={<div class="carte-figee">{tr("Chargement…")}</div>}>
                 <ApercuAccueil
                   projet={projet}
                   recette={recette()}
@@ -424,7 +403,7 @@ export default function ApercuVue(props: {
             {(p) => (
               <iframe
                 class="apercu-page"
-                title={`Aperçu de ${recette()}`}
+                title={tr("Aperçu de {recette}", { recette: recette() })}
                 sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
                 src={p.adresse}
                 style={{
@@ -443,7 +422,7 @@ export default function ApercuVue(props: {
             regardee={chemin()}
             onRegarder={setVariante}
             onGarder={(id) => {
-              if (!props.sync.avis(recette(), "bon", "", [], id)) setErreur("Pas envoyé : la connexion est coupée.");
+              if (!props.sync.avis(recette(), "bon", "", [], id)) setErreur(tr("Pas envoyé : la connexion est coupée."));
             }}
           />
         </Show>
@@ -464,14 +443,12 @@ function SansRecettes(props: { proposees: TableauRecettes["proposees"]; onUtilis
     <Show
       when={props.proposees}
       fallback={
-        <li class="muted small">
-          Une recette est une commande du projet qui a un nom : tester, construire, montrer… Il n'y en a pas encore.
-        </li>
+        <li class="muted small">{tr("Une recette est une commande du projet qui a un nom : tester, construire, montrer… Il n'y en a pas encore.")}</li>
       }
     >
       {(proposees) => (
         <>
-          <li class="muted small">D'après les fichiers du projet, Binome propose :</li>
+          <li class="muted small">{tr("D'après les fichiers du projet, Binome propose :")}</li>
           <For each={Object.entries(proposees())}>
             {([nom, r]) => (
               <li>
@@ -483,9 +460,7 @@ function SansRecettes(props: { proposees: TableauRecettes["proposees"]; onUtilis
             )}
           </For>
           <li>
-            <button class="small" onClick={props.onUtiliser}>
-              Utiliser ces recettes
-            </button>
+            <button class="small" onClick={props.onUtiliser}>{tr("Utiliser ces recettes")}</button>
           </li>
         </>
       )}

@@ -6,6 +6,7 @@ import { type JSX, Show } from "solid-js";
 
 import Icone, { type NomIcone } from "./Icone";
 import MenuBouton from "./MenuBouton";
+import { tr } from "../langues/langue";
 
 export interface PropsActions {
   onReglages?: () => void;
@@ -40,16 +41,16 @@ export default function ActionsCarte(props: PropsActions) {
     );
     return (
       <>
-        <Action nom="reglages" libelle="Réglages" action={props.onReglages} />
-        <Action nom="code" libelle="Code" action={props.onCode} />
-        <Action nom="recharger" libelle="Recharger" action={props.onRecharger} />
+        <Action nom="reglages" libelle={tr("Réglages")} action={props.onReglages} />
+        <Action nom="code" libelle={tr("Code")} action={props.onCode} />
+        <Action nom="recharger" libelle={tr("Recharger")} action={props.onRecharger} />
         <Action
           nom={props.agrandie ? "reduire" : "agrandir"}
-          libelle={props.agrandie ? "Réduire" : "Agrandir"}
+          libelle={props.agrandie ? tr("Réduire") : tr("Agrandir")}
           action={props.onAgrandir}
         />
-        <Action nom="plein" libelle="Plein écran" action={props.onPleinEcran} />
-        <Action nom="supprimer" libelle="Supprimer" action={props.onSupprimer} />
+        <Action nom="plein" libelle={tr("Plein écran")} action={props.onPleinEcran} />
+        <Action nom="supprimer" libelle={tr("Supprimer")} action={props.onSupprimer} />
       </>
     );
   };
@@ -57,7 +58,7 @@ export default function ActionsCarte(props: PropsActions) {
     <span class="actions-carte">
       {props.children}
       <Show when={props.repliees} fallback={<Actions />}>
-        <MenuBouton icone="points" libelle="Actions" taille={16}>
+        <MenuBouton icone="points" libelle={tr("Actions")} taille={16}>
           {(fermer) => <Actions texte apres={fermer} />}
         </MenuBouton>
       </Show>

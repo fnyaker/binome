@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+binome-langue.workspace = true
 binome-partage = { path = "../binome-partage" }
 serde.workspace = true
 serde_json.workspace = true

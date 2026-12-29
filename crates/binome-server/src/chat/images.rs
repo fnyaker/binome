@@ -6,6 +6,7 @@ use base64::Engine as _;
 use binome_agents::{AgentStatus as HarnessStatus, Block};
 use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, ImageRef, MessageStatus, ServerMsg};
+use binome_langue::{tr, trn};
 
 use super::{Inner, Runtime, new_message};
 
@@ -58,11 +59,11 @@ pub(super) fn composer(
         let mut texte = texte.clone();
         if nommer && !images.is_empty() {
             let quoi = if accepte {
-                "Images jointes"
+                tr!("Images jointes")
             } else {
-                "Images jointes que tu ne peux pas voir (ton harness n'accepte pas les images)"
+                tr!("Images jointes que tu ne peux pas voir (ton harness n'accepte pas les images)")
             };
-            texte.push_str(&format!("\n\n{quoi} : {}", noms(images)));
+            texte.push_str(&tr!("\n\n{quoi} : {}", noms(images)));
         }
         envoi.blocs.push(Block::Text(texte));
         for image in images {
@@ -85,17 +86,26 @@ pub(super) fn composer(
 /// Ce que dit le fil quand un agent ne lit pas les images ; `autres` : les
 /// agents du projet qui les lisent.
 fn avis_refus(agent: &str, images: &[String], autres: &[String]) -> String {
-    let mut texte = format!(
+    let mut texte = tr!(
         "Images non transmises à « {agent} » : {}. Cet agent ne lit pas les images, il a reçu le texte seul.",
         images.join(", ")
     );
     if !autres.is_empty() {
-        texte.push_str(&format!(
-            " Dans ce projet, les lisent : {}.",
-            autres.join(", ")
-        ));
+        texte.push_str(&tr!(" Dans ce projet, les lisent : {}.", autres.join(", ")));
     }
     texte
+}
+
+/// Un message porte au plus le nombre d'images réglé.
+fn sous_la_limite(nombre: usize, max: usize) -> Result<(), String> {
+    if nombre > max {
+        return Err(trn!(
+            max,
+            "Message non envoyé : {n} image au plus par message (réglage « Images par message »).",
+            "Message non envoyé : {n} images au plus par message (réglage « Images par message »)."
+        ));
+    }
+    Ok(())
 }
 
 impl Inner {
@@ -107,17 +117,12 @@ impl Inner {
             .project(&self.project_id)
             .map(|p| self.effective(&p, None).image_max_count as usize)
             .unwrap_or_default();
-        if images.len() > max {
-            let s = if max > 1 { "s" } else { "" };
-            return Err(format!(
-                "Message non envoyé : {max} image{s} au plus par message (réglage « Images par message »)."
-            ));
-        }
+        sous_la_limite(images.len(), max)?;
         images
             .iter()
             .map(|i| {
                 self.store.verifier_image(&self.project_id, i).map_err(|_| {
-                    format!(
+                    tr!(
                         "Message non envoyé : l'image « {} » est introuvable. Joins-la de nouveau.",
                         i.name
                     )
@@ -147,7 +152,7 @@ impl Inner {
             avis.push(avis_refus(agent, &envoi.refusees, &autres));
         }
         if !envoi.illisibles.is_empty() {
-            avis.push(format!(
+            avis.push(tr!(
                 "Images introuvables dans le projet, non transmises à « {agent} » : {}.",
                 envoi.illisibles.join(", ")
             ));
@@ -208,6 +213,15 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_carries_at_most_the_chosen_number_of_images() {
+        assert_eq!(sous_la_limite(0, 1), Ok(()));
+        assert_eq!(sous_la_limite(1, 1), Ok(()));
+        let refus = |n, max| sous_la_limite(n, max).unwrap_err();
+        assert!(refus(2, 1).contains(" 1 image au plus"));
+        assert!(refus(3, 2).contains(" 2 images au plus"));
+    }
 
     fn image(id: &str) -> ImageRef {
         ImageRef {

@@ -11,6 +11,7 @@ import FichePlugin from "./FichePlugin";
 import Icone from "./Icone";
 import Modal from "./Modal";
 import "../echange.css";
+import { fragments, tr, trn } from "../langues/langue";
 
 export default function ImporterProjet(props: { onOuvrir: (id: string) => void; onImporte: () => void; onClose: () => void }) {
   const [occupe, setOccupe] = createSignal(false);
@@ -34,13 +35,11 @@ export default function ImporterProjet(props: { onOuvrir: (id: string) => void; 
   };
   return (
     <Modal
-      title="Importer un projet"
+      title={tr("Importer un projet")}
       onClose={props.onClose}
       pied={
         importe() && (
-          <button class="primary" onClick={() => props.onOuvrir(importe()!.projet.id)}>
-            Ouvrir « {importe()!.projet.name} »
-          </button>
+          <button class="primary" onClick={() => props.onOuvrir(importe()!.projet.id)}>{tr("Ouvrir « {name} »", { name: importe()!.projet.name })}</button>
         )
       }
     >
@@ -49,9 +48,11 @@ export default function ImporterProjet(props: { onOuvrir: (id: string) => void; 
         fallback={
           <>
             <p class="muted">
-              Un fichier <span class="mono">.binome</span>, exporté depuis les Réglages d'un projet. Il devient un nouveau projet : aucun des tiens ne change.
+              <For each={fragments(tr("Un fichier <code>.binome</code>, exporté depuis les Réglages d'un projet. Il devient un nouveau projet : aucun des tiens ne change."))}>
+                {(f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte)}
+              </For>
             </p>
-            <ChoixFichier accepte=".binome,.zip" occupe={occupe()} enCours="Import en cours…" onFichier={importer} />
+            <ChoixFichier accepte=".binome,.zip" occupe={occupe()} enCours={tr("Import en cours…")} onFichier={importer} />
             <Show when={echec()}>
               <p class="error" role="alert">
                 {echec()}
@@ -63,43 +64,45 @@ export default function ImporterProjet(props: { onOuvrir: (id: string) => void; 
         {(i) => (
           <div class="echange-bilan" role="status">
             <p>
-              <strong>« {i().projet.name} » est importé.</strong> {direBilan(i())}
+              <strong>{tr("« {name} » est importé.", { name: i().projet.name })}</strong> {direBilan(i())}
             </p>
             <Show when={attente().length > 0}>
-              <h3 class="etiquette">Plugins reçus avec le projet</h3>
+              <h3 class="etiquette">{tr("Plugins reçus avec le projet")}</h3>
               <p>
-                {attente().map((f) => `« ${f.nom} » ${f.version}`).join(", ")} : rien n'est installé sans ton accord. D'ici là, leurs cartes montrent « Plugin manquant ».
+                {tr("{plugins} : rien n'est installé sans ton accord. D'ici là, leurs cartes montrent « Plugin manquant ».", {
+                  plugins: attente().map((f) => tr("« {nom} » {version}", { nom: f.nom, version: f.version })).join(", "),
+                })}
               </p>
               <button class="echange-plugins" onClick={() => setFiche(true)}>
                 <Icone nom="plugin" taille={16} />
-                Voir et installer…
+                {tr("Voir et installer…")}
               </button>
             </Show>
             <Show when={installes().length > 0}>
-              <p>{installes().length === 1 ? "Un plugin est installé et allumé" : `${installes().length} plugins sont installés et allumés`} dans ce projet.</p>
+              <p>{trn(installes().length, "Un plugin est installé et allumé dans ce projet.", "{n} plugins sont installés et allumés dans ce projet.")}</p>
             </Show>
             <Show when={absents().length > 0}>
-              <h3 class="etiquette">Plugins à retrouver</h3>
-              <p>Ils ne sont pas dans le fichier. Une fois le projet ouvert, donne leur fichier ou leur adresse dans ses Réglages, « Plugins ».</p>
+              <h3 class="etiquette">{tr("Plugins à retrouver")}</h3>
+              <p>{tr("Ils ne sont pas dans le fichier. Une fois le projet ouvert, donne leur fichier ou leur adresse dans ses Réglages, « Plugins ».")}</p>
               <ul>
                 <For each={absents()}>
                   {(d) => (
                     <li>
-                      « {d.nom} » {d.version} : {d.adresse ? <span class="mono small">{d.adresse}</span> : "sans adresse connue"}
+                      « {d.nom} » {d.version} : {d.adresse ? <span class="mono small">{d.adresse}</span> : tr("sans adresse connue")}
                     </li>
                   )}
                 </For>
               </ul>
             </Show>
             <Show when={i().attention.length > 0}>
-              <h3 class="etiquette">Avant d'y travailler</h3>
+              <h3 class="etiquette">{tr("Avant d'y travailler")}</h3>
               <ul>
                 <For each={i().attention}>{(t) => <li>{t}</li>}</For>
               </ul>
             </Show>
             <Show when={i().ecarts.length > 0}>
               <details>
-                <summary>Laissé de côté ({i().ecarts.length})</summary>
+                <summary>{tr("Laissé de côté ({length})", { length: i().ecarts.length })}</summary>
                 <ul class="small">
                   <For each={i().ecarts}>{(t) => <li>{t}</li>}</For>
                 </ul>

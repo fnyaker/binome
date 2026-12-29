@@ -468,6 +468,7 @@ impl Drop for Jetable {
             self.inner.emit_agents(&p.agents);
         }
         drop(st);
+        self.inner.lit_le_web.lock().unwrap().remove(&self.id);
         self.inner.trier_copies();
     }
 }

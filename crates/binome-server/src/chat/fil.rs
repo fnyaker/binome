@@ -5,6 +5,7 @@
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use binome_langue::tr;
 use binome_store::fil::{Endroit, Page};
 use serde::Deserialize;
 
@@ -39,7 +40,7 @@ async fn lire(
         (None, None, None, Some(c)) => (Endroit::Fin(c), PAR_PAGE),
         _ => {
             return Err(ApiError::BadRequest(
-                "Il faut un seul de « autour », « avant », « apres » ou « canal ».".into(),
+                tr!("Il faut un seul de « autour », « avant », « apres » ou « canal ».").into(),
             ));
         }
     };

@@ -5,6 +5,7 @@ import type { Permission } from "../chat";
 import { ditDemande } from "../permissions";
 import type { ProjectSync } from "../sync";
 import { PermissionCard } from "./ChatPanel";
+import { tr } from "../langues/langue";
 
 /** La plus ancienne demande d'accord, rappelée dans le canevas : y répondre
  * ici ou dans le fil, c'est la même demande (docs/securite.md § 2). */
@@ -25,11 +26,9 @@ export default function AvisAccord(props: { sync: ProjectSync; agents: ProjectAg
               aria-expanded={depliee() === p().requestId}
               onClick={() => setDepliee((d) => (d === p().requestId ? null : p().requestId))}
             >
-              {depliee() === p().requestId ? "Replier" : "Répondre"}
+              {depliee() === p().requestId ? tr("Replier") : tr("Répondre")}
             </button>
-            <button class="small" onClick={() => props.onVoir(p())}>
-              Voir dans le fil
-            </button>
+            <button class="small" onClick={() => props.onVoir(p())}>{tr("Voir dans le fil")}</button>
           </p>
           <Show when={depliee() === p().requestId}>
             <PermissionCard permission={p()} sync={props.sync} />

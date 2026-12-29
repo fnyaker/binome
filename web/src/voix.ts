@@ -5,6 +5,7 @@
 
 import type { ModelProgress, Transcript, VoiceModel, VoiceTool } from "./api";
 import { keyName, parseShortcut } from "./securite";
+import { region, tr, trn } from "./langues/langue";
 
 /** Écrit des canaux en WAV PCM 16 bits entrelacés (au-delà de ±1 : écrêté). */
 export function encodeWav(channels: Float32Array[], rate: number): ArrayBuffer {
@@ -52,22 +53,22 @@ export function insertText(text: string, caret: number, dicte: string): { text: 
 /** Pourquoi rien n'est arrivé dans le champ, ou `null` si du texte est venu. */
 export function transcriptNote(t: Transcript): string | null {
   if (t.text.trim() !== "") return null;
-  return t.heard ? "Aucun mot reconnu : parle plus près du micro, ou vérifie la langue dans Réglages, Voix." : RIEN_ENTENDU;
+  return t.heard ? tr("Aucun mot reconnu : parle plus près du micro, ou vérifie la langue dans Réglages, Voix.") : RIEN_ENTENDU;
 }
 
 export const RIEN_ENTENDU =
-  "Rien entendu. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.";
+  tr("Rien entendu. Vérifie que le bon micro est choisi dans le navigateur, et qu'il n'est pas coupé.");
 
 /** Pourquoi le navigateur n'ouvre pas le micro, et quoi faire. */
 export function erreurMicro(e: unknown): string {
   const nom = (e as Error).name;
   if (nom === "NotAllowedError")
-    return "Le navigateur refuse le micro : autorise-le pour cette page (icône à gauche de l'adresse), puis recommence.";
-  if (nom === "NotFoundError") return "Aucun micro trouvé : branche-en un, puis recommence.";
-  if (nom === "NotReadableError") return "Le micro est pris par une autre application : ferme-la, puis recommence.";
+    return tr("Le navigateur refuse le micro : autorise-le pour cette page (icône à gauche de l'adresse), puis recommence.");
+  if (nom === "NotFoundError") return tr("Aucun micro trouvé : branche-en un, puis recommence.");
+  if (nom === "NotReadableError") return tr("Le micro est pris par une autre application : ferme-la, puis recommence.");
   // Hors HTTPS et de localhost, le navigateur ne montre pas du tout les micros.
-  if (!navigator.mediaDevices) return "Ce navigateur ne donne le micro qu'à une page en HTTPS.";
-  return `Le micro ne s'ouvre pas : ${e instanceof Error ? e.message : String(e)}`;
+  if (!navigator.mediaDevices) return tr("Ce navigateur ne donne le micro qu'à une page en HTTPS.");
+  return tr("Le micro ne s'ouvre pas : {erreur}", { erreur: e instanceof Error ? e.message : String(e) });
 }
 
 /** Le PC est injoignable : `fetch` échoue, ou le relais répond à sa place. */
@@ -80,17 +81,20 @@ export const duree = (secondes: number): string =>
 
 /** L'état des dictées gardées sur l'appareil, en mots. */
 export function enAttente(n: number, coupe: boolean): string {
-  const quoi = n === 1 ? "1 dictée gardée sur cet appareil" : `${n} dictées gardées sur cet appareil`;
-  if (!coupe) return `${quoi}.`;
-  return `${quoi} : ${n === 1 ? "elle part" : "elles partent"} dès que le PC répond.`;
+  if (!coupe) return trn(n, "{n} dictée gardée sur cet appareil.", "{n} dictées gardées sur cet appareil.");
+  return trn(
+    n,
+    "{n} dictée gardée sur cet appareil : elle part dès que le PC répond.",
+    "{n} dictées gardées sur cet appareil : elles partent dès que le PC répond.",
+  );
 }
 
 /** Une taille en Mo (une décimale sous 10 Mo) ou en Go. */
 export function formatSize(bytes: number): string {
   const mo = bytes / 1_000_000;
-  if (mo >= 1000) return `${(mo / 1000).toFixed(1).replace(".", ",")} Go`;
-  if (mo < 10) return `${mo.toFixed(1).replace(".", ",")} Mo`;
-  return `${Math.round(mo)} Mo`;
+  const dixieme = (n: number) => n.toLocaleString(region(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (mo >= 1000) return tr("{taille} Go", { taille: dixieme(mo / 1000) });
+  return tr("{taille} Mo", { taille: mo < 10 ? dixieme(mo) : Math.round(mo) });
 }
 
 /** Pour cent, arrondi vers le bas (100 % seulement quand tout est là). */
@@ -110,14 +114,14 @@ export function applyProgress(models: VoiceModel[], p: ModelProgress): VoiceMode
 /** L'état d'un modèle, en mots. */
 export function modelState(m: VoiceModel): string {
   const base = {
-    absent: "à installer",
-    installed: m.source === null ? "installé" : `installé par ${m.source}`,
-    partial: `en partie téléchargé (${percent(m.received, m.size)} %)`,
-    downloading: `téléchargement : ${percent(m.received, m.size)} %`,
-    error: m.message === null ? "erreur" : `erreur : ${m.message}`,
+    absent: tr("à installer"),
+    installed: m.source === null ? tr("installé") : tr("installé par {source}", { source: m.source }),
+    partial: tr("en partie téléchargé ({percent} %)", { percent: percent(m.received, m.size) }),
+    downloading: tr("téléchargement : {percent} %", { percent: percent(m.received, m.size) }),
+    error: m.message === null ? tr("erreur") : tr("erreur : {message}", { message: m.message }),
   }[m.state];
   if (m.usable || m.reason === null) return base;
-  return m.state === "installed" ? `${base}, inutilisable : ${m.reason}` : `${base} (inutilisable : ${m.reason})`;
+  return m.state === "installed" ? tr("{base}, inutilisable : {raison}", { base, raison: m.reason }) : tr("{base} (inutilisable : {raison})", { base, raison: m.reason });
 }
 
 /** Les modèles de transcription à proposer quand aucun n'est prêt : celui que
@@ -160,9 +164,9 @@ export function isRelease(e: KeyLike, shortcut: string): boolean {
 
 /** Comment dicter avec l'outil du PC. */
 export function toolHint(t: VoiceTool): string {
-  if (t.shortcut !== null) return `${t.name} écrit dans le champ : ${t.shortcut} pour dicter.`;
-  if (!t.controllable) return `${t.name} écrit dans le champ : utilise son raccourci pour dicter.`;
-  return `${t.name} écrit dans le champ ; le bouton « Dicter » le déclenche.`;
+  if (t.shortcut !== null) return tr("{name} écrit dans le champ : {shortcut} pour dicter.", { name: t.name, shortcut: t.shortcut });
+  if (!t.controllable) return tr("{name} écrit dans le champ : utilise son raccourci pour dicter.", { name: t.name });
+  return tr("{name} écrit dans le champ ; le bouton « Dicter » le déclenche.", { name: t.name });
 }
 
 const FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];

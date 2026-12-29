@@ -4,6 +4,7 @@
 // d'accord sur la dernière valeur, dans l'ordre fixé par le moteur.
 
 import type { Evenement } from "./pont-carte";
+import { texte } from "./textes-pont";
 
 export interface Canal {
   /** La dernière valeur reçue ou écrite ; `undefined` tant qu'il n'y en a pas. */
@@ -95,7 +96,7 @@ export function creerCanal(lien: Lien, sujet: string, portee?: string): Canal {
       await lien.emettre(sujet, valeur, portee);
     } catch (e) {
       parties = parties.filter((p) => p !== cle);
-      if ((e as Error).message.startsWith("Trop d'événements")) {
+      if ((e as Error).message.startsWith(texte("Trop d'événements"))) {
         attente = REPRISE_MS;
         aEnvoyer ??= { valeur };
         lien.garder(sujet, aEnvoyer.valeur, portee);

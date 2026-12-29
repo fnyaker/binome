@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -44,7 +45,7 @@ where
             Ok(None) => continue,
             Ok(Some(answer)) => answer,
             Err(reason) => match id {
-                Some(id) => failure(id, -32603, &format!("Binome ne répond pas : {reason}")),
+                Some(id) => failure(id, -32603, &tr!("Binome ne répond pas : {reason}")),
                 None => continue,
             },
         };
@@ -79,5 +80,5 @@ async fn forward(
     }
     serde_json::from_str(&body)
         .map(Some)
-        .map_err(|e| format!("réponse illisible ({e})"))
+        .map_err(|e| tr!("réponse illisible ({e})"))
 }
