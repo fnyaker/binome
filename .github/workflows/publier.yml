@@ -6,13 +6,19 @@ name: Publier
 on:
   push:
     tags: ["v*"]
+  # À blanc, sans rien publier : ce qui ne se voit qu'ici se verrait sinon le
+  # jour de la version.
+  pull_request:
+    paths:
+      - .github/workflows/publier.yml
+      - conteneurs/serveur/Containerfile
 
 permissions:
   contents: read
 
 concurrency:
-  group: publier
-  cancel-in-progress: false
+  group: publier-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/fnyaker/binome
@@ -34,6 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - name: L'étiquette est la version du programme
+        if: github.ref_type == 'tag'
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Cargo.toml dit $version, l'étiquette $GITHUB_REF_NAME." >&2; exit 1; }
@@ -67,6 +74,7 @@ jobs:
   # Le seul qui écrit. Il ne construit rien.
   publier:
     needs: construire
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
