@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use binome_core::modeles::identifiant;
 use binome_core::projets::{ModeleDeProjet, livres};
+use binome_langue::tr;
 
 use crate::{Result, Store, StoreError, write_atomic};
 
@@ -61,7 +62,7 @@ impl Store {
         }
         let octets = serde_json::to_vec_pretty(modele)?;
         if octets.len() as u64 > MAX_OCTETS {
-            return Err(std::io::Error::other("modèle de projet trop gros").into());
+            return Err(std::io::Error::other(tr!("modèle de projet trop gros")).into());
         }
         fs::create_dir_all(self.root().join(DOSSIER))?;
         write_atomic(&fichier, &octets)

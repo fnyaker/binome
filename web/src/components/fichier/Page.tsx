@@ -6,6 +6,7 @@ import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-
 import { dossierDe, nomDe } from "../../code";
 import type { ContexteFichier } from "./contexte";
 import { Attente } from "./Image";
+import { tr } from "../../langues/langue";
 
 /** Un agent écrit la page, son style et son script d'affilée : un seul rechargement. */
 const CALME_MS = 300;
@@ -45,7 +46,7 @@ export default function VuePage(props: { f: ContexteFichier }) {
       {(p) => (
         <iframe
           class="fichier-page"
-          title={`Page ${nomDe(f.chemin)}`}
+          title={tr("Page {nomDe}", { nomDe: nomDe(f.chemin) })}
           sandbox="allow-scripts allow-forms"
           referrerpolicy="no-referrer"
           src={p.adresse}

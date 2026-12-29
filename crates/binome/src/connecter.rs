@@ -21,6 +21,7 @@ use binome_connecteur::{
     Permis, Refus, RouteWeb,
 };
 use binome_distant::{Atelier, CONTENEUR, DOSSIER, Limites, OFFRE, Trame};
+use binome_langue::{dire, texte, tr};
 use binome_maitre::gestion::{self, Maitres};
 use binome_maitre::nom_valable;
 use serde::{Deserialize, Serialize};
@@ -30,10 +31,13 @@ use tokio::task::JoinSet;
 use miroirs::{Dedans, Miroirs, offrir};
 
 const REDEMANDER: &str =
-    "Demande une nouvelle commande sur le serveur, dans Réglages, « Machines ».";
+    texte!("Demande une nouvelle commande sur le serveur, dans Réglages, « Machines ».");
 
 /// Pour retirer les conteneurs qui tournent encore à la fin.
 const RANGER: Duration = Duration::from_secs(60);
+
+/// Un worker qui s'inscrit n'attend pas plus un serveur qui ne répond pas.
+const INSCRIRE: Duration = Duration::from_secs(10);
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -61,6 +65,12 @@ pub struct Options {
     #[arg(long)]
     projets: Option<Projets>,
 
+    /// Inscrit cette machine comme worker, puis rend la main : un service la
+    /// garde ensuite reliée (docs/workers.md). Sauf choix contraire, elle
+    /// accepte tous les projets.
+    #[arg(long, requires = "invitation")]
+    worker: bool,
+
     /// Rend au serveur tout le travail en cours sur ce PC, sans attendre qu'il
     /// finisse, puis dit quand l'éteindre.
     #[arg(long, conflicts_with_all = ["invitation", "coeurs", "memoire", "projets"])]
@@ -70,6 +80,23 @@ pub struct Options {
     #[arg(long, requires = "eteindre")]
     forcer: bool,
 }
+
+/// Relancer la commande ne changerait rien : il faut l'humain.
+#[derive(Debug)]
+pub struct Definitif(String);
+
+impl Definitif {
+    /// Le code de fin (`EX_CONFIG`), que connaît `binome-worker.service`.
+    pub const CODE: i32 = 78;
+}
+
+impl std::fmt::Display for Definitif {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Definitif {}
 
 /// Les projets acceptés.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,7 +119,7 @@ impl FromStr for Projets {
         }
         let ids: BTreeSet<String> = texte.split(',').map(|id| id.trim().into()).collect();
         match ids.iter().find(|id| !nom_valable(id)) {
-            Some(faux) => Err(format!("« {faux} » n'est pas l'identifiant d'un projet")),
+            Some(faux) => Err(tr!("« {faux} » n'est pas l'identifiant d'un projet")),
             None => Ok(Self::Seulement(ids)),
         }
     }
@@ -129,12 +156,12 @@ impl Projets {
     fn dit(&self) -> String {
         match self {
             Self::Aucun => {
-                "Il ne lance aucun conteneur : choisis tes projets avec --projets.".into()
+                tr!("Il ne lance aucun conteneur : choisis tes projets avec --projets.").into()
             }
-            Self::Tous => "Il lance les conteneurs de tous les projets.".into(),
+            Self::Tous => tr!("Il lance les conteneurs de tous les projets.").into(),
             Self::Seulement(ids) => {
                 let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-                format!("Il lance les conteneurs de : {}.", ids.join(", "))
+                tr!("Il lance les conteneurs de : {}.", ids.join(", "))
             }
         }
     }
@@ -156,26 +183,29 @@ impl Offre {
     fn choisir(chemin: &Path, options: &Options, pc: Moyens) -> anyhow::Result<Self> {
         let mut offre: Self = match std::fs::read(chemin) {
             Ok(json) => serde_json::from_slice(&json)
-                .with_context(|| format!("{} est illisible", chemin.display()))?,
+                .with_context(|| tr!("{} est illisible", chemin.display()))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e).with_context(|| chemin.display().to_string()),
         };
-        if options.coeurs.is_none() && options.memoire.is_none() && options.projets.is_none() {
+        // Personne ne viendra le régler : un worker neuf sert à tout.
+        let neuf = options.worker && !chemin.exists();
+        let projets = options.projets.clone().or(neuf.then_some(Projets::Tous));
+        if options.coeurs.is_none() && options.memoire.is_none() && projets.is_none() {
             return Ok(offre);
         }
         if options.coeurs.is_some_and(|n| n > pc.coeurs) {
-            bail!("Ce PC n'a que {} cœurs.", pc.coeurs);
+            bail!("{}", tr!("Ce PC n'a que {} cœurs.", pc.coeurs));
         }
         if options.memoire.is_some_and(|n| n > memoire_max(pc)) {
-            bail!("Ce PC n'a que {} Mo de mémoire.", pc.memoire_mo);
+            bail!("{}", tr!("Ce PC n'a que {} Mo de mémoire.", pc.memoire_mo));
         }
         offre.coeurs = options.coeurs.or(offre.coeurs);
         offre.memoire_mo = options.memoire.or(offre.memoire_mo);
-        if let Some(projets) = &options.projets {
-            offre.projets = projets.clone();
+        if let Some(projets) = projets {
+            offre.projets = projets;
         }
         std::fs::write(chemin, serde_json::to_vec_pretty(&offre)?)
-            .with_context(|| format!("{} impossible à écrire", chemin.display()))?;
+            .with_context(|| tr!("{} impossible à écrire", chemin.display()))?;
         Ok(offre)
     }
 
@@ -208,11 +238,14 @@ fn travaux(offre: &Offre, moyens: Moyens, dossier: &Path) -> anyhow::Result<Opti
         return Ok(None);
     }
     if moyens.memoire_mo == 0 {
-        bail!("La mémoire de ce PC ne se lit pas : dis combien offrir avec --memoire (en Mo).");
+        bail!(
+            "{}",
+            tr!("La mémoire de ce PC ne se lit pas : dis combien offrir avec --memoire (en Mo).")
+        );
     }
     let moteur = pick(&find_runtimes(&search_dirs()), RuntimeChoice::Auto);
     let moteur = moteur.ok().flatten().context(
-        "Aucun moteur de conteneurs sur ce PC : installe Podman (ou Docker), ou relance avec --projets aucun.",
+        tr!("Aucun moteur de conteneurs sur ce PC : installe Podman (ou Docker), ou relance avec --projets aucun."),
     )?;
     // Un Binome peut aussi tourner sur ce PC : il a sa propre réserve d'images.
     let maitres = Maitres::new(
@@ -274,12 +307,14 @@ fn moyens_du_pc() -> Moyens {
 /// Pourquoi le connecteur s'est arrêté de lui-même.
 fn explication(arret: Arret) -> String {
     match arret {
-        Arret::Demande => "Ce PC n'est plus relié.".into(),
+        Arret::Demande => tr!("Ce PC n'est plus relié.").into(),
         Arret::Remplacee => {
-            "Une autre commande « binome connecter » a pris la place de celle-ci.".into()
+            tr!("Une autre commande « binome connecter » a pris la place de celle-ci.").into()
         }
-        Arret::Refus(Refus::Revoquee) => format!("Ce PC a été retiré du serveur. {REDEMANDER}"),
-        Arret::Refus(r) => format!("Le serveur a refusé ce PC : {r}. {REDEMANDER}"),
+        Arret::Refus(Refus::Revoquee) => {
+            tr!("Ce PC a été retiré du serveur. {}", dire(REDEMANDER))
+        }
+        Arret::Refus(r) => tr!("Le serveur a refusé ce PC : {r}. {}", dire(REDEMANDER)),
     }
 }
 
@@ -288,25 +323,74 @@ fn explication(arret: Arret) -> String {
 fn inscription(options: &Options, neuve: &Path, gardee: &Path) -> anyhow::Result<PathBuf> {
     let Some(texte) = &options.invitation else {
         if !gardee.exists() {
-            bail!("Ce PC n'est relié à aucun serveur. {REDEMANDER}");
+            bail!(Definitif(tr!(
+                "Ce PC n'est relié à aucun serveur. {}",
+                dire(REDEMANDER)
+            )));
         }
         return Ok(gardee.into());
     };
     let invitation: Invitation = texte
         .parse()
-        .map_err(|e| anyhow::anyhow!("{e}. {REDEMANDER}"))?;
+        .map_err(|e| anyhow::anyhow!("{e}. {}", dire(REDEMANDER)))?;
     let nom = options.nom.clone().unwrap_or_else(|| {
         let u = rustix::system::uname();
         u.nodename().to_string_lossy().into_owned()
     });
-    Inscription::nouvelle(invitation, &nom)?
+    let mut inscription = Inscription::nouvelle(invitation, &nom)?;
+    inscription.worker = options.worker;
+    inscription
         .garder(neuve)
-        .with_context(|| format!("{} impossible à écrire", neuve.display()))?;
+        .with_context(|| tr!("{} impossible à écrire", neuve.display()))?;
     Ok(neuve.into())
 }
 
+/// Inscrit un worker, ou retrouve l'inscription qu'il avait auprès du même
+/// serveur, puis coupe : son service prend la suite.
+async fn inscrire(
+    neuve: &Path,
+    gardee: &Path,
+    moyens: Moyens,
+    permis: Permis,
+) -> anyhow::Result<()> {
+    let invitee = Inscription::lire(neuve)?;
+    let ancienne = Inscription::lire(gardee).ok();
+    let retrouvee = ancienne.and_then(|a| invitee.retrouvee(&a));
+    let serveur = invitee.adresse.clone();
+    println!("{}", tr!("Appel de {serveur}…"));
+    for i in retrouvee.into_iter().chain([invitee]) {
+        i.garder(neuve)?;
+        let c = Connecteur::lancer(
+            neuve.into(),
+            RouteWeb,
+            moyens,
+            permis.clone(),
+            Delais::default(),
+        )?;
+        let mut etat = c.etat();
+        let jouee = etat.wait_for(|e| matches!(e, Etat::Relie(_) | Etat::Arrete(_)));
+        let _ = tokio::time::timeout(INSCRIRE, jouee).await;
+        let vu = etat.borrow().clone();
+        c.arreter().await;
+        match vu {
+            Etat::Relie(_) => {
+                std::fs::rename(neuve, gardee)
+                    .with_context(|| tr!("{} impossible à écrire", gardee.display()))?;
+                println!("{}", tr!("Inscrit auprès de {serveur}."));
+                return Ok(());
+            }
+            // Retiré du serveur : l'invitation le fait revenir, avec une clé neuve.
+            Etat::Arrete(Arret::Refus(Refus::Revoquee | Refus::Inconnue)) => {}
+            Etat::Arrete(arret) => bail!(Definitif(explication(arret))),
+            Etat::Attente(e) => bail!("{}", tr!("Le serveur {serveur} n'a pas répondu ({e}).")),
+            Etat::Appel => break,
+        }
+    }
+    bail!("{}", tr!("Le serveur {serveur} n'a pas répondu."))
+}
+
 pub async fn lancer(options: Options) -> anyhow::Result<()> {
-    let maison = dirs::home_dir().context("dossier personnel introuvable")?;
+    let maison = dirs::home_dir().context(tr!("dossier personnel introuvable"))?;
     let dossier = maison.join("Binome").join("connecteur");
     if options.eteindre {
         return arret::demander(&dossier, options.forcer).await;
@@ -317,9 +401,12 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let offre = Offre::choisir(&dossier.join("offre.json"), &options, pc)?;
     let moyens = offre.moyens(pc);
     let travaux = travaux(&offre, moyens, &dossier)?;
+    if options.worker {
+        return inscrire(&neuve, &gardee, moyens, offre.projets.permis()).await;
+    }
 
     let serveur = Inscription::lire(&chemin)?.adresse;
-    println!("Appel de {serveur}…");
+    println!("{}", tr!("Appel de {serveur}…"));
     let connecteur = Connecteur::lancer(
         chemin,
         RouteWeb,
@@ -330,58 +417,64 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
     let mut etat = connecteur.etat();
     let mut a_garder = options.invitation.is_some();
     let mut dernier_echec = String::new();
+    // Rien de neuf à dire quand seule la commande d'à côté a parlé.
+    let mut change = true;
     let fin = binome_server::fin_demandee();
     tokio::pin!(fin);
     let mut en_cours = JoinSet::new();
-    let ecoute = arret::ecouter(&dossier).context("socket de cette commande")?;
+    let ecoute = arret::ecouter(&dossier).context(tr!("socket de cette commande"))?;
     let (rendu, mut a_fermer) = tokio::sync::mpsc::unbounded_channel();
     // Qui attend de savoir que tout est fermé ici.
     let mut a_prevenir: Vec<UnixStream> = Vec::new();
     let fini = async {
     loop {
-        let vu = etat.borrow_and_update().clone();
+        let vu = change.then(|| etat.borrow_and_update().clone());
         match vu {
-            Etat::Appel => {}
-            Etat::Relie(lien) => {
+            None | Some(Etat::Appel) => {}
+            Some(Etat::Relie(lien)) => {
                 if let Some(travaux) = &travaux {
                     en_cours.spawn(repondre(travaux.clone(), lien));
                 }
                 if std::mem::take(&mut a_garder) {
                     std::fs::rename(&neuve, &gardee)
-                        .with_context(|| format!("{} impossible à écrire", gardee.display()))?;
+                        .with_context(|| tr!("{} impossible à écrire", gardee.display()))?;
                 }
                 dernier_echec.clear();
-                println!(
+                println!("{}", tr!(
                     "Relié à {serveur}, avec {} cœurs et {} Mo offerts. {}\nLaisse cette commande tourner ; Ctrl+C la termine.",
                     moyens.coeurs,
                     moyens.memoire_mo,
                     offre.projets.dit()
-                );
+                ));
             }
-            Etat::Attente(e) => {
+            Some(Etat::Attente(e)) => {
                 let echec = e.to_string();
                 if echec != dernier_echec {
-                    println!("Serveur non joint ({echec}). Ce PC réessaie tout seul.");
+                    println!("{}", tr!("Serveur non joint ({echec}). Ce PC réessaie tout seul."));
                     dernier_echec = echec;
                 }
             }
-            Etat::Arrete(Arret::Demande) => {
+            Some(Etat::Arrete(Arret::Demande)) => {
                 println!("{}", explication(Arret::Demande));
                 return Ok(());
             }
-            Etat::Arrete(arret) => {
+            Some(Etat::Arrete(arret)) => {
                 if a_garder {
                     let _ = std::fs::remove_file(&neuve);
                 }
-                bail!(explication(arret));
+                bail!(Definitif(explication(arret)));
             }
         }
-        tokio::select! {
-            r = etat.changed() => r?,
-            () = &mut fin => connecteur.arreter().await,
+        change = tokio::select! {
+            r = etat.changed() => r.map(|()| true)?,
+            () = &mut fin => {
+                connecteur.arreter().await;
+                true
+            }
             Some(ici) = a_fermer.recv() => {
                 a_prevenir.push(ici);
                 connecteur.arreter().await;
+                true
             }
             Ok((mut ici, _)) = ecoute.accept() => {
                 let lien = match &*etat.borrow() {
@@ -394,8 +487,9 @@ pub async fn lancer(options: Options) -> anyhow::Result<()> {
                         let _ = rendu.send(ici);
                     }
                 });
+                false
             }
-        }
+        };
     }
     }
     .await;
@@ -427,6 +521,7 @@ mod tests {
             coeurs,
             memoire,
             projets: None,
+            worker: false,
             eteindre: false,
             forcer: false,
         }

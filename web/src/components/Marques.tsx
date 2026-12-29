@@ -8,6 +8,7 @@ import { actorColor } from "../api";
 import { type Lieu, lieuDe } from "../lieux";
 import type { AgentNomme } from "../notifier";
 import type { ProjectSync } from "../sync";
+import { tr } from "../langues/langue";
 
 export default function Marques(props: { remote?: { id: string; name: string }; agents: AgentNomme[] }) {
   return (
@@ -23,7 +24,7 @@ export default function Marques(props: { remote?: { id: string; name: string }; 
         </Show>
         <For each={props.agents}>
           {(a) => (
-            <span class="remote-tag au-travail" title={`${a.name} travaille ici`}>
+            <span class="remote-tag au-travail" title={tr("{name} travaille ici", { name: a.name })}>
               <span class="battement" aria-hidden="true" style={{ background: actorColor(a.id) }} />
               {a.name}
             </span>

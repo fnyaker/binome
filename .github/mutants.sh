@@ -8,14 +8,15 @@
 # dedans ; --iterate ne reçoit que la liste de ceux qui valent encore.
 #
 #   trier <plan> < liste.json   écrit <plan>/cles.tsv et previously_caught.txt
-#                               d'après <plan>/tues.txt, affiche combien de
-#                               mutants il reste
+#                               d'après <plan>/tues.txt et, s'il existe,
+#                               <plan>/emballage.txt (emballage.py) ; affiche
+#                               combien de mutants il reste
 #   lots <nombre>               affiche la liste JSON des lots pour ce nombre
 #   retenir <plan> <lots>       ajoute à <plan>/tues.txt ce que les lots ont tué
 set -euo pipefail
 
 PAR_LOT=20
-LOTS_MAX=16
+LOTS_MAX=${LOTS_MAX:-16}
 
 trier() {
   local plan=$1 fichier debut fin place nom texte
@@ -33,7 +34,10 @@ trier() {
   awk -F'\t' 'FILENAME == ARGV[1] { tue[$1]; next }
     { vus[$1]++; nom[$1] = $2 }
     END { for (c in vus) if (vus[c] == 1 && c in tue) print nom[c] }' \
-    "$plan/tues.txt" "$plan/cles.tsv" | sort > "$plan/previously_caught.txt"
+    "$plan/tues.txt" "$plan/cles.tsv" > "$plan/sautes.txt"
+  # Ceux-là ne sont pas tués : ils ne vont pas dans la mémoire.
+  if [ -f "$plan/emballage.txt" ]; then cat "$plan/emballage.txt" >> "$plan/sautes.txt"; fi
+  sort -u "$plan/sautes.txt" > "$plan/previously_caught.txt"
   echo $(($(wc -l < "$plan/cles.tsv") - $(wc -l < "$plan/previously_caught.txt")))
 }
 

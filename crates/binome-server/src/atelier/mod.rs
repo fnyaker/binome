@@ -5,6 +5,7 @@
 //! sauf le code), `carte.html`, `carte.css` et `carte.js` ; `carte.rs` s'il a un
 //! module Rust (docs/rust.md).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
@@ -12,6 +13,7 @@ use binome_core::cartes::{self, Code, Manifest};
 use binome_core::modeles::{self, Modele, Niveau, identifiant};
 use binome_core::schema::ROOT_CANVAS;
 use binome_core::{Actor, ops};
+use binome_langue::{donnees, langue, tr};
 use serde_json::{Map, Value, json};
 
 use crate::AppState;
@@ -27,6 +29,23 @@ const GABARIT: [(&str, &str); 5] = [
         include_str!("../../../../web/src/cartes/sdk/binome.d.ts"),
     ),
 ];
+/// Les mêmes, écrits en anglais ; les types sont ceux du SDK.
+const GABARIT_EN: [(&str, &str); 4] = [
+    ("modele.json", include_str!("gabarit/en/modele.json")),
+    ("carte.html", include_str!("gabarit/en/carte.html")),
+    ("carte.css", include_str!("gabarit/en/carte.css")),
+    ("carte.js", include_str!("gabarit/en/carte.js")),
+];
+
+/// Les fichiers du gabarit dans la langue `code`.
+fn fichiers(code: &str) -> Vec<(&'static str, &'static str)> {
+    let mut out = GABARIT.to_vec();
+    if code == "en" {
+        out.splice(..GABARIT_EN.len(), GABARIT_EN);
+    }
+    out
+}
+
 /// La place du banc d'essai, à droite de la carte.
 const BANC: (f64, f64) = (360.0, 420.0);
 const ECART: f64 = 40.0;
@@ -34,25 +53,26 @@ const ECART: f64 = 40.0;
 /// Écrit une carte toute simple dans un dossier neuf ou vide.
 pub fn gabarit(dossier: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dossier)
-        .with_context(|| format!("dossier {} impossible à créer", dossier.display()))?;
+        .with_context(|| tr!("dossier {} impossible à créer", dossier.display()))?;
     if std::fs::read_dir(dossier)?.next().is_some() {
-        bail!(
+        bail!(tr!(
             "{} n'est pas vide : choisis un dossier neuf.",
             dossier.display()
-        );
+        ));
     }
     let nom = std::path::absolute(dossier)?
         .file_name()
-        .map_or("Carte".into(), |n| n.to_string_lossy().into_owned());
-    let mut modele: Value = serde_json::from_str(GABARIT[0].1)?;
+        .map_or(tr!("Carte").into(), |n| n.to_string_lossy().into_owned());
+    let fichiers = fichiers(langue().code);
+    let mut modele: Value = serde_json::from_str(fichiers[0].1)?;
     let id = identifiant(&nom);
     modele["id"] = json!(if id.is_empty() { "carte" } else { &id });
     modele["nom"] = json!(nom);
     std::fs::write(
-        dossier.join(GABARIT[0].0),
+        dossier.join(fichiers[0].0),
         serde_json::to_string_pretty(&modele)? + "\n",
     )?;
-    for (fichier, contenu) in &GABARIT[1..] {
+    for (fichier, contenu) in &fichiers[1..] {
         std::fs::write(dossier.join(fichier), contenu)?;
     }
     Ok(())
@@ -63,25 +83,25 @@ pub fn lire(dossier: &Path) -> Result<Modele, String> {
     let texte = |nom: &str| match std::fs::read_to_string(dossier.join(nom)) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{nom} illisible : {e}")),
+        Err(e) => Err(tr!("{nom} illisible : {e}")),
     };
     let modele = texte("modele.json")?.ok_or_else(|| {
-        format!(
+        tr!(
             "Pas de modele.json dans {} : `binome carte nouvelle` en prépare un.",
             dossier.display()
         )
     })?;
     let mut v: Value =
-        serde_json::from_str(&modele).map_err(|e| format!("modele.json illisible : {e}"))?;
+        serde_json::from_str(&modele).map_err(|e| tr!("modele.json illisible : {e}"))?;
     let objet = v
         .as_object_mut()
-        .ok_or("modele.json doit être un objet JSON.")?;
+        .ok_or(tr!("modele.json doit être un objet JSON."))?;
     if ["html", "css", "js", "rust", "canevas", "flux"]
         .iter()
         .any(|c| objet.contains_key(*c))
     {
         return Err(
-            "modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css, carte.js et carte.rs."
+            tr!("modele.json ne porte ni code, ni canevas, ni flux : le code va dans carte.html, carte.css, carte.js et carte.rs.")
                 .into(),
         );
     }
@@ -125,7 +145,7 @@ impl Atelier {
         let copie = modeles::composer(&choisi, &Map::new()).map_err(anyhow::Error::msg)?;
         let mut ids = None;
         let projet = state.store().create_project_avec(
-            &format!("Essai : {}", modele.nom),
+            &tr!("Essai : {}", modele.nom),
             Vec::new(),
             |doc| {
                 modeles::enregistrer(doc, &modele)?;
@@ -139,7 +159,7 @@ impl Atelier {
                     doc,
                     ROOT_CANVAS,
                     place,
-                    "Banc d'essai",
+                    tr!("Banc d'essai"),
                     &code,
                     &manifeste,
                     None,
@@ -148,7 +168,7 @@ impl Atelier {
                 Ok(())
             },
         )?;
-        let (carte, banc) = ids.context("projet d'essai vide")?;
+        let (carte, banc) = ids.context(tr!("projet d'essai vide"))?;
         // Les fichiers que la carte lit et écrit sont ceux de son dossier.
         let travail = dossier.to_string_lossy().into_owned();
         state
@@ -173,7 +193,7 @@ impl Atelier {
         }
         let bilan = lu.clone().and_then(|m| self.poser(m));
         let erreur = bilan.as_ref().err().map(|e| json!(e));
-        if let Err(e) = self.editer("Banc d'essai : état", |doc| {
+        if let Err(e) = self.editer(tr!("Banc d'essai : état"), |doc| {
             cartes::ecrire_etat(doc, &self.banc, "erreur", erreur.as_ref())
         }) {
             tracing::warn!("banc d'essai : {e}");
@@ -189,7 +209,7 @@ impl Atelier {
             &Map::new(),
         )?)?;
         let choisi = (Niveau::Projet, modele);
-        self.editer("Carte relue de son dossier", |doc| {
+        self.editer(tr!("Carte relue de son dossier"), |doc| {
             let m = &choisi.1;
             modeles::enregistrer(doc, m)?;
             modeles::appliquer(doc, &self.carte, &choisi, &Map::new(), true)
@@ -209,7 +229,7 @@ impl Atelier {
         let room = self
             .state
             .room(&self.projet)
-            .map_err(|_| "Le projet d'essai a été supprimé.".to_string())?;
+            .map_err(|_| tr!("Le projet d'essai a été supprimé.").to_string())?;
         room.edit(&Actor::system(), resume, f)
             .map_err(|e| e.to_string())
     }
@@ -231,6 +251,10 @@ fn banc(carte: &Manifest) -> (Code, Manifest) {
     let manifeste = Manifest {
         publie: carte.ecoute.clone(),
         ecoute: carte.publie.clone(),
+        textes: BTreeMap::from([(
+            "en".to_string(),
+            donnees::catalogue(include_str!("banc/en.json")),
+        )]),
         ..Manifest::default()
     };
     (code, manifeste)
@@ -250,6 +274,57 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(d.join("modele.json")).unwrap()).unwrap();
         f(&mut v);
         ecrire(d, "modele.json", &v.to_string());
+    }
+
+    #[test]
+    fn the_english_template_is_the_same_card() {
+        let (fr, en) = (fichiers("fr"), fichiers("en"));
+        let noms = |l: &[(&'static str, &'static str)]| l.iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(noms(&fr), noms(&en));
+        assert_eq!(fr[4], en[4]);
+        // Le même code, aux commentaires et aux textes près.
+        let code = |t: &str| -> Vec<String> {
+            t.lines()
+                .filter(|l| !l.trim_start().starts_with("//") && !l.starts_with("/* "))
+                .map(|l| l.split('>').next().unwrap_or_default().to_string())
+                .collect()
+        };
+        for i in 1..4 {
+            assert_ne!(fr[i].1, en[i].1, "{}", fr[i].0);
+            assert_eq!(code(fr[i].1), code(en[i].1), "{}", fr[i].0);
+        }
+        let mut lus =
+            [fr[0].1, en[0].1].map(|t| Modele::lire(&serde_json::from_str(t).unwrap()).unwrap());
+        assert_eq!(lus[1].nom, "Template");
+        let [a, b] = &mut lus;
+        (b.nom, b.description, b.aide) = (a.nom.clone(), a.description.clone(), a.aide.clone());
+        b.parametres[0].libelle = a.parametres[0].libelle.clone();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn the_bench_is_translated() {
+        let textes: donnees::Textes = serde_json::from_str(include_str!("banc/en.json")).unwrap();
+        let (html, js) = (
+            include_str!("banc/carte.html"),
+            include_str!("banc/carte.js"),
+        );
+        let dits = html
+            .split(['<', '>'])
+            .skip(2)
+            .step_by(2)
+            .chain(
+                js.split("binome.texte(\"")
+                    .skip(1)
+                    .map(|t| t.split('"').next().unwrap()),
+            )
+            .map(str::trim)
+            .filter(|t| t.chars().any(char::is_alphabetic))
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let fichier = "crates/binome-server/src/atelier/banc/en.json";
+        let fautes = donnees::fautes(&Value::Null, "", &dits, &textes, fichier);
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 
     #[test]
@@ -373,5 +448,16 @@ mod tests {
         ecrire(&d, "modele.json", r#"{"id":"b","nom":"B","version":2}"#);
         assert_eq!(a.suivre(), Some(Ok(())));
         assert!(lue(&a.banc).etat.get("erreur").is_none());
+    }
+
+    #[test]
+    fn le_banc_a_ses_textes_anglais() {
+        let (code, manifeste) = banc(&Manifest::default());
+        let textes = &manifeste.textes["en"];
+        assert!(!textes.is_empty());
+        for cle in textes.keys() {
+            let ici = code.html.contains(cle) || code.js.contains(cle);
+            assert!(ici, "{cle} n'est plus dans le banc");
+        }
     }
 }

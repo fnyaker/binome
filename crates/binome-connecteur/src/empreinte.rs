@@ -1,5 +1,6 @@
 //! Une empreinte SHA-256 : celle d'un certificat, d'un code ou d'un fichier.
 
+use binome_langue::tr;
 use std::fmt;
 use std::str::FromStr;
 
@@ -37,7 +38,7 @@ impl From<Empreinte> for String {
 
 /// Le texte n'est pas une empreinte.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("empreinte illisible : 64 chiffres hexadécimaux minuscules attendus")]
+#[error("{}", tr!("empreinte illisible : 64 chiffres hexadécimaux minuscules attendus"))]
 pub struct Illisible;
 
 impl FromStr for Empreinte {

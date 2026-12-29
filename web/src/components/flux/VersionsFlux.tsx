@@ -9,6 +9,7 @@ import { majuscule } from "../../heritage";
 import { ilYA } from "../../quand";
 import type { ProjectSync } from "../../sync";
 import { TetePanneau } from "./PanneauEtape";
+import { tr } from "../../langues/langue";
 
 /** Le temps que la salle range ce qui vient de changer ; plus long sur un PC
  * chargé, d'où deux relectures de plus. */
@@ -68,8 +69,8 @@ export default function VersionsFlux(props: {
     });
 
   return (
-    <aside class="flux-panneau" aria-label="Versions du flux">
-      <TetePanneau titre="Versions" aide={vue() ? `Version ${vue()!.version.n}, comparée à maintenant` : "Chaque modification est gardée."} onFermer={props.onFermer} />
+    <aside class="flux-panneau" aria-label={tr("Versions du flux")}>
+      <TetePanneau titre={tr("Versions")} aide={vue() ? tr("Version {n}, comparée à maintenant", { n: vue()!.version.n }) : tr("Chaque modification est gardée.")} onFermer={props.onFermer} />
       <div class="flux-panneau-corps">
         <Show when={erreur()}>
           <p class="error small" role="alert">
@@ -77,7 +78,7 @@ export default function VersionsFlux(props: {
           </p>
         </Show>
         <Show when={liste()?.length === 0}>
-          <p class="muted small">Aucune version encore : la première viendra avec la prochaine modification.</p>
+          <p class="muted small">{tr("Aucune version encore : la première viendra avec la prochaine modification.")}</p>
         </Show>
         <ul class="flux-lignes">
           <For each={liste()}>
@@ -88,33 +89,31 @@ export default function VersionsFlux(props: {
                   <button class="flux-ligne-ouvrir" aria-expanded={ouverte()} onClick={() => ouvrir(v.n)}>
                     <strong>{majuscule(v.summary)}</strong>
                     <span class="muted small">
-                      {[`${v.n}`, v.actorName, ilYA(v.at, Date.now()), i() === 0 && "la dernière", v.aValider && "jamais validée"].filter(Boolean).join(" · ")}
+                      {[`${v.n}`, v.actorName, ilYA(v.at, Date.now()), i() === 0 && tr("la dernière"), v.aValider && tr("jamais validée")].filter(Boolean).join(" · ")}
                     </span>
                   </button>
                   <Show when={ouverte() && vue()}>
                     {(o) => (
                       <div class="flux-liste">
-                        <Show when={o().ecarts.length > 0} fallback={<p class="muted small">Le flux est encore ainsi.</p>}>
-                          <span class="etiquette">Changé depuis</span>
+                        <Show when={o().ecarts.length > 0} fallback={<p class="muted small">{tr("Le flux est encore ainsi.")}</p>}>
+                          <span class="etiquette">{tr("Changé depuis")}</span>
                           <ul class="flux-ecarts">
                             <For each={o().ecarts}>
                               {(e) => (
                                 <li>
                                   <span class="small">{majuscule(e.quoi)}</span>
                                   <Show when={e.avant !== undefined}>
-                                    <pre class="flux-valeur avant" aria-label="Avant">{e.avant}</pre>
+                                    <pre class="flux-valeur avant" aria-label={tr("Avant")}>{e.avant}</pre>
                                   </Show>
                                   <Show when={e.apres !== undefined}>
-                                    <pre class="flux-valeur apres" aria-label="Maintenant">{e.apres}</pre>
+                                    <pre class="flux-valeur apres" aria-label={tr("Maintenant")}>{e.apres}</pre>
                                   </Show>
                                 </li>
                               )}
                             </For>
                           </ul>
                           <Show when={!props.sync.readOnly()}>
-                            <button class="petit primary" onClick={() => revenir(v.n)}>
-                              Revenir à cette version
-                            </button>
+                            <button class="petit primary" onClick={() => revenir(v.n)}>{tr("Revenir à cette version")}</button>
                           </Show>
                         </Show>
                       </div>

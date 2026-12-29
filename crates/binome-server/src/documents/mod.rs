@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use axum::http::StatusCode;
 use binome_agents::container;
 use binome_core::protocol::ServerMsg;
+use binome_langue::tr;
 use serde::Serialize;
 
 use self::convertir::Lieu;
@@ -127,13 +128,13 @@ fn trouver(room: &Room, code: &Code, v: &Voulu) -> Result<Document, Echec> {
     if contenu.vue() != Vue::Document {
         return Err(refus(
             StatusCode::BAD_REQUEST,
-            format!("« {} » n'est pas un document de bureau.", contenu.chemin),
+            tr!("« {} » n'est pas un document de bureau.", contenu.chemin),
         ));
     }
     if contenu.taille > MAX_DOCUMENT {
         return Err(refus(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Ce document est trop gros pour se convertir : 50 Mio au plus.",
+            tr!("Ce document est trop gros pour se convertir : 50 Mio au plus."),
         ));
     }
     let extension = contenu.nom().rsplit('.').next().unwrap_or_default();
@@ -201,7 +202,7 @@ async fn lieu(room: &Room) -> Result<Lieu, Etat> {
     // peut venir de lui. Sans moteur de conteneurs, jamais de repli sur le PC.
     match room.chat().conteneur_git().map_err(Etat::erreur)? {
         None => room.chat().soffice().map(Lieu::Pc).ok_or_else(|| {
-            Etat::erreur("LibreOffice n'est pas installé sur ce PC : installe-le, ou choisis un moteur de conteneurs dans les Réglages, puis réessaie.")
+            Etat::erreur(tr!("LibreOffice n'est pas installé sur ce PC : installe-le, ou choisis un moteur de conteneurs dans les Réglages, puis réessaie."))
         }),
         Some(mut c) => {
             let image = container::documents_image(&c.moteur).await;
@@ -345,13 +346,13 @@ fn lancer(room: &Arc<Room>, d: Document, lieu: Lieu) -> Etat {
 async fn faire(room: &Arc<Room>, d: &Document, lieu: &Lieu) -> Result<(), String> {
     let _seul = room.documents.tour.lock().await;
     if room.is_closed() {
-        return Err("Le projet est fermé.".into());
+        return Err(tr!("Le projet est fermé.").into());
     }
-    let rate = |e: std::io::Error| format!("Conversion impossible : {e}.");
+    let rate = |e: std::io::Error| tr!("Conversion impossible : {e}.");
     let (copie, lue) = convertir::copier(&d.contenu.corps, &d.extension).map_err(rate)?;
     let pdf = convertir::convertir(&copie, lieu, convertir::DELAI).await?;
     if room.is_closed() {
-        return Err("Le projet est fermé.".into());
+        return Err(tr!("Le projet est fermé.").into());
     }
     let dossier = room.chat().dossier_apercus()?;
     // Sous ce qui a vraiment été lu : le fichier a pu changer entre-temps.
@@ -375,7 +376,7 @@ pub(crate) async fn pdf(room: &Arc<Room>, v: &Voulu) -> Result<Contenu, Echec> {
     let pdf = pdf.ok_or_else(|| {
         refus(
             StatusCode::NOT_FOUND,
-            format!("« {} » n'est pas encore converti.", d.contenu.chemin),
+            tr!("« {} » n'est pas encore converti.", d.contenu.chemin),
         )
     })?;
     let taille = pdf.metadata()?.len();

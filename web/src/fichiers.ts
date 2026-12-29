@@ -3,9 +3,12 @@
 // l'original n'est jamais déplacé. Dans la conversation, l'image se joint au
 // message (docs/captures.md).
 
+import { tr } from "./langues/langue";
+
 type Transfert = { files?: FileList | null; types?: readonly string[]; items?: DataTransferItemList | null } | null;
 
 /** Le transfert porte-t-il des fichiers (et non un texte ou un lien) ? */
+// pas-un-texte : le type que donne le navigateur
 export const porteDesFichiers = (t: Transfert) => !!t?.types?.includes("Files");
 
 /** Les noms des dossiers d'un glisser-déposer : le navigateur les donne comme
@@ -21,7 +24,7 @@ export const dossiersDe = (t: Transfert): string[] =>
 export const avisDossiers = (noms: string[]): string | null =>
   noms.length === 0
     ? null
-    : `${noms.join(", ")} : un dossier ne se copie pas. Partage-le avec les agents dans Réglages du projet, « Dossiers ».`;
+    : tr("{noms} : un dossier ne se copie pas. Partage-le avec les agents dans Réglages du projet, « Dossiers ».", { noms: noms.join(", ") });
 
 /** Les fichiers d'un glisser-déposer ou d'un collage, sans les dossiers. */
 export function fichiersDe(t: Transfert): File[] {

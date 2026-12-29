@@ -6,9 +6,9 @@ import { MARGE, TETE } from "./cadres";
 import type { NomIcone } from "./components/Icone";
 import { overridesOf } from "./heritage";
 import { iconeModele } from "./modeles";
-import { compter } from "./mots";
 import type { ElementJSON } from "./schema";
 import type { Versions } from "./sync";
+import { region, tr, trn } from "./langues/langue";
 
 export interface OptionProjet {
   id: string;
@@ -125,8 +125,8 @@ export function apports(options: OptionProjet[], choisies: string[]): Apports {
 /** Les livrés, puis ceux que l'humain garde. */
 export const ranger = (modeles: ModeleProjet[]): { titre: string; modeles: ModeleProjet[] }[] =>
   [
-    { titre: "Livrés avec Binome", modeles: modeles.filter((m) => m.livre) },
-    { titre: "Gardés par toi", modeles: modeles.filter((m) => !m.livre) },
+    { titre: tr("Livrés avec Binome"), modeles: modeles.filter((m) => m.livre) },
+    { titre: tr("Gardés par toi"), modeles: modeles.filter((m) => !m.livre) },
   ].filter((g) => g.modeles.length > 0);
 
 // ---- L'aperçu ----------------------------------------------------------------
@@ -144,22 +144,27 @@ export function compterPlan(plan: Plan): Record<Exclude<BoitePlan["genre"], "cad
 }
 
 /** « a, b et c ». */
-const enumerer = (mots: string[]) => (mots.length < 2 ? mots.join() : `${mots.slice(0, -1).join(", ")} et ${mots.at(-1)}`);
+const enumerer = (mots: string[]) => new Intl.ListFormat(region()).format(mots);
 
-const invariable = (n: number, mot: string) => (n > 0 ? [`${n} ${mot}`] : []);
-const accorde = (n: number, mot: string) => (n > 0 ? [compter(n, mot)] : []);
+/** Un compte, avec sa phrase ; zéro ne se dit pas. */
+const sauf0 = (n: number, dire: (n: number) => string) => (n > 0 ? [dire(n)] : []);
 const direApports = (a: Apports) => [
-  ...accorde(a.agents.length, "agent"),
-  ...invariable(a.flux.length, "flux"),
-  ...accorde(a.reglages.length, "réglage"),
+  ...sauf0(a.agents.length, (n) => trn(n, "{n} agent", "{n} agents")),
+  ...sauf0(a.flux.length, (n) => trn(n, "{n} flux", "{n} flux")),
+  ...sauf0(a.reglages.length, (n) => trn(n, "{n} réglage", "{n} réglages")),
 ];
 
 /** Ce que le projet aura, en une ligne. */
 export function resumer(plan: Plan, a: Apports): string {
-  const n = compterPlan(plan);
+  const total = compterPlan(plan);
   return (
-    enumerer([...accorde(n.carte, "carte"), ...accorde(n.note, "note"), ...invariable(n.canevas, "sous-canevas"), ...direApports(a)]) ||
-    "Un canevas vide"
+    enumerer([
+      ...sauf0(total.carte, (n) => trn(n, "{n} carte", "{n} cartes")),
+      ...sauf0(total.note, (n) => trn(n, "{n} note", "{n} notes")),
+      ...sauf0(total.canevas, (n) => trn(n, "{n} sous-canevas", "{n} sous-canevas")),
+      ...direApports(a),
+    ]) ||
+    tr("Un canevas vide")
   );
 }
 
@@ -195,7 +200,7 @@ export function feuilles(plan: Plan): Feuille[] {
         : [],
     );
   const plat = aplatir(plan);
-  return [{ nom: "Canevas principal", plan: plat }, ...dedans(plat, [])];
+  return [{ nom: tr("Canevas principal"), plan: plat }, ...dedans(plat, [])];
 }
 
 /** La place d'une boîte dans son plan, quelle que soit la taille du dessin. */
@@ -222,7 +227,8 @@ export function racines(elements: Record<string, ElementJSON>, ids: string[]): s
 
 export function phraseAjout(options: string[], a: Apports): string {
   const plus = enumerer(direApports(a));
-  return `Ajouté : ${options.join(", ")}${plus && ` (${plus})`}.`;
+  const ajoute = options.join(", ");
+  return plus ? tr("Ajouté : {options} ({plus}).", { options: ajoute, plus }) : tr("Ajouté : {options}.", { options: ajoute });
 }
 
 const nu = (nom: string) => nom.trim().toLowerCase();
@@ -234,7 +240,12 @@ export const agentsAbsents = (voulus: string[], presents: string[], crees: strin
 
 export const direAbsents = (absents: string[]): string =>
   absents.length > 0
-    ? `${absents.length > 1 ? "Agents pas créés" : "Agent pas créé"} : ${enumerer(absents)}. Choisis d'abord un harness par défaut dans les Réglages.`
+    ? trn(
+        absents.length,
+        "Agent pas créé : {noms}. Choisis d'abord un harness par défaut dans les Réglages.",
+        "Agents pas créés : {noms}. Choisis d'abord un harness par défaut dans les Réglages.",
+        { noms: enumerer(absents) },
+      )
     : "";
 
 /** Les agents que l'ajout a créés : le moteur ne reprend pas un nom déjà pris. */

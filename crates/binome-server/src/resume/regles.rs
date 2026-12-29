@@ -1,5 +1,6 @@
 //! Les phrases du résumé, à partir des faits.
 
+use binome_langue::tr;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -115,7 +116,7 @@ fn nom(texte: &str) -> String {
 impl Faits {
     /// Un nom tel qu'il se montre. Masqué d'abord : coupé, un secret ne se
     /// reconnaîtrait plus, et son début resterait lisible.
-    fn nom(&self, texte: &str) -> String {
+    pub(crate) fn nom(&self, texte: &str) -> String {
         nom(&self.masque.mask(texte))
     }
 }
@@ -162,9 +163,10 @@ fn sujet(genre: ApprovalKind) -> &'static str {
         ApprovalKind::Flow => "demande ton accord pour un flux",
         ApprovalKind::Card => "demande ton accord pour une carte",
         ApprovalKind::Merge => "demande à remettre son travail au projet",
+        ApprovalKind::Image => "demande une image à un service",
         ApprovalKind::ProjectOptions => "demande à ajouter une option au projet",
-        ApprovalKind::ProjectMethod => "demande à changer une méthode du projet",
-        ApprovalKind::SharedMethod => "demande à changer une méthode de tous les projets",
+        ApprovalKind::ProjectMethod => tr!("demande à changer une méthode du projet"),
+        ApprovalKind::SharedMethod => tr!("demande à changer une méthode de tous les projets"),
     }
 }
 

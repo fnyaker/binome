@@ -1,0 +1,13 @@
+{
+  "Aucun nombre premier.": "No prime numbers.",
+  "De quoi commencer un calcul en Rust : un petit module et la page qui l'appelle.": "What you need to start a computation in Rust: a small module and the page that calls it.",
+  "Le module se charge…": "The module is loading…",
+  "Nombres premiers jusqu'à": "Prime numbers up to",
+  "Rust (vierge)": "Rust (blank)",
+  "Un départ pour un calcul lourd. carte.rs rend ses fonctions à la page avec binome::exporter! ; carte.js les prend avec await binome.rust(). Change les deux : Binome recompile le module dans un conteneur et dit les erreurs dans la carte. Tant que le module n'est pas changé, la carte marche sans Podman ni Docker.": "A starting point for a heavy computation. carte.rs gives its functions to the page with binome::exporter!; carte.js takes them with await binome.rust(). Change both: Binome recompiles the module in a container and reports errors in the card. As long as the module is unchanged, the card works without Podman or Docker.",
+  "{n} nombre premier : {dernier} ({duree} ms).": {
+    "one": "{n} prime number: {dernier} ({duree} ms).",
+    "other": "{n} prime numbers, the largest is {dernier} ({duree} ms)."
+  },
+  "Écris un nombre entier, de 0 à 50 millions.": "Write a whole number, from 0 to 50 million."
+}

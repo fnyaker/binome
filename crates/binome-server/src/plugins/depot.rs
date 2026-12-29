@@ -17,6 +17,7 @@ use binome_core::loro::LoroDoc;
 use binome_core::modeles::{Modele, Niveau};
 use binome_core::plugins::{Retenu, est_empreinte, est_nom};
 use binome_core::{cartes, modeles, ops};
+use binome_langue::tr;
 use binome_store::{ProjectInfo, Store};
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
@@ -44,7 +45,7 @@ fn oubliable(age: Duration) -> bool {
 const BINOME: &str = env!("CARGO_PKG_VERSION");
 
 fn panne(e: impl std::fmt::Display) -> String {
-    format!("Le dossier des plugins ne répond pas : {e}.")
+    tr!("Le dossier des plugins ne répond pas : {e}.")
 }
 
 /// Un plugin installé.
@@ -101,7 +102,7 @@ fn copier(de: &Path, vers: &Path, bornes: &Bornes) -> Result<(), String> {
     let (mut entrees, mut total) = (0, 0);
     let parcours = WalkDir::new(de).min_depth(1).into_iter();
     for e in parcours.filter_entry(|e| e.file_name() != ".git") {
-        let e = e.map_err(|e| format!("Dossier illisible : {e}."))?;
+        let e = e.map_err(|e| tr!("Dossier illisible : {e}."))?;
         let relatif = e.path().strip_prefix(de).map_err(panne)?;
         let cible = vers.join(relatif);
         if e.file_type().is_dir() {
@@ -109,7 +110,7 @@ fn copier(de: &Path, vers: &Path, bornes: &Bornes) -> Result<(), String> {
             continue;
         }
         if !e.file_type().is_file() {
-            return Err(format!(
+            return Err(tr!(
                 "« {} » est un lien ou un périphérique : refusé.",
                 relatif.display()
             ));
@@ -118,7 +119,7 @@ fn copier(de: &Path, vers: &Path, bornes: &Bornes) -> Result<(), String> {
         entrees += 1;
         total += taille;
         if entrees > bornes.entrees || taille > bornes.fichier || total > bornes.total {
-            return Err("Ce dossier est trop gros pour un plugin.".into());
+            return Err(tr!("Ce dossier est trop gros pour un plugin.").into());
         }
         fs::copy(e.path(), cible).map_err(panne)?;
     }
@@ -181,7 +182,10 @@ impl<'a> Depot<'a> {
         fs::write(pret.join(FICHE), texte).map_err(panne)?;
         let place = attente.join(&fiche.empreinte);
         let _ = fs::remove_dir_all(&place);
-        fs::rename(pret, place).map_err(panne)?;
+        // Un autre l'a rangé entre-temps : même empreinte, même contenu.
+        fs::rename(pret, &place)
+            .or_else(|e| place.join(FICHE).is_file().then_some(()).ok_or(e))
+            .map_err(panne)?;
         Ok(fiche)
     }
 
@@ -228,12 +232,13 @@ impl<'a> Depot<'a> {
         let vrai = fs::canonicalize(de)
             .ok()
             .filter(|d| d.is_dir())
-            .ok_or_else(|| format!("« {} » n'est pas un dossier.", de.display()))?;
+            .ok_or_else(|| tr!("« {} » n'est pas un dossier.", de.display()))?;
         let chez_nous = fs::canonicalize(self.store.root()).map_err(panne)?;
         if chez_nous.starts_with(&vrai) {
-            return Err(
-                "Ce dossier contient les projets de Binome : choisis celui du plugin.".into(),
-            );
+            return Err(tr!(
+                "Ce dossier contient les projets de Binome : choisis celui du plugin."
+            )
+            .into());
         }
         self.mettre_de_cote(None, |vers| copier(&vrai, vers, &BORNES))
     }
@@ -316,12 +321,12 @@ impl<'a> Depot<'a> {
                 .into_iter()
                 .find(|i| i.fiche.empreinte == empreinte)
                 .ok_or_else(|| {
-                    "Ce plugin n'attend plus : redonne son fichier ou son adresse.".into()
+                    tr!("Ce plugin n'attend plus : redonne son fichier ou son adresse.").into()
                 });
         };
         let place = self
             .place(&fiche.nom, empreinte)
-            .ok_or("Plugin illisible.")?;
+            .ok_or(tr!("Plugin illisible."))?;
         if let Some(i) = self.installe(&fiche.nom, empreinte) {
             self.oublier(empreinte);
             return Ok(i);
@@ -339,7 +344,7 @@ impl<'a> Depot<'a> {
         let place = self
             .place(nom, empreinte)
             .filter(|p| p.is_dir())
-            .ok_or("Ce plugin n'est pas installé.")?;
+            .ok_or(tr!("Ce plugin n'est pas installé."))?;
         fs::remove_dir_all(place).map_err(panne)?;
         // Vide, il s'en va ; sinon une autre version y reste.
         let _ = fs::remove_dir(self.base.join(nom));
@@ -429,7 +434,7 @@ impl<'a> Depot<'a> {
     fn retenir(&self, nom: &str, empreinte: &str, allume: bool) -> Result<Retenu, String> {
         let i = self
             .installe(nom, empreinte)
-            .ok_or("Ce plugin n'est pas installé.")?;
+            .ok_or(tr!("Ce plugin n'est pas installé."))?;
         Ok(Retenu {
             nom: i.fiche.nom,
             version: i.fiche.version,
@@ -479,7 +484,7 @@ impl<'a> Depot<'a> {
             (None, None) => {
                 let derniere = self.installes().into_iter().find(|i| i.fiche.nom == nom);
                 let e = derniere
-                    .ok_or("Ce plugin n'est pas installé.")?
+                    .ok_or(tr!("Ce plugin n'est pas installé."))?
                     .fiche
                     .empreinte;
                 self.retenir(nom, &e, allume)?
@@ -954,6 +959,26 @@ mod tests {
                 f.version
             );
         }
+    }
+
+    #[test]
+    fn a_version_comes_alone_only_once_its_rights_are_read() {
+        use super::super::maj::sans_accord;
+        let b = Banc::new();
+        let depot = b.depot();
+        let mettre = |version: &str| {
+            let adresse = Some(format!("https://a.fr/p/meteo-{version}.zip"));
+            let z = zipper(&plugin("meteo", version), "");
+            depot.examiner_zip(z, adresse).unwrap()
+        };
+        let un = mettre("1.0.0");
+        depot.installer(&un.empreinte, "2026".into()).unwrap();
+        let deux = mettre("1.1.0");
+        let p = propose("1.1.0", &deux.empreinte, deux.adresse.as_deref().unwrap());
+        assert!(sans_accord(&depot, &p));
+        depot.oublier(&deux.empreinte);
+        assert!(depot.remplacee_par(&p).is_some());
+        assert!(!sans_accord(&depot, &p));
     }
 
     #[test]

@@ -152,7 +152,7 @@ fn the_shipped_models_are_the_four_of_the_documentation() {
 
 #[test]
 fn every_shipped_model_lays_out_exactly_its_preview() {
-    for m in livres() {
+    for m in ["fr", "en"].into_iter().flat_map(livres_en) {
         for options in [toutes(m), vec![], m.precochees()] {
             let doc = projet();
             let ids = poser(&doc, m, &options, true);
@@ -202,7 +202,7 @@ fn manifeste(c: &CarteDeModele) -> Manifest {
 
 #[test]
 fn the_cards_of_a_shipped_model_are_really_linked() {
-    for m in livres() {
+    for m in ["fr", "en"].into_iter().flat_map(livres_en) {
         // Chaque option seule (avec celle dont elle dépend), et toutes ensemble.
         let mut choix = vec![toutes(m)];
         for (r, _, parent) in m.chaque() {
@@ -285,7 +285,7 @@ fn the_shipped_rows_and_notes_fit_their_cards() {
         }
         c.canevas.iter().for_each(|s| parcourir(&s.contenu, racine));
     }
-    for m in livres() {
+    for m in ["fr", "en"].into_iter().flat_map(livres_en) {
         parcourir(&m.contenu, true);
         for (_, o, _) in m.chaque() {
             parcourir(&o.contenu, true);

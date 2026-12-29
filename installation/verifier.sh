@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Vérifie que cette machine peut faire tourner Binome. Ne change rien.
 #
-#   sudo ./verifier.sh [--machine]
+#   sudo ./verifier.sh [--machine] [--worker]
 #
 #   --machine  ne regarde pas le compte binome (avant l'installation)
+#   --worker   pour un worker : ni harness, ni services (docs/workers.md)
 #
 # Chaque ligne est « bon », « à savoir » (Binome marche, avec une limite) ou
 # « bloquant », avec le remède. Rend 1 s'il reste un point bloquant.
@@ -13,12 +14,15 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/commun.sh"
 
 SANS_COMPTE=
-case "${1:-}" in
-  '') ;;
-  --machine) SANS_COMPTE=1 ;;
-  -h | --aide | --help) aide; exit 0 ;;
-  *) echouer "option inconnue : $1 (voir --aide)." ;;
-esac
+WORKER=
+for option in "$@"; do
+  case $option in
+    --machine) SANS_COMPTE=1 ;;
+    --worker) WORKER=1 ;;
+    -h | --aide | --help) aide; exit 0 ;;
+    *) echouer "option inconnue : $option (voir --aide)." ;;
+  esac
+done
 
 BLOQUANTS=0
 bon() { printf '[bon]      %s\n' "$1"; }
@@ -163,7 +167,12 @@ fi
 compose=
 if a podman; then
   version=$(nombres "$(podman --version)")
-  bon "Podman $version (sans root)"
+  if [ -n "$WORKER" ] && ! au_moins "$version" 5 0; then
+    bloquant "Podman $version : un worker demande Podman 5 ou plus récent" \
+      "Mets la distribution à jour (Debian 13, Ubuntu 25.04, Fedora 41, Arch, ou plus récent)."
+  else
+    bon "Podman $version (sans root)"
+  fi
   if ! a newuidmap || ! a newgidmap; then
     bloquant "newuidmap et newgidmap absents : Podman sans root en a besoin" "$(installe uidmap shadow-utils shadow)"
   else
@@ -199,7 +208,11 @@ elif a docker; then
   elif [[ $(en_compte docker info --format '{{.SecurityOptions}}') == *rootless* ]]; then
     version=$(nombres "$(en_compte docker version --format '{{.Server.Version}}')")
     bon "Docker $version sans root"
-    if au_moins "$version" 26 0 && docker compose version > /dev/null 2>&1; then compose=oui; fi
+    if au_moins "$version" 26 0; then
+      ! docker compose version > /dev/null 2>&1 || compose=oui
+    elif [ -n "$WORKER" ]; then
+      bloquant "Docker $version : un worker demande Docker 26 ou plus récent" "Mets Docker à jour."
+    fi
   else
     bloquant "Docker : le compte $COMPTE ne joint aucun Docker sans root (le groupe docker vaut root, il est refusé)" \
       "Le plus simple est Podman : $(installe "podman uidmap passt" podman podman)
@@ -209,7 +222,9 @@ else
   bloquant "aucun moteur de conteneurs" "$(installe "podman uidmap passt" podman podman)"
 fi
 
-if [ -n "$compose" ]; then
+if [ -n "$WORKER" ]; then
+  :
+elif [ -n "$compose" ]; then
   bon "services Compose, même quand ils partagent une partie du projet"
 else
   savoir "services Compose qui partagent une partie du projet : refusés ici" \
@@ -219,7 +234,9 @@ fi
 
 # --- Les harness --------------------------------------------------------------
 
-if a node && a npm; then
+if [ -n "$WORKER" ]; then
+  :
+elif a node && a npm; then
   version=$(nombres "$(node --version)")
   # Les versions du README : 20.19, ou 22.12 et plus récent.
   if { au_moins "$version" 20 19 && ! au_moins "$version" 21 0; } || au_moins "$version" 22 12; then
@@ -232,7 +249,9 @@ else
   savoir "Node.js et npm absents : il les faut pour installer les harness sur le serveur" "$(installe "nodejs npm" nodejs-npm "nodejs npm")"
 fi
 
-if a curl; then
+if [ -n "$WORKER" ]; then
+  :
+elif a curl; then
   bon "curl"
 else
   bloquant "curl absent : l'installation s'en sert pour voir si Binome répond" "$(installe curl curl curl)"

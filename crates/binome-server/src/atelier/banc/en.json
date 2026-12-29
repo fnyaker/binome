@@ -1,0 +1,14 @@
+{
+  "Donnée (JSON)": "Data (JSON)",
+  "La donnée n'est pas du JSON.": "The data is not JSON.",
+  "Poser la question": "Ask",
+  "Reçu de ta carte": "Received from your card",
+  "Rien encore.": "Nothing yet.",
+  "Réponse : {donnee}": "Answer: {donnee}",
+  "Réponse à ses questions (JSON)": "Answer to its questions (JSON)",
+  "Sujet que ta carte écoute": "Topic your card listens to",
+  "Ta carte ne publie et n'écoute aucun sujet : déclare-les dans le manifeste de modele.json.": "Your card does not publish or listen to any topic: declare them in the manifest of modele.json.",
+  "{nom} : {donnee}": "{nom}: {donnee}",
+  "Émettre": "Send",
+  "Émis.": "Sent."
+}

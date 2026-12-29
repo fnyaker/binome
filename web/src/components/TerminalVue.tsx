@@ -7,6 +7,7 @@ import { For, type JSX, Match, Show, Switch, createResource, createSignal } from
 import { api } from "../api";
 import { errorText } from "../dossiers";
 import { doigt } from "../ecran";
+import { tr } from "../langues/langue";
 import type { ProjectSync } from "../sync";
 import { type EtatTerminal, type Lieu, urlTerminal } from "../terminal";
 import ActionsCarte, { type PropsActions } from "./ActionsCarte";
@@ -52,54 +53,44 @@ export default function TerminalVue(
 
   const Choix = () => (
     <div class="terminal-choix">
-      <Show when={!sync.readOnly()} fallback={<p>Le projet est en lecture seule : aucun terminal ne s'y ouvre.</p>}>
+      <Show when={!sync.readOnly()} fallback={<p>{tr("Le projet est en lecture seule : aucun terminal ne s'y ouvre.")}</p>}>
         <Switch>
           <Match when={lieux.error}>
             <p>{errorText(lieux.error)}</p>
-            <button class="petit" onClick={() => void refetch()}>
-              Réessayer
-            </button>
+            <button class="petit" onClick={() => void refetch()}>{tr("Réessayer")}</button>
           </Match>
           <Match when={accord()}>
             <p>
-              <strong>Ouvrir un terminal sur ce PC ?</strong>
+              <strong>{tr("Ouvrir un terminal sur ce PC ?")}</strong>
             </p>
-            <p class="small">Ce que tu y tapes a tous tes droits : tes fichiers, tes comptes, tes programmes. Aucun conteneur ne le retient.</p>
+            <p class="small">{tr("Ce que tu y tapes a tous tes droits : tes fichiers, tes comptes, tes programmes. Aucun conteneur ne le retient.")}</p>
             <div class="terminal-gestes">
-              <button class="danger" disabled={occupe()} onClick={() => void ouvrir({ sorte: "pc" })}>
-                Ouvrir sur ce PC
-              </button>
-              <button onClick={() => setAccord(false)}>Annuler</button>
+              <button class="danger" disabled={occupe()} onClick={() => void ouvrir({ sorte: "pc" })}>{tr("Ouvrir sur ce PC")}</button>
+              <button onClick={() => setAccord(false)}>{tr("Annuler")}</button>
             </div>
           </Match>
           <Match when={lieux.latest}>
             {(l) => (
               <>
-                <p>{l().conteneur || l().agents.length > 0 || l().pc ? "Où ouvrir un terminal ?" : "Aucun endroit où ouvrir un terminal."}</p>
+                <p>{l().conteneur || l().agents.length > 0 || l().pc ? tr("Où ouvrir un terminal ?") : tr("Aucun endroit où ouvrir un terminal.")}</p>
                 <div class="terminal-gestes">
                   <Show when={l().conteneur}>
-                    <button class="primary" disabled={occupe()} onClick={() => void ouvrir({ sorte: "projet" })}>
-                      Conteneur du projet
-                    </button>
+                    <button class="primary" disabled={occupe()} onClick={() => void ouvrir({ sorte: "projet" })}>{tr("Conteneur du projet")}</button>
                   </Show>
                   <For each={l().agents}>
                     {(a) => (
-                      <button disabled={occupe()} onClick={() => void ouvrir({ sorte: "agent", id: a.id })}>
-                        Conteneur de {a.nom}
-                      </button>
+                      <button disabled={occupe()} onClick={() => void ouvrir({ sorte: "agent", id: a.id })}>{tr("Conteneur de {nom}", { nom: a.nom })}</button>
                     )}
                   </For>
                   <Show when={l().pc}>
-                    <button disabled={occupe()} onClick={() => setAccord(true)}>
-                      Sur ce PC…
-                    </button>
+                    <button disabled={occupe()} onClick={() => setAccord(true)}>{tr("Sur ce PC…")}</button>
                   </Show>
                 </div>
                 <Show when={!l().conteneur}>
-                  <p class="small">{l().raison ?? "Les conteneurs sont coupés dans les réglages de ce projet."}</p>
+                  <p class="small">{l().raison ?? tr("Les conteneurs sont coupés dans les réglages de ce projet.")}</p>
                 </Show>
                 <Show when={!l().pc}>
-                  <p class="small">Pour un terminal hors conteneur : Réglages, « Code et terminal ».</p>
+                  <p class="small">{tr("Pour un terminal hors conteneur : Réglages, « Code et terminal ».")}</p>
                 </Show>
               </>
             )}

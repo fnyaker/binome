@@ -18,6 +18,7 @@ use axum::{Json, Router};
 use binome_core::loro::LoroDoc;
 use binome_core::modeles::Niveau;
 use binome_flux::{Flux, doc as doc_flux};
+use binome_langue::tr;
 use binome_store::StoreError;
 use binome_store::coffre::{self, Masque};
 use binome_store::roles::Role;
@@ -72,7 +73,7 @@ pub(crate) fn dite(e: impl std::fmt::Display) -> Refus {
 pub(crate) fn moteur(e: StoreError) -> Refus {
     match e {
         StoreError::NotFound(_) | StoreError::BadId(_) => {
-            Refus(StatusCode::NOT_FOUND, "Projet introuvable.".into())
+            Refus(StatusCode::NOT_FOUND, tr!("Projet introuvable.").into())
         }
         e => dite(e),
     }
@@ -89,10 +90,10 @@ fn salle(s: &AppState, projet: Option<&str>) -> Result<Option<Arc<Room>>, Refus>
 /// s'ouvre pas à moitié.
 fn verifier_version(v: &Value, connue: u64) -> Result<(), String> {
     match v["version"].as_u64() {
-        None | Some(0) => Err("Ce fichier ne dit pas sa version : il est illisible.".into()),
+        None | Some(0) => Err(tr!("Ce fichier ne dit pas sa version : il est illisible.").into()),
         Some(n) if n <= connue => Ok(()),
         Some(_) => Err(
-            "Ce fichier vient d'une version plus récente de Binome : mets Binome à jour pour l'ouvrir."
+            tr!("Ce fichier vient d'une version plus récente de Binome : mets Binome à jour pour l'ouvrir.")
                 .into(),
         ),
     }
@@ -135,7 +136,7 @@ fn flux_range(brut: &Value) -> Result<Flux, String> {
 /// Un flux venu d'ailleurs ne part ni seul ni sans avoir été relu.
 fn a_relire(doc: &LoroDoc, id: &str) -> binome_core::Result<()> {
     doc_flux::activer(doc, id, false)?;
-    doc_flux::signer(doc, id, Some(("import", "Un fichier importé")), true)
+    doc_flux::signer(doc, id, Some(("import", tr!("Un fichier importé"))), true)
 }
 
 /// Ajoute des rôles aux réglages.
@@ -161,7 +162,7 @@ impl AppState {
         let valeurs = self.coffre().values(sources).await.map_err(|e| {
             Refus(
                 StatusCode::CONFLICT,
-                format!("Le trousseau ne répond pas ({e}) : sans lui, Binome ne peut pas vérifier qu'aucun secret ne sort."),
+                tr!("Le trousseau ne répond pas ({e}) : sans lui, Binome ne peut pas vérifier qu'aucun secret ne sort."),
             )
         })?;
         Ok(Masque::new(valeurs))
@@ -187,9 +188,9 @@ async fn exporter(
     s.convertir(&id).map_err(moteur)?;
     let info = s.store().project(&id).map_err(moteur)?;
     if info.read_only {
-        return Err(refus(
-            "Ce projet vient d'une version plus récente de Binome : exporte-le avec elle.",
-        ));
+        return Err(refus(tr!(
+            "Ce projet vient d'une version plus récente de Binome : exporte-le avec elle."
+        )));
     }
     let masque = s.masque_de(Some(&id)).await?;
     let nom = info.name.clone();
@@ -224,7 +225,7 @@ async fn exporter(
                 .format(&Rfc3339)
                 .unwrap_or_default(),
         };
-        let panne = |e: std::io::Error| format!("Export impossible : {e}.");
+        let panne = |e: std::io::Error| tr!("Export impossible : {e}.");
         // Sans nom sur le disque : il disparaît quand il est envoyé.
         let f = tempfile::tempfile_in(s.store().root()).map_err(panne)?;
         let mut z = archive::Ecriture::new(BufWriter::new(f), archive::BORNES);
@@ -289,12 +290,12 @@ pub(crate) async fn recevoir(corps: Body, vers: File, max: u64) -> Result<File, 
     let mut recus: u64 = 0;
     let mut morceaux = corps.into_data_stream();
     while let Some(m) = morceaux.next().await {
-        let m = m.map_err(|e| refus(format!("Envoi coupé : {e}.")))?;
+        let m = m.map_err(|e| refus(tr!("Envoi coupé : {e}.")))?;
         recus += m.len() as u64;
         if recus > max {
             return Err(Refus(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "Ce fichier est trop gros : 2 Gio au plus.".into(),
+                tr!("Ce fichier est trop gros : 2 Gio au plus.").into(),
             ));
         }
         vers.write_all(&m).await.map_err(dite)?;

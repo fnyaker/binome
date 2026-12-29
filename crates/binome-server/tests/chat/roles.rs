@@ -83,7 +83,7 @@ async fn a_subagent_gets_a_role_and_never_more_rights_than_its_base() {
     );
     assert!(
         liste.ends_with(
-            "Rôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable."
+            "Rôles à donner à un sous-agent : Architecte, Relecteur, Testeur, Avocat du diable, Chercheur."
         ),
         "{liste}"
     );

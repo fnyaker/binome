@@ -2,6 +2,7 @@
 //! `diff-tree --raw --numstat -z`, `log -z`…). Un nom de fichier est une suite
 //! d'octets : ses octets sont gardés à côté du texte que l'interface montre.
 
+use binome_langue::tr;
 use serde::Serialize;
 
 /// Ce qui est arrivé à un fichier depuis le dernier commit.
@@ -18,11 +19,11 @@ pub(crate) enum Genre {
 impl Genre {
     pub(super) fn mot(self) -> &'static str {
         match self {
-            Genre::Cree => "créé",
-            Genre::Modifie => "modifié",
-            Genre::Supprime => "supprimé",
-            Genre::Renomme => "renommé",
-            Genre::Conflit => "en conflit",
+            Genre::Cree => tr!("créé"),
+            Genre::Modifie => tr!("modifié"),
+            Genre::Supprime => tr!("supprimé"),
+            Genre::Renomme => tr!("renommé"),
+            Genre::Conflit => tr!("en conflit"),
         }
     }
 }

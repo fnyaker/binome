@@ -14,15 +14,16 @@ import { CratesDuModule } from "./CratesRust";
 import Modal from "./Modal";
 import RustCarte from "./RustCarte";
 import { chargerEditeur, chargerLangue } from "./editeurCode";
+import { fragments, region, tr } from "../langues/langue";
 
 type Onglet = "html" | "css" | "js" | "rust" | "manifeste";
 const CODE = ["html", "css", "js", "rust"] as const;
 const ONGLETS: { id: Onglet; libelle: string }[] = [
-  { id: "html", libelle: "HTML" },
-  { id: "css", libelle: "CSS" },
-  { id: "js", libelle: "JS" },
-  { id: "rust", libelle: "Rust" },
-  { id: "manifeste", libelle: "Manifeste" },
+  { id: "html", libelle: tr("HTML") },
+  { id: "css", libelle: tr("CSS") },
+  { id: "js", libelle: tr("JS") },
+  { id: "rust", libelle: tr("Rust") },
+  { id: "manifeste", libelle: tr("Manifeste") },
 ];
 
 /** Une zone CodeMirror : chargée à la première ouverture d'un éditeur. */
@@ -115,7 +116,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   };
   const basculerCrate = (nom: string) => {
     const manifeste = crateDuManifeste(code().manifeste, nom);
-    if (manifeste === null) return setErreur("Le manifeste n'est pas du JSON valide.");
+    if (manifeste === null) return setErreur(tr("Le manifeste n'est pas du JSON valide."));
     setAbandon(false);
     setCode((c) => ({ ...c, manifeste }));
     setGeneration((g) => g + 1);
@@ -128,7 +129,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     try {
       brut = JSON.parse(code().manifeste || "{}");
     } catch {
-      setErreur("Le manifeste n'est pas du JSON valide.");
+      setErreur(tr("Le manifeste n'est pas du JSON valide."));
       return;
     }
     try {
@@ -136,11 +137,11 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
       const nouveau = modifie();
       const derniere = (await lireVersions())[0]?.n;
       const c = code();
-      sync.edit((d) => S.appliquerCode(d, props.id, c, manifeste), "code de la carte");
+      sync.edit((d) => S.appliquerCode(d, props.id, c, manifeste), tr("code de la carte"));
       setCode({ ...c, manifeste: JSON.stringify(manifeste, null, 2) });
       setApplique(code());
       setAbandon(false);
-      setMessage("Appliqué.");
+      setMessage(tr("Appliqué."));
       // Le moteur range la version quand il reçoit le code, pas avant.
       void relire(lireVersions, (l) => !nouveau || l[0]?.n !== derniere).then(mutate);
     } catch (e) {
@@ -159,7 +160,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
       setApplique(code());
       setAbandon(false);
       setGeneration((g) => g + 1);
-      setMessage(`Revenue à la version ${n}.`);
+      setMessage(tr("Revenue à la version {n}.", { n }));
       if (!differe()) setRetour(false);
       void refetch();
     } catch (e) {
@@ -170,7 +171,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
 
   return (
     <Modal
-      title={`Code de la carte « ${el()?.text ?? ""} »`}
+      title={tr("Code de la carte « {titre} »", { titre: el()?.text ?? "" })}
       wide
       onClose={fermer}
       pied={
@@ -186,14 +187,10 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
             </p>
           </Show>
           <Show when={abandon() && modifie()}>
-            <p class="editeur-message error" role="alert">
-              Du code n'est pas appliqué : fermer maintenant le perd.
-            </p>
+            <p class="editeur-message error" role="alert">{tr("Du code n'est pas appliqué : fermer maintenant le perd.")}</p>
           </Show>
-          <button onClick={fermer}>{abandon() && modifie() ? "Fermer sans appliquer" : "Fermer"}</button>
-          <button class="primary" disabled={!modifie()} onClick={appliquer}>
-            Appliquer
-          </button>
+          <button onClick={fermer}>{abandon() && modifie() ? tr("Fermer sans appliquer") : tr("Fermer")}</button>
+          <button class="primary" disabled={!modifie()} onClick={appliquer}>{tr("Appliquer")}</button>
         </>
       }
     >
@@ -205,7 +202,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                 <button
                   role="tab"
                   aria-selected={onglet() === o.id}
-                  title={enAttente(o.id) ? "Modifié, pas encore appliqué" : undefined}
+                  title={enAttente(o.id) ? tr("Modifié, pas encore appliqué") : undefined}
                   onClick={() => setOnglet(o.id)}
                 >
                   {o.libelle}
@@ -213,12 +210,10 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                 </button>
               )}
             </For>
-            <button role="tab" aria-selected={onglet() === "aide"} onClick={() => setOnglet("aide")}>
-              Aide
-            </button>
+            <button role="tab" aria-selected={onglet() === "aide"} onClick={() => setOnglet("aide")}>{tr("Aide")}</button>
           </div>
           <Show when={onglet() === "aide"}>
-            <pre class="aide-pont" role="tabpanel" aria-label="Aide : ce que « binome » offre à une carte" tabindex="0">
+            <pre class="aide-pont" role="tabpanel" aria-label={tr("Aide : ce que « binome » offre à une carte")} tabindex="0">
               {aidePont}
             </pre>
           </Show>
@@ -233,10 +228,11 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                         fallback={
                           <div class="rust-depart">
                             <p>
-                              Pour un calcul lourd : du Rust, que Binome compile dans un conteneur et que la page appelle avec{" "}
-                              <span class="mono">await binome.rust()</span>.
+                              <For each={fragments(tr("Pour un calcul lourd : du Rust, que Binome compile dans un conteneur et que la page appelle avec <code>await binome.rust()</code>."))}>
+                                {(f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte)}
+                              </For>
                             </p>
-                            <button class="small" onClick={commencerRust}>Commencer un module</button>
+                            <button class="small" onClick={commencerRust}>{tr("Commencer un module")}</button>
                           </div>
                         }
                       >
@@ -262,30 +258,24 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
           </Show>
           <Show when={change()}>
             <p class="editeur-change small" role="status">
-              Le code de la carte a changé depuis l'ouverture : « Appliquer » remplacerait ce changement.
-              <button class="small" onClick={reprendre}>
-                Reprendre le nouveau code
-              </button>
+              {tr("Le code de la carte a changé depuis l'ouverture : « Appliquer » remplacerait ce changement.")}
+              <button class="small" onClick={reprendre}>{tr("Reprendre le nouveau code")}</button>
             </p>
           </Show>
         </div>
         <aside class="editeur-historique">
-          <h3 class="etiquette">Historique</h3>
-          <Show when={(versions() ?? []).length > 0} fallback={<p class="muted small">Aucune version : l'historique est peut-être désactivé dans les réglages.</p>}>
+          <h3 class="etiquette">{tr("Historique")}</h3>
+          <Show when={(versions() ?? []).length > 0} fallback={<p class="muted small">{tr("Aucune version : l'historique est peut-être désactivé dans les réglages.")}</p>}>
             <ul role="list">
               <For each={versions()}>
                 {(v, i) => (
                   <li>
-                    <span class="muted small mono">
-                      v{v.n} · {new Date(v.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
-                    </span>
+                    <span class="muted small mono">{tr("v{n} · {date}", { n: v.n, date: new Date(v.at).toLocaleString(region(), { dateStyle: "short", timeStyle: "short" }) })}</span>
                     <span class="small">
                       {v.actorName} · {v.summary}
                     </span>
-                    <Show when={i() > 0} fallback={<span class="muted small">Version actuelle</span>}>
-                      <button class="link small" onClick={() => revenir(v.n)}>
-                        Revenir à cette version
-                      </button>
+                    <Show when={i() > 0} fallback={<span class="muted small">{tr("Version actuelle")}</span>}>
+                      <button class="link small" onClick={() => revenir(v.n)}>{tr("Revenir à cette version")}</button>
                     </Show>
                   </li>
                 )}

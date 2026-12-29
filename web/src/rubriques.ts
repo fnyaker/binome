@@ -4,6 +4,7 @@
 
 import type { NomIcone } from "./components/Icone";
 import { REGLAGES } from "./heritage";
+import { LANGUE_DE_BINOME } from "./langues/langue";
 import { APPROVAL_KINDS } from "./securite";
 
 export interface ReglageCite {
@@ -29,7 +30,7 @@ const APPLICATION: Rubrique[] = [
     id: "general",
     nom: "Général",
     icone: "reglages",
-    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
+    reglages: [{ nom: "Ton nom", mots: "pseudo" }, { nom: LANGUE_DE_BINOME, mots: "language english français anglais traduction" }, { nom: "Thème", mots: "encre papier sombre clair apparence" }, { nom: "Accent", mots: "couleur" }],
   },
   {
     id: "agents",
@@ -86,6 +87,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Applications à fenêtre", mots: "graphique bureau wayland x11 gtk qt sdl jeu son écran" },
       { nom: "Podman dans les conteneurs", mots: "docker imbriqué compose" },
       { nom: "Un conteneur par projet", mots: "docker podman isolé serveur machine" },
+      { nom: "Barrière renforcée", mots: "gvisor sécurité isolation méfiance bac à sable noyau" },
       { nom: "Raccourci de l'arrêt d'urgence", mots: "clavier touche stop" },
     ],
   },
@@ -210,6 +212,7 @@ const APPLICATION: Rubrique[] = [
     nom: "Images et captures",
     icone: "image",
     reglages: [
+      { nom: "Modèles d'images", mots: "créer générer retoucher openai gemini google stable diffusion localai clé api service" },
       { nom: "Taille d'une image (Mo)" },
       { nom: "Images par message" },
       { nom: "Clip : durée (secondes)", mots: "vidéo" },
@@ -264,7 +267,7 @@ const APPLICATION: Rubrique[] = [
     id: "machines",
     nom: "Machines",
     icone: "lien",
-    reglages: [{ nom: "PC reliés", mots: "ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter" }],
+    reglages: [{ nom: "Machines reliées", mots: "PC ordinateur serveur connecter ajouter machine worker cœurs mémoire distant éteindre arrêter" }],
   },
   {
     id: "appareils",
@@ -275,6 +278,7 @@ const APPLICATION: Rubrique[] = [
       { nom: "Vue ouverte au départ, sur téléphone", mots: "fil cartes canevas" },
       { nom: "Défilement sur le canevas", mots: "molette touchpad pavé tactile souris trackpad zoom pincer deux doigts" },
       { nom: "Me prévenir quand les agents ont fini ou m'attendent", mots: "notification alerte approbation accord avis navigateur" },
+      { nom: "Même quand Binome est fermé", mots: "notification push sonner téléphone prévenir alerte écran verrouillé" },
       { nom: "Résumé à mon retour", mots: "absence nouveautés notifications bilan pause" },
       ACCES,
     ],

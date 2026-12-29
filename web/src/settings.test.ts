@@ -27,6 +27,7 @@ const settings = (): Settings => ({
   graphicApps: "card",
   nestedPodman: false,
   projectContainer: false,
+  strongBarrier: false,
   terminalPc: false,
   codeDiagnostics: false,
   secrets: [],

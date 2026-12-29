@@ -12,6 +12,7 @@ import type { ProjectSync } from "../../sync";
 import ActionsCarte, { type PropsActions } from "../ActionsCarte";
 import Formulaire, { type Valeurs, completer } from "./Formulaire";
 import "../../flux.css";
+import { tr } from "../../langues/langue";
 
 export default function QuestionFlux(props: {
   sync: ProjectSync;
@@ -49,10 +50,10 @@ export default function QuestionFlux(props: {
     void repondre({ accepte: false, commentaire: valeurs().commentaire ?? "" });
   };
   return (
-    <div class="permission-card flux-question" role="group" aria-label={`Question du flux ${q().nom}`}>
+    <div class="permission-card flux-question" role="group" aria-label={tr("Question du flux {nom}", { nom: q().nom })}>
       <span class="flux-question-tete">
         <strong>{q().titre}</strong>
-        <span class="muted small">Flux « {q().nom} »</span>
+        <span class="muted small">{tr("Flux « {nom} »", { nom: q().nom })}</span>
       </span>
       <Show when={q().texte}>
         <p class="flux-question-texte">{q().texte}</p>
@@ -60,9 +61,7 @@ export default function QuestionFlux(props: {
       <Show when={props.onVoirApercu && carte()}>
         {(c) => (
           <span class="flux-gestes">
-            <button class="small" onClick={() => props.onVoirApercu!(c())}>
-              Voir l'aperçu
-            </button>
+            <button class="small" onClick={() => props.onVoirApercu!(c())}>{tr("Voir l'aperçu")}</button>
           </span>
         )}
       </Show>
@@ -73,28 +72,20 @@ export default function QuestionFlux(props: {
             when={refus()}
             fallback={
               <span class="flux-gestes">
-                <button class="small primary" disabled={envoi()} onClick={() => repondre({ accepte: true })}>
-                  Accepter
-                </button>
-                <button class="small" disabled={envoi()} onClick={() => setRefus(true)}>
-                  Refuser
-                </button>
+                <button class="small primary" disabled={envoi()} onClick={() => repondre({ accepte: true })}>{tr("Accepter")}</button>
+                <button class="small" disabled={envoi()} onClick={() => setRefus(true)}>{tr("Refuser")}</button>
               </span>
             }
           >
             <form class="flux-formulaire" onSubmit={refuser}>
               <Formulaire
-                champs={[{ nom: "commentaire", type: "texte_long", facultatif: true, aide: "Ce qui ne va pas" }]}
+                champs={[{ nom: tr("commentaire"), type: "texte_long", facultatif: true, aide: tr("Ce qui ne va pas") }]}
                 valeurs={valeurs()}
                 onChange={(nom, v) => setValeurs({ [nom]: v })}
               />
               <span class="flux-gestes">
-                <button type="submit" class="small primary" disabled={envoi()}>
-                  Envoyer le refus
-                </button>
-                <button type="button" class="small" onClick={() => setRefus(false)}>
-                  Revenir
-                </button>
+                <button type="submit" class="small primary" disabled={envoi()}>{tr("Envoyer le refus")}</button>
+                <button type="button" class="small" onClick={() => setRefus(false)}>{tr("Revenir")}</button>
               </span>
             </form>
           </Show>
@@ -103,16 +94,12 @@ export default function QuestionFlux(props: {
         <Show
           when={ouverte()}
           fallback={
-            <button class="small primary" onClick={() => setOuverte(true)}>
-              Répondre
-            </button>
+            <button class="small primary" onClick={() => setOuverte(true)}>{tr("Répondre")}</button>
           }
         >
           <form class="flux-formulaire" onSubmit={envoyer}>
             <Formulaire champs={champs()} valeurs={valeurs()} onChange={(nom, v) => setValeurs({ ...valeurs(), [nom]: v })} />
-            <button type="submit" class="small primary" disabled={envoi()}>
-              Envoyer
-            </button>
+            <button type="submit" class="small primary" disabled={envoi()}>{tr("Envoyer")}</button>
           </form>
         </Show>
       </Show>
@@ -140,7 +127,7 @@ export function CarteQuestion(props: PropsNative) {
       {props.entete(<ActionsCarte onSupprimer={props.onSupprimer} repliees={props.repliees} />)}
       <div class="carte-corps flux">
         <div class="flux-defile">
-          <Show when={q()} fallback={<p class="muted">Cette question n'attend plus de réponse.</p>}>
+          <Show when={q()} fallback={<p class="muted">{tr("Cette question n'attend plus de réponse.")}</p>}>
             {(x) => <QuestionFlux sync={props.sync} question={x()} />}
           </Show>
         </div>

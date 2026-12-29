@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use binome_core::cartes::{self, Carte};
 use binome_core::croquis::{self, FORMES, HAUTEUR, LARGEUR, MAX_PAR_APPEL};
 use binome_core::modeles;
+use binome_langue::{tr, trn};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -22,15 +23,15 @@ pub(crate) fn tool_list() -> Vec<Value> {
     let y = json!({ "type": "number", "minimum": 0, "maximum": HAUTEUR });
     vec![json!({
         "name": "dessiner_croquis",
-        "description": "Dessine sur une carte Croquis, que l'humain voit et complète en direct : un schéma, une explication, une correction sur son dessin. La feuille fait 1200 × 800, x vers la droite, y vers le bas ; lire_carte donne ce qui y est déjà, avec les ids. Si une forme est refusée, rien n'est dessiné.",
+        "description": tr!("Dessine sur une carte Croquis, que l'humain voit et complète en direct : un schéma, une explication, une correction sur son dessin. La feuille fait 1200 × 800, x vers la droite, y vers le bas ; lire_carte donne ce qui y est déjà, avec les ids. Si une forme est refusée, rien n'est dessiné."),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "carte": { "type": "string", "description": "L'id de la carte Croquis (creer_carte avec modele « croquis » en pose une)." },
+                "carte": { "type": "string", "description": tr!("L'id de la carte Croquis (creer_carte avec modele « croquis » en pose une).") },
                 "traits": {
                     "type": "array",
                     "maxItems": MAX_PAR_APPEL,
-                    "description": "Les formes, du fond au devant. ligne et fleche vont de (x, y) à (x2, y2) ; rectangle et ellipse ont leur coin en haut à gauche en (x, y), une largeur et une hauteur ; texte part de (x, y), son coin en haut à gauche, et une lettre y fait environ 13 × 34 (fin) ou 21 × 53 (epais).",
+                    "description": tr!("Les formes, du fond au devant. ligne et fleche vont de (x, y) à (x2, y2) ; rectangle et ellipse ont leur coin en haut à gauche en (x, y), une largeur et une hauteur ; texte part de (x, y), son coin en haut à gauche, et une lettre y fait environ 13 × 34 (fin) ou 21 × 53 (epais)."),
                     "items": {
                         "type": "object",
                         "properties": {
@@ -38,15 +39,15 @@ pub(crate) fn tool_list() -> Vec<Value> {
                             "x": x, "y": y, "x2": x, "y2": y,
                             "largeur": { "type": "number", "minimum": 1, "maximum": LARGEUR },
                             "hauteur": { "type": "number", "minimum": 1, "maximum": HAUTEUR },
-                            "texte": { "type": "string", "description": "500 caractères au plus ; un retour à la ligne en fait une autre." },
-                            "couleur": { "type": "string", "enum": ["encre", "rouge", "bleu", "vert", "ambre"], "description": "Par défaut encre : la couleur du texte, dans les deux thèmes." },
+                            "texte": { "type": "string", "description": tr!("500 caractères au plus ; un retour à la ligne en fait une autre.") },
+                            "couleur": { "type": "string", "enum": ["encre", "rouge", "bleu", "vert", "ambre"], "description": tr!("Par défaut encre : la couleur du texte, dans les deux thèmes.") },
                             "epaisseur": { "type": "string", "enum": ["fin", "epais"] }
                         },
                         "required": ["forme", "x", "y"]
                     }
                 },
                 "effacer": {
-                    "description": "Avant de dessiner : true efface ce que tu as dessiné toi-même ici ; une liste d'ids efface ces formes-là, d'où qu'elles viennent.",
+                    "description": tr!("Avant de dessiner : true efface ce que tu as dessiné toi-même ici ; une liste d'ids efface ces formes-là, d'où qu'elles viennent."),
                     "anyOf": [{ "type": "boolean" }, { "type": "array", "items": { "type": "string" } }]
                 }
             },
@@ -66,23 +67,18 @@ pub(crate) fn en_mots(room: &Room, c: &Carte) -> Option<String> {
     Some(croquis::decrire(&traits, fond.unwrap_or_default()))
 }
 
-fn combien(n: usize, fait: &str) -> String {
-    let s = if n > 1 { "s" } else { "" };
-    format!("{n} forme{s} {fait}{s}")
-}
-
 fn dessiner(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let id = text_arg(args, "carte")?;
     let (_, acteur) = room.chat().caller(agent_id)?;
     let c = carte_ou_erreur(room, id)?;
     if !c.manifeste.croquis {
-        return Err(format!(
+        return Err(tr!(
             "La carte {id} n'est pas un croquis. creer_carte avec modele « croquis » en pose un."
         ));
     }
     let traits = croquis::lire(&c.etat);
     let plan = croquis::planifier(&traits, &args["traits"], &args["effacer"], &acteur.id)?;
-    room.edit(&acteur, "croquis dessiné", |doc| {
+    room.edit(&acteur, tr!("croquis dessiné"), |doc| {
         for t in &plan.efface {
             cartes::ecrire_etat(doc, id, &croquis::cle(t), None)?;
         }
@@ -91,18 +87,22 @@ fn dessiner(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         }
         Ok(())
     })
-    .map_err(|e| format!("Dessin impossible : {e}"))?;
+    .map_err(|e| tr!("Dessin impossible : {e}"))?;
     let mut dits = Vec::new();
     if !plan.efface.is_empty() {
-        dits.push(combien(plan.efface.len(), "effacée"));
+        dits.push(trn!(
+            plan.efface.len(),
+            "{n} forme effacée",
+            "{n} formes effacées"
+        ));
     }
     if !plan.ajoute.is_empty() {
         let ids: Vec<&str> = plan.ajoute.iter().map(|(id, _)| id.as_str()).collect();
-        let faites = combien(ids.len(), "dessinée");
+        let faites = trn!(ids.len(), "{n} forme dessinée", "{n} formes dessinées");
         dits.push(format!("{faites} ({})", ids.join(", ")));
     }
     let titre = &c.element.text;
-    Ok(format!(
+    Ok(tr!(
         "« {titre} » ({id}) : {}. La feuille en porte {}.",
         dits.join(", "),
         plan.total
@@ -127,7 +127,7 @@ async fn mots(
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
     let texte = en_mots(&room, &c).ok_or(Refus(
         StatusCode::BAD_REQUEST,
-        "Cette carte n'est pas un croquis.".into(),
+        tr!("Cette carte n'est pas un croquis.").into(),
     ))?;
     Ok(Json(json!({ "texte": texte })))
 }

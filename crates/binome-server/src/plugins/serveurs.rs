@@ -4,6 +4,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use binome_langue::tr;
 use binome_store::serveurs_mcp::{ServeurMcp, Transport, Variable, valider};
 use serde_json::{Map, Value};
 
@@ -37,7 +38,7 @@ pub(super) fn lire(v: &Value, dossier: &Path, plugin: &str) -> (Vec<ServeurMcp>,
     for (nom, v) in tous.into_iter().flatten().take(super::paquet::MAX_ELEMENTS) {
         match un(nom, v, dossier, plugin) {
             Ok(s) => bons.push(s),
-            Err(e) => refus.push(format!(
+            Err(e) => refus.push(tr!(
                 "Serveur MCP « {} » laissé de côté : {e}.",
                 super::paquet::borner(nom)
             )),
@@ -48,13 +49,13 @@ pub(super) fn lire(v: &Value, dossier: &Path, plugin: &str) -> (Vec<ServeurMcp>,
 
 fn un(nom: &str, v: &Value, dossier: &Path, plugin: &str) -> Result<ServeurMcp, String> {
     if v["url"].is_string() {
-        return Err("il est à une adresse, à ajouter soi-même dans les réglages".into());
+        return Err(tr!("il est à une adresse, à ajouter soi-même dans les réglages").into());
     }
     let (racine, donnees) = (racine(plugin), format!("/root/.binome-plugins/{plugin}"));
     let etendre = |t: &str| -> Result<String, String> {
         // Les secrets du projet ne se donnent qu'à la main.
         if t.contains("${secret:") {
-            return Err("il demande un secret du projet".into());
+            return Err(tr!("il demande un secret du projet").into());
         }
         Ok(t.replace("${PLUGIN_ROOT}", &racine)
             .replace("${PLUGIN_DATA}", &donnees))
@@ -63,11 +64,15 @@ fn un(nom: &str, v: &Value, dossier: &Path, plugin: &str) -> Result<ServeurMcp, 
     let mut env = Vec::new();
     for (name, value) in v["env"].as_object().unwrap_or(&vide) {
         if [RACINE, DONNEES, PROJET].contains(&name.as_str()) {
-            return Err(format!("{name} est donné par Binome"));
+            return Err(tr!("{name} est donné par Binome"));
         }
         env.push(Variable {
             name: name.clone(),
-            value: etendre(value.as_str().ok_or("une variable n'est pas un texte")?)?,
+            value: etendre(
+                value
+                    .as_str()
+                    .ok_or(tr!("une variable n'est pas un texte"))?,
+            )?,
         });
     }
     for (name, value) in [(RACINE, &racine), (DONNEES, &donnees)] {
@@ -81,13 +86,13 @@ fn un(nom: &str, v: &Value, dossier: &Path, plugin: &str) -> Result<ServeurMcp, 
         value: "/projet".into(),
     });
 
-    let commande = v["command"].as_str().ok_or("il n'a pas de commande")?;
+    let commande = v["command"].as_str().ok_or(tr!("il n'a pas de commande"))?;
     let commande = match commande.strip_prefix("./") {
         Some(reste) if dedans(reste) && dossier.join(reste).is_file() => {
             format!("{racine}/{reste}")
         }
         None if !commande.is_empty() && !commande.contains(['/', ' ']) => commande.into(),
-        _ => return Err("sa commande n'est ni un programme ni un fichier du plugin".into()),
+        _ => return Err(tr!("sa commande n'est ni un programme ni un fichier du plugin").into()),
     };
     let depuis = match v["cwd"].as_str() {
         None => racine.clone(),
@@ -101,7 +106,7 @@ fn un(nom: &str, v: &Value, dossier: &Path, plugin: &str) -> Result<ServeurMcp, 
                     .is_some_and(|r| r.is_empty() || r.strip_prefix('/').is_some_and(dedans))
             });
             if !permis {
-                return Err("il part d'un dossier qui n'est pas au plugin".into());
+                return Err(tr!("il part d'un dossier qui n'est pas au plugin").into());
             }
             c
         }
@@ -109,7 +114,7 @@ fn un(nom: &str, v: &Value, dossier: &Path, plugin: &str) -> Result<ServeurMcp, 
     let mut args = vec!["-c".into(), LANCER.into(), depuis, commande];
     for a in v["args"].as_array().into_iter().flatten() {
         args.push(etendre(
-            a.as_str().ok_or("un argument n'est pas un texte")?,
+            a.as_str().ok_or(tr!("un argument n'est pas un texte"))?,
         )?);
     }
     let serveur = ServeurMcp {

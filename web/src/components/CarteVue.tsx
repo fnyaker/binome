@@ -12,6 +12,7 @@ import { type ElementLu, type Hote, creerPontHote } from "../cartes/pont";
 import { noterTravail } from "../cartes/travail";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { lancerDeCarte } from "../flux/lancer";
+import { tr } from "../langues/langue";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
 import { compter } from "../mots";
@@ -329,16 +330,16 @@ export default function CarteVue(props: PropsCarte) {
     return p && p.etat !== "pret" ? { nom: p.nom, etat: p.etat } : null;
   };
   const Manquant = (p: { nom: string; etat: Exclude<PluginDeCarte["etat"], "pret"> }) => (
-    <div class="carte-figee carte-manque" role="group" aria-label="Plugin manquant">
+    <div class="carte-figee carte-manque" role="group" aria-label={tr("Plugin manquant")}>
       <p>
-        <strong>Plugin manquant : {p.nom}</strong>
+        <strong>{tr("Plugin manquant : {nom}", { nom: p.nom })}</strong>
       </p>
       <p class="small">{direManquant(p.etat)}</p>
       <Show
         when={p.etat === "eteint"}
-        fallback={<button onClick={() => window.dispatchEvent(new Event(OUVRIR_PLUGINS))}>Voir les plugins du projet</button>}
+        fallback={<button onClick={() => window.dispatchEvent(new Event(OUVRIR_PLUGINS))}>{tr("Voir les plugins du projet")}</button>}
       >
-        <button onClick={() => void allumer(p.nom)}>Allumer dans ce projet</button>
+        <button onClick={() => void allumer(p.nom)}>{tr("Allumer dans ce projet")}</button>
       </Show>
       <Show when={allumage()}>
         <p class="error small" role="alert">
@@ -428,9 +429,9 @@ export default function CarteVue(props: PropsCarte) {
         </Show>
         <Show when={attendRecharge()}>
           <div class="carte-marques" role="status">
-            <span class="small">Cette carte a changé. La recharger perd ce que tu n'y as pas enregistré.</span>
+            <span class="small">{tr("Cette carte a changé. La recharger perd ce que tu n'y as pas enregistré.")}</span>
             <button class="court" onClick={recharger}>
-              Recharger quand même
+              {tr("Recharger quand même")}
             </button>
           </div>
         </Show>

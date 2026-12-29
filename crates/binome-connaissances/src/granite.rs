@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use binome_langue::tr;
 use candle_core::{D, DType, Device, IndexOp, Result, Tensor};
 use candle_nn::{Embedding, LayerNorm, Linear, Module, VarBuilder, ops};
 use tokenizers::Tokenizer;
@@ -139,7 +140,7 @@ impl Couche {
 impl Granite {
     /// Charge le modèle de ce dossier.
     pub fn charger(dossier: &Path) -> std::result::Result<Granite, String> {
-        let rate = |e: &dyn std::fmt::Display| format!("Modèle de sens illisible : {e}");
+        let rate = |e: &dyn std::fmt::Display| tr!("Modèle de sens illisible : {e}");
         let jetons = Tokenizer::from_file(dossier.join(JETONS)).map_err(|e| rate(&e))?;
         let octets = std::fs::read(dossier.join(POIDS)).map_err(|e| rate(&e))?;
         Granite::assembler(jetons, octets).map_err(|e| rate(&e))
@@ -183,6 +184,6 @@ impl Sens for Granite {
         let v = self
             .passer(&ids[..ids.len().min(MAX_JETONS)])
             .map_err(|e| e.to_string())?;
-        Vecteur::de(&v).ok_or_else(|| "Le modèle a rendu un sens vide.".into())
+        Vecteur::de(&v).ok_or_else(|| tr!("Le modèle a rendu un sens vide.").into())
     }
 }

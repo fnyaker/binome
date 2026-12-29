@@ -7,6 +7,7 @@ import { Show, createSignal } from "solid-js";
 
 import { type Reponses, formulaireGarde, garderFormulaire, reposables } from "../../formulaire";
 import type { ContexteFichier } from "./contexte";
+import { tr } from "../../langues/langue";
 
 export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: () => void) {
   const projet = f.sync.projectId;
@@ -16,7 +17,7 @@ export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: 
   let base = "";
   const garder = (reponses: Reponses | null) => {
     if (!garderFormulaire(projet, f.chemin, reponses && { base, reponses }))
-      f.dire("Ce navigateur n'a plus de place : enregistre le formulaire avant de fermer la page.");
+      f.dire(tr("Ce navigateur n'a plus de place : enregistre le formulaire avant de fermer la page."));
   };
 
   return {
@@ -36,8 +37,8 @@ export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: 
       garder(reste ? r : null);
       f.dire(
         reste
-          ? "Le PDF a changé : tes réponses y sont reposées. Relis avant d'enregistrer."
-          : "Le PDF a changé : il n'a plus les champs que tu remplissais.",
+          ? tr("Le PDF a changé : tes réponses y sont reposées. Relis avant d'enregistrer.")
+          : tr("Le PDF a changé : il n'a plus les champs que tu remplissais."),
       );
     },
     /** pdf.js redessine un champ avec ce que dit le fichier : la réponse d'abord. */
@@ -64,7 +65,7 @@ export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: 
         await f.api.remplacer(f.chemin, new Blob([octets], { type: "application/pdf" }), base);
         garder(null);
         setRempli(false);
-        f.dire("Formulaire enregistré.");
+        f.dire(tr("Formulaire enregistré."));
       } catch (e) {
         f.echouer(e);
       }
@@ -74,8 +75,8 @@ export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: 
       const avant = formulaireGarde(projet, f.chemin);
       garder(null);
       rouvrir();
-      f.dire("Réponses effacées.", {
-        libelle: "Annuler",
+      f.dire(tr("Réponses effacées."), {
+        libelle: tr("Annuler"),
         agir: () => {
           garder(avant?.reponses ?? null);
           rouvrir();
@@ -90,13 +91,11 @@ export function AvisFormulaire(props: { formulaire: ReturnType<typeof creerFormu
   return (
     <Show when={formulaire.rempli()}>
       <div class="code-avis attention" role="status">
-        <span>Tes réponses ne sont pas enregistrées dans le PDF.</span>
+        <span>{tr("Tes réponses ne sont pas enregistrées dans le PDF.")}</span>
         <span class="code-avis-gestes">
-          <button class="court" disabled={formulaire.occupe()} onClick={formulaire.effacer}>
-            Effacer mes réponses
-          </button>
-          <button class="court primary" title="Enregistrer (Ctrl+S)" disabled={formulaire.occupe()} onClick={() => void formulaire.enregistrer()}>
-            {formulaire.occupe() ? "Un instant…" : "Enregistrer"}
+          <button class="court" disabled={formulaire.occupe()} onClick={formulaire.effacer}>{tr("Effacer mes réponses")}</button>
+          <button class="court primary" title={tr("Enregistrer (Ctrl+S)")} disabled={formulaire.occupe()} onClick={() => void formulaire.enregistrer()}>
+            {formulaire.occupe() ? tr("Un instant…") : tr("Enregistrer")}
           </button>
         </span>
       </div>

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use binome_langue::tr;
 use serde::Deserialize;
 
 use crate::detect::find_command;
@@ -48,10 +49,10 @@ pub fn choisir<'a>(
     if let Some(id) = voulu {
         let outil = outils.iter().find(|o| o.id == id).ok_or_else(|| {
             let ids: Vec<&str> = outils.iter().map(|o| o.id.as_str()).collect();
-            format!("Outil inconnu : {id}. Outils connus : {}.", ids.join(", "))
+            tr!("Outil inconnu : {id}. Outils connus : {}.", ids.join(", "))
         })?;
         if !installe(outil) {
-            return Err(format!(
+            return Err(tr!(
                 "{} n'est pas installé sur ce PC (il faut : {}).",
                 outil.name,
                 outil.commands.join(", ")
@@ -68,7 +69,7 @@ pub fn choisir<'a>(
                 .filter(|o| sert(o))
                 .map(|o| o.name.as_str())
                 .collect();
-            format!(
+            tr!(
                 "Aucun outil de capture trouvé sur ce PC. Installe l'un de ceux-ci : {}. Ou envoie une image déjà prise : binome capture --fichier image.png.",
                 noms.join(", ")
             )
@@ -150,7 +151,7 @@ mod tests {
 
         let aucun = message(choix(None, None));
         assert!(aucun.contains("Aucun outil de capture"), "{aucun}");
-        assert!(aucun.contains("grim et slurp, Spectacle"), "{aucun}");
+        assert!(aucun.contains("grim + slurp, Spectacle"), "{aucun}");
         assert!(aucun.contains("--fichier"), "{aucun}");
         assert!(
             !aucun.contains("macOS"),

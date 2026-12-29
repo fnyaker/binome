@@ -8,6 +8,7 @@ import { doigt } from "../ecran";
 import { phraseReserve } from "../reserves";
 import type { ContexteCode } from "./CodeVue";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 /** Le calme attendu avant de chercher. */
 const CALME_MS = 250;
@@ -124,8 +125,8 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
           <input
             ref={props.recherche}
             type="search"
-            aria-label="Chercher un fichier ou un texte"
-            placeholder={doigt() ? "Chercher" : "Chercher (Ctrl+P)"}
+            aria-label={tr("Chercher un fichier ou un texte")}
+            placeholder={doigt() ? tr("Chercher") : tr("Chercher (Ctrl+P)")}
             value={q()}
             onInput={(e) => setQ(e.currentTarget.value)}
             on:keydown={(e: KeyboardEvent) => {
@@ -143,20 +144,18 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
           <Show when={q()}>
             <button
               class="icon mono"
-              aria-label="Respecter les majuscules"
-              title="Respecter les majuscules"
+              aria-label={tr("Respecter les majuscules")}
+              title={tr("Respecter les majuscules")}
               aria-pressed={casse()}
               onClick={() => setCasse((c) => !c)}
-            >
-              Aa
-            </button>
+            >{tr("Aa")}</button>
           </Show>
         </span>
         <Show when={!ctx.seule()}>
           <button
             class="icon"
-            aria-label="Nouveau fichier"
-            title="Nouveau fichier"
+            aria-label={tr("Nouveau fichier")}
+            title={tr("Nouveau fichier")}
             onClick={() => ctx.saisir({ t: "creer", depart: "" })}
           >
             <Icone nom="plus" taille={16} />
@@ -166,23 +165,21 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
       <Show when={erreur()}>
         <div class="code-erreur" role="alert">
           <p class="small">{erreur()}</p>
-          <button class="court" onClick={() => (q().trim() ? setEssai((n) => n + 1) : lire())}>
-            Réessayer
-          </button>
+          <button class="court" onClick={() => (q().trim() ? setEssai((n) => n + 1) : lire())}>{tr("Réessayer")}</button>
         </div>
       </Show>
       <Show
         when={!q().trim()}
         fallback={
           <div class="code-liste" aria-busy={cherche()}>
-            <Show when={trouve()} fallback={<p class="code-attente">{erreur() ? "" : "Recherche…"}</p>}>
+            <Show when={trouve()} fallback={<p class="code-attente">{erreur() ? "" : tr("Recherche…")}</p>}>
               {(t) => (
                 <>
                   <Show when={rien()}>
-                    <p class="code-attente">Rien ne contient « {t().q} ».</p>
+                    <p class="code-attente">{tr("Rien ne contient « {q} ».", { q: t().q })}</p>
                   </Show>
                   <Show when={t().noms.length > 0}>
-                    <h4 class="etiquette">Fichiers</h4>
+                    <h4 class="etiquette">{tr("Fichiers")}</h4>
                     <For each={t().noms}>
                       {(c) => (
                         <button class="code-ligne" classList={{ actif: ouvert() === c }} title={c} onClick={() => ctx.ouvrirFichier(c)}>
@@ -193,7 +190,7 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                     </For>
                   </Show>
                   <Show when={t().fichiers.length > 0}>
-                    <h4 class="etiquette">Dans le texte</h4>
+                    <h4 class="etiquette">{tr("Dans le texte")}</h4>
                     <For each={t().fichiers}>
                       {(f) => (
                         <div role="group" aria-label={f.chemin}>
@@ -220,7 +217,7 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                     </For>
                   </Show>
                   <Show when={t().tronque}>
-                    <p class="code-attente">Seuls les premiers résultats se montrent. Précise ta recherche.</p>
+                    <p class="code-attente">{tr("Seuls les premiers résultats se montrent. Précise ta recherche.")}</p>
                   </Show>
                 </>
               )}
@@ -230,7 +227,7 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
       >
         <Show when={enAttente().length > 0}>
           <div class="code-attendent">
-            <h4 class="etiquette">Pas enregistrés</h4>
+            <h4 class="etiquette">{tr("Pas enregistrés")}</h4>
             <For each={enAttente()}>
               {(c) => (
                 <button class="code-ligne" classList={{ actif: ouvert() === c }} title={c} onClick={() => ctx.ouvrirFichier(c)}>
@@ -242,8 +239,8 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
           </div>
         </Show>
         <Show when={!vide()} fallback={<Vide ctx={ctx} />}>
-          <Show when={lu()} fallback={<p class="code-attente">{erreur() ? "" : "Chargement…"}</p>}>
-            <div class="code-liste" role="tree" aria-label="Fichiers du projet" ref={liste}>
+          <Show when={lu()} fallback={<p class="code-attente">{erreur() ? "" : tr("Chargement…")}</p>}>
+            <div class="code-liste" role="tree" aria-label={tr("Fichiers du projet")} ref={liste}>
               {/* Par chemin : une ligne relue garde le focus. */}
               <For each={rangs().map((r) => r.entree.chemin)}>
                 {(chemin) => {
@@ -272,7 +269,7 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                       </Show>
                       <span class="code-nom">{e.nom}</span>
                       <Show when={nouveau()}>
-                        <span class="code-point" role="img" aria-label="Pas enregistré" title="Pas enregistré" />
+                        <span class="code-point" role="img" aria-label={tr("Pas enregistré")} title={tr("Pas enregistré")} />
                       </Show>
                       <Show when={ctx.reserves().find((x) => x.chemin === e.chemin)}>
                         {(x) => (
@@ -282,15 +279,15 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                         )}
                       </Show>
                       <Show when={e.dossier && racine(e.chemin)}>
-                        <span class="code-mention">{e.ecriture ? "partagé" : "lecture seule"}</span>
+                        <span class="code-mention">{e.ecriture ? tr("partagé") : tr("lecture seule")}</span>
                       </Show>
                       <Show when={e.dossier && e.ecriture && !ctx.seule()}>
                         <span class="code-gestes">
                           <button
                             class="icon"
                             tabindex="-1"
-                            aria-label={`Nouveau fichier dans ${e.nom}`}
-                            title="Nouveau fichier ici"
+                            aria-label={tr("Nouveau fichier dans {nom}", { nom: e.nom })}
+                            title={tr("Nouveau fichier ici")}
                             onClick={(x) => (x.stopPropagation(), ctx.saisir({ t: "creer", depart: `${e.chemin}/` }))}
                           >
                             <Icone nom="plus" taille={14} />
@@ -299,8 +296,8 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                             <button
                               class="icon"
                               tabindex="-1"
-                              aria-label={`Renommer ${e.nom}`}
-                              title="Renommer (F2)"
+                              aria-label={tr("Renommer {nom}", { nom: e.nom })}
+                              title={tr("Renommer (F2)")}
                               onClick={(x) => (x.stopPropagation(), ctx.saisir({ t: "renommer", depart: e.chemin }))}
                             >
                               <Icone nom="crayon" taille={14} />
@@ -313,7 +310,7 @@ export default function CodeFichiers(props: { ctx: ContexteCode; recherche: (el:
                 }}
               </For>
               <Show when={ctx.tronques().size > 0}>
-                <p class="code-attente">Un dossier a trop de fichiers pour les montrer tous. Passe par la recherche.</p>
+                <p class="code-attente">{tr("Un dossier a trop de fichiers pour les montrer tous. Passe par la recherche.")}</p>
               </Show>
             </div>
           </Show>
@@ -341,14 +338,12 @@ export function Nom(props: { chemin: string }) {
 function Vide(props: { ctx: ContexteCode }) {
   return (
     <div class="code-vide vide">
-      <p>Ce dossier est vide.</p>
+      <p>{tr("Ce dossier est vide.")}</p>
       <Show when={!props.ctx.seule()}>
         <Show when={props.ctx.agents().length > 0}>
-          <button class="primary" onClick={() => props.ctx.parler()}>
-            Demander à un agent
-          </button>
+          <button class="primary" onClick={() => props.ctx.parler()}>{tr("Demander à un agent")}</button>
         </Show>
-        <button onClick={() => props.ctx.saisir({ t: "creer", depart: "" })}>Créer un fichier</button>
+        <button onClick={() => props.ctx.saisir({ t: "creer", depart: "" })}>{tr("Créer un fichier")}</button>
       </Show>
     </div>
   );

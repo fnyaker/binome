@@ -4,6 +4,7 @@
 import { type ServeurMcp, sessionToken } from "./api";
 import { demander, direTaille } from "./echange";
 import { propre } from "./fichier";
+import { tr, trn } from "./langues/langue";
 
 export interface Fiche {
   nom: string;
@@ -147,20 +148,21 @@ export function surPlugins(f: () => void): () => void {
 
 // ---- Ce qu'on en dit ----------------------------------------------------------
 
-const compte = (n: number, un: string, plusieurs = `${un}s`) => (n === 0 ? [] : [`${n} ${n === 1 ? un : plusieurs}`]);
 const duGenre = (f: Fiche, genre: string) => f.modeles.filter((m) => m.genre === genre);
 
 export function direContenu(f: Fiche): string {
   return (
     [
-      ...compte(duGenre(f, "carte").length, "carte"),
-      ...compte(duGenre(f, "canevas").length, "canevas", "canevas"),
-      ...compte(duGenre(f, "flux").length, "flux", "flux"),
-      ...compte(f.roles.length, "rôle"),
-      ...compte(f.methodes.length, "méthode"),
-      ...compte(f.serveurs.length, "serveur MCP", "serveurs MCP"),
-      ...compte(f.fichiers, "fichier"),
-    ].join(", ") || "Rien que Binome sache utiliser"
+      duGenre(f, "carte").length && trn(duGenre(f, "carte").length, "{n} carte", "{n} cartes"),
+      duGenre(f, "canevas").length && trn(duGenre(f, "canevas").length, "{n} canevas", "{n} canevas"),
+      duGenre(f, "flux").length && trn(duGenre(f, "flux").length, "{n} flux", "{n} flux"),
+      f.roles.length && trn(f.roles.length, "{n} rôle", "{n} rôles"),
+      f.methodes.length && trn(f.methodes.length, "{n} méthode", "{n} méthodes"),
+      f.serveurs.length && trn(f.serveurs.length, "{n} serveur MCP", "{n} serveurs MCP"),
+      f.fichiers && trn(f.fichiers, "{n} fichier", "{n} fichiers"),
+    ]
+      .filter(Boolean)
+      .join(", ") || tr("Rien que Binome sache utiliser")
   );
 }
 
@@ -168,46 +170,46 @@ export function direContenu(f: Fiche): string {
 export function listerContenu(f: Fiche): { titre: string; noms: string[] }[] {
   const modeles = (genre: string) => duGenre(f, genre).map((m) => (m.description ? `${m.nom} : ${m.description}` : m.nom));
   return [
-    { titre: "Cartes", noms: modeles("carte") },
-    { titre: "Canevas", noms: modeles("canevas") },
-    { titre: "Flux", noms: modeles("flux") },
-    { titre: "Rôles", noms: f.roles },
-    { titre: "Méthodes, pas encore données aux agents", noms: f.methodes },
-    { titre: "Outils pour les agents (serveurs MCP), dans leur conteneur", noms: f.serveurs },
+    { titre: tr("Cartes"), noms: modeles("carte") },
+    { titre: tr("Canevas"), noms: modeles("canevas") },
+    { titre: tr("Flux"), noms: modeles("flux") },
+    { titre: tr("Rôles"), noms: f.roles },
+    { titre: tr("Méthodes, pas encore données aux agents"), noms: f.methodes },
+    { titre: tr("Outils pour les agents (serveurs MCP), dans leur conteneur"), noms: f.serveurs },
   ].filter((g) => g.noms.length > 0);
 }
 
-export const RIEN_DE_PLUS = "Ses cartes ne demandent rien de plus que les autres.";
+export const RIEN_DE_PLUS = tr("Ses cartes ne demandent rien de plus que les autres.");
 
 export function direDeja(d: Examen["deja"]): string {
-  if (d === "identique") return "Déjà installé, à l'identique.";
-  if (d === "autre-version") return "Une autre version est installée : elle reste, et les projets qui s'en servent ne changent pas.";
-  if (d === "autre-contenu") return "Installé dans la même version, avec un autre contenu. Les deux peuvent rester, mais demande-toi d'où vient celui-ci.";
+  if (d === "identique") return tr("Déjà installé, à l'identique.");
+  if (d === "autre-version") return tr("Une autre version est installée : elle reste, et les projets qui s'en servent ne changent pas.");
+  if (d === "autre-contenu") return tr("Installé dans la même version, avec un autre contenu. Les deux peuvent rester, mais demande-toi d'où vient celui-ci.");
   if (d === "remplace")
-    return "Remplace la version installée, partout où elle sert. L'ancienne reste : les réglages d'un projet permettent d'y revenir.";
+    return tr("Remplace la version installée, partout où elle sert. L'ancienne reste : les réglages d'un projet permettent d'y revenir.");
   return "";
 }
 
 /** Pourquoi une mise à jour n'est pas venue seule. */
 export const direEnPlus = (p: Propose): string | null =>
-  p.enPlus.length > 0 ? `Nouvelle version, en attente de ton accord : elle demande plus que celle que tu as. ${p.enPlus.join(" · ")}` : null;
+  p.enPlus.length > 0 ? tr("Nouvelle version, en attente de ton accord : elle demande plus que celle que tu as. {enPlus}", { enPlus: p.enPlus.join(" · ") }) : null;
 
 /** La version que Binome met à jour : la dernière installée d'un plugin de son catalogue. */
 export const seMetAJour = (v: Vu, installes: Vu[]): boolean => v.suivi && versionsDe(installes, v.nom)[0]?.empreinte === v.empreinte;
 
 export function direProjets(projets: Vu["projets"]): string {
-  if (projets.length === 0) return "Aucun projet ne s'en sert";
-  return `${projets.length === 1 ? "Projet" : "Projets"} : ${projets.map((p) => p.nom).join(", ")}`;
+  if (projets.length === 0) return tr("Aucun projet ne s'en sert");
+  return trn(projets.length, "Projet : {noms}", "Projets : {noms}", { noms: projets.map((p) => p.nom).join(", ") });
 }
 
 /** Pourquoi une carte ne se montre pas, et ce qu'on peut y faire. */
 export function direManquant(etat: Exclude<PluginDeCarte["etat"], "pret">): string {
   const raison = {
-    eteint: "Il est éteint dans ce projet.",
-    "en-attente": "Il est arrivé avec le projet et attend ton accord pour s'installer.",
-    absent: "Il n'est pas installé sur ce PC : il faut son fichier ou son adresse.",
+    eteint: tr("Il est éteint dans ce projet."),
+    "en-attente": tr("Il est arrivé avec le projet et attend ton accord pour s'installer."),
+    absent: tr("Il n'est pas installé sur ce PC : il faut son fichier ou son adresse."),
   }[etat];
-  return `${raison} La carte garde son contenu.`;
+  return tr("{raison} La carte garde son contenu.", { raison });
 }
 
 /** Sa version ; avec le début de son empreinte quand deux contenus la portent. */
@@ -249,8 +251,8 @@ export const cocheesAuDepart = (l: Fiche[]): string[] => l.filter((f) => f.redis
 /** Pourquoi un export ne l'emporte pas ; `null` : il peut. */
 export function pourquoiPas(f: Fiche): string | null {
   if (f.redistribuable) return null;
-  const raison = f.licence ? `Sa licence (${f.licence}) ne permet pas de le donner` : "Il ne dit pas sa licence";
-  return `${raison} : seuls son nom, sa version et son adresse partent avec le projet.`;
+  const raison = f.licence ? tr("Sa licence ({licence}) ne permet pas de le donner", { licence: f.licence }) : tr("Il ne dit pas sa licence");
+  return tr("{raison} : seuls son nom, sa version et son adresse partent avec le projet.", { raison });
 }
 
 /** Les proposés qui ne sont pas encore là. */
@@ -259,7 +261,7 @@ export const aProposer = (l: Propose[]): Propose[] => l.filter((p) => !p.install
 /** « Ouvrir avec… » : son nom, et ce qu'il faut télécharger d'abord. */
 export function direOuvrir(a: Avec): string {
   if (a.etat !== "a-telecharger") return a.titre;
-  return `${a.titre} (${a.poids ? `${direTaille(a.poids)} ` : ""}à télécharger)`;
+  return a.poids ? tr("{titre} ({taille} à télécharger)", { titre: a.titre, taille: direTaille(a.poids) }) : tr("{titre} (à télécharger)", { titre: a.titre });
 }
 
 /** L'id d'un modèle de plugin commence par le nom du plugin. */

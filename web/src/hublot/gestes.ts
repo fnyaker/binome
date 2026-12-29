@@ -82,6 +82,7 @@ const MODIFICATEUR = /Control|Alt|Meta/;
 function traduire(e: KeyboardEvent, majTenue: boolean): { code: string } | { texte: string } {
   if ([...e.key].length !== 1) {
     // Verr. Num éteint, le pavé numérique déplace le curseur.
+    // pas-un-texte : le début du code d'une touche
     const pave = e.code.startsWith("Numpad") && e.key !== "Enter";
     return { code: pave || !e.code ? e.key : e.code };
   }

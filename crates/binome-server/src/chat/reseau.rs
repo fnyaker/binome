@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, Weak};
 use binome_core::protocol::{
     ApprovalKind, Permission, PermissionKind, PermissionOption, ServerMsg,
 };
+use binome_langue::{texte, tr};
 use binome_store::AuditKind;
 use binome_store::heritage::ApprovalMode;
 use binome_store::reseau::{Rules, Verdict, covers};
@@ -22,19 +23,21 @@ pub(super) const ALLOW_DOMAIN: &str = "autoriser-domaine";
 const KEEP_BLOCKED: &str = "laisser-bloque";
 
 /// La phrase de la consigne d'un agent dont le conteneur est filtré.
-pub(super) const FILTERED_TEXT: &str = " Le réseau du conteneur est filtré par Binome : un domaine refusé répond 403 Forbidden, et l'humain peut l'autoriser depuis le fil ; réessaie alors.";
+pub(super) const FILTERED_TEXT: &str = texte!(
+    " Le réseau du conteneur est filtré par Binome : un domaine refusé répond 403 Forbidden, et l'humain peut l'autoriser depuis le fil ; réessaie alors."
+);
 
 /// Les choix de la carte d'un domaine refusé.
 fn options() -> Vec<PermissionOption> {
     vec![
         PermissionOption {
             option_id: ALLOW_DOMAIN.into(),
-            name: "Autoriser ce domaine".into(),
+            name: tr!("Autoriser ce domaine").into(),
             kind: PermissionKind::AllowAlways,
         },
         PermissionOption {
             option_id: KEEP_BLOCKED.into(),
-            name: "Laisser bloqué".into(),
+            name: tr!("Laisser bloqué").into(),
             kind: PermissionKind::RejectOnce,
         },
     ]
@@ -82,7 +85,7 @@ impl Policy for NetworkPolicy {
     fn decide(&self, host: &str, port: u16) -> Result<(), String> {
         match self.inner.upgrade() {
             Some(inner) => inner.network_decision(self, host, port),
-            None => Err("le projet est fermé".into()),
+            None => Err(tr!("le projet est fermé").into()),
         }
     }
 }
@@ -90,8 +93,8 @@ impl Policy for NetworkPolicy {
 /// Pourquoi la règle refuse un domaine.
 pub(super) fn reason(verdict: Verdict) -> &'static str {
     match verdict {
-        Verdict::Blocked => "ce domaine est dans la liste noire",
-        _ => "ce domaine n'est dans aucune liste cochée",
+        Verdict::Blocked => tr!("ce domaine est dans la liste noire"),
+        _ => tr!("ce domaine n'est dans aucune liste cochée"),
     }
 }
 
@@ -106,19 +109,21 @@ impl Inner {
         let project = self
             .store
             .project(&self.project_id)
-            .map_err(|e| format!("projet illisible : {e}"))?;
+            .map_err(|e| tr!("projet illisible : {e}"))?;
         // Une recette lancée par l'humain suit les réglages du projet.
         let agent = project.agents.iter().find(|a| a.id == policy.agent_id);
         if agent.is_none() && policy.agent_id != super::recettes::RECETTES {
-            return Err("l'agent n'est plus dans le projet".into());
+            return Err(tr!("l'agent n'est plus dans le projet").into());
         }
         let effective = self.effective(&project, agent.map(|a| &a.overrides));
         let verdict = Rules::of(&effective, &policy.harness).verdict(host);
         let mode = effective.approval(ApprovalKind::Network);
         let session = &policy.session;
         let allowed = match verdict {
-            Verdict::Allowed => Some("autorisé"),
-            _ if session.granted.lock().unwrap().contains(host) => Some("autorisé par l'humain"),
+            Verdict::Allowed => Some(tr!("autorisé")),
+            _ if session.granted.lock().unwrap().contains(host) => {
+                Some(tr!("autorisé par l'humain"))
+            }
             _ if mode == ApprovalMode::First
                 && self
                     .journal
@@ -127,10 +132,13 @@ impl Inner {
                     .is_domain_granted(&policy.agent_id, host)
                     .unwrap_or(false) =>
             {
-                Some("autorisé par l'humain (retenu)")
+                Some(tr!("autorisé par l'humain (retenu)"))
             }
             Verdict::NotListed if policy.mcp_hosts.iter().any(|h| h == host) => {
-                Some("autorisé (serveur MCP)")
+                Some(tr!("autorisé (serveur MCP)"))
+            }
+            Verdict::NotListed if self.web_ouvert(&policy.agent_id, host) => {
+                Some("autorisé (recherche)")
             }
             Verdict::NotListed if mode == ApprovalMode::Auto => Some("autorisé (automatique)"),
             _ => None,
@@ -139,7 +147,7 @@ impl Inner {
         if allowed.is_some() {
             return Ok(());
         }
-        let title = format!("Accès réseau refusé : {host}");
+        let title = tr!("Accès réseau refusé : {host}");
         self.offer_domain(policy, host, title, mode == ApprovalMode::First);
         Err(reason(verdict).into())
     }
@@ -154,7 +162,7 @@ impl Inner {
         allowed: Option<&str>,
         verdict: Verdict,
     ) {
-        let outcome = allowed.unwrap_or("refusé");
+        let outcome = allowed.unwrap_or(tr!("refusé"));
         let detail = if allowed.is_some() {
             ""
         } else {
@@ -220,7 +228,7 @@ impl Inner {
             AuditKind::Approval,
             &title,
             super::securite::kind_label(ApprovalKind::Network),
-            "demandée",
+            tr!("demandée"),
         );
         let (inner, agent, host) = (
             Arc::downgrade(self),

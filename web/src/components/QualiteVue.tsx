@@ -6,6 +6,7 @@ import { direMesure, GENRES, barres, chiffres, parGenre, plusLong } from "../qua
 import { ilYA } from "../quand";
 import type { ProjectSync } from "../sync";
 import ActionsCarte from "./ActionsCarte";
+import { tr } from "../langues/langue";
 
 /** La carte Qualité (docs/qualite.md) : ce que valent les tests du projet. */
 export default function QualiteVue(props: {
@@ -45,11 +46,8 @@ export default function QualiteVue(props: {
         </Show>
         <Show when={vide()}>
           <div class="carte-figee">
-            <p>Rien à mesurer pour l'instant.</p>
-            <p class="muted small">
-              Quand un agent te montre une version, Binome lance tous les tests du projet (la recette « tester ») et range
-              ici leur résultat. Les bugs que tu signales dans la carte Aperçu s'y ajoutent.
-            </p>
+            <p>{tr("Rien à mesurer pour l'instant.")}</p>
+            <p class="muted small">{tr("Quand un agent te montre une version, Binome lance tous les tests du projet (la recette « tester ») et range ici leur résultat. Les bugs que tu signales dans la carte Aperçu s'y ajoutent.")}</p>
           </div>
         </Show>
         <Show when={!vide() && lue()}>
@@ -70,7 +68,7 @@ export default function QualiteVue(props: {
               </dl>
               <Show when={q().mesures.length}>
                 <section aria-labelledby="qualite-duree">
-                  <h3 id="qualite-duree" class="small">Durée de chaque passage</h3>
+                  <h3 id="qualite-duree" class="small">{tr("Durée de chaque passage")}</h3>
                   <ol class="qualite-barres" role="list">
                     <For each={barres(q())}>
                       {(b) => (
@@ -87,16 +85,16 @@ export default function QualiteVue(props: {
                     </For>
                   </ol>
                   <p class="muted small qualite-legende">
-                    <span class="qualite-cle" aria-hidden="true" /> réussis
-                    <span class="qualite-cle echec" aria-hidden="true" /> échoués
-                    <span aria-hidden="true">≠</span> autre résultat sur le même code
-                    <span>La plus haute barre : {plusLong(q())}.</span>
+                    <span class="qualite-cle" aria-hidden="true" /> {tr("réussis||passages des tests")}
+                    <span class="qualite-cle echec" aria-hidden="true" /> {tr("échoués||passages des tests")}
+                    <span aria-hidden="true">≠</span> {tr("autre résultat sur le même code")}
+                    <span>{tr("La plus haute barre : {duree}.", { duree: plusLong(q()) })}</span>
                   </p>
                 </section>
               </Show>
               <Show when={creux().length}>
                 <section>
-                  <h3 class="small">Ces tests semblent ne rien vérifier</h3>
+                  <h3 class="small">{tr("Ces tests semblent ne rien vérifier")}</h3>
                   <ul class="qualite-liste small" role="list">
                     <For each={creux()}>{(c) => <li class="mono">{c}</li>}</For>
                   </ul>
@@ -104,17 +102,17 @@ export default function QualiteVue(props: {
               </Show>
               <Show when={q().bugs.length}>
                 <section>
-                  <h3 class="small">Bugs que les tests ont laissé passer</h3>
+                  <h3 class="small">{tr("Bugs que les tests ont laissé passer")}</h3>
                   <p class="muted small">
-                    Il manquait : {parGenre(q()).map((g) => `${GENRES[g.genre]} (${g.nombre})`).join(", ")}.
+                    {tr("Il manquait : {genres}.", { genres: parGenre(q()).map((g) => `${GENRES[g.genre]} (${g.nombre})`).join(", ") })}
                   </p>
                   <ul class="qualite-liste small" role="list">
                     <For each={[...q().bugs].reverse()}>
                       {(b) => (
                         <li>
-                          <span>{b.resume || "Sans description"}</span>
+                          <span>{b.resume || tr("Sans description")}</span>
                           <span class="muted">
-                            {ilYA(b.quand, Date.now())}, {b.test ? `attrapé par ${b.test}` : "pas encore de test"}
+                            {ilYA(b.quand, Date.now())}, {b.test ? tr("attrapé par {test}", { test: b.test }) : tr("pas encore de test")}
                           </span>
                         </li>
                       )}

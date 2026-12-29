@@ -17,6 +17,7 @@ import {
   sansPage,
 } from "../apercu";
 import ApercuServices from "./ApercuServices";
+import { tr } from "../langues/langue";
 
 /** Le début se relit à ce rythme ; après ce temps sans réponse, on dit pourquoi. */
 const RELECTURE_MS = 1000;
@@ -73,9 +74,9 @@ export default function ApercuAccueil(props: {
           when={!props.tableau.erreur}
           fallback={
             <>
-              <p>Binome ne peut pas lire les recettes du projet.</p>
+              <p>{tr("Binome ne peut pas lire les recettes du projet.")}</p>
               <div class="apercu-gestes">
-                <Demander texte={demandes.corriger(props.recette, props.tableau.erreur!)}>Demander à {props.agent} de corriger</Demander>
+                <Demander texte={demandes.corriger(props.recette, props.tableau.erreur!)}>{tr("Demander à {agent} de corriger", { agent: props.agent })}</Demander>
               </div>
             </>
           }
@@ -98,18 +99,15 @@ export default function ApercuAccueil(props: {
                   when={props.execution!.bureau}
                   fallback={
                     <>
-                      <p>Les services tournent. Aucun ne publie de page à montrer ici.</p>
+                      <p>{tr("Les services tournent. Aucun ne publie de page à montrer ici.")}</p>
                       <Services />
                     </>
                   }
                 >
                   <p>
-                    <strong>L'application est ouverte sur ton bureau.</strong>
+                    <strong>{tr("L'application est ouverte sur ton bureau.")}</strong>
                   </p>
-                  <p>
-                    Elle a accès à ton écran, au son et au processeur graphique. Pour la garder dans cette carte : Réglages,
-                    « Applications à fenêtre ».
-                  </p>
+                  <p>{tr("Elle a accès à ton écran, au son et au processeur graphique. Pour la garder dans cette carte : Réglages, « Applications à fenêtre ».")}</p>
                 </Show>
               </Show>
             }
@@ -125,42 +123,37 @@ export default function ApercuAccueil(props: {
                       fallback={
                         <>
                           <p>
-                            <strong>Rien à montrer pour l'instant.</strong>
+                            <strong>{tr("Rien à montrer pour l'instant.")}</strong>
                           </p>
-                          <p>
-                            Binome ne reconnaît pas encore d'application dans le projet. Dès qu'il en voit une, elle
-                            s'affiche ici.
-                          </p>
+                          <p>{tr("Binome ne reconnaît pas encore d'application dans le projet. Dès qu'il en voit une, elle s'affiche ici.")}</p>
                           <div class="apercu-gestes">
-                            <Demander texte={demandes.preparer(props.recette)}>Demander à {props.agent} de le préparer</Demander>
-                            <Saisir>Donner une commande</Saisir>
+                            <Demander texte={demandes.preparer(props.recette)}>{tr("Demander à {agent} de le préparer", { agent: props.agent })}</Demander>
+                            <Saisir>{tr("Donner une commande")}</Saisir>
                           </div>
                         </>
                       }
                     >
-                      <p>Quelle application montrer ?</p>
+                      <p>{tr("Quelle application montrer ?")}</p>
                       <ul class="apercu-recettes" role="list">
                         <For each={applications()}>
                           {(a) => (
                             <li>
                               <strong>{a.dossier}</strong>
                               <span class="mono small apercu-commande" title={a.commande}>{a.commande}</span>
-                              <button class="small" aria-label={`Montrer ${a.dossier}`} onClick={() => props.onProposer(a.dossier)}>
-                                Montrer
-                              </button>
+                              <button class="small" aria-label={tr("Montrer {dossier}", { dossier: a.dossier })} onClick={() => props.onProposer(a.dossier)}>{tr("Montrer")}</button>
                             </li>
                           )}
                         </For>
                       </ul>
-                      <Saisir>Une autre commande</Saisir>
+                      <Saisir>{tr("Une autre commande")}</Saisir>
                     </Show>
                   }
                 >
-                  <p>Binome a reconnu une application. Pour la montrer, il lancera :</p>
+                  <p>{tr("Binome a reconnu une application. Pour la montrer, il lancera :")}</p>
                   <p class="mono small">{quoi(proposee()!)}</p>
                   <div class="apercu-gestes">
-                    <button class="primary" onClick={() => props.onProposer()}>Montrer l'application</button>
-                    <Saisir>Une autre commande</Saisir>
+                    <button class="primary" onClick={() => props.onProposer()}>{tr("Montrer l'application")}</button>
+                    <Saisir>{tr("Une autre commande")}</Saisir>
                   </div>
                 </Show>
               }
@@ -169,21 +162,18 @@ export default function ApercuAccueil(props: {
                 {enEchec(props.execution)
                   ? direEchec(props.execution!)
                   : definition()?.compose
-                    ? "Les services ne tournent pas."
-                    : "L'application ne tourne pas."}
+                    ? tr("Les services ne tournent pas.")
+                    : tr("L'application ne tourne pas.")}
               </p>
               <Show when={definition()?.compose} fallback={<p class="mono small">{definition()?.commande}</p>}>
                 <Services />
               </Show>
               <Show when={definition()?.ecran}>
-                <p class="small">
-                  Sa fenêtre s'affiche dans cette carte, où tu la pilotes. Pour l'ouvrir sur ton bureau : Réglages,
-                  « Applications à fenêtre ».
-                </p>
+                <p class="small">{tr("Sa fenêtre s'affiche dans cette carte, où tu la pilotes. Pour l'ouvrir sur ton bureau : Réglages, « Applications à fenêtre ».")}</p>
               </Show>
               <div class="apercu-gestes">
                 <button class="primary" onClick={props.onLancer}>
-                  {definition()?.compose ? "Lancer les services" : "Lancer l'application"}
+                  {definition()?.compose ? tr("Lancer les services") : tr("Lancer l'application")}
                 </button>
                 <Show when={enEchec(props.execution)}>
                   <Demander
@@ -192,12 +182,10 @@ export default function ApercuAccueil(props: {
                         ? demandes.services(definition()!.compose!, props.execution!.resume ?? "")
                         : demandes.corriger(props.recette, props.execution!.resume ?? "")
                     }
-                  >
-                    Demander à {props.agent} de corriger
-                  </Demander>
+                  >{tr("Demander à {agent} de corriger", { agent: props.agent })}</Demander>
                 </Show>
                 <Show when={!definition()?.compose}>
-                  <Saisir>Changer la commande</Saisir>
+                  <Saisir>{tr("Changer la commande")}</Saisir>
                 </Show>
               </div>
             </Show>
@@ -234,7 +222,9 @@ function Demarrage(props: {
   return (
     <>
       <p role="status">
-        {props.execution.services ? "Les services démarrent" : "L'application démarre"}… {secondes()} s
+        {props.execution.services
+          ? tr("Les services démarrent… {secondes} s", { secondes: secondes() })
+          : tr("L'application démarre… {secondes} s", { secondes: secondes() })}
       </p>
       <pre class="apercu-debut mono small">{finJournal(journal.latest ?? "", LIGNES)}</pre>
       <Show
@@ -247,8 +237,8 @@ function Demarrage(props: {
       >
         {(port) => (
           <>
-            <p class="small">L'application annonce le port {port()}, Binome en attend un autre.</p>
-            <button onClick={() => props.onPort(port())}>Montrer le port {port()}</button>
+            <p class="small">{tr("L'application annonce le port {port}, Binome en attend un autre.", { port: port() })}</p>
+            <button onClick={() => props.onPort(port())}>{tr("Montrer le port {port}", { port: port() })}</button>
           </>
         )}
       </Show>
@@ -274,33 +264,40 @@ function SaisieCommande(props: {
       }}
     >
       <label class="small">
-        Commande qui lance l'application
+        {tr("Commande qui lance l'application")}
         <input
           class="mono"
           required
           ref={(champ) => queueMicrotask(() => champ.focus())}
+          // pas-un-texte : exemple de commande
           placeholder="npm run dev -- --port $PORT"
           value={commande()}
           onInput={(e) => setCommande(e.currentTarget.value)}
         />
       </label>
       <label class="small">
-        Dossier (vide : la racine du projet)
-        <input class="mono" placeholder="web" value={dossier()} onInput={(e) => setDossier(e.currentTarget.value)} />
+        {tr("Dossier (vide : la racine du projet)")}
+        <input
+          class="mono"
+          // pas-un-texte : exemple de dossier
+          placeholder="web"
+          value={dossier()}
+          onInput={(e) => setDossier(e.currentTarget.value)}
+        />
       </label>
       <label class="small apercu-case">
         <input type="checkbox" checked={ecran()} onChange={(e) => setEcran(e.currentTarget.checked)} />
-        Elle ouvre une fenêtre (GTK, Qt, un jeu…), pas une page web
+        {tr("Elle ouvre une fenêtre (GTK, Qt, un jeu…), pas une page web")}
       </label>
       <Show when={!ecran()}>
         <label class="small">
-          Port (vide : celui que Binome donne dans $PORT)
+          {tr("Port (vide : celui que Binome donne dans $PORT)")}
           <input type="number" min="1" max="65535" value={port()} onInput={(e) => setPort(e.currentTarget.value)} />
         </label>
       </Show>
       <div class="picker-actions">
-        <button class="primary" disabled={!commande().trim()}>Enregistrer et lancer</button>
-        <button type="button" class="ghost" onClick={props.onAnnuler}>Annuler</button>
+        <button class="primary" disabled={!commande().trim()}>{tr("Enregistrer et lancer")}</button>
+        <button type="button" class="ghost" onClick={props.onAnnuler}>{tr("Annuler")}</button>
       </div>
     </form>
   );

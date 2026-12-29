@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use binome_langue::{dire, texte, tr};
 use loro::event::Diff;
 use loro::{
     Container, Index, LoroDoc, LoroMap, LoroText, LoroValue, Subscription, ValueOrContainer,
@@ -19,9 +20,11 @@ use crate::schema;
 use crate::{CoreError, Result, cadres};
 
 /// Dit quand Loro n'a plus l'historique d'avant un moment.
-pub const PERDU: &str = "L'historique du projet ne remonte plus jusqu'à ce moment : Binome ne peut pas montrer le canevas d'alors.";
+pub const PERDU: &str = texte!(
+    "L'historique du projet ne remonte plus jusqu'à ce moment : Binome ne peut pas montrer le canevas d'alors."
+);
 /// Dit quand il n'y a rien à reprendre.
-pub const DEJA: &str = "Le canevas est déjà comme à ce moment.";
+pub const DEJA: &str = texte!("Le canevas est déjà comme à ce moment.");
 
 /// Ce qu'une reprise ne rend pas : les accords donnés à une carte. Celle qui
 /// est là garde les siens ; celle qui revient les redemande.
@@ -111,7 +114,7 @@ impl Relecture {
                 .iter()
                 .any(|(pair, &fin)| version.get(pair).copied().unwrap_or(0) < fin)
         {
-            return Err(CoreError::Refus(PERDU.into()));
+            return Err(CoreError::Refus(dire(PERDU).into()));
         }
         self.doc.checkout(&self.doc.vv_to_frontiers(&version))?;
         Ok(std::mem::take(&mut *self.vus.lock().unwrap()))
@@ -187,7 +190,7 @@ pub fn reprendre(doc: &LoroDoc, passe: &LoroDoc, canevas: &str) -> Result<Vec<St
     ops::canvas_name(doc, canevas)?;
     if ops::canvas_name(passe, canevas).is_err() {
         return Err(CoreError::Refus(
-            "Ce canevas n'existait pas encore à ce moment.".into(),
+            tr!("Ce canevas n'existait pas encore à ce moment.").into(),
         ));
     }
     let mut ids: BTreeSet<String> = ops::elements_of(passe, canevas).into_iter().collect();
@@ -207,7 +210,7 @@ pub fn reprendre(doc: &LoroDoc, passe: &LoroDoc, canevas: &str) -> Result<Vec<St
         }
     }
     if !change {
-        return Err(CoreError::Refus(DEJA.into()));
+        return Err(CoreError::Refus(dire(DEJA).into()));
     }
     Ok(ops::elements_of(passe, canevas))
 }

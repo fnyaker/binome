@@ -5,6 +5,7 @@ use std::path::Path;
 
 use binome_connaissances::decoupe::{self, Passage};
 use binome_core::fichiers::{DEBUT_TEXTE, est_texte};
+use binome_langue::texte;
 use binome_store::coffre::Masque;
 
 use super::pdf;
@@ -14,18 +15,27 @@ use crate::code::disque::{self, Lu, Ouvert};
 use crate::documents;
 use crate::room::Room;
 
-pub(super) const SECRETS: &str = "fichiers de secrets";
-pub(super) const REGLAGE: &str = "écartés par les réglages";
-pub(super) const PLEIN: &str = "index plein";
-const MEDIAS: &str = "images, sons et vidéos";
-const BINAIRES: &str = "fichiers sans texte";
-const GROS: &str = "textes de plus de 1 Mio";
-const GROS_PDF: &str = "PDF de plus de 50 Mio";
-const PDF_ILLISIBLE: &str = "PDF illisibles";
-const PDF_VIDE: &str = "PDF sans texte (numérisés)";
-const CLASSEUR: &str = "classeurs illisibles";
-const A_CONVERTIR: &str = "documents jamais ouverts dans une carte Fichier";
-pub(super) const ILLISIBLE: &str = "fichiers illisibles";
+// Pourquoi un fichier n'a pas de passage. L'index garde ces textes en français :
+// `en_mots` les traduit là où ils se montrent.
+pub(super) const SECRETS: &str = texte!("fichiers de secrets");
+pub(super) const REGLAGE: &str = texte!("écartés par les réglages");
+pub(super) const PLEIN: &str = texte!("index plein");
+pub(super) const CONVERSATIONS_EN_TROP: &str =
+    texte!("conversations importées trop anciennes pour la place");
+const MEDIAS: &str = texte!("images, sons et vidéos");
+const BINAIRES: &str = texte!("fichiers sans texte");
+const GROS: &str = texte!("textes de plus de 1 Mio");
+const GROS_PDF: &str = texte!("PDF de plus de 50 Mio");
+const PDF_ILLISIBLE: &str = texte!("PDF illisibles");
+const PDF_VIDE: &str = texte!("PDF sans texte (numérisés)");
+const CLASSEUR: &str = texte!("classeurs illisibles");
+const A_CONVERTIR: &str = texte!("documents jamais ouverts dans une carte Fichier");
+pub(super) const ILLISIBLE: &str = texte!("fichiers illisibles");
+
+/// Une raison d'écarter un fichier, dans la langue de Binome.
+pub(super) fn en_mots(raison: &str) -> String {
+    binome_langue::traduit(raison).unwrap_or(raison).to_string()
+}
 
 /// Ce qu'un fichier donne à l'index.
 #[derive(Debug, PartialEq, Eq)]
@@ -137,6 +147,12 @@ fn classeur(feuilles: &[(String, String)], masque: &Masque) -> Vec<Passage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reason_without_translation_stays_as_it_was_kept() {
+        assert_eq!(en_mots(PLEIN), "index plein");
+        assert_eq!(en_mots("une raison d'avant"), "une raison d'avant");
+    }
 
     #[test]
     fn a_workbook_is_read_sheet_by_sheet_without_its_secrets() {

@@ -1,0 +1,12 @@
+{
+  "Avant chaque envoi de code, un agent relit les changements ; un problème grave bloque l'envoi.": "Before code is pushed, an agent reviews the changes; a serious problem blocks the push.",
+  "Bloquer": "Block",
+  "Chaque problème : fichier, ligne, pourquoi": "Each problem: file, line, why",
+  "Départ": "Start",
+  "Laisser partir": "Let it go",
+  "Problème grave": "Serious problem",
+  "Relecture": "Review",
+  "Relire avant push": "Review before push",
+  "Relis ces changements avant leur envoi sur {{ entree.distant }}, branche {{ entree.branche }}. Cherche les vrais bugs, les secrets oubliés et les fichiers qui n'ont rien à faire là. Le style ne compte pas.\n\nCommits :\n{{ entree.commits }}\n\nChangements :\n{{ entree.diff }}": "Review these changes before they are pushed to {{ entree.distant }}, branch {{ entree.branche }}. Look for real bugs, forgotten secrets and files that do not belong there. Style does not matter.\n\nCommits:\n{{ entree.commits }}\n\nChanges:\n{{ entree.diff }}",
+  "Vrai s'il ne faut pas envoyer ce code": "True if this code must not be pushed"
+}

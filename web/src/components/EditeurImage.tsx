@@ -4,14 +4,15 @@ import { Cadre, Point, cadre, mosaique, versImage } from "../captures";
 import { errorText } from "../dossiers";
 import Modal from "./Modal";
 import { Image, encoder, toile } from "./imagesNavigateur";
+import { tr } from "../langues/langue";
 
 type Outil = "recadrer" | "flouter" | "dessiner";
 type Geste = { t: "recadrer"; zone: Cadre } | { t: "flouter"; zone: Cadre } | { t: "dessiner"; points: Point[] };
 
 const OUTILS: { id: Outil; nom: string; aide: string }[] = [
-  { id: "recadrer", nom: "Recadrer", aide: "Trace le cadre à garder." },
-  { id: "flouter", nom: "Flouter", aide: "Trace la zone à flouter : ses pixels sont effacés, l'original ne part pas." },
-  { id: "dessiner", nom: "Dessiner", aide: "Dessine sur l'image." },
+  { id: "recadrer", nom: tr("Recadrer"), aide: tr("Trace le cadre à garder.") },
+  { id: "flouter", nom: tr("Flouter"), aide: tr("Trace la zone à flouter : ses pixels sont effacés, l'original ne part pas.") },
+  { id: "dessiner", nom: tr("Dessiner"), aide: tr("Dessine sur l'image.") },
 ];
 
 /** Recadrer, flouter une zone, dessiner, avant l'envoi. L'image validée
@@ -121,8 +122,8 @@ export default function EditeurImage(props: {
   const pour = (v: number, total: number) => `${(100 * v) / total}%`;
 
   return (
-    <Modal title={`Retoucher ${props.nom}`} wide onClose={props.onClose}>
-      <div class="editeur-outils" role="radiogroup" aria-label="Outil">
+    <Modal title={tr("Retoucher {nom}", { nom: props.nom })} wide onClose={props.onClose}>
+      <div class="editeur-outils" role="radiogroup" aria-label={tr("Outil")}>
         <For each={OUTILS}>
           {(o) => (
             <button role="radio" class="ghost small" classList={{ active: outil() === o.id }} aria-checked={outil() === o.id} onClick={() => setOutil(o.id)}>
@@ -130,15 +131,13 @@ export default function EditeurImage(props: {
             </button>
           )}
         </For>
-        <button class="ghost small" disabled={gestes().length === 0} onClick={() => noter(gestes().slice(0, -1))}>
-          Annuler le geste
-        </button>
+        <button class="ghost small" disabled={gestes().length === 0} onClick={() => noter(gestes().slice(0, -1))}>{tr("Annuler le geste")}</button>
       </div>
       <p class="muted small">{OUTILS.find((o) => o.id === outil())!.aide}</p>
       <div class="editeur-image">
         <canvas
           ref={vue}
-          aria-label="Image à retoucher"
+          aria-label={tr("Image à retoucher")}
           onPointerDown={appuyer}
           onPointerMove={bouger}
           onPointerUp={lacher}
@@ -162,8 +161,8 @@ export default function EditeurImage(props: {
         <p class="error small" role="alert">{erreur()}</p>
       </Show>
       <div class="picker-actions">
-        <button disabled={!pret()} onClick={() => void valider()}>Joindre</button>
-        <button class="ghost" onClick={props.onClose}>Annuler</button>
+        <button disabled={!pret()} onClick={() => void valider()}>{tr("Joindre")}</button>
+        <button class="ghost" onClick={props.onClose}>{tr("Annuler")}</button>
       </div>
     </Modal>
   );

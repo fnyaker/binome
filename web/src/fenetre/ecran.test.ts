@@ -179,3 +179,22 @@ describe("le clavier d'un téléphone", () => {
     expect(dit()).toBe("");
   });
 });
+
+it("en anglais, traduit ce qui est écrit dans la page, et rien ne reste en français", async () => {
+  document.documentElement.lang = "en";
+  const { lireDuDepot } = await import("../../essais/depot");
+  const page = lireDuDepot("crates/binome-server/src/recettes/ecran.html").toString();
+  document.body.innerHTML = page.replace(/<style>[^]*?<\/style>|<script[^>]*><\/script>/g, "");
+  vi.resetModules();
+  await import("./ecran");
+  document.documentElement.lang = "";
+  const { default: en } = await import("./ecran.en.json");
+  expect(document.title).toBe("App screen");
+  expect(saisie().getAttribute("aria-label")).toBe("Type in the app");
+  expect(document.getElementById("clavier")!.textContent).toBe("Keyboard");
+  expect(dit()).toBe("Connecting to the app screen…");
+  for (const cle of ["<title>", 'aria-label="', '<button id="clavier" type="button">', '<p id="dit" role="status">']) {
+    const texte = page.split(cle)[1].split(/["<]/)[0];
+    expect(Object.keys(en)).toContain(texte);
+  }
+});

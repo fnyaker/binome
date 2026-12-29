@@ -7,11 +7,15 @@ import { moi, relireMoi } from "../moi";
 import { Choix, Nombre } from "./Champs";
 import LigneAppareil, { type Depart } from "./LigneAppareil";
 import Ligne, { Groupe } from "./Ligne";
+import { fragments, tr } from "../langues/langue";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
-  { valeur: "tailscale", libelle: "Par Tailscale (conseillé)" },
-  { valeur: "certificat", libelle: "Réseau local, avec un certificat" },
+  { valeur: "tailscale", libelle: tr("Par Tailscale (conseillé)") },
+  { valeur: "certificat", libelle: tr("Réseau local, avec un certificat") },
 ];
+
+/** Une phrase dont l'adresse ou la commande (`<code>`) s'écrit en chasse fixe. */
+const avecCode = (texte: string) => fragments(texte).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte));
 
 /** Rubrique « Accès depuis un téléphone » : l'ouvrir, associer un appareil,
  * le retirer (docs/acces-distant.md). Sur un appareil du propriétaire, elle
@@ -74,8 +78,8 @@ export default function AccesSection() {
         const e = await api.acces().catch(() => undefined);
         if (e) mutate(e);
         const venu = e && nouveau(avant, e.appareils);
-        if (venu) setFait(`« ${venu.nom} » est associé.`);
-        else if (Date.now() > fin) setFait("Le code n'est plus valable : demandes-en un autre.");
+        if (venu) setFait(tr("« {nom} » est associé.", { nom: venu.nom }));
+        else if (Date.now() > fin) setFait(tr("Le code n'est plus valable : demandes-en un autre."));
         else return;
         finirCode();
       }, 2000);
@@ -86,7 +90,7 @@ export default function AccesSection() {
   const retirer = (a: AppareilAssocie) =>
     void agir(async () => {
       const e = await api.retirerAppareil(a.id);
-      setFait(`« ${a.nom} » n'a plus accès à Binome.`);
+      setFait(tr("« {nom} » n'a plus accès à Binome.", { nom: a.nom }));
       return e;
     });
   /** Se retirer soi-même : la suite se lit sur la page, qui change. */
@@ -104,8 +108,8 @@ export default function AccesSection() {
 
   return (
     <section class="acces">
-      <Groupe titre="Accès depuis un téléphone" aide="Seuls les appareils que tu associes entrent, en HTTPS, jamais depuis Internet.">
-        <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : "Chargement…"}</p>}>
+      <Groupe titre={tr("Accès depuis un téléphone")} aide={tr("Seuls les appareils que tu associes entrent, en HTTPS, jamais depuis Internet.")}>
+        <Show when={lu()} fallback={<p class="liste-vide">{etat.error ? errorText(etat.error) : tr("Chargement…")}</p>}>
           {(e) => {
             const m = () => mode() ?? e().reglages.mode;
             const ouvert = () => e().adresse !== null;
@@ -117,14 +121,12 @@ export default function AccesSection() {
                 <Show
                   when={moi().surLaMachine}
                   fallback={
-                    <p class="acces-note acces-ailleurs">
-                      L'accès s'ouvre, se ferme et se règle sur la machine où tourne Binome : le fermer d'ici te couperait sans retour.
-                    </p>
+                    <p class="acces-note acces-ailleurs">{tr("L'accès s'ouvre, se ferme et se règle sur la machine où tourne Binome : le fermer d'ici te couperait sans retour.")}</p>
                   }
                 >
                   <Ligne
-                    nom="Comment le téléphone joint Binome"
-                    aide={m() === "tailscale" ? "Tailscale relie tes appareils entre eux, chez toi comme dehors. Gratuit pour un usage personnel." : undefined}
+                    nom={tr("Comment le téléphone joint Binome")}
+                    aide={m() === "tailscale" ? tr("Tailscale relie tes appareils entre eux, chez toi comme dehors. Gratuit pour un usage personnel.") : undefined}
                   >
                     {(l) => (
                       <Choix
@@ -145,27 +147,32 @@ export default function AccesSection() {
                         <ol>
                           <Show when={quoi() === "installer"}>
                             <li>
-                              Installe Tailscale sur cette machine et sur le téléphone :{" "}
-                              <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
-                                tailscale.com/download
-                              </a>
+                              {fragments(tr("Installe Tailscale sur cette machine et sur le téléphone : <a>tailscale.com/download</a>")).map((f) =>
+                                f.balise ? (
+                                  <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">
+                                    {f.texte}
+                                  </a>
+                                ) : (
+                                  f.texte
+                                ),
+                              )}
                             </li>
                           </Show>
                           <li>
-                            Connecte-le sur les deux, avec le même compte (sur cette machine : <span class="mono">sudo tailscale up</span>).
+                            {avecCode(tr("Connecte-le sur les deux, avec le même compte (sur cette machine : <code>sudo tailscale up</code>)."))}
                           </li>
                         </ol>
                         <button class="petit" disabled={etat.loading} onClick={() => void refetch()}>
-                          {etat.loading ? "Vérification…" : "C'est fait, vérifier"}
+                          {etat.loading ? tr("Vérification…") : tr("C'est fait, vérifier")}
                         </button>
                       </div>
                     )}
                   </Show>
                   <Show when={sansReseau()}>
-                    <p class="acces-note">Cette machine n'est sur aucun réseau local : connecte-la au même Wi-Fi que le téléphone.</p>
+                    <p class="acces-note">{tr("Cette machine n'est sur aucun réseau local : connecte-la au même Wi-Fi que le téléphone.")}</p>
                   </Show>
                   <Show when={pret()}>
-                  <Ligne nom={m() === "tailscale" ? "Nom de cette machine dans Tailscale" : "Adresse de cette machine sur le réseau"}>
+                  <Ligne nom={m() === "tailscale" ? tr("Nom de cette machine dans Tailscale") : tr("Adresse de cette machine sur le réseau")}>
                     {(l) => (
                       <input
                         {...l}
@@ -177,7 +184,7 @@ export default function AccesSection() {
                       />
                     )}
                   </Ligne>
-                  <Ligne nom="Aperçus d'applications à la fois" aide="Chacun prend un port de cette machine.">
+                  <Ligne nom={tr("Aperçus d'applications à la fois")} aide={tr("Chacun prend un port de cette machine.")}>
                     {(l) => (
                       <Nombre {...l} min={0} max={8} disabled={ouvert()} valeur={apercus() ?? e().reglages.apercus} onChange={setApercus} />
                     )}
@@ -186,18 +193,22 @@ export default function AccesSection() {
                 </Show>
                 <Show when={ouvert() && m() === "certificat"}>
                   <p class="acces-note">
-                    Une fois par téléphone, avant de l'associer : ouvre-y <span class="mono">{e().adresse}/certificat-binome.crt</span> malgré l'avertissement,
-                    puis installe ce certificat dans ses réglages de sécurité.
+                    {avecCode(
+                      tr(
+                        "Une fois par téléphone, avant de l'associer : ouvre-y <code>{adresse}/certificat-binome.crt</code> malgré l'avertissement, puis installe ce certificat dans ses réglages de sécurité.",
+                        { adresse: e().adresse },
+                      ),
+                    )}
                   </p>
                 </Show>
                 <Show when={!ouvert() && m() === "tailscale" && erreur() && e().tailscale.commandes.length > 0}>
                   <details class="acces-note">
-                    <summary>Les commandes que Binome lance</summary>
+                    <summary>{tr("Les commandes que Binome lance")}</summary>
                     <pre class="small">{e().tailscale.commandes.join("\n")}</pre>
                   </details>
                 </Show>
                 <Show when={ouvert()}>
-                  <Ligne nom="Le prochain appareil est à moi" aide="Il pourra tout faire dans Binome, terminal compris, et associer d'autres appareils. Jamais pour quelqu'un d'autre.">
+                  <Ligne nom={tr("Le prochain appareil est à moi")} aide={tr("Il pourra tout faire dans Binome, terminal compris, et associer d'autres appareils. Jamais pour quelqu'un d'autre.")}>
                     {(l) => (
                       <input
                         {...l}
@@ -217,7 +228,7 @@ export default function AccesSection() {
                   <Show when={e().adresse}>
                     {(a) => (
                       <p role="status">
-                        Ouvert à l'adresse <span class="mono">{a()}</span>
+                        {avecCode(tr("Ouvert à l'adresse <code>{adresse}</code>", { adresse: a() }))}
                       </p>
                     )}
                   </Show>
@@ -237,18 +248,14 @@ export default function AccesSection() {
                     when={ouvert()}
                     fallback={
                       <button class="primaire" disabled={occupe() || !pret()} onClick={() => regler(e(), true)}>
-                        {occupe() ? "Ouverture…" : "Ouvrir l'accès"}
+                        {occupe() ? tr("Ouverture…") : tr("Ouvrir l'accès")}
                       </button>
                     }
                   >
                     <Show when={moi().surLaMachine}>
-                      <button disabled={occupe()} onClick={() => regler(e(), false)}>
-                        Fermer l'accès
-                      </button>
+                      <button disabled={occupe()} onClick={() => regler(e(), false)}>{tr("Fermer l'accès")}</button>
                     </Show>
-                    <button class="primaire" disabled={occupe()} onClick={demanderCode}>
-                      Associer un appareil
-                    </button>
+                    <button class="primaire" disabled={occupe()} onClick={demanderCode}>{tr("Associer un appareil")}</button>
                   </Show>
                 </div>
                 <datalist id="adresses-du-pc">
@@ -257,14 +264,16 @@ export default function AccesSection() {
                 <Show when={code()}>
                   {(c) => (
                     <div class="acces-code">
-                      <img alt="QR à lire avec l'appareil photo du téléphone" src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`} />
+                      <img alt={tr("QR à lire avec l'appareil photo du téléphone")} src={`data:image/svg+xml,${encodeURIComponent(c().qr)}`} />
                       <div>
-                        <p>Lis ce QR avec le téléphone, ou ouvre l'adresse ci-dessus et tape ce code :</p>
+                        <p>{tr("Lis ce QR avec le téléphone, ou ouvre l'adresse ci-dessus et tape ce code :")}</p>
                         <p class="mono acces-chiffres">{grouper(c().code)}</p>
                         <p class="muted small">
-                          Il sert une fois et vaut cinq minutes.{c().proprietaire ? " L'appareil qui le donne sera à toi : garde ce code pour toi." : ""}
+                          {c().proprietaire
+                            ? tr("Il sert une fois et vaut cinq minutes. L'appareil qui le donne sera à toi : garde ce code pour toi.")
+                            : tr("Il sert une fois et vaut cinq minutes.")}
                         </p>
-                        <button onClick={finirCode}>Terminé</button>
+                        <button onClick={finirCode}>{tr("Terminé")}</button>
                       </div>
                     </div>
                   )}
@@ -278,11 +287,11 @@ export default function AccesSection() {
         when={(lu()?.appareils.length ?? 0) > 0}
         fallback={
           <Show when={lu()?.adresse && !code()}>
-            <p class="acces-note">Aucun appareil associé : personne n'entre encore.</p>
+            <p class="acces-note">{tr("Aucun appareil associé : personne n'entre encore.")}</p>
           </Show>
         }
       >
-        <Groupe nu titre="Appareils associés" aide="Un appareil « à moi » peut tout faire comme sur la machine où tourne Binome, et associer d'autres appareils.">
+        <Groupe nu titre={tr("Appareils associés")} aide={tr("Un appareil « à moi » peut tout faire comme sur la machine où tourne Binome, et associer d'autres appareils.")}>
           <ul class="liste-reglages">
             <For each={lu()!.appareils}>
               {(a) => (

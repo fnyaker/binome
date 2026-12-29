@@ -140,6 +140,32 @@ test.describe("à l'ordinateur", () => {
     expect((await page.request.post(adresse!, { data: {} })).status()).toBe(404);
   });
 
+  test("une adresse créée avant la fin de la lecture reste à l'écran", async ({ page }) => {
+    await nouveauProjet(page, "Vite");
+    const carte = page.locator(".element.carte").first();
+    await compter(page, carte);
+    // La lecture d'ouverture a vu « aucune adresse », et répond après la création.
+    let laisser = () => {};
+    const creee = new Promise<void>((ok) => (laisser = ok));
+    let relue = false;
+    await page.route(/\/flux\/[^/]+\/adresse$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const r = await route.fetch();
+      await creee;
+      await route.fulfill({ response: r });
+      relue = true;
+    });
+    await menu(carte, "Ce qui le lance");
+    const creation = page.waitForResponse((r) => /\/adresse$/.test(r.url()) && r.request().method() !== "GET");
+    await carte.getByRole("button", { name: "Créer l'adresse" }).click();
+    await creation;
+    await expect(carte.locator(".flux-adresse").first()).toBeVisible();
+    laisser();
+    await expect.poll(() => relue).toBe(true);
+    await page.waitForTimeout(300);
+    await expect(carte.locator(".flux-adresse").first()).toBeVisible();
+  });
+
   test("ouvertes juste après un changement, les versions rattrapent la dernière", async ({ page }) => {
     await nouveauProjet(page, "Rattraper");
     const carte = page.locator(".element.carte").first();

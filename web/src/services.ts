@@ -2,6 +2,7 @@
 // (voir docs/services-relies.md). Le moteur revérifie tout.
 
 import type { LiaisonVoulue, ServiceRelie } from "./api";
+import { tr } from "./langues/langue";
 
 /** Ce que l'humain tape et coche avant d'ouvrir la page du service. */
 export interface Saisie {
@@ -37,10 +38,10 @@ export const identifiantRequis = (s: ServiceRelie | undefined): boolean => s?.id
 
 /** Ce qui manque à la saisie, ou `null`. */
 export function faute(d: Saisie, s: ServiceRelie | undefined): string | null {
-  if (!s && (d.nom.trim() === "" || d.adresse.trim() === "")) return "Donne un nom et l'adresse du service.";
-  if (s && s.parties.length > 0 && d.parties.length === 0) return "Coche au moins une partie.";
-  if (identifiantRequis(s) && d.client.trim() === "") return "Colle l'identifiant créé chez Google.";
-  if (s?.id === "google" && d.client.trim() !== "" && d.secret.trim() === "") return "Colle aussi le secret créé chez Google.";
+  if (!s && (d.nom.trim() === "" || d.adresse.trim() === "")) return tr("Donne un nom et l'adresse du service.");
+  if (s && s.parties.length > 0 && d.parties.length === 0) return tr("Coche au moins une partie.");
+  if (identifiantRequis(s) && d.client.trim() === "") return tr("Colle l'identifiant créé chez Google.");
+  if (s?.id === "google" && d.client.trim() !== "" && d.secret.trim() === "") return tr("Colle aussi le secret créé chez Google.");
   return null;
 }
 
@@ -53,25 +54,25 @@ export function voulu(d: Saisie): { id: string; corps: LiaisonVoulue } {
 }
 
 export function etat(s: ServiceRelie): string {
-  if (s.attend) return "En attente de ton accord";
-  if (s.aRelier) return "À relier de nouveau";
-  return s.relie ? "Relié" : "";
+  if (s.attend) return tr("En attente de ton accord");
+  if (s.aRelier) return tr("À relier de nouveau");
+  return s.relie ? tr("Relié") : "";
 }
 
 const SERT_A: Record<string, string> = {
-  google: "Ton mail, ton agenda et tes fichiers.",
-  notion: "Tes pages et tes bases.",
+  google: tr("Ton mail, ton agenda et tes fichiers."),
+  notion: tr("Tes pages et tes bases."),
 };
 
 /** À quoi sert un service ; relié : à qui il est, et ce qu'il permet. */
 export function detail(s: ServiceRelie): string {
-  if (!s.relie) return SERT_A[s.id] ?? "Un service ajouté par son adresse.";
+  if (!s.relie) return SERT_A[s.id] ?? tr("Un service ajouté par son adresse.");
   const parties = s.parties.filter((p) => p.reliee).map((p) => p.nom);
   const morceaux = [
     s.compte,
     s.parties.length > 1 && new Intl.ListFormat("fr").format(parties),
-    s.ecriture ? "lecture et écriture" : "lecture seule",
-    s.tous ? "à tous les agents" : "aux agents choisis",
+    s.ecriture ? tr("lecture et écriture") : tr("lecture seule"),
+    s.tous ? tr("à tous les agents") : tr("aux agents choisis"),
   ].filter(Boolean);
   const texte = morceaux.join(", ");
   return s.compte ? texte : texte[0].toUpperCase() + texte.slice(1);

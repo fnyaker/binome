@@ -5,13 +5,13 @@ import { For, Show, createEffect, createSignal, on, onMount } from "solid-js";
 
 import { type AnnotationLue, estAncienne, lieuDe } from "../../annotations";
 import { champGarde } from "../../brouillons";
-import { compter } from "../../mots";
 import { ilYA } from "../../quand";
 import Icone from "../Icone";
 import MenuBouton, { GesteMenu } from "../MenuBouton";
 import type { ContexteFichier } from "./contexte";
 import { defilerVers } from "./defiler";
 import { Bouton } from "./Outils";
+import { tr, trn } from "../../langues/langue";
 
 /** Le bouton de l'en-tête : combien attendent, et la liste. */
 export function BoutonAnnotations(props: { f: ContexteFichier }) {
@@ -21,8 +21,8 @@ export function BoutonAnnotations(props: { f: ContexteFichier }) {
     <button
       class="icon fichier-compte"
       aria-pressed={annoter.ouvert()}
-      aria-label={ouvertes() ? `Annotations (${ouvertes()})` : "Annotations"}
-      title="Annotations"
+      aria-label={ouvertes() ? tr("Annotations ({nombre})", { nombre: ouvertes() }) : tr("Annotations")}
+      title={tr("Annotations")}
       onClick={() => annoter.setOuvert(!annoter.ouvert())}
     >
       <Icone nom="note" taille={16} />
@@ -34,15 +34,15 @@ export function BoutonAnnotations(props: { f: ContexteFichier }) {
 }
 
 const COMMENT: Partial<Record<string, string>> = {
-  pdf: "Touche le crayon, puis trace un cadre sur une page.",
-  document: "Touche le crayon, puis trace un cadre sur une page.",
-  image: "Touche le crayon, puis trace un cadre sur l'image.",
-  audio: "Arrête-toi à un instant, puis « Annoter ».",
-  video: "Arrête-toi à un instant, puis « Annoter ».",
-  markdown: "Choisis un passage, puis « Annoter ».",
-  mermaid: "Choisis des lignes dans « Source », puis « Annoter ».",
-  html: "Choisis des lignes dans « Source », puis « Annoter ».",
-  texte: "Choisis des lignes, puis « Annoter ».",
+  pdf: tr("Touche le crayon, puis trace un cadre sur une page."),
+  document: tr("Touche le crayon, puis trace un cadre sur une page."),
+  image: tr("Touche le crayon, puis trace un cadre sur l'image."),
+  audio: tr("Arrête-toi à un instant, puis « Annoter »."),
+  video: tr("Arrête-toi à un instant, puis « Annoter »."),
+  markdown: tr("Choisis un passage, puis « Annoter »."),
+  mermaid: tr("Choisis des lignes dans « Source », puis « Annoter »."),
+  html: tr("Choisis des lignes dans « Source », puis « Annoter »."),
+  texte: tr("Choisis des lignes, puis « Annoter »."),
 };
 
 export default function Annotations(props: { f: ContexteFichier }) {
@@ -63,15 +63,15 @@ export default function Annotations(props: { f: ContexteFichier }) {
     }),
   );
   return (
-    <aside class="fichier-annotations" aria-label="Annotations">
+    <aside class="fichier-annotations" aria-label={tr("Annotations")}>
       <header>
-        <strong>Annotations</strong>
+        <strong>{tr("Annotations")}</strong>
         <Show when={parEtat("resolue").length > 0}>
           <button class="court" aria-pressed={resolues()} onClick={() => setResolues((r) => !r)}>
-            {compter(parEtat("resolue").length, "résolue")}
+            {trn(parEtat("resolue").length, "{n} résolue", "{n} résolues")}
           </button>
         </Show>
-        <Bouton nom="fermer" libelle="Fermer les annotations" onClick={() => annoter.setOuvert(false)} />
+        <Bouton nom="fermer" libelle={tr("Fermer les annotations")} onClick={() => annoter.setOuvert(false)} />
       </header>
       <Show when={annoter.brouillon()}>{(b) => <Nouvelle f={f} ou={b().ou} extrait={b().extrait} />}</Show>
       <ul ref={liste} role="list">
@@ -80,7 +80,7 @@ export default function Annotations(props: { f: ContexteFichier }) {
           fallback={
             <Show when={!annoter.brouillon()}>
               <li class="fichier-annotations-vide">
-                <p>{parEtat("resolue").length > 0 ? "Tout est résolu." : "Rien d'annoté."}</p>
+                <p>{parEtat("resolue").length > 0 ? tr("Tout est résolu.") : tr("Rien d'annoté.")}</p>
                 <Show when={f.annotable() && COMMENT[f.infos().vue]}>{(c) => <p class="small">{c()}</p>}</Show>
               </li>
             </Show>
@@ -106,8 +106,8 @@ function Mot(props: { valeur: string; onInput: (t: string) => void; onValider: (
     <textarea
       ref={champ}
       rows={3}
-      aria-label="Ta remarque"
-      placeholder="Ta remarque"
+      aria-label={tr("Ta remarque")}
+      placeholder={tr("Ta remarque")}
       value={props.valeur}
       onInput={(e) => props.onInput(e.currentTarget.value)}
       on:keydown={(e: KeyboardEvent) => {
@@ -144,24 +144,18 @@ function Nouvelle(props: { f: ContexteFichier; ou: AnnotationLue["ou"]; extrait:
     setOccupe(false);
   };
   return (
-    <form class="fichier-annotation nouvelle" aria-label="Nouvelle annotation" onSubmit={(e) => (e.preventDefault(), void garder())}>
+    <form class="fichier-annotation nouvelle" aria-label={tr("Nouvelle annotation")} onSubmit={(e) => (e.preventDefault(), void garder())}>
       <span class="mono small">{lieuDe(props.ou)}</span>
       <Show when={props.extrait}>
         <blockquote class="small">{props.extrait}</blockquote>
       </Show>
       <Mot valeur={mot()} onInput={setMot} onValider={() => void garder()} onEchap={f.annoter.abandonner} />
       <div class="fichier-annotation-gestes">
-        <button class="court" type="button" onClick={f.annoter.abandonner}>
-          Annuler
-        </button>
+        <button class="court" type="button" onClick={f.annoter.abandonner}>{tr("Annuler")}</button>
         <Show when={f.annoter.agents().length > 0}>
-          <button class="court" type="button" disabled={occupe()} title="Joint cet endroit à ton message, sans l'annoter" onClick={citer}>
-            Citer dans le fil
-          </button>
+          <button class="court" type="button" disabled={occupe()} title={tr("Joint cet endroit à ton message, sans l'annoter")} onClick={citer}>{tr("Citer dans le fil")}</button>
         </Show>
-        <button class="court primary" type="submit" title="Garder (Ctrl+Entrée)" disabled={!mot().trim()}>
-          Garder
-        </button>
+        <button class="court primary" type="submit" title={tr("Garder (Ctrl+Entrée)")} disabled={!mot().trim()}>{tr("Garder")}</button>
       </div>
     </form>
   );
@@ -192,11 +186,11 @@ function Une(props: { f: ContexteFichier; a: AnnotationLue }) {
   return (
     <li class="fichier-annotation" classList={{ choisie: annoter.choisie() === props.a.id, resolue: resolue() }} data-id-annotation={props.a.id}>
       <div class="fichier-annotation-tete small">
-        <button class="lien-fichier mono" title="Y aller" disabled={ancienne()} onClick={() => annoter.choisir(props.a)}>
+        <button class="lien-fichier mono" title={tr("Y aller")} disabled={ancienne()} onClick={() => annoter.choisir(props.a)}>
           {lieuDe(props.a.ou)}
         </button>
         <Show when={ancienne()}>
-          <span class="etiquette">ancienne version</span>
+          <span class="etiquette">{tr("ancienne version")}</span>
         </Show>
         <span class="muted">
           {props.a.auteur}, {ilYA(props.a.quand, Date.now())}
@@ -210,12 +204,8 @@ function Une(props: { f: ContexteFichier; a: AnnotationLue }) {
       <Show when={modifie() !== null} fallback={<p>{props.a.texte}</p>}>
         <Mot valeur={modifie()!} onInput={setModifie} onValider={finir} onEchap={() => setModifie(null)} />
         <div class="fichier-annotation-gestes">
-          <button class="court" onClick={() => setModifie(null)}>
-            Annuler
-          </button>
-          <button class="court primary" disabled={!modifie()?.trim()} onClick={finir}>
-            Garder
-          </button>
+          <button class="court" onClick={() => setModifie(null)}>{tr("Annuler")}</button>
+          <button class="court primary" disabled={!modifie()?.trim()} onClick={finir}>{tr("Garder")}</button>
         </div>
       </Show>
       <For each={props.a.reponses}>
@@ -230,27 +220,27 @@ function Une(props: { f: ContexteFichier; a: AnnotationLue }) {
       </For>
       <Show when={!f.seule() && modifie() === null}>
         <div class="fichier-annotation-gestes">
-          <Show when={!resolue()} fallback={<button class="court" onClick={() => annoter.resoudre(props.a.id, false)}>Rouvrir</button>}>
+          <Show when={!resolue()} fallback={<button class="court" onClick={() => annoter.resoudre(props.a.id, false)}>{tr("Rouvrir")}</button>}>
             <Show when={annoter.agents().length > 0 && !ancienne()}>
               <Show
                 when={annoter.agents().length > 1}
                 fallback={
                   <button class="court" disabled={envoi()} onClick={() => void envoyer(annoter.agents()[0])}>
-                    {envoi() ? "Envoi…" : `Envoyer à ${annoter.agents()[0].name}`}
+                    {envoi() ? tr("Envoi…") : tr("Envoyer à {nom}", { nom: annoter.agents()[0].name })}
                   </button>
                 }
               >
-                <MenuBouton icone="envoyer" libelle="Envoyer à…" taille={15}>
-                  {(fermer) => <For each={annoter.agents()}>{(g) => <GesteMenu fermer={fermer} nom={`Envoyer à ${g.name}`} agir={() => void envoyer(g)} />}</For>}
+                <MenuBouton icone="envoyer" libelle={tr("Envoyer à…")} taille={15}>
+                  {(fermer) => <For each={annoter.agents()}>{(g) => <GesteMenu fermer={fermer} nom={tr("Envoyer à {nom}", { nom: g.name })} agir={() => void envoyer(g)} />}</For>}
                 </MenuBouton>
               </Show>
             </Show>
             <span class="fichier-annotation-fin">
-              <Bouton nom="crayon" libelle="Modifier" onClick={() => setModifie(props.a.texte)} />
-              <Bouton nom="coche" libelle="Résoudre" onClick={() => annoter.resoudre(props.a.id, true)} />
+              <Bouton nom="crayon" libelle={tr("Modifier")} onClick={() => setModifie(props.a.texte)} />
+              <Bouton nom="coche" libelle={tr("Résoudre")} onClick={() => annoter.resoudre(props.a.id, true)} />
             </span>
           </Show>
-          <Bouton nom="supprimer" libelle="Effacer" onClick={() => annoter.effacer(props.a)} />
+          <Bouton nom="supprimer" libelle={tr("Effacer")} onClick={() => annoter.effacer(props.a)} />
         </div>
       </Show>
     </li>

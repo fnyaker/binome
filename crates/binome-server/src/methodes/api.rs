@@ -4,6 +4,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use binome_langue::tr;
 use binome_store::settings::KnowledgeModel;
 use serde::{Deserialize, Serialize};
 
@@ -146,7 +147,7 @@ fn entiere(room: &Room, genre: Genre, nom: &str) -> Rendu<Json<Entiere>> {
         .ok_or_else(|| {
             Refus(
                 StatusCode::NOT_FOUND,
-                format!("Méthode introuvable : « {nom} »."),
+                tr!("Méthode introuvable : « {nom} »."),
             )
         })?;
     Ok(Json(Entiere {

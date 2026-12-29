@@ -9,6 +9,7 @@ mod liaisons;
 mod oauth;
 pub(crate) mod relais;
 
+use binome_langue::tr;
 pub(crate) use liaisons::Liaisons;
 
 use std::fmt;
@@ -55,7 +56,7 @@ impl fmt::Debug for Connexion {
 fn cle(service: &str) -> Result<String, String> {
     let permis = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     if service.is_empty() || service.len() > 40 || !service.bytes().all(permis) {
-        return Err(format!("« {service} » n'est pas un nom de service."));
+        return Err(tr!("« {service} » n'est pas un nom de service."));
     }
     Ok(format!("connexion/{service}"))
 }
@@ -67,9 +68,8 @@ pub(crate) async fn lire(coffre: &Coffre, service: &str) -> Result<Option<Connex
         return Ok(None);
     };
     // L'erreur de serde pourrait citer une valeur.
-    let c: Connexion = serde_json::from_str(&texte).map_err(|_| {
-        format!("La connexion à « {service} » est illisible : relie-le de nouveau.")
-    })?;
+    let c: Connexion = serde_json::from_str(&texte)
+        .map_err(|_| tr!("La connexion à « {service} » est illisible : relie-le de nouveau."))?;
     cacher(coffre, service, &c);
     Ok(Some(c))
 }

@@ -1,6 +1,7 @@
 //! Ce qui peut échouer. Les refus voyagent d'un bout à l'autre comme des
 //! codes, jamais comme des phrases : c'est l'interface qui les traduit.
 
+use binome_langue::tr;
 use std::io;
 
 use serde::{Deserialize, Serialize};
@@ -11,15 +12,15 @@ pub type Result<T, E = Erreur> = std::result::Result<T, E>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
 pub enum Refus {
-    #[error("le code est faux, périmé ou déjà utilisé")]
+    #[error("{}", tr!("le code est faux, périmé ou déjà utilisé"))]
     CodeInvalide,
-    #[error("cette machine n'est pas inscrite")]
+    #[error("{}", tr!("cette machine n'est pas inscrite"))]
     Inconnue,
-    #[error("cette machine a été retirée")]
+    #[error("{}", tr!("cette machine a été retirée"))]
     Revoquee,
-    #[error("le serveur et le connecteur n'ont pas des versions compatibles")]
+    #[error("{}", tr!("le serveur et le connecteur n'ont pas des versions compatibles"))]
     Version,
-    #[error("le serveur ne peut pas répondre pour l'instant")]
+    #[error("{}", tr!("le serveur ne peut pas répondre pour l'instant"))]
     Indisponible,
 }
 
@@ -37,7 +38,7 @@ impl Refus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
 pub enum RefusFlux {
-    #[error("cette machine ne permet pas ce genre de travail")]
+    #[error("{}", tr!("cette machine ne permet pas ce genre de travail"))]
     NonPermis,
 }
 
@@ -45,13 +46,13 @@ pub enum RefusFlux {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
 pub enum RefusFichier {
-    #[error("annonce de fichier illisible")]
+    #[error("{}", tr!("annonce de fichier illisible"))]
     Annonce,
-    #[error("il n'y a plus la place prévue pour recevoir ce fichier")]
+    #[error("{}", tr!("il n'y a plus la place prévue pour recevoir ce fichier"))]
     Place,
-    #[error("le fichier reçu n'est pas celui annoncé")]
+    #[error("{}", tr!("le fichier reçu n'est pas celui annoncé"))]
     Abime,
-    #[error("le fichier n'a pas pu être écrit")]
+    #[error("{}", tr!("le fichier n'a pas pu être écrit"))]
     Ecriture,
 }
 
@@ -59,13 +60,13 @@ pub enum RefusFichier {
 pub enum Erreur {
     #[error(transparent)]
     Io(#[from] io::Error),
-    #[error("message illisible : {0}")]
+    #[error("{}", tr!("message illisible : {}", .0))]
     Message(String),
-    #[error("chiffrement : {0}")]
+    #[error("{}", tr!("chiffrement : {}", .0))]
     Chiffrement(String),
-    #[error("pas de réponse à temps")]
+    #[error("{}", tr!("pas de réponse à temps"))]
     Delai,
-    #[error("la connexion est coupée")]
+    #[error("{}", tr!("la connexion est coupée"))]
     Coupee,
     #[error("{0}")]
     Refus(#[from] Refus),
@@ -73,7 +74,7 @@ pub enum Erreur {
     Flux(#[from] RefusFlux),
     #[error("{0}")]
     Fichier(#[from] RefusFichier),
-    #[error("invitation illisible : {0}")]
+    #[error("{}", tr!("invitation illisible : {}", .0))]
     Invitation(&'static str),
 }
 

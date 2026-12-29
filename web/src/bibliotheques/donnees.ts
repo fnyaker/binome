@@ -3,6 +3,11 @@
 // typées. Servie aux cartes comme bibliothèque `donnees` (global `Donnees`) ;
 // le modèle Graphique s'en sert.
 
+import { region, traducteur } from "../langues/petit";
+import en from "./donnees.en.json";
+
+const { texte } = traducteur({ en });
+
 export type Sorte = "nombre" | "date" | "texte";
 export interface Colonne {
   nom: string;
@@ -25,8 +30,8 @@ const SEPARATEURS = [",", ";", "\t"];
 /** Un CSV en lignes de textes : guillemets, sauts de ligne dans une cellule,
  * virgule, point-virgule ou tabulation (le plus fréquent de la première ligne). */
 export function lireCsv(brut: string): { lignes: string[][]; separateur: string } {
-  const texte = brut.replace(/^\ufeff/, "");
-  const premiere = texte.split("\n", 1)[0];
+  const contenu = brut.replace(/^\ufeff/, "");
+  const premiere = contenu.split("\n", 1)[0];
   const compte = (s: string) => premiere.split(s).length;
   const separateur = SEPARATEURS.reduce((a, b) => (compte(b) > compte(a) ? b : a));
   const lignes: string[][] = [];
@@ -39,11 +44,11 @@ export function lireCsv(brut: string): { lignes: string[][]; separateur: string 
     if (ligne.some((c) => c !== "")) lignes.push(ligne);
     ligne = [];
   };
-  for (let i = 0; i < texte.length; i++) {
-    const c = texte[i];
+  for (let i = 0; i < contenu.length; i++) {
+    const c = contenu[i];
     if (dedans) {
       if (c !== '"') cellule += c;
-      else if (texte[i + 1] === '"') cellule += texte[++i];
+      else if (contenu[i + 1] === '"') cellule += contenu[++i];
       else dedans = false;
     } else if (c === '"' && cellule === "") dedans = true;
     else if (c === separateur) {
@@ -109,7 +114,7 @@ export function typer(noms: string[], lignes: unknown[][]): Table {
 function nommer(noms: unknown[]): string[] {
   const pris = new Set<string>();
   return noms.map((n, i) => {
-    const base = vide(n) ? `Colonne ${i + 1}` : String(n).trim();
+    const base = vide(n) ? texte("Colonne {n}", { n: i + 1 }) : String(n).trim();
     let nom = base;
     for (let k = 2; pris.has(nom); k++) nom = `${base} (${k})`;
     pris.add(nom);
@@ -134,16 +139,15 @@ function deObjets(objets: Record<string, unknown>[], noms?: string[]): Table {
   return typer(cles, objets.map((o) => cles.map((c) => o[c])));
 }
 
-const FORMES_JSON =
-  "attendu : une liste d'objets, une liste de lignes, { colonnes, lignes }, ou un objet de listes ou de nombres";
-
-/** Une valeur JSON en table ; lève une erreur en français. */
+/** Une valeur JSON en table ; lève une erreur lisible. */
 export function deJson(v: unknown): Table {
-  const refus = new Error(`Ce JSON n'est pas une table (${FORMES_JSON}).`);
+  const refus = new Error(
+    texte("Ce JSON n'est pas une table (attendu : une liste d'objets, une liste de lignes, { colonnes, lignes }, ou un objet de listes ou de nombres)."),
+  );
   if (Array.isArray(v) && v.length > 0) {
     if (v.every(estObjet)) return deObjets(v);
     if (v.every(Array.isArray)) return avecEntete(v as unknown[][]);
-    if (v.every((x) => !estObjet(x) && !Array.isArray(x))) return typer(["Rang", "Valeur"], v.map((x, i) => [i + 1, x]));
+    if (v.every((x) => !estObjet(x) && !Array.isArray(x))) return typer([texte("Rang"), texte("Valeur")], v.map((x, i) => [i + 1, x]));
   }
   if (estObjet(v)) {
     if (Array.isArray(v.lignes)) {
@@ -158,26 +162,26 @@ export function deJson(v: unknown): Table {
       const hauteur = Math.max(...listes.map((l) => (l as unknown[]).length));
       return typer(cles, Array.from({ length: hauteur }, (_, i) => listes.map((l) => (l as unknown[])[i])));
     }
-    if (cles.length > 0 && listes.every((x) => nombre(x) !== null)) return typer(["Nom", "Valeur"], Object.entries(v));
+    if (cles.length > 0 && listes.every((x) => nombre(x) !== null)) return typer([texte("Nom"), texte("Valeur")], Object.entries(v));
   }
   throw refus;
 }
 
-/** Un texte CSV ou JSON en table ; lève une erreur en français. */
-export function deTexte(texte: string): Table {
-  const t = texte.trim();
-  if (t === "") throw new Error("Il n'y a pas encore de données.");
+/** Un texte CSV ou JSON en table ; lève une erreur lisible. */
+export function deTexte(brut: string): Table {
+  const t = brut.trim();
+  if (t === "") throw new Error(texte("Il n'y a pas encore de données."));
   if (t.startsWith("{") || t.startsWith("[")) {
     let v: unknown;
     try {
       v = JSON.parse(t);
     } catch (e) {
-      throw new Error(`Ce JSON ne se lit pas : ${(e as Error).message}`);
+      throw new Error(texte("Ce JSON ne se lit pas : {erreur}", { erreur: (e as Error).message }));
     }
     return deJson(v);
   }
   const table = avecEntete(lireCsv(t).lignes);
-  if (table.lignes.length === 0) throw new Error("Il n'y a que les noms des colonnes : aucune ligne de données.");
+  if (table.lignes.length === 0) throw new Error(texte("Il n'y a que les noms des colonnes : aucune ligne de données."));
   return table;
 }
 
@@ -189,7 +193,7 @@ export function deBus(donnees: unknown, horodatage: number): Point | Table {
     const valeurs = Object.fromEntries(Object.entries(d.valeurs).map(([k, v]) => [k, nombre(v)]));
     return { t: typeof d.t === "number" ? d.t : horodatage, valeurs };
   }
-  if ("valeur" in d) return { t: horodatage, valeurs: { [typeof d.nom === "string" && d.nom ? d.nom : "Valeur"]: nombre(d.valeur) } };
+  if ("valeur" in d) return { t: horodatage, valeurs: { [typeof d.nom === "string" && d.nom ? d.nom : texte("Valeur")]: nombre(d.valeur) } };
   // Les mêmes mesures sans « valeurs » : le moment et ses nombres, à plat.
   const { t, ...reste } = d;
   const nombres = Object.values(reste);
@@ -200,7 +204,7 @@ export function deBus(donnees: unknown, horodatage: number): Point | Table {
 export const estPoint = (x: Point | Table): x is Point => "valeurs" in x;
 
 /** La table d'un flux : le moment, puis une colonne par série. */
-export const tableDeFlux = (): Table => ({ colonnes: [{ nom: "Temps", sorte: "date" }], lignes: [] });
+export const tableDeFlux = (): Table => ({ colonnes: [{ nom: texte("Temps"), sorte: "date" }], lignes: [] });
 
 /** Ajoute un point à la table d'un flux et n'en garde que `max`. */
 export function ajouterPoint(table: Table, point: Point, max: number): void {
@@ -225,19 +229,19 @@ export function choisir(table: Table, abscisse: string, series: string[]): Choix
   const noms = table.colonnes.map((c) => c.nom);
   const trouver = (nom: string) => {
     const i = noms.findIndex((n) => n.toLowerCase() === nom.trim().toLowerCase());
-    if (i < 0) throw new Error(`La colonne « ${nom.trim()} » n'existe pas. Colonnes : ${noms.join(", ")}.`);
+    if (i < 0) throw new Error(texte("La colonne « {nom} » n'existe pas. Colonnes : {noms}.", { nom: nom.trim(), noms: noms.join(", ") }));
     return i;
   };
   const demandees = series.filter((s) => s.trim()).map(trouver);
   for (const i of demandees) {
-    if (table.colonnes[i].sorte !== "nombre") throw new Error(`La colonne « ${noms[i]} » n'a pas que des nombres.`);
+    if (table.colonnes[i].sorte !== "nombre") throw new Error(texte("La colonne « {nom} » n'a pas que des nombres.", { nom: noms[i] }));
   }
   const nombres = table.colonnes.flatMap((c, i) => (c.sorte === "nombre" ? [i] : []));
   // Une seule colonne de nombres : c'est la série, contre le rang.
   const premiere = nombres.length === 1 && nombres[0] === 0 ? -1 : 0;
   const x = abscisse.trim() ? trouver(abscisse) : demandees.includes(premiere) ? -1 : premiere;
   const y = demandees.length > 0 ? demandees : nombres.filter((i) => i !== x);
-  if (y.length === 0) throw new Error(`Aucune colonne de nombres à montrer. Colonnes : ${noms.join(", ")}.`);
+  if (y.length === 0) throw new Error(texte("Aucune colonne de nombres à montrer. Colonnes : {noms}.", { noms: noms.join(", ") }));
   return { abscisse: x, series: y };
 }
 
@@ -291,18 +295,21 @@ export function dateCourte(t: number, etendue: number): string {
           : etendue <= 366 * J
             ? { day: "numeric", month: "short" }
             : { month: "short", year: "numeric" };
-  return d.toLocaleString("fr-FR", o);
+  return d.toLocaleString(region(), o);
 }
 
-/** Un nombre à la française, six chiffres utiles au plus. */
+/** Le signe qui sépare les décimales dans la région. */
+const virgule = () => (1.5).toLocaleString(region()).charAt(1);
+
+/** Un nombre à la façon de la région, six chiffres utiles au plus. */
 export const ecrireNombre = (v: number): string =>
   Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-6)
-    ? v.toExponential(3).replace(".", ",")
-    : v.toLocaleString("fr-FR", Number.isInteger(v) ? {} : { maximumSignificantDigits: 6 });
+    ? v.toExponential(3).replace(".", virgule())
+    : v.toLocaleString(region(), Number.isInteger(v) ? {} : { maximumSignificantDigits: 6 });
 
 /** Une cellule telle qu'on la lit dans une table ou une bulle. */
 export function ecrire(v: Cellule, sorte: Sorte): string {
   if (v === null) return "";
-  if (sorte === "date") return new Date(v).toLocaleString("fr-FR");
+  if (sorte === "date") return new Date(v).toLocaleString(region());
   return typeof v === "number" ? ecrireNombre(v) : v;
 }

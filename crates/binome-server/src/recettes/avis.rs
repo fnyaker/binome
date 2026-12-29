@@ -9,6 +9,7 @@ use binome_core::Actor;
 use binome_core::protocol::{ChoixAvis, ImageRef};
 use binome_core::recettes::MONTRER;
 use binome_core::schema;
+use binome_langue::tr;
 use binome_store::ProjectAgent;
 use binome_store::apercus::{Variante, VersionMontree};
 use serde_json::Value;
@@ -27,7 +28,7 @@ const VARIANTES_MAX: usize = 3;
 const NOM_MAX: usize = 40;
 
 pub(crate) fn rien_ne_repond(nom: &str) -> String {
-    format!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
+    tr!("Aucune application ne répond : lance d'abord la recette « {nom} ».")
 }
 
 /// L'avis qu'un agent attend.
@@ -83,7 +84,7 @@ struct Retour {
 impl Retour {
     fn phrase(&self) -> String {
         let remis: Vec<&str> = self.remis.iter().map(String::as_str).collect();
-        let mut t = format!(
+        let mut t = tr!(
             "ton dernier changement est annulé. Binome a remis comme avant : {}.",
             remis.join(", ")
         );
@@ -93,12 +94,14 @@ impl Retour {
                 .iter()
                 .map(|(c, raison)| format!("{c} ({raison})"))
                 .collect();
-            t.push_str(&format!(
+            t.push_str(&tr!(
                 " Laissé tel quel, à remettre toi-même : {}.",
                 laisses.join(", ")
             ));
         }
-        t.push_str(" Relis ces fichiers avant d'y toucher, et ne refais pas ce changement.");
+        t.push_str(tr!(
+            " Relis ces fichiers avant d'y toucher, et ne refais pas ce changement."
+        ));
         t
     }
 }
@@ -116,13 +119,13 @@ fn message(
     let nom = agent.map(|a| format!("@{a} ")).unwrap_or_default();
     let apercu = nom_apercu(recette);
     let avis = match choix {
-        ChoixAvis::Bon => format!("Mon avis sur {apercu} : c'est bon."),
-        ChoixAvis::Changer => format!("Mon avis sur {apercu} : à changer."),
+        ChoixAvis::Bon => tr!("Mon avis sur {apercu} : c'est bon."),
+        ChoixAvis::Changer => tr!("Mon avis sur {apercu} : à changer."),
         ChoixAvis::Annuler if retour.is_some() => {
             let fait = retour.map(Retour::phrase).unwrap_or_default();
-            format!("Mon avis sur {apercu} : {fait}")
+            tr!("Mon avis sur {apercu} : {fait}")
         }
-        ChoixAvis::Annuler => format!(
+        ChoixAvis::Annuler => tr!(
             "Mon avis sur {apercu} : annule ton dernier changement. Remets l'application comme elle était avant, sans toucher au reste, puis dis-moi ce que tu as remis."
         ),
     };
@@ -140,7 +143,7 @@ fn variantes(args: &Value) -> Result<Vec<Variante>, String> {
         _ => &[],
     };
     if !(2..=VARIANTES_MAX).contains(&l.len()) {
-        return Err(format!(
+        return Err(tr!(
             "« variantes » a 2 à {VARIANTES_MAX} variantes : [{{ nom, chemin }}]."
         ));
     }
@@ -148,7 +151,7 @@ fn variantes(args: &Value) -> Result<Vec<Variante>, String> {
     for v in l {
         let nom = text_arg(v, "nom")?.trim();
         if nom.is_empty() || nom.chars().count() > NOM_MAX || lues.iter().any(|x| x.nom == nom) {
-            return Err(format!(
+            return Err(tr!(
                 "Chaque variante a son propre « nom », de {NOM_MAX} caractères au plus."
             ));
         }
@@ -200,7 +203,7 @@ impl Room {
         let nom = opt_text_arg(args, "recette")?.unwrap_or(MONTRER);
         let question = opt_text_arg(args, "question")?.unwrap_or_default().trim();
         if question.chars().count() > QUESTION_MAX {
-            return Err(format!("« question » a {QUESTION_MAX} caractères au plus."));
+            return Err(tr!("« question » a {QUESTION_MAX} caractères au plus."));
         }
         let variantes = variantes(args)?;
         let acteur = self.chat().caller(agent)?.1;
@@ -210,7 +213,7 @@ impl Room {
         }
         let mut texte = String::new();
         if self.montrer_carte(&acteur, Some(agent), nom)? {
-            texte.push_str("Une carte Aperçu a été posée sur le canevas. ");
+            texte.push_str(tr!("Une carte Aperçu a été posée sur le canevas. "));
         }
         self.atelier.table.lock().unwrap().avis.insert(
             nom.into(),
@@ -224,13 +227,12 @@ impl Room {
             "" => String::new(),
             q => format!(" {q}"),
         };
-        self.chat().say_system(&format!(
-            "{nom_agent} demande ton avis sur l'aperçu.{suite}"
-        ));
+        self.chat()
+            .say_system(&tr!("{nom_agent} demande ton avis sur l'aperçu.{suite}"));
         let (version, suite) = self
             .montrer_version((agent, &nom_agent), nom, question, variantes)
             .await;
-        texte.push_str(&format!("L'avis est demandé dans la carte Aperçu. {suite}"));
+        texte.push_str(&tr!("L'avis est demandé dans la carte Aperçu. {suite}"));
         Ok((texte, version))
     }
 

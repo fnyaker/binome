@@ -758,6 +758,37 @@ async fn a_published_plugin_follows_its_new_versions() {
 }
 
 /// La mise à jour se reconnaît aussi quand l'humain la prend lui-même.
+/// La page et la mise à jour seule prennent le même paquet au même moment : il
+/// attend toujours l'accord que ses droits demandent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_with_more_rights_never_slips_in() {
+    let e = env(two_agents()).await;
+    let release = Publication::ouvrir(&e).await;
+    let verifier = "/api/mises-a-jour/verifier";
+    let prendre = "/api/plugins/proposes/meteo";
+    let un = release.publier(&e, "1.0.0", paquet("1.0.0", "MIT")).await;
+    e.plug(Method::POST, verifier, json!({})).await;
+    e.plug(Method::POST, prendre, json!({})).await;
+    let corps = json!({ "empreinte": un, "projet": e.project });
+    e.plug(Method::POST, "/api/plugins/installer", corps).await;
+    let reseau = json!({ "reseau": ["https://meteo.fr"] });
+    let neuf = paquet_de("1.0.1", "MIT", "x", reseau);
+    let deux = release.publier(&e, "1.0.1", neuf).await;
+    let attente = format!("/api/plugins/attente/{deux}");
+    for _ in 0..60 {
+        e.plug(Method::POST, verifier, json!({})).await;
+        let pris = async || {
+            for _ in 0..3 {
+                let v = e.plug(Method::POST, prendre, json!({})).await;
+                assert_eq!(v["deja"], "remplace");
+            }
+        };
+        tokio::join!(pris(), pris(), pris());
+        e.plug(Method::DELETE, &attente, json!({})).await;
+    }
+    assert_eq!(e.version_ici(&e.project), "1.0.0");
+}
+
 #[tokio::test]
 async fn a_new_version_says_it_replaces_the_old_one() {
     let e = env(two_agents()).await;

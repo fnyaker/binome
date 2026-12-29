@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use binome_core::fichiers::Chemin;
 use binome_core::loro::LoroDoc;
 use binome_core::{CoreError, bus, cartes};
+use binome_langue::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -25,24 +26,24 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "annotations",
-            "description": "Lit ce que l'humain a annoté sur les fichiers du projet, dans leurs cartes Fichier : la remarque, sa place (page, zone, lignes, instant), l'extrait et les réponses. Seulement celles qui sont ouvertes, sauf demande contraire.",
+            "description": tr!("Lit ce que l'humain a annoté sur les fichiers du projet, dans leurs cartes Fichier : la remarque, sa place (page, zone, lignes, instant), l'extrait et les réponses. Seulement celles qui sont ouvertes, sauf demande contraire."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "chemin": { "type": "string", "description": "Un fichier seulement (docs/rapport.pdf). Absent : tous." },
-                    "toutes": { "type": "boolean", "description": "true : aussi les résolues." }
+                    "chemin": { "type": "string", "description": tr!("Un fichier seulement (docs/rapport.pdf). Absent : tous.") },
+                    "toutes": { "type": "boolean", "description": tr!("true : aussi les résolues.") }
                 }
             }
         }),
         json!({
             "name": "repondre_annotation",
-            "description": "Répond à une annotation de l'humain, la marque résolue, ou les deux.",
+            "description": tr!("Répond à une annotation de l'humain, la marque résolue, ou les deux."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "L'id donné par annotations." },
-                    "message": { "type": "string", "description": "Ta réponse, 4000 caractères au plus." },
-                    "resoudre": { "type": "boolean", "description": "true : la remarque est traitée ; false : la rouvre." }
+                    "id": { "type": "string", "description": tr!("L'id donné par annotations.") },
+                    "message": { "type": "string", "description": tr!("Ta réponse, 4000 caractères au plus.") },
+                    "resoudre": { "type": "boolean", "description": tr!("true : la remarque est traitée ; false : la rouvre.") }
                 },
                 "required": ["id"]
             }
@@ -98,19 +99,19 @@ impl Place {
     fn texte(&self) -> String {
         let mut o = String::new();
         if let Some(p) = self.page {
-            o += &format!(", page {p}");
+            o += &tr!(", page {p}");
         }
         if let Some(z) = self.zone {
             let [x, y, l, h] = z.map(|n| (n * 100.0).round());
-            o += &format!(", zone x {x} %, y {y} %, largeur {l} %, hauteur {h} %");
+            o += &tr!(", zone x {x} %, y {y} %, largeur {l} %, hauteur {h} %");
         }
         match self.lignes {
-            Some([a, b]) if a == b => o += &format!(", ligne {a}"),
-            Some([a, b]) => o += &format!(", lignes {a} à {b}"),
+            Some([a, b]) if a == b => o += &tr!(", ligne {a}"),
+            Some([a, b]) => o += &tr!(", lignes {a} à {b}"),
             None => {}
         }
         if let Some(i) = self.instant {
-            o += &format!(", à {}", instant(i));
+            o += &tr!(", à {}", instant(i));
         }
         o
     }
@@ -127,28 +128,28 @@ impl Annotation {
     }
 
     fn montre(&self, id: &str) -> String {
-        let mut o = format!(
+        let mut o = tr!(
             "- {id}, {}{}, par {} ({}), {}\n  {}",
             self.chemin,
             self.ou.texte(),
             self.auteur,
             self.quand,
             if self.resolue() {
-                "résolue"
+                tr!("résolue")
             } else {
-                "ouverte"
+                tr!("ouverte")
             },
             retrait(&self.texte, "  ")
         );
         if !self.extrait.is_empty() {
-            o += &format!("\n  Extrait :\n  > {}", retrait(&self.extrait, "  > "));
+            o += &tr!("\n  Extrait :\n  > {}", retrait(&self.extrait, "  > "));
         }
         if !self.reponses.is_empty() {
-            o += "\n  Réponses :";
+            o += tr!("\n  Réponses :");
         }
         for r in &self.reponses {
             let texte = retrait(&r.texte, "    ");
-            o += &format!("\n  - {} ({}) : {texte}", r.auteur, r.quand);
+            o += &tr!("\n  - {} ({}) : {texte}", r.auteur, r.quand);
         }
         o
     }
@@ -201,7 +202,7 @@ fn oui_ou_non(args: &Value, cle: &str) -> Result<Option<bool>, String> {
     match args.get(cle) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(format!("Argument « {cle} » invalide (true ou false).")),
+        Some(_) => Err(tr!("Argument « {cle} » invalide (true ou false).")),
     }
 }
 
@@ -227,14 +228,17 @@ fn lire(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
         .map(|t| t.lue.montre(&t.id))
         .collect();
     if lues.is_empty() {
-        let ouverte = if toutes { "" } else { " ouverte" };
-        let sur = chemin.map(|c| format!(" sur « {c} »")).unwrap_or_default();
-        return Ok(format!("Aucune annotation{ouverte}{sur}."));
+        return Ok(match (toutes, chemin) {
+            (true, None) => tr!("Aucune annotation.").into(),
+            (false, None) => tr!("Aucune annotation ouverte.").into(),
+            (true, Some(c)) => tr!("Aucune annotation sur « {c} »."),
+            (false, Some(c)) => tr!("Aucune annotation ouverte sur « {c} »."),
+        });
     }
     let reste = lues.len().saturating_sub(MAX_LUES);
     let mut o = lues[..lues.len() - reste].join("\n");
     if reste > 0 {
-        o += &format!(
+        o += &tr!(
             "\n({reste} de plus : demande un seul fichier avec chemin, ou résous celles qui sont traitées.)"
         );
     }
@@ -247,14 +251,12 @@ fn repondre(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     let message = opt_text_arg(args, "message")?.map(str::trim);
     let resoudre = oui_ou_non(args, "resoudre")?;
     match message {
-        Some("") => return Err("La réponse est vide.".into()),
+        Some("") => return Err(tr!("La réponse est vide.").into()),
         Some(m) if m.chars().count() > MAX_REPONSE => {
-            return Err(format!(
-                "Une réponse fait {MAX_REPONSE} caractères au plus."
-            ));
+            return Err(tr!("Une réponse fait {MAX_REPONSE} caractères au plus."));
         }
         None if resoudre.is_none() => {
-            return Err("Donne « message » ou « resoudre ».".into());
+            return Err(tr!("Donne « message » ou « resoudre ».").into());
         }
         _ => {}
     }
@@ -267,13 +269,13 @@ fn repondre(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
     };
     let trouvees = room.read(ici);
     let Some(chemin) = trouvees.first().map(|t| t.chemin.clone()) else {
-        return Err(format!(
+        return Err(tr!(
             "Annotation introuvable : « {id} ». annotations donne leurs ids."
         ));
     };
     let reponse =
         message.map(|m| json!({ "auteur": acteur.name, "quand": now_rfc3339(), "texte": m }));
-    room.edit(&acteur, "réponse à une annotation", |doc| {
+    room.edit(&acteur, tr!("réponse à une annotation"), |doc| {
         for mut t in ici(doc) {
             if let Some(r) = &reponse {
                 match t.brute["reponses"].as_array_mut() {
@@ -289,11 +291,11 @@ fn repondre(room: &Room, agent_id: &str, args: &Value) -> Result<String, String>
         }
         Ok::<_, CoreError>(())
     })
-    .map_err(|e| format!("Réponse impossible : {e}"))?;
+    .map_err(|e| tr!("Réponse impossible : {e}"))?;
     Ok(match resoudre {
-        Some(true) => format!("L'annotation {id} de {chemin} est résolue."),
-        Some(false) => format!("L'annotation {id} de {chemin} est ouverte."),
-        None => format!("Réponse ajoutée à l'annotation {id} de {chemin}."),
+        Some(true) => tr!("L'annotation {id} de {chemin} est résolue."),
+        Some(false) => tr!("L'annotation {id} de {chemin} est ouverte."),
+        None => tr!("Réponse ajoutée à l'annotation {id} de {chemin}."),
     })
 }
 

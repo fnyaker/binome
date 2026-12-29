@@ -6,9 +6,10 @@ import { optionOf } from "../settings";
 import { Choix } from "./Champs";
 import { OptionSelect } from "./HarnessSection";
 import Icone from "./Icone";
+import { tr } from "../langues/langue";
 
 export const AIDE_SECOURS =
-  "Si le modèle d'un agent échoue ou atteint sa limite, le premier de la liste qui marche prend le relais, et l'agent le dit dans le fil.";
+  tr("Si le modèle d'un agent échoue ou atteint sa limite, le premier de la liste qui marche prend le relais, et l'agent le dit dans le fil.");
 
 /** La liste ordonnée des modèles de secours (docs/pannes.md). */
 export default function ChampSecours(props: {
@@ -25,7 +26,7 @@ export default function ChampSecours(props: {
   /** Retirer autrement ; `null` : rien ne se retire. */
   onRetirer?: ((i: number) => void) | null;
 }) {
-  const mot = props.mot ?? "secours";
+  const mot = props.mot ?? tr("secours||un modèle de secours");
   const de = (id: string) => props.harness.find((h) => h.id === id);
   const suivant = () => {
     if (props.max && props.valeur.length >= props.max) return null;
@@ -37,7 +38,7 @@ export default function ChampSecours(props: {
   };
   return (
     <div class="secours" role="group" aria-label={props.label}>
-      <Show when={props.valeur.length > 0} fallback={<p class="ligne-aide">Aucun : l'agent s'arrête et te prévient.</p>}>
+      <Show when={props.valeur.length > 0} fallback={<p class="ligne-aide">{tr("Aucun : l'agent s'arrête et te prévient.")}</p>}>
         <ol class="liste-reglages">
           <Index each={props.valeur}>
             {(s, i) => {
@@ -46,7 +47,7 @@ export default function ChampSecours(props: {
                 <li>
                   <span class="secours-champs">
                     <Choix
-                      label={`Harness de ${rang}`}
+                      label={tr("Harness de {rang}", { rang })}
                       valeur={s().harness}
                       options={props.harness.map((h) => ({ valeur: h.id, libelle: h.name }))}
                       onChange={(h) => props.onChange(changerHarness(props.valeur, i, h))}
@@ -56,7 +57,7 @@ export default function ChampSecours(props: {
                         const champ = categorie === "model" ? "model" : "effort";
                         return (
                           <OptionSelect
-                            label={`${categorie === "model" ? "Modèle" : "Effort"} de ${rang}`}
+                            label={categorie === "model" ? tr("Modèle de {rang}", { rang }) : tr("Effort de {rang}", { rang })}
                             harness={de(s().harness)}
                             categorie={categorie}
                             value={s()[champ] ?? null}
@@ -70,8 +71,8 @@ export default function ChampSecours(props: {
                     <Show when={!props.mot}>
                       <button
                         class="icon"
-                        title="Essayer plus tôt"
-                        aria-label={`Essayer plus tôt : ${rang}`}
+                        title={tr("Essayer plus tôt")}
+                        aria-label={tr("Essayer plus tôt : {rang}", { rang })}
                         disabled={i === 0}
                         onClick={() => props.onChange(deplacer(props.valeur, i, -1))}
                       >
@@ -80,8 +81,8 @@ export default function ChampSecours(props: {
                     </Show>
                     <button
                       class="icon"
-                      title="Retirer"
-                      aria-label={`Retirer : ${rang}`}
+                      title={tr("Retirer")}
+                      aria-label={tr("Retirer : {rang}", { rang })}
                       disabled={props.onRetirer === null}
                       onClick={() => (props.onRetirer ? props.onRetirer(i) : props.onChange(retirer(props.valeur, i)))}
                     >
@@ -95,7 +96,7 @@ export default function ChampSecours(props: {
         </ol>
       </Show>
       <button class="petit" disabled={!suivant()} onClick={() => props.onChange(ajouter(props.valeur, suivant()!))}>
-        {props.mot ? `Ajouter un ${mot}` : "Ajouter un modèle de secours"}
+        {props.mot ? tr("Ajouter un {mot}", { mot }) : tr("Ajouter un modèle de secours")}
       </button>
     </div>
   );

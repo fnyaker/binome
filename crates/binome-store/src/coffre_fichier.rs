@@ -7,6 +7,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use binome_langue::tr;
 use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
@@ -30,7 +31,7 @@ impl CleCoffre {
             use std::os::unix::fs::PermissionsExt;
             let infos = fs::metadata(chemin).map_err(|e| illisible(chemin, e))?;
             if infos.permissions().mode() & 0o077 != 0 {
-                return Err(format!(
+                return Err(binome_langue::tr!(
                     "La clé du coffre est ouverte à d'autres comptes. Ferme-la : chmod 600 {}",
                     chemin.display()
                 ));
@@ -51,7 +52,7 @@ impl CleCoffre {
             .and_then(|octets| XChaCha20Poly1305::new_from_slice(&octets).ok())
             .map(Self)
             .ok_or_else(|| {
-                format!(
+                tr!(
                     "La clé du coffre ({}) n'est pas une clé : il faut 64 caractères hexadécimaux. Remets-la depuis ta sauvegarde.",
                     chemin.display()
                 )
@@ -60,7 +61,7 @@ impl CleCoffre {
 }
 
 fn illisible(chemin: &Path, e: std::io::Error) -> String {
-    format!(
+    tr!(
         "La clé du coffre ({}) ne se lit pas : {e}",
         chemin.display()
     )
@@ -94,22 +95,22 @@ impl TrousseauFichier {
     }
 
     fn erreur(&self, quoi: impl std::fmt::Display) -> String {
-        format!("Le coffre ({}) {quoi}", self.chemin.display())
+        tr!("Le coffre ({}) {quoi}", self.chemin.display())
     }
 
     fn abime(&self) -> String {
-        self.erreur("est abîmé : remets-le depuis ta sauvegarde.")
+        self.erreur(tr!("est abîmé : remets-le depuis ta sauvegarde."))
     }
 
     fn valeurs(&self) -> Result<Valeurs, String> {
         let brut = match fs::read(&self.chemin) {
             Ok(brut) => brut,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Valeurs::new()),
-            Err(e) => return Err(self.erreur(format!("ne se lit pas : {e}"))),
+            Err(e) => return Err(self.erreur(tr!("ne se lit pas : {e}"))),
         };
         let e: Enveloppe = serde_json::from_slice(&brut).map_err(|_| self.abime())?;
         if e.format > FORMAT {
-            return Err(self.erreur("vient d'une version plus récente de Binome."));
+            return Err(self.erreur(tr!("vient d'une version plus récente de Binome.")));
         }
         let nonce = de_hexa(&e.nonce)
             .and_then(|n| XNonce::try_from(n.as_slice()).ok())
@@ -124,7 +125,7 @@ impl TrousseauFichier {
         };
         let clair = self.cle.0.decrypt(&nonce, clair).map_err(|_| {
             self.erreur(
-                "ne s'ouvre pas avec cette clé : ce n'est pas la sienne, ou le fichier a changé. Remets la clé ou le coffre depuis ta sauvegarde.",
+                tr!("ne s'ouvre pas avec cette clé : ce n'est pas la sienne, ou le fichier a changé. Remets la clé ou le coffre depuis ta sauvegarde."),
             )
         })?;
         serde_json::from_slice(&clair).map_err(|_| self.abime())
@@ -153,7 +154,7 @@ impl TrousseauFichier {
             changer(&mut valeurs);
             self.remplacer(dossier, &valeurs).map(Ok)
         };
-        ecrire().unwrap_or_else(|e| Err(self.erreur(format!("ne s'écrit pas : {e}"))))
+        ecrire().unwrap_or_else(|e| Err(self.erreur(tr!("ne s'écrit pas : {e}"))))
     }
 
     fn remplacer(&self, dossier: &Path, valeurs: &Valeurs) -> std::io::Result<()> {

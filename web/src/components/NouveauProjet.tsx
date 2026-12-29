@@ -11,6 +11,7 @@ import ApercuProjet from "./ApercuProjet";
 import { CasesOptions, ListeProjets } from "./CasesProjet";
 import { Confirmer } from "./Champs";
 import Modal from "./Modal";
+import { tr } from "../langues/langue";
 
 export default function NouveauProjet(props: {
   nom: string;
@@ -41,12 +42,12 @@ export default function NouveauProjet(props: {
     setOccupe(false);
   };
   const creer = () =>
-    agir("Création impossible", async () => {
+    agir(tr("Création impossible"), async () => {
       const m = modele();
       props.onCree(await (m ? projetsApi.creer(props.nom, m.id, choisies()) : api.createProject(props.nom)));
     });
   const effacer = (id: string) =>
-    agir("Ce modèle ne s'efface pas", async () => {
+    agir(tr("Ce modèle ne s'efface pas"), async () => {
       await projetsApi.effacer(id);
       setChoisi("");
       await refetch();
@@ -54,7 +55,7 @@ export default function NouveauProjet(props: {
 
   return (
     <Modal
-      title="Nouveau projet"
+      title={tr("Nouveau projet")}
       wide
       onClose={props.onClose}
       pied={
@@ -64,11 +65,9 @@ export default function NouveauProjet(props: {
               {echec()}
             </p>
           </Show>
-          <button type="button" class="discret" onClick={props.onClose}>
-            Annuler
-          </button>
+          <button type="button" class="discret" onClick={props.onClose}>{tr("Annuler")}</button>
           <button type="submit" form={form} class="primary" disabled={occupe()}>
-            {occupe() ? "Création…" : "Créer le projet"}
+            {occupe() ? tr("Création…") : tr("Créer le projet")}
           </button>
         </>
       }
@@ -82,24 +81,20 @@ export default function NouveauProjet(props: {
         }}
       >
         <label class="projet-nom-champ">
-          Nom
-          <input autofocus placeholder="Nom du projet" value={props.nom} onInput={(e) => props.onNom(e.currentTarget.value)} />
+          {tr("Nom")}
+          <input autofocus placeholder={tr("Nom du projet")} value={props.nom} onInput={(e) => props.onNom(e.currentTarget.value)} />
         </label>
         <div class="projet-colonnes">
           <div class="projet-gauche">
             <ListeProjets modeles={modeles()} choisi={choisi()} vierge onChoisir={setChoisi} />
             <Show when={lecture.loading && !lecture.latest}>
-              <p class="projet-attente" role="status">
-                Chargement des modèles…
-              </p>
+              <p class="projet-attente" role="status">{tr("Chargement des modèles…")}</p>
             </Show>
             <Show when={lecture.error}>
               <div class="erreur" role="alert">
-                <strong>Modèles illisibles</strong>
+                <strong>{tr("Modèles illisibles")}</strong>
                 <p>{errorText(lecture.error)}</p>
-                <button type="button" onClick={() => void refetch()}>
-                  Réessayer
-                </button>
+                <button type="button" onClick={() => void refetch()}>{tr("Réessayer")}</button>
               </div>
             </Show>
           </div>
@@ -108,23 +103,20 @@ export default function NouveauProjet(props: {
               when={modele()}
               fallback={
                 <div class="projet-vierge">
-                  <h3>Projet vierge</h3>
-                  <p>
-                    Un canevas vide, à remplir à ton rythme. Une option d'un modèle s'ajoute plus tard : « Ajouter au projet… », dans les
-                    options du canevas.
-                  </p>
+                  <h3>{tr("Projet vierge")}</h3>
+                  <p>{tr("Un canevas vide, à remplir à ton rythme. Une option d'un modèle s'ajoute plus tard : « Ajouter au projet… », dans les options du canevas.")}</p>
                 </div>
               }
             >
               {(m) => (
                 <>
-                  <section aria-label={`Options de ${m().nom}`}>
+                  <section aria-label={tr("Options de {nom}", { nom: m().nom })}>
                     <header class="projet-tete">
                       <h3>{m().nom}</h3>
                       <Show when={!m().livre}>
                         <Confirmer
-                          nom="Effacer ce modèle"
-                          confirme="Effacer pour de bon"
+                          nom={tr("Effacer ce modèle")}
+                          confirme={tr("Effacer pour de bon")}
                           disabled={occupe()}
                           onOui={() => void effacer(m().id)}
                         />

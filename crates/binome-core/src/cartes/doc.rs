@@ -1,5 +1,6 @@
 //! Les opérations sur une carte du document.
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue, ValueOrContainer};
 use serde_json::Value;
 
@@ -63,7 +64,7 @@ fn carte(doc: &LoroDoc, id: &str) -> Result<LoroMap> {
     let e = ops::element(doc, id)?;
     match e.get("kind") {
         Some(ValueOrContainer::Value(LoroValue::String(k))) if k.as_str() == kind::CARTE => Ok(e),
-        _ => Err(CoreError::NotFound(format!("carte {id}"))),
+        _ => Err(CoreError::NotFound(tr!("carte {id}"))),
     }
 }
 
@@ -114,7 +115,7 @@ pub fn ecrire_etat(doc: &LoroDoc, id: &str, cle: &str, valeur: Option<&Value>) -
     let etat = match e.get("etat") {
         Some(ValueOrContainer::Container(c)) if c.is_map() => c
             .into_map()
-            .map_err(|_| CoreError::NotFound(format!("état de {id}")))?,
+            .map_err(|_| CoreError::NotFound(tr!("état de {id}")))?,
         _ => e.insert_container("etat", LoroMap::new())?,
     };
     match valeur {

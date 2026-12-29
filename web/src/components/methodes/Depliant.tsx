@@ -4,6 +4,7 @@
 import { type JSX, Show, createSignal } from "solid-js";
 
 import Icone from "../Icone";
+import { tr } from "../../langues/langue";
 
 export default function Depliant(props: {
   titre: string;
@@ -38,7 +39,7 @@ export default function Depliant(props: {
         {props.children}
       </div>
       <Show when={ouvert()}>
-        <Show when={lu()} fallback={<p class="code-attente">Chargement…</p>}>
+        <Show when={lu()} fallback={<p class="code-attente">{tr("Chargement…")}</p>}>
           {(l) => (
             <Show
               when={l().refus === undefined}
@@ -48,7 +49,7 @@ export default function Depliant(props: {
                 </p>
               }
             >
-              <pre class="meth-brut" tabindex="0" aria-label={`Texte de ${props.titre}`}>
+              <pre class="meth-brut" tabindex="0" aria-label={tr("Texte de {titre}", { titre: props.titre })}>
                 {l().texte}
               </pre>
             </Show>

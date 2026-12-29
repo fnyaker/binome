@@ -1,12 +1,13 @@
 import { For, Show, createResource, onCleanup } from "solid-js";
 
 import { Harness, api } from "../api";
+import { tr } from "../langues/langue";
 
 const STATUS: Record<Harness["status"]["state"], string> = {
-  detected: "Détecté",
-  connecting: "Connexion…",
-  ready: "Connecté",
-  failed: "Injoignable",
+  detected: tr("Détecté"),
+  connecting: tr("Connexion…"),
+  ready: tr("Connecté"),
+  failed: tr("Injoignable"),
 };
 
 /** Harness trouvés sur le PC, avec l'état de leur connexion. */
@@ -39,7 +40,7 @@ export default function HarnessPanel(props: { onInstaller: () => void }) {
 
   return (
     <div class="agents">
-      <Show when={data()} fallback={<p class="muted small">Recherche des harness…</p>}>
+      <Show when={data()} fallback={<p class="muted small">{tr("Recherche des harness…")}</p>}>
         {(d) => (
           <>
             <ul>
@@ -47,7 +48,7 @@ export default function HarnessPanel(props: { onInstaller: () => void }) {
                 each={d().harnesses}
                 fallback={
                   <li class="muted small">
-                    {d().scanning ? "Recherche en cours…" : "Aucun harness trouvé sur ce PC."}
+                    {d().scanning ? tr("Recherche en cours…") : tr("Aucun harness trouvé sur ce PC.")}
                   </li>
                 }
               >
@@ -61,9 +62,7 @@ export default function HarnessPanel(props: { onInstaller: () => void }) {
                           : (a.version ?? "")}
                       </span>
                     <Show when={a.status.state === "failed" && a.acp}>
-                      <button class="link small" onClick={() => reconnect(a.id)}>
-                        Réessayer
-                      </button>
+                      <button class="link small" onClick={() => reconnect(a.id)}>{tr("Réessayer")}</button>
                     </Show>
                     <Show when={a.status.state === "failed"}>
                       <span class="error small agent-error">
@@ -75,11 +74,9 @@ export default function HarnessPanel(props: { onInstaller: () => void }) {
               </For>
             </ul>
             <button class="link small" disabled={d().scanning} onClick={rescan}>
-              {d().scanning ? "Détection en cours…" : "Relancer la détection"}
+              {d().scanning ? tr("Détection en cours…") : tr("Relancer la détection")}
             </button>
-            <button class="link small" onClick={props.onInstaller}>
-              Installer un harness…
-            </button>
+            <button class="link small" onClick={props.onInstaller}>{tr("Installer un harness…")}</button>
           </>
         )}
       </Show>

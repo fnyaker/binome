@@ -1,9 +1,9 @@
 // La carte Méthodes vue de l'interface (docs/methodes.md) : les types du moteur
 // (§ 7) et ce qui se calcule sans la page.
 
-import { compter } from "./mots";
 import { ilYA } from "./quand";
 import { plier } from "./rubriques";
+import { tr, trn } from "./langues/langue";
 
 export type SourceMethode = "projet" | "commun" | "livree";
 export type Rigueur = "rappeler" | "proposer";
@@ -76,9 +76,9 @@ export interface EtatMethodes {
 }
 
 export const SOURCES: { source: SourceMethode; titre: string; une: string }[] = [
-  { source: "projet", titre: "De ce projet", une: "De ce projet" },
-  { source: "commun", titre: "De tous les projets", une: "De tous les projets" },
-  { source: "livree", titre: "Livrées avec Binome", une: "Livrée avec Binome" },
+  { source: "projet", titre: tr("De ce projet"), une: tr("De ce projet") },
+  { source: "commun", titre: tr("De tous les projets"), une: tr("De tous les projets") },
+  { source: "livree", titre: tr("Livrées avec Binome"), une: tr("Livrée avec Binome") },
 ];
 
 export function estMethodes(el: { manifeste?: unknown }): boolean {
@@ -117,27 +117,27 @@ export function groupes(methodes: Methode[], q: string): { titre: string; method
     return mots.every((mot) => texte.includes(mot));
   });
   return [
-    { titre: "À relire", methodes: vues.filter(attendRelecture) },
+    { titre: tr("À relire"), methodes: vues.filter(attendRelecture) },
     ...SOURCES.map((s) => ({ titre: s.titre, methodes: vues.filter((m) => m.source === s.source && !attendRelecture(m)) })),
   ].filter((g) => g.methodes.length > 0);
 }
 
 /** Pourquoi les agents ne la reçoivent pas. */
 export function marques(m: Methode): { texte: string; ton: "attention" | "danger" | "" }[] {
-  if (m.probleme) return [{ texte: "Illisible", ton: "danger" }];
+  if (m.probleme) return [{ texte: tr("Illisible"), ton: "danger" }];
   return [
-    ...(m.aRelire ? [{ texte: "À relire", ton: "attention" as const }] : []),
-    ...(m.coupee ? [{ texte: "Coupée", ton: "" as const }] : []),
-    ...(m.remplacee ? [{ texte: "Remplacée", ton: "" as const }] : []),
+    ...(m.aRelire ? [{ texte: tr("À relire"), ton: "attention" as const }] : []),
+    ...(m.coupee ? [{ texte: tr("Coupée"), ton: "" as const }] : []),
+    ...(m.remplacee ? [{ texte: tr("Remplacée"), ton: "" as const }] : []),
   ];
 }
 
 /** Ce qui a servi, et ce qu'elle coûte à lire. */
 export function phraseUsage({ servie, jetons }: Methode, maintenant: number): string {
   const lue = servie
-    ? `Lue ${servie.fois} fois, ${servie.fois > 1 ? "la dernière " : ""}par ${servie.agent} ${ilYA(servie.quand, maintenant)}`
-    : "Pas encore lue";
-  return jetons > 0 ? `${lue} · environ ${jetons.toLocaleString("fr-FR")} jeton${jetons > 1 ? "s" : ""}` : lue;
+    ? trn(servie.fois, "Lue {n} fois, par {agent} {quand}", "Lue {n} fois, la dernière par {agent} {quand}", { agent: servie.agent, quand: ilYA(servie.quand, maintenant) })
+    : tr("Pas encore lue");
+  return jetons > 0 ? trn(jetons, "{lue} · environ {n} jeton", "{lue} · environ {n} jetons", { lue }) : lue;
 }
 
 /** De qui et de quand est une version. */
@@ -145,8 +145,8 @@ export const phraseVersion = (v: VersionMethode, maintenant: number): string => 
 
 /** Comment elles se retrouvent, en ce moment. */
 export function phraseSens(sens: EtatMethodes["sens"]): string {
-  if (sens === "installation") return "modèle de sens en cours d'installation";
-  return sens === "pret" ? "retrouvées par mots et par sens" : "retrouvées par mots";
+  if (sens === "installation") return tr("modèle de sens en cours d'installation");
+  return sens === "pret" ? tr("retrouvées par mots et par sens") : tr("retrouvées par mots");
 }
 
 /** Celle que les agents reçoivent à la place de celle-ci. */
@@ -226,24 +226,24 @@ const longueur = (t: string) => [...t].length;
  * celles dont une neuve ne peut pas prendre le nom. */
 export function refusMethode(b: BrouillonMethode, prises: Methode[]): string | null {
   const s = versSaisie(b);
-  if (!b.nom) return "Donne-lui un nom.";
-  if (prises.some((m) => cleDe(m) === cleDe(b))) return `« ${b.nom} » existe déjà ici : choisis un autre nom, ou change celle-là.`;
-  if (!s.description) return "Dis en une phrase à quoi elle sert : c'est ce que l'agent lit d'abord.";
-  if (longueur(s.description) > DESCRIPTION_MAX) return `Description trop longue : ${compter(DESCRIPTION_MAX, "caractère")} au plus.`;
-  if (s.mots.length > MOTS_MAX) return `Trop de mots : ${MOTS_MAX} au plus.`;
+  if (!b.nom) return tr("Donne-lui un nom.");
+  if (prises.some((m) => cleDe(m) === cleDe(b))) return tr("« {nom} » existe déjà ici : choisis un autre nom, ou change celle-là.", { nom: b.nom });
+  if (!s.description) return tr("Dis en une phrase à quoi elle sert : c'est ce que l'agent lit d'abord.");
+  if (longueur(s.description) > DESCRIPTION_MAX) return trn(DESCRIPTION_MAX, "Description trop longue : {n} caractère au plus.", "Description trop longue : {n} caractères au plus.");
+  if (s.mots.length > MOTS_MAX) return tr("Trop de mots : {MOTS_MAX} au plus.", { MOTS_MAX });
   const long = s.mots.find((m) => longueur(m) > MOT_MAX);
-  if (long) return `« ${long} » est trop long : ${compter(MOT_MAX, "caractère")} au plus.`;
-  if (s.outils.length > OUTILS_MAX) return `Trop d'outils : ${OUTILS_MAX} au plus.`;
-  if (!s.texte.trim()) return "Écris comment s'y prendre.";
-  return longueur(s.texte) > TEXTE_MAX ? `Texte trop long : ${compter(TEXTE_MAX, "caractère")} au plus.` : null;
+  if (long) return trn(MOT_MAX, "« {long} » est trop long : {n} caractère au plus.", "« {long} » est trop long : {n} caractères au plus.", { long });
+  if (s.outils.length > OUTILS_MAX) return tr("Trop d'outils : {OUTILS_MAX} au plus.", { OUTILS_MAX });
+  if (!s.texte.trim()) return tr("Écris comment s'y prendre.");
+  return longueur(s.texte) > TEXTE_MAX ? trn(TEXTE_MAX, "Texte trop long : {n} caractère au plus.", "Texte trop long : {n} caractères au plus.") : null;
 }
 
 const CHAMPS: [keyof SaisieMethode, string][] = [
-  ["description", "la description"],
-  ["mots", "les mots"],
-  ["outils", "les outils"],
-  ["rigueur", "la façon de la donner"],
-  ["texte", "le texte"],
+  ["description", tr("la description")],
+  ["mots", tr("les mots")],
+  ["outils", tr("les outils")],
+  ["rigueur", tr("la façon de la donner")],
+  ["texte", tr("le texte")],
 ];
 
 /** Ce qui diffère entre deux versions d'une méthode. */

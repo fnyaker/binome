@@ -28,6 +28,7 @@ use crate::{ApiError, AppState};
 const MAX_QUESTION: usize = 4000;
 
 /// Une réponse d'erreur : un statut et un texte montré tel quel.
+#[derive(Debug)]
 pub(crate) struct Refus(pub(crate) StatusCode, pub(crate) String);
 
 impl IntoResponse for Refus {

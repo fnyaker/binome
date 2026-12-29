@@ -1,6 +1,7 @@
 //! Ce qui lance un flux, en plus du bouton : une liste dans son étape de
 //! départ.
 
+use binome_langue::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -98,16 +99,16 @@ impl Declencheur {
                 heure: Some(h),
                 jours,
             } => (minute_du_jour(h).is_none() || jours.iter().any(|j| !(1..=7).contains(j))).then(
-                || "L'heure s'écrit « 07:30 », les jours de 1 (lundi) à 7 (dimanche).".into(),
+                || tr!("L'heure s'écrit « 07:30 », les jours de 1 (lundi) à 7 (dimanche).").into(),
             ),
             Declencheur::Minuteur { .. } => {
-                Some("Un minuteur a besoin d'un nombre de minutes, ou d'une heure.".into())
+                Some(tr!("Un minuteur a besoin d'un nombre de minutes, ou d'une heure.").into())
             }
             Declencheur::Evenement { sujet } if sujet.trim().is_empty() => {
-                Some("Choisis le sujet que le flux écoute.".into())
+                Some(tr!("Choisis le sujet que le flux écoute.").into())
             }
             Declencheur::Element { element } if element.trim().is_empty() => {
-                Some("Choisis l'élément que le flux surveille.".into())
+                Some(tr!("Choisis l'élément que le flux surveille.").into())
             }
             Declencheur::Fichier { motif } => binome_core::fichiers::Motif::lire(motif)
                 .err()
@@ -165,7 +166,7 @@ pub fn lire(flux: &Flux) -> Vec<Result<Declencheur, String>> {
         .iter()
         .map(|v: &Value| {
             let d: Declencheur = serde_json::from_value(v.clone()).map_err(|_| {
-                format!(
+                tr!(
                     "Déclencheur mal écrit : {v}. Possibles : {}.",
                     json!([
                         { "genre": "commande" }, { "genre": "outil" },

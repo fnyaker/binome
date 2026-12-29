@@ -3,19 +3,20 @@
 
 import type { ProjetSauvegarde, Sauvegarde, Settings } from "./api";
 import { formatSize } from "./voix";
+import { tr } from "./langues/langue";
 
 const RAISONS: Record<Sauvegarde["raison"], string> = {
-  automatique: "automatique",
-  manuelle: "à la demande",
-  conversion: "avant un changement de format",
-  "avant-restauration": "avant une restauration",
+  automatique: tr("automatique"),
+  manuelle: tr("à la demande"),
+  conversion: tr("avant un changement de format"),
+  "avant-restauration": tr("avant une restauration"),
 };
 
 export const raisonEnMots = (raison: Sauvegarde["raison"]) => RAISONS[raison];
 
 const ajout = (octets: number) => {
-  if (octets === 0) return "rien de nouveau";
-  return octets < 100_000 ? "moins de 0,1 Mo ajouté" : `${formatSize(octets)} ajoutés`;
+  if (octets === 0) return tr("rien de nouveau");
+  return octets < 100_000 ? tr("moins de 0,1 Mo ajouté") : tr("{formatSize} ajoutés", { formatSize: formatSize(octets) });
 };
 
 /** Une sauvegarde en une ligne : pourquoi, combien, et ce qui manque. */
@@ -25,8 +26,8 @@ export function decrire(s: Sauvegarde): string {
     `${s.fichiers} fichier${s.fichiers > 1 ? "s" : ""}`,
     ajout(s.octets),
   ];
-  if (!s.avecFichiers) parties.push("sans les fichiers du projet");
-  if (s.illisibles?.length) parties.push(`illisibles : ${s.illisibles.join(", ")}`);
+  if (!s.avecFichiers) parties.push(tr("sans les fichiers du projet"));
+  if (s.illisibles?.length) parties.push(tr("illisibles : {illisibles}", { illisibles: s.illisibles.join(", ") }));
   return parties.join(", ");
 }
 

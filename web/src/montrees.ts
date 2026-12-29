@@ -2,6 +2,7 @@
 // l'humain, l'état de leurs tests, et l'image d'avant à comparer.
 
 import { direDuree } from "./flux/recits";
+import { tr, trn } from "./langues/langue";
 
 export type EtatTests = "apres-avis" | "accord" | "en-cours" | "reussis" | "echoues" | "coupes" | "absents";
 
@@ -78,24 +79,26 @@ export interface VersionMontree {
 export const versionsDe = (versions: VersionMontree[], recette: string): VersionMontree[] =>
   versions.filter((v) => v.recette === recette);
 
-const petits = (n: number) => (n > 1 ? `${n} petits défauts` : "1 petit défaut");
-
 /** Où en est l'essai des petits défauts, en une phrase. */
 export function direDetection(d: Detection): string {
   const rates = d.survivants.length;
   switch (d.etat) {
     case "en-cours":
       return d.prevus
-        ? `Les tests sont mis à l'épreuve : ${d.essayes} sur ${petits(d.prevus)}.`
-        : "Les tests vont être mis à l'épreuve…";
+        ? trn(d.prevus, "Les tests sont mis à l'épreuve : {essayes} sur {n} petit défaut.", "Les tests sont mis à l'épreuve : {essayes} sur {n} petits défauts.", { essayes: d.essayes })
+        : tr("Les tests vont être mis à l'épreuve…");
     case "coupee":
-      return "La mise à l'épreuve des tests est arrêtée.";
+      return tr("La mise à l'épreuve des tests est arrêtée.");
     case "absente":
-      return `Tests pas mis à l'épreuve : ${d.raison}`;
+      return tr("Tests pas mis à l'épreuve : {raison}", { raison: d.raison });
     case "finie":
       return rates
-        ? `Les tests laissent passer ${petits(rates)} sur ${d.essayes}.`
-        : `Les tests attrapent ${d.essayes > 1 ? `les ${petits(d.essayes)} glissés` : "le petit défaut glissé"} dans les lignes changées.`;
+        ? trn(rates, "Les tests laissent passer {n} petit défaut sur {essayes}.", "Les tests laissent passer {n} petits défauts sur {essayes}.", { essayes: d.essayes })
+        : trn(
+            d.essayes,
+            "Les tests attrapent le petit défaut glissé dans les lignes changées.",
+            "Les tests attrapent les {n} petits défauts glissés dans les lignes changées.",
+          );
   }
 }
 
@@ -113,12 +116,29 @@ export const prete = (v: VersionMontree): boolean =>
 /** Ce que les tests ont perdu, une ligne par test ou par vérification. */
 export const direReculs = (v: VersionMontree): { fichier: string; quoi: string; ligne: string }[] =>
   v.reculs.flatMap(({ fichier, tests, ecartes, verifications }) => [
-    ...tests.map((ligne) => ({ fichier, quoi: "Test retiré", ligne })),
-    ...ecartes.map((ligne) => ({ fichier, quoi: "Test mis de côté", ligne })),
-    ...verifications.map((ligne) => ({ fichier, quoi: "Vérification retirée ou changée", ligne })),
+    ...tests.map((ligne) => ({ fichier, quoi: tr("Test retiré"), ligne })),
+    ...ecartes.map((ligne) => ({ fichier, quoi: tr("Test mis de côté"), ligne })),
+    ...verifications.map((ligne) => ({ fichier, quoi: tr("Vérification retirée ou changée"), ligne })),
   ]);
 
-const duree = ({ tests }: VersionMontree) => ((tests.duree ?? 0) < 1 ? "" : ` en ${direDuree(tests.duree!)}`);
+/** Le temps qu'ils ont pris ; `null` : moins d'une seconde, ou inconnu. */
+const duree = ({ tests }: VersionMontree): string | null => ((tests.duree ?? 0) < 1 ? null : direDuree(tests.duree!));
+
+function direReussis(v: VersionMontree): string {
+  const temps = duree(v);
+  if (prete(v))
+    return temps === null
+      ? tr("Prête à commiter : tu l'as trouvée bonne, ses tests ont réussi.")
+      : tr("Prête à commiter : tu l'as trouvée bonne, ses tests ont réussi en {temps}.", { temps });
+  return temps === null ? tr("Les tests complets ont réussi.") : tr("Les tests complets ont réussi en {temps}.", { temps });
+}
+
+function direEchoues(v: VersionMontree): string {
+  const [temps, nom] = [duree(v), v.nom];
+  return temps === null
+    ? tr("Les tests complets ont échoué. {nom} est prévenu.", { nom })
+    : tr("Les tests complets ont échoué en {temps}. {nom} est prévenu.", { temps, nom });
+}
 
 /** L'humain doit-il encore garder une de ses variantes ? */
 export const aChoisir = (v: VersionMontree | undefined): boolean => !!v && v.variantes.length > 0 && !v.avis;
@@ -136,28 +156,28 @@ export function direTests(v: VersionMontree): string | null {
   const { etat, raison } = v.tests;
   switch (etat) {
     case "apres-avis":
-      return "Les tests complets partiront quand tu l'auras trouvée bonne.";
+      return tr("Les tests complets partiront quand tu l'auras trouvée bonne.");
     case "accord":
-      return "Les tests complets attendent ton accord : ils tournent sur ton PC.";
+      return tr("Les tests complets attendent ton accord : ils tournent sur ton PC.");
     case "en-cours":
-      return "Les tests complets tournent sur une copie du code. Donne ton avis sans les attendre.";
+      return tr("Les tests complets tournent sur une copie du code. Donne ton avis sans les attendre.");
     case "reussis":
-      return prete(v) ? `Prête à commiter : tu l'as trouvée bonne, ses tests ont réussi${duree(v)}.` : `Les tests complets ont réussi${duree(v)}.`;
+      return direReussis(v);
     case "echoues":
-      return `Les tests complets ont échoué${duree(v)}. ${v.nom} est prévenu.`;
+      return direEchoues(v);
     case "coupes":
-      return `Tests arrêtés. ${raison}`;
+      return tr("Tests arrêtés. {raison}", { raison });
     case "absents":
-      return raison ? `Pas de tests complets : ${raison}` : null;
+      return raison ? tr("Pas de tests complets : {raison}", { raison }) : null;
   }
 }
 
 /** Ce que l'humain en a dit. */
 export function direAvis(v: VersionMontree): string {
-  if (!v.avis) return "Sans avis";
+  if (!v.avis) return tr("Sans avis");
   const gardee = v.variantes.find((x) => x.choisie);
-  if (gardee) return `Gardée : ${gardee.nom}`;
-  return { bon: "Bonne", changer: "À changer", annuler: "Annulée" }[v.avis.choix];
+  if (gardee) return tr("Gardée : {nom}", { nom: gardee.nom });
+  return { bon: tr("Bonne"), changer: tr("À changer"), annuler: tr("Annulée") }[v.avis.choix];
 }
 
 /** L'état des tests en un mot, dans la liste ; `null` : rien à dire. */
@@ -165,10 +185,10 @@ export function motTests(v: VersionMontree): string | null {
   const mots: Record<EtatTests, string | null> = {
     "apres-avis": null,
     accord: null,
-    "en-cours": "tests en cours",
-    reussis: "tests réussis",
-    echoues: "tests échoués",
-    coupes: "tests arrêtés",
+    "en-cours": tr("tests en cours"),
+    reussis: tr("tests réussis"),
+    echoues: tr("tests échoués"),
+    coupes: tr("tests arrêtés"),
     absents: null,
   };
   return mots[v.tests.etat];
@@ -181,12 +201,12 @@ export function boutonTests(v: VersionMontree): string | null {
   switch (v.tests.etat) {
     case "accord":
     case "apres-avis":
-      return "Lancer les tests";
+      return tr("Lancer les tests");
     case "echoues":
     case "coupes":
-      return "Relancer les tests";
+      return tr("Relancer les tests");
     case "absents":
-      return v.tests.raison ? "Lancer les tests" : null;
+      return v.tests.raison ? tr("Lancer les tests") : null;
     default:
       return null;
   }

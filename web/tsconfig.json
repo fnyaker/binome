@@ -11,7 +11,8 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "types": ["vite/client", "node"],
+    "resolveJsonModule": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["essais", "src", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["essais", "outils", "src", "e2e", "vite.config.ts", "playwright.config.ts"]
 }

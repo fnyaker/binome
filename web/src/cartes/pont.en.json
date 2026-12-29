@@ -1,0 +1,11 @@
+{
+  "Cadre imbriqué retiré (<{balise}>) : une carte ne peut pas contenir d'autre page.": "Nested frame removed (<{balise}>): a card cannot contain another page.",
+  "Ce fichier n'est pas un texte.": "This file is not text.",
+  "Cette carte n'a pas de module Rust.": "This card has no Rust module.",
+  "Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets.": "The content must be text, an ArrayBuffer or an array of bytes.",
+  "Le module Rust s'est arrêté : {raison}.": "The Rust module stopped: {raison}.",
+  "Lecture impossible : « {chemin} » ({statut}).": "Cannot read “{chemin}” ({statut}).",
+  "Trop d'événements": "Too many events",
+  "« {chemin} » n'est pas un chemin de « fichiers/ » du plugin : écris par exemple « app.js » ou « polices/a.woff2 ».": "“{chemin}” isn’t a path in the plugin’s “fichiers/”: write for example “app.js” or “polices/a.woff2”.",
+  "« {nom} » : l'argument ne se lit pas en JSON.": "“{nom}”: the argument cannot be read as JSON."
+}

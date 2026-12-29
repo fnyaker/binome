@@ -3,6 +3,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use binome_langue::tr;
+
 use crate::audio::{self, AudioError, RATE};
 use crate::parole::{self, SpeechDetector};
 
@@ -70,8 +72,8 @@ impl std::fmt::Display for TranscribeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             TranscribeError::Audio(e) => write!(f, "{e}"),
-            TranscribeError::Detector(e) => write!(f, "détection de la parole : {e}"),
-            TranscribeError::Engine(e) => write!(f, "transcription : {e}"),
+            TranscribeError::Detector(e) => write!(f, "{}", tr!("détection de la parole : {e}")),
+            TranscribeError::Engine(e) => write!(f, "{}", tr!("transcription : {e}")),
         }
     }
 }

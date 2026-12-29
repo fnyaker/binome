@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { choisirLangue } from "./langues/langue";
 import type { MessageBus } from "./sync";
 import type { Changement, Version } from "./code";
 import {
@@ -18,6 +19,7 @@ import {
   montrerIci,
   rangees,
   titreFichier,
+  versionRemise,
   vueFichierGardee,
 } from "./fichier";
 
@@ -276,5 +278,44 @@ describe("les cas limites", () => {
     expect(rangees([version("autre.md")], "a.md", true)).toEqual([]);
     const [r] = rangees([version("a.md")], "a.md", true);
     expect(apresVersion(r)).toMatch(/^Avant sa suppression le 2 mars 2020, \d\d:\d\d, par toi$/);
+  });
+});
+
+describe("dire une version", () => {
+  afterEach(() => choisirLangue("fr", {}));
+  const quand = new Date(2020, 2, 2, 14, 32);
+  const lendemain = new Date(2020, 2, 3).getTime();
+  const rang = (p: object, auteur: object = { sorte: "agent", id: "a", nom: "Ada" }) =>
+    ({ cote: "apres", origine: false, version: { quand: quand.toISOString(), auteur }, ...p }) as unknown as Parameters<typeof apresVersion>[0];
+
+  it("dit de qui elle est", () => {
+    const par = (auteur: object) => apresVersion(rang({}, auteur), quand.getTime());
+    expect(par({ sorte: "agent", id: "a", nom: "Ada" })).toBe("Version de 14:32, par Ada");
+    expect(par({ sorte: "agent", id: null, nom: "" })).toBe("Version de 14:32, par plusieurs agents");
+    expect(par({ sorte: "dehors", id: null, nom: "" })).toBe("Version de 14:32, hors de Binome");
+    expect(par({ sorte: "humain", id: null, nom: "Zoé" })).toBe("Version de 14:32, par Zoé");
+    expect(par({ sorte: "humain", id: null, nom: "" })).toBe("Version de 14:32, par toi");
+    // Un agent qui s'appelle « Toi » n'est pas l'humain.
+    expect(par({ sorte: "agent", id: "t", nom: "Toi" })).toBe("Version de 14:32, par Toi");
+  });
+
+  it("dit son heure, et son jour s'il est passé", () => {
+    expect(apresVersion(rang({}), lendemain)).toBe("Version du 2 mars 2020, 14:32, par Ada");
+    expect(apresVersion(rang({ cote: "avant" }), quand.getTime())).toBe("Avant sa suppression à 14:32, par Ada");
+  });
+
+  it("dit qu'elle est remise, sans son auteur", () => {
+    expect(versionRemise(rang({ origine: true }))).toBe("L'état d'avant le premier changement remis.");
+    expect(versionRemise(rang({}), quand.getTime())).toBe("Version de 14:32 remis.");
+    expect(versionRemise(rang({}), lendemain)).toBe("Version du 2 mars 2020 remis.");
+    expect(versionRemise(rang({ cote: "avant" }), quand.getTime())).toBe("Avant sa suppression à 14:32 remis.");
+    expect(versionRemise(rang({ cote: "avant" }), lendemain)).toBe("Avant sa suppression le 2 mars 2020 remis.");
+  });
+
+  it("le titre d'origine se reconnaît dans les deux langues", () => {
+    choisirLangue("en", { Fichier: "File" });
+    expect(titreFichier("File", null, "docs/plan.pdf")).toBe("plan.pdf");
+    expect(titreFichier("Fichier", null, "docs/plan.pdf")).toBe("plan.pdf");
+    expect(titreFichier("Mon plan", null, "docs/plan.pdf")).toBeNull();
   });
 });

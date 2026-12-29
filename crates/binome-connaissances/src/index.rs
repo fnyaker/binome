@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
+use binome_langue::tr;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use sha2::{Digest, Sha256};
 
@@ -57,10 +58,18 @@ CREATE VIRTUAL TABLE IF NOT EXISTS mots USING fts5(
 
 #[derive(Debug, thiserror::Error)]
 pub enum Erreur {
-    #[error("index illisible : {0}")]
     Base(#[from] rusqlite::Error),
-    #[error("index : {0}")]
     Disque(#[from] std::io::Error),
+}
+
+impl std::fmt::Display for Erreur {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let dit = match self {
+            Erreur::Base(e) => tr!("index illisible : {e}"),
+            Erreur::Disque(e) => tr!("index : {e}"),
+        };
+        f.write_str(&dit)
+    }
 }
 
 type Resultat<T> = Result<T, Erreur>;

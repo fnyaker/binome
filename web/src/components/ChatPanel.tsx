@@ -54,8 +54,9 @@ import { BarreLecture, BoutonLire, type Lecture, creerLecture } from "./Lecture"
 import Confiance from "./Confiance";
 import Markdown from "./Markdown";
 import Micro, { AppelDuMicro } from "./Micro";
+import { fragments, region, tr, trn } from "../langues/langue";
 
-const hour = (at: string) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const hour = (at: string) => new Date(at).toLocaleTimeString(region(), { hour: "2-digit", minute: "2-digit" });
 
 /** Texte brut avec les mentions surlignées. */
 function Mentioned(props: { text: string; agents: Mentionable[] }) {
@@ -84,15 +85,15 @@ export function PermissionCard(props: { permission: Permission; sync: ProjectSyn
       data-request-id={props.permission.requestId}
       data-kind={props.permission.kind ?? "permission"}
       role="group"
-      aria-label="Demande d'autorisation"
+      aria-label={tr("Demande d'autorisation")}
     >
       <div class="permission-kind small muted">{permissionLabel(props.permission.kind)}</div>
       <div class="permission-title">{props.permission.title}</div>
       <Show when={props.permission.detail}>
-        {(d) => <div class="permission-detail small" role="region" tabindex="0" aria-label="Détail de la demande">{d()}</div>}
+        {(d) => <div class="permission-detail small" role="region" tabindex="0" aria-label={tr("Détail de la demande")}>{d()}</div>}
       </Show>
       <Show when={props.permission.remember}>
-        <p class="small muted permission-remember">Ton accord sera retenu pour cet agent.</p>
+        <p class="small muted permission-remember">{tr("Ton accord sera retenu pour cet agent.")}</p>
       </Show>
       <div class="permission-actions">
         <For each={props.permission.options}>
@@ -106,9 +107,7 @@ export function PermissionCard(props: { permission: Permission; sync: ProjectSyn
           )}
         </For>
         <Show when={!hasRejectOption(props.permission.options)}>
-          <button class="ghost" aria-label="Refuser" onClick={() => props.sync.permit(props.permission.requestId, null)}>
-            Refuser
-          </button>
+          <button class="ghost" aria-label={tr("Refuser")} onClick={() => props.sync.permit(props.permission.requestId, null)}>{tr("Refuser")}</button>
         </Show>
       </div>
     </div>
@@ -118,13 +117,11 @@ export function PermissionCard(props: { permission: Permission; sync: ProjectSyn
 /** Un agent attend l'avis de l'humain sur l'aperçu : de quoi y aller. */
 export function AvisCard(props: { avis: AvisAttendu; onVoir: () => void }) {
   return (
-    <div class="permission-card avis-card" role="group" aria-label="Avis demandé">
+    <div class="permission-card avis-card" role="group" aria-label={tr("Avis demandé")}>
       <span>
-        <strong>{props.avis.nom}</strong> attend ton avis.
+        <For each={fragments(tr("<b>{nom}</b> attend ton avis.", { nom: props.avis.nom }))}>{(f) => (f.balise ? <strong>{f.texte}</strong> : f.texte)}</For>
       </span>
-      <button class="small primary" onClick={props.onVoir}>
-        Voir l'aperçu
-      </button>
+      <button class="small primary" onClick={props.onVoir}>{tr("Voir l'aperçu")}</button>
     </div>
   );
 }
@@ -161,17 +158,17 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
           <span class="dot" classList={{ agent: m().authorKind === "agent" }} aria-hidden="true" style={{ background: actorColor(m().authorId) }} />
           <span class="author">{m().authorName}</span>
           <time class="muted small mono" datetime={m().at}>{hour(m().at)}</time>
-          <Show when={m().status === "cancelled"}><span class="chip">arrêté</span></Show>
+          <Show when={m().status === "cancelled"}><span class="chip">{tr("arrêté")}</span></Show>
           <span class="message-actions">
             <BoutonLire l={props.lecture} m={m()} />
             <Show when={m().status !== "streaming" && m().text}>
-              <BoutonCopier texte={() => m().text} libelle="Copier le message" />
+              <BoutonCopier texte={() => m().text} libelle={tr("Copier le message")} />
             </Show>
           </span>
           <Show when={m().status === "streaming" && m().authorKind === "agent"}>
-            <button class="ghost small msg-stop" aria-label={`Arrêter ${m().authorName}`} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
+            <button class="ghost small msg-stop" aria-label={tr("Arrêter {nom}", { nom: m().authorName })} onClick={() => (props.sync.stop(m().authorId), props.lecture.arreter())}>
               <Icone nom="stop" taille={16} />
-              Arrêter
+              {tr("Arrêter")}
             </button>
           </Show>
         </header>
@@ -200,21 +197,21 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
       </Show>
       <Show when={dictee(m())}>
         {(d) => (
-          <Show when={d().exact} fallback={<span class="muted small">Dit à voix haute</span>}>
+          <Show when={d().exact} fallback={<span class="muted small">{tr("Dit à voix haute")}</span>}>
             <details class="dictee small">
-              <summary>Dit à voix haute, texte exact</summary>
+              <summary>{tr("Dit à voix haute, texte exact")}</summary>
               <p>{d().exact}</p>
             </details>
           </Show>
         )}
       </Show>
       <Show when={(m().images ?? []).length > 0}>
-        <div class="context-chips" aria-label="Images jointes">
+        <div class="context-chips" aria-label={tr("Images jointes")}>
           <For each={m().images}>{(i) => <ImageJointe sync={props.sync} image={i} canevas={props.canevas} />}</For>
         </div>
       </Show>
       <Show when={(m().context ?? []).length > 0}>
-        <div class="context-chips" aria-label="Contexte joint">
+        <div class="context-chips" aria-label={tr("Contexte joint")}>
           <For each={m().context}>
             {(c) => {
               const lignes = c.kind === "code" ? lireCitation(c.title) : null;
@@ -264,7 +261,7 @@ export default function ChatPanel(props: {
   open: boolean;
   onToggle: () => void;
   /** Demande « Demander à l'agent » : éléments à joindre ; `n` change à chaque demande. */
-  attach?: { n: number; items: ContextItem[]; images?: File[] } | null;
+  attach?: { n: number; items: ContextItem[]; images?: File[]; texte?: string } | null;
   /** Un message à amener sous les yeux, dans son onglet ; `n` change à chaque demande. */
   viser?: { n: number; id: string } | null;
   /** Les avis que des agents attendent sur l'aperçu. */
@@ -371,6 +368,7 @@ export default function ChatPanel(props: {
         const items = props.attach?.items;
         if (!items) return;
         setContext((cur) => [...cur.filter((c) => !items.some((i) => i.id === c.id)), ...items]);
+        if (props.attach?.texte) reprendre(props.attach.texte);
         if (props.attach?.images?.length) void captures.joindre(props.attach.images);
         // Le champ n'existe qu'une fois le panneau ouvert.
         queueMicrotask(() => input?.focus());
@@ -612,7 +610,7 @@ export default function ChatPanel(props: {
     <aside
       class="chat-panel"
       classList={{ collapsed: !props.open }}
-      aria-label="Conversation"
+      aria-label={tr("Conversation")}
       onDragOver={(e) => composable() && porteDesFichiers(e.dataTransfer) && e.preventDefault()}
       onDrop={(e) => {
         if (!composable() || !porteDesFichiers(e.dataTransfer)) return;
@@ -629,10 +627,10 @@ export default function ChatPanel(props: {
             <AppelDuMicro projectId={sync.projectId} onOuvrir={props.onToggle} />
           </Show>
           <BarreLecture l={lecture} projectId={sync.projectId} />
-          <button class="icon chat-toggle" aria-label="Ouvrir la conversation" title="Ouvrir la conversation" onClick={props.onToggle}>
+          <button class="icon chat-toggle" aria-label={tr("Ouvrir la conversation")} title={tr("Ouvrir la conversation")} onClick={props.onToggle}>
             <Icone nom="fil" taille={20} />
             <Show when={aVoir() > 0}>
-              <span class="badge" aria-label={`${aVoir()} à voir`}>{aVoir()}</span>
+              <span class="badge" aria-label={tr("{nombre} à voir", { nombre: aVoir() })}>{aVoir()}</span>
             </Show>
           </button>
           </>
@@ -648,9 +646,9 @@ export default function ChatPanel(props: {
               data-channel={FIL}
               onClick={() => setTab(FIL)}
             >
-              Fil
+              {tr("Fil")}
               <Show when={unread()[FIL] > 0 && current() !== FIL}>
-                <span class="badge" aria-label={`${unread()[FIL]} non lus`}>{unread()[FIL]}</span>
+                <span class="badge" aria-label={trn(unread()[FIL], "{n} non lu", "{n} non lus")}>{unread()[FIL]}</span>
               </Show>
             </button>
             <For each={chat().channels}>
@@ -669,35 +667,35 @@ export default function ChatPanel(props: {
                   </span>
                   <span class="tab-name">{c.name}</span>
                   <Show when={unread()[c.id] > 0 && current() !== c.id}>
-                    <span class="badge" aria-label={`${unread()[c.id]} non lus`}>{unread()[c.id]}</span>
+                    <span class="badge" aria-label={trn(unread()[c.id], "{n} non lu", "{n} non lus")}>{unread()[c.id]}</span>
                   </Show>
                 </button>
               )}
             </For>
             <button
               class="tab new-channel"
-              aria-label="Nouveau canal"
+              aria-label={tr("Nouveau canal")}
               aria-expanded={creating()}
               disabled={props.agents.length === 0}
               onClick={() => setCreating((c) => !c)}
             >
               <Icone nom="plus" taille={16} />
-              Canal
+              {tr("Canal")}
             </button>
             <Show when={thinking()}>
-              <button class="stop-all" aria-label="Tout arrêter" onClick={() => (sync.stop(), lecture.arreter())}>
+              <button class="stop-all" aria-label={tr("Tout arrêter")} onClick={() => (sync.stop(), lecture.arreter())}>
                 <Icone nom="stop" taille={16} />
-                Tout arrêter
+                {tr("Tout arrêter")}
               </button>
             </Show>
-            <button class="icon replier" aria-label="Replier la conversation" title="Replier" onClick={props.onToggle}>
+            <button class="icon replier" aria-label={tr("Replier la conversation")} title={tr("Replier")} onClick={props.onToggle}>
               <Icone nom="replier" />
             </button>
           </div>
           <Show when={creating()}>
-            <form class="channel-form" aria-label="Nouveau canal" onSubmit={createChannel}>
+            <form class="channel-form" aria-label={tr("Nouveau canal")} onSubmit={createChannel}>
               <fieldset>
-                <legend class="small muted">Agents du canal</legend>
+                <legend class="small muted">{tr("Agents du canal")}</legend>
                 <For each={props.agents}>
                   {(a) => (
                     <label class="channel-agent">
@@ -710,33 +708,33 @@ export default function ChatPanel(props: {
               </fieldset>
               <input
                 class="channel-name"
-                aria-label="Nom du canal"
-                placeholder={placeholderName() || "Nom (facultatif)"}
+                aria-label={tr("Nom du canal")}
+                placeholder={placeholderName() || tr("Nom (facultatif)")}
                 value={chanName()}
                 onInput={(e) => setChanName(e.currentTarget.value)}
               />
               <div class="channel-actions">
-                <button type="button" class="ghost" onClick={() => setCreating(false)}>Annuler</button>
-                <button type="submit" class="primary" disabled={picked().length === 0}>Créer</button>
+                <button type="button" class="ghost" onClick={() => setCreating(false)}>{tr("Annuler")}</button>
+                <button type="submit" class="primary" disabled={picked().length === 0}>{tr("Créer")}</button>
               </div>
             </form>
           </Show>
           <EnCeMoment projectId={sync.projectId} agents={props.agents} chat={chat()} canal={current()} onCanal={setTab} />
         </header>
 
-        <div class="chat-messages" role="log" aria-label="Messages" aria-live={remontee.occupe() ? "off" : "polite"} ref={list} onScroll={onScroll}>
+        <div class="chat-messages" role="log" aria-label={tr("Messages")} aria-live={remontee.occupe() ? "off" : "polite"} ref={list} onScroll={onScroll}>
           {/* Par id : un morceau reçu change le message sans le recréer, ce qui
               est déplié ou sélectionné le reste. */}
           <Show when={remontee.plus()}>
-            <ChargerFil libelle="Messages plus anciens" r={remontee} onCharger={() => void charger(remontee.versAvant, tous()[0]?.id)} />
+            <ChargerFil libelle={tr("Messages plus anciens")} r={remontee} onCharger={() => void charger(remontee.versAvant, tous()[0]?.id)} />
           </Show>
-          <For each={tous().map((m) => m.id)} fallback={<p class="vide">Aucun message</p>}>
+          <For each={tous().map((m) => m.id)} fallback={<p class="vide">{tr("Aucun message")}</p>}>
             {(id, i) => (
               <Show when={parId().get(id)}>
                 {(m) => (
                   <>
                     <Show when={remontee.trouAvant() === id}>
-                      <ChargerFil libelle="La suite de ces messages" r={remontee} onCharger={() => void charger(remontee.versApres, tous()[i() - 1]?.id)} />
+                      <ChargerFil libelle={tr("La suite de ces messages")} r={remontee} onCharger={() => void charger(remontee.versApres, tous()[i() - 1]?.id)} />
                     </Show>
                     <Show when={jourChange(remontee.trouAvant() === id ? undefined : tous()[i() - 1]?.at, m().at, Date.now())}>
                       {(jour) => <div class="fil-jour etiquette">{jour()}</div>}
@@ -755,7 +753,7 @@ export default function ChatPanel(props: {
             {(t) => (
               <p class="error small fil-refus" role="alert">
                 {t()}
-                <button class="icon" aria-label="Fermer l'avis" onClick={remontee.oublier}>
+                <button class="icon" aria-label={tr("Fermer l'avis")} onClick={remontee.oublier}>
                   <Icone nom="fermer" taille={14} />
                 </button>
               </p>
@@ -764,7 +762,7 @@ export default function ChatPanel(props: {
           <Show when={!enBas()}>
             <button class="small vers-la-fin" onClick={descendre}>
               <Icone nom="descendre" taille={14} />
-              Derniers messages
+              {tr("Derniers messages")}
             </button>
           </Show>
           <BarreLecture l={lecture} projectId={sync.projectId} />
@@ -776,15 +774,13 @@ export default function ChatPanel(props: {
             {(a) => <AvisCard avis={a} onVoir={() => props.onVoirApercu(a)} />}
           </For>
           <Show when={props.archived}>
-            <p class="small archived-banner" role="note">
-              Projet archivé : les agents sont arrêtés et ne se réveillent pas. Tout reste consultable.
-            </p>
+            <p class="small archived-banner" role="note">{tr("Projet archivé : les agents sont arrêtés et ne se réveillent pas. Tout reste consultable.")}</p>
           </Show>
           <Show
             when={props.agents.length > 0}
             fallback={
               <div class="sans-agent">
-                <p class="muted small">Ce projet n'a pas d'agent.</p>
+                <p class="muted small">{tr("Ce projet n'a pas d'agent.")}</p>
                 <div class="sans-agent-choix">
                   <For each={props.harness}>
                     {(h) => (
@@ -795,14 +791,14 @@ export default function ChatPanel(props: {
                     )}
                   </For>
                 </div>
-                <button class="link small" onClick={props.onOpenSettings}>Ajouter un agent dans les réglages du projet</button>
-                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">Agent non ajouté : {e()}</p>}</Show>
+                <button class="link small" onClick={props.onOpenSettings}>{tr("Ajouter un agent dans les réglages du projet")}</button>
+                <Show when={echecAjout()}>{(e) => <p class="error small" role="alert">{tr("Agent non ajouté : {raison}", { raison: e() })}</p>}</Show>
               </div>
             }
           >
             <Show when={completion()}>
               {(c) => (
-                <ul class="mention-menu" role="listbox" aria-label="Mentions">
+                <ul class="mention-menu" role="listbox" aria-label={tr("Mentions")}>
                   <For each={c().names}>
                     {(n, i) => (
                       <li
@@ -824,7 +820,7 @@ export default function ChatPanel(props: {
             </Show>
             <Show when={commandMenu()}>
               {(c) => (
-                <ul class="mention-menu" role="listbox" aria-label="Commandes">
+                <ul class="mention-menu" role="listbox" aria-label={tr("Commandes")}>
                   <For each={c().items}>
                     {(item, i) => (
                       <li
@@ -846,14 +842,14 @@ export default function ChatPanel(props: {
               )}
             </Show>
             <Show when={context().length > 0}>
-              <div class="context-chips pending" aria-label="Contexte à joindre">
+              <div class="context-chips pending" aria-label={tr("Contexte à joindre")}>
                 <For each={context()}>
                   {(c) => (
                     <span class="context-chip" data-kind={c.kind} title={contextPreview(c.text)}>
                       {c.title}
                       <button
                         class="chip-remove"
-                        aria-label={`Retirer ${c.title}`}
+                        aria-label={tr("Retirer {titre}", { titre: c.title })}
                         onClick={() => setContext((cur) => cur.filter((x) => x.id !== c.id))}
                       >
                         <Icone nom="fermer" taille={14} />
@@ -865,15 +861,15 @@ export default function ChatPanel(props: {
             </Show>
             <div ref={placeVoix} />
             <ImagesJointes c={captures} envoyer={(t) => void send(t)} />
-            <span class="chat-recipients muted small" aria-label="Destinataires">
+            <span class="chat-recipients muted small" aria-label={tr("Destinataires")}>
               → {to().map((a) => a.name).join(", ")}
             </span>
             <div class="composeur">
               <textarea
                 ref={input}
                 class="chat-text"
-                aria-label="Message"
-                placeholder={currentChannel() ? "Message à tout le canal" : "Message, @agent ou /commande"}
+                aria-label={tr("Message")}
+                placeholder={currentChannel() ? tr("Message à tout le canal") : tr("Message, @agent ou /commande")}
                 rows={2}
                 value={text()}
                 onInput={(e) => {
@@ -899,8 +895,8 @@ export default function ChatPanel(props: {
                 <Conversation sync={sync} canal={current()} place={placeVoix} onReste={reprendre} lecture={lecture} />
                 <button
                   class="send primary"
-                  aria-label="Envoyer"
-                  title={captures.envoi() ? "Envoi…" : "Envoyer (Entrée)"}
+                  aria-label={tr("Envoyer")}
+                  title={captures.envoi() ? tr("Envoi…") : tr("Envoyer (Entrée)")}
                   aria-busy={captures.envoi()}
                   disabled={!pretAPartir()}
                   onClick={() => void send()}
@@ -909,7 +905,7 @@ export default function ChatPanel(props: {
                 </button>
               </div>
             </div>
-            <Show when={unsent()}><p class="error small">Hors ligne : message non envoyé.</p></Show>
+            <Show when={unsent()}><p class="error small">{tr("Hors ligne : message non envoyé.")}</p></Show>
           </Show>
         </footer>
       </Show>

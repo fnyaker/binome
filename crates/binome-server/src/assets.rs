@@ -4,7 +4,7 @@
 //! un `npm run build` suffit, sans recompiler le moteur.
 
 use axum::extract::State;
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use rust_embed::RustEmbed;
 
@@ -22,7 +22,7 @@ const MISSING_UI: &str = "<!doctype html><meta charset=utf-8><title>Binome</titl
 <pre>cd web &amp;&amp; npm install &amp;&amp; npm run build</pre>\
 <p>puis rechargez cette page.</p>";
 
-pub async fn serve(State(s): State<AppState>, uri: Uri) -> Response {
+pub async fn serve(State(s): State<AppState>, uri: Uri, entetes: HeaderMap) -> Response {
     let distants = s.acces().actif().map(|a| a.cadres());
     let politique = s
         .origine()
@@ -32,12 +32,13 @@ pub async fn serve(State(s): State<AppState>, uri: Uri) -> Response {
             (header::CONTENT_SECURITY_POLICY, politique.as_str()),
             (header::X_FRAME_OPTIONS, "DENY"),
         ],
-        contenu(&uri),
+        contenu(&uri, || crate::langue::de_la_page(&s, &entetes)),
     )
         .into_response()
 }
 
-fn contenu(uri: &Uri) -> Response {
+/// `langue` : le code de la langue, demandé seulement pour la page elle-même.
+fn contenu(uri: &Uri, langue: impl FnOnce() -> &'static str) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") || path.starts_with("ws/") {
         return StatusCode::NOT_FOUND.into_response();
@@ -60,7 +61,10 @@ fn contenu(uri: &Uri) -> Response {
     }
     // Application monopage : toute autre route renvoie index.html.
     match Web::get("index.html") {
-        Some(index) => ([(header::CACHE_CONTROL, "no-cache")], Html(index.data)).into_response(),
+        Some(index) => {
+            let page = crate::langue::dans_la_page(&index.data, langue());
+            ([(header::CACHE_CONTROL, "no-cache")], Html(page)).into_response()
+        }
         None => Html(MISSING_UI).into_response(),
     }
 }

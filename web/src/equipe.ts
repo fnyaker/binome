@@ -2,6 +2,7 @@
 // budgets et ce qui reste des abonnements. Ici, les calculs et les mots.
 
 import type { ProjectAgent } from "./api";
+import { region, tr } from "./langues/langue";
 
 export type Periode = "day" | "week" | "month" | "total";
 
@@ -66,10 +67,10 @@ export interface Couts {
 }
 
 export const PERIODES: { valeur: Periode; libelle: string; dit: string }[] = [
-  { valeur: "day", libelle: "24 heures", dit: "en 24 heures" },
-  { valeur: "week", libelle: "7 jours", dit: "en 7 jours" },
-  { valeur: "month", libelle: "30 jours", dit: "en 30 jours" },
-  { valeur: "total", libelle: "depuis le début", dit: "depuis le début" },
+  { valeur: "day", libelle: tr("24 heures"), dit: tr("en 24 heures") },
+  { valeur: "week", libelle: tr("7 jours"), dit: tr("en 7 jours") },
+  { valeur: "month", libelle: tr("30 jours"), dit: tr("en 30 jours") },
+  { valeur: "total", libelle: tr("depuis le début"), dit: tr("depuis le début") },
 ];
 
 // ---- La carte ---------------------------------------------------------------
@@ -101,18 +102,18 @@ export function rangs(agents: ProjectAgent[]): { agent: ProjectAgent; sous: bool
 
 // ---- Les mots ---------------------------------------------------------------
 
-const fr = (n: number, decimales: number, min = decimales) =>
-  n.toLocaleString("fr-FR", { minimumFractionDigits: min, maximumFractionDigits: decimales });
+const ecrire = (n: number, decimales: number, min = decimales) =>
+  n.toLocaleString(region(), { minimumFractionDigits: min, maximumFractionDigits: decimales });
 
 /** Des millionièmes de dollar. */
 export function dollars(millioniemes: number): string {
-  if (millioniemes > 0 && millioniemes < 5_000) return "moins de 0,01 $";
-  return `${fr(millioniemes / 1_000_000, 2)} $`;
+  if (millioniemes > 0 && millioniemes < 5_000) return tr("moins de 0,01 $");
+  return tr("{montant} $", { montant: ecrire(millioniemes / 1_000_000, 2) });
 }
 
 export function jetons(n: number): string {
   if (n < 1000) return String(n);
-  return n < 999_950 ? `${fr(n / 1000, 1, 0)} k` : `${fr(n / 1_000_000, 1, 0)} M`;
+  return n < 999_950 ? `${ecrire(n / 1000, 1, 0)} k` : `${ecrire(n / 1_000_000, 1, 0)} M`;
 }
 
 export function temps(ms: number): string {
@@ -120,14 +121,15 @@ export function temps(ms: number): string {
   if (minutes < 1) return `${Math.floor(ms / 1000)} s`;
   if (minutes < 60) return `${minutes} min`;
   const reste = minutes % 60;
-  return `${Math.floor(minutes / 60)} h${reste ? ` ${String(reste).padStart(2, "0")}` : ""}`;
+  const heures = Math.floor(minutes / 60);
+  return reste ? tr("{heures} h {minutes}", { heures, minutes: String(reste).padStart(2, "0") }) : tr("{heures} h", { heures });
 }
 
 /** Le coût d'une somme, sans cacher ce que le harness ne dit pas. */
 export function coutDe(s: Somme): string {
-  if (s.tours === 0) return "rien";
-  if (s.sansCout === s.tours) return "coût inconnu";
-  return `${s.sansCout > 0 ? "au moins " : ""}${dollars(s.cout)}`;
+  if (s.tours === 0) return tr("rien");
+  if (s.sansCout === s.tours) return tr("coût inconnu");
+  return s.sansCout > 0 ? tr("au moins {cout}", { cout: dollars(s.cout) }) : dollars(s.cout);
 }
 
 // ---- Les regroupements --------------------------------------------------------
@@ -188,9 +190,9 @@ export function partDuBudget(b: Budget, s: Somme): number {
 
 export function phraseBudget(b: Budget, s: Somme): string {
   const morceaux = [
-    b.cents && `${dollars(s.cout)} sur ${dollars(b.cents * 10_000)}`,
-    b.tokens && `${jetons(jetonsDe(s))} jetons sur ${jetons(b.tokens)}`,
-    b.minutes && `${temps(s.dureeMs)} de travail sur ${temps(b.minutes * 60_000)}`,
+    b.cents && tr("{cout} sur {max}", { cout: dollars(s.cout), max: dollars(b.cents * 10_000) }),
+    b.tokens && tr("{pris} jetons sur {max}", { pris: jetons(jetonsDe(s)), max: jetons(b.tokens) }),
+    b.minutes && tr("{temps} de travail sur {max}", { temps: temps(s.dureeMs), max: temps(b.minutes * 60_000) }),
   ].filter(Boolean);
   const periode = PERIODES.find((p) => p.valeur === b.period)!.dit;
   return morceaux.length > 1 || b.period === "total" ? `${morceaux.join(", ")}, ${periode}` : `${morceaux[0]} ${periode}`;
@@ -217,7 +219,7 @@ const ORDINAIRES = ["plan/", "codex/"];
 
 export function nomLimite(l: Limite): string {
   const heures = /^PT(\d+)H$/.exec(String(l.fenetre))?.[1];
-  const nom = heures ? `Fenêtre de ${heures} h` : l.fenetre === "P7D" ? "Semaine" : l.fenetre === "P1M" ? "Mois" : (l.nom ?? l.reserve ?? l.id);
+  const nom = heures ? tr("Fenêtre de {heures} h", { heures }) : l.fenetre === "P7D" ? tr("Semaine") : l.fenetre === "P1M" ? tr("Mois") : (l.nom ?? l.reserve ?? l.id);
   const precise = l.reserve && l.reserve !== nom && !ORDINAIRES.some((o) => l.id.startsWith(o));
   return precise ? `${nom} (${l.reserve})` : nom;
 }
@@ -226,7 +228,8 @@ export function nomLimite(l: Limite): string {
 export function quandRepart(iso: string | null, maintenant: number): string | null {
   const ms = Date.parse(String(iso)) - maintenant;
   if (Number.isNaN(ms)) return null;
-  if (ms <= 0) return "renouvelée";
+  if (ms <= 0) return tr("renouvelée");
   const jours = Math.floor(ms / 86_400_000);
-  return `repart dans ${jours >= 1 ? `${jours} j` : temps(Math.ceil(ms / 60_000) * 60_000)}`;
+  const duree = jours >= 1 ? tr("{jours} j", { jours }) : temps(Math.ceil(ms / 60_000) * 60_000);
+  return tr("repart dans {duree}", { duree });
 }

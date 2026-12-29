@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use binome_agents::detect;
+use binome_langue::tr;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -86,6 +87,20 @@ impl Synthesizer for FauxSynthetiseur {
     }
 }
 
+impl Voix {
+    /// Telle qu'elle se montre : les voix trouvées sont gardées, et la langue
+    /// de Binome peut changer entre-temps.
+    fn montree(&self) -> Self {
+        let mut v = self.clone();
+        if let Moteur::Kokoro { voix, .. } = &self.moteur
+            && let Some(langue) = langue_kokoro(voix)
+        {
+            v.name = format!("{voix} ({langue})");
+        }
+        v
+    }
+}
+
 /// D'où vient une voix, et de quoi s'en servir.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Moteur {
@@ -123,12 +138,10 @@ fn voix_supertonic(modele: &ModelEntry) -> Vec<Voix> {
     let Some(dossier) = &modele.path else {
         return Vec::new();
     };
-    let genres = [("f", "Femme"), ("m", "Homme")];
-    genres
-        .iter()
-        .flat_map(|(lettre, genre)| {
-            (1..=5).map(move |n| (format!("{lettre}{n}"), format!("{genre} {n}")))
-        })
+    let femmes = (1..=5).map(|n| (format!("f{n}"), tr!("Femme {n}")));
+    let hommes = (1..=5).map(|n| (format!("m{n}"), tr!("Homme {n}")));
+    femmes
+        .chain(hommes)
         .map(|(voix, nom)| Voix {
             id: format!("{}:{voix}", modele.id),
             name: nom,
@@ -200,15 +213,15 @@ async fn voix_piper(dirs: &[PathBuf], home: Option<&Path>) -> Vec<Voix> {
 /// La première lettre d'une voix de Kokoro dit sa langue.
 fn langue_kokoro(voix: &str) -> Option<&'static str> {
     Some(match voix.chars().next()? {
-        'a' => "anglais des États-Unis",
-        'b' => "anglais",
-        'e' => "espagnol",
-        'f' => "français",
-        'h' => "hindi",
-        'i' => "italien",
-        'j' => "japonais",
-        'p' => "portugais",
-        'z' => "chinois",
+        'a' => tr!("anglais des États-Unis"),
+        'b' => tr!("anglais"),
+        'e' => tr!("espagnol"),
+        'f' => tr!("français"),
+        'h' => tr!("hindi"),
+        'i' => tr!("italien"),
+        'j' => tr!("japonais"),
+        'p' => tr!("portugais"),
+        'z' => tr!("chinois"),
         _ => return None,
     })
 }
@@ -244,12 +257,12 @@ async fn voix_kokoro(serveur: &str) -> Vec<Voix> {
         // Selon la version : un nom, ou un objet qui le porte.
         .filter_map(|v| v.as_str().or_else(|| v["id"].as_str()))
         .filter_map(|v| {
-            let langue = langue_kokoro(v)?;
+            langue_kokoro(v)?;
             Some(Voix {
                 id: format!("kokoro:{v}"),
-                name: format!("{v} ({langue})"),
+                name: v.into(),
                 source: "Kokoro".into(),
-                french: langue == "français",
+                french: v.starts_with('f'),
                 moteur: Moteur::Kokoro {
                     serveur: serveur.into(),
                     voix: v.into(),
@@ -277,15 +290,17 @@ impl std::fmt::Display for LectureError {
             LectureError::SansVoix(None) => {
                 write!(
                     f,
-                    "aucune voix sur ce PC : installe Supertonic pour lire les messages"
+                    "{}",
+                    tr!("aucune voix sur ce PC : installe Supertonic pour lire les messages")
                 )
             }
             LectureError::SansVoix(Some(v)) => write!(
                 f,
-                "la voix « {v} » n'est plus là : choisis-en une autre dans Réglages, Voix"
+                "{}",
+                tr!("la voix « {v} » n'est plus là : choisis-en une autre dans Réglages, Voix")
             ),
             LectureError::Texte(e) => write!(f, "{e}"),
-            LectureError::Moteur(e) => write!(f, "lecture : {e}"),
+            LectureError::Moteur(e) => write!(f, "{}", tr!("lecture : {e}")),
         }
     }
 }
@@ -361,7 +376,7 @@ impl Lecteur {
             v.extend(k);
             *trouvees = Some(v);
         }
-        voix.extend(trouvees.iter().flatten().cloned());
+        voix.extend(trouvees.iter().flatten().map(Voix::montree));
         voix
     }
 
@@ -373,7 +388,7 @@ impl Lecteur {
     ) -> Result<Vec<u8>, LectureError> {
         let texte = p.texte.trim().to_string();
         if texte.is_empty() || texte.chars().count() > TEXTE_MAX {
-            return Err(LectureError::Texte(format!(
+            return Err(LectureError::Texte(tr!(
                 "une phrase à lire a de 1 à {TEXTE_MAX} caractères"
             )));
         }
@@ -420,7 +435,7 @@ fn verifier_wav(son: Vec<u8>, nom: &str) -> Result<Vec<u8>, String> {
     if son.starts_with(b"RIFF") {
         return Ok(son);
     }
-    Err(format!("{nom} n'a pas rendu de son"))
+    Err(tr!("{nom} n'a pas rendu de son"))
 }
 
 /// `piper -m <voix> -f -` : le texte sur l'entrée, le WAV sur la sortie. Les
@@ -440,7 +455,7 @@ async fn piper(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let echec = |e: String| format!("Piper : {e}");
+    let echec = |e: String| tr!("Piper : {e}");
     let mut enfant = detect::spawn(&mut cmd)
         .await
         .map_err(|e| echec(e.to_string()))?;
@@ -452,11 +467,15 @@ async fn piper(
     drop(entree);
     let sortie = tokio::time::timeout(DELAI, enfant.wait_with_output())
         .await
-        .map_err(|_| echec("pas de réponse en une minute".into()))?
+        .map_err(|_| echec(tr!("pas de réponse en une minute").into()))?
         .map_err(|e| echec(e.to_string()))?;
     if !sortie.status.success() {
         let raison = String::from_utf8_lossy(&sortie.stderr);
-        let raison = raison.trim().lines().last().unwrap_or("échec sans raison");
+        let raison = raison
+            .trim()
+            .lines()
+            .last()
+            .unwrap_or(tr!("échec sans raison"));
         return Err(echec(raison.to_string()));
     }
     verifier_wav(sortie.stdout, "Piper")
@@ -464,7 +483,7 @@ async fn piper(
 
 /// L'API de Kokoro-FastAPI, celle d'OpenAI.
 async fn kokoro(serveur: &str, voix: &str, texte: &str, vitesse: f32) -> Result<Vec<u8>, String> {
-    let echec = |e: reqwest::Error| format!("Kokoro : {}", e.without_url());
+    let echec = |e: reqwest::Error| tr!("Kokoro : {}", e.without_url());
     let r = client(DELAI)
         .ok_or("client HTTP")?
         .post(format!("{serveur}/v1/audio/speech"))

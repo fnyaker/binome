@@ -6,13 +6,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
 /// Une commande sans réponse après ce délai : la page est bloquée.
 const DELAI: Duration = Duration::from_secs(20);
-const FERME: &str = "Le navigateur s'est fermé.";
+const FERME: &str = texte!("Le navigateur s'est fermé.");
 
 /// Ce que le navigateur annonce, dans l'onglet de `session`.
 #[derive(Debug)]
@@ -110,17 +111,17 @@ impl Cdp {
         let (tx, rx) = oneshot::channel();
         match self.attentes.lock().unwrap().as_mut() {
             Some(t) => t.insert(id, tx),
-            None => return Err(FERME.into()),
+            None => return Err(dire(FERME).into()),
         };
         self.ecrire(id, session, methode, params);
         match tokio::time::timeout(DELAI, rx).await {
             Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(FERME.into()),
+            Ok(Err(_)) => Err(dire(FERME).into()),
             Err(_) => {
                 if let Some(t) = self.attentes.lock().unwrap().as_mut() {
                     t.remove(&id);
                 }
-                Err("La page ne répond pas.".into())
+                Err(tr!("La page ne répond pas.").into())
             }
         }
     }

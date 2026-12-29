@@ -1,6 +1,7 @@
 //! La mémoire du projet (voir `docs/connaissances.md` § 4) : de courtes notes,
 //! dans le document, que l'humain et ses agents lisent et écrivent.
 
+use binome_langue::tr;
 use loro::{LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 use serde::Serialize;
 
@@ -85,10 +86,10 @@ pub fn souvenir(doc: &LoroDoc, id: &str) -> Option<Souvenir> {
 /// La note `id`, si celui qui demande peut la changer.
 fn modifiable(doc: &LoroDoc, id: &str, agent: bool) -> Result<Souvenir> {
     let Some(s) = souvenir(doc, id) else {
-        return refus(format!("Note introuvable dans la mémoire : « {id} »."));
+        return refus(tr!("Note introuvable dans la mémoire : « {id} »."));
     };
     if agent && s.epingle {
-        return refus(format!(
+        return refus(tr!(
             "La note « {} » est épinglée par l'humain : elle ne se change pas. Dis-lui ce qui devrait changer.",
             s.titre
         ));
@@ -100,11 +101,11 @@ fn modifiable(doc: &LoroDoc, id: &str, agent: bool) -> Result<Souvenir> {
 fn borne<'a>(texte: &'a str, quoi: &str, max: usize) -> Result<&'a str> {
     let texte = texte.trim();
     if texte.is_empty() {
-        return refus(format!("Il manque {quoi} de la note."));
+        return refus(tr!("Il manque {quoi} de la note."));
     }
     let n = texte.chars().count();
     if n > max {
-        return refus(format!(
+        return refus(tr!(
             "Trop long : {quoi} d'une note fait {max} caractères au plus ({n} ici)."
         ));
     }
@@ -114,15 +115,15 @@ fn borne<'a>(texte: &'a str, quoi: &str, max: usize) -> Result<&'a str> {
 /// Écrit une note, ou la corrige ; `agent` : c'est un agent qui écrit. Un
 /// refus n'a rien changé.
 pub fn retenir(doc: &LoroDoc, n: &Note, agent: bool) -> Result<Souvenir> {
-    let titre = borne(n.titre, "le titre", MAX_TITRE)?;
-    let texte = borne(n.texte, "le texte", MAX_TEXTE)?;
+    let titre = borne(n.titre, tr!("le titre"), MAX_TITRE)?;
+    let texte = borne(n.texte, tr!("le texte"), MAX_TEXTE)?;
     let notes = doc.get_map(schema::MEMOIRE);
     let (id, avant) = match n.id {
         Some(id) => (id.to_string(), Some(modifiable(doc, id, agent)?)),
         None => (new_id(), None),
     };
     if avant.is_none() && notes.len() >= MAX_NOTES {
-        return refus(format!(
+        return refus(tr!(
             "La mémoire est pleine ({MAX_NOTES} notes) : corrige ou oublie une note d'abord."
         ));
     }

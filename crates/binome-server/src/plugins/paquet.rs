@@ -12,6 +12,7 @@ use binome_core::fichiers::Motif;
 use binome_core::modeles::{Modele, Sorte, identifiant};
 use binome_core::plugins::{PART, est_nom};
 use binome_flux::Flux;
+use binome_langue::tr;
 use binome_store::roles::{self, Role};
 use binome_store::serveurs_mcp::ServeurMcp;
 use serde::{Deserialize, Serialize};
@@ -93,8 +94,8 @@ impl Fiche {
         };
         [
             neufs(&self.droits, &avant.droits, ""),
-            neufs(&self.serveurs, &avant.serveurs, "Serveur MCP : "),
-            neufs(&self.methodes, &avant.methodes, "Méthode : "),
+            neufs(&self.serveurs, &avant.serveurs, tr!("Serveur MCP : ")),
+            neufs(&self.methodes, &avant.methodes, tr!("Méthode : ")),
         ]
         .concat()
     }
@@ -107,7 +108,7 @@ struct Entree {
 }
 
 fn panne(e: impl std::fmt::Display) -> String {
-    format!("Lecture du plugin impossible : {e}.")
+    tr!("Lecture du plugin impossible : {e}.")
 }
 
 /// L'empreinte du contenu : chemins, droit d'exécution, octets. Refuse ce qui
@@ -119,15 +120,13 @@ fn parcourir(dossier: &Path) -> Result<(Vec<Entree>, String), String> {
         let e = e.map_err(panne)?;
         let relatif = e.path().strip_prefix(dossier).map_err(panne)?;
         let Some(chemin) = relatif.to_str().map(String::from) else {
-            return Err("Un nom de fichier du plugin est illisible.".into());
+            return Err(tr!("Un nom de fichier du plugin est illisible.").into());
         };
         if e.file_type().is_dir() {
             continue;
         }
         if !e.file_type().is_file() {
-            return Err(format!(
-                "« {chemin} » est un lien ou un périphérique : refusé."
-            ));
+            return Err(tr!("« {chemin} » est un lien ou un périphérique : refusé."));
         }
         entrees.push((chemin, e.metadata().map_err(panne)?));
     }
@@ -160,16 +159,16 @@ fn texte(dossier: &Path, chemin: &str) -> Result<Option<String>, String> {
     let mut out = Vec::new();
     f.take(MAX_TEXTE + 1).read_to_end(&mut out).map_err(panne)?;
     if out.len() as u64 > MAX_TEXTE {
-        return Err(format!("« {chemin} » fait plus de 2 Mio."));
+        return Err(tr!("« {chemin} » fait plus de 2 Mio."));
     }
     String::from_utf8(out)
         .map(Some)
-        .map_err(|_| format!("« {chemin} » n'est pas du texte."))
+        .map_err(|_| tr!("« {chemin} » n'est pas du texte."))
 }
 
 fn lire_json(dossier: &Path, chemin: &str) -> Result<Option<Value>, String> {
     texte(dossier, chemin)?
-        .map(|t| serde_json::from_str(&t).map_err(|e| format!("« {chemin} » est illisible : {e}.")))
+        .map(|t| serde_json::from_str(&t).map_err(|e| tr!("« {chemin} » est illisible : {e}.")))
         .transpose()
 }
 
@@ -218,6 +217,7 @@ fn redistribuable(licence: &str) -> bool {
             "unlicensed",
             "commercial",
             "all rights",
+            // pas-un-texte : ce qu'écrit une licence
             "tous droits",
             "see license",
         ]
@@ -231,11 +231,11 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
     let champ = |c: &str| borner(v[c].as_str().unwrap_or_default());
     f.nom = v["name"].as_str().unwrap_or_default().to_string();
     if !est_nom(&f.nom) {
-        return Err("Le nom du plugin (plugin.json, « name ») est absent ou invalide : minuscules, chiffres, points et tirets, 64 au plus.".into());
+        return Err(tr!("Le nom du plugin (plugin.json, « name ») est absent ou invalide : minuscules, chiffres, points et tirets, 64 au plus.").into());
     }
     f.version = champ("version");
     if f.version.is_empty() {
-        return Err("Le plugin ne dit pas sa version (plugin.json, « version »).".into());
+        return Err(tr!("Le plugin ne dit pas sa version (plugin.json, « version »).").into());
     }
     f.description = champ("description");
     f.licence = champ("license");
@@ -259,7 +259,7 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
     ];
     for cle in v.as_object().into_iter().flatten().map(|(c, _)| c) {
         if !connues.contains(&cle.as_str()) {
-            f.remarques.push(format!(
+            f.remarques.push(tr!(
                 "Clé inconnue de plugin.json, ignorée : « {} ».",
                 borner(cle)
             ));
@@ -272,28 +272,28 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
     match part["format"].as_u64() {
         Some(FORMAT) => {}
         None | Some(0) => {
-            return Err(format!(
+            return Err(tr!(
                 "Le plugin ne dit pas son format (extensions, « {PART} », « format »)."
             ));
         }
         Some(_) => {
-            return Err(
+            return Err(tr!(
                 "Ce plugin est fait pour une version plus récente de Binome : mets Binome à jour."
-                    .into(),
-            );
+            )
+            .into());
         }
     }
     if let Some(voulue) = part["binome"].as_str() {
         match convient(voulue, binome) {
             Some(true) => {}
             Some(false) => {
-                return Err(format!(
+                return Err(tr!(
                     "Ce plugin demande Binome {} ; tu as la version {binome}.",
                     borner(voulue)
                 ));
             }
             None => {
-                return Err(format!(
+                return Err(tr!(
                     "« binome » vaut « {} » : « >=1.2 » attendu.",
                     borner(voulue)
                 ));
@@ -302,7 +302,7 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
     }
     for cle in part.as_object().into_iter().flatten().map(|(c, _)| c) {
         if !["format", "binome", "ouvre"].contains(&cle.as_str()) {
-            f.remarques.push(format!(
+            f.remarques.push(tr!(
                 "Ce Binome ne connaît pas encore « {} » : ignoré.",
                 borner(cle)
             ));
@@ -315,7 +315,7 @@ fn manifeste(v: &Value, binome: &str) -> Result<Fiche, String> {
 fn modele(dossier: &Path, id: &str, plugin: &str, fichiers: bool) -> Result<Modele, String> {
     let ici = format!("{PART}/modeles/{id}");
     let mut v =
-        lire_json(dossier, &format!("{ici}/modele.json"))?.ok_or("il manque modele.json")?;
+        lire_json(dossier, &format!("{ici}/modele.json"))?.ok_or(tr!("il manque modele.json"))?;
     for (cle, nom) in [
         ("html", "carte.html"),
         ("css", "carte.css"),
@@ -328,17 +328,14 @@ fn modele(dossier: &Path, id: &str, plugin: &str, fichiers: bool) -> Result<Mode
     }
     let mut m = Modele::lire(&v)?;
     if m.id != id {
-        return Err(format!(
-            "son id est « {} », pas le nom de son dossier",
-            m.id
-        ));
+        return Err(tr!("son id est « {} », pas le nom de son dossier", m.id));
     }
     if m.flux.is_some() {
-        return Err("un flux va dans flux/".into());
+        return Err(tr!("un flux va dans flux/").into());
     }
     let dit = &m.manifeste["plugin"];
     if !dit.is_null() && dit != plugin {
-        return Err("son manifeste nomme un autre plugin".into());
+        return Err(tr!("son manifeste nomme un autre plugin").into());
     }
     if fichiers && m.canevas.is_none() {
         if m.manifeste.is_null() {
@@ -353,7 +350,7 @@ fn flux(dossier: &Path, fichier: &str) -> Result<Modele, String> {
     let id = fichier
         .strip_suffix(".json")
         .filter(|i| *i == identifiant(i));
-    let id = id.ok_or("nom invalide : <id>.json attendu")?;
+    let id = id.ok_or(tr!("nom invalide : <id>.json attendu"))?;
     let v = lire_json(dossier, &format!("{PART}/flux/{fichier}"))?.unwrap_or_default();
     let f = Flux::lire(&v)?;
     let m = Modele::de_flux((id, &f.nom, &f.description), 1, f.json());
@@ -364,7 +361,7 @@ fn role(dossier: &Path, fichier: &str) -> Result<Role, String> {
     let id = fichier
         .strip_suffix(".json")
         .filter(|i| *i == identifiant(i));
-    let id = id.ok_or("nom invalide : <id>.json attendu")?;
+    let id = id.ok_or(tr!("nom invalide : <id>.json attendu"))?;
     let mut v = lire_json(dossier, &format!("{PART}/roles/{fichier}"))?.unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
         o.insert("id".into(), json!(id));
@@ -380,7 +377,7 @@ fn elements<T>(
 ) -> Result<Vec<T>, String> {
     let noms = noms(dossier, &format!("{PART}/{sous}"));
     if noms.len() > MAX_ELEMENTS {
-        return Err(format!("{sous}/ contient plus de {MAX_ELEMENTS} éléments."));
+        return Err(tr!("{sous}/ contient plus de {MAX_ELEMENTS} éléments."));
     }
     noms.iter()
         .map(|n| lire(n).map_err(|e| format!("{sous}/{n} : {e}")))
@@ -420,7 +417,7 @@ pub(crate) fn modeles(dossier: &Path, plugin: &str) -> Result<Vec<Modele>, Strin
     let siens: BTreeSet<String> = tous.iter().map(|m| m.id.clone()).collect();
     for f in elements(dossier, "flux", |f| flux(dossier, f))? {
         if siens.contains(&f.id) {
-            return Err(format!("« {} » est à la fois un modèle et un flux.", f.id));
+            return Err(tr!("« {} » est à la fois un modèle et un flux.", f.id));
         }
         tous.push(f);
     }
@@ -450,33 +447,30 @@ fn droits(m: &Manifest) -> Vec<String> {
     let mut out = Vec::new();
     for o in &m.reseau {
         out.push(match o.as_str() {
-            "*" => "Joindre tout Internet, si tu l'accordes".into(),
-            o => format!("Joindre {o}, si tu l'accordes"),
+            "*" => tr!("Joindre tout Internet, si tu l'accordes").into(),
+            o => tr!("Joindre {o}, si tu l'accordes"),
         });
     }
     if !m.fichiers.is_empty() {
-        out.push(format!(
-            "Lire des fichiers du projet : {}",
-            motifs(&m.fichiers)
-        ));
+        out.push(tr!("Lire des fichiers du projet : {}", motifs(&m.fichiers)));
     }
     if !m.fichiers_ecrits.is_empty() {
-        out.push(format!(
+        out.push(tr!(
             "Écrire des fichiers du projet : {}",
             motifs(&m.fichiers_ecrits)
         ));
     }
     if m.memoire {
-        out.push("Écrire dans la mémoire du projet".into());
+        out.push(tr!("Écrire dans la mémoire du projet").into());
     }
     if !m.flux.is_empty() {
-        out.push(format!("Lancer des flux du projet : {}", m.flux.join(", ")));
+        out.push(tr!("Lancer des flux du projet : {}", m.flux.join(", ")));
     }
     if m.terminal {
-        out.push("Montrer un terminal, que toi seul ouvres".into());
+        out.push(tr!("Montrer un terminal, que toi seul ouvres").into());
     }
     if m.navigateur {
-        out.push("Montrer le navigateur des agents".into());
+        out.push(tr!("Montrer le navigateur des agents").into());
     }
     out
 }
@@ -487,13 +481,13 @@ fn ouvre(v: &Value, modeles: &[Modele], plugin: &str) -> Result<Vec<Ouvre>, Stri
     if brut.is_null() {
         return Ok(Vec::new());
     }
-    let regles: Vec<Ouvre> = serde_json::from_value(brut.clone())
-        .map_err(|e| format!("« ouvre » est illisible : {e}."))?;
+    let regles: Vec<Ouvre> =
+        serde_json::from_value(brut.clone()).map_err(|e| tr!("« ouvre » est illisible : {e}."))?;
     if regles.len() > MAX_OUVRE {
-        return Err(format!("« ouvre » a {MAX_OUVRE} règles au plus."));
+        return Err(tr!("« ouvre » a {MAX_OUVRE} règles au plus."));
     }
     for r in &regles {
-        Motif::lire(&r.motif).map_err(|e| format!("« ouvre » : {e}"))?;
+        Motif::lire(&r.motif).map_err(|e| tr!("« ouvre » : {e}"))?;
         let id = format!("{plugin}:{}", r.modele);
         let connue = modeles.iter().any(|m| {
             m.id == id
@@ -502,7 +496,7 @@ fn ouvre(v: &Value, modeles: &[Modele], plugin: &str) -> Result<Vec<Ouvre>, Stri
                     .any(|p| p.nom == r.parametre && matches!(p.sorte, Sorte::Fichier))
         });
         if !connue {
-            return Err(format!(
+            return Err(tr!(
                 "« ouvre » : « {} » n'est pas une carte du plugin avec un paramètre de fichier « {} ».",
                 borner(&r.modele),
                 borner(&r.parametre)
@@ -524,7 +518,7 @@ fn droits_du_modele(m: &Modele) -> Result<Vec<String>, String> {
     let dits = droits(&m.manifeste(&valeurs)?);
     Ok(dits
         .into_iter()
-        .map(|d| d.replace(AU_CHOIX, "celui que tu choisis"))
+        .map(|d| d.replace(AU_CHOIX, tr!("celui que tu choisis")))
         .collect())
 }
 
@@ -539,8 +533,9 @@ pub(super) fn serveurs(
 
 /// Lit et vérifie un paquet entier.
 pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Result<Fiche, String> {
-    let v = lire_json(dossier, "plugin.json")?
-        .ok_or("Ce n'est pas un plugin : il n'y a pas de plugin.json à sa racine.")?;
+    let v = lire_json(dossier, "plugin.json")?.ok_or(tr!(
+        "Ce n'est pas un plugin : il n'y a pas de plugin.json à sa racine."
+    ))?;
     let mut f = manifeste(&v, binome)?;
     let (entrees, empreinte) = parcourir(dossier)?;
     f.empreinte = empreinte;
@@ -564,7 +559,7 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
         if genre == Genre::Carte {
             vus.extend(droits_du_modele(m)?);
             if !m.rust.is_empty() {
-                vus.insert("Compiler son code Rust dans un conteneur".into());
+                vus.insert(tr!("Compiler son code Rust dans un conteneur").into());
             }
         }
         f.modeles.push(DuModele {
@@ -588,11 +583,11 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
     f.remarques.extend(refus);
     if !f.methodes.is_empty() {
         f.remarques
-            .push("Ses méthodes ne sont pas encore données aux agents.".into());
+            .push(tr!("Ses méthodes ne sont pas encore données aux agents.").into());
     }
     if a("hooks.json") {
         f.remarques
-            .push("hooks.json est ignoré : Binome ne lance rien au nom d'un plugin.".into());
+            .push(tr!("hooks.json est ignoré : Binome ne lance rien au nom d'un plugin.").into());
     }
     Ok(f)
 }

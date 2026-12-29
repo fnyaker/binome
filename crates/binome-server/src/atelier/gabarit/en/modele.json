@@ -1,0 +1,16 @@
+{
+  "id": "gabarit",
+  "nom": "Template",
+  "version": 1,
+  "description": "A counter: replace this sentence with what your card does.",
+  "aide": "The value is the “valeur” key of the state: write it with modifier_carte.",
+  "largeur": 320,
+  "hauteur": 220,
+  "parametres": [
+    { "nom": "pas", "libelle": "Counter step", "sorte": "nombre", "defaut": 1 }
+  ],
+  "manifeste": {
+    "publie": { "compteur/valeur": { "type": "number" } },
+    "ecoute": { "compteur/regler": { "type": "number" } }
+  }
+}

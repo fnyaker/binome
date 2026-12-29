@@ -10,6 +10,7 @@ import { REGLAGES_CHANGES } from "../securite";
 import type { ProjectSync } from "../sync";
 import Icone from "./Icone";
 import PropositionModele from "./PropositionModele";
+import { tr } from "../langues/langue";
 
 export interface Lecture {
   /** Le message qui se lit, et sa phrase. */
@@ -78,7 +79,7 @@ export function creerLecture(p: { sync: ProjectSync; agents: () => ProjectAgent[
       const st = await refetch();
       // Aucune voix : au bouton, de quoi en installer une.
       if (st?.voices.length === 0 && demandee) return setManque(true);
-      setAvis(st?.voices.length === 0 ? "Aucune voix sur ce PC : appuie sur « Lire » à côté d'un message pour en installer une." : errorText(e));
+      setAvis(st?.voices.length === 0 ? tr("Aucune voix sur ce PC : appuie sur « Lire » à côté d'un message pour en installer une.") : errorText(e));
     },
   });
 
@@ -94,7 +95,7 @@ export function creerLecture(p: { sync: ProjectSync; agents: () => ProjectAgent[
     ouvrirHautParleur().catch(() => {});
     arreter();
     const a = enFile(m);
-    if (a.fini && a.phrases.length === 0) return setAvis("Ce message n'a rien à lire.");
+    if (a.fini && a.phrases.length === 0) return setAvis(tr("Ce message n'a rien à lire."));
     demande = m;
     lecteur.lire(a);
   };
@@ -169,7 +170,7 @@ export function creerLecture(p: { sync: ProjectSync; agents: () => ProjectAgent[
 /** Le bouton d'un message : le lire, ou se taire. */
 export function BoutonLire(props: { l: Lecture; m: ChatMessage }) {
   const lu = () => props.l.enCours()?.id === props.m.id;
-  const dit = () => (lu() ? "Arrêter la lecture" : "Lire le message");
+  const dit = () => (lu() ? tr("Arrêter la lecture") : tr("Lire le message"));
   return (
     <Show when={props.l.permise(props.m)}>
       <button
@@ -195,14 +196,12 @@ export function BarreLecture(props: { l: Lecture; projectId: string }) {
     <div class="lecture-place" ref={barre}>
       <Show when={l.enCours()}>
         {(e) => (
-          <div class="lecture-barre" role="group" aria-label="Lecture à voix haute">
+          <div class="lecture-barre" role="group" aria-label={tr("Lecture à voix haute")}>
             <Icone nom="voix" taille={16} />
             <span class="lecture-texte">
               <strong>{e().auteur}</strong> <span class="muted">{e().phrase ?? "…"}</span>
             </span>
-            <button class="ghost small" aria-label="Arrêter la lecture" onClick={l.arreter}>
-              Arrêter
-            </button>
+            <button class="ghost small" aria-label={tr("Arrêter la lecture")} onClick={l.arreter}>{tr("Arrêter")}</button>
           </div>
         )}
       </Show>
@@ -211,7 +210,7 @@ export function BarreLecture(props: { l: Lecture; projectId: string }) {
           <p class="lecture-avis error small" role="alert">
             {l.avis()}
           </p>
-          <button class="icon" aria-label="Fermer l'avis" title="Fermer" onClick={l.oublierAvis}>
+          <button class="icon" aria-label={tr("Fermer l'avis")} title={tr("Fermer")} onClick={l.oublierAvis}>
             <Icone nom="fermer" taille={16} />
           </button>
         </div>

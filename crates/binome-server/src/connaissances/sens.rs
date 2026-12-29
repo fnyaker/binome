@@ -55,7 +55,7 @@ fn charger(dossier: &Path) -> Result<Box<dyn Sens>, String> {
         .map(|g| Box::new(g) as Box<dyn Sens>)
         .map_err(|e| e.to_string());
     #[cfg(not(feature = "granite"))]
-    Err(format!(
+    Err(binome_langue::tr!(
         "Binome a été compilé sans la fonction « granite » : {} ne se lit pas",
         dossier.display()
     ))

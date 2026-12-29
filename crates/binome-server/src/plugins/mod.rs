@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use binome_core::fichiers::Chemin;
+use binome_langue::tr;
 use binome_store::roles;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -60,7 +61,7 @@ fn refus(texte: impl Into<String>) -> Refus {
 fn introuvable() -> Refus {
     Refus(
         StatusCode::NOT_FOUND,
-        "Ce plugin n'est pas installé.".into(),
+        tr!("Ce plugin n'est pas installé.").into(),
     )
 }
 
@@ -193,7 +194,11 @@ async fn examiner_adresse(
     let url = reqwest::Url::parse(&adresse)
         .ok()
         .filter(permise)
-        .ok_or_else(|| refus("Donne une adresse complète, qui commence par https://."))?;
+        .ok_or_else(|| {
+            refus(tr!(
+                "Donne une adresse complète, qui commence par https://."
+            ))
+        })?;
     let vers = tempfile::tempfile_in(s.store().root()).map_err(dite)?;
     let f = telecharger(url, vers, MAX_RECU).await.map_err(refus)?;
     examen(s, |d| d.examiner_zip(BufReader::new(f), Some(adresse))).await
@@ -208,7 +213,7 @@ async fn telecharger(
 }
 
 fn rate(e: reqwest::Error) -> String {
-    format!("Téléchargement impossible : {}.", e.without_url())
+    tr!("Téléchargement impossible : {}.", e.without_url())
 }
 
 /// Demande une adresse, sous le même nom chez tout le monde.
@@ -236,7 +241,7 @@ async fn recevoir(
     max: u64,
 ) -> Result<std::fs::File, String> {
     if !r.status().is_success() {
-        return Err(format!(
+        return Err(tr!(
             "Téléchargement impossible : cette adresse répond {}.",
             r.status()
         ));
@@ -246,7 +251,7 @@ async fn recevoir(
     while let Some(m) = r.chunk().await.map_err(rate)? {
         recus += m.len() as u64;
         if recus > max {
-            return Err("Ce fichier est trop gros : 2 Gio au plus.".into());
+            return Err(tr!("Ce fichier est trop gros : 2 Gio au plus.").into());
         }
         vers.write_all(&m).map_err(|e| e.to_string())?;
     }
@@ -298,7 +303,7 @@ async fn examiner_dossier(
     Json(d): Json<DemandeDossier>,
 ) -> Result<Json<Examen>, Refus> {
     if !d.chemin.is_absolute() {
-        return Err(refus("Donne le chemin complet du dossier."));
+        return Err(refus(tr!("Donne le chemin complet du dossier.")));
     }
     examen(s, move |depot| depot.examiner_dossier(&d.chemin)).await
 }
@@ -325,7 +330,7 @@ async fn installer(
         }
         voir(&s, vec![i])?
             .pop()
-            .ok_or_else(|| "Plugin perdu.".into())
+            .ok_or_else(|| tr!("Plugin perdu.").into())
     })
     .await?;
     Ok(Json(vu))

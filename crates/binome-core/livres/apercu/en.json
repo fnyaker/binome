@@ -1,0 +1,7 @@
+{
+  "Aperçu": "Preview",
+  "Elle montre l'application servie par une recette du projet (.binome/recettes.json, voir lister_recettes) : lance-la avec lancer_recette. La carte suit seule chaque nouvelle version ; capturer_apercu te montre ce que l'humain voit.": "It shows the application served by a project recipe (.binome/recettes.json, see lister_recettes): start it with lancer_recette. The card follows each new version by itself; capturer_apercu shows you what the human sees.",
+  "L'application du projet en marche, en taille d'ordinateur, de tablette ou de téléphone, et les recettes du projet.": "The project's application running, at computer, tablet or phone size, and the project's recipes.",
+  "Recette à montrer": "Recipe to show",
+  "Une recette avec « serveur ».": "A recipe with “serveur”."
+}

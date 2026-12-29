@@ -6,6 +6,7 @@ import { majuscule } from "../heritage";
 import FolderPicker from "./FolderPicker";
 import Icone from "./Icone";
 import { Groupe } from "./Ligne";
+import { tr } from "../langues/langue";
 
 /** Rubrique « Dossiers » des réglages et des réglages du projet : les
  * dossiers du PC partagés avec les agents. `onChange` reçoit la nouvelle
@@ -33,29 +34,27 @@ export default function FoldersSection(props: {
     <section class="folders">
       <Groupe
         nu
-        titre="Dossiers partagés"
+        titre={tr("Dossiers partagés")}
         aide={
           props.onPc
             ? undefined
-            : "En lecture seule, sauf si « Écriture » est coché. Dans un conteneur, chacun est monté sur /dossiers/nom."
+            : tr("En lecture seule, sauf si « Écriture » est coché. Dans un conteneur, chacun est monté sur /dossiers/nom.")
         }
         action={
           <Show when={!picking()}>
             <button class="petit" onClick={() => setPicking(true)}>
               <Icone nom="plus" taille={16} />
-              Ajouter un dossier
+              {tr("Ajouter un dossier")}
             </button>
           </Show>
         }
       >
         <Show when={props.onPc}>
-          <p class="groupe-avertissement" role="note">
-            Les agents tournent sur le PC, sans conteneur : rien ne leur impose ces droits, ils en reçoivent seulement la consigne.
-          </p>
+          <p class="groupe-avertissement" role="note">{tr("Les agents tournent sur le PC, sans conteneur : rien ne leur impose ces droits, ils en reçoivent seulement la consigne.")}</p>
         </Show>
         <Show when={picking()}>
           <FolderPicker
-            title="Choisir un dossier à partager"
+            title={tr("Choisir un dossier à partager")}
             onPick={(path) => {
               setPicking(false);
               change(addFolder(props.folders, path));
@@ -77,7 +76,7 @@ export default function FoldersSection(props: {
                   <span class="mono small muted chemin">{h.folder.path}</span>
                 </div>
                 <span class="small muted">{majuscule(rightLabel(h.folder.write))}</span>
-                <span class="etat-herite">{h.replaced ? "Remplacé par le projet" : "Hérité de l'application"}</span>
+                <span class="etat-herite">{h.replaced ? tr("Remplacé par le projet") : tr("Hérité de l'application")}</span>
               </li>
             )}
           </For>
@@ -90,7 +89,7 @@ export default function FoldersSection(props: {
                 <li data-dossier={nom()}>
                   <div class="element-texte">
                     <input
-                      aria-label={`Nom du dossier ${nom()}`}
+                      aria-label={tr("Nom du dossier {nom}", { nom: nom() })}
                       value={nom()}
                       onChange={(e) => rename(i, e.currentTarget.value)}
                     />
@@ -99,26 +98,24 @@ export default function FoldersSection(props: {
                   <label class="element-case">
                     <input
                       type="checkbox"
-                      aria-label={`${nom()} en écriture`}
+                      aria-label={tr("{nom} en écriture", { nom: nom() })}
                       checked={folder().write}
                       onChange={(e) => change(setFolderWrite(props.folders, i, e.currentTarget.checked))}
                     />
-                    Écriture
+                    {tr("Écriture")}
                   </label>
                   <button
                     class="petit discret"
-                    title={`Retirer ${nom()}`}
-                    aria-label={`Retirer ${nom()}`}
+                    title={tr("Retirer {nom}", { nom: nom() })}
+                    aria-label={tr("Retirer {nom}", { nom: nom() })}
                     onClick={() => change(removeFolder(props.folders, i))}
-                  >
-                    Retirer
-                  </button>
+                  >{tr("Retirer")}</button>
                 </li>
               );
             }}
           </Index>
           <Show when={empty()}>
-            <li class="liste-vide">Aucun dossier partagé.</li>
+            <li class="liste-vide">{tr("Aucun dossier partagé.")}</li>
           </Show>
         </ul>
       </Groupe>

@@ -15,6 +15,7 @@ use axum::Json;
 use axum::extract::{Path as Chemin, State};
 use binome_agents::catalog::{self, AgentSpec};
 use binome_agents::versions::{Choisies, Version, origine, paquets, version_de};
+use binome_langue::{dire, texte, tr, trn};
 use binome_store::settings::UpdateCheck;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -31,7 +32,7 @@ const DELAI: Duration = Duration::from_secs(15);
 /// Une fiche de paquet tient largement dedans.
 const MAX_REPONSE: usize = 4 * 1024 * 1024;
 /// Le réglage où mène la notification.
-const REGLAGE: &str = "Mises à jour";
+const REGLAGE: &str = texte!("Mises à jour");
 
 /// D'où vient le programme qui tourne ; vides : pas construit depuis un dépôt.
 #[derive(Debug, Clone, Default)]
@@ -121,36 +122,40 @@ enum Etat {
 fn juger(version: &str, ici: &Construction, r: &Releve) -> Etat {
     let inconnu = |t: &str| Etat::Inconnu { pourquoi: t.into() };
     if r.quand.is_empty() {
-        return inconnu("Pas encore vérifié.");
+        return inconnu(tr!("Pas encore vérifié."));
     }
     let lue = |t: &str| Version::lire(t.strip_prefix('v').unwrap_or(t));
     if let Some(publiee) = &r.publiee {
         return match (lue(publiee), lue(version)) {
             (Some(p), Some(v)) if p.plus_recente_que(&v) => Etat::Nouvelle {
-                texte: format!("La version {p} est publiée."),
+                texte: tr!("La version {p} est publiée."),
             },
             (Some(_), Some(_)) => Etat::AJour,
-            _ => inconnu("La version publiée ne se compare pas à celle-ci."),
+            _ => inconnu(tr!("La version publiée ne se compare pas à celle-ci.")),
         };
     }
     let Some(tete) = r.main.first() else {
-        return inconnu("Le dépôt n'a rien montré : il demande peut-être un compte.");
+        return inconnu(tr!(
+            "Le dépôt n'a rien montré : il demande peut-être un compte."
+        ));
     };
     if ici.commit.is_empty() {
-        return inconnu("Ce programme ne sait pas de quel état du dépôt il vient.");
+        return inconnu(tr!(
+            "Ce programme ne sait pas de quel état du dépôt il vient."
+        ));
     }
-    let changements = |n: usize| match n {
-        1 => "1 changement plus récent sur la branche main.".to_string(),
-        n => format!("{n} changements plus récents sur la branche main."),
-    };
     match r.main.iter().position(|c| c.sha == ici.commit) {
         Some(0) => Etat::AJour,
         Some(n) => Etat::Nouvelle {
-            texte: changements(n),
+            texte: trn!(
+                n,
+                "{n} changement plus récent sur la branche main.",
+                "{n} changements plus récents sur la branche main."
+            ),
         },
         // Une branche à soi, ou un état plus vieux que la liste : la date tranche.
         None if instant(&tete.date) > instant(&ici.date) => Etat::Nouvelle {
-            texte: "La branche main a changé depuis.".into(),
+            texte: tr!("La branche main a changé depuis.").into(),
         },
         None => Etat::AJour,
     }
@@ -278,13 +283,13 @@ fn retenir(
         let p = connus
             .iter()
             .find(|p| p.nom == nom)
-            .ok_or_else(|| format!("{} n'utilise pas le paquet {nom}.", spec.name))?;
+            .ok_or_else(|| tr!("{} n'utilise pas le paquet {nom}.", spec.name))?;
         if *version == p.origine {
             apres.remove(nom);
         } else if *version == p.version || Some(version) == p.derniere.as_ref() {
             apres.insert(nom.clone(), version.clone());
         } else {
-            return Err(format!(
+            return Err(tr!(
                 "La version {version} de {nom} n'a pas été vue : vérifie de nouveau."
             ));
         }
@@ -293,7 +298,11 @@ fn retenir(
 }
 
 /// Ce que dit une adresse sans réponse : celle-ci, ou Internet, manque.
-const INJOIGNABLE: [&str; 2] = ["ne répond pas à temps", "ne répond pas"];
+const INJOIGNABLE: [&str; 2] = [texte!("ne répond pas à temps"), texte!("ne répond pas")];
+
+fn injoignable(erreur: &str) -> bool {
+    INJOIGNABLE.iter().any(|dit| dire(dit) == erreur)
+}
 
 /// Lit une adresse ; `None` : elle n'existe pas (404).
 async fn chercher<T: serde::de::DeserializeOwned>(
@@ -302,25 +311,29 @@ async fn chercher<T: serde::de::DeserializeOwned>(
 ) -> Result<Option<T>, String> {
     let r = client.get(url).send().await;
     let mut r = r.map_err(|e| match e.is_timeout() {
-        true => INJOIGNABLE[0].to_string(),
-        false => INJOIGNABLE[1].into(),
+        true => dire(INJOIGNABLE[0]).to_string(),
+        false => dire(INJOIGNABLE[1]).into(),
     })?;
     if r.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !r.status().is_success() {
-        return Err(format!("a répondu {}", r.status().as_u16()));
+        return Err(tr!("a répondu {}", r.status().as_u16()));
     }
     let mut corps = Vec::new();
-    while let Some(m) = r.chunk().await.map_err(|_| "coupé en route".to_string())? {
+    while let Some(m) = r
+        .chunk()
+        .await
+        .map_err(|_| tr!("coupé en route").to_string())?
+    {
         corps.extend_from_slice(&m);
         if corps.len() > MAX_REPONSE {
-            return Err("a envoyé une réponse trop longue".into());
+            return Err(tr!("a envoyé une réponse trop longue").into());
         }
     }
     serde_json::from_slice(&corps)
         .map(Some)
-        .map_err(|_| "a envoyé une réponse illisible".into())
+        .map_err(|_| tr!("a envoyé une réponse illisible").into())
 }
 
 #[derive(Deserialize)]
@@ -369,7 +382,7 @@ async fn relever(sources: &Sources, avant: &Releve, maintenant: OffsetDateTime) 
     let Ok(client) = client.build() else {
         return Passage {
             releve: r,
-            erreurs: vec!["Le PC refuse les connexions chiffrées.".into()],
+            erreurs: vec![tr!("Le PC refuse les connexions chiffrées.").into()],
             muet: false,
         };
     };
@@ -399,20 +412,20 @@ async fn relever(sources: &Sources, avant: &Releve, maintenant: OffsetDateTime) 
             r.main = main.unwrap_or_default().into_iter().map(vers).collect();
         }
         Err(e) => {
-            muet &= INJOIGNABLE.contains(&e.as_str());
-            erreurs.push(format!("Le dépôt de Binome (GitHub) {e}."));
+            muet &= injoignable(&e);
+            erreurs.push(tr!("Le dépôt de Binome (GitHub) {e}."));
         }
     }
     let mut muets = BTreeMap::<String, Vec<&str>>::new();
     for (p, lu) in npm {
-        muet &= matches!(&lu, Err(e) if INJOIGNABLE.contains(&e.as_str()));
+        muet &= matches!(&lu, Err(e) if injoignable(e));
         match lu.map(|f| f.and_then(|f| Version::lire(&f.version))) {
             Ok(Some(v)) => {
                 abouti = true;
                 r.paquets.insert(p.into(), v.to_string());
             }
             Ok(None) => muets
-                .entry("ne donne pas de version".into())
+                .entry(tr!("ne donne pas de version").into())
                 .or_default()
                 .push(p),
             Err(e) => muets.entry(e).or_default().push(p),
@@ -421,7 +434,7 @@ async fn relever(sources: &Sources, avant: &Releve, maintenant: OffsetDateTime) 
     erreurs.extend(
         muets
             .into_iter()
-            .map(|(e, l)| format!("Le registre npm {e} ({}).", l.join(", "))),
+            .map(|(e, l)| tr!("Le registre npm {e} ({}).", l.join(", "))),
     );
     if abouti {
         r.quand = maintenant.format(&Rfc3339).unwrap_or_default();
@@ -486,7 +499,7 @@ impl AppState {
         let _un = suivi.travail.lock().await;
         let sources = suivi.sources.lock().unwrap().clone();
         let Some(sources) = sources else {
-            let pourquoi = "Ce programme ne sait pas où chercher.";
+            let pourquoi = tr!("Ce programme ne sait pas où chercher.");
             *suivi.erreurs.lock().unwrap() = vec![pourquoi.into()];
             return;
         };
@@ -499,7 +512,7 @@ impl AppState {
         if !sources.plugins.is_empty()
             && let Err(e) = self.lire_catalogue(&sources.plugins).await
         {
-            erreurs.push(format!("Catalogue des plugins : {e}"));
+            erreurs.push(tr!("Catalogue des plugins : {e}"));
         }
         *suivi.muet.lock().unwrap() = muet.then(Instant::now);
         for e in &erreurs {
@@ -558,14 +571,14 @@ impl AppState {
             cle: format!("maj:{cle}"),
             texte,
             quand: m.quand.clone(),
-            ou: Some(Lieu::Reglage(REGLAGE.into())),
+            ou: Some(Lieu::Reglage(dire(REGLAGE).into())),
         };
         let mut lignes = Vec::new();
         if let Etat::Nouvelle { .. } = m.binome.etat {
             let ici = format!("binome:{}:{}", m.binome.version, m.binome.commit);
             lignes.push(ligne(
                 ici,
-                "Une version plus récente de Binome existe.".into(),
+                tr!("Une version plus récente de Binome existe.").into(),
             ));
         }
         for h in &m.harness {
@@ -573,7 +586,7 @@ impl AppState {
             if let Some(p) = vieux.first() {
                 lignes.push(ligne(
                     format!("{}:{}", p.nom, p.version),
-                    format!("Une version plus récente de {} existe.", h.nom),
+                    tr!("Une version plus récente de {} existe.", h.nom),
                 ));
             }
         }
@@ -583,7 +596,7 @@ impl AppState {
                     ou: Some(Lieu::Reglage("Plugins".into())),
                     ..ligne(
                         format!("{}:{}", p.nom, p.empreinte),
-                        format!("La nouvelle version de {} demande plus de droits.", p.titre),
+                        tr!("La nouvelle version de {} demande plus de droits.", p.titre),
                     )
                 });
             }

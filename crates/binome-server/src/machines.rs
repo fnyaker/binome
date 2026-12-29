@@ -7,6 +7,7 @@ mod arret;
 #[cfg(test)]
 mod essai;
 pub(crate) mod miroirs;
+pub(crate) mod programme;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, Weak};
@@ -23,6 +24,7 @@ use binome_connecteur::{
     depuis_messages,
 };
 use binome_distant::{Comptoir, Distant, ETEINDRE, Offre, SOCKET};
+use binome_langue::tr;
 use binome_machines::Coeurs;
 use binome_store::Store;
 use futures_util::{SinkExt, StreamExt, future};
@@ -50,6 +52,7 @@ pub(crate) struct Machines {
     /// Les machines qui s'éteignent, par leur id. Verrou pris avant celui des
     /// `travaux` : un agent ne s'y glisse pas entre les deux.
     arrets: Mutex<HashMap<String, Arc<Arret>>>,
+    programme: programme::Programme,
 }
 
 impl Default for Machines {
@@ -64,6 +67,7 @@ impl Default for Machines {
             miroirs: Arc::default(),
             travaux: Mutex::default(),
             arrets: Mutex::default(),
+            programme: Default::default(),
         }
     }
 }
@@ -77,9 +81,7 @@ impl Machines {
             return Ok(a.clone());
         }
         let illisible = |quoi: &str, e: &dyn std::fmt::Display| {
-            ApiError::Unavailable(format!(
-                "La liste des machines est illisible ({quoi}) : {e}"
-            ))
+            ApiError::Unavailable(tr!("La liste des machines est illisible ({quoi}) : {e}"))
         };
         let registre = Registre::ouvrir(store.root().join("machines.json"))
             .map_err(|e| illisible("machines.json", &e))?;
@@ -281,7 +283,8 @@ pub(crate) fn routes() -> Router<AppState> {
 fn vue(m: &Machine, reliee: bool, arret: Option<&Arc<Arret>>) -> Value {
     json!({
         "arret": arret.map(|a| a.etat()),
-        "id": m.id, "nom": m.nom, "inscriteLe": m.inscrite_le, "vueLe": m.vue_le,
+        "id": m.id, "nom": m.nom, "worker": m.worker,
+        "inscriteLe": m.inscrite_le, "vueLe": m.vue_le,
         "reliee": reliee, "moyens": m.moyens,
     })
 }
@@ -306,22 +309,48 @@ async fn lister(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
     Ok(etat(&s, &accueil))
 }
 
-/// `POST /api/machines/code` : la commande à coller sur le PC à relier.
-async fn inviter(State(s): State<AppState>) -> Result<Json<Value>, ApiError> {
+#[derive(Default, serde::Deserialize)]
+struct DemandeCode {
+    #[serde(default)]
+    worker: bool,
+}
+
+/// `POST /api/machines/code` : la commande à coller sur le PC à relier, ou,
+/// `worker`, sur la machine à installer (`docs/workers.md`).
+async fn inviter(
+    State(s): State<AppState>,
+    corps: Option<Json<DemandeCode>>,
+) -> Result<Json<Value>, ApiError> {
     let accueil = s.machines().accueil(s.store())?;
     let adresse = adresse(&s).ok_or_else(|| {
         ApiError::Conflict(
-            "Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».".into(),
+            tr!("Un autre PC ne peut pas encore joindre Binome. Ouvre d'abord l'accès dans Réglages, « Appareils », « Accès depuis un téléphone ».").into(),
         )
     })?;
+    let telecharger = if corps.is_some_and(|Json(c)| c.worker) {
+        Some(s.machines().programme.offrir(VIE_CODE).await?)
+    } else {
+        None
+    };
     let invitation = adresse
         .parse()
         .and_then(|a| accueil.inviter(a, VIE_CODE))
         .map_err(|e| ApiError::Internal(e.into()))?
         .to_string();
+    // Entre apostrophes : certains terminaux donnent un sens au « # ».
+    let commande = match telecharger {
+        None => format!("binome connecter '{invitation}'"),
+        // « -k » : le certificat peut être fait maison. L'empreinte, qui vient
+        // de cet écran, dit si le programme est le bon.
+        Some((jeton, empreinte)) => format!(
+            "curl -fSko binome-worker '{adresse}/api/machines/programme/{jeton}' && \
+             echo '{empreinte}  binome-worker' | sha256sum -c && \
+             chmod +x binome-worker && sudo ./binome-worker worker '{invitation}'"
+        ),
+    };
     Ok(Json(json!({
-        // Entre apostrophes : certains terminaux donnent un sens au « # ».
-        "commande": format!("binome connecter '{invitation}'"),
+        "commande": commande,
+        "processeur": std::env::consts::ARCH,
         "invitation": invitation,
         "secondes": VIE_CODE.as_secs(),
     })))
@@ -359,9 +388,9 @@ async fn demander_arret(
     let machines = accueil.machines();
     let m = machines.iter().find(|m| m.active() && m.id == id);
     let m = m.ok_or_else(|| ApiError::NotFound(id.clone()))?;
-    let lien = accueil.lien(&id).ok_or_else(|| {
-        ApiError::Conflict(format!("« {} » n'est pas reliée en ce moment.", m.nom))
-    })?;
+    let lien = accueil
+        .lien(&id)
+        .ok_or_else(|| ApiError::Conflict(tr!("« {} » n'est pas reliée en ce moment.", m.nom)))?;
     let forcer = corps.is_some_and(|Json(c)| c.forcer);
     eteindre(&s, m, &lien, forcer);
     Ok(etat(&s, &accueil))
@@ -406,7 +435,7 @@ pub(crate) async fn lien(
         Provenance::Distante => s
             .acces()
             .fermeture()
-            .ok_or_else(|| ApiError::Forbidden("L'accès distant est fermé.".into()))?,
+            .ok_or_else(|| ApiError::Forbidden(tr!("L'accès distant est fermé.").into()))?,
     };
     let ws = ws.max_message_size(MESSAGE_MAX).max_frame_size(MESSAGE_MAX);
     Ok(ws.on_upgrade(async move |ws| {

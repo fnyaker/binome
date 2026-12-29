@@ -7,6 +7,7 @@
 use binome_core::modeles::{Modele, Niveau, identifiant};
 use binome_core::{Actor, modeles, new_id, projets};
 use binome_flux::{Flux, livres};
+use binome_langue::tr;
 use binome_store::roles::{self, Role};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -59,7 +60,7 @@ pub(super) fn composer(
             let (_, m) = tous
                 .iter()
                 .find(|(n, m)| *n == r.niveau && m.id == r.id)
-                .ok_or_else(|| format!("Modèle introuvable : « {} ».", r.id))?;
+                .ok_or_else(|| tr!("Modèle introuvable : « {} ».", r.id))?;
             choisis.push(m.clone());
         }
         for id in &c.cartes {
@@ -98,7 +99,7 @@ pub(super) fn composer(
         .cloned()
         .collect();
     if choisis.is_empty() && roles.is_empty() {
-        return Err("Choisis au moins une chose à partager.".into());
+        return Err(tr!("Choisis au moins une chose à partager.").into());
     }
     Ok(fichier(&choisis, &roles))
 }
@@ -107,7 +108,7 @@ pub(super) fn composer(
 fn de_carte(room: &Room, id: &str) -> Result<Modele, String> {
     let carte = carte_ou_erreur(room, id)?;
     let nom = match carte.element.text.trim() {
-        t if identifiant(t).is_empty() => "Carte",
+        t if identifiant(t).is_empty() => tr!("Carte"),
         t => t,
     };
     let nom: String = nom.chars().take(projets::MAX_NOM).collect();
@@ -178,23 +179,23 @@ pub(super) fn lire(v: &Value) -> Result<(Contenu, Vec<String>), String> {
     match v["binome"].as_str() {
         Some(GENRE) => {}
         Some(super::projet::GENRE) => {
-            return Err("Ce fichier est un projet : importe-le depuis l'accueil.".into());
+            return Err(tr!("Ce fichier est un projet : importe-le depuis l'accueil.").into());
         }
-        _ => return Err("Ce fichier n'a pas été partagé par Binome.".into()),
+        _ => return Err(tr!("Ce fichier n'a pas été partagé par Binome.").into()),
     }
     super::verifier_version(v, VERSION)?;
     let mut ecarts = Ecarts::default();
     let mut c = Contenu::default();
     let liste = |cle: &str| v[cle].as_array().map(Vec::as_slice).unwrap_or_default();
     if liste("modeles").len() + liste("roles").len() > MAX_OBJETS {
-        return Err(format!(
+        return Err(tr!(
             "Un fichier partagé contient {MAX_OBJETS} objets au plus."
         ));
     }
     let nom = |v: &Value, cle: &str| -> String {
         v[cle]
             .as_str()
-            .unwrap_or("sans nom")
+            .unwrap_or(tr!("sans nom"))
             .chars()
             .take(60)
             .collect()
@@ -207,7 +208,7 @@ pub(super) fn lire(v: &Value) -> Result<(Contenu, Vec<String>), String> {
         });
         match lu {
             Ok(m) if c.modeles.iter().any(|x| x.id == m.id) => {
-                ecarts.dire(format!("« {} » : un autre a le même nom", m.nom));
+                ecarts.dire(tr!("« {} » : un autre a le même nom", m.nom));
             }
             Ok(m) => c.modeles.push(m),
             Err(e) => ecarts.dire(format!("« {} » : {e}", nom(brut, "nom"))),
@@ -222,7 +223,7 @@ pub(super) fn lire(v: &Value) -> Result<(Contenu, Vec<String>), String> {
         });
         match lu {
             Ok(tous) => c.roles = tous,
-            Err(e) => ecarts.dire(format!("Rôle « {} » : {e}", nom(brut, "name"))),
+            Err(e) => ecarts.dire(tr!("Rôle « {} » : {e}", nom(brut, "name"))),
         }
     }
     Ok((c, ecarts.rendre()))
@@ -323,7 +324,7 @@ pub(super) fn neufs(c: Vec<Modele>, ici: &[Modele]) -> Result<Vec<Modele>, Strin
         let vieux = m.id.clone();
         if pris(&m.id) {
             let nom = libre(&m.nom, projets::MAX_NOM, |n| pris(&identifiant(n)))
-                .ok_or_else(|| format!("Trop de modèles s'appellent « {} ».", m.nom))?;
+                .ok_or_else(|| tr!("Trop de modèles s'appellent « {} ».", m.nom))?;
             m.id = identifiant(&nom);
             if let Some(f) = &mut m.flux {
                 f["nom"] = json!(nom);
@@ -346,7 +347,7 @@ pub(super) fn neufs_roles(c: Vec<Role>, ici: &[Role]) -> Result<Vec<Role>, Strin
         r.name = libre(r.name.trim(), roles::MAX_NOM, |n| {
             roles::nomme(&tous, n).is_some()
         })
-        .ok_or_else(|| format!("Trop de rôles s'appellent « {} ».", r.name))?;
+        .ok_or_else(|| tr!("Trop de rôles s'appellent « {} ».", r.name))?;
         r.id = new_id();
         tous.push(r);
     }
@@ -382,7 +383,7 @@ pub(super) fn garder(
                 .store()
                 .enregistrer_modele(&m)
                 .map_err(|e| e.to_string())?,
-            _ => return Err("Choisis où garder ces modèles.".into()),
+            _ => return Err(tr!("Choisis où garder ces modèles.").into()),
         }
         poses.push(nom);
     }

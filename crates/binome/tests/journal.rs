@@ -26,7 +26,7 @@ async fn the_engine_writes_its_log_without_its_token() {
         .spawn()
         .unwrap();
     let sortie = BufReader::new(moteur.stdout.take().unwrap());
-    let pret = |l: std::io::Result<String>| l.unwrap().contains("Binome est prêt");
+    let pret = |l: std::io::Result<String>| l.unwrap().contains("/#token=");
     assert!(sortie.lines().any(pret));
     let annonce = std::fs::read(data.path().join(".moteur.json")).unwrap();
     let port = serde_json::from_slice::<Value>(&annonce).unwrap()["port"].clone();

@@ -2,6 +2,7 @@
 //! § 4), avant que l'humain ne l'approuve.
 
 use binome_flux::declencheurs::Declencheur;
+use binome_langue::tr;
 use serde_json::{Value, json};
 
 use super::lancer::{Commande, Git};
@@ -30,7 +31,7 @@ fn journal(id: &str, options: &[&str]) -> Commande {
 /// Les `max` premiers caractères, et la mention de la coupure.
 pub(super) fn couper(texte: &str, max: usize) -> String {
     match texte.char_indices().nth(max) {
-        Some((i, _)) => format!("{}\n… (la suite est coupée)", &texte[..i]),
+        Some((i, _)) => tr!("{}\n… (la suite est coupée)", &texte[..i]),
         None => texte.to_string(),
     }
 }
