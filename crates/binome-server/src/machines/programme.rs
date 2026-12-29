@@ -14,9 +14,9 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use binome_langue::tr;
 use sha2::{Digest, Sha256};
-use tokio::io::AsyncReadExt;
 use tokio::sync::OnceCell;
 use tokio::time::Instant;
+use tokio_util::io::ReaderStream;
 
 use crate::{ApiError, AppState};
 
@@ -96,12 +96,7 @@ pub(crate) async fn donner(
         .metadata()
         .await
         .map_err(|e| ApiError::Internal(e.into()))?;
-    let corps = futures_util::stream::try_unfold(f, |mut f| async move {
-        let mut morceau = vec![0; 1 << 18];
-        let lus = f.read(&mut morceau).await?;
-        morceau.truncate(lus);
-        Ok::<_, io::Error>((lus > 0).then_some((morceau, f)))
-    });
+    let corps = ReaderStream::with_capacity(f, 1 << 18);
     let entetes = [
         (header::CONTENT_TYPE, "application/octet-stream".into()),
         (header::CONTENT_LENGTH, taille.len().to_string()),

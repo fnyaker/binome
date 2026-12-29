@@ -10,6 +10,7 @@ use binome_agents::Agents;
 use binome_core::loro::{ExportMode, IdSpan, LoroDoc, VersionVector};
 use binome_core::protocol::{Frame, Peer, ServerMsg, Version};
 use binome_core::{Actor, CoreError};
+use binome_langue::{LANGUES, texte, tr, traduit_en};
 use binome_maitre::gestion::Maitres;
 use binome_store::{Journal, Store};
 use tokio::sync::broadcast;
@@ -107,11 +108,22 @@ fn versions(doc: &LoroDoc) -> Vec<Version> {
 
 /// Les gestes qu'un navigateur envoie par petits pas (glisser, régler une carte).
 const CONTINUS: [&str; 4] = [
-    "déplacement",
-    "redimensionnement",
-    "état de la carte",
-    "taille de la carte",
+    texte!("déplacement"),
+    texte!("redimensionnement"),
+    texte!("état de la carte"),
+    texte!("taille de la carte"),
 ];
+
+/// La page dit ses gestes dans sa langue, qui n'est plus forcément celle du moteur.
+fn continu(geste: &str) -> bool {
+    let traduit = |cle| {
+        LANGUES
+            .iter()
+            .any(|l| traduit_en(l.code, cle) == Some(geste))
+    };
+    CONTINUS.iter().any(|cle| *cle == geste || traduit(cle))
+}
+
 /// Longueur maximale du résumé qu'un navigateur donne à son geste.
 const RESUME_MAX: usize = 120;
 
@@ -235,8 +247,8 @@ impl Room {
             let journal = self.journal.lock().unwrap();
             match geste {
                 // Ce qui s'écrit par petits pas se suit dans une même entrée.
-                Some(g) if !CONTINUS.contains(&g.as_str()) => journal.append(actor, &g, update)?,
-                g => journal.append_suite(actor, g.as_deref().unwrap_or("édition"), update)?,
+                Some(g) if !continu(&g) => journal.append(actor, &g, update)?,
+                g => journal.append_suite(actor, g.as_deref().unwrap_or(tr!("édition")), update)?,
             }
         }
         self.dirty.store(true, Ordering::Release);
