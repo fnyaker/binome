@@ -645,7 +645,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
 
         <div class="cote-corps">
           <h3>
-            {tr("Fils")}
+            {tr("Fils||de discussion")}
             <button class="icon" title={tr("Nouveau fil")} aria-label={tr("Nouveau fil")} disabled={!info()?.agents.length} onClick={ouvrirNouveauFil}>
               <Icone nom="plus" taille={16} />
             </button>

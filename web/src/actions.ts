@@ -35,7 +35,7 @@ export const ACTIONS = [
   { id: "arret", nom: tr("Arrêt d'urgence"), groupe: "Partout", icone: "arret", mots: tr("stop arrêter couper agents conteneurs"), touches: { reglage: "emergencyShortcut" } },
   { id: "parler", nom: tr("Maintenir pour parler"), groupe: "Partout", touches: { reglage: "voiceShortcut" } },
   { id: "capturer", nom: tr("Capturer l'écran partagé"), groupe: "Partout", touches: { reglage: "captureShortcut" } },
-  { id: "annuler", nom: tr("Annuler"), groupe: "Partout", icone: "annuler", mots: tr("défaire revenir"), touches: { origine: "Ctrl+Z" } },
+  { id: "annuler", nom: tr("Annuler||un geste"), groupe: "Partout", icone: "annuler", mots: tr("défaire revenir"), touches: { origine: "Ctrl+Z" } },
   { id: "retablir", nom: tr("Rétablir"), groupe: "Partout", icone: "retablir", mots: tr("refaire"), touches: { origine: "Ctrl+Maj+Z", aussi: ["Ctrl+Y"] } },
   { id: "reglages", nom: tr("Réglages"), groupe: "Partout", icone: "reglages", mots: tr("options préférences configurer") },
   { id: "reglagesProjet", nom: tr("Réglages du projet"), groupe: "Partout", icone: "reglages", mots: tr("options agents configurer") },

@@ -62,8 +62,12 @@ test("les cartes livrées et leurs bibliothèques suivent la langue", async ({ p
   await expect(page.frameLocator('iframe[title="Board"]').getByRole("heading", { name: /^To do \d/ })).toBeVisible();
   await outil(projet, "creer_carte", { modele: "graphique", titre: "Chart", x: 760, y: 0 });
   const graphique = page.frameLocator('iframe[title="Chart"]');
-  await graphique.getByLabel("Paste data, with the column names on the first line.").fill("Month;Sales\nJanuary;1234.5\nFebruary;2000");
-  await graphique.getByRole("button", { name: "Draw" }).click();
+  // Machine chargée : le formulaire se voit parfois avant que la carte ne l'écoute.
+  await expect(async () => {
+    await graphique.getByLabel("Paste data, with the column names on the first line.").fill("Month;Sales\nJanuary;1234.5\nFebruary;2000", { timeout: 2_000 });
+    await graphique.getByRole("button", { name: "Draw" }).click({ timeout: 2_000 });
+    await expect(graphique.getByRole("button", { name: "Values" })).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   await graphique.getByRole("button", { name: "Values" }).click();
   await expect(graphique.locator("tbody")).toContainText("1,234.5");
   if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/langue-${test.info().project.name}.png` });

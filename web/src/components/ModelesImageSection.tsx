@@ -248,7 +248,7 @@ export default function ModelesImageSection(props: { modeles: ModeleImage[]; onC
                   </>
                 )}
               </Ligne>
-              <Ligne nom={tr("Modèle")} aide={tr("Son nom exact pour le serveur. « Essayer » demande ceux qu'il a.")} large>
+              <Ligne nom={tr("Modèle||IA")} aide={tr("Son nom exact pour le serveur. « Essayer » demande ceux qu'il a.")} large>
                 {(l) => <input {...l} class="mono" spellcheck={false} value={s().modele} onInput={(e) => changer({ modele: e.currentTarget.value })} />}
               </Ligne>
               <Show when={proposes().length > 0}>

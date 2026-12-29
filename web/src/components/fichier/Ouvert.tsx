@@ -165,7 +165,7 @@ export default function Ouvert(props: PropsOuvert) {
         dire(tr("Le fichier est revenu comme avant ce retour."));
       };
       dire(versionRemise(r), {
-        libelle: tr("Annuler"),
+        libelle: tr("Annuler||un geste"),
         agir: () => void defaire().catch(echouer),
       });
     } catch (e) {

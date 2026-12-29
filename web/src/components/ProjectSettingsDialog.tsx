@@ -308,7 +308,7 @@ export default function ProjectSettingsDialog(props: {
               />
             )}
           </Champ>
-          <Champ nom={tr("Modèle")}>
+          <Champ nom={tr("Modèle||IA")}>
             {(l) => (
               <OptionSelect
                 {...l}

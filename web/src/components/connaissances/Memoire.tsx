@@ -54,7 +54,7 @@ export default function Memoire(props: {
   const corriger = (avant: Souvenir, n: { titre: string; texte: string }) => {
     if (n.titre !== avant.titre || n.texte !== avant.texte) {
       sync.edit((d) => S.ecrireNote(d, avant.id, { ...n, ...signee(), epingle: avant.epingle }), tr("note « {titre} » corrigée", { titre: n.titre }));
-      avis.dire(tr("« {titre} » est corrigée.", { titre: n.titre }), { libelle: tr("Annuler"), agir: () => remettre(avant) });
+      avis.dire(tr("« {titre} » est corrigée.", { titre: n.titre }), { libelle: tr("Annuler||un geste"), agir: () => remettre(avant) });
     }
     finirCorrection(avant.id);
   };
@@ -62,7 +62,7 @@ export default function Memoire(props: {
     sync.edit((d) => S.ecrireNote(d, id, { ...n, epingle: !n.epingle }), n.epingle ? tr("note « {titre} » détachée", { titre: n.titre }) : tr("note « {titre} » épinglée", { titre: n.titre }));
   const oublier = (n: Souvenir) => {
     sync.edit((d) => S.oublierNote(d, n.id), tr("note « {titre} » oubliée", { titre: n.titre }));
-    avis.dire(tr("« {titre} » est oubliée.", { titre: n.titre }), { libelle: tr("Annuler"), agir: () => remettre(n) });
+    avis.dire(tr("« {titre} » est oubliée.", { titre: n.titre }), { libelle: tr("Annuler||un geste"), agir: () => remettre(n) });
   };
 
   createEffect(() => {

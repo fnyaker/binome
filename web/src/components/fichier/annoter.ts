@@ -127,7 +127,7 @@ export function creerAnnoter(p: {
       changer(cle, { etat: oui ? "resolue" : "ouverte" }, oui ? tr("annotation résolue") : tr("annotation rouverte")),
     effacer(a: AnnotationLue) {
       ecrire(a.id, null, tr("annotation effacée"));
-      p.dire(tr("Annotation effacée."), { libelle: tr("Annuler"), agir: () => ecrire(a.id, valeur(a), tr("annotation remise")) });
+      p.dire(tr("Annotation effacée."), { libelle: tr("Annuler||un geste"), agir: () => ecrire(a.id, valeur(a), tr("annotation remise")) });
     },
     async envoyer(a: AnnotationLue, agent: AgentNomme) {
       const f = await image(a.ou);

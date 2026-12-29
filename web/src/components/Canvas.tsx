@@ -1042,7 +1042,7 @@ export default function Canvas(props: {
   );
   const Historique = () => (
     <div class="commandes" role="group" aria-label={tr("Historique")}>
-      <button class="icon" aria-label={tr("Annuler")} title={avecTouches(tr("Annuler"), "annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
+      <button class="icon" aria-label={tr("Annuler||un geste")} title={avecTouches(tr("Annuler||un geste"), "annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
         <Icone nom="annuler" />
       </button>
       <button class="icon" aria-label={tr("Rétablir")} title={avecTouches(tr("Rétablir"), "retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()}>
@@ -1324,14 +1324,14 @@ export default function Canvas(props: {
                     <Show when={touchesAgent().length > 0}>
                       <button class="small" onClick={voirAgent}>{tr("Voir")}</button>
                     </Show>
-                    <button class="small" onClick={annulerAgent}>{tr("Annuler")}</button>
+                    <button class="small" onClick={annulerAgent}>{tr("Annuler||un geste")}</button>
                   </Avis>
                 )}
               </Show>
               <Show when={avisGeste()}>
                 {(t) => (
                   <Avis texte={t()} onFermer={() => setAvisGeste(null)}>
-                    <button class="small" onClick={() => (setAvisGeste(null), sync.undo.undo())}>{tr("Annuler")}</button>
+                    <button class="small" onClick={() => (setAvisGeste(null), sync.undo.undo())}>{tr("Annuler||un geste")}</button>
                   </Avis>
                 )}
               </Show>

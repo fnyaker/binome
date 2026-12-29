@@ -24,6 +24,11 @@ const charger = async () => {
 };
 
 describe("les réglages en anglais", () => {
+  it("annuler un geste se dit « Undo », pas « Cancel »", async () => {
+    const { raccourcis } = await charger();
+    expect(raccourcis.raccourcis(null).flatMap((g) => g.lignes)).toContainEqual({ geste: "Undo", touches: "Ctrl+Z" });
+  });
+
   it("chaque touche a son nom anglais", async () => {
     const { touches } = await charger();
     const francais = "Maj+Espace, Suppr, Retour arrière, Entrée, Échap, Inser, Début, Fin, Page haut, Page bas";
