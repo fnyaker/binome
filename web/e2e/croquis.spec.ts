@@ -209,7 +209,8 @@ test("se dessine à deux onglets, et s'envoie à un agent", async ({ page, brows
   ];
   await page.locator('textarea[aria-label="Message"]').fill(`outil:json dessiner_croquis ${JSON.stringify({ carte: id, traits })}`);
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
-  for (const x of [c, d]) await expect(formes(x)).toHaveCount(4);
+  // Il finit d'abord ses échanges avec Œil, qui se répondent depuis le premier message.
+  for (const x of [c, d]) await expect(formes(x)).toHaveCount(4, { timeout: 30_000 });
   await expect(c.locator(".croquis-papier img")).toHaveCount(0);
   await expect.poll(() => mots(page, projet, id)).toContain("texte « Quai nord »");
   await autre.context().close();

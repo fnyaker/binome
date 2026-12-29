@@ -12,7 +12,7 @@ use binome_langue::trn;
 use super::{Chat, Inner, Instance, MAIN_CHANNEL, State};
 
 /// Un fil où rien ne se passe depuis ce temps rend la mémoire de sa session.
-const REPOS: Duration = Duration::from_mins(30);
+pub(super) const REPOS: Duration = Duration::from_mins(30);
 
 impl Inner {
     /// Dans combien de fils cet agent travaille au plus à la fois.
@@ -34,8 +34,7 @@ impl Inner {
             return;
         }
         let occupes = st.au_travail(qui.agent());
-        if occupes > 0
-            && let Some((nom, max)) = self.au_plus(qui.agent())
+        if let Some((nom, max)) = self.au_plus(qui.agent())
             && occupes >= max
         {
             self.faire_attendre(st, qui, &nom, max);
@@ -46,13 +45,14 @@ impl Inner {
         };
         rt.en_file = None;
         rt.running = true;
+        rt.repos = None;
         let inner = Arc::clone(self);
         let id = qui.clone();
         rt.task = Some(tokio::spawn(async move { inner.run_agent(id).await }));
         self.revoir_les_files();
     }
 
-    fn faire_attendre(&self, st: &mut State, qui: &Instance, nom: &str, max: usize) {
+    pub(super) fn faire_attendre(&self, st: &mut State, qui: &Instance, nom: &str, max: usize) {
         st.numero += 1;
         let numero = st.numero;
         if let Some(rt) = st.agents.get_mut(qui) {
@@ -91,11 +91,11 @@ impl Inner {
         if qui.fil() == MAIN_CHANNEL {
             return;
         }
-        let moi = Arc::downgrade(self);
+        let (moi, repos) = (Arc::downgrade(self), *self.repos.lock().unwrap());
         tokio::spawn(async move {
-            tokio::time::sleep(REPOS).await;
+            tokio::time::sleep(repos).await;
             if let Some(moi) = moi.upgrade() {
-                moi.fermer_les_sessions_au_repos(REPOS);
+                moi.fermer_les_sessions_au_repos(repos);
             }
         });
     }
@@ -106,11 +106,8 @@ impl Inner {
         let mut st = self.state.lock().unwrap();
         for (qui, rt) in &mut st.agents {
             let repose = rt.repos.is_some_and(|r| r.elapsed() >= depuis);
-            // L'humain y a peut-être un terminal ouvert.
-            let sert =
-                |s: &Arc<super::Active>| Arc::strong_count(s) > 1 || Arc::strong_count(&s.tenu) > 1;
-            let sert = rt.session.as_ref().is_none_or(sert);
-            if qui.fil() == MAIN_CHANNEL || rt.running || !repose || sert {
+            let sert = rt.session.as_ref().is_none_or(|s| sert(s, &s.tenu));
+            if qui.fil() == MAIN_CHANNEL || !repose || sert {
                 continue;
             }
             rt.session = None;
@@ -119,10 +116,38 @@ impl Inner {
     }
 }
 
+/// Quelqu'un d'autre se sert-il de cette session, ou de son conteneur ?
+/// L'humain y a peut-être un terminal ouvert.
+fn sert<T>(session: &Arc<T>, conteneur: &Arc<()>) -> bool {
+    Arc::strong_count(session) > 1 || Arc::strong_count(conteneur) > 1
+}
+
 impl Chat {
     /// Ferme maintenant la session des fils au repos depuis `depuis`.
     #[doc(hidden)]
     pub fn fermer_les_sessions_au_repos(&self, depuis: Duration) {
         self.inner.fermer_les_sessions_au_repos(depuis);
+    }
+
+    /// Les fils qui finiront un tour garderont leur session ouverte ce temps.
+    #[doc(hidden)]
+    pub fn regler_le_repos(&self, repos: Duration) {
+        *self.inner.repos.lock().unwrap() = repos;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_is_in_use_while_someone_else_holds_it_or_its_container() {
+        let (session, conteneur) = (Arc::new("session"), Arc::new(()));
+        assert!(!sert(&session, &conteneur));
+        let autre = Arc::clone(&session);
+        assert!(sert(&session, &conteneur));
+        drop(autre);
+        let _terminal = Arc::clone(&conteneur);
+        assert!(sert(&session, &conteneur));
     }
 }

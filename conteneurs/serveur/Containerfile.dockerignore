@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates
+!installation
+!plugins/catalogue.json
+!web
+!conteneurs/serveur
+web/node_modules
+web/dist
+web/reports
+web/test-results

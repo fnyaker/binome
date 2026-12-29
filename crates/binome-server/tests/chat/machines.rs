@@ -91,9 +91,10 @@ fn lancer_avec(l: &Loin, chemin: PathBuf, permis: Permis) -> Connecteur {
     Connecteur::lancer(chemin, Relais(l.port), MOYENS, permis, delais).unwrap()
 }
 
-/// La commande d'un worker télécharge ce Binome, et seulement avec son secret.
+/// La commande d'un PC ou d'un worker télécharge ce Binome, et seulement avec
+/// son secret.
 #[tokio::test]
-async fn un_worker_recoit_le_programme_qui_tourne_ici() {
+async fn une_machine_recoit_le_programme_qui_tourne_ici() {
     let l = loin().await;
     l.activer().await;
     let demande = |corps: Value| {
@@ -105,32 +106,42 @@ async fn un_worker_recoit_le_programme_qui_tourne_ici() {
         async { json_de(&r.send().await.unwrap().text().await.unwrap()) }
     };
     let de_loin = |chemin: &str| l.depuis("GET", l.port, chemin).send();
-    for sans in [json!({}), json!({ "worker": false })] {
-        let c = demande(sans).await;
-        assert!(
-            c["commande"]
-                .as_str()
-                .unwrap()
-                .starts_with("binome connecter")
-        );
-    }
-    let c = demande(json!({ "worker": true })).await;
-    assert_eq!(c["processeur"], std::env::consts::ARCH);
-    let mots: Vec<&str> = c["commande"].as_str().unwrap().split('\'').collect();
-    let [_, adresse, _, verifier, _, invitation, ""] = mots[..] else {
-        panic!("{mots:?}");
-    };
-    assert_eq!(invitation, c["invitation"]);
-    let chemin = adresse.strip_prefix(&format!("https://{NOM}:{}", l.port));
-    let chemin = chemin.expect("à la même adresse que l'invitation");
-    // De loin, sans être un appareil associé.
-    let r = de_loin(chemin).await.unwrap();
-    assert_eq!(r.status(), 200);
-    let recu = r.bytes().await.unwrap();
+    // Plusieurs centaines de mégaoctets : lu une fois, reçu une fois.
     let ici = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-    assert!(recu == ici);
     let empreinte = binome_connecteur::Empreinte::de(&ici);
-    assert_eq!(verifier, format!("{empreinte}  binome-worker"));
+    for (corps, fichier, fin) in [
+        (
+            json!({}),
+            "binome-pc",
+            " && ./binome-pc connecter --installer ",
+        ),
+        (
+            json!({ "worker": true }),
+            "binome-worker",
+            " && sudo ./binome-worker worker --paquets ",
+        ),
+    ] {
+        let c = demande(corps).await;
+        assert_eq!(c["processeur"], std::env::consts::ARCH);
+        assert_eq!(c["telecharge"], true);
+        let mots: Vec<&str> = c["commande"].as_str().unwrap().split('\'').collect();
+        let [_, adresse, _, verifier, lancer, invitation, ""] = mots[..] else {
+            panic!("{mots:?}");
+        };
+        assert!(lancer.ends_with(fin), "{lancer}");
+        assert_eq!(invitation, c["invitation"]);
+        let chemin = adresse.strip_prefix(&format!("https://{NOM}:{}", l.port));
+        let chemin = chemin.expect("à la même adresse que l'invitation");
+        // De loin, sans être un appareil associé.
+        let r = l.depuis("GET", l.port, chemin);
+        let r = r.timeout(Duration::from_secs(120)).send().await.unwrap();
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.content_length(), Some(ici.len() as u64));
+        if fichier == "binome-pc" {
+            assert!(r.bytes().await.unwrap() == ici);
+        }
+        assert_eq!(verifier, format!("{empreinte}  {fichier}"));
+    }
     let faux = de_loin("/api/machines/programme/autre").await.unwrap();
     assert_eq!(faux.status(), 404);
 }
@@ -153,7 +164,6 @@ async fn un_pc_se_relie_revient_et_se_retire() {
     assert_eq!((code, &c["secondes"]), (200, &json!(900)));
     let invitation = c["invitation"].as_str().unwrap();
     assert!(invitation.starts_with(&format!("{adresse}#")));
-    assert_eq!(c["commande"], format!("binome connecter '{invitation}'"));
 
     let d = tempfile::tempdir().unwrap();
     let chemin = d.path().join("machine.json");

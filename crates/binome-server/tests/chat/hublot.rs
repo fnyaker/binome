@@ -253,6 +253,8 @@ async fn an_agent_uses_the_desktop_of_a_card() {
     assert_eq!(image, "ouverte");
     let lance = |m: &VersBureau| matches!(m, VersBureau::Lancer { commande, .. } if commande == "foot -e htop");
     bureau.attendre("programme", lance).await;
+    let lances = e.engine_calls_starting("podman run --cap-drop");
+    assert!(lances[0].contains("hublot:"), "{lances:?}");
     // Les points de l'image deviennent ceux de l'écran.
     let gestes = json!({ "carte": id, "gestes": [
         { "action": "left_click_drag", "start_coordinate": [10, 20], "coordinate": [1365, 767] },
@@ -435,6 +437,10 @@ async fn the_human_watches_and_takes_the_hand_before_the_agents() {
     assert!(dit.starts_with("Maître a pris la main"), "{dit}");
     // La page partie, la main est rendue, et l'agent prévenu.
     drop(page);
+    e.wait_history("l'agent prévenu une seconde fois", |h| {
+        texts(h, "Binome").len() == 2
+    })
+    .await;
     e.image_du_bureau("a1", "agir_bureau", clic(1.0, 1.0)).await;
 }
 

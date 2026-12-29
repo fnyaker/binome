@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 
 import { type CodeMachine, type EtatMachines, type Machine, api } from "../api";
 import { errorText } from "../dossiers";
-import { arrivee, details, garder as memes, sorte } from "../machines";
+import { arrivee, commandesPc, details, garder as memes, sorte } from "../machines";
 import ArretMachine from "./ArretMachine";
 import BoutonCopier from "./BoutonCopier";
 import { Confirmer } from "./Champs";
@@ -11,6 +11,69 @@ import { fragments, tr } from "../langues/langue";
 
 /** Un PC arrive ou part sans qu'on touche à l'écran. */
 const RELECTURE = 2000;
+
+function Commande(props: { texte: string }) {
+  return (
+    <div class="machines-commande">
+      <code>{props.texte}</code>
+      <BoutonCopier texte={() => props.texte} libelle={tr("Copier la commande")} />
+    </div>
+  );
+}
+
+/** Un texte traduit, ses commandes en chasse fixe. */
+const balises = (texte: string) =>
+  fragments(texte).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte));
+
+/** Relier un PC : ce qu'il acceptera, puis la commande à y coller. */
+function AjoutPc(props: { code: CodeMachine }) {
+  const [tous, setTous] = createSignal(false);
+  const commandes = () => commandesPc(props.code, tous());
+  const choix = (valeur: boolean, libelle: string, aide: string) => (
+    <label class="machines-choix">
+      <input type="radio" name="machines-projets" checked={tous() === valeur} onChange={() => setTous(valeur)} />
+      <span>
+        {libelle}
+        <span class="ligne-aide">{aide}</span>
+      </span>
+    </label>
+  );
+  return (
+    <>
+      <fieldset class="machines-projets">
+        <legend>{tr("Quels projets ce PC accepte-t-il ?")}</legend>
+        {choix(true, tr("Tous mes projets"), tr("Il reçoit une copie des fichiers de chaque projet où un agent travaille chez lui."))}
+        {choix(false, tr("Aucun pour l'instant"), tr("Il se voit ici, mais aucun agent n'y travaille. Tu changeras ce choix sur le PC."))}
+      </fieldset>
+      <Show
+        when={commandes().neuf}
+        fallback={
+          <>
+            <p>{tr("Sur l'autre PC, installe Binome, puis colle cette commande dans un terminal, et laisse-la tourner :")}</p>
+            <Commande texte={commandes().deja} />
+          </>
+        }
+      >
+        {(neuf) => (
+          <>
+            <p>
+              {tr("Sur un PC Linux au même processeur que ce Binome ({processeur}), colle cette commande dans un terminal. Elle y installe Binome, qui se relance à chaque ouverture de session :", { processeur: props.code.processeur })}
+            </p>
+            <Commande texte={neuf()} />
+            <details class="machines-autre">
+              <summary>{tr("Un autre processeur, ou un PC qui a déjà Binome")}</summary>
+              <p>{tr("Binome doit déjà y être installé. Ce PC est relié tant que cette commande tourne :")}</p>
+              <Commande texte={commandes().deja} />
+            </details>
+          </>
+        )}
+      </Show>
+      <p class="muted small">
+        {balises(tr("L'invitation sert une fois et vaut quinze minutes. Pour ne pas tout offrir, ajoute par exemple <code>--coeurs 4 --memoire 8192</code> (en Mo)."))}
+      </p>
+    </>
+  );
+}
 
 /** Rubrique « Machines » : les PC et les workers reliés à ce Binome, en ajouter, en retirer
  * (docs/connecteur.md). */
@@ -126,30 +189,18 @@ export default function MachinesSection(props: {
               <Show when={ajout()}>
                 {(a) => (
                   <div class="machines-ajout">
-                    <ol>
-                      <Show
-                        when={a().worker}
-                        fallback={<li>{tr("Sur l'autre PC, installe Binome.")}</li>}
-                      >
+                    <Show when={a().worker} fallback={<AjoutPc code={a().code} />}>
+                      <ol>
                         <li>{tr("Prends une machine Linux avec systemd et Podman, au même processeur que ce Binome ({processeur}), qui n'a pas déjà un serveur Binome.", { processeur: a().code.processeur })}</li>
-                      </Show>
-                      <li>
-                        {a().worker
-                          ? tr("Colle cette commande dans un terminal de cette machine. Elle y installe Binome, qui se relance seul :")
-                          : tr("Colle cette commande dans un terminal, et laisse-la tourner :")}
-                        <div class="machines-commande">
-                          <code>{a().code.commande}</code>
-                          <BoutonCopier texte={() => a().code.commande} libelle={tr("Copier la commande")} />
-                        </div>
-                      </li>
-                    </ol>
-                    <p class="muted small">
-                      {fragments(
-                        a().worker
-                          ? tr("Elle sert une fois et vaut quinze minutes. Des agents de tous tes projets pourront y travailler. Pour ne pas tout offrir, ajoute par exemple <code>--coeurs 4 --memoire 8192</code> (en Mo).")
-                          : tr("Elle sert une fois et vaut quinze minutes. Pour que des agents y travaillent, ajoute <code>--projets tous</code>. Pour ne pas tout offrir, ajoute par exemple <code>--coeurs 4 --memoire 8192</code> (en Mo)."),
-                      ).map((f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte))}
-                    </p>
+                        <li>
+                          {tr("Colle cette commande dans un terminal de cette machine. Elle y installe Binome, qui se relance seul :")}
+                          <Commande texte={a().code.commande} />
+                        </li>
+                      </ol>
+                      <p class="muted small">
+                        {balises(tr("Elle sert une fois et vaut quinze minutes. Des agents de tous tes projets pourront y travailler. Pour ne pas tout offrir, ajoute par exemple <code>--coeurs 4 --memoire 8192</code> (en Mo)."))}
+                      </p>
+                    </Show>
                   </div>
                 )}
               </Show>

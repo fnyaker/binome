@@ -149,6 +149,34 @@ jobs:
           docker build -f conteneurs/hublot/Containerfile --target essais .
           docker build -f conteneurs/hublot/Containerfile -t binome-hublot .
 
+  # Le conteneur du serveur, avec un vrai Docker et un faux Binome. Seulement
+  # quand il change.
+  serveur:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE...HEAD" -- conteneurs/serveur crates/binome-maitre/src/image/seccomp.json .github/workflows/ci.yml; then
+            echo "Rien n'a changé pour le serveur"
+          else
+            echo "oui=oui" >> "$GITHUB_OUTPUT"
+          fi
+      # Plus vieux, Docker ne laisse pas ce conteneur limiter les siens.
+      - if: github.event_name != 'pull_request' || steps.change.outputs.oui
+        uses: docker/setup-docker-action@v5
+        with:
+          version: v29.10.2
+      - if: github.event_name != 'pull_request' || steps.change.outputs.oui
+        run: |
+          shellcheck conteneurs/serveur/*.sh conteneurs/serveur/tests/*.sh
+          conteneurs/serveur/tests/lancer.sh
+
   # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
   # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
   # la fonction n'a pas bougé depuis (.github/mutants.sh). La nuit et à la
@@ -250,7 +278,8 @@ jobs:
       # round-robin : les mutants lents se suivent dans la liste, les tranches
       # par défaut les mettraient tous dans les mêmes lots.
       # Le délai vaut aussi pour le premier passage, sans mutant : une PR qui
-      # touche toutes les crates y lance tous les tests, près de deux minutes.
+      # touche toutes les crates y lance tous les tests, jusqu'à quatre minutes
+      # sur une machine lente.
       # Compiler a aussi son délai : un mutant d'une macro peut y boucler, et
       # le lot attendrait jusqu'à sa coupure, six heures plus tard.
       - name: Mutation (cargo-mutants)
@@ -262,7 +291,7 @@ jobs:
           # Tout Binome ne tient pas dans une nuit : une part chaque nuit.
           lot=$(.github/mutants.sh nuit "$MACHINE" "$MACHINES" $(($(date +%s) / 86400)))
           if [ "$EVENEMENT" = "pull_request" ]; then lot=$MACHINE/$MACHINES; fi
-          args=(--in-place --no-shuffle -vV --shard "$lot" --sharding round-robin --timeout 240 --build-timeout 900)
+          args=(--in-place --no-shuffle -vV --shard "$lot" --sharding round-robin --timeout 360 --build-timeout 900)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/

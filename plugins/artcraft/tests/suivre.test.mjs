@@ -147,8 +147,9 @@ test("publier sort ce qui a réussi, sans toucher à ce qui est publié", () =>
     chmodSync(join(outils, "gh"), 0o755);
     const [release, journal, builds, plan] = ["release", "journal", "builds", "plan.json"].map((n) => join(travail, n));
     const env = { ...process.env, PATH: outils + delimiter + process.env.PATH, RELEASE: release, JOURNAL: journal, GITHUB_REPOSITORY: "a/b", GITHUB_SERVER_URL: base };
-    const lancer = (f, ...a) => promisify(execFile)(join(d, f), a, { env });
-    const publier = () => lancer("publier.sh", plan, builds);
+    const lancer = (f, ...a) => promisify(execFile)(join(d, f), a, { env, cwd: travail });
+    // Des chemins relatifs, comme plugins.yml.
+    const publier = () => lancer("publier.sh", "plan.json", "builds");
 
     const v = { version: "3.0.0", commit: c("e") };
     const nom = (appli) => nomDuPaquet(appli, v, recette(appli, d));

@@ -499,7 +499,10 @@ impl Room {
             let Some(v) = self.backends.vivant(id) else {
                 continue;
             };
-            if v.abonnes.lock().unwrap().contains(&e.sujet) {
+            // Tenu jusqu'au bout : un back-end qui écoute au même instant trouve la
+            // question déjà gardée.
+            let abonnes = v.abonnes.lock().unwrap();
+            if abonnes.contains(&e.sujet) {
                 v.envoyer(&json!({ "evenement": "bus", "bus": e }));
             } else if e.appel {
                 garder(&mut v.questions.lock().unwrap(), e.clone());
@@ -637,6 +640,31 @@ mod tests {
         ] {
             assert_eq!(droit_en_mots(droit), dit);
         }
+    }
+
+    /// Un projet dont une carte a ce back-end : son dossier, et son nom.
+    pub(super) fn banc(backend: Value) -> (tempfile::TempDir, Arc<Room>, String) {
+        let d = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(d.path()).unwrap();
+        let projet = store.create_project("P").unwrap().id;
+        let room = crate::AppState::new(store, "jeton").room(&projet).unwrap();
+        let m = cartes::Manifest::lire(&json!({ "backend": backend })).unwrap();
+        let place = (0.0, 0.0, 10.0, 10.0);
+        let id = room.edit(&binome_core::Actor::system(), "carte", |doc| {
+            cartes::creer(doc, "root", place, "C", &Default::default(), &m, None)
+        });
+        (d, room, id.unwrap())
+    }
+
+    #[test]
+    fn a_call_given_up_is_no_longer_expected() {
+        let v = Vivant::nouveau("c");
+        for n in [1, 2] {
+            v.appels.lock().unwrap().insert(n, oneshot::channel().0);
+        }
+        drop(AppelEnCours(&v, 1));
+        let restent: Vec<u64> = v.appels.lock().unwrap().keys().copied().collect();
+        assert_eq!(restent, [2]);
     }
 
     #[test]

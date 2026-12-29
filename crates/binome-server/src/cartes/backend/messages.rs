@@ -143,9 +143,10 @@ async fn lecteur(
         } else {
             // Dans l'ordre : deux écritures de suite ne se doublent pas.
             let r = suivie.courte(&op, args);
-            let apres = (op == "bus.ecouter" && r.is_ok()).then(|| suivie.questions());
+            // Vide, sauf s'il vient d'écouter un sujet de plus.
+            let apres = suivie.questions();
             let _ = envoi.send(reponse(n, r.map_err(|r| r.1))).await;
-            for e in apres.into_iter().flatten() {
+            for e in apres {
                 let _ = envoi.send(e).await;
             }
         }
@@ -361,6 +362,33 @@ mod tests {
         assert_eq!(permis, PAR_SECONDE);
         assert!(!d.permis(t + Duration::from_millis(999)));
         assert!(d.permis(t + Duration::from_secs(1)));
+    }
+
+    #[tokio::test]
+    async fn every_request_has_its_answer() {
+        let (_d, room, id) = super::super::tests::banc(json!({ "langage": "python" }));
+        let v = Vivant::nouveau(&id);
+        let (mut lui, nous) = tokio::net::UnixStream::pair().unwrap();
+        let (envoi, mut reponses) = mpsc::channel(9);
+        let demandes = r#"{"signal":"erreur","erreur":{"message":"aïe"}}
+{"n":7,"op":"etat.ecrire","args":{"cle":"a","valeur":1}}
+{"n":8,"op":"tout.effacer"}
+"#;
+        lui.write_all(demandes.as_bytes()).await.unwrap();
+        drop(lui);
+        let (lire, _ecrire) = nous.into_split();
+        let faible = Arc::downgrade(&room);
+        let lu = lecteur(&faible, &v, BufReader::new(lire), &envoi);
+        let finit = tokio::time::timeout(Duration::from_secs(10), lu).await;
+        finit.expect("il a tout lu");
+        drop(envoi);
+        assert_eq!(
+            reponses.recv().await.unwrap(),
+            r#"{"n":7,"ok":true,"valeur":null}"#
+        );
+        let refus = reponses.recv().await.unwrap();
+        assert!(refus.contains(r#""n":8,"ok":false"#), "{refus}");
+        assert_eq!(reponses.recv().await, None);
     }
 
     #[test]

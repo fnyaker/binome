@@ -229,6 +229,7 @@ mod tests {
 
     #[test]
     fn a_zone_goes_through_the_selection_and_giving_up_takes_nothing() {
+        let _seul = crate::PROGRAMMES.lock().unwrap_or_else(|e| e.into_inner());
         let bin = tempfile::tempdir().unwrap();
         let dirs = [bin.path().to_path_buf()];
         let outils = outils();

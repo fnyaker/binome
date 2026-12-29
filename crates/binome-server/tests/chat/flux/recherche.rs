@@ -105,7 +105,13 @@ async fn a_step_lends_a_role_to_a_copy_of_the_agent() {
     assert_eq!(r["sortie"], "encore", "{r}");
     let consigne = e.prompts_of("Cherche")[1].join("\n");
     assert!(consigne.contains("Ton rôle : Chercheur."), "{consigne}");
-    for role in ["Testeur", "Roi"] {
+    // Un flux posé dans une autre langue garde le nom qu'y porte le rôle.
+    let ailleurs = avec_role("Assistant", "Researcher", "dis:ailleurs");
+    let r = e.mener(ailleurs, json!({})).await;
+    assert_eq!(r["sortie"], "ailleurs", "{r}");
+    let consigne = e.prompts_of("Cherche")[2].join("\n");
+    assert!(consigne.contains("lecture seule"), "{consigne}");
+    for role in ["Testeur", "Tester", "Roi"] {
         let r = e
             .mener(avec_role("Assistant", role, "dis:x"), json!({}))
             .await;
@@ -123,7 +129,7 @@ async fn a_step_lends_a_role_to_a_copy_of_the_agent() {
         roles.push(mien);
     });
     e.mener(chercheur("dis:x"), json!({})).await;
-    let consigne = e.prompts_of("Cherche")[2].join("\n");
+    let consigne = e.prompts_of("Cherche")[3].join("\n");
     assert!(consigne.contains("Cherche à ma façon."), "{consigne}");
 }
 

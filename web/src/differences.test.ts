@@ -10,6 +10,7 @@ import {
   compterLignes,
   fusionner,
   lignes,
+  clesConflits,
   mots,
   rangees,
   rejeter,
@@ -209,6 +210,18 @@ describe("fusion à trois", () => {
     expect(avec("deux")).toBe(sans(base, "trois", "agent\ntoi"));
     // Pas encore choisi : rien à enregistrer.
     expect(resoudre(m, [])).toBeNull();
+  });
+
+  it("reconnaît un passage à son contenu, où qu'il soit", () => {
+    const cles = (mien: string, disque: string) => clesConflits(fusionner("a\nb\na\n", mien, disque));
+    const [un] = cles("X\nb\na\n", "Y\nb\na\n");
+    expect(cles("a\nb\na\n", "Y\nb\na\n")).toEqual([]);
+    expect(cles("X\nb\na\n", "Z\nb\na\n")).not.toEqual([un]);
+    expect(cles("W\nb\na\n", "Y\nb\na\n")).not.toEqual([un]);
+    // Deux passages pareils se choisissent chacun.
+    const deux = cles("X\nb\nX\n", "Y\nb\nY\n");
+    expect(deux[0]).toBe(un);
+    expect(new Set(deux).size).toBe(2);
   });
 
   it("deux ajouts au même endroit sont un conflit", () => {

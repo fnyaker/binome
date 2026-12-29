@@ -26,7 +26,7 @@ while read -r appli version commit paquet; do
   [ -d "$build" ] || { echo "$appli : pas de build, rien à publier." >&2; continue; }
   node "$ici/suivre.mjs" poser "$appli" "$version" "$commit"
   "$ici/emballer.sh" "$appli" "$build" "$travail/$paquet"
-  (cd "$travail" && echo "$(cut -d' ' -f1 "$build/essaye.sha256")  $paquet" | sha256sum --check --quiet) ||
+  echo "$(cut -d' ' -f1 "$build/essaye.sha256")  $travail/$paquet" | sha256sum --check --quiet ||
     non "$paquet n'est pas celui qui a été essayé."
   paquets+=("$travail/$paquet")
 done <"$plan"

@@ -24,7 +24,7 @@ test.afterEach(async ({ page }) => {
 
 /** Lance la commande copiée ; ce test ne peut joindre que l'adresse locale. */
 function connecter(commande: string, maison: string) {
-  const [, secret] = commande.match(/^binome connecter 'https:\/\/[^#]+#([\w-]+)'$/)!;
+  const [, secret] = commande.match(/^binome connecter 'https:\/\/[^#]+#([\w-]+)' --projets aucun$/)!;
   return spawn(BINOME, ["connecter", `http://127.0.0.1:${PORT}#${secret}`, "--nom", "Tour", "--coeurs", "1", "--memoire", "1024"], {
     env: { HOME: maison, PATH: process.env.PATH },
     stdio: "ignore",
@@ -32,6 +32,7 @@ function connecter(commande: string, maison: string) {
 }
 
 test("un PC s'ajoute avec une commande, se voit partir, puis se retire", async ({ page }) => {
+  test.slow();
   await page.goto("/#token=e2e");
   await acces(page, false);
   const fenetre = await reglages(page, "Machines");
@@ -46,12 +47,20 @@ test("un PC s'ajoute avec une commande, se voit partir, puis se retire", async (
   await fenetre.getByRole("tab", { name: "Machines" }).click();
 
   await section.getByRole("button", { name: "Ajouter un PC" }).click();
-  const commande = section.locator("code");
-  await expect(commande).toContainText("binome connecter 'https://pc.exemple.ts.net:");
+  const commande = section.locator(".machines-commande").first().locator("code");
+  // Le programme des essais, sans optimisation, est lent à relire en entier.
+  await expect(commande).toContainText("./binome-pc connecter --installer 'https://pc.exemple.ts.net:", { timeout: 60_000 });
+  // Le PC dit lui-même ce qu'il accepte : rien, tant qu'on ne l'a pas choisi.
+  await expect(commande).toContainText("--projets aucun");
+  await section.getByRole("radio", { name: "Tous mes projets" }).check();
+  await expect(commande).toContainText("--projets tous");
   await section.getByRole("button", { name: "Fermer" }).click();
   await expect(commande).toHaveCount(0);
   await section.getByRole("button", { name: "Ajouter un PC" }).click();
-  pc = connecter(await commande.innerText(), mkdtempSync(join(tmpdir(), "binome-e2e-pc-")));
+  // Un PC qui a déjà Binome se relie sans rien installer.
+  await section.getByText("un PC qui a déjà Binome").click();
+  const deja = section.locator(".machines-autre code");
+  pc = connecter(await deja.innerText(), mkdtempSync(join(tmpdir(), "binome-e2e-pc-")));
 
   // La commande disparaît dès que le PC est là.
   await expect(section.getByRole("status")).toHaveText("« tour » est relié.");
@@ -87,27 +96,50 @@ test("un worker s'ajoute avec une commande qui installe tout, au téléphone aus
   await section.getByRole("button", { name: "Ajouter un worker" }).click();
   const code = section.locator("code");
   // Le programme des essais, sans optimisation, est lent à relire en entier.
-  await expect(code).toContainText("sudo ./binome-worker worker 'https://pc.exemple.ts.net:", { timeout: 60_000 });
+  await expect(code).toContainText("sudo ./binome-worker worker --paquets 'https://pc.exemple.ts.net:", { timeout: 60_000 });
   const commande = await code.innerText();
   await page.screenshot({ path: info.outputPath("worker.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 
   // La même commande, sans sudo ni service : télécharger, vérifier, s'inscrire.
   const maison = mkdtempSync(join(tmpdir(), "binome-e2e-worker-"));
-  const ici = commande.replaceAll(/https:\/\/pc\.exemple\.ts\.net:\d+/g, `http://127.0.0.1:${PORT}`).replace("sudo ./binome-worker worker", "./binome-worker connecter");
+  const ici = commande.replaceAll(/https:\/\/pc\.exemple\.ts\.net:\d+/g, `http://127.0.0.1:${PORT}`).replace("sudo ./binome-worker worker --paquets", "./binome-worker connecter");
   const outils = { cwd: maison, env: { HOME: maison, PATH: process.env.PATH, no_proxy: "127.0.0.1" } };
   execFileSync("sh", ["-c", `${ici} --worker --nom ferme --projets aucun`], outils);
   pc = spawn("./binome-worker", ["connecter"], { ...outils, stdio: "ignore" });
-  await expect(section.getByRole("status")).toHaveText("« ferme » est relié.");
+  await expect(section.getByRole("status")).toHaveText("« ferme » est relié.", { timeout: 15_000 });
   const ferme = section.locator("[data-machine='ferme']");
   await expect(ferme).toContainText("Worker");
-  await ferme.getByRole("button", { name: "J'éteins ce worker" }).click();
-  await expect(ferme.getByRole("status")).toHaveText("Tu peux éteindre ce worker.");
+  // Il s'est relié un instant pour s'inscrire, avant que le service se relie à son tour.
+  await expect(async () => {
+    await ferme.getByRole("button", { name: "J'éteins ce worker" }).click({ timeout: 1000 });
+    await expect(ferme.getByRole("status")).toHaveText("Tu peux éteindre ce worker.", { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   pc.kill();
   await ferme.getByRole("button", { name: "Retirer ferme" }).click();
   await ferme.getByRole("button", { name: "Retirer pour de bon" }).click();
   await expect(section).toContainText("Aucune machine reliée.");
   rmSync(maison, { recursive: true });
+});
+
+test("un PC qui ne peut pas recevoir ce Binome garde la commande simple, au téléphone aussi", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#token=e2e");
+  await acces(page, true);
+  let telecharge = false;
+  await page.route("**/api/machines/code", (r) =>
+    r.fulfill({ json: { commande: "curl -fSko binome-pc …", telecharge, processeur: "x86_64", invitation: "https://pc.exemple.ts.net#abc", secondes: 900 } }),
+  );
+  const section = (await reglages(page, "Machines")).locator("section.machines");
+  await section.getByRole("button", { name: "Ajouter un PC" }).click();
+  await expect(section.locator("code")).toHaveText("binome connecter 'https://pc.exemple.ts.net#abc' --projets aucun");
+  await section.getByRole("button", { name: "Fermer" }).click();
+  telecharge = true;
+  await section.getByRole("button", { name: "Ajouter un PC" }).click();
+  await section.getByText("un PC qui a déjà Binome").click();
+  await expect(section.locator("code")).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath("pc.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test("une commande périmée ou une panne se disent", async ({ page }) => {

@@ -10,8 +10,8 @@ import Ligne, { Groupe } from "./Ligne";
 import { fragments, tr } from "../langues/langue";
 
 const MODES: { valeur: AccesDistant["mode"]; libelle: string }[] = [
-  { valeur: "tailscale", libelle: tr("Par Tailscale (conseillé)") },
   { valeur: "certificat", libelle: tr("Réseau local, avec un certificat") },
+  { valeur: "tailscale", libelle: tr("Par Tailscale") },
 ];
 
 /** Une phrase dont l'adresse ou la commande (`<code>`) s'écrit en chasse fixe. */

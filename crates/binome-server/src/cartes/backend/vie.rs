@@ -448,6 +448,24 @@ mod tests {
         assert_eq!(v(reste), None);
     }
 
+    /// Une demande annulée (arrêt d'urgence, archivage) n'est pas un refus.
+    #[tokio::test]
+    async fn a_question_nobody_answers_is_not_a_refusal() {
+        let backend = json!({ "langage": "python", "reseau": true });
+        let (_d, room, id) = super::super::tests::banc(backend);
+        let (c, b) = room.backend_de(&id).unwrap();
+        let (v, faible) = (Vivant::nouveau(&id), Arc::downgrade(&room));
+        let question = demander_les_droits(&faible, &v, &c, &b);
+        let mut question = std::pin::pin!(question);
+        let court = tokio::time::timeout(Duration::from_millis(50), &mut question);
+        assert!(court.await.is_err(), "elle attend l'humain");
+        room.chat().emergency_stop();
+        let fin = tokio::time::timeout(Duration::from_secs(10), question).await;
+        assert!(matches!(fin, Ok(Err(Fin::Arret))));
+        let c = room.backend_de(&id).unwrap().0;
+        assert_eq!(c.backend_refuse, Vec::<String>::new());
+    }
+
     #[test]
     fn each_try_waits_longer() {
         assert_eq!(

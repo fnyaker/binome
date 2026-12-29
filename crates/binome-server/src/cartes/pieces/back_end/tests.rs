@@ -38,11 +38,17 @@ impl Banc {
 
     /// Envoie ces octets et lit toute la réponse : sa ligne, et la suite.
     async fn echanger(&self, demande: &[u8]) -> (Value, Vec<u8>) {
-        let mut f = UnixStream::connect(self.socket()).await.unwrap();
-        f.write_all(demande).await.unwrap();
-        f.shutdown().await.unwrap();
-        let mut tout = Vec::new();
-        f.read_to_end(&mut tout).await.unwrap();
+        let echange = async {
+            let mut f = UnixStream::connect(self.socket()).await.unwrap();
+            f.write_all(demande).await.unwrap();
+            f.shutdown().await.unwrap();
+            let mut tout = Vec::new();
+            f.read_to_end(&mut tout).await.unwrap();
+            tout
+        };
+        let mut tout = tokio::time::timeout(Duration::from_secs(10), echange)
+            .await
+            .expect("une réponse");
         let fin = tout.iter().position(|b| *b == b'\n').unwrap();
         let suite = tout.split_off(fin + 1);
         (serde_json::from_slice(&tout).unwrap(), suite)
@@ -126,6 +132,36 @@ async fn a_bad_request_is_answered() {
     );
 }
 
+/// Un échange fini rend sa place.
+#[tokio::test]
+async fn finished_exchanges_leave_their_place() {
+    let b = Banc::new();
+    let _garde = servir(&b.prise).unwrap();
+    for _ in 0..=ECHANGES {
+        let (r, _) = b.echanger(b"{\"op\":\"deposer\",\"taille\":0}\n").await;
+        assert_eq!(r["taille"], 0);
+    }
+}
+
+/// Un document vide est reçu dès sa ligne : ce qu'il écrit encore, même rien, ne
+/// doit pas tomber sur une connexion coupée.
+#[tokio::test]
+async fn the_answer_waits_for_the_end_of_the_writer() {
+    let b = Banc::new();
+    let _garde = servir(&b.prise).unwrap();
+    let f = UnixStream::connect(b.socket()).await.unwrap();
+    let mut f = BufReader::new(f);
+    f.write_all(b"{\"op\":\"deposer\",\"taille\":0}\n")
+        .await
+        .unwrap();
+    let mut r = String::new();
+    // Tout est dit : la lecture finit sans attendre qu'il ferme.
+    f.read_to_string(&mut r).await.unwrap();
+    assert!(r.contains("\"taille\":0"), "{r}");
+    f.write_all(b"en retard").await.unwrap();
+    f.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_line_that_never_ends_is_cut() {
     let b = Banc::new();
@@ -147,9 +183,14 @@ async fn releasing_the_guard_cuts_everything() {
         .unwrap();
     // L'échange a commencé.
     let pieces = b.prise.room.rangement();
-    while pieces.poids() == 0 {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let commence = async {
+        while pieces.poids() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), commence)
+        .await
+        .expect("le dépôt commence");
     drop(garde);
     assert!(!b.socket().exists());
     let mut reste = Vec::new();
@@ -182,6 +223,7 @@ async fn sixteen_exchanges_at_a_time_and_the_others_wait() {
 async fn lancer(programme: &str, args: &[&str], b: &Banc, code: &str) {
     let sdk = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cartes/sdk");
     let sortie = Command::new(programme)
+        .kill_on_drop(true)
         .args(args)
         .arg(code)
         .env("SDK", sdk)
@@ -190,8 +232,10 @@ async fn lancer(programme: &str, args: &[&str], b: &Banc, code: &str) {
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .current_dir(&b.prise.dossier)
         .stdin(Stdio::null())
-        .output()
+        .output();
+    let sortie = tokio::time::timeout(Duration::from_secs(60), sortie)
         .await
+        .expect("le programme finit")
         .unwrap();
     let erreurs = String::from_utf8_lossy(&sortie.stderr);
     assert!(sortie.status.success(), "{erreurs}");
