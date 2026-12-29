@@ -1,0 +1,31 @@
+# Ce PC, relié à un serveur Binome tant que ta session est ouverte
+# (docs/connecteur.md). Posé dans ~/.config/systemd/user par
+# « binome connecter --installer ». Pour changer un réglage sans perdre la
+# modification à la prochaine mise à jour :
+# « systemctl --user edit binome-connecteur ».
+
+[Unit]
+Description=Binome, ce PC relié à son serveur
+Documentation=https://github.com/fnyaker/binome/blob/main/docs/connecteur.md
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=%h/Binome/connecteur/binome connecter
+# Le travail en cours part au serveur, où il reprend, sans attendre qu'il
+# finisse (docs/eteindre.md).
+ExecStop=-%h/Binome/connecteur/binome connecter --eteindre
+Restart=on-failure
+RestartSec=5
+# Retiré du serveur, ou remplacé : le relancer n'y changerait rien.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+# Après une panne, les conteneurs des projets du serveur, et eux seuls : un
+# Binome de ce PC a les siens.
+ExecStopPost=-/bin/sh -c 'for m in podman docker; do $$m ps -aq --filter name=^binome-maitre-distant- 2>/dev/null | xargs -r $$m rm -f; done'
+OOMPolicy=continue
+UMask=0077
+
+[Install]
+WantedBy=default.target

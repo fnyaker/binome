@@ -75,6 +75,19 @@ fn outil(dossier: &Path, nom: &str, script: &str) {
     std::fs::set_permissions(ou, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// Ce que répond un Podman sans administrateur.
+fn info(version: &str) -> Value {
+    let plages = json!([{ "size": 1 }, { "size": 65536 }]);
+    json!({
+        "version": { "Version": version },
+        "host": {
+            "cgroupVersion": "v2", "cgroupManager": "systemd",
+            "cgroupControllers": ["cpu", "memory"], "security": { "rootless": true },
+            "idMappings": { "uidmap": plages, "gidmap": plages },
+        },
+    })
+}
+
 struct Serveur {
     moteur: Lance,
     port: u64,
@@ -273,6 +286,275 @@ async fn un_worker_s_inscrit_puis_travaille_sans_rien_demander() {
     absent.attendre("n'a pas répondu");
     assert_eq!(absent.enfant.wait().unwrap().code(), Some(1));
     connecter(&maison, &[]).attendre("Relié");
+}
+
+/// La session systemd du PC : elle lance vraiment la commande du service.
+const SYSTEMCTL: &str = r#"d=$(dirname "$0")
+echo "$*" >> "$d/systemctl.journal"
+[ "$1" = --user ] || exit 9
+u=$HOME/.config/systemd/user/binome-connecteur.service
+cle() { sed -n "s/^$1=-\{0,1\}//p" "$u" | sed "s#%h#$HOME#g"; }
+vit() { [ -s "$d/pid" ] && kill -0 "$(cat "$d/pid")" 2>/dev/null; }
+arreter() { vit || return 0; $(cle ExecStop) > "$d/arret"; kill "$(cat "$d/pid")" 2>/dev/null; while vit; do sleep 0.05; done; }
+lancer() { nohup $(cle ExecStart) > "$d/service.log" 2>&1 < /dev/null & echo $! > "$d/pid"; }
+case "$2" in
+show-environment) [ ! -e "$d/sans-session" ] ;;
+is-active) vit ;;
+start) lancer ;;
+stop) arreter ;;
+restart) arreter; lancer ;;
+disable) arreter; rm -f "$d/actif" ;;
+enable) touch "$d/actif" ;;
+show) cat "$d/pid" ;;
+esac"#;
+
+/// Un PC sans Binome, avec une session systemd et Podman.
+struct Pc {
+    outils: std::path::PathBuf,
+    maison: std::path::PathBuf,
+}
+
+impl Drop for Pc {
+    fn drop(&mut self) {
+        let _ = self.systemctl("stop");
+    }
+}
+
+impl Pc {
+    fn nouveau(dossier: &Path) -> Self {
+        let outils = dossier.join("outils-pc");
+        std::fs::create_dir(&outils).unwrap();
+        outil(&outils, "systemctl", SYSTEMCTL);
+        for nom in ["newuidmap", "newgidmap", "pasta"] {
+            outil(&outils, nom, "");
+        }
+        let pc = Self {
+            outils,
+            maison: dossier.join("maison-pc"),
+        };
+        std::fs::create_dir(&pc.maison).unwrap();
+        pc.podman("5.4.2");
+        pc
+    }
+
+    fn podman(&self, version: &str) {
+        let info = info(version);
+        outil(
+            &self.outils,
+            "podman",
+            &format!("[ \"$1\" != info ] || echo '{info}'"),
+        );
+    }
+
+    fn commande(&self, programme: &Path, args: &[&str]) -> Command {
+        let mut c = Command::new(programme);
+        // Rien de ce PC-ci : il peut avoir ou non son propre Podman.
+        let chemins = format!("{}:/usr/bin:/bin", self.outils.display());
+        c.args(args)
+            .env("HOME", &self.maison)
+            .env("PATH", chemins)
+            .stdin(Stdio::null());
+        c
+    }
+
+    fn systemctl(&self, mot: &str) -> ExitStatus {
+        let args = ["--user", mot, "binome-connecteur"];
+        let mut c = self.commande(&self.outils.join("systemctl"), &args);
+        c.status().unwrap()
+    }
+
+    /// Le programme téléchargé, lancé : sa réussite, et tout ce qu'il dit.
+    fn installer(&self, args: &[&str]) -> (bool, String) {
+        let ici = self.maison.join("binome-pc");
+        std::fs::copy(env!("CARGO_BIN_EXE_binome"), &ici).unwrap();
+        let args = [&["connecter", "--installer"], args].concat();
+        fini(&mut self.commande(&ici, &args))
+    }
+
+    fn chez(&self, reste: &str) -> std::path::PathBuf {
+        self.maison.join("Binome/connecteur").join(reste)
+    }
+
+    fn unite(&self) -> std::path::PathBuf {
+        let nom = ".config/systemd/user/binome-connecteur.service";
+        self.maison.join(nom)
+    }
+}
+
+fn fini(c: &mut Command) -> (bool, String) {
+    let o = c.output().unwrap();
+    let dit = [o.stdout, o.stderr].concat();
+    (
+        o.status.success(),
+        String::from_utf8_lossy(&dit).into_owned(),
+    )
+}
+
+/// Une seule commande relie ce PC, le garde relié, le met à jour, puis défait
+/// tout sauf les copies des projets.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
+    let s = Serveur::nouveau().await;
+    let pc = Pc::nouveau(s.dossier.path());
+    let options = ["--nom", "Tour", "--projets", "p1"];
+    let premiere = s.invitation().await;
+    let args = [&[&*premiere], &options[..]].concat();
+    let (bien, dit) = pc.installer(&args);
+    assert!(bien, "{dit}");
+    assert!(dit.contains("à chaque ouverture"), "{dit}");
+    let m = &s.machines().await[0];
+    let vu = ["nom", "worker", "reliee"].map(|c| m[c].clone());
+    assert_eq!(vu, [json!("tour"), json!(false), json!(true)]);
+    assert!(pc.outils.join("actif").exists());
+    let lien = pc.maison.join(".local/bin/binome");
+    assert_eq!(std::fs::read_link(&lien).unwrap(), pc.chez("binome"));
+    // Le programme téléchargé a servi.
+    assert!(!pc.maison.join("binome-pc").exists());
+
+    // Une commande neuve le met à jour ; il reste la même machine, avec ses choix.
+    std::fs::remove_file(pc.chez("binome")).unwrap();
+    std::fs::write(pc.chez("binome"), "vieux").unwrap();
+    let (bien, dit) = pc.installer(&[&s.invitation().await]);
+    assert!(bien, "{dit}");
+    let apres = s.machines().await;
+    assert_eq!((apres.len(), &apres[0]["id"]), (1, &m["id"]));
+    assert_eq!(apres[0]["reliee"], true);
+    let log = std::fs::read_to_string(pc.outils.join("service.log")).unwrap();
+    assert!(log.contains("conteneurs de : p1."), "{log}");
+    assert!(std::fs::metadata(pc.chez("binome")).unwrap().len() > 5);
+    // Sans invitation aussi, avec un autre choix.
+    let (bien, dit) = pc.installer(&["--projets", "aucun"]);
+    assert!(bien, "{dit}");
+    let log = std::fs::read_to_string(pc.outils.join("service.log")).unwrap();
+    assert!(log.contains("aucun conteneur"), "{log}");
+
+    // Une invitation qui ne vaut rien ne l'arrête pas.
+    let (_, secret) = premiere.split_once('#').unwrap();
+    let absent = format!("http://127.0.0.1:1#{secret}");
+    let journal = pc.outils.join("systemctl.journal");
+    std::fs::write(&journal, "").unwrap();
+    let (bien, dit) = pc.installer(&[&absent]);
+    assert!(!bien && dit.contains("n'a pas répondu"), "{dit}");
+    let ordres = std::fs::read_to_string(&journal).unwrap();
+    let suite = "--user is-active binome-connecteur\n--user stop binome-connecteur\n--user start binome-connecteur\n";
+    assert!(ordres.ends_with(suite), "{ordres}");
+    attendre("le PC de retour", async || {
+        s.machines().await[0]["reliee"] == true
+    })
+    .await;
+
+    std::fs::create_dir_all(pc.chez("projets/p1/dossier")).unwrap();
+    std::fs::create_dir_all(pc.chez("foyers/p1")).unwrap();
+    let (bien, dit) = fini(&mut pc.commande(&pc.chez("binome"), &["connecter", "--retirer"]));
+    assert!(bien && dit.contains("copies des projets"), "{dit}");
+    assert_eq!(s.machines().await[0]["reliee"], false);
+    assert!(!pc.outils.join("actif").exists() && !pc.unite().exists());
+    assert!(std::fs::symlink_metadata(&lien).is_err());
+    let reste: Vec<_> = std::fs::read_dir(pc.chez("")).unwrap().collect();
+    assert_eq!(reste.len(), 1, "{reste:?}");
+    assert!(pc.chez("projets/p1/dossier").exists());
+}
+
+/// Un nouveau programme qui ne tient pas rend la place à l'ancien.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_mise_a_jour_ratee_rend_l_ancien_programme() {
+    let s = Serveur::nouveau().await;
+    let pc = Pc::nouveau(s.dossier.path());
+    // Une autre commande à ce nom reste en place.
+    let sien = pc.maison.join(".local/bin/binome");
+    std::fs::create_dir_all(sien.parent().unwrap()).unwrap();
+    std::fs::write(&sien, "le sien").unwrap();
+
+    // Un serveur absent ne lance pas un service qui ne tournait pas.
+    let invitation = s.invitation().await;
+    let (_, secret) = invitation.split_once('#').unwrap();
+    assert!(!pc.installer(&[&format!("http://127.0.0.1:1#{secret}")]).0);
+    let journal = pc.outils.join("systemctl.journal");
+    let ordres = std::fs::read_to_string(journal).unwrap();
+    assert!(!ordres.contains("start"), "{ordres}");
+
+    // Lancé sans la marque, le programme meurt aussitôt.
+    let lancer = "case \"$2\" in start|restart) grep -q MARQUE \"$HOME/Binome/connecteur/binome\" || { echo 999999999 > \"$(dirname \"$0\")/pid\"; exit 0; } ;; esac";
+    outil(&pc.outils, "systemctl", &format!("{lancer}\n{SYSTEMCTL}"));
+    let (bien, dit) = pc.installer(&[&invitation]);
+    assert!(!bien && dit.contains("journalctl --user"), "{dit}");
+    assert!(!dit.contains("l'ancienne"), "{dit}");
+    assert!(!pc.outils.join("actif").exists());
+
+    outil(
+        &pc.chez(""),
+        "binome",
+        "# MARQUE\n[ \"$2\" = --eteindre ] || exec sleep 60",
+    );
+    let (bien, dit) = pc.installer(&[]);
+    assert!(!bien && dit.contains("l'ancienne est revenue"), "{dit}");
+    let revenu = std::fs::read_to_string(pc.chez("binome")).unwrap();
+    assert!(revenu.contains("MARQUE"));
+    assert!(pc.systemctl("is-active").success());
+
+    let (bien, _) = fini(&mut pc.commande(
+        Path::new(env!("CARGO_BIN_EXE_binome")),
+        &["connecter", "--retirer"],
+    ));
+    assert!(bien);
+    assert_eq!(std::fs::read_to_string(&sien).unwrap(), "le sien");
+}
+
+/// Un PC qui ne convient pas est refusé avant tout changement, avec le remède.
+#[test]
+fn un_pc_qui_ne_convient_pas_le_dit_sans_rien_changer() {
+    let d = tempfile::tempdir().unwrap();
+    let pc = Pc::nouveau(d.path());
+    let refus = |voulu: &str| {
+        let (bien, dit) = pc.installer(&["https://a.b#c"]);
+        assert!(!bien && dit.contains(voulu), "{voulu} : {dit}");
+        assert!(!pc.maison.join("Binome").exists());
+    };
+    let marque = pc.outils.join("sans-session");
+    std::fs::write(&marque, "").unwrap();
+    refus("systemd");
+    std::fs::remove_file(marque).unwrap();
+
+    pc.podman("4.9.3");
+    refus("Ubuntu 25.04");
+    outil(&pc.outils, "podman", "echo cassé >&2");
+    refus("ne répond pas : cassé");
+
+    // Rien ne s'installe sans un oui, et sudo peut échouer.
+    if Path::new("/usr/bin/pasta").exists() || Path::new("/usr/local/bin/pasta").exists() {
+        return;
+    }
+    pc.podman("5.4.2");
+    std::fs::remove_file(pc.outils.join("pasta")).unwrap();
+    outil(
+        &pc.outils,
+        "sudo",
+        "echo \"$*\" >> \"$0.journal\"; . \"$(dirname \"$0\")/fait\"",
+    );
+    std::fs::write(pc.outils.join("fait"), "exit 1").unwrap();
+    refus("Il manque à ce PC : pasta.");
+    let journal = pc.outils.join("sudo.journal");
+    assert!(!journal.exists());
+    let repondre = |mot: &str| {
+        let reponse = pc.maison.join("reponse");
+        std::fs::write(&reponse, mot).unwrap();
+        let mut c = pc.commande(
+            Path::new(env!("CARGO_BIN_EXE_binome")),
+            &["connecter", "--installer", "https://a.b#c"],
+        );
+        c.stdin(std::fs::File::open(reponse).unwrap());
+        fini(&mut c).1
+    };
+    assert!(repondre("non\n").contains("Installe ce qui manque"));
+    assert!(!journal.exists());
+    assert!(repondre("Oui\n").contains("Installe ce qui manque"));
+    let lance = std::fs::read_to_string(&journal).unwrap();
+    assert!(lance.starts_with("bash ") && lance.ends_with("dependances.sh --pc\n"));
+    std::fs::write(pc.outils.join("fait"), "exit 0").unwrap();
+    assert!(repondre("o\n").contains("Il manque toujours : pasta."));
+    let poser = "d=$(dirname \"$0\"); cp \"$d/newuidmap\" \"$d/pasta\"";
+    std::fs::write(pc.outils.join("fait"), poser).unwrap();
+    assert!(repondre("o\n").contains("invitation illisible"));
 }
 
 #[test]
@@ -533,15 +815,7 @@ impl Monde {
         outil(&outils, "podman", DEHORS);
         outil(&outils.join("dedans"), "podman", DEDANS);
         outil(&outils.join("dedans"), "claude-agent-acp", AGENT);
-        let info = json!({
-            "version": { "Version": "5.4.2" },
-            "host": {
-                "cgroupVersion": "v2", "cgroupManager": "systemd",
-                "cgroupControllers": ["cpu", "memory"], "security": { "rootless": true },
-                "idMappings": { "uidmap": [{ "size": 1 }, { "size": 65536 }], "gidmap": [{ "size": 1 }, { "size": 65536 }] },
-            },
-        });
-        std::fs::write(outils.join("info"), info.to_string()).unwrap();
+        std::fs::write(outils.join("info"), info("5.4.2").to_string()).unwrap();
         let maison = s.dossier.path().join("maison");
         let chemins = format!("{}:{}", outils.display(), std::env::var("PATH").unwrap());
         let invitation = s.invitation().await;
