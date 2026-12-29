@@ -117,3 +117,16 @@ parakeet-rs = { version = "0.5", default-features = false, features = ["cpu", "l
 # L'empreinte d'un programme de 1 Go (celui des essais) : 25 secondes sans cela.
 [profile.dev.package.sha2]
 opt-level = 3
+
+# De même, décoder, calculer et écrire une image de deux millions de points :
+# sans optimiser, une machine chargée y passe plus de 20 s.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.binome-images]
+opt-level = 1

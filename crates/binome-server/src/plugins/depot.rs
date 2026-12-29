@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use binome_core::loro::LoroDoc;
@@ -28,6 +29,8 @@ use crate::echange::archive::{Archive, BORNES, Bornes};
 
 const DOSSIER: &str = ".plugins";
 const ATTENTE: &str = ".attente";
+/// Une seule main à la fois remplace ou retire un paquet qui attend.
+static RANGEMENT: Mutex<()> = Mutex::new(());
 const PARTOUT: &str = ".partout.json";
 /// Le dernier catalogue publié qu'on a lu (`docs/plugins.md` § 7).
 const CATALOGUE: &str = ".catalogue.json";
@@ -175,11 +178,10 @@ impl<'a> Depot<'a> {
         let texte = serde_json::to_vec_pretty(&fiche).map_err(panne)?;
         fs::write(pret.join(FICHE), texte).map_err(panne)?;
         let place = attente.join(&fiche.empreinte);
+        // La page et la mise à jour seule peuvent ranger le même au même moment.
+        let _un = RANGEMENT.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = fs::remove_dir_all(&place);
-        // Un autre l'a rangé entre-temps : même empreinte, même contenu.
-        fs::rename(pret, &place)
-            .or_else(|e| place.join(FICHE).is_file().then_some(()).ok_or(e))
-            .map_err(panne)?;
+        fs::rename(pret, place).map_err(panne)?;
         Ok(fiche)
     }
 
@@ -247,6 +249,7 @@ impl<'a> Depot<'a> {
 
     pub fn oublier(&self, empreinte: &str) {
         if let Some(place) = self.place_attente(empreinte) {
+            let _un = RANGEMENT.lock().unwrap_or_else(PoisonError::into_inner);
             let _ = fs::remove_dir_all(place);
         }
     }
@@ -934,6 +937,23 @@ mod tests {
                 f.version
             );
         }
+    }
+
+    #[test]
+    fn the_same_package_is_set_aside_by_several_at_once() {
+        let b = Banc::new();
+        let depot = b.depot();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..40 {
+                        let z = zipper(&plugin("meteo", "1.0.0"), "");
+                        let f = depot.examiner_zip(z, None).unwrap();
+                        depot.oublier(&f.empreinte);
+                    }
+                });
+            }
+        });
     }
 
     #[test]
