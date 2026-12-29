@@ -152,8 +152,9 @@ jobs:
   # Choisit ce qu'il reste à muter et sur combien de machines. Sur une PR : les
   # lignes Rust qu'elle change, moins les mutants tués aux envois précédents dont
   # la fonction n'a pas bougé depuis (.github/mutants.sh). La nuit et à la
-  # demande : tout. Après une fusion : rien, la PR vient de le faire, et 16
-  # machines occupées feraient attendre la PR suivante.
+  # demande : un douzième de tout, une part différente chaque nuit. Après une
+  # fusion : rien, la PR vient de le faire, et 16 machines occupées feraient
+  # attendre la PR suivante.
   mutants-plan:
     runs-on: ubuntu-latest
     outputs:
@@ -193,18 +194,8 @@ jobs:
         if: steps.diff.outputs.rust
         env:
           BASE: ${{ github.base_ref }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           cargo mutants --list --json --in-diff plan/pr.diff > liste.json
-          # La PR 49 traduit Binome et en réunit huit autres : 6 000 mutants, plus
-          # que ce que les machines font avant leur coupure de six heures. Les
-          # fonctions dont seul l'emballage du texte change y attendent la mutation
-          # complète de la nuit. Seulement elle : à retirer une fois dans main.
-          if [ "$PR" = 49 ]; then
-            export LOTS_MAX=20
-            python3 .github/emballage.py "origin/$BASE" < liste.json > plan/emballage.txt
-            echo "$(wc -l < plan/emballage.txt) mutants laissés à la nuit : seul l'emballage du texte change" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
           reste=$(.github/mutants.sh trier plan < liste.json)
           echo "$reste mutants à tester, $(wc -l < plan/previously_caught.txt) sautés" | tee -a "$GITHUB_STEP_SUMMARY"
           lots=$(.github/mutants.sh lots "$reste")
@@ -265,13 +256,17 @@ jobs:
       - name: Mutation (cargo-mutants)
         env:
           EVENEMENT: ${{ github.event_name }}
-          LOT: ${{ matrix.shard }}/${{ strategy.job-total }}
+          MACHINE: ${{ matrix.shard }}
+          MACHINES: ${{ strategy.job-total }}
         run: |
-          args=(--in-place --no-shuffle -vV --shard "$LOT" --timeout 240 --build-timeout 900)
+          # Tout Binome ne tient pas dans une nuit : une part chaque nuit.
+          lot=$(.github/mutants.sh nuit "$MACHINE" "$MACHINES" $(($(date +%s) / 86400)))
+          if [ "$EVENEMENT" = "pull_request" ]; then lot=$MACHINE/$MACHINES; fi
+          args=(--in-place --no-shuffle -vV --shard "$lot" --sharding round-robin --timeout 240 --build-timeout 900)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/
-            args+=(--in-diff plan/pr.diff --iterate --sharding round-robin)
+            args+=(--in-diff plan/pr.diff --iterate)
           fi
           # Un mutant qui remplit la mémoire échoue (et compte comme tué) au
           # lieu d'arrêter la machine.

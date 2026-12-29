@@ -65,3 +65,9 @@ egal "20 mutants : une machine" "[0]" "$("$script" lots 20)"
 egal "21 mutants : deux machines" "[0,1]" "$("$script" lots 21)"
 egal "beaucoup de mutants : 16 machines" 16 "$("$script" lots 4404 | jq length)"
 egal "limite donnée : 20 machines" 20 "$(LOTS_MAX=20 "$script" lots 4404 | jq length)"
+
+# La nuit : tout Binome en douze nuits, une tranche par machine.
+egal "première nuit, première machine" 0/192 "$("$script" nuit 0 16 0)"
+egal "la nuit suivante prend la suite" 17/192 "$("$script" nuit 1 16 1)"
+egal "douze nuits plus tard, on recommence" 5/192 "$("$script" nuit 5 16 24)"
+egal "douze nuits passent chaque tranche une fois" 192 "$(for j in $(seq 100 111); do for m in $(seq 0 15); do "$script" nuit "$m" 16 "$j"; done; done | sort -u | wc -l)"
