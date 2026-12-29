@@ -157,7 +157,7 @@ async fn the_state_written_by_a_backend_has_the_limits_of_the_page() {
     }
     // Trop d'opérations à la fois : les suivantes sont refusées, sauf sur le bus,
     // qui a sa propre limite.
-    let rafale = json!({ "op": "etat.ecrire", "cle": "n", "valeur": 1 });
+    let rafale = json!({ "op": "canevas.lire", "id": "absent" });
     let (_, v) = c.0.backend(&c.1, "rafale", rafale).await;
     assert!(v["donnees"].as_u64().unwrap() > 0, "{v}");
     let rafale = json!({ "op": "bus.historique", "sujet": "mesure" });
