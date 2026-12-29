@@ -337,7 +337,9 @@ mod tests {
     #[test]
     fn it_is_loaded_once_and_leaves_after_a_rest() {
         let d = tempfile::tempdir().unwrap();
-        let (charges, m) = moteur(d.path(), Duration::from_millis(200));
+        // Un vrai repos ici : sur une machine chargée, un repos court finirait
+        // entre deux lignes, et le modèle se chargerait une fois de plus.
+        let (charges, m) = moteur(d.path(), REPOS);
         assert!(!m.en_memoire());
         let a = Path::new("/a");
         let v = m.question(a, "x").unwrap();
@@ -348,18 +350,24 @@ mod tests {
         assert_eq!(m.passages(a, &["x"], || true).unwrap(), [None]);
         assert!(m.en_memoire());
         assert_eq!(charges.load(Ordering::SeqCst), 1);
-        // Un autre dossier de modèles : un autre exemplaire à la place. Le repos
-        // part de la fin de cet appel, donc jamais avant `debut`.
-        let debut = Instant::now();
-        m.passages(Path::new("/b"), &["x"], || false).unwrap();
+        // Un autre dossier de modèles : un autre exemplaire à la place.
+        let b = Path::new("/b");
+        m.passages(b, &["x"], || false).unwrap();
         assert_eq!(charges.load(Ordering::SeqCst), 2);
+
+        let (charges, m) = moteur(d.path(), Duration::from_millis(200));
+        m.question(a, "x").unwrap();
+        // Le repos part de la fin de cet appel, donc jamais avant `debut`.
+        let debut = Instant::now();
+        m.passages(b, &["x"], || false).unwrap();
         while m.en_memoire() {
             assert!(debut.elapsed() < Duration::from_secs(20));
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(debut.elapsed() >= Duration::from_millis(100));
-        m.question(a, "x").unwrap();
-        assert_eq!(charges.load(Ordering::SeqCst), 3);
+        let avant = charges.load(Ordering::SeqCst);
+        m.question(b, "x").unwrap();
+        assert_eq!(charges.load(Ordering::SeqCst), avant + 1);
         m.rendre();
         assert!(!m.en_memoire());
         assert_eq!(
