@@ -212,25 +212,27 @@ mod tests {
 
     #[test]
     fn each_one_sees_its_own_folders_only() {
+        // Des dossiers : un fichier écrit se dit deux fois, créé puis fermé, et
+        // une machine chargée peut en faire deux lots.
         let (_tmp, d) = dossier();
         let [a, b] = ["a", "b"].map(|n| d.join(n));
         fs::create_dir_all(a.join("sous")).unwrap();
         fs::create_dir(&b).unwrap();
         let (un, vers_un) = surveiller(&[&a]);
         let (deux, vers_deux) = surveiller(&[&a, &b]);
-        fs::write(b.join("x"), "").unwrap();
+        fs::create_dir(b.join("x")).unwrap();
         vu(&vers_deux, &b.join("x"));
-        fs::write(a.join("sous/x"), "").unwrap();
+        fs::create_dir(a.join("sous/x")).unwrap();
         rien(&vers_un);
         rien(&vers_deux);
         // Le premier s'en va : l'autre voit toujours le dossier commun.
         un.regler(&BTreeSet::new());
-        fs::write(a.join("y"), "").unwrap();
+        fs::create_dir(a.join("y")).unwrap();
         vu(&vers_deux, &a.join("y"));
         rien(&vers_un);
         un.regler(&[a.clone()].into());
         drop(deux);
-        fs::write(a.join("z"), "").unwrap();
+        fs::create_dir(a.join("z")).unwrap();
         vu(&vers_un, &a.join("z"));
     }
 
