@@ -487,7 +487,7 @@ export default function Canvas(props: {
   };
   const addSubcanvas = () => {
     const p = libre(SOUS_CANEVAS);
-    const [id] = poser("nouveau sous-canevas", (d) => [
+    const [id] = poser(tr("nouveau sous-canevas"), (d) => [
       S.createSubcanvas(d, props.canvasId, tr("Sous-canevas"), p.x, p.y).portal,
     ]);
     // Son nom se tape tout de suite.
