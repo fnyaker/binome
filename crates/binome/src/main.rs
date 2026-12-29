@@ -16,6 +16,12 @@ mod scripts;
 mod serveur;
 mod worker;
 
+/// À tenir par un essai qui écrit un programme et le lance : un autre qui lance
+/// le sien au même instant hériterait du fichier encore ouvert, et le système
+/// refuserait de l'exécuter (« Text file busy »).
+#[cfg(test)]
+static PROGRAMMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -358,6 +358,7 @@ mod tests {
     /// Rien ne s'installe sans un oui, et sudo peut échouer.
     #[test]
     fn ce_qui_manque_ne_s_installe_qu_apres_un_oui() {
+        let _seul = crate::PROGRAMMES.lock().unwrap_or_else(|e| e.into_inner());
         let d = tempfile::tempdir().unwrap();
         let ici = d.path();
         for nom in ["podman", "newuidmap", "newgidmap"] {
