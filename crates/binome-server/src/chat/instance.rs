@@ -190,6 +190,38 @@ mod tests {
         assert!(etats.is_sorted_by(|a, b| urgence(*a) < urgence(*b)));
     }
 
+    #[tokio::test]
+    async fn an_agent_is_seen_through_its_own_threads() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chat, _, _) = super::super::tests::chat_in(dir.path(), vec![]);
+        let mut st = chat.inner.state.lock().unwrap();
+        for (cle, etat) in [
+            ("a1", AgentState::Idle),
+            ("a1@c1", AgentState::Error),
+            ("a1@c2", AgentState::Thinking),
+            ("a2@c1", AgentState::Waiting),
+        ] {
+            let mut rt = super::super::Runtime::new();
+            rt.state = etat;
+            st.agents.insert(inst(cle), rt);
+        }
+        assert_eq!(st.etat_de("a1"), AgentState::Error);
+        assert_eq!(st.etat_de("a2"), AgentState::Waiting);
+        assert_eq!(st.etat_de("a3"), AgentState::Idle);
+
+        // Rien ne l'attend : le fil principal. Sinon, là où on l'attend.
+        assert_eq!(st.qui_attend("a2"), inst("a2"));
+        let message = super::super::new_message(
+            &binome_core::Actor::system(),
+            "c2",
+            "x",
+            binome_core::protocol::MessageStatus::Done,
+        );
+        let rt = st.agents.get_mut(&inst("a1@c2")).unwrap();
+        rt.pending.push(message);
+        assert_eq!(st.qui_attend("a1"), inst("a1@c2"));
+    }
+
     #[test]
     fn what_comes_from_another_thread_names_it() {
         let i = Instance::new("a1", "c1");

@@ -34,8 +34,7 @@ impl Inner {
             return;
         }
         let occupes = st.au_travail(qui.agent());
-        if occupes > 0
-            && let Some((nom, max)) = self.au_plus(qui.agent())
+        if let Some((nom, max)) = self.au_plus(qui.agent())
             && occupes >= max
         {
             self.faire_attendre(st, qui, &nom, max);
