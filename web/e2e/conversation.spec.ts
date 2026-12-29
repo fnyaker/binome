@@ -54,6 +54,26 @@ test("un message à l'agent reçoit une réponse en direct, gardée au rechargem
   await expect(agent(page).locator(".md")).toContainText("Reçu : Bonjour");
 });
 
+test("un message envoyé avant que le projet soit relié part dès qu'il l'est", async ({ page }) => {
+  await projet(page, "Conversation pressée");
+  let relier = () => {};
+  const attente = new Promise<void>((r) => (relier = r));
+  await page.routeWebSocket(/\/ws\/projects\//, async (ws) => {
+    await attente;
+    ws.connectToServer();
+  });
+  await page.reload();
+  await expect(page.locator(".agent-pill")).toContainText("Assistant");
+  await ecrire(page, "Bonjour");
+  await expect(page.getByText("Le projet s'ouvre")).toBeVisible();
+  await expect(messages(page)).toHaveCount(0);
+  relier();
+  await expect(messages(page).first().locator(".md")).toHaveText("Bonjour");
+  await expect(agent(page).locator(".md")).toContainText("Reçu : Bonjour", { timeout: 15_000 });
+  await expect(page.getByText("Le projet s'ouvre")).toHaveCount(0);
+  await expect(page.locator('textarea[aria-label="Message"]')).toHaveValue("");
+});
+
 test("arrêter l'agent marque son message comme arrêté", async ({ page }) => {
   await projet(page, "Arrêt");
   await ecrire(page, "fais-le lent");
