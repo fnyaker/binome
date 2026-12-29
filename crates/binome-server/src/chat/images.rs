@@ -96,6 +96,18 @@ fn avis_refus(agent: &str, images: &[String], autres: &[String]) -> String {
     texte
 }
 
+/// Un message porte au plus le nombre d'images réglé.
+fn sous_la_limite(nombre: usize, max: usize) -> Result<(), String> {
+    if nombre > max {
+        return Err(trn!(
+            max,
+            "Message non envoyé : {n} image au plus par message (réglage « Images par message »).",
+            "Message non envoyé : {n} images au plus par message (réglage « Images par message »)."
+        ));
+    }
+    Ok(())
+}
+
 impl Inner {
     /// Vérifie les images d'un message de l'humain : au plus le nombre réglé,
     /// et toutes présentes. Le type et la taille viennent du disque.
@@ -105,13 +117,7 @@ impl Inner {
             .project(&self.project_id)
             .map(|p| self.effective(&p, None).image_max_count as usize)
             .unwrap_or_default();
-        if images.len() > max {
-            return Err(trn!(
-                max,
-                "Message non envoyé : {n} image au plus par message (réglage « Images par message »).",
-                "Message non envoyé : {n} images au plus par message (réglage « Images par message »)."
-            ));
-        }
+        sous_la_limite(images.len(), max)?;
         images
             .iter()
             .map(|i| {
@@ -208,6 +214,15 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_carries_at_most_the_chosen_number_of_images() {
+        assert_eq!(sous_la_limite(0, 1), Ok(()));
+        assert_eq!(sous_la_limite(1, 1), Ok(()));
+        let refus = |n, max| sous_la_limite(n, max).unwrap_err();
+        assert!(refus(2, 1).contains(" 1 image au plus"));
+        assert!(refus(3, 2).contains(" 2 images au plus"));
+    }
 
     fn image(id: &str) -> ImageRef {
         ImageRef {

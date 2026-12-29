@@ -27,7 +27,7 @@
   "crates/binome-server/src/mcp.rs": 156,
   "crates/binome-server/src/modeles.rs": 65,
   "crates/binome-server/src/resume/regles.rs": 32,
-  "crates/binome-server/src/room.rs": 7,
+  "crates/binome-server/src/room.rs": 2,
   "crates/binome-server/src/serveurs_essai.rs": 1,
   "crates/binome-server/src/ws.rs": 3,
   "crates/binome-store/src/heritage.rs": 25,
