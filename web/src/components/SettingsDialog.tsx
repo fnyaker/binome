@@ -469,6 +469,19 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom="Barrière renforcée"
+          aide="À l'essai, pour du code dont tu te méfies. Une faille de Linux ne suffit plus pour sortir d'un conteneur, mais lire et écrire beaucoup de petits fichiers est bien plus lent. Il faut Podman et gVisor : lance « sudo binome barriere » sur le serveur."
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().strongBarrier}
+              onChange={(e) => save({ ...s(), strongBarrier: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre="Arrêt d'urgence">
         <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>

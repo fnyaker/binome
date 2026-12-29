@@ -87,6 +87,8 @@ const TEXTES: &[&str] = &[
     texte!(
         "Fait de cette machine Linux un worker d'un serveur Binome : l'installe en service et l'inscrit (docs/workers.md). La commande entière se copie depuis Réglages, « Machines »"
     ),
+    texte!("Retire gVisor"),
+    texte!("Installe gVisor, que demande le réglage « Barrière renforcée » (docs/barriere.md)"),
     texte!("Binome : collaboration temps réel entre un humain et des LLM"),
 ];
 

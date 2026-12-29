@@ -493,6 +493,9 @@ pub struct Settings {
     /// `docs/conteneur-de-projet.md`).
     #[serde(default)]
     pub project_container: bool,
+    /// Les conteneurs tournent dans gVisor (voir `docs/barriere.md`).
+    #[serde(default)]
+    pub strong_barrier: bool,
     /// Où travaillent les agents : dans le projet, ou chacun dans sa copie
     /// (voir `docs/copies.md`).
     #[serde(default)]
@@ -766,6 +769,7 @@ impl Default for Settings {
             graphic_apps: Default::default(),
             nested_podman: false,
             project_container: false,
+            strong_barrier: false,
             workspace: Default::default(),
             project_options: Default::default(),
             model_fallback: Vec::new(),

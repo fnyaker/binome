@@ -43,7 +43,7 @@ use tokio::task::JoinHandle;
 
 use crate::coffre::Coffre;
 use crate::machines::miroirs::{self, Distance};
-use crate::maitre::{self as maitres, Chez};
+use crate::maitre::Chez;
 use crate::mcp::McpLauncher;
 use crate::reseau::Gate;
 use crate::room::{ENGINE_CONN, Outgoing};
@@ -1474,6 +1474,7 @@ impl Inner {
             runtime_choice(effective.containers),
         )? {
             None => {
+                exiger_un_conteneur(&effective)?;
                 if let Choix::Seulement(nom) = &machine
                     && nom != SERVEUR
                 {
@@ -1500,7 +1501,8 @@ impl Inner {
                     ));
                 };
                 container::check_nested(&runtime, effective.nested_podman)?;
-                maitres::verifier(effective.project_container, effective.nested_podman)?;
+                // Dans la clé de la session : la barrière mise ou ôtée la relance.
+                let runtime = self.derriere(runtime, &effective)?;
                 Launch::Container(Box::new(ContainerPlan {
                     runtime,
                     harness_id: harness.id,
@@ -2277,6 +2279,14 @@ fn resources(effective: &Effective) -> Resources {
         cpus: heritage::cpus_arg(effective.cpus, cores),
         memory: heritage::memory_arg(effective.memory),
     }
+}
+
+/// Sans conteneur, pas de barrière : rien ne part sur le PC à la place.
+fn exiger_un_conteneur(effective: &Effective) -> Result<(), String> {
+    if effective.strong_barrier {
+        return Err("« Barrière renforcée » demande un conteneur, et le réglage « Conteneurs » dit « Sur le PC » : change l'un des deux.".into());
+    }
+    Ok(())
 }
 
 /// Où le dossier de travail du projet est monté dans le conteneur.
@@ -3191,7 +3201,7 @@ mod tests {
         let coffre = Arc::new(Coffre::new(Arc::new(
             binome_store::coffre::TrousseauMemoire::default(),
         )));
-        let maitres = maitres::maitres(&store);
+        let maitres = crate::maitre::maitres(&store);
         let agents = discovery.clone();
         let chat = Chat::new(&project.id, store, agents, tx, mcp, coffre, maitres).unwrap();
         (chat, project.id, discovery)

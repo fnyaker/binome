@@ -167,7 +167,9 @@ jobs:
         with:
           fetch-depth: 0
       - if: github.event_name == 'pull_request'
-        run: .github/mutants-essai.sh
+        run: |
+          .github/mutants-essai.sh
+          python3 .github/emballage_essai.py
       - id: diff
         if: github.event_name == 'pull_request'
         env:
@@ -189,10 +191,22 @@ jobs:
       # Lister ne compile rien : le Rust déjà présent sur la machine suffit.
       - id: reste
         if: steps.diff.outputs.rust
+        env:
+          BASE: ${{ github.base_ref }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           cargo mutants --list --json --in-diff plan/pr.diff > liste.json
+          # La PR 49 traduit Binome et en réunit huit autres : 6 000 mutants, plus
+          # que ce que les machines font avant leur coupure de six heures. Les
+          # fonctions dont seul l'emballage du texte change y attendent la mutation
+          # complète de la nuit. Seulement elle : à retirer une fois dans main.
+          if [ "$PR" = 49 ]; then
+            export LOTS_MAX=20
+            python3 .github/emballage.py "origin/$BASE" < liste.json > plan/emballage.txt
+            echo "$(wc -l < plan/emballage.txt) mutants laissés à la nuit : seul l'emballage du texte change" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           reste=$(.github/mutants.sh trier plan < liste.json)
-          echo "$reste mutants à tester, $(wc -l < plan/previously_caught.txt) déjà tués" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$reste mutants à tester, $(wc -l < plan/previously_caught.txt) sautés" | tee -a "$GITHUB_STEP_SUMMARY"
           lots=$(.github/mutants.sh lots "$reste")
           echo "lots=$lots" >> "$GITHUB_OUTPUT"
       - if: steps.diff.outputs.rust

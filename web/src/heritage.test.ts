@@ -45,6 +45,7 @@ const app = (patch: Partial<Settings> = {}): Settings => ({
   graphicApps: "card",
   nestedPodman: false,
   projectContainer: false,
+  strongBarrier: false,
   terminalPc: false,
   codeDiagnostics: false,
   secrets: [],
@@ -328,6 +329,7 @@ describe("héritage à trois niveaux", () => {
       ] },
       { cle: "nestedPodman", libelle: "Podman dans les conteneurs", agent: false, sorte: "case" },
       { cle: "projectContainer", libelle: "Un conteneur par projet", agent: false, sorte: "case" },
+      { cle: "strongBarrier", libelle: "Barrière renforcée", agent: false, sorte: "case" },
       { cle: "contextMax", libelle: "Contexte max (jetons)", agent: true, sorte: "facultatif", min: 1000 },
       { cle: "compactAt", libelle: "Compacter à (% du contexte max)", agent: true, sorte: "facultatif", min: 0 },
       { cle: "observationDelay", libelle: "Délai des observations (ms)", agent: true, sorte: "nombre", min: 100 },
@@ -432,7 +434,7 @@ describe("héritage à trois niveaux", () => {
     expect(agentSeul).not.toContain("relayLimit");
     // La voix est celle du projet (le champ du fil s'adresse à plusieurs agents).
     expect(agentSeul.filter((c) => c.startsWith("voice"))).toEqual([]);
-    expect(agentSeul.length).toBe(projet.length - 44);
+    expect(agentSeul.length).toBe(projet.length - 45);
     // C'est l'humain qui dépose.
     expect(agentSeul).not.toContain("dropFolder");
     // Les cartes sont celles du projet.
@@ -480,6 +482,7 @@ describe("héritage à trois niveaux", () => {
       "graphicApps",
       "nestedPodman",
       "projectContainer",
+      "strongBarrier",
       "contextMax",
       "compactAt",
       "observationDelay",

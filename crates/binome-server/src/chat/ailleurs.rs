@@ -43,6 +43,8 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
     }
     let raison = if plan.effective.nested_podman {
         tr!("« Podman dans les conteneurs » n'y marche pas")
+    } else if plan.effective.strong_barrier {
+        tr!("« Barrière renforcée » n'y marche pas encore")
     } else if place.copie.is_some() {
         tr!("sa copie de travail est sur le serveur")
     } else if place.folders.iter().any(|c| c.problem.is_none()) {
@@ -306,6 +308,39 @@ mod tests {
         }
         let dit = au_serveur(&Choix::Seulement("pc".into()), "x").unwrap_err();
         assert!(dit.ends_with("« pc » : x"), "{dit}");
+    }
+
+    #[test]
+    fn un_pc_relie_ne_connait_pas_la_barriere() {
+        let harness = binome_agents::catalog::agent("claude-code").unwrap();
+        let juger = |strong_barrier| {
+            let app = binome_store::Settings {
+                strong_barrier,
+                ..Default::default()
+            };
+            let plan = ContainerPlan {
+                runtime: container::Runtime::new(container::RuntimeKind::Podman, "/x".into()),
+                harness_id: harness.id,
+                harness_name: "Claude Code",
+                command: "/x".into(),
+                recipe: harness.container.unwrap(),
+                pc_home: None,
+                resources: Resources::default(),
+                filtered: true,
+                effective: app.effective(&Default::default(), None),
+                machine: Choix::Seulement("pc".into()),
+            };
+            let place = Place {
+                workdir: "/p".into(),
+                folders: vec![],
+                lecture: false,
+                copie: None,
+                retires: vec![],
+            };
+            choix(&plan, &place)
+        };
+        assert_eq!(juger(false), Ok(Choix::Seulement("pc".into())));
+        assert!(juger(true).unwrap_err().contains("Barrière renforcée"));
     }
 
     #[test]

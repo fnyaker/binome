@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use binome_agents::container;
 use binome_agents::places::Places;
+use binome_agents::{barriere, container};
 use binome_langue::tr;
 use binome_store::settings::{ContainerPref, GitIdentity};
 
@@ -49,6 +49,10 @@ impl Chat {
         let moteurs = container::find_runtimes(&inner.agents.search_dirs());
         let moteur = container::pick(&moteurs, runtime_choice(effective.containers))?
             .ok_or(tr!("Aucun moteur de conteneurs."))?;
+        let moteur = match effective.strong_barrier {
+            true => barriere::dresser(moteur, &inner.agents.search_dirs())?,
+            false => moteur,
+        };
         let home = crate::recettes::dossier_caches(&inner.store, &inner.project_id);
         let limites = resources(&effective);
         Ok(Some(Conteneur {

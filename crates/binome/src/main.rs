@@ -8,6 +8,7 @@
 
 mod aide;
 mod associer;
+mod barriere;
 mod capture;
 mod carte;
 mod connecter;
@@ -114,6 +115,9 @@ enum Command {
     /// service et l'inscrit (docs/workers.md). La commande entière se copie
     /// depuis Réglages, « Machines ».
     Worker(worker::Options),
+    /// Installe gVisor, que demande le réglage « Barrière renforcée »
+    /// (docs/barriere.md).
+    Barriere(barriere::Options),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -189,6 +193,11 @@ async fn lancer(args: Args, trousseau: serveur::Trousseau) -> anyhow::Result<()>
     }
     if let Some(Command::Worker(options)) = args.command {
         let fin = worker::lancer(options)?;
+        std::process::exit(fin.code().unwrap_or(1));
+    }
+    if let Some(Command::Barriere(options)) = args.command {
+        let (_dossier, mut commande) = barriere::preparer(&options)?;
+        let fin = commande.status().context("bash introuvable")?;
         std::process::exit(fin.code().unwrap_or(1));
     }
     let data = args.data.map_or_else(projets_par_defaut, Ok)?;

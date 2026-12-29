@@ -246,6 +246,9 @@ pub struct Overrides {
     /// `docs/conteneur-de-projet.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_container: Option<bool>,
+    /// Ses conteneurs tournent dans gVisor (voir `docs/barriere.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong_barrier: Option<bool>,
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
@@ -443,6 +446,7 @@ pub struct Effective {
     pub graphic_apps: GraphicApps,
     pub nested_podman: bool,
     pub project_container: bool,
+    pub strong_barrier: bool,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
@@ -635,6 +639,7 @@ impl Settings {
             ),
             nested_podman: value(&self.nested_podman, &project.nested_podman, None),
             project_container: value(&self.project_container, &project.project_container, None),
+            strong_barrier: value(&self.strong_barrier, &project.strong_barrier, None),
             workspace: value(
                 &self.workspace,
                 &project.workspace,
@@ -857,6 +862,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("defectMinutes", o.defect_minutes.is_some()),
         ("nestedPodman", o.nested_podman.is_some()),
         ("projectContainer", o.project_container.is_some()),
+        ("strongBarrier", o.strong_barrier.is_some()),
         ("gitIdentity", o.git_identity.is_some()),
         ("terminalPc", o.terminal_pc.is_some()),
         ("codeDiagnostics", o.code_diagnostics.is_some()),
@@ -1768,6 +1774,25 @@ mod tests {
             serde_json::to_value(projet(Some(true))).unwrap(),
             serde_json::json!({ "projectContainer": true })
         );
+    }
+
+    #[test]
+    fn a_project_gets_a_stronger_barrier_only_when_asked() {
+        let projet = |v: Option<bool>| Overrides {
+            strong_barrier: v,
+            ..Default::default()
+        };
+        let choisi = |app: &Settings, v| app.effective(&projet(v), None).strong_barrier;
+        assert!(!choisi(&Settings::default(), None));
+        assert!(choisi(&Settings::default(), Some(true)));
+        let partout = Settings {
+            strong_barrier: true,
+            ..Settings::default()
+        };
+        assert!(choisi(&partout, None) && !choisi(&partout, Some(false)));
+        assert_eq!(validate_overrides(&projet(Some(true)), false), Ok(()));
+        let refus = validate_overrides(&projet(Some(false)), true).unwrap_err();
+        assert!(refus.contains("strongBarrier"), "{refus}");
     }
 
     #[test]

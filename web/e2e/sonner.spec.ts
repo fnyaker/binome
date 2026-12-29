@@ -16,6 +16,8 @@ const entetes = { "x-binome-token": "e2e" };
 const FAUX = `http://127.0.0.1:${Number(process.env.BINOME_E2E_PORT || 7171) + 1}/sonner/`;
 
 test.use({
+  // Le Chromium allégé que Playwright prend d'office refuse toute notification.
+  channel: "chromium",
   viewport: { width: 390, height: 844 },
   hasTouch: true,
   isMobile: true,

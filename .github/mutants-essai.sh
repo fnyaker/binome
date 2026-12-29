@@ -53,7 +53,15 @@ egal "fonction remise comme avant : toujours tuée" 1 "$("$script" trier plan < 
 jq '[.[0], .[0]]' liste.json > double.json
 egal "jumeaux : remutés tous les deux" 2 "$("$script" trier plan < double.json)"
 
+# Un mutant dont seul l'emballage du texte a changé se saute, sans passer pour tué.
+cp plan/tues.txt avant.txt
+echo "a.rs:6:5: replace g -> bool with true" > plan/emballage.txt
+egal "emballage : le survivant de g se saute aussi" 0 "$("$script" trier plan < liste.json)"
+"$script" retenir plan lots
+egal "emballage : rien de plus n'est retenu comme tué" "$(cat avant.txt)" "$(cat plan/tues.txt)"
+
 egal "aucun mutant : aucune machine" "[]" "$("$script" lots 0)"
 egal "20 mutants : une machine" "[0]" "$("$script" lots 20)"
 egal "21 mutants : deux machines" "[0,1]" "$("$script" lots 21)"
 egal "beaucoup de mutants : 16 machines" 16 "$("$script" lots 4404 | jq length)"
+egal "limite donnée : 20 machines" 20 "$(LOTS_MAX=20 "$script" lots 4404 | jq length)"
