@@ -25,7 +25,7 @@ Livrés : **Kanban**, **Tableau**, **Graphique**, **Diagramme**, **Vue 2D**, **V
 ## 2. Ce que contient un modèle
 
 `id`, `nom`, `version`, `description`, `aide` (le mode d'emploi pour un agent),
-`largeur`, `hauteur`, `html`, `css`, `js`, `rust`, `parametres` et `manifeste`.
+`largeur`, `hauteur`, `html`, `css`, `js`, `rust`, `backend`, `parametres` et `manifeste`.
 
 Un paramètre : `nom`, `libelle`, `sorte`, `defaut`, `aide`, et `choix`,
 `champs` ou `motif` selon la sorte :

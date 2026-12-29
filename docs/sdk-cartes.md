@@ -52,6 +52,7 @@ Les droits du manifeste les plus courants :
 | `reseau` | `["https://api.exemple.fr"]` | appeler ces adresses, une fois l'accord de l'humain donné |
 | `bibliotheques` | `["chart.js"]` | les bibliothèques livrées ([cartes.md](cartes.md) § 3) |
 | `lit`, `modifie` | `["{{note}}"]` | un élément du canevas |
+| `tunnels` | `{ "projet/son": "direct" }` | des octets en continu, `complet` ou `direct` ([back-end.md](back-end.md) § 4) |
 | `flux` | `["Vérifier"]` | lancer un flux |
 | `memoire` | `true` | retenir une note dans la mémoire du projet |
 | `textes` | `{ "en": { "Ajouter": "Add" } }` | parler une autre langue (§ 4) |
@@ -75,10 +76,13 @@ Les types complets et commentés sont dans `binome.d.ts`, et sous l'onglet
 | `binome.emettre`, `binome.ecouter`, `binome.historique` | un événement vers les autres cartes, et les leurs |
 | `binome.canal(sujet)` | une valeur partagée, comme un curseur |
 | `binome.appeler`, `binome.repondre` | une question à une autre carte, et sa réponse |
+| `binome.tunnel(nom)` | un canal d'octets vers le back-end ou d'autres cartes : `envoyer`, `surMessage`, `surOuverture`, `surFermeture`, `fermer` |
 | `binome.fichiers` | `lire`, `url`, `lister`, `surChangement`, `ecrire` |
+| `binome.documents` | `deposer`, `lire`, `url` : un gros contenu à passer à une autre carte ([back-end.md](back-end.md) § 5) |
 | `binome.canevas` | `lire`, `modifier` un élément du canevas |
 | `binome.demander(question, agent)` | un message à un agent |
 | `binome.flux.lancer(nom, entree)` | un flux et son résultat |
+| `binome.backend.appeler(nom, donnees, { delai })` | une fonction du back-end de la carte : son programme Python ou JavaScript, dans un conteneur ([back-end.md](back-end.md)) |
 | `binome.rust()` | les fonctions du module Rust de la carte ([rust.md](rust.md)) |
 | `binome.plugin` | `null`, ou `{ nom, adresse(chemin) }` : l'adresse d'un fichier de `fichiers/` du plugin de la carte ([plugins.md](plugins.md)) |
 | `binome.memoire.retenir({ titre, texte, id })` | une note de la mémoire du projet, ou celle de cet `id` corrigée ; rend `{ id }` |

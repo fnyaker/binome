@@ -10,8 +10,8 @@ use crate::{Journal, Result, now};
 pub const MAX_VERSIONS: usize = 200;
 
 /// Les tables, créées à l'ouverture du journal. Le module Rust d'une version
-/// (docs/rust.md) est à part, quand elle en a un : un journal d'avant n'a rien
-/// à convertir.
+/// (docs/rust.md) et son back-end (docs/back-end.md) sont à part, quand elle en
+/// a un : un journal d'avant n'a rien à convertir.
 pub(crate) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS card_versions (
      card       TEXT NOT NULL,
      n          INTEGER NOT NULL,
@@ -30,6 +30,12 @@ pub(crate) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS card_versions (
      n          INTEGER NOT NULL,
      rust       TEXT NOT NULL,
      PRIMARY KEY (card, n)
+ );
+ CREATE TABLE IF NOT EXISTS card_versions_backend (
+     card       TEXT NOT NULL,
+     n          INTEGER NOT NULL,
+     backend    TEXT NOT NULL,
+     PRIMARY KEY (card, n)
  );";
 
 /// Le code d'une carte à ranger.
@@ -44,6 +50,8 @@ pub struct NewVersion<'a> {
     pub js: &'a str,
     /// Son module Rust ; vide, elle n'en a pas.
     pub rust: &'a str,
+    /// Le code de son back-end ; vide de même.
+    pub backend: &'a str,
     /// Le manifeste en JSON.
     pub manifest: &'a str,
 }
@@ -69,6 +77,7 @@ pub struct Version {
     pub css: String,
     pub js: String,
     pub rust: String,
+    pub backend: String,
     pub manifest: String,
 }
 
@@ -83,8 +92,9 @@ impl Journal {
                 l.css.as_str(),
                 l.js.as_str(),
                 l.rust.as_str(),
+                l.backend.as_str(),
                 l.manifest.as_str(),
-            ) == (v.html, v.css, v.js, v.rust, v.manifest)
+            ) == (v.html, v.css, v.js, v.rust, v.backend, v.manifest)
         {
             return Ok(None);
         }
@@ -100,8 +110,18 @@ impl Journal {
                 params![v.card, n, v.rust],
             )?;
         }
+        if !v.backend.is_empty() {
+            self.conn.execute(
+                "INSERT INTO card_versions_backend (card, n, backend) VALUES (?1, ?2, ?3)",
+                params![v.card, n, v.backend],
+            )?;
+        }
         // Les plus anciennes partent au-delà de la limite.
-        for table in ["card_versions", "card_versions_rust"] {
+        for table in [
+            "card_versions",
+            "card_versions_rust",
+            "card_versions_backend",
+        ] {
             self.conn.execute(
                 &format!("DELETE FROM {table} WHERE card = ?1 AND n <= ?2"),
                 params![v.card, i64::from(n) - MAX_VERSIONS as i64],
@@ -140,8 +160,9 @@ impl Journal {
 
     fn version_where(&self, card: &str, condition: &str, n: u32) -> Result<Option<Version>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT n, at, actor_id, actor_name, summary, html, css, js, manifest, COALESCE(rust, '')
-             FROM card_versions LEFT JOIN card_versions_rust USING (card, n) WHERE card = ?1 AND {condition} LIMIT 1"
+            "SELECT n, at, actor_id, actor_name, summary, html, css, js, manifest, COALESCE(rust, ''), COALESCE(backend, '')
+             FROM card_versions LEFT JOIN card_versions_rust USING (card, n)
+             LEFT JOIN card_versions_backend USING (card, n) WHERE card = ?1 AND {condition} LIMIT 1"
         ))?;
         let mut rows = stmt.query_map(params![card, n], |r| {
             Ok(Version {
@@ -157,6 +178,7 @@ impl Journal {
                 js: r.get(7)?,
                 manifest: r.get(8)?,
                 rust: r.get(9)?,
+                backend: r.get(10)?,
             })
         })?;
         Ok(rows.next().transpose()?)
@@ -178,6 +200,7 @@ mod tests {
             css: "",
             js,
             rust: "",
+            backend: "",
             manifest: "{}",
         }
     }
@@ -265,6 +288,10 @@ mod tests {
                 rust: "fn f() {}",
                 ..v("c1", "b()", "rust")
             },
+            NewVersion {
+                backend: "import binome",
+                ..v("c1", "b()", "back-end")
+            },
         ] {
             assert!(
                 j.add_card_version(&change).unwrap().is_some(),
@@ -272,14 +299,19 @@ mod tests {
                 change.summary
             );
         }
-        assert_eq!(j.card_versions("c1").unwrap().len(), 6);
+        assert_eq!(j.card_versions("c1").unwrap().len(), 7);
         let rust = |n| j.card_version("c1", n).unwrap().unwrap().rust;
         assert_eq!((rust(5), rust(6)), (String::new(), "fn f() {}".into()));
+        let backend = |n| j.card_version("c1", n).unwrap().unwrap().backend;
+        assert_eq!(
+            (backend(6), backend(7)),
+            (String::new(), "import binome".into())
+        );
         // Revenir à un code déjà vu fait une nouvelle version.
         assert_eq!(
             j.add_card_version(&v("c1", "a()", "retour à la version 1"))
                 .unwrap(),
-            Some(7)
+            Some(8)
         );
     }
 
@@ -289,6 +321,7 @@ mod tests {
         for i in 0..=MAX_VERSIONS {
             j.add_card_version(&NewVersion {
                 rust: "r",
+                backend: "b",
                 ..v("c1", &i.to_string(), "x")
             })
             .unwrap();
@@ -300,11 +333,11 @@ mod tests {
         assert_eq!(liste[MAX_VERSIONS - 1].n, 2, "la plus ancienne est partie");
         assert_eq!(j.card_version("c1", 1).unwrap(), None);
         assert_eq!(j.card_versions("c2").unwrap().len(), 1);
-        let restent: u32 = j
-            .conn
-            .query_row("SELECT COUNT(*) FROM card_versions_rust", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(restent as usize, MAX_VERSIONS);
+        for table in ["card_versions_rust", "card_versions_backend"] {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            let restent: u32 = j.conn.query_row(&sql, [], |r| r.get(0)).unwrap();
+            assert_eq!(restent as usize, MAX_VERSIONS, "{table}");
+        }
     }
 
     #[test]
@@ -326,6 +359,7 @@ mod tests {
             css: "c".into(),
             js: "j".into(),
             rust: String::new(),
+            backend: String::new(),
             manifest: "{}".into(),
         };
         assert_eq!(serde_json::to_value(&v).unwrap()["html"], "h");

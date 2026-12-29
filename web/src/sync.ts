@@ -19,6 +19,7 @@ import type { MessageTravail, Travail } from "./image";
 import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, Facon, ImageRef, ReglagesDuFil, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
+import type { EtatBackend } from "./backend";
 import type { EtatRust } from "./rust";
 import { ProjectJSON, emptyProject, removeElement } from "./schema";
 
@@ -53,6 +54,8 @@ type ServerMsg =
   | { type: "costs" }
   /** Où en est le module Rust d'une carte (docs/rust.md). */
   | { type: "rust"; carte: string; etat: EtatRust }
+  /** Où en est le back-end d'une carte (docs/back-end.md) ; `null` : elle n'en a plus. */
+  | { type: "backend"; carte: string; etat: EtatBackend | null }
   | { type: "recettes"; executions: Execution[] }
   | { type: "montrees"; versions: VersionMontree[] }
   | ({ type: "flux" } & MessageFlux)
@@ -132,6 +135,7 @@ export class ProjectSync {
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
   private abonnesRust = new Set<(carte: string, etat: EtatRust) => void>();
+  private abonnesBackend = new Set<(carte: string, etat: EtatBackend | null) => void>();
   private abonnesCouts = new Set<() => void>();
   private abonnesCode = new Set<(e: EvenementCode) => void>();
   private abonnesDocuments = new Set<(m: MessageDocument) => void>();
@@ -342,6 +346,12 @@ export class ProjectSync {
     return () => this.abonnesRust.delete(f);
   }
 
+  /** Reçoit l'état des back-ends des cartes ; rend de quoi se désabonner. */
+  surBackend(f: (carte: string, etat: EtatBackend | null) => void): () => void {
+    this.abonnesBackend.add(f);
+    return () => this.abonnesBackend.delete(f);
+  }
+
   /** Partage la présence (limité à ~20 envois par seconde). */
   presence(state: PresenceState) {
     this.pendingPresence = { ...(this.pendingPresence ?? {}), ...state };
@@ -516,6 +526,9 @@ export class ProjectSync {
         break;
       case "fichiers":
         for (const f of this.abonnesFichiers) f(msg.changements);
+        break;
+      case "backend":
+        for (const f of this.abonnesBackend) f(msg.carte, msg.etat);
         break;
       case "rust":
         for (const f of this.abonnesRust) f(msg.carte, msg.etat);

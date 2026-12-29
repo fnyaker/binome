@@ -10,7 +10,7 @@ import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ICI = fileURLToPath(new URL(".", import.meta.url));
-export const APPLIS = ["deckcraft", "gridcraft", "wordcraft"];
+export const APPLIS = ["deckcraft", "gridcraft", "photocraft", "wordcraft"];
 
 const lire = (f) => JSON.parse(readFileSync(f, "utf8"));
 const ecrire = (f, v) => writeFileSync(f, `${JSON.stringify(v, null, 2)}\n`);

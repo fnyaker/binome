@@ -682,7 +682,8 @@ const DEDANS: &str = r#"d=$(dirname "$0")/..
 case "$1" in
 image) grep -qx "$3" "$d/chargees" ;;
 load) cat >> "$d/chargees" ;;
-rm) kill -9 "$(cat "$d/pid")" ;;
+# Un vrai moteur prend son temps ; rien ne doit repartir d'ici là.
+rm) sleep 0.2; kill -9 "$(cat "$d/pid")" ;;
 run)
   echo "$*" >> "$d/lances"
   echo $$ > "$d/pid"

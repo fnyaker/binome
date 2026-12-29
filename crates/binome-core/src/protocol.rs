@@ -189,6 +189,9 @@ pub enum ApprovalKind {
     /// Option d'un modèle de projet qu'un agent veut ajouter (voir
     /// `docs/modeles-de-projet.md`).
     ProjectOptions,
+    /// Ce que le back-end d'une carte demande : réseau, dossier du projet, image
+    /// (voir `docs/back-end.md` § 1).
+    Backend,
     /// Un agent écrit ou retire une méthode du projet (voir
     /// `docs/methodes.md`).
     ProjectMethod,
@@ -199,7 +202,7 @@ pub enum ApprovalKind {
 impl ApprovalKind {
     /// Celles que règle `approvals` ; les options et les méthodes ont leurs
     /// propres réglages, qui savent aussi refuser.
-    pub const ALL: [ApprovalKind; 10] = [
+    pub const ALL: [ApprovalKind; 11] = [
         ApprovalKind::Permission,
         ApprovalKind::Delete,
         ApprovalKind::Commit,
@@ -209,6 +212,7 @@ impl ApprovalKind {
         ApprovalKind::Flow,
         ApprovalKind::Card,
         ApprovalKind::Merge,
+        ApprovalKind::Backend,
         ApprovalKind::Image,
     ];
 }
@@ -372,6 +376,12 @@ pub enum ServerMsg {
     /// Où en est le module Rust d'une carte (voir `docs/rust.md`). La forme de
     /// l'état appartient au serveur.
     Rust {
+        carte: String,
+        etat: serde_json::Value,
+    },
+    /// Où en est le back-end d'une carte (voir `docs/back-end.md`) ; de même,
+    /// `null` quand elle n'en a plus.
+    Backend {
         carte: String,
         etat: serde_json::Value,
     },

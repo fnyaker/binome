@@ -52,7 +52,7 @@ fn lire_un(n: usize, item: &Value) -> Result<Remplacement, String> {
         Some(v) => {
             let nom = v.as_str().map_or_else(|| v.to_string(), str::to_string);
             Some(Champ::depuis(&nom).ok_or_else(|| {
-                tr!("Remplacement {n} : champ « {nom} » inconnu (html, css, js ou rust).")
+                tr!("Remplacement {n} : champ « {nom} » inconnu (html, css, js, rust ou backend).")
             })?)
         }
     };
@@ -85,7 +85,7 @@ pub fn planifier(
         let champs: Vec<Champ> = match r.champ {
             Some(c) => vec![c],
             None => (Champ::TOUS.into_iter())
-                .filter(|c| *c != Champ::Rust || !code.rust.is_empty())
+                .filter(|c| !c.facultatif() || !code.champ(*c).is_empty())
                 .collect(),
         };
         let edition = if r.avant.is_empty() {
@@ -222,11 +222,11 @@ mod tests {
         );
         assert_eq!(
             err(json!([{ "champ": "manifeste", "avant": "a", "après": "b" }])),
-            "Remplacement 1 : champ « manifeste » inconnu (html, css, js ou rust)."
+            "Remplacement 1 : champ « manifeste » inconnu (html, css, js, rust ou backend)."
         );
         assert_eq!(
             err(json!([{ "champ": 2, "avant": "a", "après": "b" }])),
-            "Remplacement 1 : champ « 2 » inconnu (html, css, js ou rust)."
+            "Remplacement 1 : champ « 2 » inconnu (html, css, js, rust ou backend)."
         );
     }
 

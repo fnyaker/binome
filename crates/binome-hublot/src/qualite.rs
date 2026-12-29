@@ -21,9 +21,10 @@ const DEBIT_MAX: u32 = 20_000;
 const NETTETE: u32 = 25;
 
 /// Ce que la page demande.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "lowercase", from = "QualiteLue")]
 pub enum Qualite {
+    #[default]
     Auto,
     Manuelle {
         /// Images par seconde, 1 à 60.

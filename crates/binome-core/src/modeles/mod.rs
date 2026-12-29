@@ -26,7 +26,7 @@ pub use taches::{
     rendre, taches,
 };
 
-use crate::cartes::{Code, Manifest};
+use crate::cartes::{Champ, Code, Manifest};
 use crate::fichiers::Motif;
 
 /// Taille maximale du code d'un modèle enregistré.
@@ -84,6 +84,9 @@ pub struct Modele {
     /// Son module Rust (docs/rust.md).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rust: String,
+    /// Son back-end (docs/back-end.md).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub backend: String,
     /// Le manifeste, où `{{parametre}}` prend sa valeur.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub manifeste: Value,
@@ -169,6 +172,7 @@ impl Modele {
             css: String::new(),
             js: String::new(),
             rust: String::new(),
+            backend: String::new(),
             manifeste: Value::Null,
             canevas: None,
             flux: Some(flux),
@@ -181,6 +185,7 @@ impl Modele {
             css: self.css.clone(),
             js: self.js.clone(),
             rust: self.rust.clone(),
+            backend: self.backend.clone(),
         }
     }
 
@@ -219,7 +224,13 @@ impl Modele {
                 return Err("Un modèle de flux fait 1 Mio au plus.".into());
             }
         }
-        if m.html.len() + m.css.len() + m.js.len() + m.rust.len() > MAX_CODE {
+        let code = m.code();
+        if Champ::TOUS
+            .iter()
+            .map(|c| code.champ(*c).len())
+            .sum::<usize>()
+            > MAX_CODE
+        {
             return Err("Le code d'un modèle fait 1 Mio au plus.".into());
         }
         for p in m.parametres.iter().filter(|p| !p.motif.is_empty()) {
@@ -235,10 +246,15 @@ impl Modele {
 /// été changée depuis son modèle. Ce n'est pas une protection.
 pub fn empreinte(code: &Code) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    // Le Rust ne compte que s'il y en a : les empreintes déjà gardées valent.
-    let rust = (!code.rust.is_empty()).then_some(&code.rust);
-    for champ in [&code.html, &code.css, &code.js].into_iter().chain(rust) {
-        for octet in champ.bytes().chain([0]) {
+    for c in Champ::TOUS {
+        let texte = code.champ(c);
+        // Sans eux, les empreintes déjà gardées valent toujours. Chacun a sa
+        // marque : le même texte dans l'un ou dans l'autre n'est pas pareil.
+        let fin = if c == Champ::Backend { 1 } else { 0 };
+        if c.facultatif() && texte.is_empty() {
+            continue;
+        }
+        for octet in texte.bytes().chain([fin]) {
             h = (h ^ u64::from(octet)).wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
@@ -311,6 +327,10 @@ mod tests {
         m["js"] = json!("");
         assert!(Modele::lire(&m).is_ok());
         m["rust"] = json!("");
+        m["js"] = json!("c");
+        m["backend"] = json!("b");
+        assert!(Modele::lire(&m).is_err());
+        m["backend"] = json!("");
         m["js"] = json!("cd");
         assert_eq!(
             Modele::lire(&m).unwrap_err(),
@@ -388,6 +408,12 @@ mod tests {
             ..Code::default()
         };
         assert_ne!(empreinte(&rust), c("", "", ""));
+        let backend = Code {
+            backend: "r".into(),
+            ..Code::default()
+        };
+        assert_ne!(empreinte(&backend), c("", "", ""));
+        assert_ne!(empreinte(&backend), empreinte(&rust));
     }
 
     #[test]

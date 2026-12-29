@@ -26,6 +26,10 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   // Le banc sert les deux thèmes l'un après l'autre : à chacun son plugin.
   const nom = `essai-${info.project.name}`;
   const titre = `Salut ${info.project.name}`;
+  // Un agent dans le projet, quels que soient les essais d'avant.
+  const reglagesLus = await (await page.request.get("/api/settings", { headers: entetes })).json();
+  const res = await page.request.put("/api/settings", { headers: entetes, data: { ...reglagesLus, defaultHarness: "opencode" } });
+  expect(res.ok()).toBeTruthy();
   await projet(page, `Plugins ${info.project.name}`);
 
   // Un fichier qui n'est pas un plugin : le refus du moteur, tel quel.
@@ -63,6 +67,16 @@ test("un plugin s'installe, s'allume, montre sa carte, s'éteint et se retire", 
   await caseDuProjet.click();
   await expect(caseDuProjet).toBeChecked();
   await page.screenshot({ path: info.outputPath("plugins-projet.png") });
+  // Ses outils vont aux agents, sauf à ceux qu'on décoche.
+  await rubrique(reglagesDuProjet, "Serveurs MCP");
+  const outils = reglagesDuProjet.locator(`[data-serveur="${nom}-outils"]`);
+  await expect(outils).toContainText(`Plugin ${nom}`);
+  await expect(outils.getByRole("button")).toHaveCount(0);
+  const recoit = outils.getByRole("checkbox", { name: new RegExp(`reçoit ${nom}-outils`) });
+  await expect(recoit).toBeChecked();
+  await page.screenshot({ path: info.outputPath("plugins-outils.png") });
+  await recoit.click();
+  await expect(recoit).not.toBeChecked();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "+ Modèle" }).click();
   const modeles = page.getByRole("dialog", { name: "Modèles" });

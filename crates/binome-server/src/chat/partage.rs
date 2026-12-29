@@ -47,7 +47,14 @@ pub(super) struct Echange {
 /// Ces outils lisent le projet ou y agissent : le travail du fil y entre
 /// d'abord.
 pub(crate) fn part_du_projet(outil: &str) -> bool {
-    HORS_COPIE.contains(&outil) || ["deployer", "montrer_fichier"].contains(&outil)
+    HORS_COPIE.contains(&outil)
+        || [
+            "deployer",
+            "deposer_document",
+            "lancer_bureau",
+            "montrer_fichier",
+        ]
+        .contains(&outil)
 }
 
 pub(crate) fn tool_list() -> Vec<Value> {

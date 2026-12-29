@@ -82,7 +82,7 @@ describe("approbations et limites", () => {
   });
 
   it("nomme chaque catégorie", () => {
-    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "commit", "push", "pull", "network", "flow", "card", "merge", "image"]);
+    expect(APPROVAL_KINDS.map((k) => k.kind)).toEqual(["permission", "delete", "commit", "push", "pull", "network", "flow", "card", "merge", "backend", "image"]);
     expect(APPROVAL_KINDS.find((k) => k.kind === "pull")!.label).toBe("Récupération Git");
     expect(permissionLabel("permission")).toBe("Autorisation du harness");
     expect(permissionLabel("delete")).toBe("Suppression");

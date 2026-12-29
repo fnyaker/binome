@@ -5,50 +5,59 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
 import { type VersionCarte, api, localActor } from "../api";
+import { DEPART_BACKEND, type EtatBackend, type LangageBackend, avecBackend, backendDuManifeste, suivreBackend } from "../backend";
 import aidePont from "../cartes/sdk/binome.d.ts?raw";
 import { relire } from "../relire";
 import { DEPART_RUST, type DiagnosticRust, type EtatRust, crateDuManifeste, cratesDuManifeste, marqueRust } from "../rust";
 import * as S from "../schema";
 import type { ProjectSync } from "../sync";
+import BackendCarte from "./BackendCarte";
 import { CratesDuModule } from "./CratesRust";
 import Modal from "./Modal";
 import RustCarte from "./RustCarte";
 import { chargerEditeur, chargerLangue } from "./editeurCode";
 import { fragments, region, tr } from "../langues/langue";
 
-type Onglet = "html" | "css" | "js" | "rust" | "manifeste";
-const CODE = ["html", "css", "js", "rust"] as const;
+type Onglet = "html" | "css" | "js" | "backend" | "rust" | "manifeste";
+const CODE = ["html", "css", "js", "backend", "rust"] as const;
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "html", libelle: tr("HTML") },
   { id: "css", libelle: tr("CSS") },
   { id: "js", libelle: tr("JS") },
+  { id: "backend", libelle: tr("Back-end") },
   { id: "rust", libelle: tr("Rust") },
   { id: "manifeste", libelle: tr("Manifeste") },
 ];
 
 /** Une zone CodeMirror : chargée à la première ouverture d'un éditeur. */
 function ZoneCode(props: {
-  langue: Onglet;
+  champ: Onglet;
+  /** Le langage du back-end. */
+  langage?: LangageBackend;
   valeur: string;
   onChange: (v: string) => void;
   /** L'erreur où aller ; `null` : rester. */
   aller?: DiagnosticRust | null;
 }) {
   let hote!: HTMLDivElement;
+  const langue = () => {
+    if (props.champ === "backend") return props.langage === "javascript" ? "js" : "python";
+    return props.champ === "manifeste" ? "json" : props.champ;
+  };
   let detruire = () => {};
   const [aller, setAller] = createSignal<(d: DiagnosticRust) => void>();
   createEffect(() => props.aller && aller()?.(props.aller));
   onMount(async () => {
-    const [{ EditorView, basicSetup, commun }, langue] = await Promise.all([
+    const [{ EditorView, basicSetup, commun }, support] = await Promise.all([
       chargerEditeur(),
-      chargerLangue(props.langue === "manifeste" ? "json" : props.langue),
+      chargerLangue(langue()),
     ]);
     const vue = new EditorView({
       doc: props.valeur,
       parent: hote,
       extensions: [
         basicSetup,
-        langue!,
+        support!,
         commun,
         EditorView.updateListener.of((u) => u.docChanged && props.onChange(u.state.doc.toString())),
       ],
@@ -63,7 +72,7 @@ function ZoneCode(props: {
     detruire = () => vue.destroy();
   });
   onCleanup(() => detruire());
-  return <div ref={hote} class="zone-code" data-langue={props.langue} />;
+  return <div ref={hote} class="zone-code" data-langue={props.champ} />;
 }
 
 export default function EditeurCarte(props: { sync: ProjectSync; id: string; onClose: () => void }) {
@@ -74,6 +83,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     html: el()?.html ?? "",
     css: el()?.css ?? "",
     js: el()?.js ?? "",
+    backend: el()?.backend ?? "",
     rust: el()?.rust ?? "",
     manifeste: JSON.stringify(el()?.manifeste ?? {}, null, 2),
   });
@@ -112,6 +122,18 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
   onCleanup(sync.surRust((carte, etat) => carte === props.id && setRust(etat)));
   const commencerRust = () => {
     setCode((c) => ({ ...c, rust: DEPART_RUST }));
+    setGeneration((g) => g + 1);
+  };
+  // Son back-end : où il en est, et de quoi en commencer un (docs/back-end.md).
+  const [backend, setBackend] = createSignal<EtatBackend | null>(null);
+  const suivi = suivreBackend(setBackend);
+  void suivi.reponse(api.carte.backend(sync.projectId, props.id));
+  onCleanup(sync.surBackend((carte, etat) => carte === props.id && suivi.message(etat)));
+  const backendDit = () => backendDuManifeste(code().manifeste);
+  const commencerBackend = (langage: LangageBackend) => {
+    const manifeste = avecBackend(code().manifeste, langage);
+    if (manifeste === null) return setErreur(tr("Le manifeste n'est pas du JSON valide."));
+    setCode((c) => ({ ...c, manifeste, backend: c.backend.trim() ? c.backend : DEPART_BACKEND[langage] }));
     setGeneration((g) => g + 1);
   };
   const basculerCrate = (nom: string) => {
@@ -156,7 +178,7 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
     try {
       await api.carte.retour(sync.projectId, props.id, n, localActor().name);
       const v = await api.carte.version(sync.projectId, props.id, n);
-      setCode({ html: v.html, css: v.css, js: v.js, rust: v.rust, manifeste: JSON.stringify(JSON.parse(v.manifest), null, 2) });
+      setCode({ html: v.html, css: v.css, js: v.js, backend: v.backend, rust: v.rust, manifeste: JSON.stringify(JSON.parse(v.manifest), null, 2) });
       setApplique(code());
       setAbandon(false);
       setGeneration((g) => g + 1);
@@ -221,7 +243,38 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
             {(_g) => (
               <For each={ONGLETS}>
                 {(o) => (
-                  <div class="onglet-code" classList={{ "avec-rust": o.id === "rust" }} hidden={onglet() !== o.id}>
+                  <div class="onglet-code" classList={{ "avec-rust": o.id === "rust", "avec-backend": o.id === "backend" }} hidden={onglet() !== o.id}>
+                    <Show when={o.id === "backend"}>
+                      <Show
+                        when={backendDit()}
+                        fallback={
+                          <div class="backend-depart">
+                            <p>
+                              {code().backend.trim()
+                                ? tr("Ce code ne tournera pas : le manifeste ne dit pas que la carte a un back-end. En quel langage est-il ?")
+                                : tr("Pour ce qu'une page ne sait pas faire (calculs longs, bibliothèques, fichiers, réseau) : un programme de la carte, dans son propre conteneur.")}
+                            </p>
+                            <button class="small" onClick={() => commencerBackend("python")}>{tr("En Python")}</button>
+                            <button class="small" onClick={() => commencerBackend("javascript")}>{tr("En JavaScript")}</button>
+                          </div>
+                        }
+                      >
+                        {(dit) => (
+                          <>
+                            <Show when={dit().image}>
+                              <p class="muted small">
+                                <For each={fragments(tr("Son programme est dans l'image <code>{image}</code>, nommée par le manifeste : le code ci-dessous ne sert pas.", { image: dit().image! }))}>
+                                  {(f) => (f.balise ? <span class="mono">{f.texte}</span> : f.texte)}
+                                </For>
+                              </p>
+                            </Show>
+                            <Show when={backend()}>
+                              {(etat) => <BackendCarte projet={sync.projectId} carte={props.id} etat={etat()} />}
+                            </Show>
+                          </>
+                        )}
+                      </Show>
+                    </Show>
                     <Show when={o.id === "rust"}>
                       <Show
                         when={code().rust.trim()}
@@ -244,7 +297,8 @@ export default function EditeurCarte(props: { sync: ProjectSync; id: string; onC
                     </Show>
                     <ZoneCode
                       aller={o.id === "rust" ? erreurRust() : null}
-                      langue={o.id}
+                      champ={o.id}
+                      langage={backendDit()?.langage}
                       valeur={code()[o.id]}
                       onChange={(v) => {
                         setAbandon(false);

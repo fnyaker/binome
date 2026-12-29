@@ -137,6 +137,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | `flow` : flux créé par un agent | les outils MCP `creer_flux` et `modifier_flux` : le flux est écrit, mais ne s'exécute pas avant l'accord de l'humain (voir [flux.md](flux.md) § 10) |
 | `card` : écriture d'une carte | `binome.canevas.modifier` d'une carte HTML/JS, et `binome.fichiers.ecrire` (un fichier de `fichiersEcrits`, dans un dossier en écriture), au nom de son agent créateur (voir [cartes.md](cartes.md) § 6 et 14) |
 | `merge` : travail d'un agent à reprendre | l'outil MCP `rendre_copie` : la demande liste les fichiers que l'agent a changés dans sa copie ; accepté, ils entrent d'un bloc dans le projet (voir [copies.md](copies.md)) |
+| `backend` : droits du back-end d'une carte | un back-end dont le manifeste demande le réseau, le dossier du projet, une image d'ailleurs ou de tourner toujours, à son premier lancement ; l'accord vaut pour cette carte et ces droits (voir [back-end.md](back-end.md) § 1) |
 | `image` : image demandée à un service | les outils MCP `creer_image` et `retoucher_par_modele`, vers un modèle qui n'est pas sur ce PC : la carte montre le service, la consigne et l'image envoyée (voir [images.md](images.md) § 4) |
 | `projectOptions` : option d'un modèle de projet | l'outil MCP `appliquer_option` ; la carte montre ce qui s'ajoute. Elle n'est pas dans `approvals` : son réglage `projectOptions` sait aussi refuser (voir [modeles-de-projet.md](modeles-de-projet.md) § 4) |
 | `projectMethod`, `sharedMethod` : méthode écrite ou retirée par un agent | les outils MCP `ecrire_methode` et `retirer_methode` ; la carte montre le texte entier. Elles ne sont pas dans `approvals` non plus : leurs réglages `projectMethods` et `sharedMethods` savent aussi refuser (voir [methodes.md](methodes.md)) |
@@ -163,6 +164,9 @@ suppression se demande toujours). Exceptions, où la demande du harness reste :
 `lancer_recette` et `arreter_recette`, qui lancent ou arrêtent des programmes ;
 `agir_page`, qui peut envoyer un formulaire, sauf quand la page est sur le PC
 ([navigateur.md](navigateur.md)).
+`agir_bureau` et `lancer_bureau` n'en sont pas : un bureau est dans son conteneur,
+et l'humain a déjà accordé, ou non, son réseau et le dossier du projet
+([hublot.md](hublot.md)).
 Seul compte le nom d'outil que le harness donne à part (`toolCall.name` ou
 `_meta.claudeCode.toolName`), jamais le titre, qui peut être une commande.
 

@@ -11,6 +11,7 @@ jiff.workspace = true
 binome-core.workspace = true
 binome-langue.workspace = true
 binome-flux.workspace = true
+binome-hublot = { path = "../binome-hublot" }
 mutants.workspace = true
 binome-store.workspace = true
 binome-connaissances.workspace = true

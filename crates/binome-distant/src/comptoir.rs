@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use binome_connecteur::{Entete, Entrant, Erreur, Flux, Lien, RefusFlux};
 use binome_langue::tr;
@@ -12,11 +13,15 @@ use binome_maitre::gestion::Depart;
 use binome_maitre::sous::SousConteneur;
 use futures_util::future::BoxFuture;
 use serde_json::json;
-use tokio::io::copy_bidirectional;
+use tokio::io::{AsyncWriteExt, copy, copy_bidirectional, sink};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::time::timeout;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{CONTENEUR, DOSSIER, Foyer, Image, OFFRE, Offre, SOCKET, Trame, Travail};
+
+/// Pour que le PC retire un conteneur qu'on arrête.
+const RETIRER: Duration = Duration::from_secs(60);
 
 /// Les sockets d'un conteneur qui tourne ailleurs.
 #[derive(Clone)]
@@ -286,7 +291,8 @@ impl Distant {
     }
 }
 
-/// Répond aux commandes de [`Distant::lancer`], jusqu'à la fin du conteneur.
+/// Répond aux commandes de [`Distant::lancer`], jusqu'à la fin du conteneur. Un
+/// conteneur qu'on arrête compte encore tant que le PC ne l'a pas retiré.
 async fn tenir(
     ecoute: UnixListener,
     lien: &Lien,
@@ -299,7 +305,7 @@ async fn tenir(
     loop {
         let mut ici = tokio::select! {
             () = &mut conteneur => return,
-            () = fin.cancelled() => return,
+            () = fin.cancelled() => break,
             r = ecoute.accept() => match r {
                 Ok((ici, _)) => ici,
                 Err(e) => return tracing::warn!("commande d'un conteneur : {e}"),
@@ -313,23 +319,46 @@ async fn tenir(
                     let connu = |v: &String| v.contains('=') || secrets.0.contains_key(v);
                     travail.sous.env.retain(connu);
                     travail.secrets = secrets;
-                    conteneur = Box::pin(relayer(ici, lien, projet, travail));
+                    conteneur = Box::pin(relayer(ici, lien, projet, travail, fin));
                 }
             }
-            // `ici` se ferme en dernier : c'est la réponse.
-            Ok(Some(Trame::Arret)) => return drop(conteneur),
+            // `ici` se ferme en sortant : c'est la réponse.
+            Ok(Some(Trame::Arret)) => {
+                fin.cancel();
+                break;
+            }
             _ => {}
         }
     }
+    drop(ecoute);
+    if travail.is_none() {
+        conteneur.await;
+    }
 }
 
-async fn relayer(mut ici: UnixStream, lien: &Lien, projet: &str, travail: Travail) {
-    match demander(lien, projet, Trame::Travail(Box::new(travail))).await {
-        Ok(mut flux) => {
-            let _ = copy_bidirectional(&mut ici, &mut flux).await;
-        }
+async fn relayer(
+    mut ici: UnixStream,
+    lien: &Lien,
+    projet: &str,
+    travail: Travail,
+    fin: &CancellationToken,
+) {
+    let mut flux = match demander(lien, projet, Trame::Travail(Box::new(travail))).await {
+        Ok(flux) => flux,
         Err(raison) => {
             let _ = Trame::Refus(raison).ecrire(&mut ici).await;
+            return;
         }
+    };
+    let relais = copy_bidirectional(&mut ici, &mut flux);
+    if fin.run_until_cancelled(relais).await.is_some() {
+        return;
     }
+    drop(ici);
+    // Le PC le retire, puis ferme.
+    let retirer = async {
+        flux.shutdown().await?;
+        copy(&mut flux, &mut sink()).await
+    };
+    let _ = timeout(RETIRER, retirer).await;
 }

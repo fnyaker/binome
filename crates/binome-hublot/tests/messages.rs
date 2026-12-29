@@ -1,6 +1,8 @@
 //! Les messages : le fichier `vecteurs.json`, partagé avec la page, et le reste.
 
-use binome_hublot::messages::{Bouton, Codec, Refus, VersBureau, VersPage, Zone, borner_taille};
+use binome_hublot::messages::{
+    Bouton, Codec, Refus, VersBureau, VersPage, Zone, borner_taille, reduite,
+};
 use binome_hublot::qualite::Qualite;
 use serde_json::{Value, json};
 
@@ -169,8 +171,23 @@ fn les_vecteurs_vers_le_bureau() {
                 largeur: 100,
                 hauteur: 50,
             }),
+            cote: None,
         },
-        VersBureau::Capture { id: 13, zone: None },
+        VersBureau::Capture {
+            id: 13,
+            zone: None,
+            cote: None,
+        },
+        VersBureau::Capture {
+            id: 14,
+            zone: None,
+            cote: Some(1366),
+        },
+        VersBureau::Lancer {
+            id: 15,
+            commande: "foot -e htop".into(),
+        },
+        VersBureau::Relacher,
     ];
     let v = vecteurs();
     let lignes = v["vers_bureau"].as_array().unwrap();
@@ -231,4 +248,15 @@ fn la_taille_est_bornee_et_paire() {
     assert_eq!(borner_taille(1281, 801), (1280, 800));
     assert_eq!(borner_taille(0, 0), (320, 240));
     assert_eq!(borner_taille(u32::MAX, u32::MAX), (3840, 2160));
+}
+
+#[test]
+fn a_reduced_image_keeps_its_shape() {
+    assert_eq!(reduite(1920, 1200, Some(1366)), (1366, 854));
+    assert_eq!(reduite(1080, 2160, Some(1000)), (500, 1000));
+    assert_eq!(reduite(3840, 3, Some(100)), (100, 1));
+    for cote in [None, Some(1280), Some(1281)] {
+        assert_eq!(reduite(1280, 800, cote), (1280, 800));
+    }
+    assert_eq!(reduite(1280, 800, Some(0)), (1, 1));
 }

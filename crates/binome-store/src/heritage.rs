@@ -2299,6 +2299,7 @@ mod tests {
                 "flow",
                 "card",
                 "merge",
+                "backend",
                 "image"
             ]
         );

@@ -4,13 +4,17 @@
 
 pub(crate) mod annotations;
 pub(crate) mod api;
+pub(crate) mod backend;
 pub(crate) mod fichiers;
 pub(crate) mod file;
 pub(crate) mod montrer;
 pub(crate) mod origine;
 pub(crate) mod outils;
 mod pages;
+pub(crate) mod pieces;
+pub(crate) mod prise;
 mod suivi;
+pub(crate) mod tunnels;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
@@ -53,7 +57,18 @@ impl Erreur {
         Erreur {
             message: couper(message.trim(), MAX_MESSAGE),
             champ: champ
-                .filter(|c| ["js", "html", "rust", "bibliotheque", "page", "bus"].contains(c))
+                .filter(|c| {
+                    [
+                        "js",
+                        "html",
+                        "rust",
+                        "backend",
+                        "bibliotheque",
+                        "page",
+                        "bus",
+                    ]
+                    .contains(c)
+                })
                 .map(String::from),
             ligne,
             colonne,

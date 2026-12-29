@@ -7,6 +7,7 @@
 import type { Point } from "../gestes";
 import type { Molette } from "../molette";
 import type { ErreurCarte } from "./pont-carte";
+import { type Prise, creerTunnels } from "./tunnels";
 import { tr } from "../langues/langue";
 
 /** Un élément tel que `binome.canevas.lire` le rend. */
@@ -23,7 +24,9 @@ export interface ElementLu {
 
 /** Ce que l'interface fait pour une carte. */
 export interface Hote {
-  manifeste(): { lit: string[]; modifie: string[] };
+  manifeste(): { lit: string[]; modifie: string[]; tunnels: string[] };
+  /** Relie un tunnel au moteur. */
+  relierTunnel(nom: string): Prise;
   /** `null` retire la clé. */
   ecrireEtat(cle: string, valeur: unknown): void;
   lireElement(id: string): ElementLu | null;
@@ -44,6 +47,8 @@ export interface Hote {
   historique(sujet: string, nombre: number): Promise<unknown>;
   /** Pose une question par le moteur, et rend la réponse d'une autre carte. */
   appeler(sujet: string, donnees: unknown, options: { delai?: number; portee?: string }): Promise<unknown>;
+  /** Appelle une fonction du back-end de la carte (docs/back-end.md). */
+  appelerBackend(nom: string, donnees: unknown, delai?: number): Promise<unknown>;
   /** La réponse de la carte à la question `appel`. */
   repondre(appel: number, reponse: { donnees: unknown } | { erreur: string }): Promise<void>;
   /** Les fichiers par le moteur (docs/cartes.md § 14) : `lire`, `url`
@@ -51,6 +56,10 @@ export interface Hote {
   fichiers(op: OpFichiers, args: Record<string, string>): Promise<unknown>;
   /** Écrit un fichier par le moteur, qui demande l'accord de l'humain. */
   ecrireFichier(corps: { chemin: string; texte?: string; base64?: string }): Promise<void>;
+  /** Dépose un document par le moteur, et rend sa référence (docs/back-end.md § 5). */
+  deposerDocument(contenu: Blob, nom: string, type: string): Promise<unknown>;
+  /** L'adresse d'un document pour cette carte. */
+  urlDocument(reference: { document: string; nom: string; type: string }): Promise<unknown>;
   /** La carte a, ou n'a plus, un travail pas encore enregistré. */
   travail(enCours: boolean): void;
   /** Échap dans la carte : elle reprend sa taille. */
@@ -137,7 +146,7 @@ export function nettoyerErreur(brute: unknown): ErreurCarte | null {
 
 export function creerPontHote(
   hote: Hote,
-  cadre: () => { postMessage(m: unknown, cible: string): void } | null,
+  cadre: () => { postMessage(m: unknown, cible: string, transfert?: Transferable[]): void } | null,
   maintenant: () => number = Date.now,
 ) {
   const appels: number[] = [];
@@ -148,6 +157,13 @@ export function creerPontHote(
   // copie pas.
   const envoyer = (m: Record<string, unknown>) =>
     cadre()?.postMessage(JSON.parse(JSON.stringify({ binome: 1, ...m })), "*");
+
+  // Sans copie, elle : les octets d'un tunnel passent par transfert.
+  const tunnels = creerTunnels({
+    dire: (m, transfert) => cadre()?.postMessage({ binome: 1, ...m }, "*", transfert),
+    declares: () => hote.manifeste().tunnels,
+    relier: (nom) => hote.relierTunnel(nom),
+  });
 
   // Deux écritures de suite partent dans des requêtes différentes : sans file,
   // la plus ancienne peut arriver la dernière et l'emporter. Une file par
@@ -223,6 +239,11 @@ export function creerPontHote(
         const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
         return hote.appeler(sujet, a.donnees ?? null, { delai, portee: lirePortee(a.portee) });
       }
+      case "backend.appeler": {
+        const nom = texteNonVide(a.nom, "nom");
+        const delai = a.delai === undefined ? undefined : entierAttendu(a.delai, "delai");
+        return hote.appelerBackend(nom, a.donnees ?? null, delai);
+      }
       case "bus.repondre": {
         const { erreur } = a;
         const reponse = typeof erreur === "string" ? { erreur } : { donnees: a.donnees ?? null };
@@ -242,6 +263,15 @@ export function creerPontHote(
         else if (typeof base64 === "string") await aLaSuite(op, () => hote.ecrireFichier({ chemin, base64 }));
         else throw new Refus(tr("« texte » ou « base64 » doit être un texte."));
         return null;
+      }
+      case "documents.deposer": {
+        const { contenu } = a;
+        if (!(contenu instanceof Blob)) throw new Refus(tr("« contenu » doit être un Blob."));
+        return hote.deposerDocument(contenu, texteNonVide(a.nom, "nom"), String(a.type ?? ""));
+      }
+      case "documents.url": {
+        const document = texteNonVide(a.document, "document");
+        return hote.urlDocument({ document, nom: String(a.nom ?? ""), type: String(a.type ?? "") });
       }
       case "taille": {
         if (!dansLimites(a.largeur, 120, 4000) || !dansLimites(a.hauteur, 60, 4000))
@@ -288,6 +318,7 @@ export function creerPontHote(
   };
 
   const nouveauChargement = () => {
+    tunnels.fermer();
     erreurs = new Set();
   };
 
@@ -297,7 +328,8 @@ export function creerPontHote(
       if (!source || ev.source !== source) return;
       const m = ev.data as Record<string, unknown> | null;
       if (m?.binome !== 1) return;
-      if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
+      if (typeof m.tunnel === "number") tunnels.recevoir(m);
+      else if (typeof m.n === "number" && typeof m.op === "string") appel(m.n, m.op, m.args);
       else if (m.signal === "battement") hote.battement();
       else if (m.signal === "echap") hote.echap();
       else if (m.signal === "travail") hote.travail(m.enCours === true);
@@ -324,8 +356,10 @@ export function creerPontHote(
       for (const [sujet, [donnees, portee]] of gardees)
         aLaSuite("bus.emettre", () => hote.emettre(sujet, donnees, portee)).catch(() => {});
       gardees.clear();
+      tunnels.fermer();
     },
-    /** La carte se recharge : ses erreurs se comptent à nouveau. */
+    /** La carte se recharge, ou sa page est retirée : ses tunnels se ferment et
+     * ses erreurs se comptent à nouveau. */
     nouveauChargement,
   };
 }

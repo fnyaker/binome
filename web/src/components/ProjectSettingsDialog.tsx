@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, onCleanup } from "solid-js";
 
 import { choixDeMachine, montrerMachine } from "../choixMachine";
 import { donnerRole, roleDe } from "../roles";
@@ -14,6 +14,7 @@ import {
   workdirLabel,
 } from "../dossiers";
 import { overridesOf } from "../heritage";
+import { outilsDesPlugins, pluginsApi, surPlugins } from "../plugins";
 import { basculer, effectifs, herites, renommer } from "../serveursMcp";
 import {
   addAgent,
@@ -212,6 +213,10 @@ export default function ProjectSettingsDialog(props: {
     }
   };
   const appServeurs = () => settings()?.mcpServers ?? [];
+  const [siens, { refetch: relirePlugins }] = createResource(() => pluginsApi.duProjet(props.project.id));
+  onCleanup(surPlugins(() => void relirePlugins()));
+  /** Ceux des plugins ; un serveur de l'humain du même nom les remplace. */
+  const outils = () => herites(outilsDesPlugins((siens.error ? undefined : siens.latest) ?? []), effectifs(appServeurs(), serveurs()));
   const chooseWorkdir = async (path: string | null) => {
     setPickingWorkdir(false);
     setWorkdirError(await saveFolders(folders(), agents(), path));
@@ -594,7 +599,8 @@ export default function ProjectSettingsDialog(props: {
                   id: props.project.id,
                   agents: agents(),
                   herites: herites(appServeurs(), serveurs()),
-                  onAgent: (id, s) => save(basculer(agents(), id, effectifs(appServeurs(), serveurs()), s)),
+                  plugins: outils(),
+                  onAgent: (id, s) => save(basculer(agents(), id, [...outils(), ...effectifs(appServeurs(), serveurs())], s)),
                 }}
                 onChange={saveServeurs}
               />

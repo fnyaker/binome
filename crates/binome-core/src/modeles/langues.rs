@@ -9,7 +9,7 @@ use super::Modele;
 use super::livres::francais;
 
 /// `(modèle, langue, catalogue)`.
-const TRADUCTIONS: [(&str, &str, &str); 29] = [
+const TRADUCTIONS: [(&str, &str, &str); 30] = [
     ("apercu", "en", include_str!("../../livres/apercu/en.json")),
     (
         "appareil-electronique",
@@ -55,6 +55,7 @@ const TRADUCTIONS: [(&str, &str, &str); 29] = [
         "en",
         include_str!("../../livres/graphique/en.json"),
     ),
+    ("hublot", "en", include_str!("../../livres/hublot/en.json")),
     ("idees", "en", include_str!("../../livres/idees/en.json")),
     ("image", "en", include_str!("../../livres/image/en.json")),
     ("kanban", "en", include_str!("../../livres/kanban/en.json")),

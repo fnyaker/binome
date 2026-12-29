@@ -9,7 +9,7 @@
 //!              cadre?, (cadre) plie?,
 //!              (carte) html: Text, css: Text, js: Text, manifeste, etat: Map,
 //!              createur?, reseauAccorde?, reseauRefuse?,
-//!              fichiersConfies?, couleursPropres?,
+//!              backendAccorde?, backendRefuse?, fichiersConfies?, couleursPropres?,
 //!              modele?, parametres? }>
 //! modeles    : Map<id, modèle de carte du projet> (voir `docs/modeles.md`)
 //! modeleDeProjet : Map { id, nom, version, options, autres? }

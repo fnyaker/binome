@@ -693,6 +693,89 @@ fn versions_and_names_of_files() {
     assert_eq!(nom_de_fichier("///", "binome"), "projet.binome");
 }
 
+/// Range un document dans un projet, et rend son empreinte.
+fn ranger(b: &Banc, info: &ProjectInfo, octets: &[u8]) -> String {
+    use sha2::Digest;
+    let empreinte = sha2::Sha256::digest(octets);
+    let nom: String = empreinte.iter().map(|o| format!("{o:02x}")).collect();
+    let dossier = b.store.dossier_pieces(&info.id).unwrap();
+    fs::create_dir_all(&dossier).unwrap();
+    fs::write(dossier.join(&nom), octets).unwrap();
+    nom
+}
+
+#[test]
+fn the_documents_of_the_cards_travel_with_what_cites_them() {
+    let b = Banc::new();
+    let info = b.projet();
+    let cite = ranger(&b, &info, b"cite par une carte");
+    let dit = ranger(&b, &info, b"cite par un message");
+    let secret = ranger(&b, &info, SECRET.as_bytes());
+    let lache = ranger(&b, &info, b"plus personne");
+    let texte = format!("{cite} {secret} {}", "a".repeat(64));
+    let doc = b.store.load_doc(&info.id).unwrap();
+    ops::create_note(&doc, "root", 0.0, 0.0, &texte).unwrap();
+    doc.commit();
+    b.store.save_snapshot(&info.id, &doc).unwrap();
+    let m = ChatMessage {
+        id: "m1".into(),
+        channel: "fil".into(),
+        thread: None,
+        author_id: "h".into(),
+        author_name: "Léa".into(),
+        author_kind: ActorKind::Human,
+        text: dit.clone(),
+        thought: String::new(),
+        at: "2026-12-26T10:00:00Z".into(),
+        status: MessageStatus::Done,
+        activities: vec![],
+        context: vec![],
+        images: vec![],
+        dictee: None,
+    };
+    b.store.journal(&info.id).unwrap().add_message(&m).unwrap();
+
+    let la = |octets: Vec<u8>| {
+        let r = b.entrer(octets).unwrap();
+        assert!(
+            r.ecarts.iter().all(|e| !e.contains("abîmé")),
+            "{:?}",
+            r.ecarts
+        );
+        let dossier = b.store.dossier_pieces(&r.projet.id).unwrap();
+        [&cite, &dit, &secret, &lache].map(|n| fs::read(dossier.join(n)).ok())
+    };
+    let (octets, ecarts) = b.sortir(&info, RIEN);
+    let dits = ecarts.iter().filter(|e| e.contains("document des cartes"));
+    assert_eq!(dits.count(), 1, "{ecarts:?}");
+    assert_eq!(
+        la(octets),
+        [Some(b"cite par une carte".to_vec()), None, None, None]
+    );
+    let (octets, _) = b.sortir(&info, TOUT);
+    let la = la(octets);
+    assert_eq!(la[1].as_deref(), Some(&b"cite par un message"[..]));
+    assert!(la[0].is_some() && la[2].is_none() && la[3].is_none());
+}
+
+#[test]
+fn a_document_that_is_not_what_its_name_says_is_refused() {
+    let b = Banc::new();
+    let faux = format!("pieces/{}", "a".repeat(64));
+    let f = fiche(json!({}));
+    let octets = zip(&[
+        ("binome.json", &f),
+        ("projet.json", b"{}"),
+        (&faux, b"autre chose"),
+        ("pieces/nom.txt", b"x"),
+    ]);
+    let r = b.entrer(octets).unwrap();
+    let dit = "Documents des cartes abîmés : 2".to_string();
+    assert!(r.ecarts.contains(&dit), "{:?}", r.ecarts);
+    let dossier = b.store.dossier_pieces(&r.projet.id).unwrap();
+    assert_eq!(fs::read_dir(dossier).unwrap().count(), 0);
+}
+
 /// Un PC, son projet, et un plugin installé et allumé dedans.
 fn avec_plugin() -> (Banc, ProjectInfo, Retenu, std::path::PathBuf) {
     let b = Banc::new();

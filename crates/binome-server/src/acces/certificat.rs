@@ -149,6 +149,8 @@ impl Ecoute {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     continue;
                 };
+                // Comme `crate::aussitot` : au pire, la connexion reste lente.
+                let _ = tcp.set_nodelay(true);
                 let (accepteur, tx) = (accepteur.clone(), tx.clone());
                 tokio::spawn(async move {
                     if let Ok(Ok(s)) = tokio::time::timeout(POIGNEE, accepteur.accept(tcp)).await {
@@ -200,6 +202,19 @@ mod tests {
             .unwrap()
     }
 
+    /// Le même, sous HTTP : une connexion TLS nue.
+    fn connecteur(racine: &Path) -> tokio_rustls::TlsConnector {
+        let der = std::fs::read(fichier(racine)).unwrap();
+        let mut autorites = rustls::RootCertStore::empty();
+        autorites.add(der.into()).unwrap();
+        let config = rustls::ClientConfig::builder_with_provider(fournisseur())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(autorites)
+            .with_no_client_auth();
+        tokio_rustls::TlsConnector::from(Arc::new(config))
+    }
+
     async fn ouvrir(racine: &Path, ip: &str) -> SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let adresse = l.local_addr().unwrap();
@@ -217,17 +232,7 @@ mod tests {
         for _ in 0..2 {
             let a = ouvrir(dir.path(), "192.168.7.7").await;
             // L'adresse privée mène ici, le temps du test.
-            let der = std::fs::read(fichier(dir.path())).unwrap();
-            let config = rustls::ClientConfig::builder_with_provider(fournisseur())
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates({
-                    let mut r = rustls::RootCertStore::empty();
-                    r.add(der.into()).unwrap();
-                    r
-                })
-                .with_no_client_auth();
-            let connecteur = tokio_rustls::TlsConnector::from(Arc::new(config));
+            let connecteur = connecteur(dir.path());
             // Une connexion muette ne bloque pas la suivante.
             let _muette = TcpStream::connect(a).await.unwrap();
             let joindre = async |ip: &str| {
@@ -244,6 +249,20 @@ mod tests {
         };
         assert_eq!(droits("autorite.pem"), 0o600);
         assert_eq!(droits("."), 0o700);
+    }
+
+    #[tokio::test]
+    async fn les_petits_messages_partent_aussitot() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = l.local_addr().unwrap();
+        let tls = serveur(dir.path(), "192.168.7.7".parse().unwrap()).unwrap();
+        let mut ecoute = Ecoute::new(l, tls);
+        let tcp = TcpStream::connect(adresse).await.unwrap();
+        let nom = rustls::pki_types::ServerName::try_from("192.168.7.7").unwrap();
+        let _client = connecteur(dir.path()).connect(nom, tcp).await.unwrap();
+        let (prise, _) = axum::serve::Listener::accept(&mut ecoute).await;
+        assert!(prise.get_ref().0.nodelay().unwrap());
     }
 
     #[tokio::test]

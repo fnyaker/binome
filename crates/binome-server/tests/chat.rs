@@ -52,6 +52,10 @@ mod github;
 mod acces;
 #[path = "chat/apprentissage.rs"]
 mod apprentissage;
+#[path = "chat/backend.rs"]
+mod backend;
+#[path = "chat/backend_operations.rs"]
+mod backend_operations;
 #[path = "chat/barriere.rs"]
 mod barriere;
 #[path = "chat/bus.rs"]
@@ -98,6 +102,8 @@ mod graphique;
 mod harness;
 #[path = "chat/historique.rs"]
 mod historique;
+#[path = "chat/hublot.rs"]
+mod hublot;
 #[path = "chat/images.rs"]
 mod images;
 #[path = "chat/images_retouche.rs"]
@@ -124,6 +130,8 @@ mod pannes;
 mod partage;
 #[path = "chat/permissions.rs"]
 mod permissions;
+#[path = "chat/pieces.rs"]
+mod pieces;
 #[path = "chat/plusieurs.rs"]
 mod plusieurs;
 #[path = "chat/projets.rs"]
@@ -212,6 +220,7 @@ case "$1" in
     fi
     [ "$3" != --format ] || { sed -n "s|^$5 ||p" "$d/images"; exit 0; }
     [ -e "$d/image" ]; exit $? ;;
+  pull) [ -e "$d/pull-casse" ] || exit 0; echo "Error: image inconnue" >&2; exit 1 ;;
   build)
     if [ -e "$d/build-lent" ]; then echo $$ > "$d/build.pid"; exec sleep 30; fi
     [ -e "$d/build-casse" ] && { echo "E: paquet introuvable" >&2; exit 1; }
@@ -238,7 +247,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|-t|--init|--read-only) shift ;;
     --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
@@ -247,6 +256,8 @@ while [ $# -gt 0 ]; do
         *:/projet) host="${2%:/projet}" ;;
         *:/projet:ro) host="${2%:/projet:ro}" ;;
         *:/root) racine="${2%:/root}" ;;
+        *:/run/carte:ro) carte="${2%:/run/carte:ro}" ;;
+        *:/donnees) donnees="${2%:/donnees}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/image:ro) dossier_image="${2%:/image:ro}"; dossier_sortie=$(mktemp -d) ;;
         *:/run/ecran) ecran="${2%:/run/ecran}" ;;
@@ -259,6 +270,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 echo "$host" > "$d/hote.$nom"
+# Le back-end d'une carte (docs/back-end.md) : son vrai programme.
+if [ -n "$carte" ]; then
+  export BINOME_CARTE="$carte" BINOME_PROJET="$host" HOME="$racine"
+  shift; cd "$donnees" || exit 65
+  [ "$1" != binome-relais ] || shift
+  # Un bureau Hublot (docs/hublot.md) : l'essai tient l'écran lui-même.
+  if [ "$1" = hublot-demarrer ]; then echo "$carte" > "$d/bureau"; exec sleep 600; fi
+  programme="$1"; shift
+  exec "$programme" "${1%%/run/carte*}$carte${1#/run/carte}"
+fi
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)
@@ -2560,6 +2581,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "backend_carte",
             "finir_tache",
             "lister_modeles",
             "lire_modele",
@@ -2586,6 +2608,9 @@ async fn the_mcp_server_speaks_json_rpc() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "voir_bureau",
+            "agir_bureau",
+            "lancer_bureau",
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
@@ -2595,6 +2620,8 @@ async fn the_mcp_server_speaks_json_rpc() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "lire_document",
+            "deposer_document",
             "dessiner_croquis",
             "creer_image",
             "retoucher_image",
@@ -3918,6 +3945,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "erreurs_carte",
             "historique_carte",
             "revenir_carte",
+            "backend_carte",
             "finir_tache",
             "lister_modeles",
             "lire_modele",
@@ -3944,6 +3972,9 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "agir_page",
             "voir_page",
             "fermer_navigateur",
+            "voir_bureau",
+            "agir_bureau",
+            "lancer_bureau",
             "fichiers_modifies_par_humain",
             "propositions",
             "repondre_proposition",
@@ -3953,6 +3984,8 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "montrer_fichier",
             "annotations",
             "repondre_annotation",
+            "lire_document",
+            "deposer_document",
             "dessiner_croquis",
             "creer_image",
             "retoucher_image",
@@ -4707,6 +4740,7 @@ async fn every_agent_has_the_same_tools_described_in_french() {
         "erreurs_carte",
         "historique_carte",
         "revenir_carte",
+        "backend_carte",
         "finir_tache",
         "lister_modeles",
         "lire_modele",
@@ -4733,6 +4767,9 @@ async fn every_agent_has_the_same_tools_described_in_french() {
         "agir_page",
         "voir_page",
         "fermer_navigateur",
+        "voir_bureau",
+        "agir_bureau",
+        "lancer_bureau",
         "fichiers_modifies_par_humain",
         "propositions",
         "repondre_proposition",
@@ -4742,6 +4779,8 @@ async fn every_agent_has_the_same_tools_described_in_french() {
         "montrer_fichier",
         "annotations",
         "repondre_annotation",
+        "lire_document",
+        "deposer_document",
         "dessiner_croquis",
         "creer_image",
         "retoucher_image",

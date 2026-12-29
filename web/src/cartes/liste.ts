@@ -14,6 +14,7 @@ import type { NomIcone } from "../components/Icone";
 import { estFichier } from "../fichier";
 import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
+import { estHublot } from "../hublot/carte";
 import { iconeModele } from "../modeles";
 import { compter } from "../mots";
 import { estTerminal } from "../terminal";
@@ -41,6 +42,7 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
   if (estCarteFlux(e)) return "flux";
   if (estQualite(e)) return "coche";
   if (estNavigateur(e)) return "reseau";
+  if (estHublot(e)) return "hublot";
   return e.modele ? iconeModele({ ...e.modele, canevas: false }) : "carte";
 }
 
@@ -58,6 +60,7 @@ function typeDe(e: ElementJSON): string {
   if (estCarteImage(e)) return "Image";
   if (estCarteFlux(e)) return "Flux";
   if (estQualite(e)) return "Qualité";
+  if (estHublot(e)) return "Hublot";
   return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);
 }
 

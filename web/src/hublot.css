@@ -1,0 +1,42 @@
+/* La carte Hublot (docs/hublot.md) : l'écran d'un bureau, ses commandes et ses
+   réglages, à côté de l'image si la carte est assez large, sinon par-dessus. */
+.hublot { container: hublot / inline-size; }
+.hublot-etat, .hublot-commandes { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; }
+.hublot-commandes { margin-left: auto; }
+.hublot-commandes .carte-marque { gap: var(--space-4); }
+.hublot-commandes [aria-pressed="true"] { background: var(--accent-surface); color: var(--on-accent); border-color: var(--accent-ink); }
+.hublot-qui { display: block; max-width: 24ch; line-height: 20px; overflow: hidden; text-overflow: ellipsis; }
+.hublot-avis { flex: none; display: flex; align-items: center; gap: var(--space-8); margin: 0; padding: var(--space-4) var(--space-12); border-bottom: 1px solid var(--line); }
+.hublot-avis span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hublot-erreur { color: var(--danger); }
+.hublot-milieu { position: relative; flex: 1; min-height: 0; display: flex; }
+.hublot-scene { position: relative; flex: 1; min-width: 0; display: flex; overflow: hidden; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.hublot-scene .carte-figee { overflow: auto; justify-content: safe center; }
+.hublot-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hublot-scene canvas[hidden] { display: none; }
+.hublot-scene[data-main] { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
+.hublot-scene[data-main].tape { outline-width: 2px; outline-offset: -2px; }
+/* Le champ qui reçoit le clavier : il ne se voit pas, l'anneau de la scène dit
+   qu'il écoute. 16 px : en dessous, un téléphone zoome en l'ouvrant. */
+.hublot-clavier {
+  position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; resize: none;
+  opacity: 0; pointer-events: none; font-size: 16px;
+}
+.hublot-reglages {
+  position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-12);
+  padding: var(--space-8) var(--space-12) var(--space-16); background: var(--surface-1);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.hublot-reglages header { display: flex; align-items: center; justify-content: space-between; }
+.hublot-reglages fieldset { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; padding: 0; border: 0; }
+.hublot-reglages legend { padding: 0; margin-bottom: var(--space-4); font-weight: 700; }
+.hublot-reglages p { margin: 0; }
+.hublot-reglages .field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.hublot-reglages .field :is(select, input:not([type="checkbox"])) { width: 100%; min-width: 0; }
+.hublot-reglages .field input[type="checkbox"] { justify-self: start; }
+.hublot-reglages button:not(.icon) { align-self: flex-start; }
+.hublot-taille { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+.hublot-taille input { width: 6.5em; }
+@container hublot (min-width: 760px) {
+  .hublot-reglages { position: static; flex: 0 0 340px; border-left: 1px solid var(--line); border-bottom-left-radius: 0; }
+}

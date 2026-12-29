@@ -634,6 +634,7 @@ version = "0.1.0"
 dependencies = [
  "binome-carte",
  "binome-langue",
+ "binome-machines",
  "jsonschema",
  "loro",
  "mutants",
@@ -791,6 +792,7 @@ dependencies = [
  "binome-core",
  "binome-distant",
  "binome-flux",
+ "binome-hublot",
  "binome-images",
  "binome-langue",
  "binome-machines",

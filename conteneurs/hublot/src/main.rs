@@ -12,12 +12,12 @@ use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use binome_hublot::clavier::{Clavier, Envoi};
 use binome_hublot::gestes::{self, Pas};
-use binome_hublot::messages::{Refus, VersBureau, VersPage, Zone, borner_taille};
+use binome_hublot::messages::{Codec, Refus, VersBureau, VersPage, Zone, borner_taille};
 use binome_hublot::touches::{Touche, code_evdev};
 use binome_hublot::trames::{Decoupeur, LONGUEUR_MAX, encadrer};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -56,6 +56,7 @@ struct Capture {
     id: u32,
     demande: u64,
     zone: Option<Zone>,
+    cote: Option<u32>,
     fin: u64,
 }
 
@@ -75,6 +76,21 @@ struct Ecran {
     suites: VecDeque<Suite>,
     geste_pas_avant: u64,
     captures: Vec<Capture>,
+    /// La dernière taille dite sans que personne ne regarde.
+    taille_dite: Option<(u16, u16)>,
+    /// Quelqu'un a choisi la taille : celle de labwc ne se dit pas.
+    taille_choisie: bool,
+}
+
+/// Lance une commande sans l'attendre : elle continue si ce programme finit.
+fn lancer(commande: &str) -> Result<(), String> {
+    let rate = |e: &dyn std::fmt::Display| format!("Lancement impossible : {e}.");
+    let etat = Command::new("setsid")
+        .args(["--fork", "sh", "-c", commande])
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|e| rate(&e))?;
+    etat.success().then_some(()).ok_or_else(|| rate(&etat))
 }
 
 /// La plus proche de deux heures.
@@ -119,6 +135,8 @@ impl Ecran {
             suites: VecDeque::new(),
             geste_pas_avant: 0,
             captures: Vec::new(),
+            taille_dite: None,
+            taille_choisie: taille.is_some(),
         })
     }
 
@@ -271,9 +289,7 @@ impl Ecran {
                 // Une page partie sans prévenir ne laisse rien d'enfoncé. Les
                 // gestes d'un agent continuent : ils relâchent les leurs.
                 if self.suites.is_empty() {
-                    self.bureau.relacher_boutons();
-                    let envois = self.clavier.relacher_tout();
-                    self.frappe.extend(envois);
+                    self.relacher();
                 }
             }
             VersBureau::Cle => {
@@ -287,6 +303,7 @@ impl Ecran {
                 }
             }
             VersBureau::Taille { largeur, hauteur } => {
+                self.taille_choisie = true;
                 self.bureau.changer_taille(borner_taille(largeur, hauteur));
             }
             VersBureau::Souris { x, y } => self.bureau.souris(x, y),
@@ -311,12 +328,22 @@ impl Ecran {
                     Err(e) => self.repondre(id, Some(e)),
                 }
             }
-            VersBureau::Capture { id, zone } => {
+            VersBureau::Lancer { id, commande } => self.repondre(id, lancer(&commande).err()),
+            VersBureau::Relacher => {
+                self.abandonner_frappe();
+                while !self.suites.is_empty() {
+                    self.finir_suite(Some("Gestes arrêtés : la main a changé.".into()));
+                }
+                self.geste_pas_avant = 0;
+                self.relacher();
+            }
+            VersBureau::Capture { id, zone, cote } => {
                 let demande = self.bureau.demander(false, None);
                 self.captures.push(Capture {
                     id,
                     demande,
                     zone,
+                    cote,
                     fin: maintenant + CAPTURE_MS,
                 });
             }
@@ -347,6 +374,20 @@ impl Ecran {
                 sortie.extend(encadrer(&m.en_octets()));
             })?;
             revenir = au_plus_tot(revenir, suite);
+            self.taille_dite = Some(self.bureau.etat.taille);
+        } else if self.taille_choisie
+            && self.bureau.taille_prise()
+            && self.taille_dite != Some(self.bureau.etat.taille)
+        {
+            let (largeur, hauteur) = self.bureau.etat.taille;
+            self.taille_dite = Some((largeur, hauteur));
+            self.envoyer(&VersPage::Etat {
+                largeur,
+                hauteur,
+                codec: Codec::Jpeg,
+                images: 0,
+                debit: 0,
+            });
         }
         Ok(revenir)
     }
@@ -365,7 +406,7 @@ impl Ecran {
                 if zone[2] == 0 || zone[3] == 0 {
                     return Err(format!("La zone est hors de l'écran ({l} × {h})."));
                 }
-                let png = video::png(points, zone)?;
+                let png = video::png(points, zone, capture.cote)?;
                 // Trop long, le message ferait fermer la socket.
                 if png.len() + 5 > LONGUEUR_MAX {
                     return Err("Capture trop lourde : demander une zone plus petite.".into());
@@ -396,9 +437,7 @@ impl Ecran {
             if let Some(suite) = self.suites.front_mut()
                 && *suite.fin.get_or_insert(maintenant + GESTES_MS) <= maintenant
             {
-                // Ce qui n'est pas tapé ne le sera pas ; ce qui est tenu se relâche.
-                self.frappe
-                    .retain(|e| !matches!(e, Envoi::Touche { bas: true, .. }));
+                self.abandonner_frappe();
                 self.finir_suite(Some("Gestes arrêtés : plus de 30 secondes.".into()));
             }
             // La frappe, par morceaux.
@@ -426,6 +465,18 @@ impl Ecran {
             suite.faits.push(pas.clone());
             self.faire(pas, maintenant);
         }
+    }
+
+    /// Ce qui n'est pas tapé ne le sera pas ; ce qui est tenu se relâche.
+    fn abandonner_frappe(&mut self) {
+        self.frappe
+            .retain(|e| !matches!(e, Envoi::Touche { bas: true, .. }));
+    }
+
+    fn relacher(&mut self) {
+        self.bureau.relacher_boutons();
+        let envois = self.clavier.relacher_tout();
+        self.frappe.extend(envois);
     }
 
     fn finir_suite(&mut self, erreur: Option<String>) {

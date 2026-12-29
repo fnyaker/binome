@@ -1,18 +1,18 @@
 // emballer.sh sur un faux build : le paquet a tout ce que Binome et les
 // licences demandent, et rien de plus.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ALLEGE, LICENCES, faireBuild } from "./faux-build.mjs";
+import { ALLEGE, LICENCES, OUTIL, faireBuild } from "./faux-build.mjs";
 
 const ICI = fileURLToPath(new URL("..", import.meta.url));
 const PART = "io.github.fnyaker.binome";
-const APPLIS = ["wordcraft", "gridcraft", "deckcraft"];
+const APPLIS = ["wordcraft", "gridcraft", "deckcraft", "photocraft"];
 const travail = mkdtempSync(join(tmpdir(), "artcraft-"));
 after(() => rmSync(travail, { recursive: true }));
 
@@ -44,16 +44,18 @@ for (const appli of APPLIS)
     assert.equal(modele.id, regle.modele);
     const [parametre] = modele.parametres;
     assert.deepEqual([parametre.nom, parametre.sorte, parametre.motif], [regle.parametre, "fichier", regle.motif]);
-    assert.deepEqual(modele.manifeste, { fichiers: ["{{fichier}}"], fichiersEcrits: ["{{fichier}}"] });
+    const siens = reglages.calques ? ["{{fichier}}", "{{fichier}}.psd"] : ["{{fichier}}"];
+    assert.deepEqual(modele.manifeste, { fichiers: siens, fichiersEcrits: siens, textes: { en: JSON.parse(readFileSync(join(ICI, "commun/en.json"), "utf8")) } });
     for (const f of reglages.formats) assert.ok(regle.motif.includes(f));
 
     const js = lire(`${carte}/carte.js`);
-    const { APPLI, Logique } = new Function(`${js.split("// Un logiciel ArtCraft")[0]}\nreturn { APPLI, Logique };`)();
+    const { APPLI, Logique, Pont } = new Function(`${js.split("// Un logiciel ArtCraft")[0]}\nreturn { APPLI, Logique, Pont };`)();
     const wasm = `${PART}/fichiers/${appli}-web_bg.wasm`;
     assert.equal(APPLI.id, appli);
     assert.equal(APPLI.poids, statSync(join(d, wasm)).size);
     assert.ok(APPLI.memoire > 0);
     assert.equal(typeof Logique.creerSession, "function");
+    assert.deepEqual([APPLI.calques, "creerReception" in Pont], reglages.calques ? [true, true] : [undefined, false]);
     assert.ok(js.length < 2 ** 21);
 
     // Sans les sections de débogage, et rien d'autre en moins.
@@ -68,6 +70,34 @@ for (const appli of APPLIS)
     assert.match(lire("AVIS.md"), /non officiel[\s\S]*marques/);
   });
 
+test("les agents ont PhotoCraft sans fenêtre, dans le dossier du projet seulement", () => {
+  const d = join(travail, "ouvert-photocraft");
+  assert.deepEqual(APPLIS.filter((a) => existsSync(join(travail, `ouvert-${a}`, "mcp.json"))), ["photocraft"]);
+  const { mcpServers } = JSON.parse(readFileSync(join(d, "mcp.json"), "utf8"));
+  assert.deepEqual(Object.keys(mcpServers), ["photocraft"]);
+  const lanceur = join(d, mcpServers.photocraft.command);
+  const outil = join(d, "outils", OUTIL);
+  for (const f of [lanceur, outil]) assert.equal(statSync(f).mode & 0o777, 0o755);
+  assert.equal(statSync(join(d, "plugin.json")).mode & 0o777, 0o644);
+
+  // Le même nom, quel que soit le processeur qui fait l'essai.
+  const ici = join(travail, "bin");
+  mkdirSync(ici);
+  writeFileSync(join(ici, "uname"), "#!/bin/sh\necho $PROCESSEUR\n");
+  chmodSync(join(ici, "uname"), 0o755);
+  const lancer = (env) => spawnSync(lanceur, { encoding: "utf8", env: { PATH: `${ici}:${process.env.PATH}`, ...env } });
+  const projet = "/un projet";
+  const bon = lancer({ PROCESSEUR: "x86_64", BINOME_PROJET: projet });
+  assert.deepEqual(bon.stdout.trim().split("\n"), ["mcp", "--headless", "--automation-read-root", projet, "--automation-write-root", projet]);
+  for (const [env, raison] of [
+    [{ PROCESSEUR: "aarch64", BINOME_PROJET: projet }, /pour ce processeur \(aarch64\)/],
+    [{ PROCESSEUR: "x86_64" }, /où est le projet/],
+  ]) {
+    const { status, stderr, stdout } = lancer(env);
+    assert.ok(status !== 0 && stdout === "" && raison.test(stderr), stderr);
+  }
+});
+
 test("le même build donne le même paquet, à l'octet près", () => {
   const [a, b] = ["a", "b"].map((n) => join(travail, `${n}.binome-plugin`));
   emballer("gridcraft", a);
@@ -81,9 +111,12 @@ test("un appel faux est refusé avec sa raison, sans rien écrire", () => {
   mkdirSync(vide);
   const sansLicences = faireBuild("gridcraft", join(travail, "sans-licences"));
   rmSync(join(sansLicences, "licences/BIBLIOTHEQUES-RUST.txt"));
+  const sansOutil = faireBuild("photocraft", join(travail, "sans-outil"));
+  rmSync(join(sansOutil, OUTIL));
   for (const [appli, dossier, raison] of [
     ["paint", build("gridcraft"), /Appli inconnue/],
     ["gridcraft", vide, /gridcraft-web\.js/],
+    ["photocraft", sansOutil, /photocraft-cli-x86_64/],
     ["gridcraft", sansLicences, /BIBLIOTHEQUES-RUST\.txt/],
   ]) {
     assert.throws(() => emballer(appli, sortie, dossier), (e) => raison.test(e.stderr));

@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+# Cette crate est aussi compilée dans l'image du bureau, seule : pas d'autre crate
+# de Binome ici, binome-langue comprise. Qui montre ses textes les traduit.
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

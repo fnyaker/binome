@@ -29,7 +29,9 @@
 //! - `GET  /api/projects/{id}/fil`        — une page du fil (`autour`, `avant`, `apres` d'un message, ou la fin d'un `canal`)
 //! - `GET  /api/projects/{id}/audit`      — journal d'audit filtré (`agent`, `kind`, `q`, `before`, `limit`)
 //! - `GET  /api/projects/{id}/handoffs`   — résumés de passation (`agent`, `limit`, voir `docs/contexte.md`)
+//! - `/api/projects/{id}/cartes/{carte}/tunnels?nom=…` — les octets d'un tunnel, en WebSocket (voir `docs/back-end.md` § 4)
 //! - `/api/projects/{id}/cartes/{carte}/fichiers/…` — fichiers liés à une carte (voir `docs/cartes.md` § 14)
+//! - `/api/projects/{id}/cartes/{carte}/documents/…` — documents échangés entre cartes (voir `docs/back-end.md` § 5)
 //! - `POST /api/projects/{id}/fichiers/deposer` — fichier déposé dans le canevas ou collé dans le fil
 //! - `/api/projects/{id}/images…`, `/api/projects/{id}/captures…`, `POST /api/captures`
 //!   — images jointes et captures d'écran (voir `docs/captures.md`)
@@ -40,6 +42,7 @@
 //! - `/api/projects/{id}/connaissances/…` — recherche, index et mémoire (voir `docs/connaissances.md`)
 //! - `/api/projects/{id}/moments…`      — la ligne du temps d'un canevas (voir `docs/reperes.md` § 5)
 //! - `GET  /ws/projects/{id}/terminal/{carte}` — un terminal de l'humain (voir `docs/terminal.md`)
+//! - `GET  /ws/hublot/{id}/{carte}`       — le bureau d'une carte Hublot, en direct (voir `docs/hublot.md`)
 //! - `GET  /ws/navigateur/{id}`           — le navigateur des agents, dans sa carte (voir `docs/navigateur.md`)
 //! - `/api/voix…`                         — voix : outils du PC, modèles, transcription (voir `docs/voix.md`), lecture (voir `docs/lecture.md`)
 //! - `/api/projects/{id}/code/git…`       — Git dans le dossier du projet (voir `docs/code.md`)
@@ -78,6 +81,7 @@ mod fichiers;
 mod flux;
 mod github;
 mod harness;
+mod hublot;
 mod images;
 mod langages;
 mod langue;
@@ -120,6 +124,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
+use axum::serve::{ListenerExt, TapIo};
 use axum::{Json, Router, middleware};
 use binome_agents::Agents;
 use binome_agents::places::Offre;
@@ -134,7 +139,7 @@ use binome_store::settings::GitIdentity;
 use binome_store::{ExtraFolder, ProjectAgent, ProjectInfo, Settings, Store, StoreError};
 use binome_voix::Voice;
 use serde::Deserialize;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 
 pub use bridge::mcp_bridge;
 pub use cartes::api::reseau_json;
@@ -490,6 +495,7 @@ impl AppState {
         tokio::spawn(async move {
             loop {
                 s.vider_corbeille().await;
+                chat::backend::nettoyer(s.store(), std::time::SystemTime::now());
                 tokio::time::sleep(PERIODE_CORBEILLE).await;
             }
         });
@@ -497,7 +503,8 @@ impl AppState {
         // projet est ouvert même si personne ne le regarde.
         for p in self.store().list_projects().unwrap_or_default() {
             if !p.archived
-                && self.store().a_des_flux(&p.id)
+                && (self.store().a_des_flux(&p.id)
+                    || chat::backend::a_un_permanent(self.store(), &p.id))
                 && let Err(e) = self.room_prete(&p.id).await
             {
                 tracing::warn!(projet = %p.id, "flux du projet : {e:?}");
@@ -526,6 +533,7 @@ impl AppState {
                 room.arreter_les_flux();
                 room.chat().archive();
                 room.arreter_recettes();
+                room.arreter_backends();
                 room.fermer_navigateurs();
                 room.terminaux.arreter();
             }
@@ -556,6 +564,7 @@ impl AppState {
         let agents = rooms.iter().map(|r| r.chat().emergency_stop()).sum();
         for r in &rooms {
             r.arreter_recettes();
+            r.suspendre_les_backends();
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
@@ -572,6 +581,7 @@ impl AppState {
         futures_util::future::join_all(rooms.iter().map(|r| async {
             tokio::join!(
                 r.eteindre_recettes(),
+                r.eteindre_backends(),
                 r.terminaux.eteindre(),
                 r.langages.eteindre()
             )
@@ -683,6 +693,14 @@ pub fn router(state: AppState) -> Router {
             get(cartes::api::rust).post(cartes::api::recompiler),
         )
         .route(
+            "/api/projects/{id}/cartes/{carte}/backend",
+            get(cartes::backend::api::etat).post(cartes::backend::api::geste),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/backend/appeler",
+            post(cartes::backend::api::appeler),
+        )
+        .route(
             "/api/projects/{id}/cartes/{carte}/erreurs",
             post(cartes::api::erreur),
         )
@@ -713,6 +731,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/ecouter",
             get(cartes::api::ecouter),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/tunnels",
+            get(cartes::tunnels::ouvrir),
         )
         .route(
             "/api/projects/{id}/cartes/{carte}/versions",
@@ -768,6 +790,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/projects/{id}/cartes/{carte}/modele",
             post(modeles::regler),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/documents/deposer",
+            post(cartes::pieces::routes::deposer).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/projects/{id}/cartes/{carte}/documents/url",
+            get(cartes::pieces::routes::url),
         )
         .route(
             "/api/projects/{id}/fichiers/deposer",
@@ -966,6 +996,7 @@ pub fn router(state: AppState) -> Router {
         .merge(langages::routes())
         .route("/ws/voix/{id}", get(conversation::ouvrir))
         .route("/ws/navigateur/{id}", get(navigateur::vue::ouvrir))
+        .route("/ws/hublot/{id}/{carte}", get(hublot::vue::ouvrir))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             retard::attendre,
@@ -1056,6 +1087,16 @@ pub async fn fin_demandee() {
     }
 }
 
+/// Une écoute où chaque message part aussitôt. Sinon le système garde le second
+/// de deux petits messages jusqu'à l'accusé du premier, 40 ms plus tard : un
+/// tunnel en envoie sans cesse deux de suite.
+fn aussitot(ecoute: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
+    ecoute.tap_io(|prise| {
+        // Au pire, la connexion reste lente.
+        let _ = prise.set_nodelay(true);
+    })
+}
+
 /// Lance le serveur et la sauvegarde périodique, jusqu'à ce qu'on l'arrête.
 pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()> {
     // Les serveurs MCP des agents se connectent au port réellement ouvert.
@@ -1077,7 +1118,7 @@ pub async fn serve(listener: TcpListener, state: AppState) -> anyhow::Result<()>
 
     let arret = state.clone();
     let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, app)
+    axum::serve(aussitot(listener), app)
         .with_graceful_shutdown(async move {
             fin_demandee().await;
             // Les applications lancées ne survivent pas à Binome.
@@ -1585,6 +1626,16 @@ impl IntoResponse for ApiError {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn small_messages_leave_at_once() {
+        use axum::serve::Listener;
+        let ecoute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = ecoute.local_addr().unwrap();
+        let mut ecoute = super::aussitot(ecoute);
+        let _client = tokio::net::TcpStream::connect(adresse).await.unwrap();
+        assert!(ecoute.accept().await.0.nodelay().unwrap());
+    }
+
     #[test]
     fn random_tokens_are_long_hex_and_distinct() {
         let a = super::random_token();

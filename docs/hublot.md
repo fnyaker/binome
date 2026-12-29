@@ -1,17 +1,14 @@
 # Hublot : l'écran d'un bureau en conteneur
 
 Hublot est la carte qui montre un petit bureau Linux, dans son conteneur. Ce
-document décrit les trois morceaux qui ne dépendent pas du reste de Binome :
+document en décrit les morceaux :
 
 | Morceau | Où | Rôle |
 | --- | --- | --- |
 | `binome-hublot` | `crates/binome-hublot` | le calcul, sans écran ni réseau : messages, qualité, touches, gestes |
 | `hublot-ecran` | `conteneurs/hublot` | le programme du conteneur : capture, vidéo, souris et clavier |
 | la page | `web/src/hublot` | décoder, dessiner, envoyer les gestes |
-
-La carte, ses réglages, les outils des agents et le lancement du conteneur
-s'ajouteront sur le socle des cartes (partie back-end et tunnel). Rien ici ne
-s'affiche encore dans Binome.
+| le moteur | `crates/binome-server/src/hublot` | partager la vidéo, garder la main, servir les agents |
 
 ## 1. Les pièces
 
@@ -110,19 +107,119 @@ connaissent. Un geste : `{ "action", "coordinate"?, "text"?, … }`.
 entier avant le premier geste : une faute n'en laisse pas la moitié faite.
 Quoi qu'il arrive, toute touche et tout bouton tenus sont relâchés à la fin.
 
-## 5. L'image et les essais
+## 5. La carte
+
+Une carte Hublot est une carte à back-end ([back-end.md](back-end.md)) dont le
+programme est le bureau de Binome :
+
+```json
+{
+  "backend": {
+    "hublot": { "depart": "foot", "paquets": ["gimp"] },
+    "veille": 30
+  },
+  "tunnels": { "ecran": "complet" }
+}
+```
+
+| Clé de `backend.hublot` | Rôle | Absente |
+| --- | --- | --- |
+| `depart` | la commande lancée à l'ouverture, 1 000 caractères au plus | `foot`, un terminal ; `""` : rien |
+| `paquets` | des paquets Debian à ajouter, 50 au plus, avec l'accord de l'humain | aucun |
+
+Les autres clés (`vie`, `veille`, `reseau`, `projet`, `machine`) sont celles de
+tout back-end. Les changer rouvre le bureau. Le tunnel `ecran`, en `complet`, est
+exigé.
+
+Ce qui se règle sans rouvrir le bureau est dans l'état de la carte :
+
+| Clé de l'état | Valeurs | Absente |
+| --- | --- | --- |
+| `taille` | `"1280x800"` : 320 à 3840 par 240 à 2160 | `1280x800` |
+| `qualite` | celle du § 3 | `{ "mode": "auto" }` |
+| `direct` | `demande` : quand l'humain le lance ; `visible` : dès que la carte se voit ; `agent` : aussi quand un agent s'en sert | `demande` |
+
+Une valeur mal faite compte comme absente. Sans direct, la carte montre une image
+fixe, reprise sur demande.
+
+Poser la carte allume le bureau, la supprimer l'éteint. Il s'éteint aussi après
+`veille` minutes sans que personne ne le regarde en direct, n'ait la main, ni
+qu'un agent s'en serve. Son dossier personnel reste.
+
+## 6. La page et le moteur
+
+Le moteur est seul en face du bureau : il est la « page » du tunnel `ecran`.
+Chaque carte affichée lui ouvre `GET /ws/hublot/{projet}/{carte}`. Il partage une
+seule vidéo entre toutes, garde la main, et y fait passer les agents.
+
+**Les trames binaires** sont les messages du § 2, tels quels, dans les deux sens.
+Ceux qui agissent (`souris`, `bouton`, `molette`, `touche`, `texte`, `gestes`,
+`lancer`) ne passent que de la page qui a la main ; les autres sont ignorés, ou
+refusés par `5` s'ils portent un `id`. Regarder et capturer se font sans la main.
+La taille et la qualité viennent de l'état de la carte, jamais d'une page. Une page
+qui arrive reçoit d'abord la trame de texte `etat`, puis le dernier message `3` ;
+la vidéo part d'une image clé.
+
+**Les trames de texte** sont du JSON. Du moteur :
+
+- `{ "type": "etat", "ouvert": true, "main": null, "attend": false,
+  "agent": null }`, d'abord puis à chaque changement :
+  - `ouvert` : le bureau est relié. À chaque passage à vrai, la page repart d'un
+    flux neuf ; à faux, rien ne répond plus ;
+  - `main` : `null`, `{ "sorte": "humain", "nom": "Ada", "moi": true }` (`moi` :
+    cette page-ci) ou `{ "sorte": "agent", "id": "…" }` ;
+  - `attend` : un agent attend que l'humain rende la main ;
+  - `agent` : l'`id` de l'agent qui s'est servi du bureau depuis moins d'une
+    minute, sinon `null`.
+- `{ "type": "erreur", "texte": "…" }` : à montrer.
+
+De la page :
+
+- `{ "type": "main", "prendre": true, "nom": "Ada" }` : prendre la main, ou la
+  rendre. L'humain passe devant un agent, et devant une autre page.
+
+La carte affichée ne garde le bureau allumé que tant qu'elle le regarde en direct
+ou qu'elle a la main. Le rallumer est `POST …/backend` avec `vue`, comme pour
+toute carte.
+
+## 7. Les outils des agents
+
+| Outil | Rôle |
+| --- | --- |
+| `voir_bureau` | une image de l'écran, entière ou d'une zone |
+| `agir_bureau` | une suite de gestes (§ 4), puis l'image d'après |
+| `lancer_bureau` | ouvrir un programme, sans attendre sa fin |
+
+`carte` ne se donne que s'il y a plusieurs bureaux dans le projet. Un bureau éteint
+s'allume ; au bout de 100 secondes, l'outil dit où il en est, et l'agent réessaie.
+
+Les points sont ceux de l'image entière : un écran de plus de 1 366 points est
+réduit pour les modèles, et le moteur ramène leurs gestes à sa vraie taille.
+`voir_bureau` et `agir_bureau` attendent que l'image se pose, 2 secondes au plus.
+
+**Qui a la main** : un seul à la fois. L'humain passe devant tout le monde ; un
+agent qui veut agir pendant ce temps le sait, et reçoit un message quand la main
+est rendue. Un agent garde la main une minute après son dernier geste ; un autre
+attend son tour jusque-là, mais peut regarder.
+
+## 8. L'image et les essais
 
 `conteneurs/hublot/Containerfile` fait l'image : Debian 13, labwc, Xwayland, le
-terminal foot et des polices. Les arguments du conteneur sont le programme à
-ouvrir. Elle marche sans aucun droit, sans réseau et en lecture seule, avec un
+terminal foot et des polices. Son programme,
+`hublot-demarrer`, prend en arguments celui à ouvrir. Elle marche sans aucun droit, sous n'importe quel utilisateur, sans réseau et en lecture seule, avec un
 `/tmp` et un dossier personnel en mémoire :
 
 ```sh
 docker run --rm --init --cap-drop=ALL --security-opt=no-new-privileges \
-  --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/home/hublot:uid=1000 \
+  --read-only --network=none --tmpfs=/tmp:mode=1777 --tmpfs=/root \
   -v "$DOSSIER:/hublot:ro" -e HUBLOT_SOCKET=/hublot/prise \
-  -e HUBLOT_TAILLE=1280x800 binome-hublot foot
+  -e HUBLOT_TAILLE=1280x800 binome-hublot hublot-demarrer foot
 ```
+
+Avec Podman, ou un Docker sans administrateur, les logiciels se croient
+administrateurs : quelques-uns le signalent, et VLC refuse de partir. Avec un Docker
+administrateur, ils ont ton numéro d'utilisateur ; s'il n'est pas 1000, ils font sans
+D-Bus.
 
 `hublot-ecran` a son propre `Cargo.toml`, hors de l'ensemble : le reste de Binome
 n'a pas besoin de x264. `cargo test` y lance un vrai labwc et un vrai terminal ;

@@ -62,6 +62,7 @@ impl Inner {
                 crate::recettes::dossier_fabrique(store, id),
             ),
             ("rust".to_string(), crate::rust::dossier(store, id)),
+            ("backends".to_string(), super::backend::dossier(store, id)),
         ];
         // Ceux de tous les harness : un agent de plus ne doit pas demander
         // d'arrêter les autres.
@@ -80,6 +81,12 @@ impl Inner {
                 ecriture: true,
             });
         }
+        let plugins = crate::plugins::depot::Depot::de(store).base();
+        dossiers.push(Confie {
+            hote: absolu(plugins)?,
+            nom: "plugins".into(),
+            ecriture: false,
+        });
         for d in supplementaires.into_iter().filter(|d| d.problem.is_none()) {
             let hote = PathBuf::from(d.folder.path);
             // Son nom peut avoir des accents, ou changer.

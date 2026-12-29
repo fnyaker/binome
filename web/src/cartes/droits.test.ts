@@ -44,13 +44,14 @@ describe("l'en-tête d'une carte", () => {
   });
 
   it("lit le manifeste d'un élément, même mal formé", () => {
-    expect(manifesteDe({ manifeste: { lit: ["a", 3], modifie: ["b"], reseau: ["https://a.fr"], bibliotheques: ["d3"] } })).toEqual({
+    expect(manifesteDe({ manifeste: { lit: ["a", 3], modifie: ["b"], reseau: ["https://a.fr"], bibliotheques: ["d3"], tunnels: { ecran: "complet", "projet/son": "direct" } } })).toEqual({
       lit: ["a"],
       modifie: ["b"],
       reseau: ["https://a.fr"],
       bibliotheques: ["d3"],
+      tunnels: ["ecran", "projet/son"],
     });
-    const vide = { lit: [], modifie: [], reseau: [], bibliotheques: [] };
+    const vide = { lit: [], modifie: [], reseau: [], bibliotheques: [], tunnels: [] };
     expect(manifesteDe({})).toEqual(vide);
     expect(manifesteDe({ manifeste: "x" })).toEqual(vide);
     expect(manifesteDe({ manifeste: null })).toEqual(vide);

@@ -36,8 +36,8 @@ use crate::surveillance::Surveillance;
 /// Au-delà de 1 Mio, un fichier ne passe plus par `postMessage` : la carte
 /// le lit par une adresse de l'origine des cartes.
 pub(crate) const SEUIL_MESSAGE: u64 = 1024 * 1024;
-/// Au plus 16 Mio écrits d'un coup par une carte.
-pub(crate) const MAX_ECRITURE: usize = 16 * 1024 * 1024;
+/// Au plus 64 Mio écrits d'un coup par une carte : une photo et ses calques.
+pub(crate) const MAX_ECRITURE: usize = 64 * 1024 * 1024;
 /// Au plus 2 Gio par fichier déposé.
 pub(crate) const MAX_DEPOT: u64 = 2 * 1024 * 1024 * 1024;
 /// Le calme qui clôt une rafale de changements, et l'attente maximale.
@@ -283,6 +283,13 @@ fn fichier_lu(
     Ok((c, chemin, reel))
 }
 
+/// Le vrai chemin d'un fichier que la carte a le droit de lire.
+pub(crate) fn fichier_de(room: &Room, c: &Carte, chemin: &Chemin) -> Result<PathBuf, Refus> {
+    let chemin = chemin_lu(c, &chemin.texte())?;
+    let racines = room.racines_carte(c).map_err(statut)?;
+    racines.lire_chemin(&chemin).map_err(statut)
+}
+
 /// `GET …/fichiers/lire?chemin=` : `binome.fichiers.lire`. Un texte, des
 /// octets en base64, ou, pour un gros fichier, son adresse.
 pub(crate) async fn lire(
@@ -342,14 +349,18 @@ pub(crate) async fn lister(
     Query(q): Query<DemandeMotif>,
 ) -> Result<Json<Value>, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    lister_de(&room, &c, q).map(Json)
+}
+
+pub(crate) fn lister_de(room: &Room, c: &Carte, q: DemandeMotif) -> Result<Value, Refus> {
     let motif = Motif::lire(&q.motif).map_err(invalide)?;
-    let racines = room.racines_carte(&c).map_err(statut)?;
+    let racines = room.racines_carte(c).map_err(statut)?;
     let liste: Vec<Value> = racines
         .lister(&motif, &|ch| c.manifeste.peut_lire_fichier(ch))
         .into_iter()
         .map(|(ch, taille)| json!({ "chemin": ch.texte(), "taille": taille }))
         .collect();
-    Ok(Json(json!({ "fichiers": liste })))
+    Ok(json!({ "fichiers": liste }))
 }
 
 /// `GET …/fichiers/proposer?motif=` : les fichiers que l'humain peut donner à
@@ -404,6 +415,10 @@ pub(crate) async fn ecrire(
     Json(e): Json<Ecriture>,
 ) -> Result<StatusCode, Refus> {
     let (room, c) = salle_et_carte(&s, &projet, &carte)?;
+    ecrire_de(&room, &c, e).await
+}
+
+pub(crate) async fn ecrire_de(room: &Room, c: &Carte, e: Ecriture) -> Result<StatusCode, Refus> {
     let chemin = Chemin::lire(&e.chemin).map_err(invalide)?;
     if room.chat().is_archived() {
         return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
@@ -431,10 +446,10 @@ pub(crate) async fn ecrire(
     if octets.len() > MAX_ECRITURE {
         return Err(Refus(
             StatusCode::PAYLOAD_TOO_LARGE,
-            tr!("Un fichier écrit par une carte fait 16 Mio au plus.").into(),
+            tr!("Un fichier écrit par une carte fait 64 Mio au plus.").into(),
         ));
     }
-    let racines = room.racines_carte(&c).map_err(statut)?;
+    let racines = room.racines_carte(c).map_err(statut)?;
     racines.verifier_ecriture(&chemin).map_err(statut)?;
     let titre = tr!(
         "La carte « {} » veut écrire le fichier {}",
@@ -444,7 +459,7 @@ pub(crate) async fn ecrire(
     // Un fichier que l'humain a choisi pour elle, tant que son code est celui du
     // modèle qu'il a posé : c'est déjà son accord.
     let confie = c.confies.contains(&chemin.texte())
-        && room.read(|doc| binome_core::modeles::intacte(doc, &c).is_some());
+        && room.read(|doc| binome_core::modeles::intacte(doc, c).is_some());
     if !confie {
         let agent = Instance::principale(c.createur.as_deref().unwrap_or_default());
         room.chat()
@@ -635,7 +650,7 @@ mod tests {
     #[test]
     fn the_limits_are_those_of_the_docs() {
         assert_eq!(SEUIL_MESSAGE, 1_048_576, "1 Mio");
-        assert_eq!(MAX_ECRITURE, 16_777_216, "16 Mio");
+        assert_eq!(MAX_ECRITURE, 67_108_864, "64 Mio");
         assert_eq!(MAX_DEPOT, 2_147_483_648, "2 Gio");
     }
 

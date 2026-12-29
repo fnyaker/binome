@@ -73,7 +73,8 @@ async fn the_disk_says_what_binome_takes() {
             "compilations",
             "corbeille",
             "sauvegardes",
-            "versions"
+            "versions",
+            "pieces"
         ]
     );
     let (libre, taille) = (v["libre"].as_u64().unwrap(), v["taille"].as_u64().unwrap());

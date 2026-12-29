@@ -138,6 +138,29 @@ async fn a_conflict_goes_back_to_its_author_before_the_answer_leaves() {
     assert_eq!(e.lu("a.txt").as_deref(), Some("nous\n"));
 }
 
+/// Un document se dépose depuis le dossier du fil, et s'y copie.
+#[tokio::test]
+async fn a_document_leaves_from_the_folder_of_its_thread_and_comes_back_there() {
+    let e = env(two_agents()).await;
+    e.ecrire_fichier("a.txt", "un\n");
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a2"]).await;
+    let la = format!("a2&fil={un}");
+    dans(&mut c, &un, "un mot").await;
+    std::fs::write(e.dossier_fil(&un).join("mesures.csv"), "1;2\n").unwrap();
+    let depose = e
+        .ok(&la, "deposer_document", json!({ "chemin": "mesures.csv" }))
+        .await;
+    let depose: Value = serde_json::from_str(&depose).unwrap();
+    let copie = json!({ "document": depose["document"], "copier": "copie.csv" });
+    let dit = e.ok(&la, "lire_document", copie).await;
+    let chemin = dit.split(" : ").nth(1).unwrap();
+    let chemin = chemin.split(" (").next().unwrap();
+    assert_eq!(e.lu_dans(&un, chemin).as_deref(), Some("1;2\n"), "{dit}");
+    // Le projet le reçoit avec le reste, à la fin du tour.
+    assert_eq!(e.lu(chemin), None);
+}
+
 #[tokio::test]
 async fn a_tool_on_the_project_shares_first() {
     let e = env(two_agents()).await;

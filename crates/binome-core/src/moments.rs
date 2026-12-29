@@ -28,7 +28,13 @@ pub const DEJA: &str = texte!("Le canevas est déjà comme à ce moment.");
 
 /// Ce qu'une reprise ne rend pas : les accords donnés à une carte. Celle qui
 /// est là garde les siens ; celle qui revient les redemande.
-const ACCORDS: [&str; 3] = ["reseauAccorde", "reseauRefuse", "fichiersConfies"];
+const ACCORDS: [&str; 5] = [
+    "reseauAccorde",
+    "reseauRefuse",
+    "backendAccorde",
+    "backendRefuse",
+    "fichiersConfies",
+];
 
 /// Un élément tel qu'il était : sa place et son texte, ni son code ni son état.
 #[derive(Debug, Clone, PartialEq)]

@@ -29,8 +29,15 @@ pub(crate) const ARCHIVED_TEXT: &str = "Ce projet est archivé : les agents ne t
 pub(crate) const ARCHIVED_TOOL_TEXT: &str =
     "Le projet est archivé : il est en lecture seule pour les agents.";
 
+/// Ce que lit l'agent quand l'humain refuse `titre`, et rien d'autre ne le dit
+/// ainsi : une demande annulée ou sans réponse n'est pas un refus.
+pub(crate) fn refuse(titre: &str) -> String {
+    format!("L'humain a refusé : {titre}.")
+}
+
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 48] = [
+pub(crate) const WRITE_TOOLS: [&str; 52] = [
+    "deposer_document",
     "retenir",
     "oublier",
     "ecrire",
@@ -49,6 +56,7 @@ pub(crate) const WRITE_TOOLS: [&str; 48] = [
     "modifier_carte",
     "essayer_carte",
     "revenir_carte",
+    "backend_carte",
     "enregistrer_modele",
     "publier_evenement",
     "appeler_carte",
@@ -60,6 +68,8 @@ pub(crate) const WRITE_TOOLS: [&str; 48] = [
     "noter_bug",
     "ouvrir_page",
     "agir_page",
+    "agir_bureau",
+    "lancer_bureau",
     "repondre_proposition",
     "montrer_fichier",
     "repondre_annotation",
@@ -102,6 +112,7 @@ pub(crate) fn kind_label(kind: ApprovalKind) -> &'static str {
         ApprovalKind::Flow => "Flux créé par un agent",
         ApprovalKind::Card => "Écriture d'une carte",
         ApprovalKind::Merge => "Travail d'un agent à reprendre",
+        ApprovalKind::Backend => "Droits du back-end d'une carte",
         ApprovalKind::Image => "Image demandée à un service",
         ApprovalKind::ProjectOptions => "Option de projet",
         ApprovalKind::ProjectMethod => tr!("Méthode du projet"),
@@ -306,7 +317,7 @@ impl Chat {
         }
         match tokio::time::timeout(inner.approval_timeout, rx).await {
             Ok(Ok(Some(choice))) if choice == ALLOW => Ok(()),
-            Ok(Ok(_)) => Err(format!("L'humain a refusé : {title}.")),
+            Ok(Ok(_)) => Err(refuse(title)),
             Ok(Err(_)) => Err(format!("La demande a été annulée : {title}.")),
             Err(_) => {
                 let mut st = inner.state.lock().unwrap();
@@ -422,6 +433,7 @@ mod tests {
                 "Flux créé par un agent",
                 "Écriture d'une carte",
                 "Travail d'un agent à reprendre",
+                "Droits du back-end d'une carte",
                 "Image demandée à un service"
             ]
         );

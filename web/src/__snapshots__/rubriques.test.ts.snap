@@ -39,6 +39,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Droits du back-end d'une carte | permission autoriser demander
   Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
@@ -201,6 +202,7 @@ Sécurité et conteneurs [securite, bouclier]
   Approbation : Flux créé par un agent | permission autoriser demander
   Approbation : Écriture d'une carte | permission autoriser demander
   Approbation : Travail d'un agent à reprendre | permission autoriser demander
+  Approbation : Droits du back-end d'une carte | permission autoriser demander
   Approbation : Image demandée à un service | permission autoriser demander
   Approbation : Option ajoutée au projet | permission autoriser demander refuser modèle
   Approbation : Méthode du projet | permission autoriser demander refuser écrire
@@ -345,6 +347,7 @@ Comportement [comportement, reglages]
   Approbation : flux créés par un agent | hériter remplacer
   Approbation : écritures des cartes | hériter remplacer
   Approbation : travail rendu depuis une copie | hériter remplacer
+  Approbation : droits du back-end d'une carte | hériter remplacer
   Approbation : image demandée à un service | hériter remplacer
   Approbation : options ajoutées au projet | hériter remplacer
   Approbation : méthodes du projet | hériter remplacer

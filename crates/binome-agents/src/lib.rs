@@ -21,6 +21,7 @@ pub mod container;
 pub mod depense;
 pub mod detect;
 pub mod ecran;
+pub mod hublot;
 pub mod images;
 pub mod installer;
 pub mod local;

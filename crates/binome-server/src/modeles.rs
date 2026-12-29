@@ -256,6 +256,9 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
         if !m.rust.is_empty() {
             texte.push_str(&format!("\n--- rust ---\n{}", m.rust));
         }
+        if !m.backend.is_empty() {
+            texte.push_str(&format!("\n--- backend ---\n{}", m.backend));
+        }
     }
     Ok(texte)
 }
@@ -479,7 +482,7 @@ pub(crate) fn poser_navigateur(room: &Room, agent_id: &str) -> Result<(), String
 
 /// `creer_carte` avec `modele`.
 pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
-    if ["html", "css", "js", "rust", "manifeste"]
+    if ["html", "css", "js", "rust", "backend", "manifeste"]
         .iter()
         .any(|c| args.get(*c).is_some_and(|v| !v.is_null()))
     {

@@ -203,6 +203,11 @@ impl Bureau {
         std::mem::take(&mut self.etat.resultats)
     }
 
+    /// Aucun changement de taille n'est en route.
+    pub fn taille_prise(&self) -> bool {
+        self.etat.voulue.is_none()
+    }
+
     pub fn changer_taille(&mut self, taille: (u16, u16)) {
         self.etat.voulue = Some(taille);
         self.etat.appliquer_taille(&self.file.handle());

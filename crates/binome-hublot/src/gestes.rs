@@ -73,6 +73,11 @@ const ACTIONS: &[(&str, &[&str])] = &[
     ("wait", &["duration"]),
 ];
 
+/// Les actions qu'un agent peut demander.
+pub fn noms() -> impl Iterator<Item = &'static str> {
+    ACTIONS.iter().map(|(nom, _)| *nom)
+}
+
 /// Vérifie toute la suite pour un écran de cette taille, puis la déplie. Une
 /// faute refuse tout, avec un message qui dit quel geste corriger et comment.
 ///
@@ -136,10 +141,7 @@ pub fn relacher(faits: &[Pas]) -> Vec<Pas> {
 
 /// Les pas d'un geste. L'erreur se lit derrière « Geste 3 ».
 fn deplier(geste: &Value, ecran: (u16, u16)) -> Result<Vec<Pas>, String> {
-    let noms = || {
-        let noms: Vec<_> = ACTIONS.iter().map(|(nom, _)| *nom).collect();
-        noms.join(", ")
-    };
+    let noms = || noms().collect::<Vec<_>>().join(", ");
     let (Some(champs), Some(action)) = (geste.as_object(), geste["action"].as_str()) else {
         return Err(format!(
             " : il faut un objet avec « action », parmi {}.",

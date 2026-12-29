@@ -34,7 +34,7 @@ const LOT_FOYER: u64 = 131_072;
 const MEMOIRE_MIN_MO: u64 = 1024;
 
 /// Pourquoi cet agent ne peut travailler qu'au serveur.
-fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
+fn empechement(plan: &ContainerPlan, place: &Place, externes: &Externes) -> Option<String> {
     if plan.recipe.login.is_none() {
         return Some(tr!(
             "{} garde une connexion entière, que Binome n'envoie pas à un autre ordinateur",
@@ -49,6 +49,8 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
         tr!("sa copie de travail est sur le serveur")
     } else if place.folders.iter().any(|c| c.problem.is_none()) {
         tr!("ses dossiers supplémentaires sont sur le serveur")
+    } else if !externes.plugins.is_empty() {
+        tr!("les outils de ses plugins sont sur le serveur")
     } else {
         return None;
     };
@@ -57,8 +59,12 @@ fn empechement(plan: &ContainerPlan, place: &Place) -> Option<String> {
 
 /// Où cet agent peut aller. Un choix libre se rabat sur le serveur ; un PC
 /// demandé et impossible se dit.
-pub(super) fn choix(plan: &ContainerPlan, place: &Place) -> Result<Choix, String> {
-    match empechement(plan, place) {
+pub(super) fn choix(
+    plan: &ContainerPlan,
+    place: &Place,
+    externes: &Externes,
+) -> Result<Choix, String> {
+    match empechement(plan, place, externes) {
         None => Ok(plan.machine.clone()),
         Some(raison) => au_serveur(&plan.machine, &raison),
     }
@@ -299,6 +305,7 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use binome_store::folders::{Checked, ExtraFolder};
 
     #[test]
     fn qui_ne_peut_travailler_qu_au_serveur_y_va_ou_le_dit() {
@@ -308,6 +315,62 @@ mod tests {
         }
         let dit = au_serveur(&Choix::Seulement("pc".into()), "x").unwrap_err();
         assert!(dit.ends_with("« pc » : x"), "{dit}");
+    }
+
+    #[test]
+    fn ce_qui_retient_un_agent_au_serveur_se_dit() {
+        let mut plan = ContainerPlan {
+            runtime: container::Runtime::new(container::RuntimeKind::Podman, "podman".into()),
+            harness_id: "claude-code",
+            harness_name: "Claude Code",
+            command: "claude".into(),
+            recipe: binome_agents::catalog::agent("claude-code")
+                .and_then(|a| a.container)
+                .unwrap(),
+            pc_home: None,
+            resources: Resources::default(),
+            filtered: false,
+            effective: binome_store::Settings::default().effective(&Default::default(), None),
+            machine: Choix::Auto,
+        };
+        let mut place = Place {
+            partage: None,
+            workdir: "/p".into(),
+            folders: Vec::new(),
+            lecture: false,
+            copie: None,
+            retires: Vec::new(),
+        };
+        let mut externes = Externes::default();
+        assert_eq!(choix(&plan, &place, &externes), Ok(Choix::Auto));
+
+        externes
+            .plugins
+            .push(("/s/meteo".into(), "/plugins/meteo".into()));
+        let ici = Ok(Choix::Seulement(SERVEUR.into()));
+        assert_eq!(choix(&plan, &place, &externes), ici);
+        // Du plus tardif au premier vérifié : chacun parle avant le précédent.
+        let dit =
+            |plan: &ContainerPlan, place: &Place| empechement(plan, place, &externes).unwrap();
+        assert!(dit(&plan, &place).contains("les outils de ses plugins"));
+        let dossier = |problem: Option<String>| Checked {
+            folder: ExtraFolder {
+                path: "/d".into(),
+                name: "d".into(),
+                write: false,
+            },
+            problem,
+        };
+        place.folders.push(dossier(Some("absent".into())));
+        assert!(dit(&plan, &place).contains("les outils de ses plugins"));
+        place.folders.push(dossier(None));
+        assert!(dit(&plan, &place).contains("dossiers supplémentaires"));
+        place.copie = Some("c".into());
+        assert!(dit(&plan, &place).contains("copie de travail"));
+        plan.effective.nested_podman = true;
+        assert!(dit(&plan, &place).contains("Podman"));
+        plan.recipe.login = None;
+        assert!(dit(&plan, &place).starts_with("Claude Code garde une connexion"));
     }
 
     #[test]
@@ -338,7 +401,7 @@ mod tests {
                 partage: None,
                 retires: vec![],
             };
-            choix(&plan, &place)
+            choix(&plan, &place, &Externes::default())
         };
         assert_eq!(juger(false), Ok(Choix::Seulement("pc".into())));
         assert!(juger(true).unwrap_err().contains("Barrière renforcée"));

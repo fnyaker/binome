@@ -16,7 +16,7 @@ use binome_langue::tr;
 pub struct Image {
     /// Le nom que donne le moteur (`localhost/binome-opencode:0123456789ab`).
     pub nom: String,
-    /// `opencode`, `recettes`, `documents`…
+    /// `opencode`, `recettes`, `documents`, `hublot`…
     pub sorte: String,
     pub octets: u64,
     /// Un conteneur, en marche ou non, en est fait.
@@ -29,7 +29,7 @@ pub struct Image {
 fn reconnaitre(nom: &str) -> Option<(&str, &str)> {
     let court = nom.strip_prefix("localhost/").unwrap_or(nom);
     let (sorte, empreinte) = court.strip_prefix("binome-")?.split_once(':')?;
-    let connue = matches!(sorte, "recettes" | "documents")
+    let connue = matches!(sorte, "recettes" | "documents" | "hublot")
         || CATALOG
             .iter()
             .any(|a| a.id == sorte && a.container.is_some());
@@ -104,7 +104,7 @@ mod tests {
         let court = "binome-opencode:0123456789ab";
         assert_eq!(nom_court(court), Some(court));
         assert_eq!(nom_court(&format!("localhost/{court}")), Some(court));
-        for sorte in ["recettes", "documents", "claude-code"] {
+        for sorte in ["recettes", "documents", "hublot", "claude-code"] {
             assert!(nom_court(&format!("binome-{sorte}:0123456789ab")).is_some());
         }
         for autre in [

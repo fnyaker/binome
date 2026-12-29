@@ -9,14 +9,17 @@ let recu: unknown[];
 let cadre: { postMessage: (m: unknown, cible: string) => void };
 let hote: Record<keyof Hote, Mock>;
 let temps: number;
+let prise: { send: Mock; close: Mock; onmessage?: (e: unknown) => void };
 let pont: ReturnType<typeof creerPontHote>;
 
 beforeEach(() => {
   recu = [];
   temps = 1000;
+  prise = { send: vi.fn(), close: vi.fn() };
   cadre = { postMessage: vi.fn((m: unknown, cible: string) => { expect(cible).toBe("*"); recu.push(m); }) };
   hote = {
-    manifeste: vi.fn(() => ({ lit: ["n1"], modifie: ["n2"] })),
+    manifeste: vi.fn(() => ({ lit: ["n1"], modifie: ["n2"], tunnels: ["ecran"] })),
+    relierTunnel: vi.fn(() => prise),
     ecrireEtat: vi.fn(),
     lireElement: vi.fn((id: string) =>
       id === "absent" ? null : { id, sorte: "note", texte: "t", x: 1, y: 2, largeur: 3, hauteur: 4 },
@@ -31,9 +34,12 @@ beforeEach(() => {
     retenir: vi.fn(async () => ({ id: "n1" })),
     historique: vi.fn(async () => [1, 2]),
     appeler: vi.fn(async () => ({ somme: 3 })),
+    appelerBackend: vi.fn(async () => ({ moyenne: 2 })),
     repondre: vi.fn(async () => {}),
     fichiers: vi.fn(async (op: string) => ({ op })),
     ecrireFichier: vi.fn(async () => {}),
+    deposerDocument: vi.fn(async () => ({ document: "e1" })),
+    urlDocument: vi.fn(async () => ({ url: "/d/x" })),
     echap: vi.fn(),
     travail: vi.fn(),
     annuler: vi.fn(),
@@ -54,6 +60,17 @@ const ok = (n: number, valeur: unknown = null) => ({ binome: 1, n, ok: true, val
 const ko = (n: number, erreur: string) => ({ binome: 1, n, ok: false, erreur });
 
 describe("les appels de la carte", () => {
+  it("appelle son back-end", async () => {
+    const args = { nom: "analyser", donnees: { a: 1 }, delai: 500 };
+    expect(await appel(1, "backend.appeler", args)).toEqual(ok(1, { moyenne: 2 }));
+    expect(hote.appelerBackend).toHaveBeenLastCalledWith("analyser", { a: 1 }, 500);
+    await appel(2, "backend.appeler", { nom: "analyser" });
+    expect(hote.appelerBackend).toHaveBeenLastCalledWith("analyser", null, undefined);
+    expect(await appel(3, "backend.appeler", {})).toEqual(ko(3, "« nom » doit être un texte non vide."));
+    expect(await appel(4, "backend.appeler", { nom: "a", delai: 0 })).toEqual(ko(4, "« delai » doit être un entier positif."));
+    expect(hote.appelerBackend).toHaveBeenCalledTimes(2);
+  });
+
   it("écrit l'état au nom de l'humain, dans les limites", async () => {
     expect(await appel(1, "etat.ecrire", { cle: "n", valeur: { a: [1] } })).toEqual(ok(1));
     expect(hote.ecrireEtat).toHaveBeenCalledWith("n", { a: [1] });
@@ -480,5 +497,73 @@ describe("la molette d'une carte", () => {
     for (const m of [null, 3, { ...molette, deltaMode: 3 }, { ...molette, deltaX: "1" }, { ...molette, deltaY: NaN }, { ...molette, x: Infinity }, { ...molette, y: undefined }])
       dire(m);
     expect(hote.molette).not.toHaveBeenCalled();
+  });
+});
+
+describe("les documents", () => {
+  it("déposent un Blob par le moteur", async () => {
+    const contenu = new Blob(["abc"]);
+    expect(await appel(1, "documents.deposer", { contenu, nom: "a.csv", type: "text/csv" })).toEqual(
+      ok(1, { document: "e1" }),
+    );
+    expect(hote.deposerDocument).toHaveBeenCalledWith(contenu, "a.csv", "text/csv");
+    await appel(2, "documents.deposer", { contenu, nom: "a" });
+    expect(hote.deposerDocument).toHaveBeenLastCalledWith(contenu, "a", "");
+    expect(await appel(3, "documents.deposer", { contenu: "abc", nom: "a" })).toEqual(
+      ko(3, "« contenu » doit être un Blob."),
+    );
+    expect(await appel(4, "documents.deposer", { contenu })).toEqual(ko(4, "« nom » doit être un texte non vide."));
+    expect(hote.deposerDocument).toHaveBeenCalledTimes(2);
+  });
+
+  it("donnent leur adresse", async () => {
+    const reference = { document: "e1", nom: "a.png", type: "image/png" };
+    expect(await appel(1, "documents.url", { ...reference, taille: 3 })).toEqual(ok(1, { url: "/d/x" }));
+    expect(hote.urlDocument).toHaveBeenCalledWith(reference);
+    await appel(2, "documents.url", { document: "e1" });
+    expect(hote.urlDocument).toHaveBeenLastCalledWith({ document: "e1", nom: "", type: "" });
+    expect(await appel(3, "documents.url", {})).toEqual(ko(3, "« document » doit être un texte non vide."));
+  });
+});
+
+describe("les tunnels", () => {
+  const dire = (m: object) => pont.recevoir({ source: cadre, data: { binome: 1, ...m } });
+
+  it("passe les octets par transfert, hors de la limite des appels", () => {
+    dire({ tunnel: 1, ouvrir: "ecran" });
+    expect(hote.relierTunnel).toHaveBeenCalledWith("ecran");
+    prise.onmessage!({ data: '{"mode":"complet"}' });
+    prise.onmessage!({ data: '{"ouvert":true}' });
+    expect(recu).toEqual([{ binome: 1, tunnel: 1, ouvert: true }]);
+    const octets = new ArrayBuffer(3);
+    prise.onmessage!({ data: octets });
+    expect(cadre.postMessage).toHaveBeenLastCalledWith({ binome: 1, tunnel: 1, octets }, "*", [octets]);
+    for (let n = 1; n <= 200; n++) dire({ tunnel: 1, n, octets: new ArrayBuffer(1) });
+    expect(prise.send).toHaveBeenCalledTimes(200);
+    expect(recu).toHaveLength(202);
+  });
+
+  it("les ferme quand la carte se recharge ou s'en va", () => {
+    for (const partir of [() => dire({ signal: "pret" }), () => pont.nouveauChargement(), () => pont.fermer()]) {
+      dire({ tunnel: 1, ouvrir: "ecran" });
+      prise.close.mockClear();
+      partir();
+      expect(prise.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("perd ce qui arrive pour une carte retirée", () => {
+    let present = true;
+    const p = creerPontHote(hote as unknown as Hote, () => (present ? cadre : null), () => temps);
+    p.recevoir({ source: cadre, data: { binome: 1, tunnel: 1, ouvrir: "ecran" } });
+    present = false;
+    prise.onmessage!({ data: new ArrayBuffer(1) });
+    expect(recu).toEqual([]);
+  });
+
+  it("refuse un tunnel que le manifeste ne nomme pas", () => {
+    dire({ tunnel: 4, ouvrir: "son" });
+    expect(recu).toEqual([{ binome: 1, tunnel: 4, refus: "La carte n'a pas de tunnel « son » : ajoute-le à manifeste.tunnels." }]);
+    expect(hote.relierTunnel).not.toHaveBeenCalled();
   });
 });

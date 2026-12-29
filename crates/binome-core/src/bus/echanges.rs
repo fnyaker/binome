@@ -141,6 +141,7 @@ mod tests {
                 "table",
                 "selection",
                 "fichier",
+                "document",
                 "texte",
                 "avancement"
             ]
@@ -160,8 +161,37 @@ mod tests {
             "appeler",
             "repondre",
             "flux.lancer",
+            "documents.deposer",
+            "documents.lire",
+            "documents.url",
+            "tunnel",
         ] {
             assert!(guide.contains(&format!("binome.{f}")), "{f}");
+        }
+    }
+
+    #[test]
+    fn a_document_is_told_by_its_whole_reference() {
+        let bon =
+            json!({ "document": "0a".repeat(32), "nom": "a", "type": "text/csv", "taille": 0 });
+        assert_eq!(valider(&json!("document"), &bon), Ok(()));
+        for (cle, faux) in [
+            ("document", json!("0A".repeat(32))),
+            ("document", json!("0a".repeat(31))),
+            ("document", json!(format!("{}/", "0a".repeat(32)))),
+            ("nom", json!("")),
+            ("type", json!("")),
+            ("taille", json!(-1)),
+            ("taille", json!(1.5)),
+        ] {
+            let mut v = bon.clone();
+            v[cle] = faux;
+            assert!(valider(&json!("document"), &v).is_err(), "{v}");
+        }
+        for cle in ["document", "nom", "type", "taille"] {
+            let mut v = bon.clone();
+            v.as_object_mut().unwrap().remove(cle);
+            assert!(valider(&json!("document"), &v).is_err(), "sans {cle}");
         }
     }
 
@@ -182,7 +212,7 @@ mod tests {
         );
         assert_eq!(
             Manifest::lire(&json!({ "ecoute": { "x": "nombre" } })).unwrap_err(),
-            "manifeste.ecoute : le schéma de « x » est invalide : type d'échange inconnu : « nombre » (types : valeur, mesures, table, selection, fichier, texte, avancement)"
+            "manifeste.ecoute : le schéma de « x » est invalide : type d'échange inconnu : « nombre » (types : valeur, mesures, table, selection, fichier, document, texte, avancement)"
         );
     }
 

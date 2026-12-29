@@ -72,6 +72,7 @@ async fn demander(c: Contenu, entetes: &[(&str, &str)]) -> (u16, HeaderMap, Vec<
     let s = Service {
         politique: POLITIQUE,
         telecharger: false,
+        sorte: None,
     };
     let r = servir(c, &h, &s);
     let (statut, entetes) = (r.status().as_u16(), r.headers().clone());
@@ -141,6 +142,7 @@ async fn a_file_cut_meanwhile_does_not_pass_for_whole() {
     let s = Service {
         politique: POLITIQUE,
         telecharger: true,
+        sorte: None,
     };
     let r = servir(c, &HeaderMap::new(), &s);
     assert!(

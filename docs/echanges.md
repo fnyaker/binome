@@ -20,6 +20,7 @@ d'autre à changer pour ajouter un type ou préciser une règle.
 | Quelque chose qui arrive : mesure, clic, fin de calcul | `binome.emettre`, `binome.ecouter`, `binome.historique` |
 | Demander à une autre carte et attendre sa réponse | `binome.appeler`, `binome.repondre` |
 | Faire faire plusieurs étapes, avec un agent, un script ou l'accord de l'humain | `binome.flux.lancer` ([flux.md](flux.md) § 8) |
+| Des octets en continu : son, image, mesures rapides | `binome.tunnel` ([back-end.md](back-end.md) § 4) |
 | L'état d'une seule carte | `binome.etat` |
 
 ## 2. Un canal
@@ -83,6 +84,7 @@ Un sujet se déclare avec un type, à la place d'un schéma :
 | `table` | des lignes entières, remplacées à chaque envoi : brochage, cotes, nomenclature, résultats : `{"colonnes": ["Broche", "Signal"], "lignes": [{"Broche": "PA4", "Signal": "CS"}]}` |
 | `selection` | ce que l'humain a choisi, à montrer partout ; ids vide : plus rien : `{"ids": ["R12", "C3"], "sorte": "composant"}` |
 | `fichier` | un fichier à ouvrir ou à montrer, à une ligne ou une page : `{"chemin": "src/main.rs", "ligne": 10, "fin": 24}` |
+| `document` | un gros contenu déposé (tableur, PDF, image, son), par sa référence ; `binome.documents` le dépose et le lit ([back-end.md](back-end.md) § 5) : `{"document": "<sha-256>", "nom": "mesures.csv", "type": "text/csv", "taille": 48210}` |
 | `texte` | un texte entier ; format : texte, markdown, mermaid, json… : `{"texte": "flowchart LR\n  A --> B", "format": "mermaid"}` |
 | `avancement` | où en est un travail long ; progression de 0 à 1 : `{"nom": "Compilation", "etat": "en-cours", "progression": 0.4}` |
 
@@ -114,6 +116,8 @@ Un flux de travail se sert des mêmes sujets et des mêmes types : son étape
 - `appeler_carte` : une question à une carte ;
 - `publier_evenement`, `lire_evenements`, `lister_sujets` : voir
   [cartes.md](cartes.md) § 12 ;
+- `lire_document`, `deposer_document` : un gros contenu, sans qu'il entre dans
+  leur contexte ([back-end.md](back-end.md) § 5) ;
 - `essayer_carte` : l'échange pour de vrai, voir [cartes.md](cartes.md) § 5.
 
 ## Tests

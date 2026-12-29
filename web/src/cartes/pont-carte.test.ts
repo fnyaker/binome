@@ -440,6 +440,19 @@ describe("les échanges standard", () => {
     await expect(q).rejects.toThrow("Pas de réponse");
   });
 
+  it("appelle son back-end", async () => {
+    const p = pont.binome.backend.appeler("analyser", { a: 1 }, { delai: 500 });
+    const q = pont.binome.backend.appeler("analyser");
+    expect(appels()).toEqual([
+      { binome: 1, n: 1, op: "backend.appeler", args: { nom: "analyser", donnees: { a: 1 }, delai: 500 } },
+      { binome: 1, n: 2, op: "backend.appeler", args: { nom: "analyser", donnees: null, delai: undefined } },
+    ]);
+    repondre(1, 3);
+    refuser(2, "KeyError: 'a'");
+    await expect(p).resolves.toBe(3);
+    await expect(q).rejects.toThrow("KeyError: 'a'");
+  });
+
   it("répond aux questions du sujet, que les abonnés ordinaires ne voient pas", async () => {
     const abonne = vi.fn();
     void pont.binome.ecouter("calcul", abonne);
@@ -561,6 +574,51 @@ describe("les fichiers", () => {
     pont.recevoir({ data: { binome: 1, n: 1, ok: true, valeur: { sorte: "url", url: "/f/a", texte: true } }, source: parent });
     await expect(t).resolves.toBe("x");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("dépose un document, quel que soit son contenu", async () => {
+    const depose = async (n: number, contenu: Parameters<typeof pont.binome.documents.deposer>[0], options?: { nom?: string; type?: string }) => {
+      const p = pont.binome.documents.deposer(contenu, options);
+      const envoi = appels()[n - 1] as { op: string; args: { contenu: Blob; nom: string; type: string } };
+      const reference = { document: `e${n}`, nom: "x", type: "y", taille: 1 };
+      depuisParent({ binome: 1, n, ok: true, valeur: reference });
+      await expect(p).resolves.toEqual(reference);
+      expect(envoi.op).toBe("documents.deposer");
+      expect(envoi.args.contenu).toBeInstanceOf(Blob);
+      const { contenu: blob, ...reste } = envoi.args;
+      return [blob.size, reste];
+    };
+    expect(await depose(1, "été")).toEqual([5, { nom: "document", type: "text/plain" }]);
+    expect(await depose(2, new Uint8Array([1, 2]))).toEqual([2, { nom: "document", type: "" }]);
+    expect(await depose(3, new Uint8Array([1, 2, 3]).buffer)).toEqual([3, { nom: "document", type: "" }]);
+    expect(await depose(4, new File(["abcd"], "a.png", { type: "image/png" }))).toEqual([4, { nom: "a.png", type: "image/png" }]);
+    expect(await depose(5, new Blob(["a"]))).toEqual([1, { nom: "document", type: "" }]);
+    expect(await depose(6, new File(["a"], "a.png", { type: "image/png" }), { nom: "b", type: "t" })).toEqual([1, { nom: "b", type: "t" }]);
+    await expect(pont.binome.documents.deposer({} as Blob)).rejects.toThrow(
+      "Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets.",
+    );
+    expect(appels()).toHaveLength(6);
+  });
+
+  it("donne l'adresse d'un document et le lit", async () => {
+    const charger = vi.fn(async (url: string) =>
+      url.includes("absent") ? new Response("", { status: 404 }) : new Response(new Uint8Array([7, 8]), { status: 200 }),
+    );
+    pont.arreter();
+    pont = installerPont(init(), { fenetre: window, parent, charger });
+    const reference = { document: "e1", nom: "a.bin", type: "image/png", taille: 2 };
+    const u = pont.binome.documents.url(reference);
+    expect(appels()).toEqual([{ binome: 1, n: 1, op: "documents.url", args: { document: "e1", nom: "a.bin", type: "image/png" } }]);
+    depuisParent({ binome: 1, n: 1, ok: true, valeur: { url: "/d/j/e1/a.bin" } });
+    const adresse = new URL("/d/j/e1/a.bin", window.location.href).href;
+    await expect(u).resolves.toBe(adresse);
+    const l = pont.binome.documents.lire(reference);
+    depuisParent({ binome: 1, n: 2, ok: true, valeur: { url: "/d/j/e1/a.bin" } });
+    expect(octets(await l)).toEqual([7, 8]);
+    expect(charger).toHaveBeenCalledWith(adresse);
+    const absent = pont.binome.documents.lire({ ...reference, nom: "absent" });
+    depuisParent({ binome: 1, n: 3, ok: true, valeur: { url: "/d/j/e1/absent" } });
+    await expect(absent).rejects.toThrow("Lecture impossible : « absent » (404).");
   });
 
   it("donne l'adresse d'un fichier et liste ceux d'un motif", async () => {
@@ -927,6 +985,7 @@ describe("le script du pont", () => {
       'import { type Canal, creerCanal } from "./canal";',
       'import { isoler } from "./isolement";',
       'import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";',
+      'import { type Tunnel, creerTunnelsCarte } from "./tunnel-carte";',
       'import { traduirePage } from "./page-traduite";',
       'import { texte } from "./textes-pont";',
     ]);
@@ -939,7 +998,7 @@ describe("le script du pont", () => {
     expect(imports("cartes/textes-pont")).toEqual(["../langues/petit", "./pont.en.json"]);
     const servis = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && /\/petit"/.test(readFileSync(f, "utf8")));
     expect(servis.filter((f) => !/^src\/(bibliotheques|fenetre)\//.test(f)).sort()).toEqual(["src/cartes/pont-carte.ts", "src/cartes/textes-pont.ts"]);
-    for (const module of ["canal", "isolement", "module-rust", "page-traduite"]) {
+    for (const module of ["canal", "isolement", "module-rust", "page-traduite", "tunnel-carte"]) {
       expect(imports(`cartes/${module}`).filter((i) => i !== "./textes-pont")).toEqual([]);
       const autres = globSync("src/**/*.{ts,tsx}").filter((f) => !f.endsWith(".test.ts") && readFileSync(f, "utf8").includes(`/${module}"`));
       expect(autres).toEqual(["src/cartes/pont-carte.ts"]);
@@ -1023,5 +1082,26 @@ describe("la molette et le touchpad dans une carte", () => {
     pont.arreter();
     expect(rouler(document.body, { deltaY: 4 })).toBe(true);
     expect(relayes()).toEqual([]);
+  });
+});
+
+describe("un tunnel", () => {
+  const dits = () => envoyes.filter((m) => (m as { tunnel?: number }).tunnel);
+
+  it("passe par le pont, et une erreur de la carte se signale", () => {
+    const t = pont.binome.tunnel("ecran");
+    expect(t.nom).toBe("ecran");
+    expect(dits()).toEqual([{ binome: 1, tunnel: 1, ouvrir: "ecran" }]);
+    t.surOuverture = () => { throw new Error("cassé"); };
+    depuisParent({ binome: 1, tunnel: 1, ouvert: true });
+    depuisParent({ binome: 1, tunnel: 1, refus: "Non." });
+    expect(signaux("erreur").map((s) => (s as { erreur: { message: string; champ: string } }).erreur)).toMatchObject([
+      { message: "Error: cassé", champ: "js" },
+      { message: "Non.", champ: "js" },
+    ]);
+    void t.envoyer(new Uint8Array([1, 2]));
+    const { octets, ...reste } = dits()[1] as { octets: ArrayBuffer };
+    expect(reste).toEqual({ binome: 1, tunnel: 1, n: 1 });
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.anything(), "*", [octets]);
   });
 });

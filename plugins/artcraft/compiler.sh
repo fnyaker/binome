@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compile une appli pour le web depuis ses sources, au commit de son appli.json.
-# Usage : compiler.sh <wordcraft|gridcraft|deckcraft> <dossier de travail> <sortie>
+# Usage : compiler.sh <wordcraft|gridcraft|deckcraft|photocraft> <dossier de travail> <sortie>
 #
 # Compter un quart d'heure et une dizaine de Gio de disque par appli. Il faut git,
 # node, et Rust 1.95 ou plus (rustup target add wasm32-unknown-unknown).
@@ -16,7 +16,7 @@ appli=$1
 mkdir -p "$2" "$3"
 travail=$(cd "$2" && pwd) sortie=$(cd "$3" && pwd)
 
-champ() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]' "$ici/$appli/appli.json" "$1"; }
+champ() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]] ?? ""' "$ici/$appli/appli.json" "$1"; }
 
 # Un dépôt à un commit fixe, sans son histoire.
 prendre() {
@@ -50,8 +50,23 @@ export PATH=$travail/outils/bin:$PATH
 
 rm -rf "$sortie/snippets" "$sortie/licences"
 # Avant de compiler : une licence à lire arrête tout, autant le savoir tout de suite.
-node "$ici/licences.mjs" "$sources" "$i18n" "$appli-web" "$sortie/licences"
-(cd "$sources" && cargo build --release --locked --target wasm32-unknown-unknown -p "$appli-web")
+outil=$(champ outil)
+[[ $outil =~ ^[a-z-]*$ ]] || non "Outil illisible : « $outil »."
+[ -z "$outil" ] || [ "$(uname -m)" = x86_64 ] || non "Compile sur un processeur x86_64."
+node "$ici/licences.mjs" "$sources" "$i18n" "$sortie/licences" "$appli-web" $outil
+# `profil` : celui que ses auteurs prennent pour le navigateur, s'il n'est pas « release ».
+profil=$(champ profil)
+[[ $profil =~ ^[a-z-]*$ ]] || non "Profil illisible : « $profil »."
+(cd "$sources" && cargo build --profile "${profil:-release}" --locked --target wasm32-unknown-unknown -p "$appli-web")
 wasm-bindgen --target web --weak-refs --no-typescript --out-dir "$sortie" \
-  "$sources/target/wasm32-unknown-unknown/release/$appli-web.wasm"
+  "$sources/target/wasm32-unknown-unknown/${profil:-release}/$appli-web.wasm"
+# Le programme sans fenêtre que les agents pilotent, sans la carte graphique que
+# leur conteneur n'a pas.
+if [ -n "$outil" ]; then
+  (cd "$sources" && cargo build --release --locked -p "$outil" --no-default-features)
+  strip -o "$sortie/$outil-x86_64" "$sources/target/release/$outil"
+  # Les conteneurs de Binome sont en Debian 12 : glibc 2.36 au plus.
+  trop=$(objdump -T "$sortie/$outil-x86_64" | awk '$2 != "w"' | grep -oE 'GLIBC_2\.[0-9]+' | sort -Vu | tail -1)
+  [ "$(printf '%s\n' "$trop" GLIBC_2.36 | sort -V | tail -1)" = GLIBC_2.36 ] || non "$outil demande $trop : compile sur un système plus ancien."
+fi
 echo "Fait. Ensuite : $ici/emballer.sh $appli $sortie <sortie.binome-plugin>"

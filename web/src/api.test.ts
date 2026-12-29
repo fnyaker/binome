@@ -630,6 +630,25 @@ describe("cartes", () => {
     ]);
   });
 
+  it("dépose le document d'une carte tel quel, et donne son adresse", async () => {
+    sessionStorage.setItem("binome.token", "tok");
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ document: "e1" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const contenu = new Blob(["octets"]);
+    await expect(api.carte.deposerDocument("p 1", "c1", contenu, "a b.csv", "text/csv")).resolves.toEqual({ document: "e1" });
+    await expect(api.carte.urlDocument("p 1", "c1", { document: "e1", nom: "a b", type: "t/x" })).resolves.toEqual({ document: "e1" });
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]).toEqual([
+      "/api/projects/p%201/cartes/c1/documents/deposer?nom=a+b.csv&type=text%2Fcsv",
+      { method: "POST", headers: { "x-binome-token": "tok", "x-binome-acteur": expect.any(String) }, body: contenu },
+    ]);
+    expect([calls[1][0], calls[1][1].method]).toEqual(["/api/projects/p%201/cartes/c1/documents/url?document=e1&nom=a+b&type=t%2Fx", "GET"]);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Document trop gros.", { status: 413 })));
+    await expect(api.carte.deposerDocument("p1", "c1", contenu, "a", "")).rejects.toThrow(/^Document trop gros\.$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    await expect(api.carte.deposerDocument("p1", "c1", contenu, "a", "")).rejects.toThrow(/^Erreur 502$/);
+  });
+
   it("dépose un fichier tel quel, avec son nom et sa place", async () => {
     sessionStorage.setItem("binome.token", "tok");
     const fetch = vi.fn(async () => new Response(JSON.stringify({ chemin: "deposes/a.png", carte: "c9" }), { status: 200 }));

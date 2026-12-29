@@ -24,6 +24,10 @@ pub struct Carte {
     /// sans redemander (`docs/cartes.md` § 5).
     pub confies: Vec<String>,
     pub couleurs: Vec<String>,
+    /// Les droits du back-end que l'humain a permis, et ceux qu'il a refusés
+    /// (voir [`super::Backend::droits`]).
+    pub backend_accorde: Vec<String>,
+    pub backend_refuse: Vec<String>,
 }
 
 /// Crée une carte ; rend son id.
@@ -39,8 +43,8 @@ pub fn creer(
     let id = ops::create_element(doc, canevas, kind::CARTE, x, y, w, h, titre)?;
     let e = ops::element(doc, &id)?;
     for champ in Champ::TOUS {
-        // Une carte sans Rust reste comme avant.
-        if champ == Champ::Rust && code.rust.is_empty() {
+        // Une carte qui ne s'en sert pas reste comme avant.
+        if champ.facultatif() && code.champ(champ).is_empty() {
             continue;
         }
         let t = e.insert_container(champ.nom(), LoroText::new())?;
@@ -87,6 +91,7 @@ pub fn lire(doc: &LoroDoc, id: &str) -> Result<Carte> {
             css: texte("css"),
             js: texte("js"),
             rust: texte("rust"),
+            backend: texte("backend"),
         },
         manifeste: Manifest::lire(&v["manifeste"]).unwrap_or_default(),
         etat: v["etat"].as_object().cloned().unwrap_or_default(),
@@ -95,6 +100,8 @@ pub fn lire(doc: &LoroDoc, id: &str) -> Result<Carte> {
         refuse: liste("reseauRefuse"),
         confies: liste("fichiersConfies").unwrap_or_default(),
         couleurs: liste("couleursPropres").unwrap_or_default(),
+        backend_accorde: liste("backendAccorde").unwrap_or_default(),
+        backend_refuse: liste("backendRefuse").unwrap_or_default(),
     })
 }
 
@@ -150,7 +157,7 @@ pub fn editer(doc: &LoroDoc, id: &str, editions: &[Edition]) -> Result<()> {
 pub fn remettre(doc: &LoroDoc, id: &str, code: &Code) -> Result<()> {
     let e = carte(doc, id)?;
     for champ in Champ::TOUS {
-        if champ == Champ::Rust && code.rust.is_empty() && e.get("rust").is_none() {
+        if champ.facultatif() && code.champ(champ).is_empty() && e.get(champ.nom()).is_none() {
             continue;
         }
         // Sans délai imparti, le calcul de la différence ne peut pas échouer.
@@ -261,18 +268,23 @@ mod tests {
         let place = (0.0, 0.0, 1.0, 1.0);
         let vide = Manifest::default();
         let id = creer(&doc, "root", place, "", &code("a", "", ""), &vide, None).unwrap();
-        let a_rust = |id: &str| json(&doc)["elements"][id].get("rust").is_some();
+        let a_rust = |id: &str| {
+            let e = &json(&doc)["elements"][id];
+            assert_eq!(e.get("rust").is_some(), e.get("backend").is_some());
+            e.get("rust").is_some()
+        };
         remettre(&doc, &id, &code("b", "", "")).unwrap();
         assert!(!a_rust(&id));
         let avec = Code {
             rust: "fn f() {}".into(),
+            backend: "import binome".into(),
             ..code("b", "", "")
         };
         remettre(&doc, &id, &avec).unwrap();
         assert_eq!(lire(&doc, &id).unwrap().code, avec);
         // Le retirer vide son texte.
         remettre(&doc, &id, &code("b", "", "")).unwrap();
-        assert_eq!(lire(&doc, &id).unwrap().code.rust, "");
+        assert_eq!(lire(&doc, &id).unwrap().code, code("b", "", ""));
         let id = creer(&doc, "root", place, "", &avec, &vide, None).unwrap();
         assert!(a_rust(&id));
         assert_eq!(lire(&doc, &id).unwrap().code, avec);
@@ -317,10 +329,16 @@ mod tests {
         ecrire_valeur(&doc, &id, "reseauRefuse", Some(&json!(["https://b.fr"]))).unwrap();
         ecrire_valeur(&doc, &id, "couleursPropres", Some(&json!(["red"]))).unwrap();
         ecrire_valeur(&doc, &id, "manifeste", Some(&json!({ "modifie": ["n"] }))).unwrap();
+        ecrire_valeur(&doc, &id, "backendAccorde", Some(&json!(["reseau"]))).unwrap();
+        ecrire_valeur(&doc, &id, "backendRefuse", Some(&json!(["toujours"]))).unwrap();
         let c = lire(&doc, &id).unwrap();
         assert_eq!(c.accorde, Some(vec!["https://a.fr".to_string()]));
         assert_eq!(c.refuse, Some(vec!["https://b.fr".to_string()]));
         assert_eq!(c.couleurs, ["red"]);
+        assert_eq!(
+            (c.backend_accorde, c.backend_refuse),
+            (vec!["reseau".to_string()], vec!["toujours".to_string()])
+        );
         assert_eq!(c.manifeste.modifie, ["n"]);
         ecrire_valeur(&doc, &id, "reseauAccorde", None).unwrap();
         ecrire_valeur(&doc, &id, "couleursPropres", None).unwrap();

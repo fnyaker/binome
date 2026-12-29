@@ -3,11 +3,13 @@
 //! remplacements ciblés, l'heuristique des couleurs écrites en dur, la page
 //! servie et les opérations sur le document sont dans les sous-modules.
 
+mod backend;
 mod couleurs;
 mod doc;
 mod page;
 mod remplacements;
 mod textes;
+mod tunnels;
 
 use binome_langue::tr;
 use std::collections::HashSet;
@@ -21,11 +23,13 @@ use crate::fichiers::{self, Chemin, Motif};
 use crate::recettes;
 use crate::schema;
 
+pub use backend::{AccesProjet, Backend, ECRAN, Programme};
 pub use couleurs::couleurs_en_dur;
 pub use doc::{Carte, creer, ecrire_etat, ecrire_valeur, editer, lire, remettre, texte};
 pub use page::{Page, page};
 pub use remplacements::{Edition, Remplacement, lire_remplacements, planifier};
 pub use textes::{Textes, resumer as resumer_textes};
+pub use tunnels::{Groupe, Mode, Tunnel};
 
 /// Taille par défaut d'une carte.
 pub const LARGEUR: f64 = 360.0;
@@ -40,10 +44,18 @@ pub enum Champ {
     /// Le module Rust de la carte, compilé en WASM (docs/rust.md). La plupart
     /// n'en ont pas : son texte n'est créé que s'il sert.
     Rust,
+    /// Le programme de son back-end (docs/back-end.md), de même facultatif.
+    Backend,
 }
 
 impl Champ {
-    pub const TOUS: [Champ; 4] = [Champ::Html, Champ::Css, Champ::Js, Champ::Rust];
+    pub const TOUS: [Champ; 5] = [
+        Champ::Html,
+        Champ::Css,
+        Champ::Js,
+        Champ::Rust,
+        Champ::Backend,
+    ];
 
     /// Le nom du champ, qui est aussi sa clé dans le document.
     pub fn nom(self) -> &'static str {
@@ -52,7 +64,13 @@ impl Champ {
             Champ::Css => "css",
             Champ::Js => "js",
             Champ::Rust => "rust",
+            Champ::Backend => "backend",
         }
+    }
+
+    /// Son texte n'existe dans le document que s'il sert.
+    pub fn facultatif(self) -> bool {
+        matches!(self, Champ::Rust | Champ::Backend)
     }
 
     pub fn depuis(nom: &str) -> Option<Champ> {
@@ -67,6 +85,7 @@ pub struct Code {
     pub css: String,
     pub js: String,
     pub rust: String,
+    pub backend: String,
 }
 
 impl Code {
@@ -76,6 +95,7 @@ impl Code {
             Champ::Css => &self.css,
             Champ::Js => &self.js,
             Champ::Rust => &self.rust,
+            Champ::Backend => &self.backend,
         }
     }
 
@@ -85,6 +105,7 @@ impl Code {
             Champ::Css => &mut self.css,
             Champ::Js => &mut self.js,
             Champ::Rust => &mut self.rust,
+            Champ::Backend => &mut self.backend,
         }
     }
 }
@@ -135,6 +156,8 @@ pub struct Manifest {
     /// Les sujets du bus que la carte publie et ceux qu'elle écoute.
     pub publie: Vec<Sujet>,
     pub ecoute: Vec<Sujet>,
+    /// Ses tunnels, vers son back-end et d'autres cartes (`docs/back-end.md`).
+    pub tunnels: Vec<Tunnel>,
     /// Les motifs des fichiers que la carte lit, et de ceux qu'elle écrit
     /// (écrire permet de lire), voir `docs/cartes.md` § 14.
     pub fichiers: Vec<Motif>,
@@ -177,6 +200,8 @@ pub struct Manifest {
     pub flux: Vec<String>,
     /// La carte montre les flux du projet et leur éditeur.
     pub editeur_flux: bool,
+    /// Le programme de la carte, dans son conteneur (`docs/back-end.md`).
+    pub backend: Option<Backend>,
     /// La carte pose la question d'une étape : l'exécution et l'étape.
     pub demande_flux: Option<(String, String)>,
     /// Les textes de la carte dans d'autres langues.
@@ -203,6 +228,7 @@ impl Manifest {
                 "crates" => m.crates = textes(cle, valeur)?,
                 "publie" => m.publie = bus::lire_sujets(cle, valeur)?,
                 "ecoute" => m.ecoute = bus::lire_sujets(cle, valeur)?,
+                "tunnels" => m.tunnels = tunnels::lire(valeur)?,
                 "fichiers" => m.fichiers = fichiers::lire_motifs(cle, valeur)?,
                 "fichiersEcrits" => m.fichiers_ecrits = fichiers::lire_motifs(cle, valeur)?,
                 "apercu" => m.apercu = Some(recette(valeur)?),
@@ -277,6 +303,7 @@ impl Manifest {
                         .as_bool()
                         .ok_or("manifeste.editeurFlux vaut true ou false.")?;
                 }
+                "backend" => m.backend = Some(Backend::lire(valeur)?),
                 "demandeFlux" => {
                     let lire = |c: &str| Some(valeur.get(c)?.as_str()?.to_string());
                     let deux = lire("execution").zip(lire("etape"));
@@ -290,12 +317,23 @@ impl Manifest {
                 }
                 autre => {
                     return Err(format!(
-                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
+                        "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes, backend."
                     ));
                 }
             }
         }
+        if m.est_hublot() && m.tunnel(ECRAN).is_none_or(|t| t.mode != Mode::Complet) {
+            return Err(
+                "Un bureau Hublot demande son tunnel : ajoute \"tunnels\": { \"ecran\": \"complet\" } au manifeste."
+                    .into(),
+            );
+        }
         Ok(m)
+    }
+
+    /// La carte est un bureau (`docs/hublot.md`).
+    pub fn est_hublot(&self) -> bool {
+        self.backend.as_ref().is_some_and(Backend::est_hublot)
     }
 
     /// Le manifeste en JSON, sans les listes vides.
@@ -317,6 +355,9 @@ impl Manifest {
             if !liste.is_empty() {
                 o.insert(cle.into(), bus::sujets_json(liste));
             }
+        }
+        if !self.tunnels.is_empty() {
+            o.insert("tunnels".into(), tunnels::json(&self.tunnels));
         }
         for (cle, liste) in [
             ("fichiers", &self.fichiers),
@@ -371,6 +412,9 @@ impl Manifest {
         }
         if self.editeur_flux {
             o.insert("editeurFlux".into(), json!(true));
+        }
+        if let Some(backend) = &self.backend {
+            o.insert("backend".into(), backend.json());
         }
         if let Some((execution, etape)) = &self.demande_flux {
             o.insert(
@@ -433,6 +477,11 @@ impl Manifest {
     /// La carte écoute-t-elle ce sujet ?
     pub fn ecoute_sujet(&self, sujet: &str) -> bool {
         self.ecoute.iter().any(|s| s.nom == sujet)
+    }
+
+    /// Le tunnel de ce nom, si la carte le déclare.
+    pub fn tunnel(&self, nom: &str) -> Option<&Tunnel> {
+        self.tunnels.iter().find(|t| t.nom == nom)
     }
 
     /// La carte peut-elle lire l'élément `id` ? (`modifie` permet de lire.)
@@ -676,7 +725,8 @@ impl Reseau {
 /// carte qui a des `fichiers` joint aussi sa propre origine, qui lui sert ses
 /// gros fichiers (et rien d'autre de secret). Une carte à `ouvrier` peut en
 /// lancer un, écrit par elle (`blob:`) : il hérite de cette politique et ne sort
-/// donc pas plus que la page. Une carte à module `rust` peut lancer du WASM, mais
+/// donc pas plus que la page. Toute carte lit les documents déposés dans son
+/// projet, sous `/d/` et là seulement (`docs/back-end.md` § 5). Une carte à module `rust` peut lancer du WASM, mais
 /// plus évaluer du texte (`eval`) : elle en a moins que les autres, pas plus.
 pub fn csp(
     origine: &str,
@@ -685,10 +735,9 @@ pub fn csp(
     ouvrier: bool,
     rust: bool,
 ) -> String {
-    let mut connect: Vec<&str> = Vec::new();
-    if fichiers || ouvrier {
-        connect.push(origine);
-    }
+    let documents = format!("{origine}/d/");
+    let siens = |tout: bool| if tout { origine } else { documents.as_str() };
+    let mut connect = vec![siens(fichiers || ouvrier)];
     let img = match reseau {
         Some(o) if !o.is_empty() => {
             connect.extend(o.iter().map(String::as_str));
@@ -696,16 +745,8 @@ pub fn csp(
         }
         _ => String::new(),
     };
-    let connect = if connect.is_empty() {
-        "'none'".to_string()
-    } else {
-        connect.join(" ")
-    };
-    let media = if fichiers {
-        format!("{origine} data: blob:")
-    } else {
-        "data: blob:".into()
-    };
+    let connect = connect.join(" ");
+    let media = siens(fichiers);
     let ouvriers = if ouvrier { "blob:" } else { "'none'" };
     // Le script de l'ouvrier d'`occt` évalue le sien.
     let eval = if rust && !ouvrier {
@@ -714,7 +755,7 @@ pub fn csp(
         "'unsafe-eval'"
     };
     format!(
-        "default-src 'none'; script-src 'unsafe-inline' {eval} {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media}; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
+        "default-src 'none'; script-src 'unsafe-inline' {eval} {origine}; style-src 'unsafe-inline' {origine}; font-src {origine}; img-src {origine} data: blob:{img}; media-src {media} data: blob:; connect-src {connect}; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {ouvriers}"
     )
 }
 
@@ -737,10 +778,10 @@ mod tests {
     use crate::ops;
 
     #[test]
-    fn the_three_fields_have_their_name() {
+    fn the_fields_have_their_name() {
         assert_eq!(
             Champ::TOUS.map(Champ::nom),
-            ["html", "css", "js", "rust"],
+            ["html", "css", "js", "rust", "backend"],
             "aussi les clés du document"
         );
         assert_eq!(Champ::depuis("css"), Some(Champ::Css));
@@ -759,6 +800,22 @@ mod tests {
             ),
             ("h", "c", "j")
         );
+        let facultatifs = Champ::TOUS.into_iter().filter(|c| c.facultatif());
+        assert_eq!(
+            facultatifs.collect::<Vec<_>>(),
+            [Champ::Rust, Champ::Backend]
+        );
+        *code.champ_mut(Champ::Backend) = "b".into();
+        assert_eq!(code.champ(Champ::Backend), "b");
+    }
+
+    #[test]
+    fn a_manifest_carries_its_backend() {
+        let v = json!({ "backend": { "langage": "python", "vie": "ouverte" } });
+        let m = Manifest::lire(&v).unwrap();
+        assert_eq!(m.json(), v);
+        assert!(m.backend.is_some());
+        assert!(Manifest::lire(&json!({ "backend": true })).is_err());
     }
 
     #[test]
@@ -824,6 +881,22 @@ mod tests {
         ] {
             let e = Manifest::lire(&json!({ "apercu": faux })).unwrap_err();
             assert!(e.starts_with("manifeste.apercu doit"), "{e}");
+        }
+    }
+
+    #[test]
+    fn a_card_may_be_a_desktop() {
+        let lire =
+            |tunnels| Manifest::lire(&json!({ "backend": { "hublot": {} }, "tunnels": tunnels }));
+        let m = lire(json!({ "ecran": "complet" })).unwrap();
+        assert!(m.est_hublot());
+        assert!(!Manifest::default().est_hublot());
+        for t in [
+            json!({}),
+            json!({ "ecran": "direct" }),
+            json!({ "son": "complet" }),
+        ] {
+            assert!(lire(t).unwrap_err().contains("demande son tunnel"));
         }
     }
 
@@ -1026,7 +1099,7 @@ mod tests {
         let err = |v: Value| Manifest::lire(&v).unwrap_err();
         assert_eq!(
             err(json!({ "reseaux": [] })),
-            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes."
+            "Clé inconnue dans le manifeste : « reseaux ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes, backend."
         );
         assert_eq!(
             err(json!({ "lit": "a" })),
@@ -1342,7 +1415,10 @@ mod tests {
             r.contains("connect-src http://localhost:7071 https://a.fr;"),
             "{r}"
         );
-        assert!(csp(o, None, false, false, false).contains("media-src data: blob:;"));
+        assert!(
+            csp(o, None, false, false, false)
+                .contains("media-src http://localhost:7071/d/ data: blob:;")
+        );
     }
 
     #[test]
@@ -1354,7 +1430,10 @@ mod tests {
         assert!(c.ends_with("; worker-src blob:"), "{c}");
         // Il charge son code et rien d'autre : le réseau reste fermé.
         assert!(c.contains("connect-src http://localhost:7071;"), "{c}");
-        assert!(c.contains("media-src data: blob:;"), "{c}");
+        assert!(
+            c.contains("media-src http://localhost:7071/d/ data: blob:;"),
+            "{c}"
+        );
     }
 
     #[test]
@@ -1375,7 +1454,7 @@ mod tests {
         let sans = csp(o, None, false, false, false);
         assert_eq!(
             sans,
-            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
+            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' http://localhost:7071; style-src 'unsafe-inline' http://localhost:7071; font-src http://localhost:7071; img-src http://localhost:7071 data: blob:; media-src http://localhost:7071/d/ data: blob:; connect-src http://localhost:7071/d/; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'"
         );
         assert_eq!(
             csp(o, Some(&[]), false, false, false),
@@ -1390,14 +1469,17 @@ mod tests {
             false,
         );
         assert!(
-            avec.contains("connect-src https://a.fr https://b.fr;"),
+            avec.contains("connect-src http://localhost:7071/d/ https://a.fr https://b.fr;"),
             "{avec}"
         );
         assert!(
             avec.contains("img-src http://localhost:7071 data: blob: https://a.fr https://b.fr;"),
             "{avec}"
         );
-        assert!(csp(o, Some(&["*".into()]), false, false, false).contains("connect-src *;"));
+        assert!(
+            csp(o, Some(&["*".into()]), false, false, false)
+                .contains("connect-src http://localhost:7071/d/ *;")
+        );
     }
 
     #[test]

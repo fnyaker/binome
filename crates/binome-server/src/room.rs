@@ -61,14 +61,22 @@ pub struct Room {
     pub(crate) bus: Mutex<binome_core::bus::Bus>,
     /// Les questions entre cartes qui attendent leur réponse.
     pub(crate) questions: crate::bus::Questions,
+    /// Les tunnels ouverts entre les cartes et leurs back-ends.
+    pub(crate) tunnels: crate::cartes::tunnels::Tunnels,
     /// La surveillance des fichiers que lisent les cartes.
     pub(crate) liens: crate::cartes::fichiers::Liens,
+    /// Les documents que les cartes sont en train de déposer.
+    pub(crate) depots: crate::cartes::pieces::EnCours,
     /// Les captures d'écran qui attendent dans le compositeur.
     pub(crate) captures: crate::images::Captures,
     /// Les recettes lancées et l'aperçu (voir `docs/apercu.md`).
     pub(crate) atelier: crate::recettes::Atelier,
     /// Les modules Rust des cartes (voir `docs/rust.md`).
     pub(crate) rust: crate::rust::Compilations,
+    /// Les back-ends des cartes (voir `docs/back-end.md`).
+    pub(crate) backends: crate::cartes::backend::Backends,
+    /// Les bureaux des cartes Hublot (voir `docs/hublot.md`).
+    pub(crate) postes: crate::hublot::Postes,
     /// Les navigateurs des agents (voir `docs/navigateur.md`).
     pub(crate) navigateurs: crate::navigateur::Navigateurs,
     /// Les flux de travail en marche (voir `docs/flux.md`).
@@ -185,10 +193,14 @@ impl Room {
             cartes: Default::default(),
             bus: Mutex::new(bus),
             questions: Default::default(),
+            tunnels: Default::default(),
             liens: Default::default(),
+            depots: Default::default(),
             captures: Default::default(),
             atelier: Default::default(),
             rust: Default::default(),
+            backends: Default::default(),
+            postes: Default::default(),
             navigateurs: Default::default(),
             flux: Default::default(),
             tournois: Default::default(),
@@ -203,7 +215,9 @@ impl Room {
             frise: Default::default(),
         });
         room.regler_fichiers();
+        room.nettoyer_pieces(crate::cartes::pieces::DELAI);
         room.regler_code();
+        room.lancer_les_backends();
         room.retenir_les_taches();
         room.reprendre_les_flux();
         room.connaissances.demarrer(&room);
@@ -402,9 +416,11 @@ impl Room {
         self.connaissances.fermer();
         self.chat.shutdown();
         self.arreter_recettes();
+        self.arreter_backends();
         self.fermer_navigateurs();
         self.terminaux.arreter();
         self.langages.arreter();
+        self.fermer_tunnels();
         self.retouches.arreter_tout(self, "Le projet est fermé.");
         self.broadcast_json(
             ENGINE_CONN,

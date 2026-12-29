@@ -24,7 +24,7 @@ let lisible: boolean;
 let echecs: (() => void)[];
 let navigateur: NavigateurVideo;
 let flux: ReturnType<typeof creerFlux>;
-const suites = { surEtat: vi.fn(), surPointeur: vi.fn(), surErreur: vi.fn(), surFermeture: vi.fn() };
+const suites = { surEtat: vi.fn(), surPointeur: vi.fn(), surErreur: vi.fn(), surImage: vi.fn(), surFermeture: vi.fn() };
 
 const recevoir = async (o: Uint8Array<ArrayBuffer>) => {
   transport.surMessage?.(o);
@@ -118,6 +118,21 @@ describe("regarder", () => {
     const qualite = { mode: "manuelle", images: 30, debit: 4000, nettete: 25 } as const;
     flux.regarder(qualite);
     expect(parti()).toEqual([{ ...REGARDER, qualite }]);
+  });
+
+  it("prévient à chaque image dessinée", async () => {
+    await ouvrir();
+    expect(suites.surImage).not.toHaveBeenCalled();
+    await recevoir(jpeg(1));
+    expect(suites.surImage).toHaveBeenCalledOnce();
+    refaire();
+    // Sans personne à prévenir, l'image se dessine quand même.
+    flux.fermer();
+    flux = creerFlux({ transport, toile }, navigateur);
+    await ouvrir();
+    await recevoir(jpeg(2));
+    await passer(RECU_MS);
+    expect(parti()).toMatchObject([{ t: "recu", numero: 2 }]);
   });
 
   it("arrêter le dit une fois, et ne dessine plus ce qui arrive encore", async () => {

@@ -18,7 +18,7 @@ use super::{MAX_DEMANDES, acteur};
 use crate::room::Room;
 
 /// Les champs d'une carte qui sont son code (une version de l'historique).
-pub(crate) const CODE: [&str; 5] = ["html", "css", "js", "rust", "manifeste"];
+pub(crate) const CODE: [&str; 6] = ["html", "css", "js", "rust", "backend", "manifeste"];
 
 impl Room {
     /// Le document vient de changer de `before` à `after`, par `actor`.
@@ -40,15 +40,27 @@ impl Room {
         }
         self.document_change(actor, &touchees);
         for (id, t) in &touchees {
+            if t.fields.contains("etat") {
+                self.etat_pour_backend(id);
+                self.regler_bureau(id);
+            }
             if t.created || t.fields.contains("etat") {
                 self.taches_deplacees(actor, id, t.created);
             }
             if t.deleted {
                 self.terminaux.oublier(id);
+                self.backend_efface(id);
             }
             if t.created || t.deleted {
                 self.accorder_tournoi(id, t.deleted);
             }
+        }
+        // Une carte partie, déplacée ou au manifeste changé n'a plus les mêmes.
+        let tunnels = |t: &changes::Touch| {
+            t.deleted || t.fields.contains("manifeste") || t.fields.contains("canvas")
+        };
+        if touchees.values().any(tunnels) {
+            self.revoir_tunnels();
         }
         let partie = touchees
             .values()
@@ -87,6 +99,7 @@ impl Room {
     fn code_changed(&self, actor: &Actor, id: &str, carte: &Carte, creee: bool) {
         self.cartes.oublier(id);
         self.rust_change(id, carte);
+        self.backend_change(id, carte);
         let effectif = self.chat().effective_project();
         let defaut = if creee {
             tr!("création")
@@ -107,6 +120,7 @@ impl Room {
                 css: &carte.code.css,
                 js: &carte.code.js,
                 rust: &carte.code.rust,
+                backend: &carte.code.backend,
                 manifest: &manifeste,
             };
             if let Err(e) = self.journal().add_card_version(&version) {

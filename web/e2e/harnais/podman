@@ -52,9 +52,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|-t|--init|--read-only) shift ;;
     --name) nom="$2"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit) shift 2 ;;
     -v)
       case "$2" in
+        *:/run/carte:ro) carte="${2%:/run/carte:ro}" ;;
+        *:/donnees) donnees="${2%:/donnees}" ;;
         *:/document:ro) document="${2%:/document:ro}" ;;
         *:/image:ro) dossier_image="${2%:/image:ro}"; dossier_sortie=$(mktemp -d) ;;
         *:/projet) host="${2%:/projet}" ;;
@@ -90,6 +92,16 @@ case "$1" in
     "$prog" "$dossier_image/script" >&2 && cat "$SORTIE"; code=$?
     rm -rf "$dossier_sortie"; exit $code ;;
 esac
+# Le back-end d'une carte (docs/back-end.md) : le vrai programme, sur ce PC. Ses
+# chemins du conteneur sont remis à ceux d'ici.
+if [ -n "$carte" ]; then
+  export BINOME_CARTE="$carte" HOME="$racine" PATH="$(dirname "$BINOME_NODE"):$PATH"
+  shift; cd "$donnees" || exit 65
+  # Un bureau Hublot (docs/hublot.md) : rien ne s'y dessine.
+  [ "$1" != hublot-demarrer ] || exec sleep 600
+  programme="$1"; shift
+  exec "$programme" "$carte${1#/run/carte}"
+fi
 # Du Rust (docs/rust.md) : le vrai script de compilation, avec un faux Cargo.
 case "$*" in
   binome-recettes*" compiler "*)

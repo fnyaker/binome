@@ -233,10 +233,12 @@ fn tool_list() -> Value {
     tools.extend(observation_tools());
     tools.extend(recettes::tool_list());
     tools.extend(navigateur::tool_list());
+    tools.extend(crate::hublot::outils::tool_list());
     tools.extend(crate::code::outils::tool_list());
     tools.extend(crate::langages::outils::tool_list());
     tools.extend(crate::cartes::montrer::tool_list());
     tools.extend(crate::cartes::annotations::tool_list());
+    tools.extend(crate::cartes::pieces::outils::tool_list());
     tools.extend(crate::croquis::tool_list());
     tools.extend(crate::retouche::outils::tool_list());
     tools.extend(crate::connaissances::outils::tool_list());
@@ -252,7 +254,7 @@ fn tool_list() -> Value {
 const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-pub(crate) const LIBELLES: [(&str, &str); 89] = [
+pub(crate) const LIBELLES: [(&str, &str); 95] = [
     ("ecrire", "Écrit un message"),
     ("ouvrir_fil", "Ouvre un fil"),
     ("fermer_fil", "Range un fil"),
@@ -277,6 +279,7 @@ pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("erreurs_carte", "Cherche les erreurs d'une carte"),
     ("historique_carte", "Regarde l'historique d'une carte"),
     ("revenir_carte", "Remet une carte à une version précédente"),
+    ("backend_carte", "Essaie le back-end d'une carte"),
     ("lister_modeles", "Regarde les modèles de cartes"),
     ("lire_modele", "Lit un modèle de carte"),
     ("enregistrer_modele", "Enregistre un modèle de carte"),
@@ -303,6 +306,9 @@ pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("agir_page", "Agit dans la page de son navigateur"),
     ("voir_page", "Regarde la page de son navigateur"),
     ("fermer_navigateur", "Ferme son navigateur"),
+    ("voir_bureau", "Regarde le bureau"),
+    ("agir_bureau", "Agit dans le bureau"),
+    ("lancer_bureau", "Lance un programme dans le bureau"),
     (
         "fichiers_modifies_par_humain",
         "Regarde les fichiers que tu as changés",
@@ -312,6 +318,8 @@ pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("montrer_fichier", "Te montre un fichier"),
     ("annotations", "Lit tes annotations"),
     ("repondre_annotation", "Répond à ton annotation"),
+    ("lire_document", "Lit un document des cartes"),
+    ("deposer_document", "Dépose un document pour les cartes"),
     ("finir_tache", "Rend sa tâche"),
     ("reserver_fichier", "Réserve des fichiers"),
     ("liberer_fichier", "Libère des fichiers"),
@@ -651,6 +659,7 @@ async fn call_tool(
         "lister_fils" => chat.tool_threads(qui),
         "lister_agents" => chat.tool_agents(qui).await,
         "lister_dossiers" => chat.tool_folders(qui),
+        "backend_carte" => crate::cartes::outils::backend(room, qui, args).await,
         "appeler_carte" => crate::bus::appeler_carte(room, qui, args).await,
         other => match canvas::call(room, qui, other, args)
             .or_else(|| crate::cadres::call(room, qui, other, args))
@@ -668,6 +677,10 @@ async fn call_tool(
                 let trouve = crate::connaissances::outils::call(room, qui, other, args);
                 let mut rendu = trouve.await.map(|r| r.map(Into::into));
                 if rendu.is_none() {
+                    let documents = crate::cartes::pieces::outils::call(room, qui, other, args);
+                    rendu = documents.await.map(|r| r.map(Into::into));
+                }
+                if rendu.is_none() {
                     let methode = crate::methodes::outils::call(room, qui, other, args);
                     rendu = methode.await.map(|r| r.map(Into::into));
                 }
@@ -684,6 +697,9 @@ async fn call_tool(
                 }
                 if rendu.is_none() {
                     rendu = navigateur::call(s, room, qui, other, args).await;
+                }
+                if rendu.is_none() {
+                    rendu = crate::hublot::outils::call(room, qui, other, args).await;
                 }
                 if rendu.is_none() {
                     rendu = crate::retouche::outils::call(s, room, qui, other, args).await;
@@ -980,25 +996,26 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(names.len(), 85);
+        assert_eq!(names.len(), 91);
         assert_eq!(
-            names[17..23],
+            names[17..24],
             [
                 "creer_carte",
                 "modifier_carte",
                 "lire_carte",
                 "erreurs_carte",
                 "historique_carte",
-                "revenir_carte"
+                "revenir_carte",
+                "backend_carte"
             ]
         );
-        assert_eq!(names[23], "finir_tache");
+        assert_eq!(names[24], "finir_tache");
         assert_eq!(
-            names[24..27],
+            names[25..28],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names[27..32],
+            names[28..33],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -1008,7 +1025,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names[35..],
+            names[36..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -1024,6 +1041,9 @@ mod tests {
                 "agir_page",
                 "voir_page",
                 "fermer_navigateur",
+                "voir_bureau",
+                "agir_bureau",
+                "lancer_bureau",
                 "fichiers_modifies_par_humain",
                 "propositions",
                 "repondre_proposition",
@@ -1033,6 +1053,8 @@ mod tests {
                 "montrer_fichier",
                 "annotations",
                 "repondre_annotation",
+                "lire_document",
+                "deposer_document",
                 "dessiner_croquis",
                 "creer_image",
                 "retoucher_image",
@@ -1064,7 +1086,7 @@ mod tests {
         );
         assert_eq!(names[14..17], ["creer_cadre", "modifier_cadre", "ranger"]);
         assert_eq!(
-            names[32..35],
+            names[33..36],
             [
                 "observer_element",
                 "ne_plus_observer",

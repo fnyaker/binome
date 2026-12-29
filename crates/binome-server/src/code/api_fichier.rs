@@ -53,6 +53,7 @@ impl Demande {
         Service {
             politique: POLITIQUE,
             telecharger: ["1", "true"].contains(&self.telecharger.as_str()),
+            sorte: None,
         }
     }
 }

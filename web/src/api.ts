@@ -14,6 +14,7 @@ import type { Preparation } from "./tournoi";
 import type { Lieu, Lieux, Taille as TailleTerminal } from "./terminal";
 import type { Flux, Probleme } from "./flux/modele";
 import type { Recit } from "./flux/recits";
+import type { VueBackend } from "./backend";
 import type { CrateConnue, EtatRust } from "./rust";
 import type { PluginDeCarte } from "./plugins";
 
@@ -85,7 +86,7 @@ export interface AuteurGit {
   email: string;
 }
 
-export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "image";
+export type ApprovalKind = "permission" | "delete" | "commit" | "push" | "pull" | "network" | "flow" | "card" | "merge" | "backend" | "image";
 /** Demander à chaque fois, la première fois, ou jamais. */
 export type ApprovalMode = "ask" | "first" | "auto";
 /** Une option de modèle de projet qu'un agent veut ajouter (docs/modeles-de-projet.md § 4). */
@@ -1142,6 +1143,8 @@ export interface CodeVersion extends VersionCarte {
   js: string;
   /** Son module Rust ; vide, elle n'en a pas. */
   rust: string;
+  /** Le programme de son back-end ; vide, elle n'en a pas. */
+  backend: string;
   /** Le manifeste en JSON. */
   manifest: string;
 }
@@ -1247,6 +1250,17 @@ export const carteApi = {
     appelCarte<{ donnees: unknown }>(routeCarte(projet, carte, "/appeler"), { sujet, donnees, ...options }).then(
       (r) => r.donnees,
     ),
+  /** `binome.backend.appeler` : la réponse du back-end de la carte. */
+  appelerBackend: (projet: string, carte: string, nom: string, donnees: unknown, delai?: number) =>
+    appelCarte<{ donnees: unknown }>(routeCarte(projet, carte, "/backend/appeler"), { nom, donnees, delai }).then(
+      (r) => r.donnees,
+    ),
+  /** Où en est son back-end, et ce qu'il affiche (docs/back-end.md). */
+  backend: (projet: string, carte: string) =>
+    appelCarte<VueBackend>(routeCarte(projet, carte, "/backend"), undefined, "GET"),
+  /** `vue` : la carte est affichée. */
+  gesteBackend: (projet: string, carte: string, geste: "vue" | "relancer" | "arreter") =>
+    appelCarte<VueBackend>(routeCarte(projet, carte, "/backend"), { geste }),
   /** `binome.repondre` : la réponse de la carte à une question. */
   repondre: (projet: string, carte: string, appel: number, reponse: { donnees: unknown } | { erreur: string }) =>
     appelCarte<void>(routeCarte(projet, carte, "/repondre"), { appel, ...reponse }),
@@ -1259,6 +1273,21 @@ export const carteApi = {
   /** `binome.fichiers.ecrire` : le moteur demande l'accord de l'humain. */
   ecrireFichier: (projet: string, carte: string, corps: { chemin: string; texte?: string; base64?: string }) =>
     appelCarte<void>(routeCarte(projet, carte, "/fichiers/ecrire"), corps),
+  /** `binome.documents.deposer` : le corps est le document ; rend sa référence. */
+  deposerDocument: async (projet: string, carte: string, contenu: Blob, nom: string, type: string) => {
+    const q = new URLSearchParams({ nom, type });
+    const res = await fetch(routeCarte(projet, carte, `/documents/deposer?${q}`), {
+      method: "POST",
+      headers: { ...entetes() },
+      body: contenu,
+    });
+    const texte = await res.text();
+    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+    return JSON.parse(texte) as unknown;
+  },
+  /** `binome.documents.url` : l'adresse d'un document pour cette carte. */
+  urlDocument: (projet: string, carte: string, reference: { document: string; nom: string; type: string }) =>
+    appelCarte<unknown>(routeCarte(projet, carte, `/documents/url?${new URLSearchParams(reference)}`), undefined, "GET"),
   /** Le moteur vérifie et normalise un manifeste. */
   verifierManifeste: (manifeste: unknown) =>
     appelCarte<{ manifeste: Record<string, string[]> }>("/api/cartes/manifeste", { manifeste }),

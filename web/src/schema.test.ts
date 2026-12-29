@@ -268,6 +268,14 @@ describe("cartes", () => {
     expect([e.html, e.css, e.js, e.manifeste]).toEqual(["<p>1</p>", "p {}", "go()", { lit: ["n1"] }]);
   });
 
+  it("remplace le manifeste sans toucher au code", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    S.appliquerCode(doc, id, { html: "<p>1</p>", css: "", js: "" }, { lit: ["n1"] });
+    S.remplacerManifeste(doc, id, { backend: { hublot: {} } });
+    expect(json(doc).elements[id]).toMatchObject({ html: "<p>1</p>", manifeste: { backend: { hublot: {} } } });
+  });
+
   it("le module Rust n'est là que si on en écrit un, et se copie avec la carte", () => {
     const doc = project();
     const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
@@ -288,6 +296,27 @@ describe("cartes", () => {
     expect(json(doc).elements[copie].rust).toBe("fn a() {}");
     S.appliquerCode(doc, id, code, {});
     expect(json(doc).elements[id].rust).toBe("");
+  });
+
+  it("le back-end n'est là que si on en écrit un, et se copie sans ses droits", () => {
+    const doc = project();
+    const id = S.createCarte(doc, S.ROOT_CANVAS, 0, 0);
+    const code = { html: "", css: "", js: "" };
+    S.appliquerCode(doc, id, { ...code, backend: "" }, {});
+    expect(json(doc).elements[id]).not.toHaveProperty("backend");
+    S.appliquerCode(doc, id, { ...code, backend: "import binome" }, {});
+    const e = doc.getMap("elements").get(id) as LoroMap;
+    expect(e.get("backend")).toBeInstanceOf(LoroText);
+    e.set("backendAccorde", ["reseau"]);
+    e.set("backendRefuse", ["projet:lire"]);
+    const [copie] = S.coller(doc, "root", S.copier(json(doc), [id]), 0, 0);
+    const vue = json(doc).elements[copie];
+    expect(vue.backend).toBe("import binome");
+    expect(vue).not.toHaveProperty("backendAccorde");
+    expect(vue).not.toHaveProperty("backendRefuse");
+    expect((doc.getMap("elements").get(copie) as LoroMap).get("backend")).toBeInstanceOf(LoroText);
+    S.appliquerCode(doc, id, code, {});
+    expect(json(doc).elements[id].backend).toBe("");
   });
 
   it("l'humain choisit le fichier d'une carte Fichier", () => {

@@ -237,6 +237,7 @@ const APPROBATIONS: { kind: ApprovalKind; libelle: string }[] = [
   { kind: "flow", libelle: "Approbation : flux créés par un agent" },
   { kind: "card", libelle: "Approbation : écritures des cartes" },
   { kind: "merge", libelle: "Approbation : travail rendu depuis une copie" },
+  { kind: "backend", libelle: "Approbation : droits du back-end d'une carte" },
   { kind: "image", libelle: "Approbation : image demandée à un service" },
 ];
 

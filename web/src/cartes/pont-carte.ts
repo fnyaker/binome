@@ -9,6 +9,7 @@ import { pressee } from "../touches";
 import { type Canal, creerCanal } from "./canal";
 import { isoler } from "./isolement";
 import { type ModuleRust, type RustDeLaPage, creerRust } from "./module-rust";
+import { type Tunnel, creerTunnelsCarte } from "./tunnel-carte";
 import { traduirePage } from "./page-traduite";
 import { texte } from "./textes-pont";
 
@@ -72,6 +73,15 @@ export interface Theme {
 export interface ChangementFichier {
   chemin: string;
   existe: boolean;
+}
+
+/** La référence d'un document déposé (docs/back-end.md § 5) : le type d'échange
+ * `document`, à passer telle quelle dans un message ou dans l'état. */
+export interface ReferenceDocument {
+  document: string;
+  nom: string;
+  type: string;
+  taille: number;
 }
 
 /** Un abonné aux changements des fichiers : l'expression de son motif
@@ -142,9 +152,14 @@ export interface Binome extends Traducteur {
   /** Pose une question aux cartes qui répondent au sujet ; rend la première
    * réponse. `delai` en millisecondes (10 s par défaut). */
   appeler(sujet: string, donnees?: unknown, options?: { delai?: number; portee?: string }): Promise<unknown>;
+  /** Son back-end (docs/back-end.md) : la réponse de la fonction `nom`. */
+  backend: { appeler(nom: string, donnees?: unknown, options?: { delai?: number }): Promise<unknown> };
   /** Répond aux questions d'un sujet : ce que rend `f`, ou son erreur, part
    * vers la carte qui demande. Rend de quoi cesser de répondre. */
   repondre(sujet: string, f: Repondeur): Promise<() => void>;
+  /** Un canal d'octets de `manifeste.tunnels` (docs/back-end.md § 4) : vers son
+   * back-end, ou d'autres cartes pour `projet/…` et `canevas/…`. */
+  tunnel(nom: string): Tunnel;
   /** Les fichiers du manifeste (docs/cartes.md § 14). */
   fichiers: {
     /** Un texte, ou un ArrayBuffer pour un binaire. */
@@ -157,6 +172,17 @@ export interface Binome extends Traducteur {
     surChangement(motif: string, f: (changements: ChangementFichier[]) => void): Promise<() => void>;
     ecrire(chemin: string, contenu: string | ArrayBuffer | ArrayBufferView): Promise<unknown>;
   };
+  /** Les gros contenus que les cartes se passent (docs/back-end.md § 5). */
+  documents: {
+    /** Dépose un contenu et rend sa référence ; `nom` et `type` d'un `File` par défaut. */
+    deposer(
+      contenu: string | Blob | ArrayBuffer | ArrayBufferView,
+      options?: { nom?: string; type?: string },
+    ): Promise<ReferenceDocument>;
+    lire(reference: ReferenceDocument): Promise<ArrayBuffer>;
+    /** Une adresse pour `<img>`, `<audio>` ou `<video>`. */
+    url(reference: ReferenceDocument): Promise<string>;
+  };
 }
 
 /** La fenêtre de la carte (avec sa console). */
@@ -164,7 +190,7 @@ export type Fenetre = Window & typeof globalThis;
 
 export interface Environnement {
   fenetre: Fenetre;
-  parent: { postMessage(message: unknown, cible: string): void };
+  parent: { postMessage(message: unknown, cible: string, transfert?: Transferable[]): void };
   /** Charge une adresse (un gros fichier) ; le `fetch` de la fenêtre par défaut. */
   charger?: (url: string) => Promise<Reponse>;
 }
@@ -228,7 +254,8 @@ export function installerPont(init: Init, env: Environnement) {
   const charger = env.charger ?? ((url: string) => fenetre.fetch(url));
   const absolue = (url: string) => new URL(url, fenetre.location.href).href;
 
-  const envoyer = (message: Record<string, unknown>) => parent.postMessage({ binome: 1, ...message }, "*");
+  const envoyer = (message: Record<string, unknown>, transfert?: Transferable[]) =>
+    parent.postMessage({ binome: 1, ...message }, "*", transfert);
   const signaler = (erreur: ErreurCarte) => envoyer({ signal: "erreur", erreur });
   const siens = traducteur({ [langue()]: init.textes });
   const rendreTextes = init.textes ? traduirePage(fenetre, siens.texte) : () => {};
@@ -276,7 +303,8 @@ export function installerPont(init: Init, env: Environnement) {
     if (ev.source !== parent) return;
     const m = ev.data as Record<string, unknown> | null;
     if (m?.binome !== 1) return;
-    if (typeof m.n === "number") {
+    if (typeof m.tunnel === "number") tunnels.recevoir(m);
+    else if (typeof m.n === "number") {
       const a = attente.get(m.n);
       // Stryker disable next-line CallExpression: équivalent, une promesse tenue ignore une seconde réponse ; la suppression ne fait que libérer la mémoire.
       attente.delete(m.n);
@@ -416,13 +444,22 @@ export function installerPont(init: Init, env: Environnement) {
     p.catch(() => {});
     return p;
   };
+  const proteger = (f: () => void) => prevenir(new Set([f]), () => undefined);
+  const tunnels = creerTunnelsCarte({
+    dire: envoyer,
+    proteger,
+    signaler: (message) => signaler({ message, champ: "js" }),
+  });
   const lien = {
     garder: (sujet: string, donnees: unknown, portee?: string) => envoyer({ signal: "garder", sujet, donnees, portee }),
     carte: init.carte,
     emettre,
     ecouter,
-    proteger: (f: () => void) => prevenir(new Set([f]), () => undefined),
+    proteger,
   };
+  const urlDocument = async ({ document, nom, type }: ReferenceDocument) =>
+    absolue(((await appeler("documents.url", { document, nom, type })) as { url: string }).url);
+
   /** Un chemin de `fichiers/` : jamais vide, absolu, ni qui remonte. */
   const adressePlugin = (base: string, chemin: string) => {
     const segments = String(chemin ?? "").split("/");
@@ -503,6 +540,10 @@ export function installerPont(init: Init, env: Environnement) {
       p.catch(() => {});
       return p;
     },
+    backend: {
+      appeler: (nom, donnees, { delai } = {}) => appeler("backend.appeler", { nom, donnees: donnees ?? null, delai }),
+    },
+    tunnel: (nom) => tunnels.ouvrir(nom),
     rust: () => moduleRust(),
     plugin: init.plugin ? { nom: init.plugin.nom, adresse: (chemin) => adressePlugin(init.plugin!.base, chemin) } : null,
     memoire: { retenir: (note) => appeler("memoire.retenir", { ...note }) },
@@ -538,6 +579,27 @@ export function installerPont(init: Init, env: Environnement) {
           return Promise.reject(new Error(texte("Le contenu doit être un texte, un ArrayBuffer ou un tableau d'octets.")));
         return appeler("fichiers.ecrire", { chemin, base64: versBase64(octets) });
       },
+    },
+    documents: {
+      deposer: async (contenu, { nom, type } = {}) => {
+        const { name, type: sien } = (contenu instanceof Blob ? contenu : {}) as Partial<File>;
+        const octets = contenu instanceof ArrayBuffer || ArrayBuffer.isView(contenu);
+        if (typeof contenu !== "string" && sien === undefined && !octets)
+          throw new Error(texte("Le contenu doit être un texte, un Blob, un ArrayBuffer ou un tableau d'octets."));
+        return (await appeler("documents.deposer", {
+          // Un Blob passe d'une page à l'autre sans que ses octets soient copiés.
+          contenu: new Blob([contenu as BlobPart]),
+          // pas-un-texte : un nom de fichier
+          nom: nom ?? name ?? "document",
+          type: type ?? sien ?? (octets ? "" : "text/plain"),
+        })) as ReferenceDocument;
+      },
+      lire: async (reference) => {
+        const r = await charger(await urlDocument(reference));
+        if (!r.ok) throw new Error(texte("Lecture impossible : « {nom} » ({statut}).", { nom: reference.nom, statut: r.status }));
+        return r.arrayBuffer();
+      },
+      url: urlDocument,
     },
   };
 

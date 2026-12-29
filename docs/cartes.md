@@ -24,6 +24,7 @@ dans `cartes.rs`) :
 | `text` | texte | le titre (comme une note) |
 | `html`, `css`, `js` | textes | le code, coopératif comme tout texte |
 | `rust` | texte, facultatif | son module Rust, compilé en WebAssembly ([rust.md](rust.md)) |
+| `backend` | texte, facultatif | le programme de son back-end, dans un conteneur ([back-end.md](back-end.md)) |
 | `manifeste` | valeur (objet JSON) | les droits que la carte demande (§ 6) |
 | `etat` | carte Loro (clé → valeur JSON) | l'état partagé, synchronisé entre onglets et agents |
 | `createur` | texte, facultatif | l'id de l'agent qui l'a créée (absent : l'humain) |
@@ -71,6 +72,8 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   sans espace ; un schéma est vérifié à l'écriture du manifeste (« manifeste.ecoute :
   le schéma de « x » est invalide : … »). Normalisé : une liste s'il n'y a aucun
   schéma, sinon un objet ;
+- `tunnels` : les canaux d'octets de la carte, un objet nom → mode (`"complet"` ou
+  `"direct"`), 20 au plus (voir [back-end.md](back-end.md) § 4) ;
 - `fichiers`, `fichiersEcrits` : les motifs des fichiers que la carte lit, et
   ceux qu'elle écrit (écrire permet aussi de lire), 50 au plus chacun (§ 14) ;
   un motif est vérifié et normalisé à l'écriture du manifeste
@@ -107,9 +110,10 @@ d'elle-même et n'a pas le réseau. Le moteur vérifie et normalise
   compte, et `modifier_carte` les garde quand le nouveau manifeste n'en a pas
   (voir [langues.md](langues.md) § 5) ;
 - une autre clé est refusée (« Clé inconnue dans le manifeste : « x ». Clés
-  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, fichiers,
-  fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
-  qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes. »), pour qu'une faute
+  possibles : lit, modifie, reseau, bibliotheques, publie, ecoute, tunnels,
+  fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances,
+  qualite, equipe, tournoi, croquis, memoire, flux, editeurFlux, textes,
+  backend. »), pour qu'une faute
   de frappe ne passe pas inaperçue.
 
 ## 2. Rendu et isolement
@@ -187,12 +191,13 @@ du champ `js` et non celle de la page.
 
 ```
 default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' O; style-src 'unsafe-inline' O;
-font-src O; img-src O data: blob:{réseau}; media-src data: blob:; connect-src {réseau ou 'none'};
+font-src O; img-src O data: blob:{réseau}; media-src O/d/ data: blob:; connect-src O/d/ {réseau};
 form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src {'none', ou blob: avec occt}
 ```
 
-Sans réseau (le défaut), `connect-src 'none'` : `fetch`, `XMLHttpRequest`,
-`WebSocket` et `EventSource` échouent. Avec le réseau (§ 6), `connect-src` et
+Sans réseau (le défaut), `connect-src` ne mène qu'aux documents déposés dans le
+projet, `O/d/` ([back-end.md](back-end.md) § 5) : `fetch`, `XMLHttpRequest`,
+`WebSocket` et `EventSource` échouent partout ailleurs. Avec le réseau (§ 6), `connect-src` et
 `img-src` reçoivent les origines accordées (`*` : toutes). Une carte dont le
 manifeste a des fichiers (§ 14) reçoit aussi l'origine des cartes dans
 `connect-src` et `media-src`, pour lire un gros fichier par son adresse : elle
@@ -308,8 +313,11 @@ est la fenêtre de la carte, ou son parent).
 | `binome.historique(sujet, n)` | les `n` derniers événements du sujet, le plus ancien d'abord |
 | `binome.canal(sujet)` | une valeur partagée : `{ lire, ecrire, surChangement, fermer }` ([echanges.md](echanges.md) § 2) |
 | `binome.appeler(sujet, donnees?, { portee, delai }?)`, `binome.repondre(sujet, f)` | une question à une autre carte et sa réponse ([echanges.md](echanges.md) § 3) |
+| `binome.backend.appeler(nom, donnees?, { delai }?)` | une fonction du back-end de la carte et sa réponse ([back-end.md](back-end.md) § 3) |
+| `binome.tunnel(nom)` | un canal d'octets de `tunnels` : `{ envoyer, surMessage, surOuverture, surFermeture, fermer }` ([back-end.md](back-end.md) § 4) |
 | `binome.fichiers.lire(chemin)` | un texte, ou un `ArrayBuffer` pour un binaire, d'un fichier des motifs de `fichiers` (§ 14) |
 | `binome.fichiers.url(chemin)` | l'adresse du fichier sur l'origine des cartes, pour `<img>`, `<video>` ou une bibliothèque |
+| `binome.documents.deposer`, `.lire`, `.url` | un gros contenu à passer à une autre carte par sa référence ([back-end.md](back-end.md) § 5) |
 | `binome.fichiers.lister(motif)` | `[{ chemin, taille }]`, triés, 1000 au plus |
 | `binome.fichiers.surChangement(motif, f)` | `f([{ chemin, existe }])` quand des fichiers du motif changent sur le disque ; promesse d'une fonction qui désabonne |
 | `binome.fichiers.ecrire(chemin, contenu)` | un texte ou des octets, si `fichiersEcrits` le permet et que le dossier est en écriture ; suit l'approbation `card` |
@@ -326,10 +334,11 @@ de lire « x » : ajoute-le à manifeste.lit. »).
 
 | Sens | Message |
 | --- | --- |
-| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`) |
+| carte → interface | `{ n, op, args }` : appel (`op` : `etat.ecrire`, `canevas.lire`, `canevas.modifier`, `demander`, `memoire.retenir`, `flux.lancer`, `taille`, `reglages`, `bus.emettre`, `bus.ecouter`, `bus.historique`, `bus.appeler`, `bus.repondre`, `fichiers.lire`, `fichiers.url`, `fichiers.lister`, `fichiers.motif`, `fichiers.ecrire`, `documents.deposer`, `documents.url`) |
 | interface → carte | `{ n, ok: true, valeur }` ou `{ n, ok: false, erreur }` : réponse |
 | interface → carte | `{ evenement: "etat", etat }`, `{ evenement: "theme", theme }`, `{ evenement: "bus", bus }` (un événement du bus), `{ evenement: "fichiers", chemins }` (des fichiers changés) |
 | carte → interface | `{ signal: "pret" }`, `{ signal: "battement" }`, `{ signal: "erreur", erreur }`, `{ signal: "garder", sujet, donnees, portee? }` (une valeur d'un canal qui attend son tour), `{ signal: "travail", enCours }` (un travail pas enregistré, ou plus), `{ signal: "echap" }` (Échap pressé dans la carte), `{ signal: "annuler" }` et `{ signal: "retablir" }` (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y hors d'un champ), `{ signal: "molette", molette }` (un défilement ou un pincement que la carte n'a pas fait sien) |
+| les deux | `{ tunnel, … }` : un tunnel, désigné par un nombre que la carte choisit. De la carte : `ouvrir` (un nom), `n` et `octets`, `lu`, `fermer`. De l'interface : `ouvert`, `octets`, `parti` ou `perdu` (le `n` d'un envoi), `refus` |
 
 **Limites** (le pont de l'interface, `web/src/cartes/pont.ts`) : 50 appels par
 seconde et par carte (au-delà : « Trop d'appels : 50 par seconde au plus. » ;
@@ -352,8 +361,8 @@ avait bougé la carte). `canevas.modifier`, `demander` et le bus passent par le 
 « carte « titre » »).
 
 **Chien de garde.** Le pont envoie un battement toutes les 500 ms. Sans
-battement pendant 5 secondes (10 au premier chargement) alors que la page est
-visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
+battement pendant 5 secondes (10 au premier chargement, trois fois plus pour la
+carte d'un plugin, qui peut porter un logiciel entier) alors que la page est visible, l'interface **fige** la carte : son cadre est retiré (ce qui arrête
 la boucle), la carte affiche « Carte figée : elle ne répondait plus. » et un
 bouton « Recharger ». Le gel compte comme une erreur (§ 8).
 
@@ -419,10 +428,14 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 - `revenir_carte { id, version }` : remet le code et le manifeste de cette
   version (une nouvelle version « retour à la version n »). Réponse :
   `Carte {id} revenue à la version {n}.`
+- `backend_carte { id, appeler?, donnees?, delai?, relancer? }` : l'état de son
+  back-end et la fin de son journal ; `appeler` essaie une de ses fonctions
+  ([back-end.md](back-end.md)).
 - `essayer_carte { id, avec?, gestes?, taille?, theme?, attendre? }` : ouvre la
   carte **pour de vrai**, dans l'interface de Binome et dans le projet, y fait
   des gestes et rend l'image, le résultat de chaque geste, les erreurs, la
-  console, les événements échangés pendant l'essai et le texte affiché. Rien
+  console, les événements échangés pendant l'essai, ce qui est passé dans les
+  tunnels et le texte affiché. Rien
   n'imite le canevas, donc un agent n'a pas à fabriquer de banc d'essai.
   - `avec` : jusqu'à 3 autres cartes, ouvertes à côté, pour essayer un échange ;
   - `gestes` : 30 au plus, dans l'ordre : `cliquer`, `double_cliquer`,
@@ -466,7 +479,8 @@ restée telle quelle n'attend pas l'accord, puisqu'elle n'écrit qu'au geste de 
 
 **Enregistrer un fichier** (`fichiersEcrits`) demande l'accord `card`, sauf si
 l'humain a choisi lui-même ce fichier pour cette carte, en la posant ou dans ses
-réglages (`fichiersConfies`), et que la carte a encore exactement le code et le
+réglages (`fichiersConfies`, avec ce que le modèle range à côté sous le même nom,
+comme `{{fichier}}.psd`), et que la carte a encore exactement le code et le
 manifeste de son modèle. Dès qu'on change l'un des deux, ou pour tout autre fichier,
 elle redemande. Ce choix ne se copie, ne s'exporte et ne se restaure pas ; un agent
 ne peut pas le donner.
@@ -808,7 +822,9 @@ Routes de l'interface (le pont de l'interface les appelle pour la carte) :
 | `GET …/fichiers/url?chemin=` | `{ url }` |
 | `GET …/fichiers/lister?motif=` | `{ fichiers: [{ chemin, taille }] }` |
 | `GET …/fichiers/motif?motif=` | `{ motif, expression }` |
-| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 16 Mio au plus |
+| `POST …/fichiers/ecrire { chemin, texte \| base64 }` | 204 après l'accord de l'humain ; 64 Mio au plus |
+| `POST …/documents/deposer?nom=&type=` | le corps est le document ; rend sa référence ; 512 Mio au plus |
+| `GET …/documents/url?document=&nom=&type=` | `{ url }` |
 
 Lire ou lister hors des motifs : 403 « La carte n'a pas le droit de lire « x » :
 ajoute un motif à manifeste.fichiers. » ; un fichier absent : 404.

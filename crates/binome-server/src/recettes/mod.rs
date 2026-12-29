@@ -9,7 +9,7 @@ pub(crate) mod avis;
 pub(crate) mod capture;
 pub(crate) mod ecran;
 pub(crate) mod epreuves;
-mod execution;
+pub(crate) mod execution;
 mod mise_en_place;
 pub(crate) mod montage;
 pub(crate) mod outils;
