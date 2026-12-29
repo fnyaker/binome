@@ -14,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use binome_images::{Format, RgbaImage};
 
 use super::fichiers::json_de;
+use super::fils::fil;
 use super::securite::app_approval;
 use super::*;
 
@@ -1178,6 +1179,40 @@ async fn an_agent_in_its_copy_retouches_there_and_not_in_the_project() {
         "« /dossiers/Docs/e.png » est dans un dossier en lecture seule."
     );
     assert!(!docs.path().join("e.png").exists());
+}
+
+#[tokio::test]
+async fn an_agent_in_a_thread_retouches_in_the_folder_of_the_thread() {
+    let (e, p, mut c) = atelier().await;
+    let un = fil(&mut c, "Un", &["a1"]).await;
+    c.say_in(&un, "un mot").await;
+    c.expect("réponse", is_done_in("Assistant", un.clone()))
+        .await;
+    // L'image du fil n'est plus celle du projet.
+    std::fs::write(e.dossier_fil(&un).join("a.png"), png(40, 20, BLEU)).unwrap();
+    let la = format!("a1&fil={un}");
+    let mut args = json!({
+        "chemin": "a.png", "vers": "neuve.png",
+        "operations": [{ "op": "tourner", "degres": 90 }]
+    });
+    let (texte, _) = e.outil_image(&la, "retoucher_image", args.clone()).await;
+    assert_eq!(texte, "« neuve.png » est écrite : 20 × 40 pixels.");
+    assert!(e.dossier_fil(&un).join("neuve.png").is_file());
+    assert!(!e.est_la("neuve.png"));
+    // Une carte montre le projet, pas ce dossier.
+    args["carte"] = json!(e.carte_image(json!({})).await);
+    let t = e.fails(&la, "retoucher_image", args).await;
+    assert!(t.contains("Ce fil a son propre dossier"), "{t}");
+    // Un travail long s'y écrit aussi ; le même agent, ailleurs, ne le suit pas.
+    let creer = json!({ "description": "un phare", "chemin": "phare.png" });
+    e.outil_image(&la, "creer_image", creer).await;
+    assert!(e.dossier_fil(&un).join("phare.png").is_file());
+    let id = e.travaux().await[0]["id"].clone();
+    let suivre = json!({ "travail": id });
+    e.outil_image(&la, "suivre_image", suivre.clone()).await;
+    let t = e.fails("a1", "suivre_image", suivre).await;
+    assert!(t.contains("à toi"), "{t}");
+    drop(p);
 }
 
 #[tokio::test]

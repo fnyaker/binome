@@ -293,28 +293,3 @@ async fn at_the_renewal_binome_asks_or_goes_on_as_told() {
         critique_a_repondu(&e, 2).await;
     }
 }
-
-#[tokio::test]
-async fn the_human_kills_a_subagent_and_only_that() {
-    let mut agents = two_agents();
-    agents[1]["spawnedBy"] = json!("a1");
-    let e = env(agents).await;
-    let mut c = e.join("Maître").await;
-    let tuer = |agent: &'static str| {
-        http()
-            .delete(format!(
-                "http://{}/api/projects/{}/agents/{agent}?par=Ma%C3%AEtre",
-                e.host, e.project
-            ))
-            .header("x-binome-token", TOKEN)
-            .send()
-    };
-    assert_eq!(tuer("a1").await.unwrap().status(), 400);
-    assert_eq!(tuer("absent").await.unwrap().status(), 400);
-    assert_eq!(tuer("a2").await.unwrap().status(), 204);
-    assert_eq!(
-        dit(&mut c).await,
-        "Maître a tué le sous-agent « Critique »."
-    );
-    assert_eq!(e.state.store().project(&e.project).unwrap().agents.len(), 1);
-}

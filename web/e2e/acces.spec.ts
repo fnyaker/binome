@@ -79,7 +79,8 @@ test("un téléphone associé travaille, voit les cartes et l'aperçu, puis est 
 
   await page.request.put("/api/acces", { headers: entetes, data: { actif: false } });
   const section = await ouvrirReglages(page);
-  await expect(section.getByLabel("Adresse de cette machine sur le réseau")).toBeVisible();
+  // Son adresse ne se montre que sur une machine qui a un réseau local.
+  await expect(section.getByLabel("Comment le téléphone joint Binome")).toHaveValue("certificat");
   await parTailscale(section);
   await expect(section.getByLabel("Nom de cette machine dans Tailscale")).toHaveValue(NOM);
   await section.getByLabel("Aperçus d'applications à la fois").fill("1");

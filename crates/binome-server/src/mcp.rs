@@ -1,13 +1,13 @@
 //! Le serveur MCP de Binome : les outils que le moteur met à la disposition
 //! des agents (écrire, ouvrir un canal, lire, lister les agents et les
-//! dossiers, lire et modifier le canevas, créer et tuer des sous-agents),
+//! dossiers, lire et modifier le canevas, ouvrir des fils),
 //! parlés en JSON-RPC.
 //!
 //! Le moteur répond sur `POST /api/projects/{id}/mcp?agent={agentId}` ; un
 //! harness ne sait lancer que des serveurs MCP « stdio », d'où le pont
 //! (`binome mcp`, voir [`crate::bridge`]) qui relaie chaque ligne vers cette
 //! route. Les règles sont décrites dans `docs/conversation.md` et
-//! `docs/canevas-et-sous-agents.md`.
+//! `docs/canevas.md` et `docs/fils.md`.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -17,12 +17,15 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::AppState;
+use crate::chat::conduire;
 use crate::chat::copies::{HORS_COPIE, HORS_COPIE_TEXTE};
+use crate::chat::fils::Voulu;
+use crate::chat::partage;
 use crate::chat::roles;
 use crate::chat::securite::{ARCHIVED_TOOL_TEXT, WRITE_TOOLS};
-use crate::chat::subagents::SousAgent;
 use crate::chat::tools::{READ_DEFAULT, READ_MAX};
 use crate::chat::{Chat, canvas};
+use crate::chat::{Instance, MAIN_CHANNEL};
 use crate::depot::outils as depot;
 use crate::navigateur::outils as navigateur;
 use crate::observations;
@@ -49,11 +52,11 @@ impl McpLauncher {
         }
     }
 
-    /// Le jeton de cet agent, qui n'ouvre que son propre serveur MCP : celui du
+    /// Le jeton de cet agent dans ce fil, qui n'ouvre que son propre serveur MCP : celui du
     /// moteur est à l'humain, et ouvrirait tout le reste (les réglages, les
     /// accords, un terminal).
-    pub(crate) fn jeton(&self, project: &str, agent: &str) -> String {
-        let texte = [&self.secret, project, agent].join("\0");
+    pub(crate) fn jeton(&self, project: &str, qui: &Instance) -> String {
+        let texte = [&self.secret, project, &qui.cle()].join("\0");
         let empreinte = Sha256::digest(texte.as_bytes());
         empreinte.iter().map(|o| format!("{o:02x}")).collect()
     }
@@ -76,12 +79,12 @@ impl McpLauncher {
     }
 
     /// La description ACP (`mcpServers` de `session/new`) du serveur MCP de
-    /// `agent` dans `project`. `None` tant que le programme ou le port sont
+    /// `qui` dans `project`. `None` tant que le programme ou le port sont
     /// inconnus : l'agent n'a alors pas d'outils. Dans un conteneur
     /// (`container`), le pont est le script Node `binome-mcp` de l'image, qui ne
     /// demande que le port.
-    pub fn server(&self, project: &str, agent: &str, container: bool) -> Option<Value> {
-        self.pont("binome", "mcp", project, agent, container)
+    pub(crate) fn server(&self, project: &str, qui: &Instance, container: bool) -> Option<Value> {
+        self.pont("binome", "mcp", project, qui, container)
     }
 
     /// De même pour le relais d'un service relié (`docs/services-relies.md`) :
@@ -90,11 +93,11 @@ impl McpLauncher {
         &self,
         service: &str,
         project: &str,
-        agent: &str,
+        qui: &Instance,
         container: bool,
     ) -> Option<Value> {
         let route = format!("services/{}/mcp", percent_encode(service));
-        self.pont(service, &route, project, agent, container)
+        self.pont(service, &route, project, qui, container)
     }
 
     fn pont(
@@ -102,19 +105,19 @@ impl McpLauncher {
         nom: &str,
         route: &str,
         project: &str,
-        agent: &str,
+        qui: &Instance,
         container: bool,
     ) -> Option<Value> {
         let port = self.port.load(Ordering::SeqCst);
         if port == 0 {
             return None;
         }
-        let url = endpoint(port, project, route, agent);
+        let url = endpoint(port, project, route, qui);
         if container {
             return Some(json!({
                 "name": nom,
                 "command": "binome-mcp",
-                "args": [url, self.jeton(project, agent)],
+                "args": [url, self.jeton(project, qui)],
                 "env": []
             }));
         }
@@ -122,19 +125,23 @@ impl McpLauncher {
         Some(json!({
             "name": nom,
             "command": command.to_string_lossy(),
-            "args": ["mcp", "--url", url, "--token", self.jeton(project, agent)],
+            "args": ["mcp", "--url", url, "--token", self.jeton(project, qui)],
             "env": []
         }))
     }
 }
 
-/// L'adresse du serveur MCP d'un agent.
-fn endpoint(port: u16, project: &str, route: &str, agent: &str) -> String {
-    format!(
+/// L'adresse du serveur MCP d'un agent dans un de ses fils.
+fn endpoint(port: u16, project: &str, route: &str, qui: &Instance) -> String {
+    let mut adresse = format!(
         "http://127.0.0.1:{port}/api/projects/{}/{route}?agent={}",
         percent_encode(project),
-        percent_encode(agent)
-    )
+        percent_encode(qui)
+    );
+    if qui.fil() != MAIN_CHANNEL {
+        adresse.push_str(&format!("&fil={}", percent_encode(qui.fil())));
+    }
+    adresse
 }
 
 /// Encode tout sauf les caractères sûrs dans une URL (lettres, chiffres, `-_.~`).
@@ -150,9 +157,9 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
-/// Traite un message JSON-RPC venu de l'agent `agent_id` du projet de `room`.
+/// Traite un message JSON-RPC venu de l'agent `qui` du projet de `room`.
 /// `None` : rien à répondre (notification).
-pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) -> Option<Value> {
+pub async fn handle(s: &AppState, room: &Room, qui: &Instance, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
         return Some(failure(Value::Null, -32600, "Requête invalide."));
     };
@@ -166,8 +173,8 @@ pub async fn handle(s: &AppState, room: &Room, agent_id: &str, message: &Value) 
     Some(match method {
         "initialize" => success(id, initialize(params)),
         "ping" | "notifications/initialized" => success(id, json!({})),
-        "tools/list" => success(id, json!({ "tools": outils_de(room, agent_id) })),
-        "tools/call" => match call_tool(s, room, agent_id, params).await {
+        "tools/list" => success(id, json!({ "tools": outils_de(room, qui) })),
+        "tools/call" => match call_tool(s, room, qui, params).await {
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
@@ -193,27 +200,29 @@ fn initialize(params: &Value) -> Value {
 
 /// Les outils d'un agent : ceux de Binome, et les flux du projet ouverts aux
 /// agents.
-fn outils_de(room: &Room, agent_id: &str) -> Value {
-    let mut tools = tool_list(room.chat().is_ordinary(agent_id));
+fn outils_de(room: &Room, qui: &Instance) -> Value {
+    let mut tools = tool_list();
     if let Some(liste) = tools.as_array_mut() {
-        if room.chat().en_copie(agent_id) {
+        if room.chat().en_copie(qui) {
             liste.retain(|t| !HORS_COPIE.iter().any(|n| t["name"] == *n));
             liste.extend(crate::chat::copies::tool_list());
         }
-        if room.chat().lecture_seule(agent_id) {
+        if room.chat().a_son_dossier(qui) {
+            liste.extend(partage::tool_list());
+        }
+        if room.chat().lecture_seule(qui) {
             liste.retain(|t| t["name"].as_str().is_some_and(roles::permis));
         } else {
             liste.extend(crate::flux::outils::outils_du_projet(room));
         }
-        let propose = room.chat().propose(agent_id);
+        let propose = room.chat().propose(qui);
         liste.retain(|t| t["name"].as_str().is_some_and(&propose));
     }
     tools
 }
 
-/// Les outils, avec le schéma JSON de leurs arguments. Ceux des sous-agents
-/// ne sont listés que pour un agent `ordinary` (ni dupliquable ni sous-agent).
-fn tool_list(ordinary: bool) -> Value {
+/// Les outils, avec le schéma JSON de leurs arguments.
+fn tool_list() -> Value {
     let mut tools = channel_tools();
     tools.extend(canvas_tools());
     tools.extend(crate::cadres::tool_list());
@@ -236,9 +245,6 @@ fn tool_list(ordinary: bool) -> Value {
     tools.extend(crate::flux::outils::tool_list());
     tools.extend(crate::projets::tool_list());
     tools.extend(recettes::tool_list_services());
-    if ordinary {
-        tools.extend(subagent_tools());
-    }
     Value::Array(tools)
 }
 
@@ -248,10 +254,11 @@ const LANCE_UN_FLUX: &str = "Lance un flux de travail";
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
 pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("ecrire", "Écrit un message"),
-    ("ouvrir_canal", "Parle à d'autres agents"),
-    ("lire_canal", "Relit la conversation"),
+    ("ouvrir_fil", "Ouvre un fil"),
+    ("fermer_fil", "Range un fil"),
+    ("lire_fil", "Relit la conversation"),
     ("relire_dictee", "Relit le texte exact de ta dictée"),
-    ("lister_canaux", "Regarde ses canaux"),
+    ("lister_fils", "Regarde ses fils"),
     ("lister_agents", "Regarde qui peut aider"),
     ("lister_dossiers", "Regarde ses dossiers"),
     ("lister_canevas", "Regarde les canevas"),
@@ -320,6 +327,7 @@ pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("etat_copie", "Regarde où en est sa copie"),
     ("mettre_a_jour_copie", "Met sa copie à jour"),
     ("rendre_copie", "Rend son travail"),
+    ("partager", "Partage son travail"),
     ("chercher", "Cherche dans le projet"),
     ("lire_source", "Lit une source trouvée"),
     ("retenir", "Retient une note pour le projet"),
@@ -337,8 +345,6 @@ pub(crate) const LIBELLES: [(&str, &str); 89] = [
     ("modifier_flux", "Modifie un flux de travail"),
     ("lister_options", "Regarde les options du projet"),
     ("appliquer_option", "Propose une option pour le projet"),
-    ("creer_sous_agent", "Crée un sous-agent"),
-    ("tuer_sous_agent", "Arrête un sous-agent"),
 ];
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
@@ -398,39 +404,51 @@ fn channel_tools() -> Vec<Value> {
     let tools = json!([
         {
             "name": "ecrire",
-            "description": "Publie un message dans le fil commun (« fil ») ou dans un canal privé dont tu es membre. Dans un canal privé, tous ses membres le reçoivent ; dans le fil, écris @Nom pour réveiller quelqu'un.",
+            "description": "Publie un message dans le fil principal (« fil ») ou dans un fil que tu as ouvert ou où tu travailles. Dans un fil à part, ceux qui y travaillent le reçoivent ; dans le principal, écris @Nom pour réveiller quelqu'un. Ta réponse, elle, va toujours dans le fil où tu es.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canal": { "type": "string", "description": "« fil », ou le nom ou l'id d'un canal dont tu es membre." },
+                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
                     "texte": { "type": "string", "description": "Le message à publier." }
                 },
-                "required": ["canal", "texte"]
+                "required": ["fil", "texte"]
             }
         },
         {
-            "name": "ouvrir_canal",
-            "description": "Ouvre un canal privé avec d'autres agents (toi compris) et y publie un premier message. Si un canal avec exactement ces membres existe déjà, il est réutilisé. Renvoie le nom du canal.",
+            "name": "ouvrir_fil",
+            "description": "Confie un travail à un agent dans un fil à part, avec un contexte neuf : à un autre agent, ou à toi-même (« moi ») pour travailler à deux endroits à la fois. Tu n'as pas besoin de demander à l'humain, qui voit et arrête ce qu'il veut. Regarde d'abord avec lister_agents ce que coûte chacun. La réponse te revient dans le fil où tu es : n'attends pas, continue ou finis. Rend ce que le travail devrait coûter.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Les noms des agents à inviter." },
-                    "texte": { "type": "string", "description": "Le premier message du canal." },
-                    "nom": { "type": "string", "description": "Le nom du canal (par défaut, les noms des membres)." }
+                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Les noms de ceux qui y travaillent ; « moi » : toi. Un seul le plus souvent." },
+                    "mission": { "type": "string", "description": "Ce qu'il doit faire, avec tout ce qu'il doit savoir : il ne voit rien de ta conversation." },
+                    "nom": { "type": "string", "description": "Le nom du fil, en quelques mots (par défaut, ceux des agents)." },
+                    "effort": { "type": "string", "description": "L'effort de réflexion dans ce fil : bas pour un travail simple. Par défaut, celui de l'agent." },
+                    "role": { "type": "string", "description": "Le rôle à tenir dans ce fil (voir lister_agents), avec sa consigne et ses droits." },
+                    "copie": { "type": "boolean", "description": "Travailler dans une copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent." }
                 },
-                "required": ["agents", "texte"]
+                "required": ["agents", "mission"]
             }
         },
         {
-            "name": "lire_canal",
-            "description": "Lit les derniers messages du fil ou d'un canal dont tu es membre, une ligne « [heure] auteur : texte » chacun.",
+            "name": "fermer_fil",
+            "description": "Range un fil dont tu n'as plus besoin, avec ceux qu'on a ouverts de là : ce qui y tourne s'arrête. Ses messages restent, et y écrire le rouvre.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "fil": { "type": "string", "description": "Le nom ou l'id du fil." } },
+                "required": ["fil"]
+            }
+        },
+        {
+            "name": "lire_fil",
+            "description": "Lit les derniers messages d'un fil, une ligne « [heure] auteur : texte » chacun.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canal": { "type": "string", "description": "« fil », ou le nom ou l'id d'un canal dont tu es membre." },
+                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
                     "nombre": { "type": "integer", "minimum": 1, "maximum": READ_MAX, "default": READ_DEFAULT, "description": "Nombre de messages à lire." }
                 },
-                "required": ["canal"]
+                "required": ["fil"]
             }
         },
         {
@@ -444,13 +462,13 @@ fn channel_tools() -> Vec<Value> {
             }
         },
         {
-            "name": "lister_canaux",
-            "description": "Liste le fil et les canaux privés dont tu es membre, avec leurs membres.",
+            "name": "lister_fils",
+            "description": "Liste le fil principal, ceux que tu as ouverts et ceux où tu travailles : qui y travaille, et s'il a fini.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "lister_agents",
-            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » dit qui peut aider ; « dupliquable » ou « sous-agent de … » précise le rôle.",
+            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » ; ce que coûte une tâche moyenne et combien de fois le tien, dans combien de fils il travaille à la fois, et l'effort qui lui convient.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -539,16 +557,16 @@ fn observation_tools() -> Vec<Value> {
     vec![
         json!({
             "name": "observer_element",
-            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome crée un sous-agent copie de « base » avec pour mission la consigne et ce qui s'est passé (action « sous_agent »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
+            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome ouvre pour toi un fil où « base » travaille, avec pour mission la consigne et ce qui s'est passé (action « fil »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": { "type": "string", "description": "L'id de l'élément à observer (voir lire_canevas)." },
                     "canevas": { "type": "string", "description": "Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent." },
                     "sujet": { "type": "string", "description": "Ou un sujet du bus des cartes (voir lister_sujets) : chaque publication compte." },
-                    "action": { "type": "string", "enum": ["notifier", "sous_agent"], "description": "notifier : un message pour toi ; sous_agent : un sous-agent copie de base." },
+                    "action": { "type": "string", "enum": ["notifier", "fil"], "description": "notifier : un message pour toi ; fil : un fil où base travaille." },
                     "consigne": { "type": "string", "description": "Ce qu'il faut faire des changements (jointe au message ou à la mission)." },
-                    "base": { "type": "string", "description": "Avec sous_agent : le nom d'un agent dupliquable (voir lister_agents)." },
+                    "base": { "type": "string", "description": "Avec fil : le nom de l'agent qui y travaille (voir lister_agents), toi compris." },
                     "delai": { "type": "number", "minimum": 0.1, "maximum": 3600, "description": "Secondes de calme avant le déclenchement (par défaut le réglage, 1 seconde)." }
                 },
                 "required": ["action"]
@@ -571,42 +589,12 @@ fn observation_tools() -> Vec<Value> {
     ]
 }
 
-/// Les outils des sous-agents (agents ordinaires seulement).
-fn subagent_tools() -> Vec<Value> {
-    vec![
-        json!({
-            "name": "creer_sous_agent",
-            "description": "Crée un sous-agent : une copie d'un agent dupliquable du projet. Avec une mission, un canal privé s'ouvre entre vous deux et la mission y est publiée, ce qui le réveille. Le nombre de sous-agents vivants est limité : tue ceux qui ont fini.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "base": { "type": "string", "description": "Le nom d'un agent dupliquable (voir lister_agents)." },
-                    "nom": { "type": "string", "description": "Le nom du sous-agent (par défaut « {base} 2 », « {base} 3 »…)." },
-                    "role": { "type": "string", "description": "Le rôle à lui donner (voir lister_agents), avec sa consigne, ses droits et le modèle conseillé. Par défaut, celui de l'agent copié." },
-                    "mission": { "type": "string", "description": "Ce que le sous-agent doit faire ; elle lui arrive dans un canal privé avec toi." },
-                    "copie": { "type": "boolean", "description": "Le faire travailler dans sa propre copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent copié." }
-                },
-                "required": ["base"]
-            }
-        }),
-        json!({
-            "name": "tuer_sous_agent",
-            "description": "Tue un sous-agent : son travail en cours est interrompu et il quitte le projet. Ses canaux et ses messages restent.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "nom": { "type": "string", "description": "Le nom (ou l'id) du sous-agent." } },
-                "required": ["nom"]
-            }
-        }),
-    ]
-}
-
 /// `tools/call` : le résultat de l'outil, ou une erreur de protocole si
 /// l'outil n'existe pas.
 async fn call_tool(
     s: &AppState,
     room: &Room,
-    agent_id: &str,
+    qui: &Instance,
     params: &Value,
 ) -> Result<Value, String> {
     let chat = room.chat();
@@ -616,84 +604,98 @@ async fn call_tool(
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
-    let retire = chat.outil_retire(agent_id, name);
+    let retire = chat.outil_retire(qui, name);
+    let avant = if retire.is_none()
+        && !chat.is_archived()
+        && partage::part_du_projet(name)
+        && chat.a_son_dossier(qui)
+    {
+        chat.partager(qui).await.err()
+    } else {
+        None
+    };
     let outcome = match name {
         _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
             Err(ARCHIVED_TOOL_TEXT.to_string())
         }
-        ecrit if !roles::permis(ecrit) && chat.lecture_seule(agent_id) => {
+        ecrit if !roles::permis(ecrit) && chat.lecture_seule(qui) => {
             Err(roles::LECTURE_SEULE.to_string())
         }
-        projet if HORS_COPIE.contains(&projet) && chat.en_copie(agent_id) => {
+        change if chat.refuse_en_plan(qui, change) => {
+            Err(binome_langue::dire(conduire::PLAN_REFUS).to_string())
+        }
+        projet if HORS_COPIE.contains(&projet) && chat.en_copie(qui) => {
             Err(HORS_COPIE_TEXTE.to_string())
         }
-        "supprimer_element" => canvas::delete(room, agent_id, args).await,
-        "commiter" => depot::commiter(room, agent_id, args).await,
-        "pousser" => depot::pousser(room, agent_id, &crate::depot::REGLE, depot::PATIENCE).await,
-        "recuperer" => depot::recuperer(room, agent_id, &crate::depot::REGLE).await,
-        "ecrire" => text_arg(args, "canal").and_then(|canal| {
+        // Le travail de son fil n'entre pas dans le projet : l'outil ne
+        // verrait pas ce qu'il a fait.
+        _ if avant.is_some() => Err(avant.unwrap_or_default()),
+        "partager" => chat.partager(qui).await,
+        "supprimer_element" => canvas::delete(room, qui, args).await,
+        "commiter" => depot::commiter(room, qui, args).await,
+        "pousser" => depot::pousser(room, qui, &crate::depot::REGLE, depot::PATIENCE).await,
+        "recuperer" => depot::recuperer(room, qui, &crate::depot::REGLE).await,
+        "ecrire" => text_arg(args, "fil").and_then(|canal| {
             let texte = text_arg(args, "texte")?;
-            chat.tool_write(agent_id, canal, texte)
+            chat.tool_write(qui, canal, texte)
         }),
-        "ouvrir_canal" => open_channel(chat, agent_id, args),
-        "lire_canal" => text_arg(args, "canal").and_then(|canal| {
+        "ouvrir_fil" => open_thread(chat, qui, args).await,
+        "fermer_fil" => text_arg(args, "fil").and_then(|fil| chat.tool_close(qui, fil)),
+        "lire_fil" => text_arg(args, "fil").and_then(|canal| {
             let count = count_arg(args)?;
-            chat.tool_read(agent_id, canal, count)
+            chat.tool_read(qui, canal, count)
         }),
-        "relire_dictee" => {
-            opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(agent_id, id))
-        }
-        "lister_canaux" => chat.tool_channels(agent_id),
-        "lister_agents" => chat.tool_agents(agent_id),
-        "lister_dossiers" => chat.tool_folders(agent_id),
-        "appeler_carte" => crate::bus::appeler_carte(room, agent_id, args).await,
-        "creer_sous_agent" => spawn_subagent(chat, agent_id, args),
-        "tuer_sous_agent" => text_arg(args, "nom").and_then(|nom| chat.tool_kill(agent_id, nom)),
-        other => match canvas::call(room, agent_id, other, args)
-            .or_else(|| crate::cadres::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::outils::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::montrer::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::annotations::call(room, agent_id, other, args))
-            .or_else(|| crate::cartes::file::call(room, agent_id, other, args))
-            .or_else(|| crate::croquis::call(room, agent_id, other, args))
-            .or_else(|| crate::modeles::call(room, agent_id, other, args))
-            .or_else(|| crate::bus::call(room, agent_id, other, args))
-            .or_else(|| observations::call(room, agent_id, other, args))
+        "relire_dictee" => opt_text_arg(args, "message").and_then(|id| chat.tool_dictee(qui, id)),
+        "lister_fils" => chat.tool_threads(qui),
+        "lister_agents" => chat.tool_agents(qui).await,
+        "lister_dossiers" => chat.tool_folders(qui),
+        "appeler_carte" => crate::bus::appeler_carte(room, qui, args).await,
+        other => match canvas::call(room, qui, other, args)
+            .or_else(|| crate::cadres::call(room, qui, other, args))
+            .or_else(|| crate::cartes::outils::call(room, qui, other, args))
+            .or_else(|| crate::cartes::montrer::call(room, qui, other, args))
+            .or_else(|| crate::cartes::annotations::call(room, qui, other, args))
+            .or_else(|| crate::cartes::file::call(room, qui, other, args))
+            .or_else(|| crate::croquis::call(room, qui, other, args))
+            .or_else(|| crate::modeles::call(room, qui, other, args))
+            .or_else(|| crate::bus::call(room, qui, other, args))
+            .or_else(|| observations::call(room, qui, other, args))
         {
             Some(outcome) => outcome,
             None => {
-                let trouve = crate::connaissances::outils::call(room, agent_id, other, args);
+                let trouve = crate::connaissances::outils::call(room, qui, other, args);
                 let mut rendu = trouve.await.map(|r| r.map(Into::into));
                 if rendu.is_none() {
-                    let methode = crate::methodes::outils::call(room, agent_id, other, args);
+                    let methode = crate::methodes::outils::call(room, qui, other, args);
                     rendu = methode.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    rendu = recettes::call(s, room, agent_id, other, args).await;
+                    rendu = recettes::call(s, room, qui, other, args).await;
                 }
                 if rendu.is_none() {
-                    let flux = crate::flux::outils::call(room, agent_id, other, args);
+                    let flux = crate::flux::outils::call(room, qui, other, args);
                     rendu = flux.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let options = crate::projets::call(room, agent_id, other, args);
+                    let options = crate::projets::call(room, qui, other, args);
                     rendu = options.await.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    rendu = navigateur::call(s, room, agent_id, other, args).await;
+                    rendu = navigateur::call(s, room, qui, other, args).await;
                 }
                 if rendu.is_none() {
-                    rendu = crate::retouche::outils::call(s, room, agent_id, other, args).await;
+                    rendu = crate::retouche::outils::call(s, room, qui, other, args).await;
                 }
                 if rendu.is_none() {
-                    let copie = chat.outil_copie(agent_id, other, args).await;
+                    let copie = chat.outil_copie(qui, other, args).await;
                     rendu = copie.map(|r| r.map(Into::into));
                 }
                 if rendu.is_none() {
-                    let nom = chat.agent_name(agent_id);
-                    let agent = (agent_id, nom.as_str());
+                    let nom = chat.nom_instance(qui);
+                    let cle = qui.cle();
+                    let agent = (cle.as_str(), nom.as_str());
                     let code = crate::code::outils::call(chat.code(), agent, other, args);
                     rendu = code.await.map(|r| r.map(Into::into));
                 }
@@ -717,7 +719,7 @@ async fn call_tool(
         Err(text) => (text, true),
     };
     chat.audit(
-        agent_id,
+        qui,
         binome_store::AuditKind::Tool,
         name,
         &short(&args.to_string(), 500),
@@ -728,7 +730,7 @@ async fn call_tool(
         },
     );
     let mut content = vec![json!({ "type": "text", "text": text })];
-    if !is_error && let Some(suite) = crate::methodes::apres_outil(room, agent_id, name).await {
+    if !is_error && let Some(suite) = crate::methodes::apres_outil(room, qui, name).await {
         content.push(json!({ "type": "text", "text": suite }));
     }
     if let Some(donnees) = image {
@@ -745,39 +747,29 @@ pub(crate) fn short(text: &str, max: usize) -> String {
     }
 }
 
-fn spawn_subagent(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
-    let base = text_arg(args, "base")?;
-    let name = opt_text_arg(args, "nom")?;
-    let role = opt_text_arg(args, "role")?;
-    let mission = opt_text_arg(args, "mission")?;
-    let copie = match &args["copie"] {
-        Value::Null => None,
-        Value::Bool(b) => Some(*b),
-        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
-    };
-    chat.tool_spawn(
-        agent_id,
-        base,
-        SousAgent {
-            name,
-            role,
-            mission,
-            copie,
-        },
-    )
-}
-
-fn open_channel(chat: &Chat, agent_id: &str, args: &Value) -> Result<String, String> {
-    let texte = text_arg(args, "texte")?;
-    let names: Vec<String> = args["agents"]
+async fn open_thread(chat: &Chat, qui: &Instance, args: &Value) -> Result<String, String> {
+    let mission = text_arg(args, "mission")?;
+    let agents: Vec<String> = args["agents"]
         .as_array()
         .ok_or("Argument « agents » manquant ou invalide (liste de noms attendue).")?
         .iter()
         .map(|n| n.as_str().map(String::from))
         .collect::<Option<_>>()
         .ok_or("Argument « agents » invalide : des noms (texte) sont attendus.")?;
-    let name = args["nom"].as_str();
-    chat.tool_open(agent_id, &names, texte, name)
+    let copie = match &args["copie"] {
+        Value::Null => None,
+        Value::Bool(b) => Some(*b),
+        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
+    };
+    let voulu = Voulu {
+        agents,
+        mission,
+        nom: opt_text_arg(args, "nom")?,
+        role: opt_text_arg(args, "role")?,
+        effort: opt_text_arg(args, "effort")?,
+        copie,
+    };
+    chat.tool_open(qui, voulu).await
 }
 
 pub(crate) fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -818,18 +810,34 @@ fn count_arg(args: &Value) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
 
     #[test]
     fn nothing_can_be_launched_before_the_program_and_the_port_are_known() {
         let mcp = McpLauncher::new("jeton");
         assert_eq!(mcp.command(), None);
-        assert_eq!(mcp.server("p1", "a1", false), None);
+        assert_eq!(mcp.server("p1", &inst("a1"), false), None);
         mcp.set_port(4242);
-        assert_eq!(mcp.server("p1", "a1", false), None, "pas de programme");
+        assert_eq!(
+            mcp.server("p1", &inst("a1"), false),
+            None,
+            "pas de programme"
+        );
         let mcp = McpLauncher::new("jeton");
         mcp.set_command("/usr/bin/binome".into());
         assert_eq!(mcp.command(), Some(PathBuf::from("/usr/bin/binome")));
-        assert_eq!(mcp.server("p1", "a1", false), None, "pas de port");
+        assert_eq!(mcp.server("p1", &inst("a1"), false), None, "pas de port");
+        assert_eq!(mcp.service("mail", "p1", &inst("a1"), false), None);
+        mcp.set_port(4242);
+        let relais = mcp.service("mail", "p1", &inst("a1"), false).unwrap();
+        assert_eq!(relais["name"], "mail");
+        assert!(
+            relais["args"][2]
+                .as_str()
+                .unwrap()
+                .contains("/services/mail/mcp"),
+            "{relais}"
+        );
     }
 
     #[test]
@@ -838,13 +846,13 @@ mod tests {
         mcp.set_command("/usr/bin/binome".into());
         mcp.set_port(4242);
         assert_eq!(
-            mcp.server("proj-1", "a1", false),
+            mcp.server("proj-1", &inst("a1"), false),
             Some(json!({
                 "name": "binome",
                 "command": "/usr/bin/binome",
                 "args": [
                     "mcp", "--url", "http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a1",
-                    "--token", mcp.jeton("proj-1", "a1")
+                    "--token", mcp.jeton("proj-1", &inst("a1"))
                 ],
                 "env": []
             }))
@@ -852,7 +860,7 @@ mod tests {
         // Le port change d'un lancement à l'autre : on prend le dernier.
         mcp.set_port(7070);
         assert!(
-            mcp.server("p", "a", false).unwrap()["args"][2]
+            mcp.server("p", &inst("a"), false).unwrap()["args"][2]
                 .as_str()
                 .unwrap()
                 .starts_with("http://127.0.0.1:7070/")
@@ -862,34 +870,37 @@ mod tests {
     #[test]
     fn each_agent_has_a_token_of_its_own() {
         let mcp = McpLauncher::new("secret");
-        let jeton = mcp.jeton("p1", "a1");
+        let jeton = mcp.jeton("p1", &inst("a1"));
         assert_eq!(jeton.len(), 64);
         assert!(!jeton.contains("secret"));
-        assert_eq!(jeton, mcp.jeton("p1", "a1"));
+        assert_eq!(jeton, mcp.jeton("p1", &inst("a1")));
         for (p, a) in [("p1", "a2"), ("p2", "a1"), ("p1a", "1")] {
-            assert_ne!(jeton, mcp.jeton(p, a));
+            assert_ne!(jeton, mcp.jeton(p, &inst(a)));
         }
-        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", "a1"));
+        assert_ne!(jeton, McpLauncher::new("autre").jeton("p1", &inst("a1")));
     }
 
     #[test]
     fn in_a_container_the_server_is_the_node_bridge_of_the_image() {
         let mcp = McpLauncher::new("jeton");
-        assert_eq!(mcp.server("p1", "a1", true), None, "pas de port");
+        assert_eq!(mcp.server("p1", &inst("a1"), true), None, "pas de port");
         mcp.set_port(4242);
         // Le programme du PC n'est pas utilisé : le pont est dans l'image.
         assert_eq!(mcp.command(), None);
         assert_eq!(
-            mcp.server("proj-1", "a b", true),
+            mcp.server("proj-1", &inst("a b"), true),
             Some(json!({
                 "name": "binome",
                 "command": "binome-mcp",
-                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", "a b")],
+                "args": ["http://127.0.0.1:4242/api/projects/proj-1/mcp?agent=a%20b", mcp.jeton("proj-1", &inst("a b"))],
                 "env": []
             }))
         );
         mcp.set_command("/usr/bin/binome".into());
-        assert_eq!(mcp.server("p", "a", true).unwrap()["command"], "binome-mcp");
+        assert_eq!(
+            mcp.server("p", &inst("a"), true).unwrap()["command"],
+            "binome-mcp"
+        );
     }
 
     #[test]
@@ -898,7 +909,7 @@ mod tests {
         assert_eq!(percent_encode("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(percent_encode("é"), "%C3%A9");
         assert_eq!(
-            endpoint(80, "p", "mcp", "agent 1"),
+            endpoint(80, "p", "mcp", &inst("agent 1")),
             "http://127.0.0.1:80/api/projects/p/mcp?agent=agent%201"
         );
     }
@@ -920,7 +931,7 @@ mod tests {
 
     #[test]
     fn the_channel_tools_have_french_descriptions_and_object_schemas() {
-        let tools = tool_list(false);
+        let tools = tool_list();
         let names: Vec<_> = tools
             .as_array()
             .unwrap()
@@ -928,57 +939,50 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(
-            names[..7],
+            names[..8],
             [
                 "ecrire",
-                "ouvrir_canal",
-                "lire_canal",
+                "ouvrir_fil",
+                "fermer_fil",
+                "lire_fil",
                 "relire_dictee",
-                "lister_canaux",
+                "lister_fils",
                 "lister_agents",
                 "lister_dossiers"
             ]
         );
-        assert_eq!(tools[6]["inputSchema"]["properties"], json!({}));
+        assert_eq!(tools[7]["inputSchema"]["properties"], json!({}));
         for tool in tools.as_array().unwrap() {
             assert!(!tool["description"].as_str().unwrap().is_empty());
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
-        assert_eq!(
-            tools[0]["inputSchema"]["required"],
-            json!(["canal", "texte"])
-        );
+        assert_eq!(tools[0]["inputSchema"]["required"], json!(["fil", "texte"]));
         assert_eq!(
             tools[1]["inputSchema"]["required"],
-            json!(["agents", "texte"])
+            json!(["agents", "mission"])
         );
-        assert_eq!(tools[2]["inputSchema"]["required"], json!(["canal"]));
+        assert_eq!(tools[3]["inputSchema"]["required"], json!(["fil"]));
         assert_eq!(
-            tools[2]["inputSchema"]["properties"]["nombre"]["maximum"],
+            tools[3]["inputSchema"]["properties"]["nombre"]["maximum"],
             100
         );
         assert_eq!(
-            tools[2]["inputSchema"]["properties"]["nombre"]["default"],
+            tools[3]["inputSchema"]["properties"]["nombre"]["default"],
             20
         );
     }
 
     #[test]
-    fn the_subagent_tools_are_listed_for_ordinary_agents_only() {
-        let names = |ordinary| -> Vec<String> {
-            tool_list(ordinary)
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|t| t["name"].as_str().unwrap().to_string())
-                .collect()
-        };
-        assert_eq!(names(false).len(), 84);
-        assert_eq!(names(true).len(), 86);
-        assert_eq!(names(true)[..84], names(false)[..]);
-        assert_eq!(names(true)[84..], ["creer_sous_agent", "tuer_sous_agent"]);
+    fn the_tools_come_in_a_stable_order() {
+        let names: Vec<String> = tool_list()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names.len(), 85);
         assert_eq!(
-            names(false)[16..22],
+            names[17..23],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -988,13 +992,13 @@ mod tests {
                 "revenir_carte"
             ]
         );
-        assert_eq!(names(false)[22], "finir_tache");
+        assert_eq!(names[23], "finir_tache");
         assert_eq!(
-            names(false)[23..26],
+            names[24..27],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names(false)[26..31],
+            names[27..32],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -1004,7 +1008,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[34..],
+            names[35..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -1058,12 +1062,9 @@ mod tests {
                 "remettre_donnees"
             ]
         );
+        assert_eq!(names[14..17], ["creer_cadre", "modifier_cadre", "ranger"]);
         assert_eq!(
-            names(false)[13..16],
-            ["creer_cadre", "modifier_cadre", "ranger"]
-        );
-        assert_eq!(
-            names(false)[31..34],
+            names[32..35],
             [
                 "observer_element",
                 "ne_plus_observer",
@@ -1071,7 +1072,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names(false)[7..10],
+            names[8..11],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
     }
@@ -1079,11 +1080,12 @@ mod tests {
     #[test]
     fn every_tool_says_in_plain_words_what_it_does() {
         let copies = crate::chat::copies::tool_list();
-        let mut listed: Vec<String> = tool_list(true)
+        let mut listed: Vec<String> = tool_list()
             .as_array()
             .unwrap()
             .iter()
             .chain(&copies)
+            .chain(&partage::tool_list())
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         let mut named: Vec<&str> = LIBELLES.iter().map(|(n, _)| *n).collect();
@@ -1116,7 +1118,7 @@ mod tests {
             "ecrire",
             "ajouter_note",
             "supprimer_element",
-            "creer_sous_agent",
+            "ouvrir_fil",
             "ouvrir_page",
             "lire_page",
             "commiter",
@@ -1153,8 +1155,8 @@ mod tests {
 
     #[test]
     fn arguments_are_checked() {
-        assert_eq!(text_arg(&json!({ "canal": "fil" }), "canal"), Ok("fil"));
-        assert!(text_arg(&json!({ "canal": 3 }), "canal").is_err());
+        assert_eq!(text_arg(&json!({ "fil": "fil" }), "fil"), Ok("fil"));
+        assert!(text_arg(&json!({ "fil": 3 }), "fil").is_err());
         assert!(text_arg(&json!({}), "canal").unwrap_err().contains("canal"));
         assert_eq!(count_arg(&json!({})), Ok(20));
         assert_eq!(count_arg(&json!({ "nombre": null })), Ok(20));

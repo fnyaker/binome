@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from "solid-js";
 
 import { type Handoff, api } from "../api";
-import { AgentContext, AgentState, FIL } from "../chat";
+import { AgentContext, AgentState, FIL, cleInstance } from "../chat";
 import { jauge, libelleHandoff, sansMesure } from "../contexte";
 import { dateHeure } from "../dates";
 import { errorText } from "../dossiers";
@@ -44,8 +44,9 @@ export function JaugeContexte(props: {
 
 /** Le détail du contexte d'un agent : mesure, compacter ou vider, et ses
  * résumés de passation à relire. */
-export function ContexteDialog(props: { projectId: string; agentId: string; name: string; sync: ProjectSync; onClose: () => void }) {
-  const context = () => props.sync.chat().contexts[props.agentId];
+export function ContexteDialog(props: { projectId: string; agentId: string; name: string; /** Celui dont on montre le contexte. */ fil: string; sync: ProjectSync; onClose: () => void }) {
+  const context = () => props.sync.chat().contexts[cleInstance(props.agentId, props.fil)];
+  const ou = () => (props.fil === FIL ? null : props.sync.chat().channels.find((c) => c.id === props.fil)?.name);
   // Relu à chaque changement du contexte : un compactage ajoute un résumé.
   const [handoffs] = createResource(
     () => ({ id: props.agentId, c: context() }),
@@ -53,7 +54,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
   );
   const [fait, setFait] = createSignal<string | null>(null);
   const commande = (c: string, suite: string) =>
-    setFait(props.sync.say(`@${props.name} /${c}`, FIL) ? suite : tr("Binome ne répond pas : rien n'est parti."));
+    setFait(props.sync.say(`@${props.name} /${c}`, props.fil) ? suite : tr("Binome ne répond pas : rien n'est parti."));
   // Un geste envoyé par l'API : son résultat, ou le refus du moteur.
   const geste = async (g: Promise<unknown>, suite: (r: unknown) => string) => {
     try {
@@ -63,12 +64,12 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
     }
   };
   const repartir = (h: Handoff, nouveau: boolean) =>
-    geste(api.repartir(props.projectId, h.id, nouveau), (r) => tr("{agent} repartira d'ici à son prochain message.", { agent: (r as { agent: string }).agent }));
+    geste(api.repartir(props.projectId, h.id, nouveau, props.fil), (r) => tr("{agent} repartira d'ici à son prochain message.", { agent: (r as { agent: string }).agent }));
   const j = () => jauge(context());
   const lus = () => (handoffs.error ? [] : (handoffs() ?? []));
   return (
     <Modal
-      title={tr("Contexte de {name}", { name: props.name })}
+      title={ou() ? tr("Contexte de {name} dans « {ou} »", { name: props.name, ou: ou() }) : tr("Contexte de {name}", { name: props.name })}
       onClose={props.onClose}
       pied={
         <>
@@ -86,7 +87,7 @@ export function ContexteDialog(props: { projectId: string; agentId: string; name
           />
           <button
             title={tr("L'agent écrit un résumé de son travail, et continue. Tu pourras en repartir, ou en faire un autre agent.")}
-            onClick={() => geste(api.instantane(props.projectId, props.agentId), () => tr("Demandé : l'instantané s'ajoute à la liste ci-dessus."))}
+            onClick={() => geste(api.instantane(props.projectId, props.agentId, props.fil), () => tr("Demandé : l'instantané s'ajoute à la liste ci-dessus."))}
             disabled={!context()}
           >{tr("Prendre un instantané")}</button>
           <button

@@ -32,6 +32,23 @@ export function suivi<T extends { id: string }>(liste: () => T[], id: string): (
 
 /** Liste déroulante d'une option de session (modèle, effort). `null` : la
  * valeur par défaut du harness. */
+/** Le choix d'une option de session, dont celle du harness par défaut. */
+export function ChoixOption(props: Partial<Lien> & { option: ConfigOption; value: string | null; label: string; onChange: (v: string | null) => void }) {
+  const parDefaut = () => props.option.values.find((v) => v.value === props.option.currentValue)?.name ?? props.option.currentValue;
+  return (
+    <Choix
+      id={props.id}
+      label={props.label}
+      valeur={props.value ?? ""}
+      options={[
+        { valeur: "", libelle: tr("Par défaut ({parDefaut})", { parDefaut: parDefaut() }) },
+        ...props.option.values.map((v) => ({ valeur: v.value, libelle: v.name })),
+      ]}
+      onChange={(v) => props.onChange(v || null)}
+    />
+  );
+}
+
 export function OptionSelect(
   props: Partial<Lien> & {
     harness: Harness | undefined;
@@ -42,20 +59,10 @@ export function OptionSelect(
   },
 ) {
   const option = (): ConfigOption | undefined => props.harness && optionOf(props.harness, props.categorie);
-  const parDefaut = (o: ConfigOption) => o.values.find((v) => v.value === o.currentValue)?.name ?? o.currentValue;
   return (
     <Show when={option()} fallback={<span class="absence">{props.value ?? absenceOption(props.harness)}</span>}>
       {(o) => (
-        <Choix
-          id={props.id}
-          label={props.label}
-          valeur={props.value ?? ""}
-          options={[
-            { valeur: "", libelle: tr("Par défaut ({parDefaut})", { parDefaut: parDefaut(o()) }) },
-            ...o().values.map((v) => ({ valeur: v.value, libelle: v.name })),
-          ]}
-          onChange={(v) => props.onChange(v || null)}
-        />
+        <ChoixOption id={props.id} option={o()} label={props.label} value={props.value} onChange={props.onChange} />
       )}
     </Show>
   );

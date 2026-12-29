@@ -115,9 +115,12 @@ impl ProjectOptions {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Workspace {
-    /// Dans le dossier du projet, avec les autres.
+    /// Dans le dossier du projet pour le fil principal ; un autre fil a le
+    /// sien, réuni au projet à la fin de chaque tour (`docs/partage-fils.md`).
     #[default]
     Shared,
+    /// Tous dans le dossier du projet, quel que soit le fil.
+    Project,
     /// Dans sa propre copie : son travail revient une fois accepté.
     Copy,
 }
@@ -204,8 +207,6 @@ pub struct Overrides {
     /// Projet seulement : le garde-fou compte les échanges du projet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_limit: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subagent_limit: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpus: Option<Limit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -431,7 +432,6 @@ pub struct Effective {
     pub write_mode: WriteMode,
     pub containers: ContainerPref,
     pub relay_limit: u32,
-    pub subagent_limit: u32,
     pub cpus: Limit,
     pub memory: Limit,
     approvals: BTreeMap<ApprovalKind, ApprovalMode>,
@@ -592,11 +592,6 @@ impl Settings {
             ),
             // Le garde-fou est celui du projet : l'agent n'y a pas de mot.
             relay_limit: value(&self.relay_limit, &project.relay_limit, None),
-            subagent_limit: value(
-                &self.subagent_limit,
-                &project.subagent_limit,
-                agent.map(|a| &a.subagent_limit),
-            ),
             cpus: value(&self.cpus, &project.cpus, agent.map(|a| &a.cpus)),
             memory: value(&self.memory, &project.memory, agent.map(|a| &a.memory)),
             approvals,
@@ -1224,7 +1219,6 @@ mod tests {
     fn every_setting_follows_the_three_levels() {
         let app = Settings {
             relay_limit: 5,
-            subagent_limit: 3,
             containers: ContainerPref::Podman,
             cpus: Limit::Fixed(2),
             approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::First)]),
@@ -1235,7 +1229,7 @@ mod tests {
         let e = app.effective(&Overrides::default(), None);
         assert_eq!(e.write_mode, WriteMode::Direct);
         assert_eq!(e.containers, ContainerPref::Podman);
-        assert_eq!((e.relay_limit, e.subagent_limit), (5, 3));
+        assert_eq!(e.relay_limit, 5);
         assert_eq!((e.cpus, e.memory), (Limit::Fixed(2), Limit::Auto));
         assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::First);
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Ask);
@@ -1250,7 +1244,6 @@ mod tests {
             write_mode: Some(WriteMode::Suggestion),
             containers: Some(ContainerPref::Off),
             relay_limit: Some(2),
-            subagent_limit: Some(1),
             cpus: Some(Limit::Unlimited),
             memory: Some(Limit::Fixed(512)),
             approvals: approvals(&[(ApprovalKind::Push, ApprovalMode::Auto)]),
@@ -1263,7 +1256,7 @@ mod tests {
         let e = app.effective(&project, None);
         assert_eq!(e.write_mode, WriteMode::Suggestion);
         assert_eq!(e.containers, ContainerPref::Off);
-        assert_eq!((e.relay_limit, e.subagent_limit), (2, 1));
+        assert_eq!(e.relay_limit, 2);
         assert_eq!((e.cpus, e.memory), (Limit::Unlimited, Limit::Fixed(512)));
         // Les catégories s'héritent une par une.
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);
@@ -1277,7 +1270,6 @@ mod tests {
             write_mode: Some(WriteMode::Direct),
             containers: Some(ContainerPref::Docker),
             relay_limit: None,
-            subagent_limit: Some(7),
             cpus: Some(Limit::Fixed(1)),
             memory: Some(Limit::Auto),
             approvals: approvals(&[(ApprovalKind::Delete, ApprovalMode::Ask)]),
@@ -1290,7 +1282,7 @@ mod tests {
         let e = app.effective(&project, Some(&agent));
         assert_eq!(e.write_mode, WriteMode::Direct);
         assert_eq!(e.containers, ContainerPref::Docker);
-        assert_eq!((e.relay_limit, e.subagent_limit), (2, 7));
+        assert_eq!(e.relay_limit, 2);
         assert_eq!((e.cpus, e.memory), (Limit::Fixed(1), Limit::Auto));
         assert_eq!(e.approval(ApprovalKind::Delete), ApprovalMode::Ask);
         assert_eq!(e.approval(ApprovalKind::Push), ApprovalMode::Auto);

@@ -46,7 +46,7 @@ pub(super) struct Reponse {
     pub(super) quand: OffsetDateTime,
 }
 
-/// Les réponses des agents parmi les messages finis ; `sous` : les sous-agents.
+/// Les réponses des agents parmi les messages finis ; `sous` : les agents de passage.
 pub(super) fn reponses(
     finis: &[Fini],
     sous: &HashSet<String>,
@@ -71,8 +71,8 @@ pub(super) fn reponses(
 pub(super) struct Vu {
     pub(super) attentes: Vec<Ligne>,
     pub(super) echecs: Vec<Ligne>,
-    /// Dans l'ordre ; ni les pannes, ni les sous-agents, qui rendent compte à
-    /// leur agent.
+    /// Dans l'ordre ; ni les pannes, ni les agents de passage, qui rendent
+    /// compte à leur flux.
     pub(super) reponses: Vec<Reponse>,
 }
 

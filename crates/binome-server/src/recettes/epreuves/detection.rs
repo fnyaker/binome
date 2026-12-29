@@ -18,6 +18,7 @@ use binome_store::heritage::DEFECT_MINUTES;
 use similar::{ChangeTag, TextDiff};
 
 use super::{Room, Table, copie, dossier_copie, est_bonne, releve};
+use crate::chat::Instance;
 use crate::recettes::execution::{self, Etat, Execution};
 
 /// Au plus tant de défauts essayés, et de fichiers changés regardés.
@@ -140,7 +141,7 @@ impl Room {
         let pret = self.epreuves(|t| {
             t.trouver(id)
                 .filter(|v| est_bonne(v) && !v.tests.instables && v.detection.is_none())
-                .map(|v| v.agent.clone())
+                .map(|v| Instance::de_cle(&v.agent))
         });
         let (Some(minutes @ 1..), Some(agent)) = (minutes, pret) else {
             return;
@@ -199,7 +200,7 @@ impl Room {
             });
             let essai = Essai {
                 version: id.into(),
-                agent: v.agent.clone(),
+                agent: Instance::de_cle(&v.agent),
                 cible: dossier_copie(self.chat().store(), &self.id),
                 recettes,
                 recette,
@@ -267,7 +268,7 @@ fn en_minutes(m: u32) -> Duration {
 
 struct Essai {
     version: String,
-    agent: String,
+    agent: Instance,
     cible: PathBuf,
     recettes: Recettes,
     recette: Recette,

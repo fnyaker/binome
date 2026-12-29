@@ -4,7 +4,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 
-import { FIL } from "../chat";
+import { agentDe, filDe } from "../chat";
 import { type Changement, bilan, nomDe } from "../code";
 import type { CodeApi } from "../codeApi";
 import { type Copie, bilanMiseAJour, etatDe, suiteMiseAJour } from "../copies";
@@ -68,7 +68,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
   const reprendre = async (c: Copie, chemins: string[] | null, sceau: string) => {
     const faits = await ctx.api.reprendreCopie(c.id, chemins, sceau);
     faits.forEach(ctx.aMoi);
-    const version = (await ctx.api.versions({}).catch(() => [])).find((v) => v.auteur.id === c.id);
+    const version = (await ctx.api.versions({}).catch(() => [])).find((v) => v.auteur.id === agentDe(c.id));
     ctx.dire(
       faits.length === 1
         ? tr("{fichier} est repris dans le projet.", { fichier: nomDe(faits[0]) })
@@ -93,7 +93,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
           ? undefined
           : {
               libelle: tr("Les confier à {nom}", { nom: c.nom }),
-              agir: () => !ctx.sync.say(suite, FIL) && ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti."))),
+              agir: () => !ctx.sync.say(suite, filDe(c.id)) && ctx.echouer(new Error(tr("Binome ne répond pas : rien n'est parti."))),
             },
       );
     });
@@ -136,7 +136,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
           each={liste()!.map((c) => c.id)}
           fallback={
             <div class="code-vide vide">
-              <p>{ctx.enCopie() ? tr("Aucune copie pour l'instant.") : tr("Les agents travaillent tous dans le dossier du projet.")}</p>
+              <p>{ctx.enCopie() ? tr("Aucune copie pour l'instant.") : tr("Aucun agent n'a de copie à relire.")}</p>
               <p class="small muted">
                 {ctx.enCopie()
                   ? tr("Elle se crée au prochain message envoyé à un agent réglé sur sa propre copie. Ce qu'il y change se relit ici.")

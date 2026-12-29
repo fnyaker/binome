@@ -2,6 +2,7 @@
 //! moteur de conteneurs. Aucun test ne touche au réseau : on pousse dans un
 //! dépôt nu local, avec une règle d'adresse de test.
 
+use crate::chat::inst;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command as Processus;
@@ -592,7 +593,7 @@ async fn a_merge_in_progress_is_finished_first() {
         e,
         "« a.txt » est en conflit : une fusion est en cours, à finir d'abord."
     );
-    let e = outils::commiter(&b.salle, "a1", &json!({ "message": "x" })).await;
+    let e = outils::commiter(&b.salle, &inst("a1"), &json!({ "message": "x" })).await;
     assert_eq!(
         e.unwrap_err(),
         "Des fichiers sont en conflit : finis d'abord la fusion."
@@ -700,7 +701,7 @@ async fn the_author_is_asked_once_when_git_has_none() {
         "« pas une adresse » n'est pas une adresse e-mail."
     );
     assert_eq!(b.etat().await["identite"], Value::Null);
-    let refus = outils::commiter(&b.salle, "a1", &json!({ "message": "x" })).await;
+    let refus = outils::commiter(&b.salle, &inst("a1"), &json!({ "message": "x" })).await;
     assert!(
         refus
             .unwrap_err()
@@ -1390,7 +1391,8 @@ async fn an_agent_pulls_once_the_human_agrees() {
     let (_, adresse) = b.distant("sha1");
     b.pousser(Some(&adresse)).await.unwrap();
     let neuf = b.quelqu_un_pousse(&adresse, &[("b", "b")]);
-    let outil = || outils::recuperer(&b.salle, "a1", &LOCALE);
+    let a1 = inst("a1");
+    let outil = || outils::recuperer(&b.salle, &a1, &LOCALE);
     let (carte, rendu) = valider(&b, "refuser", outil()).await;
     assert_eq!(
         (&carte["kind"], &carte["title"]),
@@ -1460,12 +1462,16 @@ async fn valider(
 async fn an_agent_commits_what_the_human_has_read() {
     let b = banc(false);
     let message = json!({ "message": "Titre\n\nDétail" });
-    let e = outils::commiter(&b.salle, "a1", &message)
+    let e = outils::commiter(&b.salle, &inst("a1"), &message)
         .await
         .unwrap_err();
     assert!(e.starts_with(ABSENT) && e.contains("carte Code"), "{e}");
     b.depot().await;
-    let refuse = async |v: Value| outils::commiter(&b.salle, "a1", &v).await.unwrap_err();
+    let refuse = async |v: Value| {
+        outils::commiter(&b.salle, &inst("a1"), &v)
+            .await
+            .unwrap_err()
+    };
     assert_eq!(
         refuse(message.clone()).await,
         "Rien à commiter : aucun fichier n'a changé."
@@ -1484,7 +1490,12 @@ async fn an_agent_commits_what_the_human_has_read() {
 
     // Refusé : rien ne bouge.
     let tete = b.git(&["rev-parse", "HEAD"]);
-    let (carte, rendu) = valider(&b, "refuser", outils::commiter(&b.salle, "a1", &message)).await;
+    let (carte, rendu) = valider(
+        &b,
+        "refuser",
+        outils::commiter(&b.salle, &inst("a1"), &message),
+    )
+    .await;
     assert_eq!(carte["kind"], "commit");
     assert_eq!(carte["title"], "Commiter 2 fichiers sur « main »");
     assert_eq!(
@@ -1499,7 +1510,12 @@ async fn an_agent_commits_what_the_human_has_read() {
 
     // Accordé : ces fichiers-là, l'humain auteur, l'agent co-auteur.
     let un = json!({ "message": "Titre\n\nDétail", "fichiers": ["./b.txt"] });
-    let (carte, rendu) = valider(&b, "autoriser", outils::commiter(&b.salle, "a1", &un)).await;
+    let (carte, rendu) = valider(
+        &b,
+        "autoriser",
+        outils::commiter(&b.salle, &inst("a1"), &un),
+    )
+    .await;
     assert_eq!(carte["title"], "Commiter 1 fichier sur « main »");
     let id = b.git(&["rev-parse", "HEAD"]);
     assert_eq!(
@@ -1518,7 +1534,7 @@ async fn an_agent_pushes_what_the_human_has_read() {
     let b = banc(false);
     b.depot().await;
     let (distant, adresse) = b.distant("sha1");
-    let e = outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE)
+    let e = outils::pousser(&b.salle, &inst("a1"), &LOCALE, outils::PATIENCE)
         .await
         .unwrap_err();
     assert_eq!(e, super::pousser::SANS_ADRESSE);
@@ -1528,7 +1544,7 @@ async fn an_agent_pushes_what_the_human_has_read() {
     let (carte, rendu) = valider(
         &b,
         "refuser",
-        outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE),
+        outils::pousser(&b.salle, &inst("a1"), &LOCALE, outils::PATIENCE),
     )
     .await;
     assert_eq!(
@@ -1543,7 +1559,7 @@ async fn an_agent_pushes_what_the_human_has_read() {
     let (_, rendu) = valider(
         &b,
         "autoriser",
-        outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE),
+        outils::pousser(&b.salle, &inst("a1"), &LOCALE, outils::PATIENCE),
     )
     .await;
     assert_eq!(
@@ -1552,7 +1568,7 @@ async fn an_agent_pushes_what_the_human_has_read() {
     );
     assert_eq!(b.git_dans(&distant, &["rev-parse", "main"]), id);
     // Plus rien à pousser : on ne dérange pas l'humain.
-    let rien = outils::pousser(&b.salle, "a1", &LOCALE, outils::PATIENCE)
+    let rien = outils::pousser(&b.salle, &inst("a1"), &LOCALE, outils::PATIENCE)
         .await
         .unwrap();
     assert_eq!(rien, "Rien à pousser : le distant a déjà « main ».");
@@ -1564,7 +1580,12 @@ async fn a_long_card_is_cut_and_counts_the_rest() {
     b.depot().await;
     (0..102).for_each(|n| b.ecrire(format!("f{n:03}"), ""));
     let tout = json!({ "message": "x" });
-    let (carte, _) = valider(&b, "refuser", outils::commiter(&b.salle, "a1", &tout)).await;
+    let (carte, _) = valider(
+        &b,
+        "refuser",
+        outils::commiter(&b.salle, &inst("a1"), &tout),
+    )
+    .await;
     let detail = carte["detail"].as_str().unwrap();
     assert!(
         detail.ends_with("\nf099 (créé)\n… et 2 de plus"),
@@ -1573,7 +1594,7 @@ async fn a_long_card_is_cut_and_counts_the_rest() {
     b.commiter("f", &["f000"]).await.unwrap();
     b.git(&["mv", "a.txt", "z"]);
     let z = json!({ "message": "x", "fichiers": ["z"] });
-    let (carte, _) = valider(&b, "refuser", outils::commiter(&b.salle, "a1", &z)).await;
+    let (carte, _) = valider(&b, "refuser", outils::commiter(&b.salle, &inst("a1"), &z)).await;
     assert_eq!(carte["detail"], "x\n\nz (renommé, avant : a.txt)");
 }
 
@@ -1701,7 +1722,7 @@ async fn flows_judge_what_leaves_before_the_human() {
 
     // Un agent n'arrive pas jusqu'à l'humain, et rien ne part.
     let avant = b.git_dans(&distant, &["rev-parse", "main"]);
-    let e = outils::pousser(&b.salle, "a2", &LOCALE, outils::PATIENCE)
+    let e = outils::pousser(&b.salle, &inst("a2"), &LOCALE, outils::PATIENCE)
         .await
         .unwrap_err();
     assert!(e.contains("|Bob|"), "{e}");
@@ -1753,7 +1774,12 @@ async fn a_commit_starts_the_flows_that_wait_for_it() {
     assert!(s.contains("a.txt") && s.contains("-un\n+deux"), "{s}");
     b.ecrire("b.txt", "b\n");
     let agent = json!({ "message": "Trois" });
-    let (_, rendu) = valider(&b, "autoriser", outils::commiter(&b.salle, "a2", &agent)).await;
+    let (_, rendu) = valider(
+        &b,
+        "autoriser",
+        outils::commiter(&b.salle, &inst("a2"), &agent),
+    )
+    .await;
     rendu.unwrap();
     assert!(sortie(&finies(&b, 2).await[0]).starts_with("Bob|Ada L.|"));
 
@@ -1761,7 +1787,7 @@ async fn a_commit_starts_the_flows_that_wait_for_it() {
     // pour un flux, ne lance rien.
     b.git(&["commit", "-q", "--allow-empty", "-m", "Écho"]);
     let sien = format!("{}x", crate::chat::flux::PREFIXE);
-    b.salle.apres_commit(&id, Some(&sien));
+    b.salle.apres_commit(&id, Some(&inst(&sien)));
     finies(&b, 2).await;
 
     // Ailleurs : dans un terminal, le dernier d'une rafale.
@@ -1821,7 +1847,8 @@ async fn an_agent_does_not_wait_for_a_long_review() {
         json!({ "nom": "Relit", "sorte": "script", "params": { "langage": "shell", "code": code } }),
     );
     let court = Duration::from_millis(100);
-    let envoi = outils::pousser(&b.salle, "a1", &LOCALE, court);
+    let a1 = inst("a1");
+    let envoi = outils::pousser(&b.salle, &a1, &LOCALE, court);
     let dit = tokio::time::timeout(Duration::from_secs(20), envoi)
         .await
         .expect("l'agent n'attend pas")
@@ -1831,7 +1858,7 @@ async fn an_agent_does_not_wait_for_a_long_review() {
         "{dit}"
     );
     assert_eq!(
-        outils::pousser(&b.salle, "a1", &LOCALE, court)
+        outils::pousser(&b.salle, &inst("a1"), &LOCALE, court)
             .await
             .unwrap_err(),
         "Des flux relisent déjà ton envoi précédent : attends leur réponse."

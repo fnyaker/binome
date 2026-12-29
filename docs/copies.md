@@ -8,8 +8,10 @@ le projet qu'une fois accepté, d'un bloc, en une version qui s'annule.
 
 - **Régler.** « Dossier de travail des agents » (`workspace`), aux trois
   niveaux : application, projet, agent. Au départ, `shared` : tous dans le
-  dossier du projet. `copy` : une copie pour chaque agent, créée au début de son
-  tour suivant.
+  dossier du projet pour le fil principal, et un dossier par autre fil
+  ([partage-fils.md](partage-fils.md)). `project` : tous dans le dossier du
+  projet, quel que soit le fil. `copy` : une copie pour chaque agent dans chaque
+  fil, créée au début de son tour suivant.
 - **Relire.** Dans la carte Code, l'onglet « Copies » montre chaque copie : son
   agent, ce qu'il a changé, et de combien de fichiers le projet a avancé depuis.
   Le nombre à côté de l'onglet compte celles qui attendent d'être relues. Un
@@ -44,11 +46,14 @@ Sa consigne lui dit qu'il est dans sa copie. Il a trois outils de plus :
   passerait par aucune relecture.
 - Les recettes (voir [apercu.md](apercu.md)) se lancent dans la copie, à part de
   celles du projet : « nom · Agent ». `deployer` y est refusé.
-- `creer_sous_agent { copie: true }` crée un sous-agent dans sa copie.
+- `ouvrir_fil { copie: true }` fait travailler l'agent choisi dans une copie, dans
+  ce fil seulement ([fils.md](fils.md)).
 
 ## 3. Comment c'est fait
 
-`<projet>/copies/<id de l'agent>/` contient :
+`<projet>/copies/<clé>/` contient ce qui suit. La clé est l'id de l'agent dans
+le fil principal, et `agent@fil` dans un autre fil.
+
 
 - `travail/` : ce que voit l'agent, monté sur `/projet` en conteneur ;
 - `base/` : le projet tel qu'il était à la dernière mise à jour. Elle dit ce que

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::execution::{EtatEtape, Recit};
 use super::{Etat, Execution, Lancement, Origine, Quoi, a_declencheur};
+use crate::chat::Instance;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::Room;
 
@@ -107,11 +108,11 @@ pub(crate) fn outils_du_projet(room: &Room) -> Vec<Value> {
 /// Exécute l'outil `name` ; `None` si ce n'est pas un outil des flux.
 pub(crate) async fn call(
     room: &Room,
-    agent_id: &str,
+    qui: &Instance,
     name: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
-    let actor = match room.chat().caller(agent_id) {
+    let actor = match room.chat().caller(qui) {
         Ok((_, actor)) => actor,
         Err(e) => return Some(Err(e)),
     };
@@ -127,7 +128,7 @@ pub(crate) async fn call(
         "lancer_flux" => match text_arg(args, "nom").and_then(|n| room.fiche_flux(n)) {
             Ok(f) => {
                 let entree = args.get("entree").cloned().unwrap_or_default();
-                lancer(room, &actor, f, entree, ATTENTE).await
+                lancer(room, qui, &actor, f, entree, ATTENTE).await
             }
             Err(e) => Err(e),
         },
@@ -137,7 +138,7 @@ pub(crate) async fn call(
                 .fiches_flux()
                 .into_iter()
                 .find(|f| f.flux.slug() == slug)?;
-            lancer(room, &actor, f, args.clone(), ATTENTE).await
+            lancer(room, qui, &actor, f, args.clone(), ATTENTE).await
         }
     })
 }
@@ -423,6 +424,7 @@ fn resultat(e: &Execution) -> Result<String, String> {
 /// Lance le flux pour l'agent et attend sa fin, `patience` au plus.
 async fn lancer(
     room: &Room,
+    qui: &Instance,
     actor: &Actor,
     f: Fiche,
     entree: Value,
@@ -438,7 +440,7 @@ async fn lancer(
     // niveau de plus.
     let parent = room
         .chat()
-        .sert(&actor.id)
+        .sert(qui)
         .and_then(|id| room.execution_flux(&id));
     let l = Lancement {
         parent,
@@ -450,7 +452,7 @@ async fn lancer(
     if e.attendre(Some(patience)).await {
         return resultat(&e);
     }
-    prevenir(room, actor, Arc::clone(&e));
+    prevenir(room, qui, Arc::clone(&e));
     Ok(tr!(
         "Le flux « {} » tourne encore. Son numéro : {}. Tu seras prévenu de la fin ; etat_execution dit où il en est.",
         e.nom,
@@ -459,8 +461,8 @@ async fn lancer(
 }
 
 /// Dit la fin à l'agent qui a repris la main.
-fn prevenir(room: &Room, actor: &Actor, e: Arc<Execution>) {
-    let (me, agent) = (room.me.clone(), actor.id.clone());
+fn prevenir(room: &Room, qui: &Instance, e: Arc<Execution>) {
+    let (me, agent) = (room.me.clone(), qui.clone());
     tokio::spawn(async move {
         e.attendre(None).await;
         // Un arrêt voulu ne réveille personne.
@@ -478,6 +480,7 @@ fn prevenir(room: &Room, actor: &Actor, e: Arc<Execution>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
     use binome_core::ActorKind;
 
     #[test]
@@ -512,7 +515,9 @@ mod tests {
             effort: None,
             machine: None,
             role: None,
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: None,
@@ -538,7 +543,16 @@ mod tests {
         };
         let lancer = || async {
             let f = room.fiche_flux("Long").unwrap();
-            let dit = lancer(&room, &actor, f, Value::Null, Duration::from_millis(50)).await;
+            let qui = inst("a1");
+            let dit = lancer(
+                &room,
+                &qui,
+                &actor,
+                f,
+                Value::Null,
+                Duration::from_millis(50),
+            )
+            .await;
             let dit = dit.unwrap();
             assert!(dit.contains("tourne encore"), "{dit}");
             let e = room.flux.vivantes()[0].clone();

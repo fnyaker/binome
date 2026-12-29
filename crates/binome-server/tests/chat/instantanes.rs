@@ -25,7 +25,10 @@ impl Env {
 
 #[tokio::test]
 async fn a_snapshot_is_kept_and_the_agent_or_a_new_one_starts_from_it() {
-    let e = env(two_agents()).await;
+    let mut agents = two_agents();
+    agents[0]["maxInstances"] = json!(2);
+    agents[0]["efforts"] = json!({ "min": "bas", "max": "haut", "strict": true });
+    let e = env(agents).await;
     let mut c = e.join("Maître").await;
     // Sans session, il n'y a rien à garder.
     assert_eq!(e.poste("agents/a1/instantane", json!({})).await.0, 202);
@@ -63,6 +66,12 @@ async fn a_snapshot_is_kept_and_the_agent_or_a_new_one_starts_from_it() {
     let chemin = format!("handoffs/{}/repartir", garde.id);
     let (statut, r) = e.poste(&chemin, json!({ "nouveau": true })).await;
     assert_eq!((statut, &r["agent"]), (200, &json!("Assistant 2")));
+    // Il lui ressemble, réglages compris.
+    let projet = e.state.store().project(&e.project).unwrap();
+    let [ancien, neuf] = ["Assistant", "Assistant 2"]
+        .map(|nom| projet.agents.iter().find(|a| a.name == nom).unwrap());
+    assert_eq!(neuf.max_instances, Some(2));
+    assert_eq!(neuf.efforts, ancien.efforts);
     let dit = system_text(&mut c).await;
     assert!(
         dit.contains("« Assistant 2 » repart d'un instantané de « Assistant »"),
@@ -99,11 +108,10 @@ async fn a_working_agent_finishes_before_starting_again() {
     let chemin = format!("handoffs/{}/repartir", garde.id);
     assert_eq!(e.poste(&chemin, json!({})).await.0, 400);
     // Un nouvel agent, lui, n'attend personne ; il est à l'humain, même tiré
-    // d'un sous-agent.
+    // d'un agent de passage.
     let regle = e.state.store().update_project(&e.project, |p| {
         let a = &mut p.agents[0];
         (a.spawned_by, a.based_on) = (Some("a2".into()), Some("a2".into()));
-        a.duplicable = true;
     });
     regle.unwrap();
     assert_eq!(e.poste(&chemin, json!({ "nouveau": true })).await.0, 200);
@@ -111,5 +119,56 @@ async fn a_working_agent_finishes_before_starting_again() {
     let neuf = p.agents.last().unwrap();
     assert_eq!(neuf.name, "Assistant 2");
     assert_eq!((&neuf.spawned_by, &neuf.based_on), (&None, &None));
-    assert!(!neuf.duplicable);
+}
+
+#[tokio::test]
+async fn a_snapshot_stays_in_the_thread_where_the_agent_works() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    c.send(json!({ "type": "openChannel", "name": "Atelier", "members": ["a1"] }))
+        .await;
+    let fil = c.expect("fil", |v| v["type"] == "channel").await["channel"]["id"].clone();
+    let fil = fil.as_str().unwrap();
+    c.send(json!({ "type": "say", "channel": fil, "text": "bonjour" }))
+        .await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+
+    // Le fil principal n'a pas de session ; celui-ci, si.
+    let chemin = format!("agents/a1/instantane?fil={fil}");
+    assert_eq!(e.poste(&chemin, json!({})).await.0, 202);
+    let dit = system_text(&mut c).await;
+    assert!(
+        dit.starts_with("Instantané de « Assistant » gardé."),
+        "{dit}"
+    );
+    let garde = e.passations().remove(0);
+
+    let repartir = format!("handoffs/{}/repartir", garde.id);
+    assert_eq!(e.poste(&repartir, json!({ "fil": fil })).await.0, 200);
+    let avis = c
+        .expect("avis", |v| {
+            v["message"]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("repart d'un instantané"))
+        })
+        .await;
+    assert_eq!(avis["message"]["channel"], fil);
+    c.send(json!({ "type": "say", "channel": fil, "text": "reprends" }))
+        .await;
+    c.expect("réponse", is_done_in("Assistant", fil.into()))
+        .await;
+    let recus = e.prompts_of("Assistant");
+    assert!(
+        recus.last().unwrap().join("\n").contains(garde.text.trim()),
+        "{recus:#?}"
+    );
+
+    // Il n'y travaille pas : refusé.
+    for chemin in [
+        format!("agents/a2/instantane?fil={fil}"),
+        "agents/a1/instantane?fil=absent".into(),
+    ] {
+        assert_eq!(e.poste(&chemin, json!({})).await.0, 400, "{chemin}");
+    }
+    assert_eq!(e.poste(&repartir, json!({ "fil": "absent" })).await.0, 400);
 }

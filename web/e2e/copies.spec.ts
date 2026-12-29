@@ -18,7 +18,7 @@ const copie = (page: Page) => carte(page).locator(".code-version");
 /** Depuis le guide de l'onglet vide : le réglage s'ouvre au bon endroit. */
 async function donnerSaCopie(page: Page) {
   await onglet(page, /Copies/).click();
-  await expect(carte(page).getByText("Les agents travaillent tous dans le dossier du projet.")).toBeVisible();
+  await expect(carte(page).getByText("Aucun agent n'a de copie à relire.")).toBeVisible();
   await capture(page, "copies-guide");
   await carte(page).getByRole("button", { name: "Régler les copies" }).click();
   const choix = page.getByRole("dialog").getByLabel("Dossier de travail des agents (projet)");

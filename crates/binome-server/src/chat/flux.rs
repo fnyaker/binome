@@ -13,10 +13,10 @@ use binome_store::heritage::{ApprovalMode, Overrides};
 use binome_store::{AuditKind, ProjectAgent};
 use tokio::sync::{mpsc, oneshot};
 
+use super::agents::{free_name, name_taken};
 use super::serveurs::Externes;
-use super::subagents::{free_name, name_taken};
 use super::{
-    CONTAINER_WORKDIR, Chat, Inner, Launch, MAIN_CHANNEL, Place, ailleurs, new_message,
+    CONTAINER_WORKDIR, Chat, Inner, Instance, Launch, MAIN_CHANNEL, Place, ailleurs, new_message,
     split_first_channel,
 };
 use crate::room::Room;
@@ -30,7 +30,7 @@ const SUITE: &str = "\n\n(Ta réponse est donnée telle quelle à l'étape suiva
 
 /// Une réponse qu'un flux attend.
 pub(crate) struct Attente {
-    pub(super) agent: String,
+    pub(super) agent: Instance,
     pub(super) execution: String,
     /// Reçoit l'id du message que l'agent commence à écrire.
     pub(super) commence: Box<dyn Fn(&str) + Send + Sync>,
@@ -43,9 +43,39 @@ pub(super) struct Renvoi {
     message: String,
     fois: u32,
     /// À qui sa réponse devait revenir.
-    demandeurs: Vec<String>,
+    demandeurs: Vec<Instance>,
     /// Ce qu'on lui avait demandé au départ.
     demande: String,
+    /// Pour régler un conflit : une fois seulement par demande.
+    conflit: bool,
+}
+
+impl Renvoi {
+    /// L'humain a corrigé l'agent en route : `correction` continue la demande
+    /// de `batch`, et celle d'un renvoi `avant` elle.
+    pub(super) fn corrige(
+        correction: String,
+        batch: &[ChatMessage],
+        mut demandeurs: Vec<Instance>,
+        avant: Option<Renvoi>,
+    ) -> Self {
+        let avant = avant.filter(|r| batch.iter().any(|m| m.id == r.message));
+        let textes: Vec<&str> = batch.iter().map(|m| m.text.as_str()).collect();
+        let (fois, demande, conflit) = match avant {
+            Some(r) => {
+                demandeurs.extend(r.demandeurs);
+                (r.fois, r.demande, r.conflit)
+            }
+            None => (0, textes.join("\n\n"), false),
+        };
+        Self {
+            message: correction,
+            fois,
+            demandeurs,
+            demande,
+            conflit,
+        }
+    }
 }
 
 /// Qui parle quand un flux écrit.
@@ -184,15 +214,23 @@ impl Chat {
     }
 
     /// L'exécution que sert le tour en cours de l'agent.
-    pub(crate) fn sert(&self, agent_id: &str) -> Option<String> {
+    pub(crate) fn sert(&self, qui: &Instance) -> Option<String> {
         self.inner
             .state
             .lock()
             .unwrap()
             .agents
-            .get(agent_id)?
+            .get(qui)?
             .sert
             .clone()
+    }
+
+    /// L'agent travaille-t-il pour un flux, dans un de ses fils ?
+    pub(crate) fn sert_un_flux(&self, agent_id: &str) -> bool {
+        let st = self.inner.state.lock().unwrap();
+        st.agents
+            .iter()
+            .any(|(qui, rt)| qui.agent() == agent_id && rt.sert.is_some())
     }
 
     /// Le canal où l'on suit ces agents.
@@ -203,8 +241,21 @@ impl Chat {
             return Ok(c.id);
         }
         self.inner
-            .open_channel(agent_id, Some(nom), &[agent_id.to_string()], false)
-            .map(|(c, _)| c.id)
+            .open_channel(
+                &super::Origine {
+                    par: agent_id,
+                    parent: None,
+                },
+                Some(nom),
+                &[agent_id.to_string()],
+                Default::default(),
+            )
+            .map(|c| c.id)
+    }
+
+    /// L'agent, dans le fil de ce nom.
+    pub(crate) fn instance_nommee(&self, nom: &str, agent: &str) -> Result<Instance, String> {
+        Ok(Instance::new(agent, &self.canal_nomme(nom, agent)?))
     }
 
     /// Donne `texte` à l'agent et attend sa réponse. `commence` reçoit l'id du
@@ -235,8 +286,8 @@ impl Chat {
         commence: Box<dyn Fn(&str) + Send + Sync>,
     ) -> Result<ChatMessage, String> {
         let execution = etape.execution;
-        let canal = self.canal_nomme(&etape.canal, agent_id)?;
-        let mut message = new_message(&etape.de, &canal, texte, MessageStatus::Done);
+        let qui = self.instance_nommee(&etape.canal, agent_id)?;
+        let mut message = new_message(&etape.de, qui.fil(), texte, MessageStatus::Done);
         let (fin, reponse) = oneshot::channel();
         let id = message.id.clone();
         {
@@ -246,18 +297,18 @@ impl Chat {
             }
             self.inner.publish(&mut message);
             let attente = Attente {
-                agent: agent_id.to_string(),
+                agent: qui.clone(),
                 execution: execution.clone(),
                 commence,
                 fin,
             };
             st.attentes.insert(id.clone(), attente);
-            self.inner.enqueue(&mut st, agent_id, message);
+            self.inner.enqueue(&mut st, &qui, message);
         }
         let _oubli = Oubli {
             inner: Arc::clone(&self.inner),
             message: id,
-            agent: agent_id.to_string(),
+            agent: qui,
             execution,
         };
         reponse.await.unwrap_or_else(|_| Err(ARRETE.into()))
@@ -288,7 +339,9 @@ impl Chat {
             effort: rempli(effort).or_else(|| copie?.effort.clone()),
             machine: copie.and_then(|b| b.machine.clone()),
             role: base.and_then(|b| b.role.clone()),
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
+            options: copie.map(|b| b.options.clone()).unwrap_or_default(),
             spawned_by: Some(format!("{PREFIXE}{execution}")),
             based_on: base.map(|b| b.id.clone()),
             folders: base.and_then(|b| b.folders.clone()),
@@ -314,17 +367,22 @@ impl Chat {
         })
     }
 
-    /// Les agents jetables qu'un arrêt de Binome a laissés dans le projet.
+    /// Les agents jetables qu'un arrêt de Binome a laissés dans le projet. Un
+    /// sous-agent d'avant les fils devient un agent comme les autres.
     pub(crate) fn retirer_les_jetables(&self) {
         let reste = self
             .project()
-            .is_some_and(|p| p.agents.iter().any(est_jetable));
+            .is_some_and(|p| p.agents.iter().any(ProjectAgent::de_passage));
         if reste {
             let _ = self
                 .inner
                 .store
                 .update_project(&self.inner.project_id, |p| {
-                    p.agents.retain(|a| !est_jetable(a))
+                    p.agents.retain(|a| !est_jetable(a));
+                    for a in &mut p.agents {
+                        a.spawned_by = None;
+                        a.based_on = None;
+                    }
                 });
         }
     }
@@ -361,14 +419,17 @@ impl Chat {
             effort: rempli(qui.effort),
             machine: None,
             role: None,
-            duplicable: false,
+            max_instances: None,
+            efforts: None,
+            options: Default::default(),
             spawned_by: None,
             based_on: None,
             folders: Some(Vec::new()),
             mcp: Some(Vec::new()),
             overrides: Default::default(),
         };
-        let resolu = inner.resolve_agent(project, agent.clone()).await?;
+        let qui = Instance::principale(&agent.id);
+        let resolu = inner.resolve_agent(&qui, project, agent.clone()).await?;
         let vide = match &resolu.launch {
             Launch::Container(plan) if plan.effective.project_container => {
                 // Là où le conteneur du projet le voit.
@@ -389,10 +450,11 @@ impl Chat {
                     folders: Vec::new(),
                     lecture: false,
                     copie: None,
+                    partage: None,
                     retires: Vec::new(),
                 };
                 let l = inner
-                    .container_launch(&agent, &plan, &place, &[], &Externes::default())
+                    .container_launch(&qui, &agent, &plan, &place, &[], &Externes::default())
                     .await
                     .map_err(echec)?;
                 (
@@ -411,6 +473,7 @@ impl Chat {
             cleanup,
             model: agent.model,
             effort: agent.effort,
+            options: agent.options,
             mcp_servers: Vec::new(),
             timeout: HANDSHAKE_TIMEOUT,
         })
@@ -457,7 +520,9 @@ pub(crate) struct Jetable {
 impl Drop for Jetable {
     fn drop(&mut self) {
         let mut st = self.inner.state.lock().unwrap();
-        self.inner.stop_runtime(&mut st, &self.id);
+        for qui in st.instances_de(&self.id) {
+            self.inner.stop_runtime(&mut st, &qui);
+        }
         let projet = self
             .inner
             .store
@@ -478,7 +543,7 @@ impl Drop for Jetable {
 struct Oubli {
     inner: Arc<Inner>,
     message: String,
-    agent: String,
+    agent: Instance,
     execution: String,
 }
 
@@ -500,8 +565,8 @@ impl Drop for Oubli {
 
 impl super::State {
     /// L'agent peut-il encore travailler, ou l'a-t-on arrêté entre-temps ?
-    fn peut_reprendre(&self, agent_id: &str) -> bool {
-        !self.closed && !self.halted && self.agents.contains_key(agent_id)
+    fn peut_reprendre(&self, qui: &Instance) -> bool {
+        !self.closed && !self.halted && self.agents.contains_key(qui)
     }
 }
 
@@ -511,60 +576,106 @@ impl Inner {
     /// travail avec la raison.
     pub(super) async fn fin_de_tour(
         self: &Arc<Self>,
+        qui: &Instance,
         agent: &ProjectAgent,
         batch: &[ChatMessage],
         done: &ChatMessage,
-        demandeurs: Vec<String>,
-    ) -> Option<Vec<String>> {
+        demandeurs: Vec<Instance>,
+        conflits: &[String],
+    ) -> Option<Vec<Instance>> {
         let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) else {
             return Some(demandeurs);
         };
         // Une réponse à un renvoi continue la même demande.
         let avant = {
             let mut st = self.state.lock().unwrap();
-            let renvoi = st.agents.get_mut(&agent.id).and_then(|rt| rt.renvoi.take());
+            let renvoi = st.agents.get_mut(qui).and_then(|rt| rt.renvoi.take());
             renvoi.filter(|r| batch.iter().any(|m| m.id == r.message))
         };
         let mut demandeurs = demandeurs;
-        let (fois, demande) = match avant {
+        let (fois, demande, deja) = match avant {
             Some(r) => {
                 demandeurs.extend(r.demandeurs);
-                (r.fois, r.demande)
+                (r.fois, r.demande, r.conflit)
             }
             None => {
                 let textes: Vec<&str> = batch.iter().map(|m| m.text.as_str()).collect();
-                (0, textes.join("\n\n"))
+                (0, textes.join("\n\n"), false)
             }
         };
+        if !conflits.is_empty() {
+            let mut st = self.state.lock().unwrap();
+            if deja || !st.peut_reprendre(qui) {
+                drop(st);
+                let dit = binome_langue::tr!(
+                    "Le travail de « {} » n'est pas encore entré dans le projet : il reste un conflit à régler dans son dossier.",
+                    agent.name.trim()
+                );
+                self.dire_dans(qui.fil(), &dit);
+                return Some(demandeurs);
+            }
+            let renvoi = Renvoi {
+                message: String::new(),
+                fois,
+                demandeurs,
+                demande,
+                conflit: true,
+            };
+            self.renvoyer(
+                &mut st,
+                qui,
+                agent,
+                &Actor::system(),
+                &conflits.join("\n"),
+                renvoi,
+            );
+            return None;
+        }
         let dire = |detail: String| {
             let mut st = self.state.lock().unwrap();
-            self.set_state(&mut st, &agent.id, AgentState::Thinking, Some(detail));
+            self.set_state(&mut st, qui, AgentState::Thinking, Some(detail));
         };
         let Some(refus) = salle.juger_la_fin(agent, &demande, done, fois, dire).await else {
             return Some(demandeurs);
         };
         let mut st = self.state.lock().unwrap();
         // Arrêté pendant la relecture : il ne repart pas.
-        if !st.peut_reprendre(&agent.id) {
+        if !st.peut_reprendre(qui) {
             return Some(demandeurs);
         }
-        let mut message = new_message(
-            &acteur(&refus.flux, &refus.nom),
-            &done.channel,
-            &format!("@{} {}", agent.name, refus.texte),
-            MessageStatus::Done,
-        );
+        let renvoi = Renvoi {
+            message: String::new(),
+            fois: fois + 1,
+            demandeurs,
+            demande,
+            conflit: false,
+        };
+        let qui_parle = acteur(&refus.flux, &refus.nom);
+        self.renvoyer(&mut st, qui, agent, &qui_parle, &refus.texte, renvoi);
+        None
+    }
+
+    /// Remet un agent au travail sur la même demande, avec ce message.
+    fn renvoyer(
+        self: &Arc<Self>,
+        st: &mut super::State,
+        qui: &Instance,
+        agent: &ProjectAgent,
+        par: &Actor,
+        texte: &str,
+        renvoi: Renvoi,
+    ) {
+        let texte = format!("@{} {texte}", agent.name);
+        let fil = self.canal_ou_fil(qui.fil());
+        let mut message = new_message(par, &fil, &texte, MessageStatus::Done);
         self.publish(&mut message);
-        if let Some(rt) = st.agents.get_mut(&agent.id) {
+        if let Some(rt) = st.agents.get_mut(qui) {
             rt.renvoi = Some(Renvoi {
                 message: message.id.clone(),
-                fois: fois + 1,
-                demandeurs,
-                demande,
+                ..renvoi
             });
         }
-        self.enqueue(&mut st, &agent.id, message);
-        None
+        self.enqueue(st, qui, message);
     }
 
     /// Un avis de Binome dans le canal où l'on parle.
@@ -580,6 +691,7 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::inst;
 
     fn m(id: &str, canal: &str) -> ChatMessage {
         let mut m = new_message(&Actor::system(), canal, id, MessageStatus::Done);
@@ -592,6 +704,20 @@ mod tests {
             .map(|m| m.id.as_str())
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    #[test]
+    fn a_second_correction_continues_the_first_request() {
+        let qui = |r: &Renvoi| r.demandeurs.clone();
+        let un = Renvoi::corrige("c1".into(), &[m("d", "fil")], vec![inst("b")], None);
+        assert_eq!((un.message.as_str(), un.demande.as_str()), ("c1", "d"));
+        let deux = Renvoi::corrige("c2".into(), &[m("c1", "fil")], vec![inst("c")], Some(un));
+        assert_eq!((deux.message.as_str(), deux.demande.as_str()), ("c2", "d"));
+        assert_eq!(qui(&deux), [inst("c"), inst("b")]);
+        // Un renvoi qui n'est pas de ce tour n'y ajoute rien.
+        let autre = Renvoi::corrige("c3".into(), &[m("x", "fil")], vec![], Some(deux));
+        assert_eq!(autre.demande, "x");
+        assert_eq!(qui(&autre), []);
     }
 
     #[test]
@@ -630,13 +756,16 @@ mod tests {
         let etat = |closed, halted| super::super::State {
             closed,
             halted,
-            agents: HashMap::from([("a".to_string(), super::super::Runtime::new())]),
+            agents: HashMap::from([("a".into(), super::super::Runtime::new())]),
             ..Default::default()
         };
-        assert!(etat(false, false).peut_reprendre("a"));
-        assert!(!etat(false, false).peut_reprendre("b"), "retiré du projet");
-        assert!(!etat(true, false).peut_reprendre("a"));
-        assert!(!etat(false, true).peut_reprendre("a"));
+        assert!(etat(false, false).peut_reprendre(&inst("a")));
+        assert!(
+            !etat(false, false).peut_reprendre(&inst("b")),
+            "retiré du projet"
+        );
+        assert!(!etat(true, false).peut_reprendre(&inst("a")));
+        assert!(!etat(false, true).peut_reprendre(&inst("a")));
     }
 
     #[test]

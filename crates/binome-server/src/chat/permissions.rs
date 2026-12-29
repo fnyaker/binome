@@ -13,7 +13,7 @@ use binome_store::{AuditKind, ProjectAgent, ProjectInfo};
 use super::{Active, Chat, Inner, State, securite};
 
 /// Les outils de chaque famille. Ceux qui n'y sont pas restent toujours :
-/// parler, savoir où l'on est, rendre sa tâche. Les sous-agents et les options
+/// parler, savoir où l'on est, rendre sa tâche. Les options
 /// de projet ont déjà leur réglage.
 const OUTILS: [(Famille, &[&str]); 7] = [
     (
@@ -186,7 +186,7 @@ fn sans_toujours(options: Vec<PermissionOption>) -> Vec<PermissionOption> {
 }
 
 /// L'option qui refuse une commande interdite.
-fn refuser(options: &[PermissionOption]) -> Option<String> {
+pub(super) fn refuser(options: &[PermissionOption]) -> Option<String> {
     [PermissionKind::RejectOnce, PermissionKind::RejectAlways]
         .iter()
         .find_map(|kind| options.iter().find(|o| o.kind == *kind))
@@ -337,20 +337,20 @@ mod tests {
     fn every_tool_has_its_place() {
         let toujours = [
             "ecrire",
-            "ouvrir_canal",
-            "lire_canal",
+            "ouvrir_fil",
+            "lire_fil",
             "relire_dictee",
-            "lister_canaux",
+            "lister_fils",
             "lister_agents",
             "lister_dossiers",
             "finir_tache",
             "etat_copie",
             "mettre_a_jour_copie",
             "rendre_copie",
+            "partager",
             "lister_options",
             "appliquer_option",
-            "creer_sous_agent",
-            "tuer_sous_agent",
+            "fermer_fil",
         ];
         let mut ranges: Vec<&str> = OUTILS.iter().flat_map(|(_, o)| o.iter().copied()).collect();
         ranges.extend(NAVIGATEUR);

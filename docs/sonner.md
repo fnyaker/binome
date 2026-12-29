@@ -17,7 +17,7 @@ L'appareil doit joindre Binome en HTTPS ([acces-distant.md](acces-distant.md)). 
 ## 2. Ce qui sonne
 
 - Ce qui est neuf sous « T'attend » et « A échoué » du centre de notifications ([notifications.md](notifications.md) § 1), avec la même phrase ;
-- « Assistant et Relecteur ont fini. » : une seule fois, quand plus aucun agent du projet ne travaille depuis 2 secondes. Un sous-agent ne compte pas.
+- « Assistant et Relecteur ont fini. » : une seule fois, quand plus aucun agent du projet ne travaille depuis 2 secondes. Un agent de passage (flux, tournoi) ne compte pas.
 
 Le moteur regarde les projets ouverts chaque seconde, et les relit quand un agent ou une demande a bougé, sinon toutes les 20 secondes. Ce qui était déjà là quand on allume, ou quand un projet s'ouvre, ne sonne pas. Un appareil dont l'écran montre Binome ne sonne pas : sa page le dit au moteur, et le dédit quand elle se cache. Les autres sonnent. Un appareil qui sonne ainsi n'a plus les notifications de la page : la même chose sonnerait deux fois.
 

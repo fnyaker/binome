@@ -16,6 +16,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         harness: String::new(),
         model: None,
         effort: None,
+        options: Default::default(),
         container: conteneur.then(|| {
             binome_agents::container::Runtime::new(
                 binome_agents::container::RuntimeKind::Podman,
@@ -25,6 +26,7 @@ fn cle(travail: &Path, conteneur: bool) -> SessionKey {
         place: Place {
             lecture: false,
             copie: None,
+            partage: None,
             retires: Vec::new(),
             workdir: travail.to_path_buf(),
             folders: vec![

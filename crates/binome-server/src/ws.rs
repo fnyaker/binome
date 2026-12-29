@@ -13,6 +13,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::acces::Associe;
+use crate::chat::Facon;
 use crate::recettes::avis::Reponse;
 use crate::room::{ConnId, Room};
 use crate::security::refus_jeton;
@@ -145,17 +146,26 @@ async fn session(
                                 room.renommer(conn, &actor.name);
                             }
                             ClientMsg::Hello { .. } => {}
-                            ClientMsg::Say { channel, text, context, images } => {
+                            ClientMsg::Say { channel, text, context, images, now, plan } => {
                                 if !room.commande_flux(&actor, &channel, &text) {
-                                    room.chat().say(&actor, &channel, &text, context, images);
+                                    let facon = Facon { presse: now, plan };
+                                    room.chat().say_avec(&actor, &channel, &text, context, images, facon);
                                 }
                             }
-                            ClientMsg::OpenChannel { name, members } => {
-                                room.chat().open_channel(&actor, name.as_deref(), &members);
+                            ClientMsg::Fork { message } => {
+                                if let Err(e) = room.chat().repartir_du_message(&actor, &message) {
+                                    tracing::debug!("reprise impossible : {e}");
+                                }
                             }
-                            ClientMsg::Stop { agent_id } => {
+                            ClientMsg::OpenChannel { name, members, settings } => {
+                                room.chat().open_channel(&actor, name.as_deref(), &members, settings);
+                            }
+                            ClientMsg::CloseChannel { channel, closed } => {
+                                room.chat().close_channel(&channel, closed);
+                            }
+                            ClientMsg::Stop { agent_id, thread } => {
                                 room.arreter_les_relectures(agent_id.as_deref());
-                                room.chat().stop(agent_id.as_deref()).await;
+                                room.chat().stop(agent_id.as_deref(), thread.as_deref()).await;
                             }
                             ClientMsg::Permit { request_id, option_id } => {
                                 room.chat().permit(&actor.name, &request_id, option_id);

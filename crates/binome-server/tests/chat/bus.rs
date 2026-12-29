@@ -702,20 +702,18 @@ async fn an_agent_observes_a_topic_and_hears_when_it_is_published() {
 }
 
 #[tokio::test]
-async fn a_topic_observation_can_send_a_subagent() {
-    let mut ouvrier = agent("a2", "Ouvrier");
-    ouvrier["duplicable"] = json!(true);
-    let e = env(vec![agent("a1", "Assistant"), ouvrier]).await;
+async fn a_topic_observation_can_open_a_thread() {
+    let e = env(vec![agent("a1", "Assistant"), agent("a2", "Ouvrier")]).await;
     let text = e
         .ok(
             "a1",
             "observer_element",
-            json!({ "sujet": "mesure", "action": "sous_agent", "base": "Ouvrier", "delai": 0.2 }),
+            json!({ "sujet": "mesure", "action": "fil", "base": "Ouvrier", "delai": 0.2 }),
         )
         .await;
     assert!(
         text.ends_with(
-            ") : un sous-agent copie de « Ouvrier » sera créé quand il sera publié (délai : 0,2 s)."
+            ") : un fil sera ouvert pour « Ouvrier » quand il sera publié (délai : 0,2 s)."
         ),
         "{text}"
     );
@@ -747,8 +745,7 @@ async fn a_topic_observation_can_send_a_subagent() {
             "Regarde ces événements.\n\n\
              Le sujet « mesure » a reçu un événement (observation {obs} de Assistant).\n\n\
              Le dernier, de Assistant (projet, horodatage {h}) :\n1\n\n\
-             Lis-les avec lire_evenements (sujet « mesure », depuis {point}).\n\n\
-             Rends compte à Assistant avec ecrire dans ce canal."
+             Lis-les avec lire_evenements (sujet « mesure », depuis {point})."
         )
     );
     e.quiet().await;

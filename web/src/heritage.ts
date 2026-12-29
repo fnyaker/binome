@@ -22,7 +22,6 @@ export function herite<T>(app: T, projet?: T | null, agent?: T | null): { valeur
 export type Cle =
   | "containers"
   | "relayLimit"
-  | "subagentLimit"
   | "cpus"
   | "memory"
   | `approvals.${ApprovalKind}`
@@ -216,10 +215,15 @@ export const APPLIS_GRAPHIQUES = [
   { valeur: "desktopX11", libelle: "sur ton bureau, X11 compris (elle peut observer tes autres fenêtres)" },
 ];
 
+/** Où travaillent les agents (docs/partage-fils.md, docs/copies.md). */
 export const DOSSIERS_DE_TRAVAIL = [
-  { valeur: "shared", libelle: "celui du projet, le même pour tous" },
-  { valeur: "copy", libelle: "une copie pour chaque agent" },
+  { valeur: "shared", libelle: "Un dossier par fil, réuni à chaque étape" },
+  { valeur: "project", libelle: "Tous dans le dossier du projet" },
+  { valeur: "copy", libelle: "Une copie à relire" },
 ];
+
+// Stryker disable next-line StringLiteral: un texte d'aide, sans effet
+export const AIDE_DOSSIERS = "Avec un dossier par fil, le travail entre dans le projet à la fin de chaque tour ; le fil principal y écrit directement. Avec une copie, il attend ton accord dans la carte Code.";
 
 const CONTENEURS = CONTAINER_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 
@@ -248,7 +252,6 @@ export const REGLAGES: Reglage[] = [
   { cle: "economyResume", libelle: "Reprendre seul au renouvellement de l'abonnement", agent: true, sorte: "case" },
   { cle: "containers", libelle: "Conteneurs", agent: true, sorte: "choix", choix: CONTENEURS },
   { cle: "relayLimit", libelle: "Échanges entre agents avant pause", agent: false, sorte: "nombre", min: 1 },
-  { cle: "subagentLimit", libelle: "Sous-agents par agent", agent: true, sorte: "nombre", min: 0 },
   { cle: "cpus", libelle: "Processeurs par conteneur", agent: true, sorte: "limite", min: 1 },
   { cle: "memory", libelle: "Mémoire par conteneur (Mo)", agent: true, sorte: "limite", min: 64 },
   ...APPROBATIONS.map(
@@ -351,7 +354,7 @@ export function reglagesDe(niveau: "projet" | "agent"): Reglage[] {
 const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   {
     titre: "Travail des agents",
-    cles: ["agentGuidance", "workspace", "reserveMinutes", "relayLimit", "subagentLimit", "contextMax", "compactAt", "observationDelay"],
+    cles: ["agentGuidance", "workspace", "reserveMinutes", "relayLimit", "contextMax", "compactAt", "observationDelay"],
   },
   { titre: "Quand un agent tombe en panne", cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: "Coûts", cles: ["budget", "economyAt", "economyResume"] },
@@ -483,7 +486,6 @@ export function origine(e: { source: Niveau; remplace: boolean }): string {
 const CHAMPS = [
   "containers",
   "relayLimit",
-  "subagentLimit",
   "cpus",
   "memory",
   "network",

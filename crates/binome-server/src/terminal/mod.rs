@@ -257,8 +257,6 @@ impl Room {
             }
         }
         let (travail, _) = self.chat().lieux_carte(None)?;
-        std::fs::create_dir_all(&travail)
-            .map_err(|e| tr!("Dossier de travail inutilisable : {e}."))?;
         let (s, gestes) = Session::nouvelle(lieu.clone(), &nom);
         self.terminaux.ranger(carte, &s).map_err(|p| match p {
             Plein::Pris => tr!("Cette carte a déjà un terminal ouvert.").to_string(),
@@ -274,6 +272,8 @@ impl Room {
         noter(self, "Terminal ouvert", "ouvert");
         let carte = carte.to_string();
         tokio::spawn(async move {
+            // Jusqu'à la fermeture du terminal.
+            let _tenu = agent.clone();
             let preparation = async {
                 match (lieu, agent) {
                     (Lieu::Pc, _) => Ok(sur_le_pc(&travail)),

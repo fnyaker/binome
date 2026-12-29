@@ -135,7 +135,7 @@ describe("ce qui mérite de prévenir", () => {
     { id: "a1", name: "Assistant" },
     { id: "a2", name: "Critique", spawnedBy: null },
     { id: "a3", name: "Testeur" },
-    { id: "s1", name: "Aide", spawnedBy: "a1" },
+    { id: "s1", name: "Aide", spawnedBy: "flux:9" },
   ] as unknown as ProjectAgent[];
   const permission = (requestId: string, agentId = "a1") => ({ requestId, agentId, title: "rm -rf /secret" }) as Permission;
   let avis: Avis[];
@@ -203,7 +203,7 @@ describe("ce qui mérite de prévenir", () => {
     expect(textes()).toEqual(["Critique, Testeur et Assistant ont fini."]);
   });
 
-  it("un sous-agent retient l'avis, mais n'est pas nommé", () => {
+  it("un agent de passage retient l'avis, mais n'est pas nommé", () => {
     voir({ a1: "thinking", s1: "thinking" });
     voir({ a1: "idle", s1: "thinking" });
     vi.advanceTimersByTime(CALME * 2);

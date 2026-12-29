@@ -20,7 +20,8 @@ la colonne ; chaque agent en prend une, la fait, la rend, et prend la suivante.
 - Déplacer une tâche la reprend à son agent. La remettre dans la file la redonne.
 
 Un agent est libre s'il ne travaille pas, n'a pas de message en attente, n'est
-pas en pause et ne tient pas déjà une tâche. Les sous-agents ne comptent pas.
+pas en pause et ne tient pas déjà une tâche. Les agents jetables d'un flux ou
+d'un tournoi ne comptent pas.
 
 ## 2. Pour l'agent
 

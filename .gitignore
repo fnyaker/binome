@@ -8,3 +8,4 @@ crates/**/projet.loro
 crates/**/journal.sqlite
 # Un projet de chaque version passée du format (crates/binome-store/tests/formats.rs).
 !crates/binome-store/tests/formats/**
+__pycache__/

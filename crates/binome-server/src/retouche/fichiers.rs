@@ -7,11 +7,11 @@ use std::io::Read;
 
 use axum::http::StatusCode;
 use binome_core::fichiers::Chemin;
-use binome_core::{Actor, ActorKind};
 use binome_images::MAX_OCTETS;
 use binome_langue::tr;
 use binome_store::versions::empreinte;
 
+use super::Qui;
 use crate::code::contenu::{Corps, Voulu};
 use crate::code::disque::{self, Lu};
 use crate::code::{Echec, refuser_git};
@@ -69,10 +69,6 @@ fn trop_lourde() -> Echec {
     )
 }
 
-fn est_agent(qui: &Actor) -> bool {
-    qui.kind == ActorKind::Agent
-}
-
 /// `photos/a.png` : le `n`-ième nom qui le suit, `photos/a-2.png` pour
 /// commencer ; `a-2` est suivi de `a-3`.
 fn suivant(chemin: &str, n: u32) -> String {
@@ -113,12 +109,16 @@ pub(crate) fn voisin(chemin: &str) -> String {
 /// La racine d'un agent et le chemin dedans.
 fn chez_agent(
     room: &Room,
-    qui: &Actor,
+    qui: &Qui,
     brut: &str,
 ) -> Result<(std::path::PathBuf, bool, Chemin), Echec> {
     let chemin = Chemin::lire(brut).map_err(invalide)?;
     refuser_git(&chemin.relatif)?;
-    let racines = room.racines_agent(&qui.id).map_err(invalide)?;
+    let instance = qui
+        .instance
+        .as_ref()
+        .ok_or_else(|| invalide(tr!("Pas un agent.")))?;
+    let racines = room.racines_agent(instance).map_err(invalide)?;
     let (racine, ecriture) = racines
         .racine(&chemin.racine)
         .map_err(|e| refus(StatusCode::FORBIDDEN, e))?;
@@ -126,8 +126,8 @@ fn chez_agent(
 }
 
 /// L'image à retoucher.
-pub(crate) fn lire(room: &Room, qui: &Actor, brut: &str) -> Result<Source, Echec> {
-    if est_agent(qui) {
+pub(crate) fn lire(room: &Room, qui: &Qui, brut: &str) -> Result<Source, Echec> {
+    if qui.instance.is_some() {
         let (racine, _, chemin) = chez_agent(room, qui, brut)?;
         let texte = chemin.texte();
         return match disque::lire(&racine, &chemin.relatif, MAX_OCTETS as u64)? {
@@ -169,8 +169,8 @@ pub(crate) fn lire(room: &Room, qui: &Actor, brut: &str) -> Result<Source, Echec
 
 /// Peut-on écrire à ce nom ? À demander avant un long travail. Le chemin
 /// remis au propre, et s'il y a déjà quelque chose.
-fn peut_ecrire(room: &Room, qui: &Actor, brut: &str) -> Result<(String, bool), Echec> {
-    if !est_agent(qui) {
+fn peut_ecrire(room: &Room, qui: &Qui, brut: &str) -> Result<(String, bool), Echec> {
+    if qui.instance.is_none() {
         return room.chat().code().peut_ecrire(brut);
     }
     let (racine, ecriture, chemin) = chez_agent(room, qui, brut)?;
@@ -187,7 +187,7 @@ fn peut_ecrire(room: &Room, qui: &Actor, brut: &str) -> Result<(String, bool), E
 
 /// La cible, vérifiée : son format s'écrit, son dossier aussi, et un nom neuf
 /// est libre.
-pub(crate) fn verifier(room: &Room, qui: &Actor, cible: &Cible) -> Result<(), Echec> {
+pub(crate) fn verifier(room: &Room, qui: &Qui, cible: &Cible) -> Result<(), Echec> {
     binome_images::Format::de(cible.nom(), 90).map_err(invalide)?;
     let (chemin, pris) = peut_ecrire(room, qui, cible.nom())?;
     match cible {
@@ -199,7 +199,7 @@ pub(crate) fn verifier(room: &Room, qui: &Actor, cible: &Cible) -> Result<(), Ec
 /// Écrit l'image ; rend son chemin et son empreinte.
 pub(crate) fn ecrire(
     room: &Room,
-    qui: &Actor,
+    qui: &Qui,
     cible: &Cible,
     octets: &[u8],
 ) -> Result<(String, String), Echec> {
@@ -227,12 +227,12 @@ pub(crate) fn ecrire(
 /// Écrit à ce chemin, si ce qui y est a l'empreinte `base` (vide : rien).
 fn poser(
     room: &Room,
-    qui: &Actor,
+    qui: &Qui,
     brut: &str,
     octets: &[u8],
     base: &str,
 ) -> Result<(String, String), Echec> {
-    if !est_agent(qui) {
+    if qui.instance.is_none() {
         let (chemin, _) = room.chat().code().peut_ecrire(brut)?;
         let fait = room
             .chat()

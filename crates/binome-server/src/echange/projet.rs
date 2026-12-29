@@ -242,7 +242,7 @@ pub(super) fn exporter<W: Write + Seek>(
 ) -> Result<Vec<String>, String> {
     let dit = |e: &dyn std::fmt::Display| format!("Export impossible : {e}.");
     let mut ecarts = Ecarts::default();
-    let vrais: Vec<&ProjectAgent> = s.info.agents.iter().filter(|a| !a.is_subagent()).collect();
+    let vrais: Vec<&ProjectAgent> = s.info.agents.iter().filter(|a| !a.de_passage()).collect();
     let role = |a: &ProjectAgent| roles::de(s.roles, a.role.as_deref()).cloned();
     let mut siens: Vec<Role> = Vec::new();
     for r in vrais.iter().filter_map(|a| role(a)) {

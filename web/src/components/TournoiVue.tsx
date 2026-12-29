@@ -24,6 +24,7 @@ import {
   empechement,
   estTournoi,
   preparationDe,
+  saCopie,
   sansCoureur,
   tournoiDe,
 } from "../tournoi";
@@ -155,23 +156,24 @@ export default function TournoiVue(
   // ---- Comparer --------------------------------------------------------------
 
   const copies = suivreCopies(sync, code);
-  const copieDe = (id: string): Copie | undefined => copies.liste()?.find((c) => c.id === id);
+  const copieDe = (coureur: Coureur): Copie | undefined => copies.liste()?.find((c) => c.id === saCopie(coureur));
   const activite = createMemo(() => new Map(enCeMoment(props.agents, sync.chat()).map((a) => [a.id, a])));
   const tetes = createMemo(() => distinctions(tournoi()?.coureurs ?? []));
   const [heure, setHeure] = createSignal(Date.now());
   const horloge = setInterval(() => enCours() && setHeure(Date.now()), 1000);
   onCleanup(() => clearInterval(horloge));
   const [vu, setVu] = createSignal<{ coureur: string; fichier: Changement; paire: Paire | null } | null>(null);
-  const montrer = (coureur: string, fichier: Changement) =>
+  const montrer = (c: Coureur, fichier: Changement) =>
     faire(async () => {
+      const coureur = c.id;
       setVu({ coureur, fichier, paire: null });
-      const paire = await code.paireCopie(coureur, fichier.chemin).catch((e) => (setVu(null), Promise.reject(e)));
+      const paire = await code.paireCopie(saCopie(c), fichier.chemin).catch((e) => (setVu(null), Promise.reject(e)));
       setVu((v) => (v?.coureur === coureur && v.fichier.chemin === fichier.chemin ? { ...v, paire } : v));
     });
   const [annulable, setAnnulable] = createSignal<number | null>(null);
   const choisir = (c: Coureur) =>
     faire(async () => {
-      await api.tournoi.choisir(sync.projectId, props.id, c.id, copieDe(c.id)?.sceau);
+      await api.tournoi.choisir(sync.projectId, props.id, c.id, copieDe(c)?.sceau);
       setAnnulable((await code.versions({}).catch(() => [])).find((v) => v.auteur.id === c.id)?.id ?? null);
       await copies.lire();
     });
@@ -190,7 +192,7 @@ export default function TournoiVue(
 
   const Fiche = (p: { c: Coureur }) => {
     const c = () => p.c;
-    const copie = () => copieDe(c().id);
+    const copie = () => copieDe(c());
     const depuis = () => Date.parse(activite().get(c().id)?.depuis ?? "");
     const duree = () => (c().etat === "court" ? (Number.isNaN(depuis()) ? null : Math.max(0, heure() - depuis())) : c().dureeMs || null);
     const choisi = () => tournoi()!.choisi === c().id;
@@ -250,7 +252,7 @@ export default function TournoiVue(
             <LignesChangees
               l={copie()!.fichiers}
               actif={(f) => vu()?.coureur === c().id && vu()?.fichier.chemin === f}
-              onOuvrir={(f) => void montrer(c().id, f)}
+              onOuvrir={(f) => void montrer(c(), f)}
             />
           </div>
           <Show when={!enCours() && !sync.readOnly()}>
@@ -333,12 +335,12 @@ export default function TournoiVue(
           </div>
           {/* Le même fichier chez les autres, à un geste. */}
           <div class="tournoi-gestes" role="group" aria-label={tr("Le même fichier chez")}>
-            <For each={tournoi()?.coureurs.filter((c) => copieDe(c.id)?.fichiers.some((f) => f.chemin === v().fichier.chemin))}>
+            <For each={tournoi()?.coureurs.filter((c) => copieDe(c)?.fichiers.some((f) => f.chemin === v().fichier.chemin))}>
               {(c) => (
                 <button
                   class="petit"
                   aria-pressed={c.id === v().coureur}
-                  onClick={() => void montrer(c.id, copieDe(c.id)!.fichiers.find((f) => f.chemin === v().fichier.chemin)!)}
+                  onClick={() => void montrer(c, copieDe(c)!.fichiers.find((f) => f.chemin === v().fichier.chemin)!)}
                 >
                   {c.nom}
                 </button>

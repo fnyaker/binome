@@ -1,4 +1,4 @@
-// Ce qui défile sous le pointeur garde son défilement (docs/canevas-et-sous-agents.md,
+// Ce qui défile sous le pointeur garde son défilement (docs/canevas.md,
 // « La vue »). Sert au canevas et, à part, à la page d'une carte (vite.config.ts).
 
 /** Deux événements de molette plus proches font un même geste. */

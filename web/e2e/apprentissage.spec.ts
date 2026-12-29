@@ -192,6 +192,8 @@ test("un débat se lance d'une carte, l'humain tranche, sa décision va en mémo
   await expect(d.locator(".camps li")).toHaveText(["Simple", "Pas cher", "Simple", "Pas cher"]);
   await d.getByRole("button", { name: "Nouveau débat" }).click();
   await expect(d.getByRole("button", { name: "Lancer le débat" })).toBeVisible();
+  // Le moteur a reçu l'effacement : arrivé après, il effacerait la suite.
+  await expect.poll(async () => (await etatDe(page, agent, id)).debat ?? null).toBeNull();
 
   // Un agent propose le débat ; l'humain le lance. Ici, ses arguments sont déjà là.
   await ecrire(page, agent, id, { debat: { question: "Régulateur linéaire ou à découpage ?", a: "Linéaire", b: "À découpage" } });

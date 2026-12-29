@@ -4,14 +4,18 @@
 import {
   type Activity,
   type AgentState,
+  type Channel,
   type ChatMessage,
   type ChatState,
   FIL,
   type Mentionable,
   type Pause,
   type PlanEntry,
+  agentDe,
   agentStateLabel,
   channelRecipients,
+  cleInstance,
+  filDe,
   recipients,
 } from "./chat";
 import { tr } from "./langues/langue";
@@ -114,8 +118,10 @@ export interface EnActivite {
   plan: string | null;
   /** Date de début du tour. */
   depuis: string | null;
-  /** Où il travaille : l'id et le nom du canal. */
+  /** Où il travaille : l'id et le nom du fil. */
   canal: { id: string; nom: string } | null;
+  /** Les autres fils où il n'est pas au repos. */
+  ailleurs: { id: string; nom: string }[];
   /** Messages de l'humain qu'il lira à la fin de ce tour. */
   attente: number;
   /** En pause, ou il s'y met à la fin de ce tour. */
@@ -142,20 +148,36 @@ export function phrasePause(p: Pause, auTravail: boolean): string {
   return auTravail ? tr("En pause à la fin de ce tour.") : tr("En pause : tes messages l'attendent.");
 }
 
-/** Ce que fait chaque agent du projet, dans l'ordre du projet. */
+/** Du plus pressé au moins pressé : ce qui se montre d'un agent dans plusieurs fils. */
+// Stryker disable next-line StringLiteral: absent de la liste, « waiting » passe quand même en tête (-1).
+const PRESSE: AgentState[] = ["waiting", "thinking", "starting", "needsAuth", "error"];
+
+const nomDuFil = (channels: Channel[], id: string) => channels.find((c) => c.id === id)?.name ?? FIL;
+
+/** Les fils où cet agent n'est pas au repos, le plus pressé d'abord. */
+const filsActifs = (chat: Pick<ChatState, "agents">, agent: string): string[] =>
+  Object.keys(chat.agents)
+    .filter((cle) => agentDe(cle) === agent && chat.agents[cle].state !== "idle")
+    .sort((a, b) => PRESSE.indexOf(chat.agents[a].state) - PRESSE.indexOf(chat.agents[b].state))
+    .map(filDe);
+
+/** Ce que fait chaque agent, dans l'ordre donné : dans `fil`, ou, sans lui, là
+ * où c'est le plus pressé. */
 export function enCeMoment(
   agents: Mentionable[],
   chat: Pick<ChatState, "agents" | "messages" | "channels"> & Partial<Pick<ChatState, "pauses" | "fallbacks">>,
+  fil?: string,
 ): EnActivite[] {
   return agents.map((a) => {
-    const { state: etat, detail } = chat.agents[a.id] ?? { state: "idle" as const, detail: null };
-    const i = chat.messages.findLastIndex((m) => m.authorId === a.id && m.status === "streaming");
+    const partout = filsActifs(chat, a.id);
+    const ici = fil ?? partout[0] ?? FIL;
+    const cle = cleInstance(a.id, ici);
+    const { state: etat, detail } = chat.agents[cle] ?? { state: "idle" as const, detail: null };
+    const i = chat.messages.findLastIndex((m) => m.authorId === a.id && (m.thread ?? m.channel) === ici && m.status === "streaming");
     const m = etat === "idle" ? undefined : chat.messages[i];
-    const canal = m && chat.channels.find((c) => c.id === m.channel);
-    const recoit = (x: ChatMessage) => {
-      const prive = chat.channels.find((c) => c.id === x.channel);
-      return (prive ? channelRecipients(prive, agents) : recipients(x.text, agents)).some((d) => d.id === a.id);
-    };
+    const prive = chat.channels.find((c) => c.id === ici);
+    const recoit = (x: ChatMessage) =>
+      x.channel === ici && (prive ? channelRecipients(prive, agents) : recipients(x.text, agents)).some((d) => d.id === a.id);
     const raison = chat.pauses?.[a.id];
     const pause = !!raison;
     const repos = raison && etat === "idle" ? EN_PAUSE[raison] : agentStateLabel(etat);
@@ -167,10 +189,11 @@ export function enCeMoment(
       quoi: detail ?? (etat === "thinking" && m ? faitMaintenant(m) : repos),
       plan: m ? etapeDuPlan(m) : null,
       depuis: m?.at ?? null,
-      canal: m ? { id: m.channel, nom: canal?.name ?? FIL } : null,
+      canal: m ? { id: ici, nom: nomDuFil(chat.channels, ici) } : null,
+      ailleurs: partout.filter((f) => f !== ici).map((f) => ({ id: f, nom: nomDuFil(chat.channels, f) })),
       attente: m ? chat.messages.slice(i + 1).filter((x) => x.authorKind === "human" && recoit(x)).length : 0,
       pause,
-      secours: chat.fallbacks?.[a.id] ?? null,
+      secours: chat.fallbacks?.[cle] ?? null,
     };
   });
 }

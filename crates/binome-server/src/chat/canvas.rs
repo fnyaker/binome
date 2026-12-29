@@ -3,7 +3,7 @@
 //!
 //! Toute modification passe par `Room::edit` au nom de l'agent : elle est
 //! journalisée, diffusée en direct à tous les onglets et attribuée. Les règles
-//! sont décrites dans `docs/canevas-et-sous-agents.md`.
+//! sont décrites dans `docs/canevas.md`.
 
 use std::collections::HashSet;
 
@@ -121,7 +121,11 @@ fn modify(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
 
 /// `supprimer_element` : attend l'accord de l'humain selon le mode
 /// d'approbation des suppressions (voir `docs/securite.md`).
-pub(crate) async fn delete(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+pub(crate) async fn delete(
+    room: &Room,
+    agent_id: &super::Instance,
+    args: &Value,
+) -> Result<String, String> {
     let id = text_arg(args, "id")?;
     let actor = caller(room, agent_id)?;
     let element = element_or_error(room, id)?;

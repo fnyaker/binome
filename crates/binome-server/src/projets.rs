@@ -98,7 +98,7 @@ fn agents_neufs(
     presents: &[ProjectAgent],
     voulus: &[AgentDeModele],
 ) -> Vec<ProjectAgent> {
-    let premier = presents.iter().find(|a| !a.is_subagent());
+    let premier = presents.iter().find(|a| !a.de_passage());
     let Some(harness) = s
         .default_harness
         .as_ref()
@@ -155,7 +155,7 @@ fn poser(
 
 /// Donne à ces flux les agents du projet ; le premier, à défaut du leur.
 fn confier(flux: &mut [Flux], agents: &[ProjectAgent]) {
-    let vrais = agents.iter().filter(|a| !a.is_subagent());
+    let vrais = agents.iter().filter(|a| !a.de_passage());
     let noms: Vec<String> = vrais.map(|a| a.name.clone()).collect();
     for f in flux {
         livres::confier(f, &noms);
@@ -538,7 +538,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Exécute l'outil `name` ; `None` si ce n'est pas un des siens.
 pub(crate) async fn call(
     room: &Room,
-    agent_id: &str,
+    agent_id: &crate::chat::Instance,
     name: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
@@ -585,7 +585,11 @@ fn decrire(modeles: &[(bool, ModeleDeProjet)], recu: Option<&Recu>) -> String {
     out
 }
 
-async fn appliquer(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
+async fn appliquer(
+    room: &Room,
+    agent_id: &crate::chat::Instance,
+    args: &Value,
+) -> Result<String, String> {
     let (_, acteur) = room.chat().caller(agent_id)?;
     let reglage = room.chat().effective_agent(agent_id);
     if reglage.is_none_or(|e| e.project_options == ProjectOptions::Refuser) {

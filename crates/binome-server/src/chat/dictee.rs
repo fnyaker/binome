@@ -6,7 +6,7 @@ use binome_core::Actor;
 use binome_core::protocol::{ChatMessage, MessageStatus};
 use binome_langue::tr;
 
-use super::{Chat, MAIN_CHANNEL, new_message, recipients};
+use super::{Chat, new_message};
 
 /// Ce qu'un agent lit après une demande dictée.
 pub(super) fn mention(m: &ChatMessage) -> Option<String> {
@@ -42,7 +42,9 @@ impl Chat {
             message.dictee = Some(self.inner.masque().mask(brut));
             let mut sessions = Vec::new();
             if interrompre {
-                for agent in self.destinataires(&message) {
+                let project = self.project();
+                let visees = project.map(|p| self.inner.destinataires(&p, &message, &[]));
+                for agent in visees.unwrap_or_default() {
                     let attente = st
                         .agents
                         .get_mut(&agent)
@@ -63,26 +65,6 @@ impl Chat {
         Some(id)
     }
 
-    fn destinataires(&self, message: &ChatMessage) -> Vec<String> {
-        if message.channel != MAIN_CHANNEL {
-            return self
-                .inner
-                .find_channel(&message.channel)
-                .map(|c| c.members)
-                .unwrap_or_default();
-        }
-        let agents = self
-            .inner
-            .store
-            .project(&self.inner.project_id)
-            .map(|p| p.agents)
-            .unwrap_or_default();
-        recipients(&agents, message)
-            .into_iter()
-            .map(|a| a.id.clone())
-            .collect()
-    }
-
     /// `relire_dictee` : la transcription exacte d'un message, ou du dernier
     /// message dicté.
     pub(crate) fn tool_dictee(&self, agent_id: &str, id: Option<&str>) -> Result<String, String> {
@@ -97,7 +79,7 @@ impl Chat {
         let Some((id, canal, brut)) = trouvee else {
             return Err(tr!("Aucun message dicté ne correspond.").into());
         };
-        // Un canal privé ne se lit que par ses membres.
+        // Un tel fil ne se lit que par ses membres.
         self.reachable(agent_id, &canal)?;
         Ok(tr!("Transcription exacte du message {id} :\n{brut}"))
     }

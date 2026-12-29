@@ -738,6 +738,22 @@ describe("conversation", () => {
     expect("images" in sent[1]).toBe(false);
   });
 
+  it("say dit s'il corrige en route ou demande un plan", () => {
+    const { sync, ws } = connected();
+    sync.say("non", "fil", undefined, undefined, { corriger: true, plan: false });
+    sync.say("prépare", "fil", undefined, undefined, { plan: true });
+    expect(ws.json().slice(-2)).toEqual([
+      { type: "say", channel: "fil", text: "non", now: true },
+      { type: "say", channel: "fil", text: "prépare", plan: true },
+    ]);
+  });
+
+  it("fork repart d'un message", () => {
+    const { sync, ws } = connected();
+    expect(sync.fork("m1")).toBe(true);
+    expect(ws.json().pop()).toEqual({ type: "fork", message: "m1" });
+  });
+
   it("openChannel envoie les membres, avec le nom s'il est donné", () => {
     const { sync, ws } = connected();
     expect(sync.openChannel(["a1", "a2"], "Duo")).toBe(true);
@@ -748,6 +764,19 @@ describe("conversation", () => {
     expect(sent[1]).toEqual({ type: "openChannel", members: ["a1"] });
     expect("name" in sent[1]).toBe(false);
     expect("name" in sent[2]).toBe(false);
+    expect("settings" in sent[2]).toBe(false);
+    sync.openChannel(["a1"], "", { effort: "high", copy: true });
+    expect(ws.json().at(-1)).toEqual({ type: "openChannel", members: ["a1"], settings: { effort: "high", copy: true } });
+  });
+
+  it("closeChannel range un fil ou le rouvre", () => {
+    const { sync, ws } = connected();
+    expect(sync.closeChannel("c1", true)).toBe(true);
+    sync.closeChannel("c1", false);
+    expect(ws.json().slice(-2)).toEqual([
+      { type: "closeChannel", channel: "c1", closed: true },
+      { type: "closeChannel", channel: "c1", closed: false },
+    ]);
   });
 
   it("un message channel du moteur alimente chat().channels", () => {
@@ -764,6 +793,10 @@ describe("conversation", () => {
     expect(sent[0]).toEqual({ type: "stop", agentId: "a1" });
     expect(sent[1]).toEqual({ type: "stop" });
     expect("agentId" in sent[1]).toBe(false);
+    expect("thread" in sent[1]).toBe(false);
+    sync.stop("a1", "c1");
+    sync.stop(undefined, "c1");
+    expect(ws.json().slice(-2)).toEqual([{ type: "stop", agentId: "a1", thread: "c1" }, { type: "stop", thread: "c1" }]);
   });
 
   it("annonce ce qui change dans le code, jusqu'à ce qu'on parte", () => {

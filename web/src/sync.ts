@@ -16,7 +16,7 @@ import type { EvenementCode } from "./code";
 import type { MessageConnaissances } from "./connaissances";
 import type { MessageDocument, MontrerFichier } from "./fichier";
 import type { MessageTravail, Travail } from "./image";
-import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, ImageRef, applyChat, emptyChat } from "./chat";
+import { ChatClientMsg, ChatServerMsg, ChatState, ContextItem, Facon, ImageRef, ReglagesDuFil, applyChat, emptyChat } from "./chat";
 import { type MessageFlux, type Recit, enCours, recevoir } from "./flux/recits";
 import { messageNotifier } from "./notifier";
 import type { EtatRust } from "./rust";
@@ -353,24 +353,43 @@ export class ProjectSync {
   }
 
   /** Écrit dans un canal (`"fil"` ou id), avec du contexte et des images (déjà envoyées) facultatifs. Renvoie `false` (rien n'est envoyé) si la connexion est coupée. */
-  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[]): boolean {
+  say(text: string, channel: string, context?: ContextItem[], images?: ImageRef[], facon?: Facon): boolean {
     return this.sendChat({
       type: "say",
       channel,
       text,
       ...(context?.length ? { context } : {}),
       ...(images?.length ? { images } : {}),
+      ...(facon?.corriger ? { now: true } : {}),
+      ...(facon?.plan ? { plan: true } : {}),
     });
   }
 
-  /** Ouvre un canal privé entre ces agents (ids). Le nom est facultatif. */
-  openChannel(members: string[], name?: string): boolean {
-    return this.sendChat({ type: "openChannel", members, ...(name ? { name } : {}) });
+  /** Repart de ce message dans un nouveau fil, avec ce qui s'est dit avant. */
+  fork(message: string): boolean {
+    return this.sendChat({ type: "fork", message });
   }
 
-  /** Arrête un agent, ou tous si `agentId` est absent. */
-  stop(agentId?: string): boolean {
-    return this.sendChat({ type: "stop", agentId }) // `agentId` absent : JSON l'omet;
+  /** Ouvre un fil où travaillent ces agents (ids). Le nom est facultatif. */
+  openChannel(members: string[], name = "", settings: ReglagesDuFil = {}): boolean {
+    return this.sendChat({
+      type: "openChannel",
+      members,
+      ...(name ? { name } : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
+    });
+  }
+
+  /** Range un fil (ce qui y travaille s'arrête), ou le rouvre. */
+  closeChannel(channel: string, closed: boolean): boolean {
+    return this.sendChat({ type: "closeChannel", channel, closed });
+  }
+
+  /** Arrête un agent, ou tous si `agentId` est absent ; dans un fil, ou dans
+   * tous si `thread` est absent. */
+  stop(agentId?: string, thread?: string): boolean {
+    // Absents, JSON les omet.
+    return this.sendChat({ type: "stop", agentId, thread });
   }
 
   /** Bouton « Notifier l'agent » : `""` l'agent par défaut, un id, ou `"tous"`. */

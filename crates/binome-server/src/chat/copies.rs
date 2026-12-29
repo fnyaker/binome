@@ -11,7 +11,7 @@ use binome_store::heritage::Workspace;
 use binome_store::versions::Changement;
 use serde_json::{Value, json};
 
-use super::{Chat, Inner};
+use super::{Chat, Inner, Instance};
 use crate::code::copies::{Copie, Reprise};
 use crate::code::{Code, Echec};
 use crate::mcp::text_arg;
@@ -146,76 +146,76 @@ async fn sur<T: Send + 'static>(
 impl Chat {
     /// L'agent travaille-t-il dans sa copie ? Sa session en décide ; sans
     /// session, ses réglages.
-    pub(crate) fn en_copie(&self, agent_id: &str) -> bool {
+    pub(crate) fn en_copie(&self, qui: &Instance) -> bool {
         let session = {
             let st = self.inner.state.lock().unwrap();
-            st.agents.get(agent_id).and_then(|rt| rt.session.clone())
+            st.agents.get(qui).and_then(|rt| rt.session.clone())
         };
         match session {
             Some(active) => active.key.place.copie.is_some(),
             None => self
                 .project()
-                .is_some_and(|p| self.inner.veut_une_copie(&p, agent_id)),
+                .is_some_and(|p| self.inner.veut_une_copie(&p, qui)),
         }
     }
 
     /// Répond à l'outil `nom` s'il est d'ici.
     pub(crate) async fn outil_copie(
         &self,
-        agent: &str,
+        qui: &Instance,
         nom: &str,
         args: &Value,
     ) -> Option<Result<String, String>> {
         if !tool_list().iter().any(|t| t["name"] == nom) {
             return None;
         }
-        if !self.en_copie(agent) {
+        if !self.en_copie(qui) {
             return Some(Err(tr!(
                 "Tu travailles directement dans le projet : tu n'as pas de copie."
             )
             .into()));
         }
-        if nom == "rendre_copie" && self.en_tournoi(agent) {
+        if nom == "rendre_copie" && self.en_tournoi(qui) {
             return Some(Err(
                 tr!("Dans un tournoi, c'est l'humain qui choisit : laisse ton travail dans ta copie et finis ta réponse.").into(),
             ));
         }
-        let id = agent.to_string();
+        let id = qui.cle();
         let code = self.code();
         Some(match nom {
             "etat_copie" => sur(code, move |c| c.copie(&id)).await.map(|c| etat(&c)),
             "mettre_a_jour_copie" => sur(code, move |c| c.mettre_a_jour_copie(&id))
                 .await
                 .map(|m| m.texte()),
-            _ => self.rendre_copie(agent, args).await,
+            _ => self.rendre_copie(qui, args).await,
         })
     }
 
     /// L'agent court-il un tournoi ?
-    fn en_tournoi(&self, agent_id: &str) -> bool {
+    fn en_tournoi(&self, qui: &Instance) -> bool {
         let prefixe = format!("{}{}", super::flux::PREFIXE, crate::tournois::PREFIXE);
         self.project().is_some_and(|p| {
             p.agents
                 .iter()
-                .find(|a| a.id == agent_id)
+                .find(|a| a.id == qui.agent())
                 .and_then(|a| a.spawned_by.as_ref())
                 .is_some_and(|s| s.starts_with(&prefixe))
         })
     }
 
-    async fn rendre_copie(&self, agent: &str, args: &Value) -> Result<String, String> {
+    async fn rendre_copie(&self, qui: &Instance, args: &Value) -> Result<String, String> {
         let resume = text_arg(args, "resume")?.trim().to_string();
         if resume.is_empty() {
             return Err(tr!("Dis en une phrase ce que tu as fait (resume).").into());
         }
         let chemins = fichiers_arg(args)?;
-        let nom = self.caller(agent)?.1.name;
-        let id = agent.to_string();
+        let nom = self.caller(qui)?.1.name;
+        let id = qui.cle();
         let copie = sur(self.code(), move |c| c.copie(&id)).await?;
         if let Some(p) = copie.probleme {
             return Err(p);
         }
-        let message = self.dernier_message(agent);
+        let message = self.dernier_message(qui);
         let reprise = move |essai: bool| Reprise {
             cle: copie.id.clone(),
             chemins: chemins.clone(),
@@ -234,7 +234,7 @@ impl Chat {
             .collect();
         let vrai = reprise(false);
         let titre = tr!("{nom} rend son travail : {}", vrai.resume);
-        self.approve_detail(agent, ApprovalKind::Merge, &titre, &liste(&montres))
+        self.approve_detail(qui, ApprovalKind::Merge, &titre, &liste(&montres))
             .await
             .map_err(|e| {
                 tr!(
@@ -250,13 +250,12 @@ impl Chat {
 }
 
 impl Inner {
-    /// Ses réglages donnent-ils une copie à cet agent ?
-    pub(super) fn veut_une_copie(&self, project: &ProjectInfo, agent_id: &str) -> bool {
-        let agent = project.agents.iter().find(|a| a.id == agent_id);
-        agent.is_some_and(|a| {
+    /// Ses réglages donnent-ils une copie à cet agent, dans ce fil ?
+    pub(super) fn veut_une_copie(&self, project: &ProjectInfo, qui: &Instance) -> bool {
+        self.agent_dans(project, qui).is_some_and(|a| {
             // Un rôle en lecture seule n'a rien à isoler : il lit le projet.
             self.effective(project, Some(&a.overrides)).workspace == Workspace::Copy
-                && !self.en_lecture(project, agent_id)
+                && !self.en_lecture(project, qui)
         })
     }
 
@@ -269,23 +268,29 @@ impl Inner {
         ) else {
             return;
         };
-        let mut utiles: Vec<String> = project
-            .agents
-            .iter()
-            .filter(|a| self.veut_une_copie(&project, &a.id))
-            .map(|a| a.id.clone())
-            .collect();
-        {
+        let actives: Vec<Instance> = {
             // Celui qui travaille encore dans la sienne la garde.
             let st = self.state.lock().unwrap();
             let actifs = st.agents.iter().filter(|(_, rt)| rt.running);
-            utiles.extend(actifs.map(|(id, _)| id.clone()));
-        }
+            actifs.map(|(qui, _)| qui.clone()).collect()
+        };
+        // Celles d'aujourd'hui seulement : une copie qui naît sert.
+        let inutiles: Vec<String> = self
+            .code
+            .cles()
+            .into_iter()
+            .filter(|cle| {
+                let qui = Instance::de_cle(cle);
+                let range = self.find_channel(qui.fil()).is_some_and(|f| f.closed);
+                !actives.contains(&qui) && (range || !self.veut_une_copie(&project, &qui))
+            })
+            .collect();
+        let utile = move |cle: &str| !inutiles.iter().any(|i| i == cle);
         if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
-            salle.arreter_recettes_en_copie(|agent| !utiles.iter().any(|u| u == agent));
+            salle.arreter_recettes_en_copie(|cle| !utile(cle));
         }
         let code = Arc::clone(&self.code);
-        moteur.spawn_blocking(move || code.trier_copies(&utiles));
+        moteur.spawn_blocking(move || code.trier_copies(utile));
     }
 }
 

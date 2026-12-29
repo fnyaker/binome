@@ -65,14 +65,6 @@ impl Env {
         }
         panic!("{vus:?}");
     }
-
-    async fn du_systeme(&self) -> Vec<String> {
-        messages(&self.history().await)
-            .iter()
-            .filter(|m| m["authorId"] == "system")
-            .map(|m| m["text"].as_str().unwrap().to_string())
-            .collect()
-    }
 }
 
 fn deux(tache: &str) -> Value {
@@ -118,7 +110,7 @@ async fn each_model_works_in_its_copy_and_one_work_is_kept() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["id"] == second["id"])
+        .find(|x| x["id"] == second["copie"])
         .unwrap()["sceau"]
         .clone();
     assert_eq!(

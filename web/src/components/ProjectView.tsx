@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 
 import { offrir } from "../actions";
-import { contextFromSelection, ContextItem } from "../chat";
+import { contextFromSelection, ContextItem, FIL, cleInstance } from "../chat";
 import { ProjectInfo, actorColor, api, localActor } from "../api";
 import { travailEnCours } from "../cartes/travail";
 import { nommerActeurs } from "../couleurs";
@@ -37,6 +37,7 @@ import { vouloirFlux } from "../flux/voulu";
 import { type Ou, cible, relireCentre, setCible } from "../nouvelles";
 import { appelee, setAppelee } from "../micro";
 import { type Avis, attentesFlux, avisNouveaux, creerGuet, nouveaux, prevenir } from "../notifications";
+import { ListeFils, NouveauFil, creerFils } from "./Fils";
 import { aJoindre, setAJoindre } from "../partageRecu";
 import Icone from "./Icone";
 import Modal from "./Modal";
@@ -102,7 +103,12 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     setVue(v);
   };
   const filVisible = () => (etroite() ? vue() === "fil" && !currentDoc() : chatOpen());
-  const [nonLus, setNonLus] = createSignal(0);
+  const fils = creerFils(sync, filVisible);
+  const nonLus = fils.enTout;
+  /** Un fil choisi dans la barre latérale se montre. */
+  const montrerFil = () => (etroite() ? allerA("fil") : setChatOpen(true));
+  const [nouveauFil, setNouveauFil] = createSignal(false);
+  const ouvrirNouveauFil = () => (panneau() ? couches.fermer(() => setNouveauFil(true)) : setNouveauFil(true));
   let fermerPanneau: HTMLButtonElement | undefined;
   createEffect(() => panneau() && fermerPanneau?.focus());
 
@@ -126,7 +132,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
     else setDialog(d);
   };
   // L'agent dont on regarde le contexte.
-  const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string } | null>(null);
+  const [contexteDe, setContexteDe] = createSignal<{ id: string; name: string; fil: string } | null>(null);
+  /** Le contexte montré d'un agent : celui du fil affiché s'il y travaille. */
+  const filDeLAgent = (id: string) => (fils.fil()?.members.includes(id) ? fils.courant() : FIL);
   const [info, { mutate: setInfo, refetch: relireInfo }] = createResource(async () =>
     (await api.listProjects()).find((p) => p.id === props.projectId),
   );
@@ -142,7 +150,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
   };
   window.addEventListener(OUVRIR_PLUGINS, versPlugins);
   onCleanup(() => window.removeEventListener(OUVRIR_PLUGINS, versPlugins));
-  // Liste d'agents poussée par le moteur (sous-agents créés ou arrêtés).
+  // Liste d'agents poussée par le moteur (un flux ajoute ou retire les siens).
   // Chacune une seule fois : une ancienne n'efface pas ce qui a changé depuis.
   const poussee = createMemo(() => sync.chat().roster);
   createEffect(() => {
@@ -637,6 +645,14 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         </header>
 
         <div class="cote-corps">
+          <h3>
+            Fils
+            <button class="icon" title="Nouveau fil" aria-label="Nouveau fil" disabled={!info()?.agents.length} onClick={ouvrirNouveauFil}>
+              <Icone nom="plus" taille={16} />
+            </button>
+          </h3>
+          <ListeFils fils={fils} sync={sync} agents={info()?.agents ?? []} onChoisir={montrerFil} />
+
           <h3>Canevas</h3>
           <ul class="tree">
             <li>
@@ -720,7 +736,7 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   </span>
                   <span class="muted small">
                     <Show when={agentRole(info()?.agents ?? [], a)}>
-                      {(role) => <><span classList={{ subagent: !!a.spawnedBy, duplicable: !a.spawnedBy }}>{role()}</span> · </>}
+                      {(role) => <><span class="subagent">{role()}</span> · </>}
                     </Show>
                     {[
                       roleDe(reglages()?.roles ?? [], a.role)?.name,
@@ -739,10 +755,10 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
                   <JaugeContexte
                     agentId={a.id}
                     name={a.name}
-                    context={sync.chat().contexts[a.id]}
-                    etat={sync.chat().agents[a.id]?.state}
+                    context={sync.chat().contexts[cleInstance(a.id, filDeLAgent(a.id))]}
+                    etat={sync.chat().agents[cleInstance(a.id, filDeLAgent(a.id))]?.state}
                     onOpen={() => {
-                      const ouvrir = () => setContexteDe({ id: a.id, name: a.name });
+                      const ouvrir = () => setContexteDe({ id: a.id, name: a.name, fil: filDeLAgent(a.id) });
                       if (panneau()) couches.fermer(ouvrir);
                       else ouvrir();
                     }}
@@ -933,12 +949,23 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
           </p>
         )}
       </Show>
+      <Show when={nouveauFil() && info()}>
+        <NouveauFil
+          fils={fils}
+          agents={info()!.agents}
+          roles={reglages()?.roles ?? []}
+          harness={discovery.error ? [] : (discovery()?.harnesses ?? [])}
+          onOuvert={montrerFil}
+          onFermer={() => setNouveauFil(false)}
+        />
+      </Show>
       <Show when={contexteDe()} keyed>
         {(c) => (
           <ContexteDialog
             projectId={props.projectId}
             agentId={c.id}
             name={c.name}
+            fil={c.fil}
             sync={sync}
             onClose={() => setContexteDe(null)}
           />
@@ -986,7 +1013,9 @@ export default function ProjectView(props: { projectId: string; onLeave: () => v
         attentesFlux={attentes().length}
         onVoirFlux={voirFlux}
         onToggle={() => (etroite() ? allerA("fil") : setChatOpen((o) => !o))}
-        onNonLus={setNonLus}
+        fils={fils}
+        roles={reglages()?.roles ?? []}
+        onNouveauFil={() => setNouveauFil(true)}
         onOpenSettings={() => setDialog("project")}
         harness={info() && reglages() ? harnessPrets() : []}
         onAjouterAgent={ajouterAgent}

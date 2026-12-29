@@ -8,7 +8,7 @@ import Icone from "./Icone";
 import { tr } from "../langues/langue";
 
 /** Arrêt d'urgence, toujours visible : dans un projet, il arrête ses agents,
- * sous-agents et conteneurs ; sur la liste des projets, ou avec « Toute
+ * et ses conteneurs ; sur la liste des projets, ou avec « Toute
  * l'application », tout Binome. Le raccourci des réglages fait de même.
  * Dans un projet, il est au pied de la barre latérale ; sur téléphone, le
  * bouton seul reste en bas, et la suite ne vient qu'avec le compte rendu. */
@@ -54,8 +54,8 @@ export default function ArretUrgence(props: { projectId: string | null }) {
         aria-keyshortcuts={shortcut().replace(/Ctrl/, "Control")}
         title={
           props.projectId
-            ? tr("Arrête tous les agents, sous-agents et conteneurs du projet ({raccourci})", { raccourci: shortcut() })
-            : tr("Arrête tous les agents, sous-agents et conteneurs de l'application ({raccourci})", { raccourci: shortcut() })
+            ? tr("Arrête tous les agents et conteneurs du projet ({raccourci})", { raccourci: shortcut() })
+            : tr("Arrête tous les agents et conteneurs de l'application ({raccourci})", { raccourci: shortcut() })
         }
         disabled={busy()}
         onClick={() => stop(props.projectId)}

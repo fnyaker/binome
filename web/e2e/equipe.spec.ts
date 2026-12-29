@@ -26,10 +26,9 @@ async function projet(p: Page, nom: string) {
   await expect(p.locator(".agent-pill")).toContainText("Assistant");
 }
 
-test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un sous-agent", async ({ page }) => {
+test("la carte Équipe montre les agents, les coûts et l'abonnement", async ({ page }) => {
   await projet(page, "Équipe");
   const duProjet = await reglagesProjet(page, "Agents");
-  await duProjet.getByLabel("Assistant dupliquable").check();
   await duProjet.getByLabel("Harness de l'agent").selectOption("opencode");
   await duProjet.getByRole("button", { name: "Ajouter un agent" }).click();
   const nom = duProjet.getByLabel("Nom de l'agent Assistant 2");
@@ -42,10 +41,6 @@ test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un
   await page.getByRole("button", { name: "Équipe et coûts" }).click();
   const carte = page.locator(".equipe");
   await expect(carte.locator("[data-agent='Assistant']")).toContainText("rien");
-
-  await ecrire(page, 'outil:json creer_sous_agent {"base":"Assistant","mission":"Bonjour"} @Critique');
-  const sous = carte.locator("[data-agent='Assistant 2']");
-  await expect(sous).toHaveClass(/sous/, { timeout: 15_000 });
 
   // Le coût du tour s'ajoute sans rien recharger.
   await ecrire(page, "usage:5000/200000/1.25/42000");
@@ -67,10 +62,6 @@ test("la carte Équipe montre l'arbre, les coûts et l'abonnement, et arrête un
   await carte.getByRole("tab", { name: "Coûts" }).press("ArrowLeft");
   await critique.getByRole("button", { name: "Libérer src, réservé par Critique" }).click();
   await expect(critique.locator(".equipe-reserve")).toHaveCount(0);
-  await sous.getByRole("button", { name: "Arrêter le sous-agent Assistant 2" }).click();
-  await sous.getByRole("button", { name: "Arrêter pour de bon" }).click();
-  await expect(sous).toHaveCount(0);
-  await expect(page.locator(".project-agents li", { hasText: "Assistant 2" })).toHaveCount(0);
 
   // Le bouton retrouve la carte au lieu d'en poser une seconde.
   await page.getByRole("button", { name: "Équipe et coûts" }).click();
@@ -91,7 +82,9 @@ test("la réponse d'un réglage d'avant n'efface pas l'agent qu'on ajoute, ni le
     await retenue;
     await route.fulfill({ response: r });
   });
-  await duProjet.getByLabel("Assistant dupliquable").check();
+  const fils = duProjet.getByLabel("Travaux en parallèle de Assistant");
+  await fils.fill("2");
+  await fils.blur();
   await duProjet.getByLabel("Harness de l'agent").selectOption("opencode");
   await duProjet.getByRole("button", { name: "Ajouter un agent" }).click();
   const nom = duProjet.getByLabel("Nom de l'agent Assistant 2");

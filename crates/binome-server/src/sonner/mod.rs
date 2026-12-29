@@ -345,7 +345,7 @@ async fn relire(room: &Room, nom: &str) -> anyhow::Result<(String, Vu)> {
     room.chat().ensure_masque().await;
     let f = faits(room, OffsetDateTime::now_utc() - GARDE)?;
     let agents = room.chat().project().map(|p| p.agents).unwrap_or_default();
-    let sous = agents.into_iter().filter(ProjectAgent::is_subagent);
+    let sous = agents.into_iter().filter(ProjectAgent::de_passage);
     let sous = sous.map(|a| a.id).collect();
     let vu = Vu {
         attentes: regles::attentes(&f),

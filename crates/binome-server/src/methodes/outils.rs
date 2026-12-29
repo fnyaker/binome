@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::fiche::{Fiche, Rigueur};
 use super::source::{Erreur, Genre, Lue, Source};
 use super::{Entree, annoncer, courte, entrees, lue_par, montrer, source, sources};
+use crate::chat::Instance;
 use crate::connaissances::verrou;
 use crate::mcp::{opt_text_arg, text_arg};
 use crate::room::Room;
@@ -79,22 +80,22 @@ pub(crate) fn tool_list() -> Vec<Value> {
 /// Répond à l'outil `nom` s'il est d'ici.
 pub(crate) async fn call(
     room: &Room,
-    agent: &str,
+    qui: &Instance,
     nom: &str,
     args: &Value,
 ) -> Option<Result<String, String>> {
     let room: Arc<Room> = room.me.upgrade()?;
-    let lire: fn(&Room, &str, &Value) -> Result<String, String> = match nom {
+    let lire: fn(&Room, &Instance, &Value) -> Result<String, String> = match nom {
         "chercher_methode" => chercher,
         "lire_methode" => lire,
         "ecrire_methode" | "retirer_methode" => {
             let ecrit = nom == "ecrire_methode";
-            return Some(changer(&room, agent, args, ecrit).await);
+            return Some(changer(&room, qui, args, ecrit).await);
         }
         _ => return None,
     };
-    let (agent, args) = (agent.to_string(), args.clone());
-    Some(ailleurs(move || lire(&room, &agent, &args)).await)
+    let (qui, args) = (qui.clone(), args.clone());
+    Some(ailleurs(move || lire(&room, &qui, &args)).await)
 }
 
 /// Lit ou écrit le disque, hors de l'exécuteur.
@@ -105,8 +106,8 @@ async fn ailleurs<T: Send + 'static>(
     fait.unwrap_or_else(|e| Err(e.to_string()))
 }
 
-fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
-    room.chat().caller(agent)?;
+fn chercher(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> {
+    room.chat().caller(qui)?;
     let question = opt_text_arg(args, "question")?.unwrap_or_default().trim();
     let entrees = entrees(room);
     let fiches: Vec<&Fiche> = entrees.iter().filter_map(Entree::fiche).collect();
@@ -128,7 +129,7 @@ fn chercher(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
         });
     }
     let mut seances = verrou(&room.methodes.seances);
-    let presentees = &mut seances.entry(agent.into()).or_default().presentees;
+    let presentees = &mut seances.entry(qui.cle()).or_default().presentees;
     let mut out = String::from(if question.is_empty() {
         tr!("Les méthodes :")
     } else {
@@ -159,8 +160,8 @@ fn illisible(entrees: &[Entree], nom: &str) -> String {
     }
 }
 
-fn lire(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
-    room.chat().caller(agent)?;
+fn lire(room: &Room, qui: &Instance, args: &Value) -> Result<String, String> {
+    room.chat().caller(qui)?;
     let nom = text_arg(args, "nom")?.trim();
     let entrees = entrees(room);
     let trouvee = entrees
@@ -172,7 +173,7 @@ fn lire(room: &Room, agent: &str, args: &Value) -> Result<String, String> {
         let texte = source(room, e.genre)?.fichier(nom, chemin.trim());
         return Ok(room.chat().masque().mask(&texte.map_err(Erreur::texte)?));
     }
-    lue_par(room, agent, &e.lue);
+    lue_par(room, qui, &e.lue);
     Ok(montrer(room, e, f))
 }
 
@@ -238,9 +239,9 @@ fn preparer(room: &Room, s: &Source, args: &Value) -> Result<(Fiche, Option<Lue>
 }
 
 /// L'agent écrit-il là, et sous quelle approbation ?
-fn permis(room: &Room, agent: &str, genre: Genre) -> Result<(Actor, ApprovalKind), String> {
-    let (_, acteur) = room.chat().caller(agent)?;
-    let e = room.chat().effective_agent(agent);
+fn permis(room: &Room, qui: &Instance, genre: Genre) -> Result<(Actor, ApprovalKind), String> {
+    let (_, acteur) = room.chat().caller(qui)?;
+    let e = room.chat().effective_agent(qui);
     let (reglage, kind) = match genre {
         Genre::Projet => (e.map(|e| e.project_methods), ApprovalKind::ProjectMethod),
         _ => (e.map(|e| e.shared_methods), ApprovalKind::SharedMethod),
@@ -256,7 +257,7 @@ fn permis(room: &Room, agent: &str, genre: Genre) -> Result<(Actor, ApprovalKind
 
 async fn changer(
     room: &Arc<Room>,
-    agent: &str,
+    qui: &Instance,
     args: &Value,
     ecrit: bool,
 ) -> Result<String, String> {
@@ -265,7 +266,7 @@ async fn changer(
         Some("tous") => (Genre::Commun, tr!("tous les projets")),
         Some(p) => return Err(tr!("« pour » vaut projet ou tous, pas « {p} ».")),
     };
-    let (acteur, kind) = permis(room, agent, genre)?;
+    let (acteur, kind) = permis(room, qui, genre)?;
     let (salle, demande) = (Arc::clone(room), args.clone());
     let (s, fiche, avant) = ailleurs(move || {
         let s = source(&salle, genre)?;
@@ -295,7 +296,7 @@ async fn changer(
     };
     let titre = tr!("{geste} la méthode « {nom} », pour {ou}");
     room.chat()
-        .approve_detail(agent, kind, &titre, &detail)
+        .approve_detail(qui, kind, &titre, &detail)
         .await?;
     let (salle, lisible) = (Arc::clone(room), nom.clone());
     ailleurs(move || {

@@ -14,7 +14,7 @@ use binome_store::coffre;
 use binome_store::reseau::{NetworkMode, Rules};
 
 use super::recettes::{Lancement, RECETTES};
-use super::{Chat, resources, runtime_choice};
+use super::{Chat, Instance, resources, runtime_choice};
 use crate::maitre::Chez;
 use crate::recettes::apercu::Cible;
 use crate::recettes::dossier_fabrique;
@@ -44,7 +44,7 @@ pub(crate) fn nom_compose(projet: &str, recette: &str) -> String {
 impl Chat {
     /// Le moteur des services : celui du projet, ou le premier trouvé quand ses
     /// agents travaillent sans conteneur.
-    async fn moteur_des_services(&self, agent: Option<&str>) -> Result<Engine, String> {
+    async fn moteur_des_services(&self, agent: Option<&Instance>) -> Result<Engine, String> {
         let (_, _, effective) = self.droits(agent)?;
         let choix = match runtime_choice(effective.containers) {
             RuntimeChoice::Off => RuntimeChoice::Auto,
@@ -60,7 +60,7 @@ impl Chat {
     /// D'où partent les services.
     pub(crate) async fn chez_des_services(
         &self,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
         etape: impl Fn(&str),
     ) -> Result<Chez, String> {
         let (_, _, mut effective) = self.droits(agent)?;
@@ -71,7 +71,7 @@ impl Chat {
     }
 
     /// Les noms des secrets que reçoivent les recettes de cet appelant.
-    pub(crate) fn noms_des_secrets(&self, agent: Option<&str>) -> Result<Vec<String>, String> {
+    pub(crate) fn noms_des_secrets(&self, agent: Option<&Instance>) -> Result<Vec<String>, String> {
         let (project, _, _) = self.droits(agent)?;
         let settings = self.inner.store.settings();
         let settings = settings.map_err(|e| format!("Réglages illisibles : {e}"))?;
@@ -79,7 +79,7 @@ impl Chat {
             &settings.secrets,
             &project.secrets,
             &self.inner.project_id,
-            Some(agent.unwrap_or(RECETTES)),
+            Some(agent.map_or(RECETTES, |a| a.agent())),
         );
         Ok(siens.into_iter().map(|s| s.name).collect())
     }
@@ -91,7 +91,7 @@ impl Chat {
         nom: &str,
         recettes: &Recettes,
         plan: &Plan,
-        agent: Option<&str>,
+        agent: Option<&Instance>,
         fabriquer: bool,
         etape: impl Fn(&str),
     ) -> Result<Lancement, String> {
@@ -103,8 +103,12 @@ impl Chat {
         let settings = inner.store.settings();
         let settings = settings.map_err(|e| format!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;
-        let secrets =
-            inner.received_secrets(&settings, &project, agent.unwrap_or(RECETTES), values);
+        let secrets = inner.received_secrets(
+            &settings,
+            &project,
+            agent.map_or(RECETTES, |a| a.agent()),
+            values,
+        );
         let chez = self.chez_des_services(agent, &etape).await?;
         let moteur = chez.moteur();
         let variables: Vec<&str> = SOBRE.iter().map(|(n, _)| *n).collect();

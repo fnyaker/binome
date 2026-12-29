@@ -11,7 +11,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::AuditKind;
 use binome_store::serveurs_mcp::{Transport, effectifs, pour_agent};
 use serde_json::{Value, json};
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use super::Connexion;
 use super::liaisons::{Cle, Garde};
 use super::oauth;
+use crate::chat::conduire::PLAN_REFUS;
 use crate::mcp::{failure, short};
 use crate::serveurs_essai::{self, Flux, joindre};
 use crate::{ApiError, AppState, McpQuery};
@@ -44,10 +45,10 @@ pub(crate) async fn recevoir(
     Query(q): Query<McpQuery>,
     corps: Bytes,
 ) -> Result<Response, ApiError> {
-    let agent = q.agent.unwrap_or_default();
+    let qui = q.qui();
     let projet = s.store().project(&id)?;
-    let Some(a) = projet.agents.iter().find(|a| a.id == agent) else {
-        return Err(ApiError::NotFound(agent));
+    let Some(a) = projet.agents.iter().find(|a| a.id == qui.agent()) else {
+        return Err(ApiError::NotFound(qui.agent().into()));
     };
     let Ok(message) = serde_json::from_slice::<Value>(&corps) else {
         return Ok(Json(failure(Value::Null, -32700, tr!("JSON illisible."))).into_response());
@@ -66,9 +67,13 @@ pub(crate) async fn recevoir(
     let donne = pour_agent(serveurs, a.mcp.as_deref())
         .into_iter()
         .find(|v| v.name == nom);
-    let cle = (id, agent, nom);
+    // Une conversation par fil : en ouvrir une ne ferme pas les autres.
+    let cle = (id, qui.cle(), nom);
     let r = match donne.map(|v| v.transport) {
-        Some(Transport::Service { connexion, .. }) => passer(&s, &connexion, &cle, &message).await,
+        Some(Transport::Service { connexion, .. }) => {
+            let plan = s.room(&cle.0)?.chat().prepare_un_plan(&qui);
+            passer(&s, &connexion, &cle, &message, plan).await
+        }
         _ => Err(tr!("L'humain ne te donne plus « {} ».", cle.2)),
     };
     if message["method"] == "tools/call" {
@@ -83,7 +88,7 @@ pub(crate) async fn recevoir(
             Ok(v) => v["error"]["message"].as_str(),
         };
         s.room(&cle.0)?.chat().audit(
-            &cle.1,
+            qui.agent(),
             AuditKind::Tool,
             &format!("{} : {}", cle.2, p["name"].as_str().unwrap_or_default()),
             &short(&p["arguments"].to_string(), 500),
@@ -103,6 +108,7 @@ async fn passer(
     connexion: &str,
     cle: &Cle,
     message: &Value,
+    plan: bool,
 ) -> Result<Value, String> {
     let methode = message["method"].as_str().unwrap_or_default();
     if methode == "initialize" {
@@ -110,9 +116,12 @@ async fn passer(
     }
     let mut c = s.acces_service(connexion, None).await?;
     let garde = Garde::de(&c).ok_or(tr!("Ce service n'a pas de serveur MCP."))?;
-    if methode == "tools/call" && !garde.ecriture {
+    if methode == "tools/call" && (plan || !garde.ecriture) {
         let outil = message["params"]["name"].as_str().unwrap_or_default();
         if !lit(s, connexion, cle, outil).await? {
+            if plan {
+                return Err(dire(PLAN_REFUS).into());
+            }
             return Err(tr!(
                 "« {outil} » n'est pas permis : {} est relié en lecture seule. L'humain peut permettre l'écriture dans Réglages, « Services reliés ».",
                 garde.nom
@@ -176,14 +185,18 @@ fn noter_outils(s: &AppState, cle: &Cle, reponse: &mut Value, ecriture: bool) {
     let Some(outils) = reponse["result"]["tools"].as_array_mut() else {
         return;
     };
-    if ecriture {
-        return;
+    let lit = |o: &Value| o["annotations"]["readOnlyHint"] == true;
+    let noms: Vec<String> = outils
+        .iter()
+        .filter(|o| lit(o))
+        .filter_map(|o| o["name"].as_str().map(String::from))
+        .collect();
+    if !ecriture {
+        outils.retain(lit);
     }
-    outils.retain(|o| o["annotations"]["readOnlyHint"] == true);
-    let noms = outils.iter().filter_map(|o| o["name"].as_str());
     let mut liens = s.liaisons().liens.lock().unwrap();
     let lien = liens.entry(cle.clone()).or_default();
-    lien.lisent.extend(noms.map(String::from));
+    lien.lisent.extend(noms);
 }
 
 /// L'outil ne fait-il que lire ? Si la liste n'est pas connue (le moteur vient
@@ -308,12 +321,12 @@ impl<'a> Essai<'a> {
 impl serveurs_essai::Lien for Essai<'_> {
     async fn dire(&mut self, message: Value) -> Result<(), String> {
         // Un `Box` : la liste des outils se demande aussi depuis `passer`.
-        Box::pin(passer(self.s, self.connexion, &self.cle, &message)).await?;
+        Box::pin(passer(self.s, self.connexion, &self.cle, &message, false)).await?;
         Ok(())
     }
 
     async fn demander(&mut self, message: Value) -> Result<Value, String> {
-        let r = Box::pin(passer(self.s, self.connexion, &self.cle, &message)).await?;
+        let r = Box::pin(passer(self.s, self.connexion, &self.cle, &message, false)).await?;
         serveurs_essai::reponse(&r, &message["id"]).unwrap_or_else(|| Ok(json!({})))
     }
 }

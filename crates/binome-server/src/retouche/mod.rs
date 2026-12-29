@@ -27,6 +27,7 @@ use self::fichiers::{Cible, Source, invalide, refus};
 use self::script::Langage;
 use self::service::{Demande, Depart, Forme, Service};
 use crate::AppState;
+use crate::chat::Instance;
 use crate::code::Echec;
 use crate::room::{ENGINE_CONN, Room};
 
@@ -75,7 +76,7 @@ pub(crate) struct Travail {
 struct Suivi {
     travail: Travail,
     /// L'agent qui l'a demandé ; `None` : l'humain.
-    agent: Option<String>,
+    agent: Option<Instance>,
     arret: Option<tokio::task::AbortHandle>,
     change: watch::Sender<()>,
 }
@@ -100,9 +101,34 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Qui demande : l'humain, ou un agent dans un de ses fils, qui a son dossier.
+#[derive(Clone)]
+pub(crate) struct Qui {
+    acteur: Actor,
+    /// `None` : l'humain.
+    instance: Option<Instance>,
+}
+
+impl Qui {
+    fn humain(acteur: Actor) -> Self {
+        Self {
+            acteur,
+            instance: None,
+        }
+    }
+}
+
+impl std::ops::Deref for Qui {
+    type Target = Actor;
+
+    fn deref(&self) -> &Actor {
+        &self.acteur
+    }
+}
+
 /// Ce qu'on sait d'un travail avant de le lancer.
 struct Nouveau {
-    qui: Actor,
+    qui: Qui,
     carte: Option<String>,
     quoi: Quoi,
     texte: String,
@@ -126,11 +152,11 @@ impl Retouches {
     }
 
     /// Le travail d'un agent, et de quoi savoir quand il change.
-    fn suivre(&self, id: &str, agent: &str) -> Option<(Travail, watch::Receiver<()>)> {
+    fn suivre(&self, id: &str, agent: &Instance) -> Option<(Travail, watch::Receiver<()>)> {
         let l = self.travaux();
         let s = l
             .iter()
-            .find(|s| s.travail.id == id && s.agent.as_deref() == Some(agent))?;
+            .find(|s| s.travail.id == id && s.agent.as_ref() == Some(agent))?;
         Some((s.travail.clone(), s.change.subscribe()))
     }
 
@@ -193,7 +219,6 @@ impl Retouches {
     where
         F: Future<Output = Result<(Vec<u8>, Cible), String>> + Send + 'static,
     {
-        let agent = n.qui.kind == binome_core::ActorKind::Agent;
         let travail = Travail {
             id: binome_core::new_id(),
             carte: n.carte,
@@ -225,7 +250,7 @@ impl Retouches {
             }
             l.push(Suivi {
                 travail: travail.clone(),
-                agent: agent.then(|| n.qui.id.clone()),
+                agent: n.qui.instance.clone(),
                 arret: None,
                 change: watch::Sender::new(()),
             });
@@ -248,7 +273,7 @@ impl Retouches {
     }
 
     /// Écrit le résultat, s'il est encore attendu, et passe la carte dessus.
-    fn finir(&self, room: &Room, id: &str, qui: &Actor, fait: Result<(Vec<u8>, Cible), String>) {
+    fn finir(&self, room: &Room, id: &str, qui: &Qui, fait: Result<(Vec<u8>, Cible), String>) {
         let _seul = verrou(&self.ecriture);
         let carte = {
             let l = self.travaux();
@@ -323,7 +348,7 @@ fn titre_suivant(titre: &str, avant: &str, apres: &str) -> Option<String> {
 
 /// La carte passe sur cette image ; la précédente reste à comparer, et la pile
 /// en cours, qui était faite pour elle, s'en va.
-fn passer(room: &Room, qui: &Actor, carte: &str, chemin: &str) {
+fn passer(room: &Room, qui: &Qui, carte: &str, chemin: &str) {
     let fait = room.edit(qui, tr!("image changée"), |doc| {
         let mut valeurs = modeles::valeurs(doc, carte);
         let avant = valeurs.insert("chemin".into(), json!(chemin));
@@ -356,7 +381,7 @@ pub(crate) struct Ecrite {
 /// Applique la pile à une image et l'écrit.
 fn enregistrer(
     room: &Room,
-    qui: &Actor,
+    qui: &Qui,
     chemin: &str,
     pile: &[Operation],
     qualite: u8,
@@ -460,7 +485,7 @@ pub(crate) struct Creation {
     pub(crate) carte: Option<String>,
 }
 
-fn creer(room: &Arc<Room>, qui: Actor, service: Service, c: Creation) -> Result<Travail, Echec> {
+fn creer(room: &Arc<Room>, qui: Qui, service: Service, c: Creation) -> Result<Travail, Echec> {
     let description = consigne(&c.description)?;
     if let Some(id) = &c.carte {
         carte_image(room, id)?;
@@ -501,14 +526,14 @@ pub(crate) struct Modification {
 
 /// Où écrire le résultat d'un modèle ou d'un script. Seul un agent peut nommer
 /// l'image elle-même : il la remplace.
-fn cible_de(source: &Source, vers: &str, qui: &Actor) -> Cible {
+fn cible_de(source: &Source, vers: &str, qui: &Qui) -> Cible {
     let memes = |a: &str, b: &str| {
         let net = |c: &str| binome_core::fichiers::Chemin::lire(c).ok();
         net(a).is_some() && net(a) == net(b)
     };
     match vers.trim() {
         "" => Cible::Libre(fichiers::voisin_png(&source.chemin)),
-        v if qui.kind == binome_core::ActorKind::Agent && memes(v, &source.chemin) => {
+        v if qui.instance.is_some() && memes(v, &source.chemin) => {
             Cible::Remplacer(source.chemin.clone(), source.empreinte.clone())
         }
         v => Cible::Neuf(v.into()),
@@ -522,7 +547,7 @@ fn png(image: &binome_images::RgbaImage) -> Result<Vec<u8>, String> {
 /// Lit, vérifie et décode : ce qui rate se dit tout de suite.
 async fn preparer(
     room: &Arc<Room>,
-    qui: &Actor,
+    qui: &Qui,
     chemin: &str,
     vers: &str,
     carte: Option<&str>,
@@ -549,7 +574,7 @@ async fn preparer(
 
 async fn modifier(
     room: &Arc<Room>,
-    qui: Actor,
+    qui: Qui,
     service: Service,
     m: Modification,
 ) -> Result<Travail, Echec> {
@@ -616,7 +641,7 @@ pub(crate) struct Scripte {
     pub(crate) carte: Option<String>,
 }
 
-async fn scripter(room: &Arc<Room>, qui: Actor, d: Scripte) -> Result<Travail, Echec> {
+async fn scripter(room: &Arc<Room>, qui: Qui, d: Scripte) -> Result<Travail, Echec> {
     script::verifier(&d.script).map_err(invalide)?;
     let lieu = script::lieu(room).map_err(|e| refus(StatusCode::CONFLICT, e))?;
     let carte = d.carte.as_deref();
@@ -691,8 +716,12 @@ mod tests {
     }
 
     /// Lui écrit sans passer par les fichiers de l'humain, fermés à part.
-    fn agent() -> Actor {
-        serde_json::from_value(json!({ "id": "a", "name": "Ada", "kind": "agent" })).unwrap()
+    fn agent() -> Qui {
+        let acteur = json!({ "id": "a", "name": "Ada", "kind": "agent" });
+        Qui {
+            acteur: serde_json::from_value(acteur).unwrap(),
+            instance: Some(Instance::principale("a")),
+        }
     }
 
     #[tokio::test]

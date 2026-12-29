@@ -10,13 +10,16 @@ use crate::{CoreError, Result};
 
 /// Ce que fait une observation quand elle se déclenche.
 pub const NOTIFY: &str = "notifier";
-pub const SUBAGENT: &str = "sous_agent";
+pub const THREAD: &str = "fil";
+/// Le nom de [`THREAD`] avant les fils.
+const SOUS_AGENT: &str = "sous_agent";
 
 /// Une observation telle qu'elle est rangée dans le document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
     pub id: String,
-    /// L'agent qui observe (id) et son nom au moment de la demande.
+    /// L'agent qui observe (son id, suivi de son fil hors du principal) et son
+    /// nom au moment de la demande.
     pub agent: String,
     pub agent_name: String,
     /// L'élément observé, le canevas, ou le sujet du bus des cartes (un seul
@@ -24,11 +27,11 @@ pub struct Observation {
     pub element: Option<String>,
     pub canvas: Option<String>,
     pub sujet: Option<String>,
-    /// [`NOTIFY`] ou [`SUBAGENT`].
+    /// [`NOTIFY`] ou [`THREAD`].
     pub action: String,
     /// La consigne donnée avec les changements.
     pub instruction: Option<String>,
-    /// L'agent dupliquable dont un sous-agent est la copie (`sous_agent`).
+    /// L'agent qui travaille dans le fil ouvert (`fil`).
     pub base: Option<String>,
     /// Le calme à attendre, en millisecondes ; absent : le réglage.
     pub delay_ms: Option<u64>,
@@ -111,7 +114,10 @@ fn read(id: &str, m: &LoroMap) -> Option<Observation> {
         element: text(m, "element"),
         canvas: text(m, "canvas"),
         sujet: text(m, "sujet"),
-        action: text(m, "action")?,
+        action: text(m, "action").map(|a| match a.as_str() {
+            SOUS_AGENT => THREAD.into(),
+            _ => a,
+        })?,
         instruction: text(m, "instruction"),
         base: text(m, "base"),
         delay_ms: match m.get("delayMs") {
@@ -150,6 +156,15 @@ mod tests {
     }
 
     #[test]
+    fn an_observation_from_before_the_threads_opens_one() {
+        let doc = LoroDoc::new();
+        let mut o = sample("o1");
+        o.action = SOUS_AGENT.into();
+        put(&doc, &o).unwrap();
+        assert_eq!(get(&doc, "o1").unwrap().action, THREAD);
+    }
+
+    #[test]
     fn reading_the_observations_leaves_a_document_without_any_untouched() {
         // Lire ne crée pas la racine : le document du moteur reste égal à
         // celui des navigateurs tant que personne n'observe rien.
@@ -170,7 +185,7 @@ mod tests {
         let canvas = Observation {
             element: None,
             canvas: Some("root".into()),
-            action: SUBAGENT.into(),
+            action: THREAD.into(),
             instruction: None,
             base: Some("Relecteur".into()),
             delay_ms: None,

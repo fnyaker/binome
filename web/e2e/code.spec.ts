@@ -79,7 +79,9 @@ test("un texte pas enregistré survit au rechargement, et se réunit avec le dis
   await page.keyboard.type(" encore");
   poser(join(travail, "a.txt"), disque().replace("un de moi", "un du disque"));
   await expect(carte(page).getByText("Le fichier a changé sur le disque")).toBeVisible();
-  await page.keyboard.press("Control+s");
+  // Au bouton : Ctrl+S est déjà essayé plus haut, et la touche se perd parfois,
+  // l'éditeur qui la reçoit s'en allant pour laisser choisir.
+  await carte(page).getByRole("button", { name: "Enregistrer" }).click();
   const lesDeux = carte(page).getByRole("button", { name: "Les deux" });
   await lesDeux.click();
   // Le disque passe par un autre état, comme un fichier vidé puis récrit : le

@@ -16,6 +16,7 @@ use binome_server::Adresses;
 use sha2::Digest;
 
 use super::acces::{NOM, loin};
+use super::fils::fil;
 use super::*;
 
 const RETOUR: &str = "/api/services/retour";
@@ -1175,4 +1176,39 @@ async fn un_acces_qui_ne_se_renouvelle_pas_sert_jusqu_a_sa_fin() {
         "n'est plus relié",
     );
     assert_eq!(e.service("notion").await["aRelier"], true);
+}
+
+#[tokio::test]
+async fn chaque_fil_a_sa_conversation_avec_le_service() {
+    let (e, f) = relie().await;
+    e.relier(&f, "notion", json!({ "tous": true })).await;
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a1"]).await;
+    e.ouvrir("a1", "notion").await;
+    fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    e.ouvrir(&format!("a1&fil={un}"), "notion").await;
+    let avant = f.su().sessions;
+    // Celle d'ici n'a pas été remplacée par celle du fil. Ce faux service n'en
+    // garde qu'une : il demande de la rouvrir.
+    fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    assert_eq!(f.su().sessions, avant + 1);
+}
+
+#[tokio::test]
+async fn pendant_un_plan_un_service_ne_fait_que_lire() {
+    let (e, f) = relie().await;
+    e.relier(&f, "notion", json!({ "tous": true, "ecriture": true }))
+        .await;
+    let mut c = e.join("Maître").await;
+    c.send(json!({ "type": "say", "channel": "fil", "text": "sois lent", "plan": true }))
+        .await;
+    c.expect("il prépare son plan", is_state("a1", "thinking"))
+        .await;
+    fait(&e.outil("a1", "notion", "chercher").await, "chercher");
+    refuse(&e.outil("a1", "notion", "ecrire").await, "mode plan");
+    // Critique, lui, ne prépare rien.
+    fait(&e.outil("a2", "notion", "ecrire").await, "ecrire");
+    c.send(json!({ "type": "stop", "agentId": "a1" })).await;
+    c.expect("arrêt", is_message("Assistant", "cancelled"))
+        .await;
 }

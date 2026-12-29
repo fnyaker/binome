@@ -90,7 +90,7 @@ impl Chat {
             (true, true) => {
                 let policy = NetworkPolicy {
                     inner: Arc::downgrade(inner),
-                    agent_id: RECETTES.to_string(),
+                    qui: super::Instance::principale(RECETTES),
                     harness: String::new(),
                     session: Arc::default(),
                     mcp_hosts: Vec::new(),

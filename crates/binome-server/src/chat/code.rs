@@ -15,7 +15,7 @@ use binome_store::folders::{self, Checked, Forbidden, mount_point};
 use binome_store::{AuditKind, ProjectAgent, ProjectInfo, Store};
 use tokio::sync::broadcast;
 
-use super::{Chat, Inner, MAIN_CHANNEL, SessionKey};
+use super::{Chat, Inner, Instance, MAIN_CHANNEL, SessionKey};
 use crate::code::{Code, EnTour, Reglages};
 use crate::fichiers::Racines;
 use crate::room::{ENGINE_CONN, Outgoing};
@@ -31,15 +31,20 @@ const MO: u64 = 1_000_000;
 /// Ces outils lisent : citer un fichier ne dit pas l'avoir changé.
 const LECTURES: [&str; 4] = ["read", "search", "think", "fetch"];
 
-/// Le dossier de travail du projet : `espace-agents`, ou celui que l'humain a
-/// choisi, revérifié.
+/// Le dossier de travail du projet : `espace-agents`, créé au besoin, ou celui
+/// que l'humain a choisi, revérifié et jamais recréé.
 pub(super) fn dossier_de_travail(
     store: &Store,
     project: &ProjectInfo,
     forbidden: &Forbidden,
 ) -> Result<PathBuf, String> {
     match &project.workdir {
-        None => Ok(store.root().join(&project.id).join("espace-agents")),
+        None => {
+            let dossier = store.root().join(&project.id).join("espace-agents");
+            std::fs::create_dir_all(&dossier)
+                .map_err(|e| tr!("Dossier de travail inutilisable : {e}."))?;
+            Ok(dossier)
+        }
         Some(dir) => folders::check_path(dir, forbidden).map_err(|e| {
             tr!(
                 "Le dossier de travail du projet est inutilisable : {e}. Choisis-en un autre dans les réglages du projet."
@@ -290,7 +295,12 @@ impl Inner {
 
     /// Dit dans le fil qu'un agent vient d'écrire dans un fichier qu'un autre
     /// a réservé (voir `docs/reserves.md`).
-    pub(super) fn signaler_ecritures(self: &Arc<Self>, agent: &ProjectAgent, event: &Event) {
+    pub(super) fn signaler_ecritures(
+        self: &Arc<Self>,
+        qui: &Instance,
+        agent: &ProjectAgent,
+        event: &Event,
+    ) {
         let Event::Activity(Activity::Tool {
             files, category, ..
         }) = event
@@ -300,7 +310,8 @@ impl Inner {
         if files.is_empty() || !peut_ecrire(category.as_deref()) {
             return;
         }
-        for dit in self.code.a_ecrit((&agent.id, &agent.name), files) {
+        let nom = self.nom_complet(&agent.name, qui);
+        for dit in self.code.a_ecrit((&qui.cle(), &nom), files) {
             self.post_system(&mut self.state.lock().unwrap(), &dit);
         }
     }
@@ -325,9 +336,9 @@ impl Chat {
     }
 
     /// Le dernier message d'un agent, tous canaux confondus.
-    pub(crate) fn dernier_message(&self, agent_id: &str) -> Option<String> {
+    pub(crate) fn dernier_message(&self, qui: &Instance) -> Option<String> {
         let journal = self.inner.journal.lock().unwrap();
-        journal.last_message_of(agent_id).ok().flatten()
+        journal.last_message_of(qui, qui.fil()).ok().flatten()
     }
 }
 

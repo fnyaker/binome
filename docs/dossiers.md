@@ -24,12 +24,14 @@ Il existe à deux niveaux :
 
 Chaque agent du projet a l'option `folders` : absente (défaut), il voit **tous
 les dossiers** ; une liste de noms, il ne voit que ceux-là (un nom qui n'existe
-plus est ignoré). Un sous-agent reprend l'option de l'agent dont il est la
-copie.
+plus est ignoré). L'agent jetable d'un flux, fait d'après un agent, reprend son
+option.
 
 Le **dossier de travail** du projet (`workdir` de `project.json`) est le
 dossier où l'agent travaille, monté sur `/projet` en lecture et écriture. Absent
 (défaut) : `<racine des projets>/<projet>/espace-agents/`, comme avant.
+Dans un fil autre que le principal, l'agent voit à sa place le dossier du fil
+(voir [partage-fils.md](partage-fils.md)).
 Un agent réglé sur sa propre copie voit cette copie à la place, et les dossiers
 supplémentaires en lecture seule (voir [copies.md](copies.md)).
 

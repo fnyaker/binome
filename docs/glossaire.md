@@ -11,7 +11,6 @@ l'anglais est écrit en anglais américain.
 | Hublot (la carte bureau) | Porthole | allemand Bullauge, espagnol Ojo de buey, italien Oblò, portugais Escotilha, néerlandais Patrijspoort, polonais Bulaj, suédois Hyttventil, japonais 丸窓, chinois 舷窗 |
 | Encre (thème sombre) | Ink | la valeur enregistrée reste `encre` |
 | Papier (thème clair) | Paper | la valeur enregistrée reste `papier` |
-| Général (le fil commun) | General | |
 | Assistant | Assistant | |
 
 ## Mots de l'application
@@ -21,9 +20,9 @@ l'anglais est écrit en anglais américain.
 | projet | project |
 | carte | card (jamais « map ») |
 | canevas, sous-canevas | canvas, sub-canvas |
-| fil | thread |
-| canal, canal privé | channel, private channel |
-| agent, sous-agent | agent, subagent |
+| fil, fil principal | thread, main thread |
+| agent | agent |
+| instance (un agent dans un fil) | instance |
 | harness | harness |
 | modèle (d'IA) | model |
 | modèle (de carte, de projet, de flux) | template |

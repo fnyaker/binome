@@ -13,7 +13,7 @@ const MAISON: &str = " adresse agent agents ancien ancienne anciennes anciens ap
     projets recette recettes sauvegarde sauvegardes tournoi vide ";
 
 /// Un nom qu'une valeur précise : « ligne {n} ».
-const PRECISES: &str = " ligne lignes colonne bloc page carte fichier flux agent sous-agent étape ";
+const PRECISES: &str = " ligne lignes colonne bloc page carte fichier flux agent étape ";
 
 /// Les débuts d'une requête SQL.
 const SQL: &str =

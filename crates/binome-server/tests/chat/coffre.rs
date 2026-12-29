@@ -133,7 +133,7 @@ async fn a_secret_reaches_the_container_by_name_and_its_value_is_masked_everywhe
         .tool(
             "a1",
             "ecrire",
-            json!({ "canal": "fil", "texte": format!("fuite {VALUE}") }),
+            json!({ "fil": "fil", "texte": format!("fuite {VALUE}") }),
         )
         .await;
     assert!(!error, "{text}");

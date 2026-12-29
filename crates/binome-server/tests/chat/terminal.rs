@@ -311,6 +311,38 @@ async fn in_the_container_of_a_working_agent() {
 }
 
 #[tokio::test]
+async fn a_resting_thread_keeps_its_container_while_a_terminal_is_open() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    let carte = e.carte_terminal().await;
+    let mut c = e.join("Maître").await;
+    let fil = c.open_channel(Some("Revue"), &["a1"]).await;
+    let fil = fil["id"].as_str().unwrap();
+    c.say_in(fil, "bonjour").await;
+    c.expect("réponse", is_message("Assistant", "done")).await;
+    e.quiet().await;
+    let id = format!("a1@{fil}");
+    let la = json!([{ "id": id, "nom": "Assistant (Revue)" }]);
+    assert_eq!(e.lieux(&carte).await["agents"], la);
+    let chez = json!({ "lieu": { "sorte": "agent", "id": id }, "cols": 80, "rows": 24 });
+    assert_eq!(e.terminal("POST", &carte, chez).await.0, 204);
+    e.page_terminal(&carte).await.phase("ouvert").await;
+    let salle = e.state.room(&e.project).unwrap();
+    let fermer = || salle.chat().fermer_les_sessions_au_repos(Duration::ZERO);
+    fermer();
+    assert_eq!(e.lieux(&carte).await["agents"], la);
+    // Le terminal fermé, plus rien ne la retient.
+    assert_eq!(e.terminal("DELETE", &carte, json!(null)).await.0, 204);
+    for _ in 0..200 {
+        fermer();
+        if e.lieux(&carte).await["agents"] == json!([]) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("sa session reste ouverte");
+}
+
+#[tokio::test]
 async fn neither_an_agent_nor_any_card_opens_one() {
     let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
     let carte = e.carte_terminal().await;

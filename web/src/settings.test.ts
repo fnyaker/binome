@@ -9,7 +9,6 @@ const settings = (): Settings => ({
   defaultHarness: null,
   writeMode: "direct",
   relayLimit: 8,
-  subagentLimit: 10,
   containers: "auto",
   accent: null,
   extraFolders: [],
@@ -177,6 +176,29 @@ describe("réglages des harness", () => {
   });
 });
 
+describe("les autres options d'un harness", () => {
+  const o = (id: string, category: string | null, ...values: string[]) => ({ id, name: id, category, currentValue: values[0], values: values.map((v) => ({ value: v, name: v })) });
+  const h = (...options: ReturnType<typeof o>[]) => ({ status: { state: "ready", handshake: { options } } }) as unknown as Harness;
+
+  it("laisse le modèle, l'effort, le mode plan et ce qui n'a pas de choix", () => {
+    const vues = T.autresOptions(
+      h(o("model", "model", "a", "b"), o("effort", "thought_level", "a", "b"), o("mode", "mode", "libre", "demande", "plan"), o("collaboration", "collaboration_mode", "default", "plan"), o("vitesse", null, "off", "plan")),
+    );
+    expect(vues.map((x) => [x.id, x.values.map((v) => v.value)])).toEqual([
+      ["mode", ["libre", "demande"]],
+      ["vitesse", ["off", "plan"]],
+    ]);
+    expect(T.autresOptions(undefined)).toEqual([]);
+    expect(T.autresOptions({ status: { state: "detected" } } as unknown as Harness)).toEqual([]);
+  });
+
+  it("change une option sans toucher aux autres", () => {
+    expect(T.withOption(undefined, "mode", "libre")).toEqual({ mode: "libre" });
+    expect(T.withOption({ mode: "libre", vitesse: "off" }, "mode", "demande")).toEqual({ mode: "demande", vitesse: "off" });
+    expect(T.withOption({ mode: "libre", vitesse: "off" }, "mode", null)).toEqual({ vitesse: "off" });
+  });
+});
+
 describe("agents d'un projet", () => {
   const pa = (id: string, name: string, h = "opencode"): ProjectAgent => ({ id, name, harness: h, model: null, effort: null });
   const list: ProjectAgent[] = [pa("a", "Assistant"), { ...pa("b", "Critique"), model: "m" }];
@@ -194,8 +216,8 @@ describe("agents d'un projet", () => {
     const one = T.addAgent(list, "opencode", s, id);
     const two = T.addAgent(one, "opencode", s, id);
     expect(two.slice(2)).toEqual([
-      { id: "n1", name: "Assistant 2", harness: "opencode", model: "x", effort: "high", duplicable: false },
-      { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high", duplicable: false },
+      { id: "n1", name: "Assistant 2", harness: "opencode", model: "x", effort: "high" },
+      { id: "n2", name: "Assistant 3", harness: "opencode", model: "x", effort: "high" },
     ]);
     expect(list).toHaveLength(2);
     const conseil = { harness: "codex", model: "m", effort: null };
@@ -340,25 +362,6 @@ describe("conteneurs", () => {
   });
 });
 
-describe("withSubagentLimit", () => {
-  it("garde un entier d'au moins 0", () => {
-    expect(T.withSubagentLimit(settings(), 3).subagentLimit).toBe(3);
-    expect(T.withSubagentLimit(settings(), 0).subagentLimit).toBe(0);
-    expect(T.withSubagentLimit(settings(), -4).subagentLimit).toBe(0);
-    expect(T.withSubagentLimit(settings(), 2.7).subagentLimit).toBe(2);
-  });
-
-  it("ignore une saisie vide ou non finie", () => {
-    expect(T.withSubagentLimit(settings(), Number.NaN)).toEqual(settings());
-    expect(T.withSubagentLimit(settings(), Infinity)).toEqual(settings());
-  });
-
-  it("ne touche pas au reste", () => {
-    const s = { ...settings(), theme: "encre" as const };
-    expect(T.withSubagentLimit(s, 5)).toEqual({ ...s, subagentLimit: 5 });
-  });
-});
-
 describe("withBusRate", () => {
   it("garde un entier d'événements par seconde entre 1 et 1000", () => {
     expect(T.withBusRate(settings(), 20).busRate).toBe(20);
@@ -408,18 +411,11 @@ describe("withObservationDelay", () => {
   });
 });
 
-describe("dupliquables et sous-agents", () => {
+describe("agents de passage", () => {
   const ag = (id: string, extra: object = {}) => ({ id, name: id, harness: "h", model: null, effort: null, ...extra });
-  const list = [ag("a"), ag("b", { duplicable: true }), ag("s", { spawnedBy: "a", basedOn: "b" })];
+  const list = [ag("a"), ag("b"), ag("s", { spawnedBy: "flux:9", basedOn: "b" })];
 
-  it("bascule duplicable, sans effet sur un sous-agent", () => {
-    expect(T.toggleDuplicable(list, "a")[0].duplicable).toBe(true);
-    expect(T.toggleDuplicable(list, "b")[1].duplicable).toBe(false);
-    expect(T.toggleDuplicable(list, "s")).toBe(list);
-    expect(T.toggleDuplicable(list, "z")).toBe(list);
-  });
-
-  it("makeDefaultAgent ne met pas un sous-agent en tête", () => {
+  it("makeDefaultAgent n'en met pas un en tête", () => {
     expect(T.makeDefaultAgent(list, "s")).toBe(list);
     expect(T.makeDefaultAgent(list, "b").map((a) => a.id)).toEqual(["b", "a", "s"]);
   });
@@ -432,17 +428,82 @@ describe("dupliquables et sous-agents", () => {
     expect(T.sameIds([], [])).toBe(true);
   });
 
-  it("donne le libellé de rôle", () => {
-    expect(T.agentRole(list, list[2])).toBe("sous-agent de a");
-    expect(T.agentRole(list, ag("t", { spawnedBy: "parti" }))).toBe("sous-agent de parti");
+  it("dit d'où il vient", () => {
+    expect(T.agentRole(list, list[2])).toBe("créé par un flux");
     expect(T.agentRole(list, ag("t", { spawnedBy: "flux:tournoi-k" }))).toBe("dans un tournoi");
-    expect(T.agentRole(list, ag("t", { spawnedBy: "flux:9" }))).toBe("créé par un flux");
-    expect(T.agentRole(list, ag("t", { spawnedBy: "a", duplicable: true }))).toBe("sous-agent de a");
-    const noms = [ag("a", { name: "Alice" }), ag("b", { name: "Bob" })];
-    expect(T.agentRole(noms, ag("t", { spawnedBy: "b" }))).toBe("sous-agent de Bob");
-    expect(T.agentRole(list, list[1])).toBe("dupliquable");
     expect(T.agentRole(list, list[0])).toBeNull();
     expect(T.agentRole(list, ag("u", { spawnedBy: null }))).toBeNull();
+    // Un sous-agent d'avant les fils est un agent comme les autres.
+    expect(T.agentRole(list, ag("v", { spawnedBy: "a" }))).toBeNull();
+  });
+});
+
+describe("travaux en parallèle", () => {
+  const defaut = (harness: string, model: string | null) => T.instancesParDefaut({ harness, model });
+
+  it("quatre fils à la fois, un seul pour un modèle que sert le PC", () => {
+    expect(defaut("claude-code", "opus")).toBe(4);
+    expect(defaut("claude-code", "ollama/qwen")).toBe(4);
+    expect(defaut("opencode", "anthropic/claude-opus-5-5")).toBe(4);
+    for (const serveur of ["omarchy", "ollama", "lm-studio", "llama-cpp", "lmstudio", "llama.cpp"]) {
+      expect(defaut(serveur, "qwen3.8-27b"), serveur).toBe(1);
+      expect(defaut("opencode", `${serveur}/qwen3.8-27b`), serveur).toBe(1);
+    }
+    expect(defaut("pi", "ollama/hf.co/a/b")).toBe(1);
+  });
+
+  it("un modèle distant relayé par Ollama, ou pas encore choisi, n'est pas local", () => {
+    expect(defaut("ollama", "gpt-oss:120b-cloud")).toBe(4);
+    expect(defaut("pi", "ollama/glm:cloud")).toBe(4);
+    expect(defaut("pi", "ollama/cloudy")).toBe(1);
+    for (const m of [null, ""]) expect(defaut("ollama", m)).toBe(4);
+    for (const m of [null, "ollama", "ollama/"]) expect(defaut("opencode", m)).toBe(4);
+  });
+
+  it("lit un entier d'au moins 1 ; vide : le défaut", () => {
+    expect(["3", " 1 ", "0", "-4", "2,4", "5000"].map(T.lireInstances)).toEqual([3, 1, 1, 1, 2, 1000]);
+    expect(["", "  ", "deux"].map(T.lireInstances)).toEqual([null, null, null]);
+  });
+});
+
+describe("effort permis", () => {
+  const annonces = ["bas", "moyen", "haut"];
+  const plage = (min: string | null, max: string | null, strict = false) => ({ min, max, strict });
+
+  it("change une borne ou la règle, sans toucher au reste", () => {
+    expect(T.withEfforts(undefined, { min: "bas" }, annonces)).toEqual(plage("bas", null));
+    expect(T.withEfforts(null, { max: "haut" }, annonces)).toEqual(plage(null, "haut"));
+    expect(T.withEfforts(plage("bas", null, true), { max: "moyen" }, annonces)).toEqual(plage("bas", "moyen", true));
+    expect(T.withEfforts(plage("bas", "bas"), { strict: true }, annonces)).toEqual(plage("bas", "bas", true));
+  });
+
+  it("sans borne, il n'y a plus de plage", () => {
+    expect(T.withEfforts(plage("bas", null, true), { min: null }, annonces)).toBeNull();
+    expect(T.withEfforts(plage("bas", "haut"), { min: null }, annonces)).toEqual(plage(null, "haut"));
+  });
+
+  it("une borne qui passe l'autre l'emmène : la plage n'est jamais vide", () => {
+    expect(T.withEfforts(plage("bas", "moyen"), { min: "haut" }, annonces)).toEqual(plage("haut", "haut"));
+    expect(T.withEfforts(plage("moyen", "haut"), { max: "bas" }, annonces)).toEqual(plage("bas", "bas"));
+    expect(T.withEfforts(plage("bas", "haut"), { min: "haut" }, annonces)).toEqual(plage("haut", "haut"));
+    expect(T.withEfforts(plage("bas", "moyen"), { min: "moyen" }, annonces)).toEqual(plage("moyen", "moyen"));
+  });
+
+  it("range les efforts connus comme le moteur, quel que soit l'ordre annoncé", () => {
+    const connus = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+    const envers = [...connus].reverse();
+    for (let i = 1; i < connus.length; i++) {
+      expect(T.withEfforts(plage(connus[i - 1], null), { max: connus[i] }, envers)).toEqual(plage(connus[i - 1], connus[i]));
+      expect(T.withEfforts(plage(connus[i], null), { max: connus[i - 1] }, envers)).toEqual(plage(connus[i - 1], connus[i - 1]));
+    }
+    // Un nom propre au harness : l'ordre qu'il annonce, pour les deux.
+    expect(T.withEfforts(plage("low", null), { max: "turbo" }, ["turbo", "low"])).toEqual(plage("turbo", "turbo"));
+    expect(T.withEfforts(plage("turbo", null), { max: "low" }, ["low", "turbo"])).toEqual(plage("low", "low"));
+  });
+
+  it("ne déplace rien quand l'une des bornes n'est plus annoncée", () => {
+    expect(T.withEfforts(plage("parti", null), { max: "bas" }, annonces)).toEqual(plage("parti", "bas"));
+    expect(T.withEfforts(plage(null, "parti"), { min: "haut" }, annonces)).toEqual(plage("haut", "parti"));
   });
 });
 

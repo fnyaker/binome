@@ -68,7 +68,7 @@ describe("observations", () => {
   const all = {
     o1: obs({ element: "n1" }),
     o2: obs({ element: "n2", agent: "a2", agentName: "Critique" }),
-    o3: obs({ canvas: "root", action: "sous_agent", base: "Relecteur" }),
+    o3: obs({ canvas: "root", action: "fil", base: "Relecteur" }),
     o4: obs({ element: "n1", agent: "a9", agentName: "Ancien" }),
   };
 
@@ -82,9 +82,13 @@ describe("observations", () => {
     expect(N.observationsDe(all, {})).toEqual([]);
   });
 
-  it("nomme l'agent qui observe, et le sous-agent qu'il enverra", () => {
+  it("nomme l'agent qui observe, et dit s'il ouvrira un fil", () => {
     expect(N.libelleObservation(all.o1, agents)).toBe("observé par Assistant");
-    expect(N.libelleObservation(all.o3, agents)).toBe("observé par Assistant (sous-agent)");
+    expect(N.libelleObservation(all.o3, agents)).toBe("observé par Assistant (dans un nouveau fil)");
+    // Rangée avant les fils, elle garde son ancien nom.
+    expect(N.libelleObservation(obs({ action: "sous_agent" }), agents)).toBe("observé par Assistant (dans un nouveau fil)");
+    // Hors du fil principal, l'id est suivi de celui du fil.
+    expect(N.libelleObservation(obs({ agent: "a2@f1", agentName: "Ancien" }), agents)).toBe("observé par Critique");
     // Un agent renommé : son nom actuel ; un agent parti : le nom gardé.
     expect(N.libelleObservation(all.o1, [{ id: "a1", name: "Aide" }])).toBe("observé par Aide");
     expect(N.libelleObservation(all.o4, agents)).toBe("observé par Ancien");

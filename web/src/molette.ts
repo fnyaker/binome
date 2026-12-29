@@ -1,4 +1,4 @@
-// La molette et le touchpad sur le canevas (docs/canevas-et-sous-agents.md,
+// La molette et le touchpad sur le canevas (docs/canevas.md,
 // « La vue ») : deux doigts déplacent, pincer zoome, un cran de souris zoome.
 // Le navigateur ne dit pas d'où vient un événement de molette : on le devine au
 // début de chaque geste, et l'appareil peut trancher (appareil.ts).

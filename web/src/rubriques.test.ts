@@ -16,6 +16,12 @@ describe("recherche d'un réglage", () => {
     expect(chercher(RUBRIQUES_PROJET, "bash").map((t) => t.reglage)).toEqual(["Terminal sur le PC, hors conteneur"]);
   });
 
+  it("trouve ce qui règle les fils d'un agent dans sa fiche", () => {
+    for (const q of ["instances", "effort permis", "imposer"]) expect(chercher(RUBRIQUES_PROJET, q).map((t) => t.reglage), q).toEqual(["Agents du projet"]);
+    expect(chercher(RUBRIQUES_PROJET, "sous-agent")).toEqual([]);
+    expect(chercher(rubriquesApplication(true), "sous-agent")).toEqual([]);
+  });
+
   it("trouve un libellé sans égard aux accents, à la casse ni à l'ordre des mots", () => {
     expect(noms("theme")).toEqual([["general", "Thème"]]);
     expect(noms("  AUTORISES dom ")).toEqual([["reseau", "Domaines autorisés"]]);

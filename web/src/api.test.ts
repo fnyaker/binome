@@ -169,15 +169,13 @@ describe("sauvegardes", () => {
 });
 
 describe("coûts et équipe", () => {
-  it("lit les coûts d'une période et arrête un sous-agent", async () => {
+  it("lit les coûts d'une période", async () => {
     const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     await api.couts("p1", "week");
-    await api.tuerSousAgent("p1", "a2", "Zoé & co");
     const calls = fetch.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map((c) => [c[0], c[1].method])).toEqual([
       ["/api/projects/p1/couts?periode=week", undefined],
-      ["/api/projects/p1/agents/a2?par=Zo%C3%A9%20%26%20co", "DELETE"],
     ]);
   });
 });
@@ -194,7 +192,6 @@ describe("réglages et suppression", () => {
       defaultHarness: null,
       writeMode: "direct",
       relayLimit: 8,
-      subagentLimit: 10,
       containers: "podman",
       extraFolders: [{ path: "/maison/Docs", name: "Docs", write: false }] as ExtraFolder[],
       approvals: { delete: "first" },
@@ -914,8 +911,8 @@ describe("les gestes sur les agents et les tournois", () => {
     const p = { consigne: "x", coureurs: [], juge: "", seul: false };
     await api.pauserAgent("p", "a", true);
     await api.premierModele("p", "a");
-    await api.instantane("p", "a");
-    await expect(api.repartir("p", "h", true)).resolves.toEqual({ agent: "B" });
+    await api.instantane("p", "a", "c 1");
+    await expect(api.repartir("p", "h", true, "fil")).resolves.toEqual({ agent: "B" });
     await api.tournoi.lancer("p", "k/1", p);
     await api.tournoi.arreter("p", "k");
     await api.tournoi.choisir("p", "k", "c", "sceau");
@@ -923,8 +920,8 @@ describe("les gestes sur les agents et les tournois", () => {
     expect(calls.map(([url, o]) => [o.method, url, o.body && JSON.parse(o.body as string)])).toEqual([
       ["POST", "/api/projects/p/agents/a/pause", { pause: true }],
       ["POST", "/api/projects/p/agents/a/premier-modele", undefined],
-      ["POST", "/api/projects/p/agents/a/instantane", undefined],
-      ["POST", "/api/projects/p/handoffs/h/repartir", { nouveau: true }],
+      ["POST", "/api/projects/p/agents/a/instantane?fil=c%201", undefined],
+      ["POST", "/api/projects/p/handoffs/h/repartir", { nouveau: true, fil: "fil" }],
       ["POST", "/api/projects/p/tournois/k%2F1", p],
       ["DELETE", "/api/projects/p/tournois/k", undefined],
       ["POST", "/api/projects/p/tournois/k/choisir", { coureur: "c", sceau: "sceau" }],

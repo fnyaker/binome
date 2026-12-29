@@ -331,6 +331,7 @@ fn the_conversation_travels_only_when_asked() {
         context: vec![],
         images,
         dictee: None,
+        thread: None,
     };
     let journal = b.store.journal(&info.id).unwrap();
     journal

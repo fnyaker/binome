@@ -71,7 +71,7 @@ const COURANTS = new Set(
     "autre autres jamais nouveau nouvelle plus moins").split(" "),
 );
 /** Un nom qu'une valeur précise : « ligne {n} », « carte {titre} ». */
-const PRECISE = /^(ligne|colonne|bloc|page|carte|fichier|flux|sous-agent|par|de|du|le|à)s? (.* )?\{\w+\}/;
+const PRECISE = /^(ligne|colonne|bloc|page|carte|fichier|flux|par|de|du|le|à)s? (.* )?\{\w+\}/;
 
 const lettres = (t: string) => t.match(/\p{L}/gu)?.length ?? 0;
 const sansValeurs = (t: string) => t.replace(/\{[^}]*\}/g, " ");
