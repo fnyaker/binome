@@ -10,7 +10,7 @@ Un worker est une machine Linux à part (un petit serveur, un vieux PC) où ce B
 
 La commande télécharge le programme `binome` de ce serveur, vérifie son empreinte, puis lance `binome worker`. Celui-ci vérifie la machine, crée un compte `binome` sans droits, inscrit le worker et pose le service `binome-worker`. Une machine qui ne convient pas est refusée avant tout changement, avec le remède.
 
-**Ce qu'il faut** : Linux avec systemd 247 ou plus récent, les cgroups v2 et **Podman 5** ou plus récent (Debian 13, Ubuntu 25.04, Fedora, Arch ; pas Ubuntu 24.04) ou un Docker 26 sans root. Les paquets sont ceux d'un serveur ([installation-serveur.md](installation-serveur.md) § 1), sans Node.js. Il faut aussi le même processeur que ce Binome, et une distribution qui n'est pas plus ancienne que celle où il a été construit. Binome doit lui-même tourner sous Linux. Une machine est un serveur Binome ou un worker, jamais les deux.
+**Ce qu'il faut** : Linux avec systemd 247 ou plus récent, les cgroups v2 et **Podman 5** ou plus récent (Debian 13, Ubuntu 25.04, Fedora, Arch ; pas Ubuntu 24.04) ou un Docker 26 sans root. Les paquets qui manquent s'installent avec (`--paquets`). Il faut aussi le même processeur que ce Binome, et une distribution qui n'est pas plus ancienne que celle où il a été construit (Debian 12 pour un programme publié). Binome doit lui-même tourner sous Linux. Une machine est un serveur Binome ou un worker, jamais les deux.
 
 | À ajouter à la fin de la commande | Effet |
 | --- | --- |
@@ -18,7 +18,7 @@ La commande télécharge le programme `binome` de ce serveur, vérifie son empre
 | `--coeurs 4 --memoire 8192` | ce qu'il offre au plus ; par défaut, tout |
 | `--projets a,b` | les seuls projets qu'il accepte ; par défaut, tous |
 
-`sudo ./binome-worker worker --essai '…'` montre ce qui serait fait, sans rien changer.
+`sudo ./binome-worker worker --paquets --essai '…'` montre ce qui serait fait, sans rien changer.
 
 ## Vivre avec
 

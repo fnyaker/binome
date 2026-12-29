@@ -1,0 +1,104 @@
+# Publie une version de Binome : les programmes prêts à installer, l'image du
+# serveur et les fichiers qui s'en servent (docs/installation-serveur.md § 8). Part d'une
+# étiquette « v<version> », celle de Cargo.toml.
+name: Publier
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/fnyaker/binome
+
+jobs:
+  construire:
+    if: github.repository == 'fnyaker/binome'
+    strategy:
+      matrix:
+        include:
+          - processeur: x86_64
+            machine: ubuntu-latest
+          - processeur: aarch64
+            machine: ubuntu-24.04-arm
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: L'étiquette est la version du programme
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Cargo.toml dit $version, l'étiquette $GITHUB_REF_NAME." >&2; exit 1; }
+      - name: Programme et image
+        env:
+          PROCESSEUR: ${{ matrix.processeur }}
+        run: |
+          etat=(--build-arg "COMMIT=$GITHUB_SHA" --build-arg "DATE=$(git log -1 --format=%cI)")
+          docker build -f conteneurs/serveur/Containerfile "${etat[@]}" --target programme-seul --output sortie .
+          docker build -f conteneurs/serveur/Containerfile "${etat[@]}" -t binome-serveur .
+          mkdir publie
+          mv sortie/binome "publie/binome-linux-$PROCESSEUR"
+          docker save binome-serveur | gzip > publie/image.tgz
+      # Là où la bibliothèque du système est la plus vieille.
+      - name: Il se lance sur chaque distribution
+        env:
+          PROCESSEUR: ${{ matrix.processeur }}
+        run: |
+          for base in debian:12 ubuntu:24.04 fedora:latest; do
+            docker run --rm -v "$PWD/publie:/publie:ro" "$base" sh -c \
+              "[ ! -x /usr/bin/apt-get ] || { apt-get update -q && apt-get install -y -q libstdc++6; } > /dev/null
+               /publie/binome-linux-$PROCESSEUR --version && /publie/binome-linux-$PROCESSEUR serveur --aide > /dev/null"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.processeur }}
+          path: publie
+          if-no-files-found: error
+          retention-days: 2
+
+  # Le seul qui écrit. Il ne construit rien.
+  publier:
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: publie
+      - name: Image du serveur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          version=${GITHUB_REF_NAME#v}
+          for p in x86_64 aarch64; do
+            docker load -i "publie/$p/image.tgz"
+            docker tag binome-serveur "$IMAGE:$version-$p"
+            docker push "$IMAGE:$version-$p"
+          done
+          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" "$IMAGE:$version-x86_64" "$IMAGE:$version-aarch64"
+      # En dernier, et tout d'un coup : un brouillon ne se voit pas.
+      - name: Version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir version
+          mv publie/*/binome-linux-* version/
+          cp installation/setup.sh conteneurs/serveur/compose.yaml conteneurs/serveur/seccomp.json version/
+          (cd version && sha256sum -- * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Binome ${GITHUB_REF_NAME#v}" --generate-notes version/*
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

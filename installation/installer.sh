@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Installe Binome sur un serveur Linux, ou le met à jour.
 #
-#   sudo ./installer.sh --binaire <chemin> [--essai]
-#   sudo ./installer.sh --binaire <chemin> [--essai] --worker [<invitation> [options]]
+# « sudo binome serveur » lance ce script, porté par le programme, avec les mêmes
+# options et lui-même pour --binaire. Une machine neuve : installation/setup.sh.
+#
+#   sudo ./installer.sh --binaire <chemin> [--paquets] [--essai]
+#   sudo ./installer.sh --binaire <chemin> [--paquets] [--essai] --worker [<invitation> [options]]
 #   sudo ./installer.sh --associer [--mode tailscale|certificat] [--nom <nom>]
 #   sudo ./installer.sh --adresse
 #
@@ -10,6 +13,8 @@
 #                       dit comment le construire). Plus récent que celui en
 #                       place : c'est une mise à jour, et l'ancien revient si le
 #                       nouveau ne démarre pas.
+#   --paquets           installe d'abord ce qui manque (Podman…), avec les paquets
+#                       de la distribution
 #   --essai             montre ce qui serait fait, sans rien changer
 #   --worker            fait de cette machine un worker : elle lance des conteneurs
 #                       pour un serveur Binome (docs/workers.md). Ce qui suit va
@@ -28,6 +33,7 @@ ICI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$ICI/commun.sh"
 
 BINAIRE=
+PAQUETS=
 ADRESSE=
 ASSOCIER=
 WORKER=
@@ -39,6 +45,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --essai) ESSAI=1 ;;
+    --paquets) PAQUETS=1 ;;
     --adresse) ADRESSE=1 ;;
     --associer)
       ASSOCIER=1
@@ -102,8 +109,15 @@ cd /
 
 # --- La machine ---------------------------------------------------------------
 
+if [ -n "$PAQUETS" ]; then
+  dire "Paquets"
+  "$BASH" "$ICI/dependances.sh" ${ESSAI:+--essai} ${WORKER:+--pc} || exit 1
+fi
 dire "Vérification de la machine"
-"$BASH" "$ICI/verifier.sh" --machine ${WORKER:+--worker} || echouer "règle les points bloquants ci-dessus, puis relance. Rien n'a été changé."
+if ! "$BASH" "$ICI/verifier.sh" --machine ${WORKER:+--worker}; then
+  # Un essai n'a pas installé les paquets annoncés.
+  if [ -z "$PAQUETS" ] || [ -z "$ESSAI" ]; then echouer "règle les points bloquants ci-dessus, puis relance."; fi
+fi
 
 # --- Le compte ----------------------------------------------------------------
 
@@ -281,7 +295,7 @@ if demarrer; then
     exit 0
   fi
   dire "Binome tourne ($version), sur cette machine seulement. Pour y entrer depuis ton téléphone ou ton ordinateur :"
-  dire "  sudo $ICI/installer.sh --associer"
+  dire "  sudo binome serveur --associer"
   dire "Le reste est dans docs/installation-serveur.md."
   exit 0
 fi
@@ -298,4 +312,4 @@ if [ -n "$RETOUR" ]; then
 fi
 systemctl disable --now "$SERVICE"
 [ -z "$WORKER" ] || echouer "ce worker ne démarre pas ; le service est arrêté. Pour comprendre : $JOURNAL"
-echouer "Binome ne démarre pas ; le service est arrêté. Pour comprendre : $JOURNAL (un port déjà pris se change dans /etc/binome/moteur.env). Relance ensuite installer.sh."
+echouer "Binome ne démarre pas ; le service est arrêté. Pour comprendre : $JOURNAL (un port déjà pris se change dans /etc/binome/moteur.env). Relance ensuite l'installation."

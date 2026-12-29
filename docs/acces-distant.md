@@ -6,7 +6,7 @@ Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès de
 
 ## Ouvrir l'accès
 
-| | Tailscale (conseillé) | Réseau local, avec un certificat |
+| | Tailscale | Réseau local, avec un certificat |
 | --- | --- | --- |
 | Il faut | Tailscale sur le PC et l'appareil, même compte, HTTPS permis dans le réseau | le même réseau local |
 | Marche dehors | oui, dans le réseau privé de l'humain | non |
@@ -19,7 +19,7 @@ Tout se règle sur le PC, dans Réglages, rubrique « Appareils », « Accès de
 
 **Au redémarrage**, l'accès se rouvre seul. Tailscale garde ce qu'il publie : le moteur n'attend pas qu'il soit prêt. Si l'accès ne peut pas encore s'ouvrir (la machine n'a pas son adresse, un port est pris), la rubrique dit pourquoi et Binome réessaie après 1 s, 2 s, 4 s… puis chaque minute, jusqu'à ce qu'il s'ouvre ou qu'on le ferme.
 
-**Sans écran**, `binome associer`, lancé sur la machine, fait tout : il ouvre l'accès s'il est fermé (par Tailscale s'il est connecté, sinon par certificat si la machine n'a qu'une adresse privée, sinon il dit les choix), puis montre l'adresse, un code **du propriétaire** et son QR. `--mode tailscale|certificat` et `--nom <nom ou adresse>` choisissent. Il lit le jeton du moteur dans `BINOME_TOKEN` et son port dans `BINOME_PORT` ; sur un serveur, `installer.sh --associer` les lui donne.
+**Sans écran**, `binome associer`, lancé sur la machine, fait tout : il ouvre l'accès s'il est fermé (par certificat, sur l'adresse privée par où la machine sort ; si elle n'en a pas, il dit les choix), puis montre l'adresse, un code **du propriétaire** et son QR. `--mode tailscale|certificat` et `--nom <nom ou adresse>` choisissent. Il lit le jeton du moteur dans `BINOME_TOKEN` et son port dans `BINOME_PORT` ; sur un serveur, `sudo binome serveur --associer` les lui donne.
 
 ## Associer un appareil
 

@@ -314,7 +314,7 @@ async fn the_owner_right_comes_from_the_code_and_opens_what_the_pc_does() {
     assert_eq!(dits(&etat, "proprietaire"), [false, true]);
     let (_, etat) = l.pc("GET", "", json!(null)).await;
     assert_eq!(dits(&etat, "cetAppareil"), [false, false]);
-    let ferme = json!({ "actif": false, "nom": NOM });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM });
     assert_eq!(l.api(&sien, "PUT", "/api/acces", ferme).await.0, 403);
     let voulu = json!({ "proprietaire": true });
     let (code, c) = l.api(&sien, "POST", "/api/acces/code", voulu.clone()).await;
@@ -528,7 +528,7 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
         l.retain(|l| l.ends_with(" off"));
         l
     };
-    let voulu = |n: u8| json!({ "actif": true, "nom": NOM, "apercus": n });
+    let voulu = |n: u8| json!({ "actif": true, "mode": "tailscale", "nom": NOM, "apercus": n });
     l.pc("PUT", "", voulu(0)).await;
     let fin = format!("serve --https={} off", l.cartes + 1);
     assert_eq!(retires(), [fin.as_str()]);
@@ -538,7 +538,7 @@ async fn a_device_changes_settings_only_if_allowed_and_revoking_cuts_it() {
     let mut reste = l.ws(&autre).await.unwrap();
 
     // Fermer l'accès coupe tout le monde et ne publie plus rien.
-    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM, "apercus": 1 });
     let (_, etat) = l.pc("PUT", "", ferme).await;
     assert_eq!(etat["adresse"], Value::Null);
     assert!(se_ferme(&mut reste).await);
@@ -565,7 +565,7 @@ async fn a_slow_opening_never_undoes_a_later_closing() {
         l.pc(
             "PUT",
             "",
-            json!({ "actif": actif, "nom": NOM, "apercus": 1 }),
+            json!({ "actif": actif, "mode": "tailscale", "nom": NOM, "apercus": 1 }),
         )
     };
     let suite = async {
@@ -636,7 +636,7 @@ async fn an_opening_that_fails_leaves_no_port_open() {
 async fn a_tailscale_refusal_reaches_the_human_and_nothing_opens() {
     let l = loin().await;
     std::fs::write(l.e.bin.path().join("refus"), "").unwrap();
-    let voulu = json!({ "actif": true, "nom": NOM });
+    let voulu = json!({ "actif": true, "mode": "tailscale", "nom": NOM });
     let (code, texte) = l.pc("PUT", "", voulu.clone()).await;
     assert_eq!(code, 409);
     assert!(
@@ -917,7 +917,7 @@ async fn revoking_or_closing_ends_what_a_device_knew_and_nothing_else() {
     assert!(le_pc_continue().await && relais_pc.repond().await);
 
     // Le port de l'aperçu se ferme : seule l'origine des cartes répond encore.
-    let ferme = json!({ "actif": false, "nom": NOM, "apercus": 1 });
+    let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM, "apercus": 1 });
     assert_eq!(l.pc("PUT", "", ferme).await.0, 200);
     for chemin in [&b.page, &b.fichier] {
         let r = l.depuis("GET", l.cartes, chemin).send().await.unwrap();
