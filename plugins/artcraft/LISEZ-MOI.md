@@ -7,7 +7,7 @@ officiels**, sans lien avec leurs auteurs (voir `commun/AVIS.md`).
 
 | Chemin | Contenu |
 | --- | --- |
-| `commun/` | la carte, la même pour tous : `logique.js` (sans page, testée), `pont.js` (parler au logiciel), `carte.{html,css,js}`, et l'avis |
+| `commun/` | la carte, la même pour tous : `logique.js` (sans page, testée), `pont.js` (parler au logiciel), `carte.{html,css,js}`, ses textes en anglais (`en.json`), et l'avis |
 | `photocraft/pont.js` | celui de PhotoCraft, qui n'offre rien à la page qui le porte |
 | `<appli>/appli.json` | ce qui change : noms, formats, mémoire annoncée, commit des sources |
 | `<appli>/paquet/` | le gabarit du paquet : `plugin.json` et le modèle de carte |

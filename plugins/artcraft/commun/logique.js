@@ -1,5 +1,5 @@
 // Ce que la carte décide sans toucher à la page : ce qu'elle montre au repos,
-// et ce que devient un enregistrement. Essayé par tests/logique.test.mjs.
+// et ce que devient un enregistrement. Ses textes sont dans en.json. Essayé par tests/logique.test.mjs.
 const Logique = (() => {
   /** Ce que Binome écrit d'un coup, au plus (docs/cartes.md § 14). */
   const MAX_ECRITURE = 64 * 1024 * 1024;
@@ -11,8 +11,9 @@ const Logique = (() => {
   };
   /** « 12 o », « 6,6 Kio », « 3,2 Mio ». */
   const taille = (octets) => {
-    const [n, unite] = octets < 1024 ? [octets, "o"] : octets < 1024 ** 2 ? [octets / 1024, "Kio"] : [octets / 1024 ** 2, "Mio"];
-    return `${String(Math.round(n * 10) / 10).replace(".", ",")} ${unite}`;
+    const ecrit = (n) => ({ n: n.toLocaleString(binome.region, { maximumFractionDigits: 1, useGrouping: false }) });
+    if (octets < 1024) return binome.texte("{n} o", ecrit(octets));
+    return octets < 1024 ** 2 ? binome.texte("{n} Kio", ecrit(octets / 1024)) : binome.texte("{n} Mio", ecrit(octets / 1024 ** 2));
   };
   /** Un pourcentage entier, ou `null` quand le poids total n'est pas connu. */
   const pourcent = (lus, total) => (total > 0 ? Math.min(100, Math.floor((lus / total) * 100)) : null);
@@ -21,17 +22,19 @@ const Logique = (() => {
   /** Ce que montre la carte avant d'ouvrir le logiciel. */
   function repos({ fichier, trouves, appli, rangee = false }) {
     const voulu = (fichier ?? "").trim();
-    if (!voulu) return { sorte: "choisir", texte: `Choisis ${appli.exemple} du projet, et cette carte l'ouvrira avec ${appli.nom}.` };
+    if (!voulu) return { sorte: "choisir", texte: binome.texte("Choisis {exemple} du projet, et cette carte l'ouvrira avec {appli}.", { exemple: binome.texte(appli.exemple), appli: appli.nom }) };
     if (trouves.length === 0)
-      return { sorte: "absent", texte: `« ${voulu} » n'est pas dans le projet. Il a peut-être été déplacé ou renommé.` };
-    if (trouves.length > 1) return { sorte: "choisir", texte: `« ${voulu} » désigne plusieurs fichiers : choisis-en un seul.` };
+      return { sorte: "absent", texte: binome.texte("« {voulu} » n'est pas dans le projet. Il a peut-être été déplacé ou renommé.", { voulu }) };
+    if (trouves.length > 1) return { sorte: "choisir", texte: binome.texte("« {voulu} » désigne plusieurs fichiers : choisis-en un seul.", { voulu }) };
     const [{ chemin, taille: poids }] = trouves;
     const ext = extension(chemin);
     let avis = "";
     if (!appli.formats.includes(ext))
-      avis = `${appli.nom} pourra peut-être le montrer, mais pas l'enregistrer ${ext ? `en .${ext}` : "dans ce format"}.`;
-    else if (poids > MAX_ECRITURE) avis = "Il fait plus de 64 Mio : tu pourras le lire, mais Binome ne pourra pas l'enregistrer.";
-    if (rangee) avis = "Ses calques sont rangés à côté. Ouvrir l'image seule puis l'enregistrer les remplace.";
+      avis = ext
+        ? binome.texte("{appli} pourra peut-être le montrer, mais pas l'enregistrer en .{ext}.", { appli: appli.nom, ext })
+        : binome.texte("{appli} pourra peut-être le montrer, mais pas l'enregistrer dans ce format.", { appli: appli.nom });
+    else if (poids > MAX_ECRITURE) avis = binome.texte("Il fait plus de 64 Mio : tu pourras le lire, mais Binome ne pourra pas l'enregistrer.");
+    if (rangee) avis = binome.texte("Ses calques sont rangés à côté. Ouvrir l'image seule puis l'enregistrer les remplace.");
     return { sorte: "pret", chemin, nom: nomDe(chemin), taille: taille(poids), avis, rangee };
   }
 
@@ -64,40 +67,43 @@ const Logique = (() => {
     let remplace = false;
     let depart = false;
 
-    const compris = { id: "compris", texte: "Compris" };
+    const compris = { id: "compris", texte: binome.texte("Compris") };
     const horsDuDisque = () => modifie || retenu || ailleurs === "absent";
     const aPerdre = () => horsDuDisque() || ecriture;
 
     function avis() {
       if (depart)
         return {
-          texte: "Fermer maintenant perd ce que tu n'as pas enregistré.",
-          actions: [{ id: "quitter", texte: "Fermer quand même" }, { id: "rester", texte: "Rester" }],
+          texte: binome.texte("Fermer maintenant perd ce que tu n'as pas enregistré."),
+          actions: [{ id: "quitter", texte: binome.texte("Fermer quand même") }, { id: "rester", texte: binome.texte("Rester") }],
         };
-      if (echec) return { texte: `« ${nom} » n'est pas enregistré : ${echec.raison}`, actions: [{ id: echec.octets ? "reessayer" : "enregistrer", texte: "Réessayer" }] };
+      if (echec) return { texte: binome.texte("« {nom} » n'est pas enregistré : {raison}", { nom, raison: echec.raison }), actions: [{ id: echec.octets ? "reessayer" : "enregistrer", texte: binome.texte("Réessayer") }] };
       if (ailleurs === "absent")
-        return { texte: `« ${nom} » n'est plus sur le disque. Enregistre pour l'y remettre.`, actions: [{ id: "enregistrer", texte: "Enregistrer" }] };
+        return { texte: binome.texte("« {nom} » n'est plus sur le disque. Enregistre pour l'y remettre.", { nom }), actions: [{ id: "enregistrer", texte: binome.texte("Enregistrer") }] };
       if (ailleurs)
         return {
-          texte: `« ${nom} » a changé sur le disque.${modifie || retenu ? " Recharger perd ce que tu n'as pas enregistré." : ""}`,
-          actions: [{ id: "recharger", texte: "Recharger" }, { id: "garder", texte: "Garder ma version" }],
+          texte:
+            modifie || retenu
+              ? binome.texte("« {nom} » a changé sur le disque. Recharger perd ce que tu n'as pas enregistré.", { nom })
+              : binome.texte("« {nom} » a changé sur le disque.", { nom }),
+          actions: [{ id: "recharger", texte: binome.texte("Recharger") }, { id: "garder", texte: binome.texte("Garder ma version") }],
         };
-      if (refus?.copie) return { texte: `Exporter « ${refus.nom} » n'est pas encore possible dans Binome : rien n'a été écrit.`, actions: [compris] };
+      if (refus?.copie) return { texte: binome.texte("Exporter « {nom} » n'est pas encore possible dans Binome : rien n'a été écrit.", { nom: refus.nom }), actions: [compris] };
       if (refus)
         return {
-          texte: `Enregistrer sous « ${refus.nom} » n'est pas encore possible dans Binome : rien n'a été écrit.`,
-          actions: [...(refus.ici ? [{ id: "ici", texte: `Enregistrer dans « ${nom} »` }] : []), compris],
+          texte: binome.texte("Enregistrer sous « {nom} » n'est pas encore possible dans Binome : rien n'a été écrit.", { nom: refus.nom }),
+          actions: [...(refus.ici ? [{ id: "ici", texte: binome.texte("Enregistrer dans « {nom} »", { nom }) }] : []), compris],
         };
-      if (remplace) return { texte: `« ${nom} » avait changé sur le disque : ton enregistrement a remplacé cette version.`, actions: [compris] };
+      if (remplace) return { texte: binome.texte("« {nom} » avait changé sur le disque : ton enregistrement a remplacé cette version.", { nom }), actions: [compris] };
       return null;
     }
 
     function statut() {
-      if (attend) return { texte: "Attend ton accord dans Binome", ton: "attention" };
-      if (ecriture) return { texte: "Enregistrement…", ton: "calme" };
-      if (echec) return { texte: "Pas enregistré", ton: "danger" };
-      if (horsDuDisque()) return { texte: "Modifié, pas enregistré", ton: "attention" };
-      return { texte: dejaEcrit ? "Enregistré" : "À jour", ton: "calme" };
+      if (attend) return { texte: binome.texte("Attend ton accord dans Binome"), ton: "attention" };
+      if (ecriture) return { texte: binome.texte("Enregistrement…"), ton: "calme" };
+      if (echec) return { texte: binome.texte("Pas enregistré"), ton: "danger" };
+      if (horsDuDisque()) return { texte: binome.texte("Modifié, pas enregistré"), ton: "attention" };
+      return { texte: dejaEcrit ? binome.texte("Enregistré") : binome.texte("À jour"), ton: "calme" };
     }
 
     const vue = () => ({ statut: statut(), avis: avis() });
@@ -120,8 +126,8 @@ const Logique = (() => {
           dire();
         }, patience);
         try {
-          if (octets.length > MAX_ECRITURE) throw new Error(`il fait ${taille(octets.length)}, et Binome écrit 64 Mio au plus.`);
-          if (calques?.length > MAX_ECRITURE) throw new Error(`ses calques font ${taille(calques.length)}, et Binome écrit 64 Mio au plus.`);
+          if (octets.length > MAX_ECRITURE) throw new Error(binome.texte("il fait {taille}, et Binome écrit 64 Mio au plus.", { taille: taille(octets.length) }));
+          if (calques?.length > MAX_ECRITURE) throw new Error(binome.texte("ses calques font {taille}, et Binome écrit 64 Mio au plus.", { taille: taille(calques.length) }));
           // D'abord eux : si la suite échoue, l'image d'avant est encore là.
           if (calques) await ranger(calques);
           const avant = await lire().catch(() => null);

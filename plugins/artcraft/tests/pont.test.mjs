@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { fauxBinome } from "./faux-binome.mjs";
+
 const source = readFileSync(new URL("../photocraft/pont.js", import.meta.url), "utf8");
-const Pont = new Function(`${source}\nreturn Pont;`)();
+const Pont = new Function("binome", `${source}\nreturn Pont;`)(fauxBinome());
 
 /** Un .psd réduit à ce que la carte en lit. */
 function psd(nombre, ...reglages) {

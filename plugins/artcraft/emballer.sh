@@ -49,6 +49,13 @@ process.stdout.write(`const APPLI = ${JSON.stringify({ id, nom, formats, exemple
 const pont = `${ici}/${appli}/pont.js`;
 process.stdout.write(commun("logique.js") + (existsSync(pont) ? readFileSync(pont, "utf8") : commun("pont.js")) + commun("carte.js"));
 JS
+# Ses textes dans les autres langues (docs/sdk-cartes.md § 4).
+node - "$ici/commun/en.json" "$carte/modele.json" <<'JS'
+const { readFileSync, writeFileSync } = require("fs");
+const [en, modele] = process.argv.slice(2).map((f) => JSON.parse(readFileSync(f, "utf8")));
+modele.manifeste.textes = { en };
+writeFileSync(process.argv[3], `${JSON.stringify(modele, null, 2)}\n`);
+JS
 
 # Le même build donne le même fichier : dates, droits et ordre fixes.
 find "$paquet" -type d -exec chmod 755 {} +

@@ -32,7 +32,7 @@ async function montrerRepos() {
   $("avis-repos").textContent = r.avis ?? "";
   $("avis-repos").hidden = !r.avis;
   $("ouvrir").hidden = $("poids").hidden = !pret;
-  $("ouvrir").textContent = rangee ? "Ouvrir avec ses calques" : `Ouvrir dans ${APPLI.nom}`;
+  $("ouvrir").textContent = rangee ? binome.texte("Ouvrir avec ses calques") : binome.texte("Ouvrir dans {appli}", { appli: APPLI.nom });
   $("ouvrir").onclick = () => void ouvrir(r.chemin, { calques: rangee, rangee });
   $("seule").hidden = !rangee;
   $("seule").onclick = () => void ouvrir(r.chemin, { calques: false, rangee });
@@ -54,7 +54,7 @@ function tomber(titre, cause) {
   $("panne-titre").textContent = titre;
   $("panne-cause").textContent = cause;
   $("panne").hidden = false;
-  $("ouvrir").textContent = "Réessayer";
+  $("ouvrir").textContent = binome.texte("Réessayer");
   $("repos").hidden = false;
   $("ouvrir").hidden = false;
   $("seule").hidden = true;
@@ -63,17 +63,17 @@ function tomber(titre, cause) {
 
 /** Ce qui manque au navigateur pour ces logiciels ; vide : rien. */
 async function manque() {
-  if (typeof WebAssembly !== "object") return "Ce navigateur ne sait pas lancer de logiciel (WebAssembly).";
+  if (typeof WebAssembly !== "object") return binome.texte("Ce navigateur ne sait pas lancer de logiciel (WebAssembly).");
   if (await navigator.gpu?.requestAdapter().catch(() => null)) return "";
   return document.createElement("canvas").getContext("webgl2")
     ? ""
-    : "Ce navigateur ne sait pas dessiner ces logiciels (ni WebGL2 ni WebGPU). L'accélération graphique est peut-être éteinte dans ses réglages.";
+    : binome.texte("Ce navigateur ne sait pas dessiner ces logiciels (ni WebGL2 ni WebGPU). L'accélération graphique est peut-être éteinte dans ses réglages.");
 }
 
 // ---- Le logiciel ----
 
 function etape(texte, pourcent = null) {
-  $("etape").textContent = pourcent === null ? texte : `${texte} ${pourcent} %`;
+  $("etape").textContent = pourcent === null ? texte : binome.texte("{etape} {n} %", { etape: texte, n: pourcent });
   if (pourcent === null) $("progres").removeAttribute("value");
   else $("progres").value = pourcent;
 }
@@ -81,15 +81,15 @@ function etape(texte, pourcent = null) {
 /** Le module, en disant où en est sa lecture. */
 async function chargerModule() {
   const r = await fetch(binome.plugin.adresse(`${APPLI.id}-web_bg.wasm`));
-  if (!r.ok) throw new Error(`Le module de ${APPLI.nom} est introuvable (${r.status}).`);
+  if (!r.ok) throw new Error(binome.texte("Le module de {appli} est introuvable ({statut}).", { appli: APPLI.nom, statut: r.status }));
   let lus = 0;
   const compter = new TransformStream({
     transform(morceau, sortie) {
       lus += morceau.length;
-      etape(`Chargement de ${APPLI.nom}`, Logique.pourcent(lus, APPLI.poids));
+      etape(binome.texte("Chargement de {appli}", { appli: APPLI.nom }), Logique.pourcent(lus, APPLI.poids));
       sortie.enqueue(morceau);
     },
-    flush: () => etape(`Démarrage de ${APPLI.nom}…`),
+    flush: () => etape(binome.texte("Démarrage de {appli}…", { appli: APPLI.nom })),
   });
   return new Response(r.body.pipeThrough(compter), { headers: { "content-type": "application/wasm" } });
 }
@@ -110,12 +110,12 @@ function ouvrirPressePapiers() {
     window.addEventListener("copy", poser, true);
     document.execCommand("copy");
     window.removeEventListener("copy", poser, true);
-    if (!fait) throw new Error("Copie refusée par le navigateur.");
+    if (!fait) throw new Error(binome.texte("Copie refusée par le navigateur."));
   };
   presse.writeText = async (texte) => copier([["text/plain", texte]]);
   presse.write = async (objets) => {
     const types = objets[0].types.filter((t) => t.startsWith("text/"));
-    if (types.length === 0) throw new Error("Copier une image n'est pas possible depuis une carte.");
+    if (types.length === 0) throw new Error(binome.texte("Copier une image n'est pas possible depuis une carte."));
     copier(await Promise.all(types.map(async (t) => [t, await (await objets[0].getType(t)).text()])));
   };
 }
@@ -163,7 +163,7 @@ async function ouvrir(chemin, comment) {
   $("repos").hidden = true;
   $("atelier").hidden = false;
   $("titre").textContent = $("titre").title = Logique.nomDe(chemin);
-  etape(`Lecture de « ${Logique.nomDe(chemin)} »…`);
+  etape(binome.texte("Lecture de « {nom} »…", { nom: Logique.nomDe(chemin) }));
   try {
     const raison = await manque();
     if (raison) throw new Error(raison);
@@ -194,22 +194,22 @@ async function ouvrir(chemin, comment) {
     $("enregistrer").disabled = false;
     canvas.focus();
   } catch (e) {
-    tomber(`${APPLI.nom} n'a pas pu s'ouvrir`, e.message);
+    tomber(binome.texte("{appli} n'a pas pu s'ouvrir", { appli: APPLI.nom }), e.message);
   }
 }
 
 /** Le logiciel s'est arrêté net : le dire, plutôt qu'une image figée. */
 function surArret(raison) {
   if (demarre && raison instanceof WebAssembly.RuntimeError)
-    tomber(`${APPLI.nom} s'est arrêté`, "Ce qui n'était pas enregistré est perdu ; le fichier est resté comme au dernier enregistrement.");
+    tomber(binome.texte("{appli} s'est arrêté", { appli: APPLI.nom }), binome.texte("Ce qui n'était pas enregistré est perdu ; le fichier est resté comme au dernier enregistrement."));
 }
 window.addEventListener("error", (e) => surArret(e.error));
 window.addEventListener("unhandledrejection", (e) => surArret(e.reason));
 
 // ---- Départ ----
 
-$("poids").textContent = `Prend environ ${APPLI.memoire} Mo de mémoire tant qu'il est ouvert.`;
-$("mention").textContent = `Essai non officiel, sans lien avec les auteurs de ${APPLI.nom}.`;
+$("poids").textContent = binome.texte("Prend environ {memoire} Mo de mémoire tant qu'il est ouvert.", { memoire: APPLI.memoire });
+$("mention").textContent = binome.texte("Essai non officiel, sans lien avec les auteurs de {appli}.", { appli: APPLI.nom });
 $("choisir").onclick = () => void binome.reglages();
 $("enregistrer").onclick = Pont.enregistrer;
 $("fermer").onclick = () => (!demarre || session.fermer()) && recommencer(false);

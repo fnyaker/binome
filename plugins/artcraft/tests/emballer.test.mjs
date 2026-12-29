@@ -45,7 +45,7 @@ for (const appli of APPLIS)
     const [parametre] = modele.parametres;
     assert.deepEqual([parametre.nom, parametre.sorte, parametre.motif], [regle.parametre, "fichier", regle.motif]);
     const siens = reglages.calques ? ["{{fichier}}", "{{fichier}}.psd"] : ["{{fichier}}"];
-    assert.deepEqual(modele.manifeste, { fichiers: siens, fichiersEcrits: siens });
+    assert.deepEqual(modele.manifeste, { fichiers: siens, fichiersEcrits: siens, textes: { en: JSON.parse(readFileSync(join(ICI, "commun/en.json"), "utf8")) } });
     for (const f of reglages.formats) assert.ok(regle.motif.includes(f));
 
     const js = lire(`${carte}/carte.js`);

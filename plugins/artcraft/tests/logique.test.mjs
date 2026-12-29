@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { fauxBinome } from "./faux-binome.mjs";
+
 const source = readFileSync(new URL("../commun/logique.js", import.meta.url), "utf8");
-const Logique = new Function(`${source}\nreturn Logique;`)();
+const charger = (binome) => new Function("binome", `${source}\nreturn Logique;`)(binome);
+const Logique = charger(fauxBinome());
 const octets = (t) => new TextEncoder().encode(t);
 const texte = (o) => new TextDecoder().decode(o);
 
@@ -43,6 +46,15 @@ test("une taille se lit comme ailleurs dans Binome", () => {
   assert.equal(Logique.taille(6797), "6,6 Kio");
   assert.equal(Logique.taille(1024 ** 2), "1 Mio");
   assert.equal(Logique.taille(3.2 * 1024 ** 2), "3,2 Mio");
+});
+
+test("en anglais, la carte parle anglais", () => {
+  const en = JSON.parse(readFileSync(new URL("../commun/en.json", import.meta.url), "utf8"));
+  const anglais = charger(fauxBinome(en, "en-GB"));
+  assert.equal(anglais.taille(3.2 * 1024 ** 2), "3.2 MiB");
+  const appli = { nom: "WordCraft", formats: ["docx"], exemple: "un document (.docx, .odt, .rtf)" };
+  const { texte } = anglais.repos({ fichier: "", trouves: [], appli });
+  assert.equal(texte, "Choose a document (.docx, .odt, .rtf) from the project, and this card will open it with WordCraft.");
 });
 
 test("le nom et l'extension d'un chemin", () => {

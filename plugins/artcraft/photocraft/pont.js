@@ -52,7 +52,7 @@ const Pont = (() => {
       clearTimeout(minuterie);
       minuterie = setTimeout(() => {
         calques = null;
-        rate("PhotoCraft n'a pas rendu l'image. Une de ses fenêtres attend peut-être une réponse : ferme-la, puis réessaie.");
+        rate(binome.texte("PhotoCraft n'a pas rendu l'image. Une de ses fenêtres attend peut-être une réponse : ferme-la, puis réessaie."));
       }, patience);
     };
     return {
@@ -75,7 +75,7 @@ const Pont = (() => {
         try {
           rendre({ name: nom, bytes: TYPES[ext] ? await convertir(octets, TYPES[ext]) : octets, calques: garder });
         } catch (e) {
-          rate(`l'image n'a pas pu être mise en .${ext} (${e.message}).`);
+          rate(binome.texte("l'image n'a pas pu être mise en .{ext} ({raison}).", { ext, raison: e.message }));
         }
       },
     };
@@ -133,7 +133,7 @@ const Pont = (() => {
     }
     dessin.drawImage(image, 0, 0);
     const fait = await toile.convertToBlob({ type, quality: 0.92 });
-    if (fait.type !== type) throw new Error("ce navigateur ne sait pas l'écrire");
+    if (fait.type !== type) throw new Error(binome.texte("ce navigateur ne sait pas l'écrire"));
     return new Uint8Array(await fait.arrayBuffer());
   }
 

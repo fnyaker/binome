@@ -9,7 +9,7 @@ const Pont = {
   brancher(canvas, { pret, rate, enregistrer, modifie }) {
     const sur = (nom, f) => canvas.addEventListener(`${APPLI.id}:${nom}`, (e) => f(e.detail ?? {}));
     sur("ready", pret);
-    sur("failed", (d) => rate(d.error ?? d.message ?? "raison inconnue"));
+    sur("failed", (d) => rate(d.error ?? d.message ?? binome.texte("raison inconnue")));
     sur("save", enregistrer);
     sur("dirty", (d) => modifie(!!d.dirty));
   },
