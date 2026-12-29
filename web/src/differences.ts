@@ -273,6 +273,19 @@ export function fusionner(base: string, mien: string, disque: string): Fusion {
   return { morceaux, conflits };
 }
 
+/** De quoi reconnaître chaque passage à choisir après une relecture : son
+ * contenu, et son tour parmi ceux qui ont le même. */
+export function clesConflits(f: Fusion): string[] {
+  const vus = new Map<string, number>();
+  return f.morceaux.flatMap((m) => {
+    if (m.t !== "conflit") return [];
+    const contenu = JSON.stringify([m.base, m.mien, m.disque]);
+    const n = vus.get(contenu) ?? 0;
+    vus.set(contenu, n + 1);
+    return [`${n} ${contenu}`];
+  });
+}
+
 /** Le texte une fois chaque conflit décidé ; `null` s'il en reste. */
 export function resoudre(f: Fusion, choix: (Choix | undefined)[]): string | null {
   const out: string[] = [];
