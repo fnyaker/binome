@@ -80,7 +80,12 @@ impl Externes {
 
     /// L'empreinte de ce que la session a reçu : un changement la relance.
     pub(super) fn empreinte(&self) -> u64 {
-        let vu = (&self.descriptions, &self.ports, &self.services, &self.plugins);
+        let vu = (
+            &self.descriptions,
+            &self.ports,
+            &self.services,
+            &self.plugins,
+        );
         fnv1a(format!("{vu:?}").as_bytes())
     }
 }
