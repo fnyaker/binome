@@ -12,7 +12,7 @@ use binome_langue::trn;
 use super::{Chat, Inner, Instance, MAIN_CHANNEL, State};
 
 /// Un fil où rien ne se passe depuis ce temps rend la mémoire de sa session.
-const REPOS: Duration = Duration::from_mins(30);
+pub(super) const REPOS: Duration = Duration::from_mins(30);
 
 impl Inner {
     /// Dans combien de fils cet agent travaille au plus à la fois.
@@ -91,11 +91,11 @@ impl Inner {
         if qui.fil() == MAIN_CHANNEL {
             return;
         }
-        let moi = Arc::downgrade(self);
+        let (moi, repos) = (Arc::downgrade(self), *self.repos.lock().unwrap());
         tokio::spawn(async move {
-            tokio::time::sleep(REPOS).await;
+            tokio::time::sleep(repos).await;
             if let Some(moi) = moi.upgrade() {
-                moi.fermer_les_sessions_au_repos(REPOS);
+                moi.fermer_les_sessions_au_repos(repos);
             }
         });
     }
@@ -127,6 +127,12 @@ impl Chat {
     #[doc(hidden)]
     pub fn fermer_les_sessions_au_repos(&self, depuis: Duration) {
         self.inner.fermer_les_sessions_au_repos(depuis);
+    }
+
+    /// Les fils qui finiront un tour garderont leur session ouverte ce temps.
+    #[doc(hidden)]
+    pub fn regler_le_repos(&self, repos: Duration) {
+        *self.inner.repos.lock().unwrap() = repos;
     }
 }
 

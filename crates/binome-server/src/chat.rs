@@ -126,6 +126,8 @@ struct Inner {
     mcp: Arc<McpLauncher>,
     /// Délai de réponse de l'humain à une approbation de Binome.
     approval_timeout: std::time::Duration,
+    /// Un fil où rien ne se passe depuis ce temps rend sa session.
+    repos: Mutex<std::time::Duration>,
     /// Le trousseau des secrets.
     coffre: Arc<Coffre>,
     /// Les conteneurs de projet de la machine.
@@ -419,6 +421,7 @@ impl Chat {
                 arrets: Default::default(),
                 mcp,
                 approval_timeout: securite::APPROVAL_TIMEOUT,
+                repos: Mutex::new(file::REPOS),
                 coffre,
                 maitres,
                 masque: Mutex::new(Arc::default()),
