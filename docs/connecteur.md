@@ -126,7 +126,7 @@ Les refus voyagent comme des codes (`codeInvalide`, `revoquee`, `place`…), que
 ## Limites
 
 - Essayé dans un même processus, entre deux processus d'une même machine (le PC tué au milieu d'un envoi), et par un vrai WebSocket, en HTTP et derrière un relais HTTPS. **Pas essayé** entre deux vraies machines, ni par Tailscale.
-- `--installer` est essayé avec un faux `systemctl` et un faux Podman ; pas encore sous une vraie session systemd.
+- `--installer` est essayé pour de vrai dans des machines virtuelles (Debian 13, Ubuntu 26.04, Fedora 45, Arch) : le PC s'inscrit et reste relié ; sur Fedora aussi, programme tué puis relancé, redémarrage, mise à jour, retrait. Un conteneur limité y tourne sous un service de la session, mais aucun agent n'y a encore travaillé.
 - **macOS** : le lien marche dans le code, mais un agent n'y travaillerait pas. Son conteneur n'a pas de réseau et joint le serveur par des sockets Unix montées depuis le PC ; Podman les partage avec sa machine virtuelle par virtiofs, qui ne porte pas les sockets d'après plusieurs rapports ([seznam/jailoc 56](https://github.com/seznam/jailoc/issues/56), [podman 29195](https://github.com/containers/podman/issues/29195)). Pas essayé sur un Mac. Il faudrait faire tourner le connecteur dans cette machine virtuelle, ou y relayer les sockets. D'où l'absence de service launchd.
 - **Windows** : pas pris en charge. Les conteneurs y tournent dans WSL 2, qui est un Linux : le plus court serait d'y installer ce connecteur (WSL avec systemd et Podman 5), sans rien changer au code. Un vrai programme Windows demanderait de remplacer les sockets Unix et les droits de fichiers, et un service Windows. Ni l'un ni l'autre n'est essayé.
 - Le connecteur ne passe pas par un proxy d'entreprise (`HTTPS_PROXY`).

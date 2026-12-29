@@ -265,5 +265,12 @@ puis relancé, redémarrage de la machine, mise à jour ratée puis retour, port
 déjà pris, réinstallation avec la même clé. Les options de durcissement écartées
 sont dites, avec la raison, dans `installation/binome.service`.
 
-Pas encore essayé : Arch, Docker sans root, Tailscale sur un serveur, un vrai
+Le 29 décembre 2026, `setup.sh` entier, servi par un dépôt local et lancé sur les images
+« cloud » d'origine de Debian 13, Ubuntu 26.04, Fedora 45 et Arch : paquets, service,
+ouverture sur l'adresse privée, puis, avec la commande des Réglages, la même machine
+reliée comme PC. Sur Fedora aussi : redémarrage, mise à jour, retrait. Sur Arch, une image
+vieille de deux semaines oblige à mettre tout le système à jour et à redémarrer ; le
+script le fait et le dit. Sur openSUSE Tumbleweed, seuls les paquets ont été essayés.
+
+Pas encore essayé : ARM, une version vraiment publiée, un pare-feu, Docker sans root, Tailscale sur un serveur, un vrai
 harness dans son conteneur sous ce service.
