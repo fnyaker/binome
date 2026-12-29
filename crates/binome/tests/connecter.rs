@@ -431,8 +431,13 @@ async fn un_pc_s_installe_se_met_a_jour_et_se_retire() {
     // Une invitation qui ne vaut rien ne l'arrête pas.
     let (_, secret) = premiere.split_once('#').unwrap();
     let absent = format!("http://127.0.0.1:1#{secret}");
+    let journal = pc.outils.join("systemctl.journal");
+    std::fs::write(&journal, "").unwrap();
     let (bien, dit) = pc.installer(&[&absent]);
     assert!(!bien && dit.contains("n'a pas répondu"), "{dit}");
+    let ordres = std::fs::read_to_string(&journal).unwrap();
+    let suite = "--user is-active binome-connecteur\n--user stop binome-connecteur\n--user start binome-connecteur\n";
+    assert!(ordres.ends_with(suite), "{ordres}");
     attendre("le PC de retour", async || {
         s.machines().await[0]["reliee"] == true
     })
@@ -460,10 +465,18 @@ async fn une_mise_a_jour_ratee_rend_l_ancien_programme() {
     std::fs::create_dir_all(sien.parent().unwrap()).unwrap();
     std::fs::write(&sien, "le sien").unwrap();
 
-    // La session ne sait lancer que le programme qui porte la marque.
-    let lancer = "case \"$2\" in start|restart) grep -q MARQUE \"$HOME/Binome/connecteur/binome\" || exit 1 ;; esac";
+    // Un serveur absent ne lance pas un service qui ne tournait pas.
+    let invitation = s.invitation().await;
+    let (_, secret) = invitation.split_once('#').unwrap();
+    assert!(!pc.installer(&[&format!("http://127.0.0.1:1#{secret}")]).0);
+    let journal = pc.outils.join("systemctl.journal");
+    let ordres = std::fs::read_to_string(journal).unwrap();
+    assert!(!ordres.contains("start"), "{ordres}");
+
+    // Lancé sans la marque, le programme meurt aussitôt.
+    let lancer = "case \"$2\" in start|restart) grep -q MARQUE \"$HOME/Binome/connecteur/binome\" || { echo 999999999 > \"$(dirname \"$0\")/pid\"; exit 0; } ;; esac";
     outil(&pc.outils, "systemctl", &format!("{lancer}\n{SYSTEMCTL}"));
-    let (bien, dit) = pc.installer(&[&s.invitation().await]);
+    let (bien, dit) = pc.installer(&[&invitation]);
     assert!(!bien && dit.contains("journalctl --user"), "{dit}");
     assert!(!dit.contains("l'ancienne"), "{dit}");
     assert!(!pc.outils.join("actif").exists());
