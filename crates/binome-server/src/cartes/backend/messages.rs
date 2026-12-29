@@ -143,9 +143,10 @@ async fn lecteur(
         } else {
             // Dans l'ordre : deux écritures de suite ne se doublent pas.
             let r = suivie.courte(&op, args);
-            let apres = (op == "bus.ecouter" && r.is_ok()).then(|| suivie.questions());
+            // Vide, sauf s'il vient d'écouter un sujet de plus.
+            let apres = suivie.questions();
             let _ = envoi.send(reponse(n, r.map_err(|r| r.1))).await;
-            for e in apres.into_iter().flatten() {
+            for e in apres {
                 let _ = envoi.send(e).await;
             }
         }

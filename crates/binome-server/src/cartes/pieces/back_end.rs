@@ -124,8 +124,8 @@ async fn deposer(
     quoi: (&str, &str),
     taille: u64,
 ) -> io::Result<()> {
-    let mut octets = (&mut flux).take(taille);
     let recu = {
+        let mut octets = (&mut flux).take(taille);
         let morceaux = futures_util::stream::unfold(&mut octets, |o| async move {
             let mut tampon = vec![0; MORCEAU];
             match o.read(&mut tampon).await {
@@ -140,20 +140,16 @@ async fn deposer(
         let mut morceaux = std::pin::pin!(morceaux);
         room.deposer_piece(quoi, Some(taille), &mut morceaux).await
     };
-    let mut perdu = vec![0; MORCEAU];
     match recu {
         Ok(reference) => dire(&mut flux, &reference).await?,
-        Err(Refus(_, texte)) => {
-            // Il écrit encore : ce qui reste est lu sans être gardé, sinon il
-            // verrait une connexion coupée au lieu du refus.
-            while a_temps(octets.read(&mut perdu)).await? > 0 {}
-            refuser(&mut flux, &texte).await?;
-        }
+        Err(Refus(_, texte)) => refuser(&mut flux, &texte).await?,
     }
-    // Un document vide est reçu avant que son auteur ait fini d'écrire : on ne
-    // ferme qu'après lui.
+    // Il écrit peut-être encore, après un refus ou un document vide : ce qui
+    // reste est lu sans être gardé, sinon il verrait une connexion coupée au lieu
+    // de la réponse.
     a_temps(flux.shutdown()).await?;
-    while a_temps(flux.read(&mut perdu)).await? > 0 {}
+    let mut perdu = vec![0; MORCEAU];
+    while a_temps(flux.read(&mut perdu)).await? != 0 {}
     Ok(())
 }
 

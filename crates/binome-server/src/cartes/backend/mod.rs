@@ -499,7 +499,10 @@ impl Room {
             let Some(v) = self.backends.vivant(id) else {
                 continue;
             };
-            if v.abonnes.lock().unwrap().contains(&e.sujet) {
+            // Tenu jusqu'au bout : un back-end qui écoute au même instant trouve la
+            // question déjà gardée.
+            let abonnes = v.abonnes.lock().unwrap();
+            if abonnes.contains(&e.sujet) {
                 v.envoyer(&json!({ "evenement": "bus", "bus": e }));
             } else if e.appel {
                 garder(&mut v.questions.lock().unwrap(), e.clone());

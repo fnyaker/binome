@@ -253,6 +253,8 @@ async fn an_agent_uses_the_desktop_of_a_card() {
     assert_eq!(image, "ouverte");
     let lance = |m: &VersBureau| matches!(m, VersBureau::Lancer { commande, .. } if commande == "foot -e htop");
     bureau.attendre("programme", lance).await;
+    let lances = e.engine_calls_starting("podman run --cap-drop");
+    assert!(lances[0].contains("hublot:"), "{lances:?}");
     // Les points de l'image deviennent ceux de l'écran.
     let gestes = json!({ "carte": id, "gestes": [
         { "action": "left_click_drag", "start_coordinate": [10, 20], "coordinate": [1365, 767] },

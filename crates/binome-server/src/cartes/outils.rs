@@ -227,6 +227,12 @@ fn dire_backend(room: &Room, id: &str, carte: &Carte) -> String {
     }
 }
 
+/// Le temps laissé au démarrage, pour que le tout finisse avant que le pont MCP
+/// n'abandonne (120 s).
+fn patience(delai: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(115_000 - delai)
+}
+
 /// `backend_carte` : à part de [`call`], car il attend.
 pub(crate) async fn backend(room: &Room, agent_id: &str, args: &Value) -> Result<String, String> {
     let id = text_arg(args, "id")?;
@@ -245,9 +251,7 @@ pub(crate) async fn backend(room: &Room, agent_id: &str, args: &Value) -> Result
     if let Some(nom) = opt_text_arg(args, "appeler")? {
         let delai = args["delai"].as_u64().unwrap_or(30_000).min(110_000);
         let donnees = args["donnees"].clone();
-        // Le tout avant que le pont MCP n'abandonne (120 s).
-        let patience = std::time::Duration::from_millis(115_000 - delai);
-        let appel = room.appeler_backend(id, nom, donnees, Some(delai), patience);
+        let appel = room.appeler_backend(id, nom, donnees, Some(delai), patience(delai));
         let r = appel.await;
         texte = match r {
             Ok(v) => tr!("Réponse de « {nom} » : {}\n", crate::bus::court(&v)),
@@ -653,6 +657,12 @@ mod tests {
                 assert_eq!(m["properties"][cle]["type"], "array", "{nom} {cle}");
             }
         }
+    }
+
+    #[test]
+    fn a_call_ends_before_the_bridge_gives_up() {
+        let en_ms = |delai| super::patience(delai).as_millis();
+        assert_eq!((en_ms(0), en_ms(110_000)), (115_000, 5_000));
     }
 
     #[test]

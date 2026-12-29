@@ -608,9 +608,10 @@ async fn small_messages_take_place_too() {
     }
     let (page, _boite) = e.room.ouvrir_bout(qui(Cote::Page)).unwrap();
     let mut n = 0;
-    while timeout(COURT, fond.diffuser(Bytes::from_static(b"x")))
-        .await
-        .is_ok()
+    while n <= PLACE / 1025
+        && timeout(COURT, fond.diffuser(Bytes::from_static(b"x")))
+            .await
+            .is_ok()
     {
         n += 1;
     }
