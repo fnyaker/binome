@@ -195,10 +195,15 @@ async fn un_pc_se_relie_revient_et_apprend_son_retrait() {
     let offert = json!({ "coeurs": 1, "memoireMo": 512 });
     assert_eq!(m["moyens"], offert);
 
-    // Arrêté proprement, il est vu parti aussitôt.
+    // Arrêté proprement, il est vu parti sans attendre un signe de vie manqué
+    // (45 s).
     assert!(pc.terminer().success());
     pc.attendre("n'est plus relié");
-    assert_eq!(s.machines().await[0]["reliee"], false);
+    let depuis = std::time::Instant::now();
+    while s.machines().await[0]["reliee"] != false {
+        assert!(depuis.elapsed() < Duration::from_secs(10), "toujours relié");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     // Il revient sans invitation, avec les mêmes limites.
     let mut pc = connecter(&maison, &[]);

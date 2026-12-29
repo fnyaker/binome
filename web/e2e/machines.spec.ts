@@ -103,7 +103,7 @@ test("un worker s'ajoute avec une commande qui installe tout, au téléphone aus
 
   // La même commande, sans sudo ni service : télécharger, vérifier, s'inscrire.
   const maison = mkdtempSync(join(tmpdir(), "binome-e2e-worker-"));
-  const ici = commande.replaceAll(/https:\/\/pc\.exemple\.ts\.net:\d+/g, `http://127.0.0.1:${PORT}`).replace("sudo ./binome-worker worker", "./binome-worker connecter");
+  const ici = commande.replaceAll(/https:\/\/pc\.exemple\.ts\.net:\d+/g, `http://127.0.0.1:${PORT}`).replace("sudo ./binome-worker worker --paquets", "./binome-worker connecter");
   const outils = { cwd: maison, env: { HOME: maison, PATH: process.env.PATH, no_proxy: "127.0.0.1" } };
   execFileSync("sh", ["-c", `${ici} --worker --nom ferme --projets aucun`], outils);
   pc = spawn("./binome-worker", ["connecter"], { ...outils, stdio: "ignore" });
