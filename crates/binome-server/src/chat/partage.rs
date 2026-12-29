@@ -463,6 +463,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (chat, id, _) = chat_in(dir.path(), vec![]);
         let project = chat.inner.store.project(&id).unwrap();
+        assert!(chat.inner.machines.set(Default::default()).is_ok());
         let qui = Instance::de_cle("a1");
         assert!(chat.inner.channel_exists(qui.fil()));
         assert!(
