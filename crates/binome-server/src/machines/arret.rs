@@ -125,6 +125,9 @@ impl Arret {
     /// Recommencer ce qui a échoué ou, `quand_meme`, s'en passer.
     pub(crate) fn insister(&self, quand_meme: bool) {
         let bloque = matches!(self.etat.borrow().etape, Etape::Bloque(_));
+        if bloque {
+            self.passer(Etape::EnCours);
+        }
         if bloque || quand_meme {
             let _ = self.ordres.send(quand_meme);
         }
@@ -493,6 +496,8 @@ mod tests {
         let insister = async {
             bloque("non 1").await;
             arret.insister(false);
+            // Qui le relit aussitôt ne reçoit pas l'ancien refus.
+            assert_eq!(arret.etat().etape, Etape::EnCours);
             bloque("non 2").await;
             arret.insister(false);
         };

@@ -92,6 +92,25 @@ async fn a_thread_works_in_its_folder_and_shares_at_each_turn() {
     assert_eq!(e.lu("d.txt").as_deref(), Some("d\n"));
 }
 
+/// Un travail coupé en route n'est pas à partager : il attend le tour qui le finit.
+#[tokio::test]
+async fn a_failed_turn_shares_nothing_yet() {
+    let e = env(two_agents()).await;
+    let mut c = e.join("Maître").await;
+    let un = fil(&mut c, "Un", &["a2"]).await;
+    c.say_in(&un, "code:ecrit b.txt b\\n\nechoue").await;
+    c.expect("il échoue", |v| {
+        v["type"] == "message"
+            && v["message"]["channel"] == *un
+            && v["message"]["status"] == "error"
+    })
+    .await;
+    assert_eq!(e.lu_dans(&un, "b.txt").as_deref(), Some("b\n"));
+    assert_eq!(e.lu("b.txt"), None);
+    dans(&mut c, &un, "un mot").await;
+    assert_eq!(e.lu("b.txt").as_deref(), Some("b\n"));
+}
+
 #[tokio::test]
 async fn a_conflict_goes_back_to_its_author_before_the_answer_leaves() {
     let e = env(two_agents()).await;

@@ -90,6 +90,11 @@ mod tests {
     }
 
     #[test]
+    fn a_test_does_not_speak_to_the_system_journal() {
+        assert!(!au_journal_du_systeme());
+    }
+
+    #[test]
     fn the_vault_follows_the_environment() {
         let d = tempfile::tempdir().unwrap();
         let dossier = d.path().to_str().unwrap();
