@@ -70,9 +70,19 @@ impl Lance {
 
 /// Un faux programme.
 fn outil(dossier: &Path, nom: &str, script: &str) {
-    let ou = dossier.join(nom);
-    std::fs::write(&ou, format!("#!/bin/sh\n{script}\n")).unwrap();
-    std::fs::set_permissions(ou, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ecrit = dossier.join(format!("{nom}.texte"));
+    std::fs::write(&ecrit, format!("#!/bin/sh\n{script}\n")).unwrap();
+    poser(&ecrit, &dossier.join(nom));
+    std::fs::remove_file(ecrit).unwrap();
+}
+
+/// Copie un programme à lancer. Par un autre processus : écrit ici, il resterait
+/// ouvert dans un programme qu'un autre essai lance au même moment, et le
+/// système refuserait de le lancer (« Text file busy »).
+fn poser(source: &Path, ou: &Path) {
+    let mut c = Command::new("install");
+    let fait = c.args(["-m", "755"]).args([source, ou]).status().unwrap();
+    assert!(fait.success(), "{}", ou.display());
 }
 
 /// Ce que répond un Podman sans administrateur.
@@ -384,7 +394,7 @@ impl Pc {
     /// Le programme téléchargé, lancé : sa réussite, et tout ce qu'il dit.
     fn installer(&self, args: &[&str]) -> (bool, String) {
         let ici = self.maison.join("binome-pc");
-        std::fs::copy(env!("CARGO_BIN_EXE_binome"), &ici).unwrap();
+        poser(Path::new(env!("CARGO_BIN_EXE_binome")), &ici);
         let args = [&["connecter", "--installer"], args].concat();
         fini(&mut self.commande(&ici, &args))
     }
