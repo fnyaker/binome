@@ -122,7 +122,8 @@ test("en anglais, aucun écran ne garde de français", async ({ page }) => {
     ...plugins.flatMap((x) => [x, ...x.modeles]).flatMap((x) => [x.description, x.nom]),
     ...plugins.map((x) => x.auteur),
   ].filter(Boolean);
-  const permis = [...donnes, "Français", "Faux modèle", "Pour le test navigateur.", "Proposé, pas encore là."];
+  // Le plus long d'abord : « Fils » retiré de « Fils réglés » laisserait « réglés ».
+  const permis = [...donnes, "Français", "Faux modèle", "Pour le test navigateur.", "Proposé, pas encore là."].sort((a, b) => b.length - a.length);
   const voir = async (ou: string) => {
     for (const t of await lus(page)) {
       const reste = permis.reduce((r, nom) => r.replaceAll(nom, ""), t).replace(/“[^”]*”/g, "");
