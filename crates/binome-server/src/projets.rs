@@ -16,7 +16,7 @@ use binome_core::projets::{
 use binome_core::protocol::{ApprovalKind, Version};
 use binome_core::schema::ROOT_CANVAS;
 use binome_flux::{Flux, doc as doc_flux, livres};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::heritage::{MAX_AGENT_GUIDANCE, ProjectOptions};
 use binome_store::{ProjectAgent, ProjectInfo, Settings, Store};
 use serde::{Deserialize, Serialize};
@@ -241,7 +241,7 @@ impl Refus {
     fn texte(self) -> String {
         match self {
             Refus::Demande(t) | Refus::Deja(t) | Refus::Panne(t) => t,
-            Refus::Ferme => ARCHIVED_TOOL_TEXT.into(),
+            Refus::Ferme => dire(ARCHIVED_TOOL_TEXT).into(),
         }
     }
 }

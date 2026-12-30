@@ -236,7 +236,11 @@ impl Room {
 
     /// Refuse d'écrire dans un projet ouvert en lecture seule.
     fn modifiable(&self) -> anyhow::Result<()> {
-        anyhow::ensure!(!self.lecture_seule, "projet ouvert en lecture seule");
+        anyhow::ensure!(
+            !self.lecture_seule,
+            "{}",
+            tr!("projet ouvert en lecture seule")
+        );
         Ok(())
     }
 
@@ -421,7 +425,8 @@ impl Room {
         self.terminaux.arreter();
         self.langages.arreter();
         self.fermer_tunnels();
-        self.retouches.arreter_tout(self, "Le projet est fermé.");
+        self.retouches
+            .arreter_tout(self, tr!("Le projet est fermé."));
         self.broadcast_json(
             ENGINE_CONN,
             &ServerMsg::Closed {

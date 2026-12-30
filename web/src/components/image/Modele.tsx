@@ -53,7 +53,7 @@ function Destination(props: { m: Modeles; modele: ModelePret; quoi: "description
     <>
       <Show when={m.liste()!.length > 1}>
         <label class="image-ligne">
-          {tr("Modèle")}
+          {tr("Modèle||IA")}
           <Choix brut valeur={props.modele.id} options={m.liste()!.map((x) => ({ valeur: x.id, libelle: x.nom }))} onChange={m.choisir} />
         </label>
       </Show>

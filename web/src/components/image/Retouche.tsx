@@ -38,7 +38,7 @@ const DE_PRES = 4096;
 type Panneau = "outils" | "modele" | "script";
 const PANNEAUX: { id: Panneau; libelle: string; titre: string }[] = [
   { id: "outils", libelle: tr("Outils"), titre: tr("Des calculs exacts : rien n'est inventé") },
-  { id: "modele", libelle: tr("Modèle"), titre: tr("Un modèle d'images redessine d'après ta consigne") },
+  { id: "modele", libelle: tr("Modèle||IA"), titre: tr("Un modèle d'images redessine d'après ta consigne") },
   { id: "script", libelle: tr("Script"), titre: tr("ImageMagick ou Python, dans un conteneur") },
 ];
 
@@ -278,11 +278,11 @@ export default function Retouche(props: {
           })().catch(echouer),
       );
       await lire();
-      dire(tr("Image remplacée."), { libelle: tr("Annuler"), agir: () => void sync.undo.undo() });
+      dire(tr("Image remplacée."), { libelle: tr("Annuler||un geste"), agir: () => void sync.undo.undo() });
     });
   const revenir = () => {
     passer(avant()!, null, tr("retour à l'image d'avant"));
-    dire(tr("C'est l'image d'avant. L'autre est toujours dans le projet."), { libelle: tr("Annuler"), agir: () => void sync.undo.undo() });
+    dire(tr("C'est l'image d'avant. L'autre est toujours dans le projet."), { libelle: tr("Annuler||un geste"), agir: () => void sync.undo.undo() });
   };
 
   // ---- Un modèle, un script ----------------------------------------------------------------
@@ -470,7 +470,7 @@ export default function Retouche(props: {
             </div>
             <Show when={panneau() === "outils"}>
               <footer class="image-pied">
-                <Bouton nom="annuler" libelle={tr("Annuler")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
+                <Bouton nom="annuler" libelle={tr("Annuler||un geste")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
                 <Bouton nom="retablir" libelle={tr("Rétablir")} touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
                 <span class="image-pied-fin">
                   <button

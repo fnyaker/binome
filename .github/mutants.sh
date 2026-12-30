@@ -13,10 +13,14 @@
 #                               combien de mutants il reste
 #   lots <nombre>               affiche la liste JSON des lots pour ce nombre
 #   retenir <plan> <lots>       ajoute à <plan>/tues.txt ce que les lots ont tué
+#   nuit <machine> <machines> <jour>
+#                               affiche la tranche (« 17/192 ») d'une machine
 set -euo pipefail
 
 PAR_LOT=20
 LOTS_MAX=${LOTS_MAX:-16}
+# 22 000 mutants, 16 machines, deux minutes par mutant et six heures au plus.
+NUITS=12
 
 trier() {
   local plan=$1 fichier debut fin place nom texte
@@ -52,6 +56,11 @@ retenir() {
   find "$lots" -type f \( -name caught.txt -o -name unviable.txt \) -exec cat {} + |
     awk -F'\t' 'FILENAME == "-" { tue[$0]; next } $2 in tue { print $1 }' - "$plan/cles.tsv" |
     sort -u - "$plan/tues.txt" -o "$plan/tues.txt"
+}
+
+nuit() {
+  local machine=$1 machines=$2 jour=$3
+  echo "$((jour % NUITS * machines + machine))/$((NUITS * machines))"
 }
 
 "$@"

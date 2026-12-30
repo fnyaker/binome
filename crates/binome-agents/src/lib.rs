@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use binome_langue::tr;
 use serde::Serialize;
 use tokio::sync::RwLock;
 
@@ -134,7 +135,7 @@ pub fn acp_command(
                 args: vec!["-y".into(), exact(package, versions)],
                 env: adapter_env(spec, path_env, path),
             }),
-            None => Err(format!(
+            None => Err(tr!(
                 "{} passe par l'adaptateur ACP {package}, qui demande Node.js (npx introuvable)",
                 spec.name
             )),

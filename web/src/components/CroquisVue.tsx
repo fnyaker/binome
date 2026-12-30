@@ -126,7 +126,7 @@ export default function CroquisVue(props: {
     const avant = traits();
     c.effacer(avant.map((t) => t.id));
     avis.dire(trn(avant.length, "{n} forme : tout est effacé.", "{n} formes : tout est effacé."), {
-      libelle: tr("Annuler"),
+      libelle: tr("Annuler||un geste"),
       agir: () => ecrire(avant.map((t) => [t.id, t]), tr("croquis remis")),
     });
   };
@@ -149,7 +149,7 @@ export default function CroquisVue(props: {
             <div class="croquis-barre">
               <Outils c={c} />
               <span class="croquis-groupe">
-                <Bouton nom="annuler" libelle={tr("Annuler")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
+                <Bouton nom="annuler" libelle={tr("Annuler||un geste")} touche={touchesVues("annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()} />
                 <Bouton nom="retablir" libelle={tr("Rétablir")} touche={touchesVues("retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()} />
                 <MenuBouton icone="points" libelle={tr("Options du croquis")} taille={16}>
                   {(fermer) => (

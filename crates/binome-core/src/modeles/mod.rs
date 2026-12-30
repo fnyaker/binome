@@ -47,10 +47,10 @@ pub enum Niveau {
 impl Niveau {
     pub fn libelle(self) -> &'static str {
         match self {
-            Niveau::Livre => "livré",
+            Niveau::Livre => tr!("livré"),
             Niveau::Plugin => tr!("d'un plugin"),
-            Niveau::Commun => "commun à tous les projets",
-            Niveau::Projet => "du projet",
+            Niveau::Commun => tr!("commun à tous les projets"),
+            Niveau::Projet => tr!("du projet"),
         }
     }
 }
@@ -197,15 +197,15 @@ impl Modele {
     /// Un modèle lisible et utilisable, ou pourquoi il ne l'est pas.
     pub fn lire(v: &Value) -> Result<Modele, String> {
         let m: Modele =
-            serde_json::from_value(v.clone()).map_err(|e| format!("Modèle illisible : {e}"))?;
+            serde_json::from_value(v.clone()).map_err(|e| tr!("Modèle illisible : {e}"))?;
         if m.id.is_empty() || m.id != identifiant(&m.id) {
-            return Err(format!(
+            return Err(tr!(
                 "Id de modèle invalide : « {} » (minuscules, chiffres et tirets).",
                 m.id
             ));
         }
         if m.nom.trim().is_empty() {
-            return Err("Un modèle a un nom.".into());
+            return Err(tr!("Un modèle a un nom.").into());
         }
         if let Some(f) = &m.flux {
             let autre = Modele {
@@ -218,10 +218,10 @@ impl Modele {
                     ..m.clone()
                 }) != autre
             {
-                return Err("Un modèle de flux n'a que sa définition.".into());
+                return Err(tr!("Un modèle de flux n'a que sa définition.").into());
             }
             if f.to_string().len() > MAX_CODE {
-                return Err("Un modèle de flux fait 1 Mio au plus.".into());
+                return Err(tr!("Un modèle de flux fait 1 Mio au plus.").into());
             }
         }
         let code = m.code();
@@ -231,10 +231,10 @@ impl Modele {
             .sum::<usize>()
             > MAX_CODE
         {
-            return Err("Le code d'un modèle fait 1 Mio au plus.".into());
+            return Err(tr!("Le code d'un modèle fait 1 Mio au plus.").into());
         }
         for p in m.parametres.iter().filter(|p| !p.motif.is_empty()) {
-            Motif::lire(&p.motif).map_err(|e| format!("Paramètre « {} » : {e}", p.nom))?;
+            Motif::lire(&p.motif).map_err(|e| tr!("Paramètre « {} » : {e}", p.nom))?;
         }
         let valeurs = verifier(&m.parametres, &Map::new(), &Map::new())?;
         m.manifeste(&valeurs)?;

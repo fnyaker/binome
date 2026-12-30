@@ -1,5 +1,6 @@
 //! Connexion WebSocket d'un client à un projet.
 
+use binome_langue::tr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -73,9 +74,9 @@ async fn session(
     let mut actor = match hello {
         Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t)? {
             ClientMsg::Hello { actor } => essayeur.clone().unwrap_or_else(|| sanitize(actor)),
-            _ => anyhow::bail!("le premier message doit être hello"),
+            _ => anyhow::bail!("{}", tr!("le premier message doit être hello")),
         },
-        _ => anyhow::bail!("pas de hello"),
+        _ => anyhow::bail!("{}", tr!("pas de hello")),
     };
     let conn: ConnId = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
 
@@ -134,7 +135,7 @@ async fn session(
                     match msg? {
                         Message::Binary(b) => match Frame::decode(&b)? {
                             Frame::Update(u) => room.apply_remote(conn, &actor, &u)?,
-                            Frame::Snapshot(_) => anyhow::bail!("un client n'envoie pas d'instantané"),
+                            Frame::Snapshot(_) => anyhow::bail!("{}", tr!("un client n'envoie pas d'instantané")),
                         },
                         Message::Text(t) => match serde_json::from_str::<ClientMsg>(&t)? {
                             ClientMsg::Presence { state } => {

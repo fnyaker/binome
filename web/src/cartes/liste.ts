@@ -16,12 +16,12 @@ import { estCarteFlux } from "../flux/modele";
 import { estNavigateur } from "../navigateur";
 import { estHublot } from "../hublot/carte";
 import { iconeModele } from "../modeles";
-import { compter } from "../mots";
 import { estTerminal } from "../terminal";
 import { estQualite } from "../qualite";
 import type { ElementJSON } from "../schema";
+import { tr, trn } from "../langues/langue";
 
-export const TYPES: Record<string, string> = { portal: "Sous-canevas", carte: "Carte", note: "Note", cadre: "Cadre" };
+export const TYPES: Record<string, string> = { portal: tr("Sous-canevas"), carte: tr("Carte"), note: tr("Note"), cadre: tr("Cadre") };
 
 /** L'icône d'un élément, la même dans le canevas et dans la liste du téléphone. */
 export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): NomIcone {
@@ -47,21 +47,21 @@ export function iconeDe(e: Pick<ElementJSON, "kind" | "manifeste" | "modele">): 
 }
 
 function typeDe(e: ElementJSON): string {
-  if (apercuDe(e)) return "Aperçu";
-  if (estCode(e)) return "Code";
-  if (estTerminal(e)) return "Terminal";
-  if (estFichier(e)) return "Fichier";
-  if (estConnaissances(e)) return "Connaissances";
-  if (estMethodes(e)) return "Méthodes";
-  if (estRecherche(e)) return "Recherche";
-  if (estEquipe(e)) return "Équipe";
-  if (estTournoi(e)) return "Tournoi";
-  if (estCroquis(e)) return "Croquis";
-  if (estCarteImage(e)) return "Image";
-  if (estCarteFlux(e)) return "Flux";
-  if (estQualite(e)) return "Qualité";
-  if (estHublot(e)) return "Hublot";
-  return estNavigateur(e) ? "Navigateur" : (TYPES[e.kind] ?? TYPES.note);
+  if (apercuDe(e)) return tr("Aperçu");
+  if (estCode(e)) return tr("Code");
+  if (estTerminal(e)) return tr("Terminal");
+  if (estFichier(e)) return tr("Fichier");
+  if (estConnaissances(e)) return tr("Connaissances");
+  if (estMethodes(e)) return tr("Méthodes");
+  if (estRecherche(e)) return tr("Recherche");
+  if (estEquipe(e)) return tr("Équipe");
+  if (estTournoi(e)) return tr("Tournoi");
+  if (estCroquis(e)) return tr("Croquis");
+  if (estCarteImage(e)) return tr("Image");
+  if (estCarteFlux(e)) return tr("Flux");
+  if (estQualite(e)) return tr("Qualité");
+  if (estHublot(e)) return tr("Hublot");
+  return estNavigateur(e) ? tr("Navigateur") : (TYPES[e.kind] ?? TYPES.note);
 }
 
 export interface CarteListee {
@@ -78,7 +78,7 @@ export interface CarteListee {
 }
 
 /** La première ligne d'un texte, telle qu'elle nomme un élément. */
-export const titreDe = (e: Pick<ElementJSON, "text">) => e.text.trim().split("\n")[0].trim() || "Sans titre";
+export const titreDe = (e: Pick<ElementJSON, "text">) => e.text.trim().split("\n")[0].trim() || tr("Sans titre");
 
 /** Dans l'ordre de lecture, cadre par cadre ; `tout` : aussi ce que cachent les
  * cadres pliés. */
@@ -102,9 +102,12 @@ export function listeCartes(elements: Elements, canevas: string, tout = false): 
 export function nommer(elements: Elements, id: string): string {
   const e = elements[id];
   const c = cadreDe(elements, id);
-  const nom = `${typeDe(e)} : ${titreDe(e)}`;
-  if (estCadre(e)) return `${nom}, ${compter(membres(elements, id).length, "élément")}${e.plie ? ", plié" : ""}`;
-  return c ? `${nom}, dans le cadre ${titreDe(elements[c])}` : nom;
+  const nom = tr("{type} : {titre}", { type: typeDe(e), titre: titreDe(e) });
+  if (estCadre(e)) {
+    const n = membres(elements, id).length;
+    return e.plie ? trn(n, "{nom}, {n} élément, plié", "{nom}, {n} éléments, plié", { nom }) : trn(n, "{nom}, {n} élément", "{nom}, {n} éléments", { nom });
+  }
+  return c ? tr("{nom}, dans le cadre {titreDe}", { nom, titreDe: titreDe(elements[c]) }) : nom;
 }
 
 /** La place d'une carte parmi celles qui s'ouvrent en plein écran. */

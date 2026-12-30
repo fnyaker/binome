@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 
+use binome_langue::{dire, texte, tr};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -161,11 +162,11 @@ fn percent_encode(text: &str) -> String {
 /// `None` : rien à répondre (notification).
 pub async fn handle(s: &AppState, room: &Room, qui: &Instance, message: &Value) -> Option<Value> {
     let Some(object) = message.as_object() else {
-        return Some(failure(Value::Null, -32600, "Requête invalide."));
+        return Some(failure(Value::Null, -32600, tr!("Requête invalide.")));
     };
     let id = object.get("id").cloned();
     let Some(method) = object.get("method").and_then(Value::as_str) else {
-        return id.map(|id| failure(id, -32600, "Requête invalide : pas de méthode."));
+        return id.map(|id| failure(id, -32600, tr!("Requête invalide : pas de méthode.")));
     };
     // Sans identifiant, c'est une notification : on n'y répond pas.
     let id = id?;
@@ -178,7 +179,7 @@ pub async fn handle(s: &AppState, room: &Room, qui: &Instance, message: &Value) 
             Ok(result) => success(id, result),
             Err(message) => failure(id, -32602, &message),
         },
-        other => failure(id, -32601, &format!("Méthode inconnue : {other}")),
+        other => failure(id, -32601, &tr!("Méthode inconnue : {other}")),
     })
 }
 
@@ -251,108 +252,147 @@ fn tool_list() -> Value {
 }
 
 /// Lancer un flux, par `lancer_flux` ou par son propre outil.
-const LANCE_UN_FLUX: &str = "Lance un flux de travail";
+const LANCE_UN_FLUX: &str = texte!("Lance un flux de travail");
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
 pub(crate) const LIBELLES: [(&str, &str); 95] = [
-    ("ecrire", "Écrit un message"),
-    ("ouvrir_fil", "Ouvre un fil"),
-    ("fermer_fil", "Range un fil"),
-    ("lire_fil", "Relit la conversation"),
-    ("relire_dictee", "Relit le texte exact de ta dictée"),
-    ("lister_fils", "Regarde ses fils"),
-    ("lister_agents", "Regarde qui peut aider"),
-    ("lister_dossiers", "Regarde ses dossiers"),
-    ("lister_canevas", "Regarde les canevas"),
-    ("lire_canevas", "Lit le canevas"),
-    ("ajouter_note", "Ajoute une note au canevas"),
-    ("modifier_element", "Modifie un élément du canevas"),
-    ("supprimer_element", "Supprime un élément du canevas"),
-    ("creer_sous_canevas", "Crée un sous-canevas"),
-    ("creer_cadre", "Groupe des éléments dans un cadre"),
-    ("modifier_cadre", "Modifie un cadre"),
-    ("ranger", "Range le canevas"),
-    ("creer_carte", "Crée une carte"),
-    ("modifier_carte", "Modifie une carte"),
-    ("lire_carte", "Lit une carte"),
-    ("essayer_carte", "Essaie une carte"),
-    ("erreurs_carte", "Cherche les erreurs d'une carte"),
-    ("historique_carte", "Regarde l'historique d'une carte"),
-    ("revenir_carte", "Remet une carte à une version précédente"),
-    ("backend_carte", "Essaie le back-end d'une carte"),
-    ("lister_modeles", "Regarde les modèles de cartes"),
-    ("lire_modele", "Lit un modèle de carte"),
-    ("enregistrer_modele", "Enregistre un modèle de carte"),
-    ("guide_echanges", "Lit comment les cartes communiquent"),
-    ("appeler_carte", "Interroge une carte"),
-    ("publier_evenement", "Envoie un événement aux cartes"),
-    ("lire_evenements", "Lit les événements des cartes"),
-    ("lister_sujets", "Regarde les sujets des cartes"),
-    ("observer_element", "Surveille un élément du canevas"),
-    ("ne_plus_observer", "Arrête de surveiller un élément"),
-    ("lister_observations", "Regarde ce qui est surveillé"),
-    ("lister_recettes", "Regarde les recettes"),
-    ("lancer_recette", "Lance une recette"),
-    ("lire_journal", "Lit le journal d'une recette"),
-    ("arreter_recette", "Arrête une recette"),
-    ("deployer", "Lance les services du projet"),
-    ("remettre_donnees", "Remet les données d'essai à zéro"),
-    ("capturer_apercu", "Capture l'aperçu"),
-    ("demander_avis", "Demande ton avis sur l'aperçu"),
-    ("tester_version", "Relance les tests de la version montrée"),
-    ("noter_bug", "Note le test qui attrape un bug"),
-    ("ouvrir_page", "Ouvre une page dans son navigateur"),
-    ("lire_page", "Lit la page de son navigateur"),
-    ("agir_page", "Agit dans la page de son navigateur"),
-    ("voir_page", "Regarde la page de son navigateur"),
-    ("fermer_navigateur", "Ferme son navigateur"),
-    ("voir_bureau", "Regarde le bureau"),
-    ("agir_bureau", "Agit dans le bureau"),
-    ("lancer_bureau", "Lance un programme dans le bureau"),
+    ("ecrire", texte!("Écrit un message")),
+    ("ouvrir_fil", texte!("Ouvre un fil")),
+    ("fermer_fil", texte!("Range un fil")),
+    ("lire_fil", texte!("Relit la conversation")),
+    ("relire_dictee", texte!("Relit le texte exact de ta dictée")),
+    ("lister_fils", texte!("Regarde ses fils")),
+    ("lister_agents", texte!("Regarde qui peut aider")),
+    ("lister_dossiers", texte!("Regarde ses dossiers")),
+    ("lister_canevas", texte!("Regarde les canevas")),
+    ("lire_canevas", texte!("Lit le canevas")),
+    ("ajouter_note", texte!("Ajoute une note au canevas")),
+    ("modifier_element", texte!("Modifie un élément du canevas")),
+    (
+        "supprimer_element",
+        texte!("Supprime un élément du canevas"),
+    ),
+    ("creer_sous_canevas", texte!("Crée un sous-canevas")),
+    ("creer_cadre", texte!("Groupe des éléments dans un cadre")),
+    ("modifier_cadre", texte!("Modifie un cadre")),
+    ("ranger", texte!("Range le canevas")),
+    ("creer_carte", texte!("Crée une carte")),
+    ("modifier_carte", texte!("Modifie une carte")),
+    ("lire_carte", texte!("Lit une carte")),
+    ("essayer_carte", texte!("Essaie une carte")),
+    ("erreurs_carte", texte!("Cherche les erreurs d'une carte")),
+    (
+        "historique_carte",
+        texte!("Regarde l'historique d'une carte"),
+    ),
+    (
+        "revenir_carte",
+        texte!("Remet une carte à une version précédente"),
+    ),
+    ("backend_carte", texte!("Essaie le back-end d'une carte")),
+    ("lister_modeles", texte!("Regarde les modèles de cartes")),
+    ("lire_modele", texte!("Lit un modèle de carte")),
+    (
+        "enregistrer_modele",
+        texte!("Enregistre un modèle de carte"),
+    ),
+    (
+        "guide_echanges",
+        texte!("Lit comment les cartes communiquent"),
+    ),
+    ("appeler_carte", texte!("Interroge une carte")),
+    (
+        "publier_evenement",
+        texte!("Envoie un événement aux cartes"),
+    ),
+    ("lire_evenements", texte!("Lit les événements des cartes")),
+    ("lister_sujets", texte!("Regarde les sujets des cartes")),
+    (
+        "observer_element",
+        texte!("Surveille un élément du canevas"),
+    ),
+    (
+        "ne_plus_observer",
+        texte!("Arrête de surveiller un élément"),
+    ),
+    (
+        "lister_observations",
+        texte!("Regarde ce qui est surveillé"),
+    ),
+    ("lister_recettes", texte!("Regarde les recettes")),
+    ("lancer_recette", texte!("Lance une recette")),
+    ("lire_journal", texte!("Lit le journal d'une recette")),
+    ("arreter_recette", texte!("Arrête une recette")),
+    ("deployer", texte!("Lance les services du projet")),
+    (
+        "remettre_donnees",
+        texte!("Remet les données d'essai à zéro"),
+    ),
+    ("capturer_apercu", texte!("Capture l'aperçu")),
+    ("demander_avis", texte!("Demande ton avis sur l'aperçu")),
+    (
+        "tester_version",
+        texte!("Relance les tests de la version montrée"),
+    ),
+    ("noter_bug", texte!("Note le test qui attrape un bug")),
+    ("ouvrir_page", texte!("Ouvre une page dans son navigateur")),
+    ("lire_page", texte!("Lit la page de son navigateur")),
+    ("agir_page", texte!("Agit dans la page de son navigateur")),
+    ("voir_page", texte!("Regarde la page de son navigateur")),
+    ("fermer_navigateur", texte!("Ferme son navigateur")),
+    ("voir_bureau", texte!("Regarde le bureau")),
+    ("agir_bureau", texte!("Agit dans le bureau")),
+    ("lancer_bureau", texte!("Lance un programme dans le bureau")),
     (
         "fichiers_modifies_par_humain",
-        "Regarde les fichiers que tu as changés",
+        texte!("Regarde les fichiers que tu as changés"),
     ),
-    ("propositions", "Lit tes propositions"),
-    ("repondre_proposition", "Répond à ta proposition"),
-    ("montrer_fichier", "Te montre un fichier"),
-    ("annotations", "Lit tes annotations"),
-    ("repondre_annotation", "Répond à ton annotation"),
-    ("lire_document", "Lit un document des cartes"),
-    ("deposer_document", "Dépose un document pour les cartes"),
-    ("finir_tache", "Rend sa tâche"),
-    ("reserver_fichier", "Réserve des fichiers"),
-    ("liberer_fichier", "Libère des fichiers"),
-    ("diagnostics", "Cherche les erreurs du code"),
-    ("dessiner_croquis", "Dessine sur un croquis"),
-    ("creer_image", "Crée une image"),
-    ("retoucher_image", "Retouche une image"),
-    ("retoucher_par_modele", "Fait redessiner une image"),
-    ("suivre_image", "Attend une image"),
-    ("commiter", "Fait un commit"),
-    ("pousser", "Pousse les commits"),
-    ("recuperer", "Récupère les commits du distant"),
-    ("etat_copie", "Regarde où en est sa copie"),
-    ("mettre_a_jour_copie", "Met sa copie à jour"),
-    ("rendre_copie", "Rend son travail"),
-    ("partager", "Partage son travail"),
-    ("chercher", "Cherche dans le projet"),
-    ("lire_source", "Lit une source trouvée"),
-    ("retenir", "Retient une note pour le projet"),
-    ("oublier", "Oublie une note du projet"),
-    ("chercher_methode", "Cherche une méthode"),
-    ("lire_methode", "Lit une méthode"),
-    ("ecrire_methode", "Écrit une méthode"),
-    ("retirer_methode", "Retire une méthode"),
-    ("lister_flux", "Regarde les flux de travail"),
-    ("lire_flux", "Lit un flux de travail"),
+    ("propositions", texte!("Lit tes propositions")),
+    ("repondre_proposition", texte!("Répond à ta proposition")),
+    ("montrer_fichier", texte!("Te montre un fichier")),
+    ("annotations", texte!("Lit tes annotations")),
+    ("repondre_annotation", texte!("Répond à ton annotation")),
+    ("lire_document", texte!("Lit un document des cartes")),
+    (
+        "deposer_document",
+        texte!("Dépose un document pour les cartes"),
+    ),
+    ("finir_tache", texte!("Rend sa tâche")),
+    ("reserver_fichier", texte!("Réserve des fichiers")),
+    ("liberer_fichier", texte!("Libère des fichiers")),
+    ("diagnostics", texte!("Cherche les erreurs du code")),
+    ("dessiner_croquis", texte!("Dessine sur un croquis")),
+    ("creer_image", texte!("Crée une image")),
+    ("retoucher_image", texte!("Retouche une image")),
+    ("retoucher_par_modele", texte!("Fait redessiner une image")),
+    ("suivre_image", texte!("Attend une image")),
+    ("commiter", texte!("Fait un commit")),
+    ("pousser", texte!("Pousse les commits")),
+    ("recuperer", texte!("Récupère les commits du distant")),
+    ("etat_copie", texte!("Regarde où en est sa copie")),
+    ("mettre_a_jour_copie", texte!("Met sa copie à jour")),
+    ("rendre_copie", texte!("Rend son travail")),
+    ("partager", texte!("Partage son travail")),
+    ("chercher", texte!("Cherche dans le projet")),
+    ("lire_source", texte!("Lit une source trouvée")),
+    ("retenir", texte!("Retient une note pour le projet")),
+    ("oublier", texte!("Oublie une note du projet")),
+    ("chercher_methode", texte!("Cherche une méthode")),
+    ("lire_methode", texte!("Lit une méthode")),
+    ("ecrire_methode", texte!("Écrit une méthode")),
+    ("retirer_methode", texte!("Retire une méthode")),
+    ("lister_flux", texte!("Regarde les flux de travail")),
+    ("lire_flux", texte!("Lit un flux de travail")),
     ("lancer_flux", LANCE_UN_FLUX),
-    ("etat_execution", "Regarde où en est un flux"),
-    ("arreter_execution", "Arrête un flux"),
-    ("creer_flux", "Crée un flux de travail"),
-    ("modifier_flux", "Modifie un flux de travail"),
-    ("lister_options", "Regarde les options du projet"),
-    ("appliquer_option", "Propose une option pour le projet"),
+    ("etat_execution", texte!("Regarde où en est un flux")),
+    ("arreter_execution", texte!("Arrête un flux")),
+    ("creer_flux", texte!("Crée un flux de travail")),
+    ("modifier_flux", texte!("Modifie un flux de travail")),
+    ("lister_options", texte!("Regarde les options du projet")),
+    (
+        "appliquer_option",
+        texte!("Propose une option pour le projet"),
+    ),
 ];
 
 /// Les outils qui agissent hors du projet Binome (ils lancent ou arrêtent des
@@ -386,9 +426,12 @@ pub(crate) fn libelle(titre: &str) -> Option<&'static str> {
 pub(crate) fn libelle_de(nom: &str) -> Option<&'static str> {
     // Un flux ouvert aux agents a son outil, `flux_<nom>`.
     if nom.starts_with("flux_") {
-        return Some(LANCE_UN_FLUX);
+        return Some(dire(LANCE_UN_FLUX));
     }
-    LIBELLES.iter().find(|(n, _)| *n == nom).map(|(_, l)| *l)
+    LIBELLES
+        .iter()
+        .find(|(n, _)| *n == nom)
+        .map(|(_, l)| dire(l))
 }
 
 /// L'outil, nommé à part par le harness, est-il un outil de Binome qui n'a
@@ -412,76 +455,76 @@ fn channel_tools() -> Vec<Value> {
     let tools = json!([
         {
             "name": "ecrire",
-            "description": "Publie un message dans le fil principal (« fil ») ou dans un fil que tu as ouvert ou où tu travailles. Dans un fil à part, ceux qui y travaillent le reçoivent ; dans le principal, écris @Nom pour réveiller quelqu'un. Ta réponse, elle, va toujours dans le fil où tu es.",
+            "description": tr!("Publie un message dans le fil principal (« fil ») ou dans un fil que tu as ouvert ou où tu travailles. Dans un fil à part, ceux qui y travaillent le reçoivent ; dans le principal, écris @Nom pour réveiller quelqu'un. Ta réponse, elle, va toujours dans le fil où tu es."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
-                    "texte": { "type": "string", "description": "Le message à publier." }
+                    "fil": { "type": "string", "description": tr!("« fil » (le principal), ou le nom ou l'id d'un des tiens.") },
+                    "texte": { "type": "string", "description": tr!("Le message à publier.") }
                 },
                 "required": ["fil", "texte"]
             }
         },
         {
             "name": "ouvrir_fil",
-            "description": "Confie un travail à un agent dans un fil à part, avec un contexte neuf : à un autre agent, ou à toi-même (« moi ») pour travailler à deux endroits à la fois. Tu n'as pas besoin de demander à l'humain, qui voit et arrête ce qu'il veut. Regarde d'abord avec lister_agents ce que coûte chacun. La réponse te revient dans le fil où tu es : n'attends pas, continue ou finis. Rend ce que le travail devrait coûter.",
+            "description": tr!("Confie un travail à un agent dans un fil à part, avec un contexte neuf : à un autre agent, ou à toi-même (« moi ») pour travailler à deux endroits à la fois. Tu n'as pas besoin de demander à l'humain, qui voit et arrête ce qu'il veut. Regarde d'abord avec lister_agents ce que coûte chacun. La réponse te revient dans le fil où tu es : n'attends pas, continue ou finis. Rend ce que le travail devrait coûter."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Les noms de ceux qui y travaillent ; « moi » : toi. Un seul le plus souvent." },
-                    "mission": { "type": "string", "description": "Ce qu'il doit faire, avec tout ce qu'il doit savoir : il ne voit rien de ta conversation." },
-                    "nom": { "type": "string", "description": "Le nom du fil, en quelques mots (par défaut, ceux des agents)." },
-                    "effort": { "type": "string", "description": "L'effort de réflexion dans ce fil : bas pour un travail simple. Par défaut, celui de l'agent." },
-                    "role": { "type": "string", "description": "Le rôle à tenir dans ce fil (voir lister_agents), avec sa consigne et ses droits." },
-                    "copie": { "type": "boolean", "description": "Travailler dans une copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent." }
+                    "agents": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": tr!("Les noms de ceux qui y travaillent ; « moi » : toi. Un seul le plus souvent.") },
+                    "mission": { "type": "string", "description": tr!("Ce qu'il doit faire, avec tout ce qu'il doit savoir : il ne voit rien de ta conversation.") },
+                    "nom": { "type": "string", "description": tr!("Le nom du fil, en quelques mots (par défaut, ceux des agents).") },
+                    "effort": { "type": "string", "description": tr!("L'effort de réflexion dans ce fil : bas pour un travail simple. Par défaut, celui de l'agent.") },
+                    "role": { "type": "string", "description": tr!("Le rôle à tenir dans ce fil (voir lister_agents), avec sa consigne et ses droits.") },
+                    "copie": { "type": "boolean", "description": tr!("Travailler dans une copie des fichiers, rendue d'un bloc une fois acceptée : utile quand plusieurs écrivent en même temps. Par défaut, comme l'agent.") }
                 },
                 "required": ["agents", "mission"]
             }
         },
         {
             "name": "fermer_fil",
-            "description": "Range un fil dont tu n'as plus besoin, avec ceux qu'on a ouverts de là : ce qui y tourne s'arrête. Ses messages restent, et y écrire le rouvre.",
+            "description": tr!("Range un fil dont tu n'as plus besoin, avec ceux qu'on a ouverts de là : ce qui y tourne s'arrête. Ses messages restent, et y écrire le rouvre."),
             "inputSchema": {
                 "type": "object",
-                "properties": { "fil": { "type": "string", "description": "Le nom ou l'id du fil." } },
+                "properties": { "fil": { "type": "string", "description": tr!("Le nom ou l'id du fil.") } },
                 "required": ["fil"]
             }
         },
         {
             "name": "lire_fil",
-            "description": "Lit les derniers messages d'un fil, une ligne « [heure] auteur : texte » chacun.",
+            "description": tr!("Lit les derniers messages d'un fil, une ligne « [heure] auteur : texte » chacun."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "fil": { "type": "string", "description": "« fil » (le principal), ou le nom ou l'id d'un des tiens." },
-                    "nombre": { "type": "integer", "minimum": 1, "maximum": READ_MAX, "default": READ_DEFAULT, "description": "Nombre de messages à lire." }
+                    "fil": { "type": "string", "description": tr!("« fil » (le principal), ou le nom ou l'id d'un des tiens.") },
+                    "nombre": { "type": "integer", "minimum": 1, "maximum": READ_MAX, "default": READ_DEFAULT, "description": tr!("Nombre de messages à lire.") }
                 },
                 "required": ["fil"]
             }
         },
         {
             "name": "relire_dictee",
-            "description": "Rend la transcription exacte d'un message que l'humain a dit à voix haute et qu'un petit modèle a condensé. À utiliser si le texte condensé est ambigu.",
+            "description": tr!("Rend la transcription exacte d'un message que l'humain a dit à voix haute et qu'un petit modèle a condensé. À utiliser si le texte condensé est ambigu."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "message": { "type": "string", "description": "L'id donné avec le message ; absent : le dernier message dicté." }
+                    "message": { "type": "string", "description": tr!("L'id donné avec le message ; absent : le dernier message dicté.") }
                 }
             }
         },
         {
             "name": "lister_fils",
-            "description": "Liste le fil principal, ceux que tu as ouverts et ceux où tu travailles : qui y travaille, et s'il a fini.",
+            "description": tr!("Liste le fil principal, ceux que tu as ouverts et ceux où tu travailles : qui y travaille, et s'il a fini."),
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "lister_agents",
-            "description": "Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » ; ce que coûte une tâche moyenne et combien de fois le tien, dans combien de fils il travaille à la fois, et l'effort qui lui convient.",
+            "description": tr!("Liste les agents du projet : nom, harness et modèle ; « (toi) » marque ton entrée ; « au travail » ou « libre » ; ce que coûte une tâche moyenne et combien de fois le tien, dans combien de fils il travaille à la fois, et l'effort qui lui convient."),
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "lister_dossiers",
-            "description": "Donne ton dossier de travail et les dossiers du PC que l'humain partage avec toi : nom, emplacement, droit (lecture seule, ou lecture et écriture), et pourquoi un dossier est indisponible.",
+            "description": tr!("Donne ton dossier de travail et les dossiers du PC que l'humain partage avec toi : nom, emplacement, droit (lecture seule, ou lecture et écriture), et pourquoi un dossier est indisponible."),
             "inputSchema": { "type": "object", "properties": {} }
         }
     ]);
@@ -490,69 +533,69 @@ fn channel_tools() -> Vec<Value> {
 
 /// Les outils du canevas du projet.
 fn canvas_tools() -> Vec<Value> {
-    let canvas = json!({ "type": "string", "description": "Le canevas : son id ou son nom ; « root » ou « principal » pour le canevas principal (par défaut)." });
+    let canvas = json!({ "type": "string", "description": tr!("Le canevas : son id ou son nom ; « root » ou « principal » pour le canevas principal (par défaut).") });
     vec![
         json!({
             "name": "lister_canevas",
-            "description": "Liste l'arbre des canevas du projet (le canevas principal et ses sous-canevas) avec leur id et leur nombre d'éléments.",
+            "description": tr!("Liste l'arbre des canevas du projet (le canevas principal et ses sous-canevas) avec leur id et leur nombre d'éléments."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "lire_canevas",
-            "description": "Lit un canevas : une ligne par élément (note, carte, portail ou cadre) avec son id, sa position en pixels, sa taille, le cadre où il est et son texte.",
+            "description": tr!("Lit un canevas : une ligne par élément (note, carte, portail ou cadre) avec son id, sa position en pixels, sa taille, le cadre où il est et son texte."),
             "inputSchema": { "type": "object", "properties": { "canevas": canvas } }
         }),
         json!({
             "name": "ajouter_note",
-            "description": "Ajoute une note sur un canevas (220×140 pixels par défaut). Sans x ni y, elle prend la première place libre. L'humain voit la note apparaître en direct.",
+            "description": tr!("Ajoute une note sur un canevas (220×140 pixels par défaut). Sans x ni y, elle prend la première place libre. L'humain voit la note apparaître en direct."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "texte": { "type": "string", "description": "Le texte de la note." },
+                    "texte": { "type": "string", "description": tr!("Le texte de la note.") },
                     "canevas": canvas,
-                    "x": { "type": "number", "description": "Position horizontale en pixels (vers la droite)." },
-                    "y": { "type": "number", "description": "Position verticale en pixels (vers le bas)." },
-                    "largeur": { "type": "number", "minimum": 20, "description": "Largeur en pixels (220 par défaut)." },
-                    "hauteur": { "type": "number", "minimum": 20, "description": "Hauteur en pixels (140 par défaut)." }
+                    "x": { "type": "number", "description": tr!("Position horizontale en pixels (vers la droite).") },
+                    "y": { "type": "number", "description": tr!("Position verticale en pixels (vers le bas).") },
+                    "largeur": { "type": "number", "minimum": 20, "description": tr!("Largeur en pixels (220 par défaut).") },
+                    "hauteur": { "type": "number", "minimum": 20, "description": tr!("Hauteur en pixels (140 par défaut).") }
                 },
                 "required": ["texte"]
             }
         }),
         json!({
             "name": "modifier_element",
-            "description": "Modifie un élément : remplace son texte (le titre pour un portail ou un cadre), le déplace ou le redimensionne. Un cadre emporte son contenu ; un élément posé dans un cadre y entre. Donne au moins un champ en plus de l'id.",
+            "description": tr!("Modifie un élément : remplace son texte (le titre pour un portail ou un cadre), le déplace ou le redimensionne. Un cadre emporte son contenu ; un élément posé dans un cadre y entre. Donne au moins un champ en plus de l'id."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "L'id de l'élément (voir lire_canevas)." },
-                    "texte": { "type": "string", "description": "Le nouveau texte, qui remplace l'ancien." },
-                    "x": { "type": "number", "description": "Nouvelle position horizontale en pixels." },
-                    "y": { "type": "number", "description": "Nouvelle position verticale en pixels." },
-                    "largeur": { "type": "number", "minimum": 20, "description": "Nouvelle largeur en pixels." },
-                    "hauteur": { "type": "number", "minimum": 20, "description": "Nouvelle hauteur en pixels." }
+                    "id": { "type": "string", "description": tr!("L'id de l'élément (voir lire_canevas).") },
+                    "texte": { "type": "string", "description": tr!("Le nouveau texte, qui remplace l'ancien.") },
+                    "x": { "type": "number", "description": tr!("Nouvelle position horizontale en pixels.") },
+                    "y": { "type": "number", "description": tr!("Nouvelle position verticale en pixels.") },
+                    "largeur": { "type": "number", "minimum": 20, "description": tr!("Nouvelle largeur en pixels.") },
+                    "hauteur": { "type": "number", "minimum": 20, "description": tr!("Nouvelle hauteur en pixels.") }
                 },
                 "required": ["id"]
             }
         }),
         json!({
             "name": "supprimer_element",
-            "description": "Supprime une note ou un portail (supprimer un portail ne supprime pas son sous-canevas).",
+            "description": tr!("Supprime une note ou un portail (supprimer un portail ne supprime pas son sous-canevas)."),
             "inputSchema": {
                 "type": "object",
-                "properties": { "id": { "type": "string", "description": "L'id de l'élément (voir lire_canevas)." } },
+                "properties": { "id": { "type": "string", "description": tr!("L'id de l'élément (voir lire_canevas).") } },
                 "required": ["id"]
             }
         }),
         json!({
             "name": "creer_sous_canevas",
-            "description": "Crée un sous-canevas et le portail qui y mène, sur un canevas (le principal par défaut). Sans x ni y, le portail prend la première place libre.",
+            "description": tr!("Crée un sous-canevas et le portail qui y mène, sur un canevas (le principal par défaut). Sans x ni y, le portail prend la première place libre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "nom": { "type": "string", "description": "Le nom du sous-canevas." },
+                    "nom": { "type": "string", "description": tr!("Le nom du sous-canevas.") },
                     "parent": canvas,
-                    "x": { "type": "number", "description": "Position horizontale du portail en pixels." },
-                    "y": { "type": "number", "description": "Position verticale du portail en pixels." }
+                    "x": { "type": "number", "description": tr!("Position horizontale du portail en pixels.") },
+                    "y": { "type": "number", "description": tr!("Position verticale du portail en pixels.") }
                 },
                 "required": ["nom"]
             }
@@ -565,33 +608,33 @@ fn observation_tools() -> Vec<Value> {
     vec![
         json!({
             "name": "observer_element",
-            "description": "Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome ouvre pour toi un fil où « base » travaille, avec pour mission la consigne et ce qui s'est passé (action « fil »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer.",
+            "description": tr!("Observe un élément (id), un canevas (canevas) ou un sujet du bus des cartes (sujet) : quand l'humain a fini de le modifier, ou quand le sujet a été publié (après « delai » secondes de calme), tu reçois un message avec les changements ou les événements (action « notifier »), ou Binome ouvre pour toi un fil où « base » travaille, avec pour mission la consigne et ce qui s'est passé (action « fil »). Observer à nouveau la même chose met l'observation à jour. L'humain voit l'observation et peut la retirer."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "L'id de l'élément à observer (voir lire_canevas)." },
-                    "canevas": { "type": "string", "description": "Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent." },
-                    "sujet": { "type": "string", "description": "Ou un sujet du bus des cartes (voir lister_sujets) : chaque publication compte." },
-                    "action": { "type": "string", "enum": ["notifier", "fil"], "description": "notifier : un message pour toi ; fil : un fil où base travaille." },
-                    "consigne": { "type": "string", "description": "Ce qu'il faut faire des changements (jointe au message ou à la mission)." },
-                    "base": { "type": "string", "description": "Avec fil : le nom de l'agent qui y travaille (voir lister_agents), toi compris." },
-                    "delai": { "type": "number", "minimum": 0.1, "maximum": 3600, "description": "Secondes de calme avant le déclenchement (par défaut le réglage, 1 seconde)." }
+                    "id": { "type": "string", "description": tr!("L'id de l'élément à observer (voir lire_canevas).") },
+                    "canevas": { "type": "string", "description": tr!("Ou le canevas à observer : son id ou son nom ; tous ses éléments comptent.") },
+                    "sujet": { "type": "string", "description": tr!("Ou un sujet du bus des cartes (voir lister_sujets) : chaque publication compte.") },
+                    "action": { "type": "string", "enum": ["notifier", "fil"], "description": tr!("notifier : un message pour toi ; fil : un fil où base travaille.") },
+                    "consigne": { "type": "string", "description": tr!("Ce qu'il faut faire des changements (jointe au message ou à la mission).") },
+                    "base": { "type": "string", "description": tr!("Avec fil : le nom de l'agent qui y travaille (voir lister_agents), toi compris.") },
+                    "delai": { "type": "number", "minimum": 0.1, "maximum": 3600, "description": tr!("Secondes de calme avant le déclenchement (par défaut le réglage, 1 seconde).") }
                 },
                 "required": ["action"]
             }
         }),
         json!({
             "name": "ne_plus_observer",
-            "description": "Retire une de tes observations : son id, ou l'id de l'élément ou du canevas que tu observes.",
+            "description": tr!("Retire une de tes observations : son id, ou l'id de l'élément ou du canevas que tu observes."),
             "inputSchema": {
                 "type": "object",
-                "properties": { "id": { "type": "string", "description": "L'id de l'observation (voir lister_observations), ou de ce que tu observes." } },
+                "properties": { "id": { "type": "string", "description": tr!("L'id de l'observation (voir lister_observations), ou de ce que tu observes.") } },
                 "required": ["id"]
             }
         }),
         json!({
             "name": "lister_observations",
-            "description": "Liste les observations du projet : id, ce qui est observé, par qui, l'action, le délai et la consigne ; « (toi) » marque les tiennes.",
+            "description": tr!("Liste les observations du projet : id, ce qui est observé, par qui, l'action, le délai et la consigne ; « (toi) » marque les tiennes."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
     ]
@@ -608,7 +651,7 @@ async fn call_tool(
     let chat = room.chat();
     let name = params["name"]
         .as_str()
-        .ok_or("Requête invalide : pas de nom d'outil.")?;
+        .ok_or(tr!("Requête invalide : pas de nom d'outil."))?;
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
     let mut image = None;
@@ -626,16 +669,16 @@ async fn call_tool(
         _ if retire.is_some() => Err(retire.unwrap_or_default()),
         // Un projet archivé est en lecture seule pour les agents.
         write if WRITE_TOOLS.contains(&write) && chat.is_archived() => {
-            Err(ARCHIVED_TOOL_TEXT.to_string())
+            Err(dire(ARCHIVED_TOOL_TEXT).to_string())
         }
         ecrit if !roles::permis(ecrit) && chat.lecture_seule(qui) => {
-            Err(roles::LECTURE_SEULE.to_string())
+            Err(dire(roles::LECTURE_SEULE).to_string())
         }
         change if chat.refuse_en_plan(qui, change) => {
             Err(binome_langue::dire(conduire::PLAN_REFUS).to_string())
         }
         projet if HORS_COPIE.contains(&projet) && chat.en_copie(qui) => {
-            Err(HORS_COPIE_TEXTE.to_string())
+            Err(dire(HORS_COPIE_TEXTE).to_string())
         }
         // Le travail de son fil n'entre pas dans le projet : l'outil ne
         // verrait pas ce qu'il a fait.
@@ -725,7 +768,7 @@ async fn call_tool(
                         Ok(rendu.texte)
                     }
                     Some(Err(e)) => Err(e),
-                    None => return Err(format!("Outil inconnu : {other}")),
+                    None => return Err(tr!("Outil inconnu : {other}")),
                 }
             }
         },
@@ -740,9 +783,9 @@ async fn call_tool(
         name,
         &short(&args.to_string(), 500),
         &if is_error {
-            format!("erreur : {}", short(&text, 200))
+            tr!("erreur : {}", short(&text, 200))
         } else {
-            "ok".to_string()
+            tr!("ok").to_string()
         },
     );
     let mut content = vec![json!({ "type": "text", "text": text })];
@@ -767,15 +810,19 @@ async fn open_thread(chat: &Chat, qui: &Instance, args: &Value) -> Result<String
     let mission = text_arg(args, "mission")?;
     let agents: Vec<String> = args["agents"]
         .as_array()
-        .ok_or("Argument « agents » manquant ou invalide (liste de noms attendue).")?
+        .ok_or(tr!(
+            "Argument « agents » manquant ou invalide (liste de noms attendue)."
+        ))?
         .iter()
         .map(|n| n.as_str().map(String::from))
         .collect::<Option<_>>()
-        .ok_or("Argument « agents » invalide : des noms (texte) sont attendus.")?;
+        .ok_or(tr!(
+            "Argument « agents » invalide : des noms (texte) sont attendus."
+        ))?;
     let copie = match &args["copie"] {
         Value::Null => None,
         Value::Bool(b) => Some(*b),
-        _ => return Err("Argument « copie » invalide : true ou false est attendu.".into()),
+        _ => return Err(tr!("Argument « copie » invalide : true ou false est attendu.").into()),
     };
     let voulu = Voulu {
         agents,
@@ -791,7 +838,7 @@ async fn open_thread(chat: &Chat, qui: &Instance, args: &Value) -> Result<String
 pub(crate) fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args[key]
         .as_str()
-        .ok_or_else(|| format!("Argument « {key} » manquant ou invalide (texte attendu)."))
+        .ok_or_else(|| tr!("Argument « {key} » manquant ou invalide (texte attendu)."))
 }
 
 /// Un argument texte facultatif : absent ou nul → `None`.
@@ -799,7 +846,7 @@ pub(crate) fn opt_text_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a 
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text)),
-        Some(_) => Err(format!("Argument « {key} » invalide (texte attendu).")),
+        Some(_) => Err(tr!("Argument « {key} » invalide (texte attendu).")),
     }
 }
 
@@ -808,7 +855,7 @@ pub(crate) fn num_arg(args: &Value, key: &str) -> Result<Option<f64>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(n)) => Ok(n.as_f64()),
-        Some(_) => Err(format!("Argument « {key} » invalide (nombre attendu).")),
+        Some(_) => Err(tr!("Argument « {key} » invalide (nombre attendu).")),
     }
 }
 
@@ -819,7 +866,7 @@ fn count_arg(args: &Value) -> Result<usize, String> {
         Some(n) => n
             .as_u64()
             .map(|n| n as usize)
-            .ok_or_else(|| "Argument « nombre » invalide (entier attendu).".to_string()),
+            .ok_or_else(|| tr!("Argument « nombre » invalide (entier attendu).").to_string()),
     }
 }
 

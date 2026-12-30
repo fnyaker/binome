@@ -182,7 +182,7 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
             </Show>
           </button>
           <Show when={!f().aValider} fallback={
-            <button class="petit primary" onClick={() => ouvrir(p.id)}>{tr("Relire")}</button>
+            <button class="petit primary" onClick={() => ouvrir(p.id)}>{tr("Relire||vérifier")}</button>
           }>
             <button class="petit" aria-expanded={entreeDe(f()).length > 0 ? aLancer() === p.id : undefined} aria-label={tr("Lancer {nom}", { nom: f().nom })} onClick={() => lancer(f())}>
               <Icone nom="lecture" taille={16} />

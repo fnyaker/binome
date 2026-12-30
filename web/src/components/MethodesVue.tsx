@@ -114,13 +114,13 @@ export default function MethodesVue(props: {
     faire(async () => {
       const { version } = await api.retirer(m.source, m.nom);
       fermer();
-      avis.dire(tr("« {nom} » est retirée.", { nom: m.nom }), { libelle: tr("Annuler"), agir: () => void remettre(m, version.id) });
+      avis.dire(tr("« {nom} » est retirée.", { nom: m.nom }), { libelle: tr("Annuler||un geste"), agir: () => void remettre(m, version.id) });
     });
   const enregistree = (m: MethodeEntiere) => {
     ouvrir(cleDe(m));
     // La version d'avant ; une neuve n'en a pas.
     const avant = m.versions[0];
-    avis.dire(tr("« {nom} » est enregistrée.", { nom: m.nom }), avant && { libelle: tr("Annuler"), agir: () => void remettre(m, avant.id) });
+    avis.dire(tr("« {nom} » est enregistrée.", { nom: m.nom }), avant && { libelle: tr("Annuler||un geste"), agir: () => void remettre(m, avant.id) });
     relire();
   };
 

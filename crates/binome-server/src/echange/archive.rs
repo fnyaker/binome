@@ -6,6 +6,7 @@ use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
+use binome_langue::tr;
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -50,11 +51,12 @@ pub(crate) struct Archive<R> {
 }
 
 fn illisible(e: impl std::fmt::Display) -> String {
-    format!("Ce fichier est abîmé, ou ce n'est pas un fichier de Binome ({e}).")
+    tr!("Ce fichier est abîmé, ou ce n'est pas un fichier de Binome ({e}).")
 }
 
 fn trop_gros() -> String {
-    "Ce fichier contient plus que ce que Binome accepte de décompresser : import refusé.".into()
+    tr!("Ce fichier contient plus que ce que Binome accepte de décompresser : import refusé.")
+        .into()
 }
 
 /// Un chemin de l'archive, seulement s'il reste dans son dossier.
@@ -93,7 +95,7 @@ fn annoncees<R: Read + Seek>(source: &mut R) -> Result<usize, String> {
         .filter(|w| w.starts_with(b"PK\x05\x06"))
         .map(|w| usize::from(u16::from_le_bytes([w[10], w[11]])))
         .max()
-        .ok_or_else(|| illisible("sa fin manque"))
+        .ok_or_else(|| illisible(tr!("sa fin manque")))
 }
 
 impl<R: Read + Seek> Archive<R> {
@@ -130,15 +132,15 @@ impl<R: Read + Seek> Archive<R> {
             let genre = e.unix_mode().unwrap_or(0) & 0o170_000;
             // Ni lien, ni périphérique : un fichier ou un dossier.
             if ![0, 0o100_000, 0o040_000].contains(&genre) {
-                return Err(format!(
+                return Err(tr!(
                     "« {nom} » est un lien ou un périphérique : import refusé."
                 ));
             }
             let Some(chemin) = chemin_sur(&nom) else {
-                return Err(format!("Chemin interdit dans le fichier : « {nom} »."));
+                return Err(tr!("Chemin interdit dans le fichier : « {nom} »."));
             };
             if !vus.insert(chemin) {
-                return Err(format!("« {nom} » y est deux fois : import refusé."));
+                return Err(tr!("« {nom} » y est deux fois : import refusé."));
             }
         }
         Ok(())
@@ -212,7 +214,7 @@ impl<R: Read + Seek> Archive<R> {
     /// Extrait ces fichiers de `dossier` dans `vers`, un dossier neuf. Seul le
     /// droit d'exécution est gardé.
     pub fn extraire(&mut self, dossier: &str, noms: &[String], vers: &Path) -> Result<(), String> {
-        let ecrire = |e: io::Error| format!("Écriture impossible : {e}.");
+        let ecrire = |e: io::Error| tr!("Écriture impossible : {e}.");
         for nom in noms {
             let entier = format!("{dossier}{nom}");
             let (Some(i), Some(chemin)) = (self.zip.index_for_name(&entier), chemin_sur(nom))
@@ -262,7 +264,7 @@ impl<W: Write + Seek> Ecriture<W> {
         source: impl Read,
         executable: bool,
     ) -> Result<(), String> {
-        let panne = |e: &dyn std::fmt::Display| format!("Export impossible : {e}.");
+        let panne = |e: &dyn std::fmt::Display| tr!("Export impossible : {e}.");
         let o =
             SimpleFileOptions::default().unix_permissions(if executable { 0o755 } else { 0o644 });
         self.zip.start_file(nom, o).map_err(|e| panne(&e))?;
@@ -272,7 +274,7 @@ impl<W: Write + Seek> Ecriture<W> {
         self.total += lus;
         if lus > self.b.fichier || self.total > self.b.total || self.entrees > self.b.entrees {
             return Err(
-                "Ce projet est trop gros pour un seul fichier (3 Gio et 50 000 fichiers au plus, 512 Mio chacun) : exporte-le sans ses fichiers."
+                tr!("Ce projet est trop gros pour un seul fichier (3 Gio et 50 000 fichiers au plus, 512 Mio chacun) : exporte-le sans ses fichiers.")
                     .into(),
             );
         }
@@ -286,7 +288,7 @@ impl<W: Write + Seek> Ecriture<W> {
     pub fn finir(self) -> Result<W, String> {
         self.zip
             .finish()
-            .map_err(|e| format!("Export impossible : {e}."))
+            .map_err(|e| tr!("Export impossible : {e}."))
     }
 }
 

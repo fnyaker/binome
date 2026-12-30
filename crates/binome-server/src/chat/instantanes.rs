@@ -4,7 +4,7 @@
 
 use binome_core::Actor;
 use binome_core::protocol::MessageStatus;
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::ProjectAgent;
 use time::OffsetDateTime;
 
@@ -108,7 +108,7 @@ impl Chat {
     fn agent(&self, agent_id: &str) -> Result<ProjectAgent, String> {
         let project = self.project().ok_or(tr!("Projet illisible."))?;
         if project.archived {
-            return Err(securite::ARCHIVED_TEXT.into());
+            return Err(dire(securite::ARCHIVED_TEXT).into());
         }
         project
             .agents

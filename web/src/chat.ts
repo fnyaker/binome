@@ -3,6 +3,7 @@
 import type { ChoixAvis } from "./apercu";
 import { type Elements, estCadre, lecture, membres } from "./cadres";
 import type { ApprovalKind, ProjectAgent } from "./api";
+import { tr } from "./langues/langue";
 
 export type AuthorKind = "human" | "agent" | "system";
 export type MessageStatus = "streaming" | "done" | "cancelled" | "error";
@@ -402,12 +403,12 @@ export const hasRejectOption = (options: PermissionOption[]): boolean =>
   options.some((o) => o.kind === "reject_once" || o.kind === "reject_always");
 
 const STATE_LABELS: Record<AgentState, string> = {
-  idle: "prêt",
-  starting: "démarrage",
-  thinking: "réfléchit",
-  waiting: "attend ton accord",
-  needsAuth: "connexion requise",
-  error: "erreur",
+  idle: tr("prêt"),
+  starting: tr("démarrage"),
+  thinking: tr("réfléchit"),
+  waiting: tr("attend ton accord"),
+  needsAuth: tr("connexion requise"),
+  error: tr("erreur"),
 };
 
 export const agentStateLabel = (s: AgentState): string => STATE_LABELS[s];
@@ -475,7 +476,7 @@ export function contextFromSelection(p: ContextSource, ids: string[]): ContextIt
     const doc = p.documents[id];
     if (el && estCadre(el)) {
       const dedans = lecture(p.elements, membres(p.elements, id)).map((m) => p.elements[m].text.trim());
-      const title = clip(el.text.trim().split("\n")[0].trim(), MAX_TITLE) || "Cadre sans titre";
+      const title = clip(el.text.trim().split("\n")[0].trim(), MAX_TITLE) || tr("Cadre sans titre");
       out.push({ id, kind: "note", title, text: clip([title, ...dedans.filter(Boolean)].join("\n"), MAX_CONTEXT) });
     } else if (el && el.kind === "portal") {
       const target = el.target ? p.canvases[el.target] : undefined;
@@ -488,9 +489,9 @@ export function contextFromSelection(p: ContextSource, ids: string[]): ContextIt
       out.push({ id, kind: "canvas", title: target?.name ?? el.text, text: clip(text, MAX_CONTEXT) });
     } else if (el) {
       const title = clip(el.text.split("\n")[0], MAX_TITLE);
-      out.push({ id, kind: "note", title: title || "Note vide", text: clip(el.text, MAX_CONTEXT) });
+      out.push({ id, kind: "note", title: title || tr("Note vide"), text: clip(el.text, MAX_CONTEXT) });
     } else if (doc) {
-      out.push({ id, kind: "document", title: doc.title || "Sans titre", text: clip(doc.body, MAX_CONTEXT) });
+      out.push({ id, kind: "document", title: doc.title || tr("Sans titre"), text: clip(doc.body, MAX_CONTEXT) });
     }
   }
   return out;

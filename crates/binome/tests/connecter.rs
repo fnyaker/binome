@@ -1062,11 +1062,22 @@ async fn un_arret_bloque_laisse_choisir() {
     assert_eq!(vu["restes"], json!([]));
     fil.attendre("la reprise", parti).await;
     fil.reponse().await;
-    assert_eq!(m.lu("compte.txt"), m.la_bas("compte.txt"));
+    // Rien n'a été figé : des lignes ont pu s'écrire là-bas après l'envoi.
+    let tardif = m.la_bas("compte.txt") + "après l'envoi\n";
+    std::fs::write(m.miroir().join("compte.txt"), tardif).unwrap();
+    let (lu, la_bas) = (m.lu("compte.txt"), m.la_bas("compte.txt"));
+    assert!(
+        !lu.is_empty() && la_bas.starts_with(&lu),
+        "{lu}\n---\n{la_bas}"
+    );
 
-    // Resté allumé, il peut resservir.
+    // Resté allumé, il peut resservir, et ce qui manquait revient.
     std::fs::remove_file(m.outils.join("gel-casse")).unwrap();
     m.s.api("DELETE", &route, json!({})).await;
+    attendre("le travail resté sur le PC", async || {
+        m.lu("compte.txt") == m.la_bas("compte.txt")
+    })
+    .await;
     fil.dire("/vider").await;
     fil.dire("longtemps").await;
     m.au_travail().await;

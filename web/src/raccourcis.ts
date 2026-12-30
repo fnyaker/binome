@@ -17,6 +17,8 @@ export interface Raccourci {
 }
 
 export const GROUPES: Groupe[] = ["Partout", "Canevas", "Fil"];
+/** Le nom d'un groupe, tel qu'on le montre. */
+export const NOM_GROUPE: Record<Groupe, string> = { Partout: tr("Partout"), Canevas: tr("Canevas"), Fil: tr("Fil") };
 const TOUTES = ACTIONS as readonly Action[];
 
 const regleAilleurs = (a: Action) => typeof a.touches === "object" && "reglage" in a.touches;
@@ -26,9 +28,9 @@ export const REGLABLES = TOUTES.filter((a) => typeof a.touches === "object" && "
 const PAR_RANG = [...TOUTES.filter(regleAilleurs), ...REGLABLES];
 
 export function raccourcis(regles: Regles | null): { titre: string; lignes: Raccourci[] }[] {
-  return GROUPES.map((titre) => ({
-    titre,
-    lignes: TOUTES.filter((a) => a.groupe === titre).flatMap((a) => {
+  return GROUPES.map((groupe) => ({
+    titre: NOM_GROUPE[groupe],
+    lignes: TOUTES.filter((a) => a.groupe === groupe).flatMap((a) => {
       const touches = touchesDe(a, regles);
       return touches ? [{ geste: a.nom, touches: dite(touches) }] : [];
     }),

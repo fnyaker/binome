@@ -94,7 +94,7 @@ export default function RolesSection(props: {
               <For each={["model", "thought_level"] as const}>
                 {(categorie) => {
                   const cle = categorie === "model" ? "model" : "effort";
-                  const nom = categorie === "model" ? tr("Modèle") : tr("Effort");
+                  const nom = categorie === "model" ? tr("Modèle||IA") : tr("Effort");
                   return (
                     <Champ nom={nom}>
                       {(l) => (

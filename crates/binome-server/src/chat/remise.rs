@@ -4,6 +4,7 @@
 
 use binome_core::protocol::MessageStatus;
 use binome_core::{Actor, ActorKind};
+use binome_langue::dire;
 use binome_store::roles::Role;
 
 use super::{Chat, Instance, MAIN_CHANNEL, new_message, securite};
@@ -84,7 +85,7 @@ impl Chat {
         if project.archived {
             if human && !st.archived_told {
                 st.archived_told = true;
-                inner.post_system(&mut st, securite::ARCHIVED_TEXT);
+                inner.post_system(&mut st, dire(securite::ARCHIVED_TEXT));
             }
             return false;
         }

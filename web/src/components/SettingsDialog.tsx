@@ -58,6 +58,7 @@ import SecretsSection from "./SecretsSection";
 import ServeursMcpSection from "./ServeursMcpSection";
 import ServicesSection from "./ServicesSection";
 import VoixSection from "./VoixSection";
+import { tr } from "../langues/langue";
 
 const THEMES = THEME_CHOICES.map((c) => ({ valeur: c.value, libelle: c.label }));
 /** Les demandes qui peuvent aussi se refuser d'office. */
@@ -139,7 +140,7 @@ export default function SettingsDialog(props: {
 
   const general = (s: () => Settings) => (
     <Groupe>
-      <Ligne nom="Ton nom">
+      <Ligne nom={tr("Ton nom")}>
         {(l) => (
           <input
             {...l}
@@ -152,28 +153,28 @@ export default function SettingsDialog(props: {
         )}
       </Ligne>
       <ChampLangue onChange={(language) => tenter({ ...s(), language })} />
-      <Ligne nom="Thème">
+      <Ligne nom={tr("Thème")}>
         {(l) => <Choix {...l} valeur={s().theme} options={THEMES} onChange={(v) => save({ ...s(), theme: v as Settings["theme"] })} />}
       </Ligne>
-      <AccentField label="Accent" inherit="Citron vert" value={s().accent} onChange={(accent) => save({ ...s(), accent })} />
+      <AccentField label={tr("Accent")} inherit={tr("Citron vert")} value={s().accent} onChange={(accent) => save({ ...s(), accent })} />
     </Groupe>
   );
 
   const couts = (s: () => Settings) => (
     <Groupe>
-      <Ligne nom="Budget" aide={`Ce que tous tes projets réunis peuvent dépenser. ${AIDE_BUDGET}`} large sansChamp>
-        {() => <ChampBudget label="Budget de l'application" valeur={s().budget} onChange={(b) => save({ ...s(), budget: b ?? { period: "month" } })} />}
+      <Ligne nom={tr("Budget")} aide={tr("Ce que tous tes projets réunis peuvent dépenser. {AIDE_BUDGET}", { AIDE_BUDGET })} large sansChamp>
+        {() => <ChampBudget label={tr("Budget de l'application")} valeur={s().budget} onChange={(b) => save({ ...s(), budget: b ?? { period: "month" } })} />}
       </Ligne>
-      <Ligne nom="Prévenir à partir de ($, 0 : jamais)" aide="Une seule fois, dans le fil, quand la dépense totale y arrive.">
+      <Ligne nom={tr("Prévenir à partir de ($, 0 : jamais)")} aide={tr("Une seule fois, dans le fil, quand la dépense totale y arrive.")}>
         {(l) => <Nombre {...l} min={0} max={1_000_000} pas={0.01} valeur={s().costAlert / 100} onChange={(n) => save({ ...s(), costAlert: Math.round(n * 100) })} />}
       </Ligne>
       <Ligne
-        nom="Mode économie à partir de (% de l'abonnement, 0 : jamais)"
-        aide="Au-delà, les agents te répondent toujours, mais ce qu'ils se demandent entre eux attend le renouvellement."
+        nom={tr("Mode économie à partir de (% de l'abonnement, 0 : jamais)")}
+        aide={tr("Au-delà, les agents te répondent toujours, mais ce qu'ils se demandent entre eux attend le renouvellement.")}
       >
         {(l) => <Nombre {...l} min={0} max={100} valeur={s().economyAt} onChange={(economyAt) => save({ ...s(), economyAt })} />}
       </Ligne>
-      <Ligne nom="Reprendre seul au renouvellement de l'abonnement" aide="Sinon, c'est toi qui dis de reprendre.">
+      <Ligne nom={tr("Reprendre seul au renouvellement de l'abonnement")} aide={tr("Sinon, c'est toi qui dis de reprendre.")}>
         {(l) => <input {...l} type="checkbox" checked={s().economyResume} onChange={(e) => save({ ...s(), economyResume: e.currentTarget.checked })} />}
       </Ligne>
     </Groupe>
@@ -187,13 +188,13 @@ export default function SettingsDialog(props: {
           {errorText(harnesses.error)}
         </p>
       </Show>
-      <Groupe titre="Travail des agents">
-        <Ligne nom="Consigne des agents" aide={AIDE_CONSIGNE} large>
+      <Groupe titre={tr("Travail des agents")}>
+        <Ligne nom={tr("Consigne des agents")} aide={AIDE_CONSIGNE} large>
           {(l) => (
             <ChampConsigne {...l} valeur={s().agentGuidance} onChange={(agentGuidance) => save({ ...s(), agentGuidance })} />
           )}
         </Ligne>
-        <Ligne nom="Dossier de travail des agents" aide={AIDE_DOSSIERS}>
+        <Ligne nom={tr("Dossier de travail des agents")} aide={AIDE_DOSSIERS}>
           {(l) => (
             <Choix
               {...l}
@@ -204,29 +205,29 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)"
-          aide="Un agent réserve ce qu'il change ; les autres le savent, et le fil te dit si l'un d'eux y écrit quand même."
+          nom={tr("Fichier réservé : se libère après (minutes sans nouvelles de l'agent, 0 : jamais)")}
+          aide={tr("Un agent réserve ce qu'il change ; les autres le savent, et le fil te dit si l'un d'eux y écrit quand même.")}
         >
           {(l) => (
             <Nombre {...l} min={0} max={10_080} valeur={s().reserveMinutes} onChange={(reserveMinutes) => save({ ...s(), reserveMinutes })} />
           )}
         </Ligne>
-        <Ligne nom="Relances d'un harness qui plante" aide="Ensuite, le modèle de secours s'il y en a un ; sinon l'agent s'arrête et te prévient.">
+        <Ligne nom={tr("Relances d'un harness qui plante")} aide={tr("Ensuite, le modèle de secours s'il y en a un ; sinon l'agent s'arrête et te prévient.")}>
           {(l) => (
             <Nombre {...l} min={0} max={5} valeur={s().harnessRestarts} onChange={(harnessRestarts) => save({ ...s(), harnessRestarts })} />
           )}
         </Ligne>
-        <Ligne nom="Modèles de secours" aide={AIDE_SECOURS} large sansChamp>
+        <Ligne nom={tr("Modèles de secours")} aide={AIDE_SECOURS} large sansChamp>
           {() => (
             <ChampSecours
-              label="Modèles de secours"
+              label={tr("Modèles de secours")}
               harness={actifs()}
               valeur={s().modelFallback}
               onChange={(modelFallback) => save({ ...s(), modelFallback })}
             />
           )}
         </Ligne>
-        <Ligne nom="Retour au premier modèle (minutes, 0 : à la demande)">
+        <Ligne nom={tr("Retour au premier modèle (minutes, 0 : à la demande)")}>
           {(l) => (
             <Nombre
               {...l}
@@ -237,10 +238,10 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
-        <Ligne nom="Échanges entre agents avant pause">
+        <Ligne nom={tr("Échanges entre agents avant pause")}>
           {(l) => <Nombre {...l} min={1} valeur={s().relayLimit} onChange={(n) => save(withRelayLimit(s(), n))} />}
         </Ligne>
-        <Ligne nom="Délai des observations (ms)" aide="Calme attendu avant de prévenir l'agent.">
+        <Ligne nom={tr("Délai des observations (ms)")} aide={tr("Calme attendu avant de prévenir l'agent.")}>
           {(l) => (
             <Nombre
               {...l}
@@ -253,10 +254,10 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
       </Groupe>
-      <Groupe titre="Versions montrées">
+      <Groupe titre={tr("Versions montrées")}>
         <Ligne
-          nom="Montrer une version avant tous les tests"
-          aide="L'agent te montre l'application dès que l'essentiel marche. Rien n'est fini avant ton avis et des tests réussis."
+          nom={tr("Montrer une version avant tous les tests")}
+          aide={tr("L'agent te montre l'application dès que l'essentiel marche. Rien n'est fini avant ton avis et des tests réussis.")}
         >
           {(l) => (
             <input
@@ -268,8 +269,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Tests complets d'une version montrée"
-          aide="La recette « tester » du projet, en arrière-plan, sur une copie du code. Elle s'arrête si tu rejettes la version."
+          nom={tr("Tests complets d'une version montrée")}
+          aide={tr("La recette « tester » du projet, en arrière-plan, sur une copie du code. Elle s'arrête si tu rejettes la version.")}
         >
           {(l) => (
             <Choix
@@ -280,14 +281,14 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
-        <Ligne nom="Versions montrées en attente de ton avis" aide="Au-delà, l'agent attend ta réponse avant de montrer autre chose.">
+        <Ligne nom={tr("Versions montrées en attente de ton avis")} aide={tr("Au-delà, l'agent attend ta réponse avant de montrer autre chose.")}>
           {(l) => (
             <Nombre {...l} min={1} max={10} valeur={s().previewPending} onChange={(n) => save({ ...s(), previewPending: n })} />
           )}
         </Ligne>
         <Ligne
-          nom="Te demander avant de retirer ou changer un test"
-          aide="Une version dont des tests ont disparu n'est prête qu'une fois acceptée dans la carte Aperçu."
+          nom={tr("Te demander avant de retirer ou changer un test")}
+          aide={tr("Une version dont des tests ont disparu n'est prête qu'une fois acceptée dans la carte Aperçu.")}
         >
           {(l) => (
             <input
@@ -299,8 +300,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Minutes données à éprouver les tests d'une bonne version"
-          aide="Binome glisse de petits défauts dans une copie du code changé, et signale ceux qu'aucun test ne voit. De lui-même en conteneur seulement ; 0 : seulement quand tu le demandes."
+          nom={tr("Minutes données à éprouver les tests d'une bonne version")}
+          aide={tr("Binome glisse de petits défauts dans une copie du code changé, et signale ceux qu'aucun test ne voit. De lui-même en conteneur seulement ; 0 : seulement quand tu le demandes.")}
         >
           {(l) => (
             <Nombre {...l} min={0} max={120} valeur={s().defectMinutes} onChange={(n) => save({ ...s(), defectMinutes: n })} />
@@ -312,28 +313,28 @@ export default function SettingsDialog(props: {
 
   const securite = (s: () => Settings) => (
     <section class="securite">
-      <Groupe titre="Droits des agents" aide="Pour tous les projets ; chaque projet et chaque agent peut les remplacer.">
-        <Ligne nom="Outils de Binome" aide={AIDE_FAMILLES} large sansChamp>
-          {() => <Familles label="Outils de Binome" retirees={s().toolsOff} onChange={(toolsOff) => save({ ...s(), toolsOff })} />}
+      <Groupe titre={tr("Droits des agents")} aide={tr("Pour tous les projets ; chaque projet et chaque agent peut les remplacer.")}>
+        <Ligne nom={tr("Outils de Binome")} aide={AIDE_FAMILLES} large sansChamp>
+          {() => <Familles label={tr("Outils de Binome")} retirees={s().toolsOff} onChange={(toolsOff) => save({ ...s(), toolsOff })} />}
         </Ligne>
-        <Ligne nom="Commandes interdites" aide={AIDE_COMMANDES}>
-          {(l) => <Motifs {...l} exemple="docker *" valeur={s().commandBlock} onChange={(commandBlock) => save({ ...s(), commandBlock })} />}
+        <Ligne nom={tr("Commandes interdites")} aide={AIDE_COMMANDES}>
+          {(l) => <Motifs {...l} exemple={tr("docker *")} valeur={s().commandBlock} onChange={(commandBlock) => save({ ...s(), commandBlock })} />}
         </Ligne>
-        <Ligne nom="Commandes toujours demandées" aide={AIDE_DEMANDEES}>
-          {(l) => <Motifs {...l} exemple="git push" valeur={s().commandAsk} onChange={(commandAsk) => save({ ...s(), commandAsk })} />}
+        <Ligne nom={tr("Commandes toujours demandées")} aide={AIDE_DEMANDEES}>
+          {(l) => <Motifs {...l} exemple={tr("git push")} valeur={s().commandAsk} onChange={(commandAsk) => save({ ...s(), commandAsk })} />}
         </Ligne>
       </Groupe>
       <Groupe
-        titre="Approbations"
-        aide="Un accord donné « la première fois » est retenu par projet : il s'oublie dans les réglages du projet, «&nbsp;Comportement&nbsp;»."
+        titre={tr("Approbations")}
+        aide={tr("Un accord donné « la première fois » est retenu par projet : il s'oublie dans les réglages du projet, «\u00a0Comportement\u00a0».")}
       >
         <For each={APPROVAL_KINDS}>
           {(k) => (
-            <Ligne nom={k.label} cle={`Approbation : ${k.label}`}>
+            <Ligne nom={k.label} cle={tr("Approbation : {label}", { label: k.label })}>
               {(l) => (
                 <Choix
                   {...l}
-                  label={`Approbation : ${k.label}`}
+                  label={tr("Approbation : {label}", { label: k.label })}
                   valeur={s().approvals[k.kind] ?? "ask"}
                   options={MODES_APPROBATION}
                   onChange={(v) => save({ ...s(), approvals: { ...s().approvals, [k.kind]: v as "ask" } })}
@@ -344,11 +345,11 @@ export default function SettingsDialog(props: {
         </For>
         <For each={DEMANDES_A_PART}>
           {(d) => (
-            <Ligne nom={d.nom} cle={`Approbation : ${d.nom}`}>
+            <Ligne nom={d.nom} cle={tr("Approbation : {nom}", { nom: d.nom })}>
               {(l) => (
                 <Choix
                   {...l}
-                  label={`Approbation : ${d.nom}`}
+                  label={tr("Approbation : {nom}", { nom: d.nom })}
                   valeur={s()[d.cle]}
                   options={MODES_OPTIONS}
                   onChange={(v) => save({ ...s(), [d.cle]: v as ProjectOptions })}
@@ -358,9 +359,9 @@ export default function SettingsDialog(props: {
           )}
         </For>
       </Groupe>
-      <Groupe titre="Isolation des agents">
+      <Groupe titre={tr("Isolation des agents")}>
         <Ligne
-          nom="Conteneurs"
+          nom={tr("Conteneurs")}
           aide={<Show when={discovery()}>{(d) => <span class="container-status">{containerStatus(d().containerRuntimes)}</span>}</Show>}
         >
           {(l) => (
@@ -372,60 +373,60 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
-        <Ligne nom="Processeurs par conteneur">
+        <Ligne nom={tr("Processeurs par conteneur")}>
           {(l) => (
             <LimitField
               {...l}
-              label="Processeurs par conteneur"
+              label={tr("Processeurs par conteneur")}
               value={s().cpus}
               min={1}
-              auto="Automatique (moitié des cœurs)"
+              auto={tr("Automatique (moitié des cœurs)")}
               onChange={(cpus) => save({ ...s(), cpus })}
             />
           )}
         </Ligne>
-        <Ligne nom="Mémoire par conteneur (Mo)">
+        <Ligne nom={tr("Mémoire par conteneur (Mo)")}>
           {(l) => (
             <LimitField
               {...l}
-              label="Mémoire par conteneur"
+              label={tr("Mémoire par conteneur")}
               value={s().memory}
               min={64}
-              auto="Automatique (4 Go)"
+              auto={tr("Automatique (4 Go)")}
               onChange={(memory) => save({ ...s(), memory })}
             />
           )}
         </Ligne>
         <Ligne
-          nom="Cœurs offerts aux conteneurs"
-          aide="Pour tous les projets ensemble. Quand tout est pris, un agent ou une recette attend, et dit pourquoi."
+          nom={tr("Cœurs offerts aux conteneurs")}
+          aide={tr("Pour tous les projets ensemble. Quand tout est pris, un agent ou une recette attend, et dit pourquoi.")}
         >
           {(l) => (
             <LimitField
               {...l}
-              label="Cœurs offerts aux conteneurs"
+              label={tr("Cœurs offerts aux conteneurs")}
               value={s().machineCores}
               min={1}
-              auto="Automatique (le double des cœurs)"
+              auto={tr("Automatique (le double des cœurs)")}
               onChange={(machineCores) => save({ ...s(), machineCores })}
             />
           )}
         </Ligne>
-        <Ligne nom="Mémoire offerte aux conteneurs (Mo)" aide="Pour tous les projets ensemble.">
+        <Ligne nom={tr("Mémoire offerte aux conteneurs (Mo)")} aide={tr("Pour tous les projets ensemble.")}>
           {(l) => (
             <LimitField
               {...l}
-              label="Mémoire offerte aux conteneurs"
+              label={tr("Mémoire offerte aux conteneurs")}
               value={s().machineMemory}
               min={1024}
-              auto="Automatique (toute la mémoire)"
+              auto={tr("Automatique (toute la mémoire)")}
               onChange={(machineMemory) => save({ ...s(), machineMemory })}
             />
           )}
         </Ligne>
         <Ligne
-          nom="Applications à fenêtre"
-          aide="Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris."
+          nom={tr("Applications à fenêtre")}
+          aide={tr("Une recette « ecran ». Sur ton bureau, elle voit ce que ton bureau laisse voir à ses fenêtres, micro compris.")}
         >
           {(l) => (
             <Choix
@@ -437,8 +438,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Podman dans les conteneurs"
-          aide="Un agent y lance ses propres conteneurs, sans droit de plus sur le PC. Il faut Podman, et une image plus lourde."
+          nom={tr("Podman dans les conteneurs")}
+          aide={tr("Un agent y lance ses propres conteneurs, sans droit de plus sur le PC. Il faut Podman, et une image plus lourde.")}
         >
           {(l) => (
             <input
@@ -450,8 +451,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Un conteneur par projet"
-          aide="À l'essai. Les agents, les recettes et les services d'un projet tournent ensemble dans un conteneur à lui. Il faut Podman 5 ou Docker 26, sans administrateur."
+          nom={tr("Un conteneur par projet")}
+          aide={tr("À l'essai. Les agents, les recettes et les services d'un projet tournent ensemble dans un conteneur à lui. Il faut Podman 5 ou Docker 26, sans administrateur.")}
         >
           {(l) => (
             <input
@@ -463,8 +464,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
         <Ligne
-          nom="Barrière renforcée"
-          aide="À l'essai, pour du code dont tu te méfies. Une faille de Linux ne suffit plus pour sortir d'un conteneur, mais lire et écrire beaucoup de petits fichiers est bien plus lent. Il faut Podman et gVisor : lance « sudo binome barriere » sur le serveur."
+          nom={tr("Barrière renforcée")}
+          aide={tr("À l'essai, pour du code dont tu te méfies. Une faille de Linux ne suffit plus pour sortir d'un conteneur, mais lire et écrire beaucoup de petits fichiers est bien plus lent. Il faut Podman et gVisor : lance « sudo binome barriere » sur le serveur.")}
         >
           {(l) => (
             <input
@@ -476,8 +477,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
       </Groupe>
-      <Groupe titre="Arrêt d'urgence">
-        <Ligne nom="Raccourci de l'arrêt d'urgence" aide={AIDE_RACCOURCI}>
+      <Groupe titre={tr("Arrêt d'urgence")}>
+        <Ligne nom={tr("Raccourci de l'arrêt d'urgence")} aide={AIDE_RACCOURCI}>
           {(l) => <Raccourci {...l} valeur={s().emergencyShortcut} onChange={(emergencyShortcut) => save({ ...s(), emergencyShortcut })} />}
         </Ligne>
       </Groupe>
@@ -487,7 +488,7 @@ export default function SettingsDialog(props: {
   const reseau = (s: () => Settings) => (
     <section class="reseau">
       <Groupe>
-        <Ligne nom="Réseau des conteneurs" aide="Binome et les modèles locaux restent toujours joignables.">
+        <Ligne nom={tr("Réseau des conteneurs")} aide={tr("Binome et les modèles locaux restent toujours joignables.")}>
           {(l) => (
             <Choix
               {...l}
@@ -497,37 +498,37 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
-        <Ligne nom="Listes cochées" large sansChamp>
+        <Ligne nom={tr("Listes cochées")} large sansChamp>
           {() => (
             <ListesReseau
-              label="Listes cochées"
+              label={tr("Listes cochées")}
               catalogue={catalogue.error ? undefined : catalogue()}
               value={s().networkLists}
               onChange={(networkLists) => save({ ...s(), networkLists })}
             />
           )}
         </Ligne>
-        <Ligne nom="Domaines autorisés" aide="Un par ligne." refus={refusDe("autorisés")}>
+        <Ligne nom={tr("Domaines autorisés")} aide={tr("Un par ligne.")} refus={refusDe("autorisés")}>
           {(l) => (
             <DomainesField
               {...l}
-              label="Domaines autorisés"
+              label={tr("Domaines autorisés")}
               value={s().networkAllow}
               onChange={(networkAllow) => regler("autorisés", { ...s(), networkAllow })}
             />
           )}
         </Ligne>
-        <Ligne nom="Domaines bloqués" aide="Un par ligne." refus={refusDe("bloqués")}>
+        <Ligne nom={tr("Domaines bloqués")} aide={tr("Un par ligne.")} refus={refusDe("bloqués")}>
           {(l) => (
             <DomainesField
               {...l}
-              label="Domaines bloqués"
+              label={tr("Domaines bloqués")}
               value={s().networkBlock}
               onChange={(networkBlock) => regler("bloqués", { ...s(), networkBlock })}
             />
           )}
         </Ligne>
-        <Ligne nom="Navigateur des agents">
+        <Ligne nom={tr("Navigateur des agents")}>
           {(l) => (
             <Choix
               {...l}
@@ -543,7 +544,7 @@ export default function SettingsDialog(props: {
 
   const cartes = (s: () => Settings) => (
     <Groupe>
-      <Ligne nom="Réseau des cartes">
+      <Ligne nom={tr("Réseau des cartes")}>
         {(l) => (
           <Choix
             {...l}
@@ -553,7 +554,7 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
-      <Ligne nom="Historique du code des cartes">
+      <Ligne nom={tr("Historique du code des cartes")}>
         {(l) => (
           <input
             {...l}
@@ -564,24 +565,24 @@ export default function SettingsDialog(props: {
         )}
       </Ligne>
       <Ligne
-        nom="Versions des fichiers : place gardée (Mo)"
-        aide="Ce que la carte Code sait remettre, dans chaque projet. Les plus anciennes partent d'abord ; 0 : ne rien garder."
+        nom={tr("Versions des fichiers : place gardée (Mo)")}
+        aide={tr("Ce que la carte Code sait remettre, dans chaque projet. Les plus anciennes partent d'abord ; 0 : ne rien garder.")}
       >
         {(l) => (
           <Nombre
             {...l}
-            label="Versions des fichiers : place gardée (Mo)"
+            label={tr("Versions des fichiers : place gardée (Mo)")}
             min={0}
             valeur={s().codeHistory}
             onChange={(n) => save({ ...s(), codeHistory: n })}
           />
         )}
       </Ligne>
-      <Ligne nom="Événements par seconde et par carte">
+      <Ligne nom={tr("Événements par seconde et par carte")}>
         {(l) => (
           <Nombre
             {...l}
-            label="Bus des cartes : événements par seconde et par carte"
+            label={tr("Bus des cartes : événements par seconde et par carte")}
             min={1}
             max={1000}
             valeur={s().busRate}
@@ -589,10 +590,10 @@ export default function SettingsDialog(props: {
           />
         )}
       </Ligne>
-      <Ligne nom="Crates permises" aide={AIDE_CRATES} large sansChamp refus={refusDe("rustCrates")}>
-        {() => <CratesRust label="Crates permises" valeur={s().rustCrates} onChange={(rustCrates) => regler("rustCrates", { ...s(), rustCrates })} />}
+      <Ligne nom={tr("Crates permises")} aide={AIDE_CRATES} large sansChamp refus={refusDe("rustCrates")}>
+        {() => <CratesRust label={tr("Crates permises")} valeur={s().rustCrates} onChange={(rustCrates) => regler("rustCrates", { ...s(), rustCrates })} />}
       </Ligne>
-      <Ligne nom="Compilations Rust : place gardée (Mio)" aide="Par projet. Au-delà, la compilation suivante repart de zéro.">
+      <Ligne nom={tr("Compilations Rust : place gardée (Mio)")} aide={tr("Par projet. Au-delà, la compilation suivante repart de zéro.")}>
         {(l) => (
           <Nombre {...l} min={256} max={51_200} valeur={s().rustCacheMb} onChange={(rustCacheMb) => save({ ...s(), rustCacheMb })} />
         )}
@@ -602,19 +603,19 @@ export default function SettingsDialog(props: {
 
   const code = (s: () => Settings) => (
     <>
-      <Groupe titre="Git">
-        <Ligne nom="Auteur des commits" aide={AIDE_IDENTITE} large sansChamp refus={refusDe("auteur")}>
+      <Groupe titre={tr("Git")}>
+        <Ligne nom={tr("Auteur des commits")} aide={AIDE_IDENTITE} large sansChamp refus={refusDe("auteur")}>
           {() => (
             <ChampIdentite
-              label="Auteur des commits"
+              label={tr("Auteur des commits")}
               valeur={s().gitIdentity ?? { name: "", email: "" }}
               onChange={(i) => regler("auteur", { ...s(), gitIdentity: i ?? { name: "", email: "" } })}
             />
           )}
         </Ligne>
       </Groupe>
-      <Groupe titre="Diagnostics">
-        <Ligne nom="Diagnostics du code" aide={AIDE_DIAGNOSTICS}>
+      <Groupe titre={tr("Diagnostics")}>
+        <Ligne nom={tr("Diagnostics du code")} aide={AIDE_DIAGNOSTICS}>
           {(l) => (
             <input
               {...l}
@@ -625,8 +626,8 @@ export default function SettingsDialog(props: {
           )}
         </Ligne>
       </Groupe>
-      <Groupe titre="Terminal">
-        <Ligne nom="Terminal sur le PC, hors conteneur" aide={AIDE_TERMINAL_PC}>
+      <Groupe titre={tr("Terminal")}>
+        <Ligne nom={tr("Terminal sur le PC, hors conteneur")} aide={AIDE_TERMINAL_PC}>
           {(l) => (
             <input
               {...l}
@@ -647,8 +648,8 @@ export default function SettingsDialog(props: {
         onPc={s().containers === "off"}
         onChange={(extraFolders) => saveVerifie({ ...s(), extraFolders })}
       />
-      <Groupe titre="Fichiers déposés">
-        <Ligne nom="Dossier des fichiers déposés" aide="Dans le dossier de travail du projet." refus={refusDe("dépôt")}>
+      <Groupe titre={tr("Fichiers déposés")}>
+        <Ligne nom={tr("Dossier des fichiers déposés")} aide={tr("Dans le dossier de travail du projet.")} refus={refusDe("dépôt")}>
           {(l) => (
             <input
               {...l}
@@ -668,26 +669,26 @@ export default function SettingsDialog(props: {
   );
 
   return (
-    <Modal title="Réglages" onClose={props.onClose} rubriques>
+    <Modal title={tr("Réglages")} onClose={props.onClose} rubriques>
       <Show
         when={!settings.error}
         fallback={
           <div class="reglages-panne">
             <div class="erreur" role="alert">
-              <span>Lecture des réglages impossible</span>
+              <span>{tr("Lecture des réglages impossible")}</span>
               <p>{errorText(settings.error)}</p>
-              <button onClick={() => reload()}>Réessayer</button>
+              <button onClick={() => reload()}>{tr("Réessayer")}</button>
             </div>
           </div>
         }
       >
-        <Show when={settings()} fallback={<p class="reglages-attente muted">Chargement…</p>}>
+        <Show when={settings()} fallback={<p class="reglages-attente muted">{tr("Chargement…")}</p>}>
           {(s) => (
             <Rubriques
-              nom="Rubriques des réglages"
+              nom={tr("Rubriques des réglages")}
               rubriques={rubriquesApplication(moi().proprietaire)}
               depart={props.montrer}
-              etat={enCours() > 0 ? "Enregistrement…" : "Enregistré automatiquement."}
+              etat={enCours() > 0 ? tr("Enregistrement…") : tr("Enregistré automatiquement.")}
               erreur={erreur()}
             >
               {(id, montrer) => (
@@ -745,7 +746,7 @@ export default function SettingsDialog(props: {
                     <JournalTechnique settings={s()} save={save} />
                   </Match>
                   <Match when={id === "machines"}>
-                    <MachinesSection ouvrirAcces={() => montrer("Accès depuis un téléphone")} />
+                    <MachinesSection ouvrirAcces={() => montrer(tr("Accès depuis un téléphone"))} />
                   </Match>
                   <Match when={id === "appareils"}>
                     <AppareilSection />

@@ -67,7 +67,7 @@ fn lire_un(n: usize, item: &Value) -> Result<Remplacement, String> {
 fn noms(champs: &[Champ]) -> String {
     let noms: Vec<&str> = champs.iter().map(|c| c.nom()).collect();
     match noms.split_last() {
-        Some((dernier, debut)) if !debut.is_empty() => format!("{} et {dernier}", debut.join(", ")),
+        Some((dernier, debut)) if !debut.is_empty() => tr!("{} et {dernier}", debut.join(", ")),
         _ => noms.join(""),
     }
 }

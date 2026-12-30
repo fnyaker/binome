@@ -17,6 +17,7 @@ import type { Recit } from "./flux/recits";
 import type { VueBackend } from "./backend";
 import type { CrateConnue, EtatRust } from "./rust";
 import type { PluginDeCarte } from "./plugins";
+import { tr } from "./langues/langue";
 
 export { garderJeton, sessionToken };
 
@@ -37,7 +38,7 @@ export function localActor(): Actor {
 }
 
 /** Le nom de qui n'en a pas donné. */
-export const SANS_NOM = "Humain";
+export const SANS_NOM = tr("Humain");
 
 const abonnesNom = new Set<(nom: string) => void>();
 /** Appelle `f` quand la personne change de nom dans cet onglet ; rend de quoi arrêter. */
@@ -1187,7 +1188,7 @@ async function appelCarte<T>(path: string, body?: unknown, method = "POST"): Pro
     headers: { "content-type": "application/json", ...entetes() },
   });
   const texte = await res.text();
-  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
   return (texte ? JSON.parse(texte) : undefined) as T;
 }
 
@@ -1282,7 +1283,7 @@ export const carteApi = {
       body: contenu,
     });
     const texte = await res.text();
-    if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+    if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
     return JSON.parse(texte) as unknown;
   },
   /** `binome.documents.url` : l'adresse d'un document pour cette carte. */
@@ -1411,7 +1412,7 @@ export interface ModeleFlux {
 async function texteDe(route: string, options: RequestInit = {}): Promise<string> {
   const res = await fetch(route, { ...options, headers: { ...entetes() } });
   const texte = await res.text();
-  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
   return texte;
 }
 
@@ -1430,7 +1431,7 @@ export const recettesApi = {
       method: "POST",
       headers: { ...entetes() },
     });
-    if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
+    if (!res.ok) throw new Error((await res.text()) || tr("Erreur {status}", { status: res.status }));
     return res.blob();
   },
   lancer: (projet: string, nom: string) => appelCarte<void>(routeRecettes(projet, nom, "/lancer"), {}),
@@ -1483,7 +1484,7 @@ async function deposer(projet: string, fichier: Blob, nom: string, place?: Place
     body: fichier,
   });
   const texte = await res.text();
-  if (!res.ok) throw new Error(texte || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error(texte || tr("Erreur {status}", { status: res.status }));
   return JSON.parse(texte) as { chemin: string; carte: string | null };
 }
 
@@ -1501,7 +1502,7 @@ async function appelImages(projet: string, reste: string, init: RequestInit = {}
     ...init,
     headers: { ...entetes() },
   });
-  if (!res.ok) throw new Error((await res.text()) || `Erreur ${res.status}`);
+  if (!res.ok) throw new Error((await res.text()) || tr("Erreur {status}", { status: res.status }));
   return res;
 }
 
