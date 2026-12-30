@@ -1,10 +1,10 @@
 // compiler.sh avec de faux outils : ce qu'il demande à Cargo, et ce qu'il refuse.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const compiler = fileURLToPath(new URL("../compiler.sh", import.meta.url));
@@ -24,6 +24,7 @@ function autonome() {
 /** Lance compiler.sh pour PhotoCraft ; `programme` est ce que Cargo « compile » pour les agents. */
 function compile(programme, faux = {}) {
   const d = mkdtempSync(join(tmpdir(), "compiler-"));
+  after(() => rmSync(d, { recursive: true, force: true }));
   const [bin, travail, sortie, journal] = ["bin", "travail", "sortie", "journal"].map((n) => join(d, n));
   const sources = join(travail, "photocraft");
   for (const x of [bin, join(sources, ".git")]) mkdirSync(x, { recursive: true });
@@ -65,7 +66,7 @@ test("le programme des agents se compile sans dépendre du système où il tourn
 });
 
 test("un programme lié au système de la machine qui compile est refusé", () => {
-  const { status, stderr } = compile(readFileSync(process.execPath));
+  const { status, stderr } = compile(readFileSync("/bin/sh"));
   assert.equal(status, 1);
   assert.match(stderr, /photocraft-cli dépend du système/);
 });
