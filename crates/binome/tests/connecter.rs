@@ -670,7 +670,9 @@ exec)
   while [ "$1" != binome-maitre ]; do shift; done
   case "$2" in
   geler) [ ! -e "$d/gel-casse" ] || { echo "un programme résiste" >&2; exit 1; }
-    kill -STOP "$(cat "$d/pid")"; exit ;;
+    # Comme le vrai (binome-maitre.sh) : rendu une fois figé, pas à l'envoi du signal.
+    pid=$(cat "$d/pid"); kill -STOP "$pid" || exit
+    while grep -q '^State:.[^TZX]' "/proc/$pid/status"; do sleep 0.01; done; exit ;;
   degeler) kill -CONT "$(cat "$d/pid")"; exit ;;
   esac
   shift 2

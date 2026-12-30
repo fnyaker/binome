@@ -386,16 +386,9 @@ impl Session {
             }
             "Target.detachedFromTarget" => {
                 let session = texte(&p["sessionId"]);
-                etat.onglets.retain(|o| o.session != session);
-                if etat.montre().is_none() {
-                    let dernier = etat.onglets.last().map(|o| o.cible.clone());
-                    drop(etat);
-                    if let Some(cible) = dernier {
-                        self.montrer(&cible);
-                    }
-                    self.annoncer();
-                    return;
-                }
+                drop(etat);
+                self.sans_onglet(|o| o.session == session);
+                return;
             }
             "Target.targetInfoChanged" => {
                 let info = &p["targetInfo"];
@@ -556,7 +549,24 @@ impl Session {
         if self.etat.lock().unwrap().onglets.len() > 1 {
             self.cdp
                 .poster("", "Target.closeTarget", json!({ "targetId": cible }));
+            // Chromium le dira plus tard : la suite ne doit plus le viser.
+            self.sans_onglet(|o| o.cible == cible);
         }
+    }
+
+    /// Oublie un onglet qui n'est plus là ; le dernier des autres le remplace.
+    fn sans_onglet(&self, parti: impl Fn(&Onglet) -> bool) {
+        let mut etat = self.etat.lock().unwrap();
+        etat.onglets.retain(|o| !parti(o));
+        let suivant = match etat.montre() {
+            Some(_) => None,
+            None => etat.onglets.last().map(|o| o.cible.clone()),
+        };
+        drop(etat);
+        if let Some(cible) = suivant {
+            self.montrer(&cible);
+        }
+        self.annoncer();
     }
 
     /// Filme l'onglet montré tant qu'une carte regarde, et lui seul.
