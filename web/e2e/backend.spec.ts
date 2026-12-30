@@ -18,7 +18,7 @@ def moyenne(valeurs):
 const PAGE = {
   titre: "Mesures",
   html: '<button id="calculer" disabled>Calculer</button> <output id="r">…</output>',
-  js: `calculer.disabled = false; calculer.onclick = () => { r.value = "en cours"; binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; }); };`,
+  js: `calculer.disabled = false; calculer.onclick = () => { r.value = "demandé"; binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; }); };`,
   x: 0,
   y: 0,
 };
@@ -31,16 +31,13 @@ async function nouveauProjet(page: Page, nom: string) {
   await page.locator(".new-project button").click();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
 }
-/** Clique jusqu'à ce que la page de la carte l'entende : juste après son
- * chargement, Chrome donne parfois encore le clic à la page autour. Une réponse
- * qui ne vient pas, elle, reste un échec. */
-async function calculer(page: Page) {
-  const cadre = page.frameLocator(".element.carte iframe");
-  await expect(async () => {
-    await cadre.locator("#calculer").click();
-    await expect(cadre.locator("#r")).not.toHaveText("…", { timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
-}
+/** Chromium jette sans le dire un clic dans un cadre qui vient d'apparaître ou de bouger. */
+const calculer = (page: Page) =>
+  expect(async () => {
+    const cadre = page.frameLocator(".element.carte iframe");
+    await cadre.locator("#calculer").click({ timeout: 2_000 });
+    await expect(cadre.locator("#r")).not.toHaveText("…", { timeout: 1_000 });
+  }).toPass();
 const creer = (page: Page, args: object) => envoyer(page, `outil:json creer_carte ${JSON.stringify({ ...PAGE, ...args })}`);
 async function photo(page: Page, nom: string) {
   if (process.env.CAPTURES) await page.screenshot({ path: join(process.env.CAPTURES, `${nom}-${test.info().project.name}.png`) });
@@ -48,25 +45,6 @@ async function photo(page: Page, nom: string) {
 /** Rien ne dépasse de la largeur de la fenêtre. */
 const tient = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-
-// Un échec dit ce que la carte a demandé et reçu, et où en est son back-end :
-// la page seule ne montre pas pourquoi une réponse ne vient pas.
-const faits: string[] = [];
-test.beforeEach(({ page }) => {
-  faits.length = 0;
-  const debut = Date.now();
-  const noter = (quoi: string) => faits.push(`${Date.now() - debut} ms ${quoi}`);
-  page.on("request", (r) => /\/backend|\/adresse/.test(r.url()) && noter(`${r.method()} ${new URL(r.url()).pathname} ${r.postData() ?? ""}`));
-  page.on("response", async (r) => /\/backend|\/adresse/.test(r.url()) && noter(`${r.status()} ${(await r.text().catch(String)).slice(0, 400)}`));
-  page.on("framenavigated", (f) => noter(`page ${f.url().split("#")[0]}`));
-  page.on("console", (m) => noter(`console ${m.text()}`));
-});
-test.afterEach(async ({ page }) => {
-  if (test.info().status === test.info().expectedStatus) return;
-  const adresse = faits.join("\n").match(/\/api\/\S+\/backend/)?.[0];
-  const etat = adresse ? await (await page.request.get(adresse, { headers: entetes })).text() : "aucune demande";
-  console.log(`${faits.join("\n")}\nback-end : ${etat}`);
-});
 
 test.describe("sur un PC", () => {
   test.use({ viewport: { width: 1440, height: 1000 } });

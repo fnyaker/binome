@@ -2,7 +2,7 @@
 //   node licences.mjs <sources de l'appli> <craft-i18n ou -> <sortie> <paquet web> [outil des agents]
 // Écrit <sortie>/LICENSE-*, NOTICE, ATTRIBUTION.md (ceux de l'appli),
 // BIBLIOTHEQUES-RUST.txt (chaque bibliothèque compilée, avec sa licence) et
-// CRAFT-I18N.txt (traductions et données de langue). Une licence qui n'est pas
+// CRAFT-I18N.txt (traductions et données de langue), MUSL.txt avec un outil. Une licence qui n'est pas
 // dans PERMISES arrête tout : c'est à un humain de la lire.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const WEB = ["wasm32-unknown-unknown"];
 /** L'outil des agents, compilé comme le fait compiler.sh. */
-const OUTIL = ["x86_64-unknown-linux-gnu", "--no-default-features"];
+const OUTIL = ["x86_64-unknown-linux-musl", "--no-default-features"];
 /** Celles qui laissent redistribuer le logiciel compilé, si leur texte le suit.
  * MPL-2.0 demande en plus de dire où sont les sources : chaque ligne le dit.
  * IJG demande une phrase : voir JPEG. */
@@ -146,6 +146,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const toutes = [...compilees(sources, web, WEB), ...(outil ? compilees(sources, outil, OUTIL) : [])];
   const bibliotheques = [...new Map(toutes.map((b) => [`${b.nom} ${b.version} ${b.source}`, b])).values()];
   writeFileSync(join(sortie, "BIBLIOTHEQUES-RUST.txt"), rassembler(bibliotheques));
+  // La bibliothèque C que l'outil emporte.
+  if (outil) copyFileSync(new URL("commun/MUSL.txt", import.meta.url), join(sortie, "MUSL.txt"));
   if (i18n !== "-") writeFileSync(join(sortie, "CRAFT-I18N.txt"), donneesDeLangue(i18n));
   console.log(`Licences de ${bibliotheques.length} bibliothèques Rust jointes.`);
 }

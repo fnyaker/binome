@@ -224,6 +224,14 @@ impl Distant {
         self.fin.cancel();
     }
 
+    /// Lui reste-t-il un conteneur là-bas, même en train de s'arrêter ?
+    pub fn occupe(&self) -> bool {
+        let prises = self.comptoir.prises.lock().unwrap();
+        prises
+            .values()
+            .any(|p| p.machine == self.machine && p.projet == self.projet)
+    }
+
     /// Arrêté, ou le lien coupé : ce PC n'y reviendra que par un autre lien.
     pub fn parti(&self) -> bool {
         self.fin.is_cancelled() || self.lien.fini().is_some()

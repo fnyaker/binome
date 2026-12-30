@@ -496,13 +496,14 @@ async fn un_projet_se_fige_tant_qu_on_le_demande() {
     // Figé, il se retire quand même.
     let _gel = chez.geler().await.unwrap();
     assert!(m.comptoir.occupe(&m.machine) && !m.comptoir.occupe("autre"));
+    assert!(chez.occupe() && !m.chez("p2").occupe());
     assert!(!chez.parti());
     let autre = m.chez("p1");
     drop(chez);
     attendre_mort(&pid).await;
     assert_eq!(suivi.await.unwrap().0, ECHEC);
     m.finis().await;
-    assert!(!m.comptoir.occupe(&m.machine));
+    assert!(!m.comptoir.occupe(&m.machine) && !autre.occupe());
 
     let refus = m.chez("inconnu").geler().await.err().unwrap();
     assert!(refus.contains("n'accepte pas"), "{refus}");

@@ -3,7 +3,8 @@
 # Usage : compiler.sh <wordcraft|gridcraft|deckcraft|photocraft> <dossier de travail> <sortie>
 #
 # Compter un quart d'heure et une dizaine de Gio de disque par appli. Il faut git,
-# node, et Rust 1.95 ou plus (rustup target add wasm32-unknown-unknown).
+# node, et Rust 1.95 ou plus (rustup target add wasm32-unknown-unknown) ;
+# musl-tools aussi pour une appli qui a un programme pour les agents (`outil`).
 # Le résultat va dans <sortie>, avec ses licences, prêt pour emballer.sh.
 set -euo pipefail
 
@@ -52,7 +53,13 @@ rm -rf "$sortie/snippets" "$sortie/licences"
 # Avant de compiler : une licence à lire arrête tout, autant le savoir tout de suite.
 outil=$(champ outil)
 [[ $outil =~ ^[a-z-]*$ ]] || non "Outil illisible : « $outil »."
-[ -z "$outil" ] || [ "$(uname -m)" = x86_64 ] || non "Compile sur un processeur x86_64."
+musl=x86_64-unknown-linux-musl
+if [ -n "$outil" ]; then
+  [ "$(uname -m)" = x86_64 ] || non "Compile sur un processeur x86_64."
+  musl-gcc --version >/dev/null 2>&1 || non "Il manque musl-gcc (paquet musl-tools)."
+  # Depuis les sources : elles choisissent leur version de Rust.
+  (cd "$sources" && rustup target add "$musl")
+fi
 node "$ici/licences.mjs" "$sources" "$i18n" "$sortie/licences" "$appli-web" $outil
 # `profil` : celui que ses auteurs prennent pour le navigateur, s'il n'est pas « release ».
 profil=$(champ profil)
@@ -61,12 +68,12 @@ profil=$(champ profil)
 wasm-bindgen --target web --weak-refs --no-typescript --out-dir "$sortie" \
   "$sources/target/wasm32-unknown-unknown/${profil:-release}/$appli-web.wasm"
 # Le programme sans fenêtre que les agents pilotent, sans la carte graphique que
-# leur conteneur n'a pas.
+# leur conteneur n'a pas. Avec musl, il emporte tout : lié à la glibc de cette
+# machine, il refuserait de partir dans un conteneur au système plus ancien.
 if [ -n "$outil" ]; then
-  (cd "$sources" && cargo build --release --locked -p "$outil" --no-default-features)
-  strip -o "$sortie/$outil-x86_64" "$sources/target/release/$outil"
-  # Les conteneurs de Binome sont en Debian 12 : glibc 2.36 au plus.
-  trop=$(objdump -T "$sortie/$outil-x86_64" | awk '$2 != "w"' | grep -oE 'GLIBC_2\.[0-9]+' | sort -Vu | tail -1)
-  [ "$(printf '%s\n' "$trop" GLIBC_2.36 | sort -V | tail -1)" = GLIBC_2.36 ] || non "$outil demande $trop : compile sur un système plus ancien."
+  (cd "$sources" && cargo build --release --locked --target "$musl" -p "$outil" --no-default-features)
+  strip -o "$sortie/$outil-x86_64" "$sources/target/$musl/release/$outil"
+  entete=$(readelf -lW "$sortie/$outil-x86_64")
+  [[ $entete != *INTERP* ]] || non "$outil dépend du système où il a été compilé."
 fi
 echo "Fait. Ensuite : $ici/emballer.sh $appli $sortie <sortie.binome-plugin>"

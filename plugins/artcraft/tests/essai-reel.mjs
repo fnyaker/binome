@@ -265,7 +265,8 @@ async function essayerPhotoCraft() {
   // Il lit le clavier et la souris image par image : un geste peut lui échapper.
   const peindre = async (haut) => {
     for (let essai = 1; ; essai++) {
-      await page.keyboard.press("b", { delay: 150 });
+      // Un appui bref : tenue, la touche ne donne le pinceau que le temps de l'appui.
+      await page.keyboard.press("b", { delay: 30 });
       await page.waitForTimeout(500);
       await trait(haut);
       const vu = attendre("le trait", async () => (await cadre.locator("#statut").textContent()) === "Modifié, pas enregistré", 8000);

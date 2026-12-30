@@ -102,7 +102,8 @@ async function repondre({ method, params, sessionId }) {
     case "Target.closeTarget": {
       const f = [...onglets.values()].find((x) => x.id === params.targetId);
       onglets.delete(f.session);
-      dire({ method: "Target.detachedFromTarget", params: { sessionId: f.session } });
+      // Fermé tout de suite, dit plus tard : un vrai Chromium occupé fait pareil.
+      setTimeout(() => dire({ method: "Target.detachedFromTarget", params: { sessionId: f.session } }), 400);
       return {};
     }
     case "Page.navigate":

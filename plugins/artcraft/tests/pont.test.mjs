@@ -114,3 +114,11 @@ test("une image qui ne vient pas, ou ne se convertit pas, se dit", async () => {
   await c.r.recevoir("a.png", PNG);
   assert.deepEqual([c.rendus, c.rates], [[], ["l'image n'a pas pu être mise en .webp (non)."]]);
 });
+
+test("PhotoCraft reçoit l'image sous un nom qu'il rend toujours en .psd", () => {
+  // Une extension qu'il sait écrire lui ferait rendre l'image, sans ses calques.
+  assert.equal(Pont.nomDepose("photo.v2.png", false), "photo.v2.png ");
+  assert.equal(Pont.nomDepose("affiche.JPG", false), "affiche.JPG ");
+  assert.equal(Pont.nomDepose("affiche.jpg", true), "affiche.psd");
+  assert.equal(Pont.nomDepose("fiche.psd", false), "fiche.psd");
+});

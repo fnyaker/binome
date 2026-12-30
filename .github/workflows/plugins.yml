@@ -106,6 +106,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - name: Installer musl, pour le programme des agents
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Compiler
         run: |
           node plugins/artcraft/suivre.mjs poser "$APPLI" "$VERSION" "$COMMIT"

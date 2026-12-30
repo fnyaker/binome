@@ -94,7 +94,8 @@ après cette touche.
 - Les agents le pilotent aussi, sans fenêtre : `photocraft-cli` (`outil` dans
   `appli.json`) est joint au paquet, et `mcp.json` leur donne ses outils MCP
   (ouvrir, calques, 500 commandes, aperçu, PNG ou PSD), limités au dossier du projet.
-  Processeurs x86_64 seulement. Ils tournent dans le conteneur de l'agent, pas dans
+  Processeurs x86_64 seulement ; compilé avec musl, il ne dépend pas du système du
+  conteneur. Ils tournent dans le conteneur de l'agent, pas dans
   la carte : l'humain et l'agent s'échangent le fichier.
 
 ## Tests

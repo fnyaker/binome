@@ -2,7 +2,7 @@
 // La carte passe par ce qu'il attend d'un navigateur : un fichier déposé l'ouvre,
 // ses téléchargements sont ses enregistrements, ses préférences sont les nôtres.
 //
-// « Enregistrer » y rend toujours un .psd. La carte lui demande alors aussi
+// « Enregistrer » y rend un .psd, grâce à `nomDepose`. La carte lui demande alors aussi
 // l'image à plat : elle garde l'image à sa place, et ses calques à côté.
 const Pont = (() => {
   const PREFERENCES = {
@@ -18,6 +18,13 @@ const Pont = (() => {
   const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 
   const sansExtension = (nom) => nom.replace(/\.[^.]*$/, "");
+  /**
+   * Le nom sous lequel il reçoit l'image `nom`, ou ses `calques`. Depuis la 0.25,
+   * il enregistre une image sans calque dans son propre format s'il connaît son
+   * extension, après une fenêtre de réglages pour un .jpg. L'espace la lui cache ;
+   * il reconnaît l'image à son contenu, et propose alors un .psd.
+   */
+  const nomDepose = (nom, calques) => (calques ? `${sansExtension(nom)}.psd` : /\.psd$/i.test(nom) ? nom : `${nom} `);
   /** Ce que l'image à plat ne garderait pas : un texte, un objet, un style, un masque. */
   const REGLAGES = ["TySh", "SoLd", "SoLE", "PlLd", "vmsk", "vsms", "lfx2", "adjL"];
 
@@ -139,6 +146,7 @@ const Pont = (() => {
 
   return {
     aDesCalques,
+    nomDepose,
     creerReception,
     preparer() {
       poserPreferences();
@@ -168,7 +176,7 @@ const Pont = (() => {
       reception = creerReception({ nom, rangee, aPlat: () => taper(A_PLAT), convertir, rendre: brancher.enregistrer, rate: brancher.manque });
       // Il lit deux fois un fichier déposé, et l'ouvrirait deux fois : la seconde
       // lecture n'aboutit pas.
-      const fichier = new File([octets], calques ? `${sansExtension(nom)}.psd` : nom);
+      const fichier = new File([octets], nomDepose(nom, calques));
       let lu = false;
       fichier.arrayBuffer = () => (lu ? new Promise(() => {}) : ((lu = true), Promise.resolve(octets.buffer)));
       const depot = new DragEvent("drop", { bubbles: true, cancelable: true });
