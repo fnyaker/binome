@@ -37,10 +37,21 @@ async fn site(pages: impl Fn(u16) -> Value) -> u16 {
 }
 
 impl Env {
+    /// Écrit par un autre processus : ouvert en écriture ici, le fichier
+    /// passerait à ceux que les essais voisins lancent au même instant, et le
+    /// système refuserait de l'exécuter (« Text file busy »).
     pub(crate) fn poser_chromium(&self) {
-        let p = self.bin.path().join("chromium");
-        std::fs::write(&p, include_str!("faux-chromium.js")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        use std::io::Write;
+        let mut ecrire = std::process::Command::new("sh")
+            .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+            .arg(self.bin.path().join("chromium"))
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut texte = ecrire.stdin.take().unwrap();
+        texte.write_all(include_bytes!("faux-chromium.js")).unwrap();
+        drop(texte);
+        assert!(ecrire.wait().unwrap().success());
     }
 
     /// Les ordres reçus par le faux Chromium.
@@ -133,17 +144,16 @@ impl Env {
 /// `a1` ouvre `adresse` ; l'humain répond `option` à la carte. Rend la
 /// réponse de l'outil et le titre de la carte.
 async fn ouvrir(e: &Env, c: &mut Client, adresse: &str, option: &str) -> ((String, bool), String) {
-    tokio::join!(
-        e.tool("a1", "ouvrir_page", json!({ "adresse": adresse })),
-        async {
-            let carte = c.expect("la demande", is_permission).await;
-            c.send(
-                json!({ "type": "permit", "requestId": carte["requestId"], "optionId": option }),
-            )
-            .await;
-            carte.to_string()
-        }
-    )
+    let outil = e.tool("a1", "ouvrir_page", json!({ "adresse": adresse }));
+    let mut outil = std::pin::pin!(outil);
+    let carte = tokio::select! {
+        carte = c.expect("la demande", is_permission) => carte,
+        // Sans elle, l'attente cacherait ce qui l'a empêchée.
+        rendu = &mut outil => panic!("l'outil a fini sans demander : {rendu:?}"),
+    };
+    let accord = json!({ "type": "permit", "requestId": carte["requestId"], "optionId": option });
+    c.send(accord).await;
+    (outil.await, carte.to_string())
 }
 
 const OUI: &str = "autoriser-domaine";
