@@ -12,7 +12,7 @@ use binome_core::fichiers::Motif;
 use binome_core::modeles::{Modele, Sorte, identifiant};
 use binome_core::plugins::{PART, est_nom};
 use binome_flux::Flux;
-use binome_langue::tr;
+use binome_langue::{langue, tr};
 use binome_store::roles::{self, Role};
 use binome_store::serveurs_mcp::ServeurMcp;
 use serde::{Deserialize, Serialize};
@@ -81,9 +81,27 @@ pub(crate) struct Fiche {
     #[serde(default)]
     pub ouvre: Vec<Ouvre>,
     pub remarques: Vec<String>,
+    /// Celle où `droits` et `remarques` sont écrits.
+    #[serde(default)]
+    pub langue: String,
 }
 
 impl Fiche {
+    /// Redit droits et remarques si Binome a changé de langue depuis. Sinon une
+    /// mise à jour semblerait demander des droits de plus. Vrai s'il l'a fait.
+    pub fn redire(&mut self, dossier: &Path, binome: &str) -> bool {
+        if self.langue == langue().code {
+            return false;
+        }
+        let Ok(neuve) = lire(dossier, binome, None) else {
+            return false;
+        };
+        self.droits = neuve.droits;
+        self.remarques = neuve.remarques;
+        self.langue = neuve.langue;
+        true
+    }
+
     /// Ce que cette version peut faire et que `avant` ne pouvait pas.
     pub fn droits_en_plus(&self, avant: &Fiche) -> Vec<String> {
         let neufs = |ici: &[String], la: &[String], genre: &str| -> Vec<String> {
@@ -539,6 +557,7 @@ pub(crate) fn lire(dossier: &Path, binome: &str, adresse: Option<String>) -> Res
     let mut f = manifeste(&v, binome)?;
     let (entrees, empreinte) = parcourir(dossier)?;
     f.empreinte = empreinte;
+    f.langue = langue().code.into();
     f.adresse = adresse;
     f.poids = entrees.iter().map(|e| e.taille).sum();
     let servis = format!("{PART}/fichiers/");

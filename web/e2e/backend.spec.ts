@@ -14,10 +14,11 @@ def moyenne(valeurs):
     print("reçu", len(valeurs), "valeurs", flush=True)
     return sum(valeurs) / len(valeurs)
 `;
+// Le bouton s'allume une fois écouté : un clic plus tôt se perdrait.
 const PAGE = {
   titre: "Mesures",
-  html: '<button id="calculer">Calculer</button> <output id="r">…</output>',
-  js: `calculer.onclick = () => binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; });`,
+  html: '<button id="calculer" disabled>Calculer</button> <output id="r">…</output>',
+  js: `calculer.disabled = false; calculer.onclick = () => binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; });`,
   x: 0,
   y: 0,
 };

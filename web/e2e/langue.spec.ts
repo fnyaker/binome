@@ -109,10 +109,19 @@ test("en anglais, aucun écran ne garde de français", async ({ page }) => {
   test.setTimeout(120_000);
   const oublis: string[] = [];
   const reglages = await (await page.request.get("/api/settings", { headers: ENTETES })).json();
-  // Les noms donnés par les autres essais (entre “ ” dans une phrase), les faux modèles et le faux plugin, le journal technique et l'aide des
+  // Les noms donnés par les autres essais (entre “ ” dans une phrase), les faux modèles et les faux plugins, le journal technique et l'aide des
   // cartes écrite dans du code.
   const projets: { name: string }[] = await (await page.request.get("/api/projects", { headers: ENTETES })).json();
-  const donnes = [...projets, ...reglages.roles].map((x: { name: string }) => x.name);
+  const lire = async (chemin: string) => (await page.request.get(chemin, { headers: ENTETES })).json();
+  type Plugin = { nom: string; description: string; auteur: string; modeles: { nom: string; description: string }[] };
+  const plugins: Plugin[] = (await lire("/api/plugins")).plugins;
+  const sauves: { nom: string }[] = (await lire("/api/sauvegardes")).projets;
+  const donnes = [
+    ...[...projets, ...reglages.roles].map((x: { name: string }) => x.name),
+    ...sauves.map((x) => x.nom),
+    ...plugins.flatMap((x) => [x, ...x.modeles]).flatMap((x) => [x.description, x.nom]),
+    ...plugins.map((x) => x.auteur),
+  ].filter(Boolean);
   const permis = [...donnes, "Français", "Faux modèle", "Pour le test navigateur.", "Proposé, pas encore là."];
   const voir = async (ou: string) => {
     for (const t of await lus(page)) {
