@@ -6,6 +6,8 @@
 !plugins/catalogue.json
 !web
 !conteneurs/serveur
+!conteneurs/hublot
+conteneurs/hublot/target
 web/node_modules
 web/dist
 web/reports
