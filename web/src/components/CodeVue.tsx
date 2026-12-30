@@ -355,7 +355,7 @@ export default function CodeVue(props: {
     apresGeste(de, vers);
     for (const d of ouverts()) if (!contenus()[d]) void lireDossier(d).catch(() => {});
     dire(tr("{nomDe} s'appelle {valeur}.", { nomDe: nomDe(de), valeur: dossierDe(de) === dossierDe(vers) ? nomDe(vers) : vers }), {
-      libelle: tr("Annuler"),
+      libelle: tr("Annuler||un geste"),
       agir: () => void renommer(vers, de).then(() => avis.effacer(), echouer),
     });
   };
@@ -370,7 +370,7 @@ export default function CodeVue(props: {
       tr("{nomDe} supprimé.", { nomDe: nomDe(chemin) }),
       texte === null
         ? undefined
-        : { libelle: tr("Annuler"), agir: () => void creer(chemin, texte).then(() => avis.effacer(), echouer) },
+        : { libelle: tr("Annuler||un geste"), agir: () => void creer(chemin, texte).then(() => avis.effacer(), echouer) },
     );
   };
   /** Un texte se remet d'un clic ; le reste, et ce qui n'est pas enregistré, se confirme. */

@@ -159,7 +159,7 @@ fn sha(morceaux: &[&str]) -> String {
 /// `GET /api/rust/crates` : des crates connues, à permettre dans les réglages.
 pub(crate) async fn crates_connues() -> axum::Json<Value> {
     let liste = rust::CONNUES.map(
-        |(crate_, role, licence)| json!({ "crate": crate_, "role": role, "licence": licence }),
+        |(crate_, role, licence)| json!({ "crate": crate_, "role": dire(role), "licence": dire(licence) }),
     );
     axum::Json(json!(liste))
 }

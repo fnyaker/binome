@@ -246,7 +246,7 @@ impl<'a> Depot<'a> {
     }
 
     pub fn en_attente(&self, empreinte: &str) -> Option<Fiche> {
-        lire_json(&self.place_attente(empreinte)?.join(FICHE))
+        lire_fiche(&self.place_attente(empreinte)?, |f: &mut Fiche| f)
     }
 
     fn place_attente(&self, empreinte: &str) -> Option<PathBuf> {
@@ -285,7 +285,9 @@ impl<'a> Depot<'a> {
     }
 
     pub fn installe(&self, nom: &str, empreinte: &str) -> Option<Installe> {
-        lire_json(&self.place(nom, empreinte)?.join(FICHE))
+        lire_fiche(&self.place(nom, empreinte)?, |i: &mut Installe| {
+            &mut i.fiche
+        })
     }
 
     /// Le dossier du plugin installé.
@@ -306,7 +308,7 @@ impl<'a> Depot<'a> {
         let mut out: Vec<Installe> = sous(&self.base)
             .filter(|d| d.file_name().and_then(|n| n.to_str()).is_some_and(est_nom))
             .flat_map(|d| sous(&d).collect::<Vec<_>>())
-            .filter_map(|d| lire_json(&d.join(FICHE)))
+            .filter_map(|d| lire_fiche(&d, |i: &mut Installe| &mut i.fiche))
             .collect();
         out.sort_by(|a, b| a.fiche.nom.cmp(&b.fiche.nom).then(b.le.cmp(&a.le)));
         out
@@ -622,6 +624,22 @@ fn lire_json<T: serde::de::DeserializeOwned>(f: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(f).ok()?).ok()
 }
 
+/// La fiche rangée ici, dans la langue du moment ; redite, elle se garde.
+fn lire_fiche<T: Serialize + serde::de::DeserializeOwned>(
+    place: &Path,
+    fiche: impl FnOnce(&mut T) -> &mut Fiche,
+) -> Option<T> {
+    let chemin = place.join(FICHE);
+    let mut lu: T = lire_json(&chemin)?;
+    if fiche(&mut lu).redire(&place.join(CONTENU), BINOME)
+        && let Ok(texte) = serde_json::to_vec_pretty(&lu)
+        && let Err(e) = binome_store::write_atomic(&chemin, &texte)
+    {
+        tracing::warn!("fiche de plugin pas réécrite : {e}");
+    }
+    Some(lu)
+}
+
 /// Les plugins d'où viennent les cartes de ce document.
 fn utilises(doc: &LoroDoc) -> HashSet<String> {
     let mut out = HashSet::new();
@@ -731,6 +749,47 @@ mod tests {
         }
         assert_eq!(b.attentes(), 1, "rien ne traîne");
         assert_eq!(b.depot().installes(), []);
+    }
+
+    #[test]
+    fn a_plugin_kept_in_another_language_speaks_the_current_one() {
+        let b = Banc::new();
+        let en_anglais = |place: PathBuf| {
+            let chemin = place.join(FICHE);
+            let mut v: serde_json::Value = lire_json(&chemin).unwrap();
+            v["langue"] = "en".into();
+            v["droits"] = serde_json::json!(["Join a.fr, if you allow it"]);
+            v["description"] = "gardée".into();
+            fs::write(&chemin, v.to_string()).unwrap();
+            chemin
+        };
+        let d = b.dossier("meteo", "1.0");
+        let neuve = b.depot().examiner_dossier(&d).unwrap();
+        assert!(!neuve.droits.is_empty());
+        let e = &neuve.empreinte;
+        en_anglais(b.depot().place_attente(e).unwrap());
+        let vue = b.depot().en_attente(e).unwrap();
+        assert_eq!((&vue.droits, &*vue.langue), (&neuve.droits, "fr"));
+        assert_eq!(vue.description, "gardée", "le reste ne se relit pas");
+        assert!(neuve.droits_en_plus(&vue).is_empty());
+
+        b.depot().installer(e, "2026".into()).unwrap();
+        let place = b.depot().place("meteo", e).unwrap();
+        for lire in [
+            |d: &Depot, e: &str| d.installe("meteo", e).unwrap(),
+            |d: &Depot, _: &str| d.installes().remove(0),
+        ] {
+            let chemin = en_anglais(place.clone());
+            let vu = lire(&b.depot(), e);
+            assert_eq!((&vu.fiche.droits, &*vu.le), (&neuve.droits, "2026"));
+            let garde: Installe = lire_json(&chemin).unwrap();
+            assert_eq!(garde, vu, "elle ne se relit qu'une fois");
+        }
+        // Un contenu devenu illisible ne fait pas disparaître le plugin.
+        en_anglais(place.clone());
+        fs::remove_file(place.join(CONTENU).join("plugin.json")).unwrap();
+        let vu = b.depot().installe("meteo", e).unwrap();
+        assert_eq!(vu.fiche.droits, ["Join a.fr, if you allow it"]);
     }
 
     #[test]

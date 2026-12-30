@@ -9,6 +9,7 @@ use binome_agents::acp::AcpCommand;
 use binome_agents::container;
 use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Outil, Recettes};
+use binome_langue::tr;
 use binome_machines::{Genre, Vie};
 use binome_store::reseau::NetworkMode;
 use binome_store::settings::ContainerPref;
@@ -63,7 +64,7 @@ impl Chat {
         reseau: bool,
     ) -> Result<Lancement, String> {
         let inner = &self.inner;
-        let effective = self.effective_project().ok_or("Projet illisible.")?;
+        let effective = self.effective_project().ok_or(tr!("Projet illisible."))?;
         // Les crates sont du code d'ailleurs : jamais sur le PC, même quand
         // les agents y travaillent.
         let pref = match effective.containers {
@@ -74,13 +75,13 @@ impl Chat {
         let moteur = container::pick(&moteurs, runtime_choice(pref))
             .ok()
             .flatten()
-            .ok_or(
-                "Compiler du Rust demande Podman ou Docker, et aucun n'est installé sur ce PC.",
-            )?;
+            .ok_or(tr!(
+                "Compiler du Rust demande Podman ou Docker, et aucun n'est installé sur ce PC."
+            ))?;
         let image = container::ensure_recettes_image(&moteur, &image_rust(), false, |_| {}).await?;
         let chez = inner.chez(moteur, &effective, |_| {}).await?;
         chez.apporter(&image, |_| {}).await?;
-        let rate = |e: std::io::Error| format!("Conteneur de compilation : {e}.");
+        let rate = |e: std::io::Error| tr!("Conteneur de compilation : {e}.");
         let absolu = |d: &Path| d.canonicalize().map_err(rate);
         let (sources, home) = (absolu(sources)?, absolu(home)?);
         let filtre = chez.filtre(effective.network != NetworkMode::Unlimited);

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use binome_agents::SessionError;
 use binome_core::protocol::{Activity, AgentState, ChatMessage, Pause, ServerMsg};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use binome_store::secours::Secours;
 use binome_store::{ProjectAgent, ProjectInfo, Settings};
 use time::OffsetDateTime;
@@ -238,7 +238,7 @@ impl Inner {
             };
             relances = if relance { relances + 1 } else { 0 };
         }
-        Err(flux::ARRETE.into())
+        Err(dire(flux::ARRETE).into())
     }
 
     /// Son ordinateur est parti : le tour recommence, sur une autre machine s'il

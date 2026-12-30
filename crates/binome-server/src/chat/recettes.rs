@@ -10,6 +10,7 @@ use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine};
 use binome_agents::places::Place as PlaceMachine;
 use binome_core::recettes::{Recette, Recettes};
+use binome_langue::tr;
 use binome_machines::{Genre, Vie};
 use binome_store::coffre::Masque;
 use binome_store::folders;
@@ -77,7 +78,7 @@ fn port_libre() -> Result<u16, String> {
             PORTS.start + (rang % PORTS.len() as u32) as u16
         })
         .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
-        .ok_or_else(|| "Aucun port libre.".into())
+        .ok_or_else(|| tr!("Aucun port libre.").into())
 }
 
 /// Un programme répond-il déjà sur ce port du PC ? L'aperçu montrerait le
@@ -110,7 +111,7 @@ impl Chat {
             .inner
             .store
             .project(&self.inner.project_id)
-            .map_err(|e| format!("Projet illisible : {e}"))?;
+            .map_err(|e| tr!("Projet illisible : {e}"))?;
         let trouve = agent
             .map(|id| {
                 project
@@ -118,7 +119,9 @@ impl Chat {
                     .iter()
                     .find(|a| a.id == id.agent())
                     .cloned()
-                    .ok_or("L'agent qui a lancé la recette n'est plus dans le projet.")
+                    .ok_or(tr!(
+                        "L'agent qui a lancé la recette n'est plus dans le projet."
+                    ))
             })
             .transpose()?;
         let effective = self
@@ -161,7 +164,7 @@ impl Chat {
         let settings = inner
             .store
             .settings()
-            .map_err(|e| format!("Réglages illisibles : {e}"))?;
+            .map_err(|e| tr!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;
         let secrets = inner.received_secrets(&settings, &project, &appelant, values);
         let (mut travail, mut dossiers) = self.lieux_carte(agent.map(|a| a.agent()))?;
@@ -178,7 +181,7 @@ impl Chat {
                 None
             }
             Some(_) if bureau && effective.strong_barrier => {
-                return Err("Derrière « Barrière renforcée », une application ne s'ouvre pas sur le bureau du PC : ouvre-la dans une carte, ou coupe ce réglage.".into());
+                return Err(tr!("Derrière « Barrière renforcée », une application ne s'ouvre pas sur le bureau du PC : ouvre-la dans une carte, ou coupe ce réglage.").into());
             }
             // Le bureau de l'ordinateur ne se joint que depuis lui.
             Some(moteur) if bureau => Some(Chez::Machine(moteur)),
@@ -194,7 +197,7 @@ impl Chat {
         if let Some(p) = recette.port.filter(|_| recette.serveur && !filtered)
             && port_pris(p).await
         {
-            return Err(format!(
+            return Err(tr!(
                 "Le port {p} est déjà pris par un autre programme de ce PC : arrête-le, ou change le port de la recette."
             ));
         }
@@ -218,7 +221,7 @@ impl Chat {
             compose: false,
             _copie: None,
         };
-        let rate = |e: std::io::Error| format!("Conteneur de la recette : {e}.");
+        let rate = |e: std::io::Error| tr!("Conteneur de la recette : {e}.");
         let mut mots = programme(recette);
         // Où l'écran d'une application se laisse joindre.
         let ecran = if recette.ecran && !bureau {
@@ -236,7 +239,7 @@ impl Chat {
         };
         let Some(chez) = chez else {
             if !lancement.dossier.is_dir() {
-                return Err(format!(
+                return Err(tr!(
                     "Le dossier « {} » de la recette n'existe pas.",
                     recette.dossier
                 ));
@@ -354,7 +357,7 @@ impl Chat {
             (false, false) => Genre::Recette,
         };
         let demande = options.demande(genre, agent.map(|a| a.agent()), &image, Vie::Ouverte);
-        let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+        let attendre = |raison: &str| etape(&tr!("En attente d'une place : {raison}"));
         let place = inner.agents.places().prendre(demande, attendre).await?;
         lancement.place = Some(place);
         let suffixe = binome_core::new_id();

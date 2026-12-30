@@ -76,7 +76,7 @@ export function creerFormulaire(f: ContexteFichier, possible: boolean, rouvrir: 
       garder(null);
       rouvrir();
       f.dire(tr("Réponses effacées."), {
-        libelle: tr("Annuler"),
+        libelle: tr("Annuler||un geste"),
         agir: () => {
           garder(avant?.reponses ?? null);
           rouvrir();

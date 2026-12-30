@@ -42,7 +42,6 @@ import { liaisonDe } from "../liaisonCode";
 import { LIENS_MAX } from "../liens";
 import { centrer, toutTient } from "../minicarte";
 import { iconeModele } from "../modeles";
-import { compter } from "../mots";
 import { type Geste as GesteMolette, type Molette, creerMolette } from "../molette";
 import { type AgentNomme, libelleObservation, observationsDe } from "../notifier";
 import { ENVELOPPE, creerParcours } from "../parcours";
@@ -108,6 +107,8 @@ import { GarderVue } from "./Signets";
 import { creerListeModeles } from "./listeModeles";
 import "../canevas.css";
 import "../reperes.css";
+import { tr, trn } from "../langues/langue";
+import { dite } from "../touches-dites";
 
 /** Ce que la barre d'outils flottante prend en bas de la vue, hors téléphone. */
 const DOCK_PX = 72;
@@ -260,7 +261,7 @@ export default function Canvas(props: {
         setRevoir(false);
         if (agrandie() !== vise) reduire();
         // On va la voir : son cadre se déplie. En lecture seule, on montre le cadre.
-        if (cachee(st.elements, vise)) sync.edit((d) => plier(d, cadreDe(st.elements, vise)!, false), "cadre déplié");
+        if (cachee(st.elements, vise)) sync.edit((d) => plier(d, cadreDe(st.elements, vise)!, false), tr("cadre déplié"));
         const id = montrable(st.elements, vise);
         zoomerSur([id]);
         select(id);
@@ -476,7 +477,7 @@ export default function Canvas(props: {
   };
 
   const addNote = (p: Point = libre(NOTE), texte = "") => {
-    const [id] = poser("nouvelle note", (d) => [S.createNote(d, props.canvasId, p.x, p.y, texte)]);
+    const [id] = poser(tr("nouvelle note"), (d) => [S.createNote(d, props.canvasId, p.x, p.y, texte)]);
     if (id && !texte) setFocusId(id);
   };
   const onDblClick = (e: MouseEvent) => {
@@ -486,8 +487,8 @@ export default function Canvas(props: {
   };
   const addSubcanvas = () => {
     const p = libre(SOUS_CANEVAS);
-    const [id] = poser("nouveau sous-canevas", (d) => [
-      S.createSubcanvas(d, props.canvasId, "Sous-canevas", p.x, p.y).portal,
+    const [id] = poser(tr("nouveau sous-canevas"), (d) => [
+      S.createSubcanvas(d, props.canvasId, tr("Sous-canevas"), p.x, p.y).portal,
     ]);
     // Son nom se tape tout de suite.
     if (id) setFocusId(id);
@@ -504,16 +505,25 @@ export default function Canvas(props: {
     const premier = st.elements[l[0]];
     const rendus = membres(st.elements, l[0]).length;
     const dedans = premier.target ? S.contenuDe(st, premier.target) : 0;
+    const FAITS: Record<string, string> = {
+      portal: tr("Sous-canevas supprimé"),
+      cadre: tr("Cadre supprimé"),
+      carte: tr("Carte supprimée"),
+      note: tr("Note supprimée"),
+    };
+    const fait = apercuDe(premier) ? tr("Aperçu supprimé") : (FAITS[premier.kind] ?? FAITS.note);
     const quoi =
       l.length > 1
-        ? `${l.length} éléments supprimés`
-        : `${apercuDe(premier) ? "Aperçu" : (TYPES[premier.kind] ?? TYPES.note)} supprimé${
-            premier.kind === "portal" || estCadre(premier) || apercuDe(premier) ? "" : "e"
-          }${dedans > 0 ? ` avec ${compter(dedans, "élément")}` : rendus > 0 ? `, son contenu reste (${compter(rendus, "élément")})` : ""}`;
+        ? tr("{n} éléments supprimés", { n: l.length })
+        : dedans > 0
+          ? trn(dedans, "{fait} avec {n} élément", "{fait} avec {n} éléments", { fait })
+          : rendus > 0
+            ? trn(rendus, "{fait}, son contenu reste ({n} élément)", "{fait}, son contenu reste ({n} éléments)", { fait })
+            : fait;
     sync.edit((d) => {
       // Un portail emporte son sous-canevas : un autre portail a pu partir avec.
       for (const id of l) if (d.getMap("elements").get(id)) S.removeElement(d, id);
-    }, "suppression");
+    }, tr("suppression"));
     select(null);
     setAvisGeste(`${quoi}.`);
   };
@@ -528,28 +538,28 @@ export default function Canvas(props: {
   const dupliquer = (l: string[]) => {
     if (l.length === 0) return;
     const b = autour(placeDe(l));
-    collerCopies(S.copier(st, l), "duplication", { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    collerCopies(S.copier(st, l), tr("duplication"), { x: b.x + b.w / 2, y: b.y + b.h / 2 });
   };
   const empiler = (l: string[], devant: boolean) => {
-    sync.edit((d) => S.empiler(d, l, devant), devant ? "mis devant" : "mis derrière");
+    sync.edit((d) => S.empiler(d, l, devant), devant ? tr("mis devant") : tr("mis derrière"));
   };
   const pousser = (l: string[], dx: number, dy: number) => {
     const tous = avecContenu(st.elements, l);
     sync.edit((d) => {
       for (const id of tous) S.moveElement(d, id, st.elements[id].x + dx, st.elements[id].y + dy);
       rejoindre(d, tous);
-    }, "déplacement", "flèches");
+    }, tr("déplacement"), "flèches");
   };
 
   // ---- Cadres, rangement, signets (docs/reperes.md § 2 et 3) ----------------
 
   /** Un cadre autour du choix ; son titre se tape tout de suite. */
   const encadrer = (l: string[]) => {
-    const [id] = poser("cadre ajouté", (d) => [grouper(d, props.canvasId, libres(st.elements, l))].filter((c) => c !== null));
+    const [id] = poser(tr("cadre ajouté"), (d) => [grouper(d, props.canvasId, libres(st.elements, l))].filter((c) => c !== null));
     if (id) setFocusId(id);
   };
   const poserCadre = (p: Point) => {
-    const [id] = poser("cadre ajouté", (d) => [S.createElement(d, props.canvasId, "cadre", p.x, p.y, VIDE.w, VIDE.h, "")]);
+    const [id] = poser(tr("cadre ajouté"), (d) => [S.createElement(d, props.canvasId, "cadre", p.x, p.y, VIDE.w, VIDE.h, "")]);
     if (id) setFocusId(id);
   };
   // Ce qu'un geste dit sans rien à annuler.
@@ -560,9 +570,9 @@ export default function Canvas(props: {
     setAvisDit(null);
     try {
       const r = await ranger(sync.projectId, quoi);
-      if (JSON.stringify(r.avant) === JSON.stringify(r.apres)) return void setAvisDit("Tout est déjà rangé.");
+      if (JSON.stringify(r.avant) === JSON.stringify(r.apres)) return void setAvisDit(tr("Tout est déjà rangé."));
       await sync.pose(r.elements, r);
-      setAvisGeste("Rangé.");
+      setAvisGeste(tr("Rangé."));
       // Ce qui vient d'être rangé a pu quitter la vue.
       amener("canevas" in quoi ? boites() : placeDe("cadre" in quoi ? [quoi.cadre] : quoi.elements));
     } catch (e) {
@@ -572,13 +582,13 @@ export default function Canvas(props: {
   const gestesCadre = (id: string): Geste[] => [
     ...(membres(st.elements, id).length > 0
       ? [
-          { libelle: "Ajuster au contenu", agir: () => sync.edit((d) => ajuster(d, id), "cadre ajusté") },
-          { libelle: "Ranger son contenu", agir: () => void mettreEnRangs({ cadre: id }) },
+          { libelle: tr("Ajuster au contenu"), agir: () => sync.edit((d) => ajuster(d, id), tr("cadre ajusté")) },
+          { libelle: tr("Ranger son contenu"), agir: () => void mettreEnRangs({ cadre: id }) },
         ]
       : []),
-    { libelle: "Supprimer le cadre", agir: () => supprimer([id]) },
+    { libelle: tr("Supprimer le cadre"), agir: () => supprimer([id]) },
     ...(membres(st.elements, id).length > 0
-      ? [{ libelle: "Supprimer avec son contenu", agir: () => supprimer(avecContenu(st.elements, [id])) }]
+      ? [{ libelle: tr("Supprimer avec son contenu"), agir: () => supprimer(avecContenu(st.elements, [id])) }]
       : []),
   ];
   const [aGarder, setAGarder] = createSignal(false);
@@ -633,7 +643,7 @@ export default function Canvas(props: {
       }));
     }),
   );
-  const ditAgent = (l: Ecriture[]) => (l.length === 1 ? l[0].summary : `${l.length} modifications`);
+  const ditAgent = (l: Ecriture[]) => (l.length === 1 ? l[0].summary : tr("{length} modifications", { length: l.length }));
   /** Ce qui reste des éléments touchés, sur le canevas ouvert ou à défaut un autre. */
   const touchesAgent = () => {
     const l = sync.touches(agent()?.ecritures ?? []).filter((id) => st.elements[id]);
@@ -660,7 +670,7 @@ export default function Canvas(props: {
   const [codeDe, setCodeDe] = createSignal<string | null>(null);
   const addCarte = () => {
     const p = libre(CARTE);
-    const [id] = poser("nouvelle carte", (d) => [S.createCarte(d, props.canvasId, p.x, p.y)]);
+    const [id] = poser(tr("nouvelle carte"), (d) => [S.createCarte(d, props.canvasId, p.x, p.y)]);
     if (id) setCodeDe(id);
   };
   const [modeles, relireModeles] = creerListeModeles(sync);
@@ -718,10 +728,10 @@ export default function Canvas(props: {
       // Juste après l'ouverture du projet, la liste des modèles est encore en route.
       if (!livre("flux")) await relireModeles();
       const m = livre("flux");
-      if (!m) throw new Error("modèle introuvable");
+      if (!m) throw new Error(tr("modèle introuvable"));
       await poserModele(m);
     } catch (e) {
-      setAvisDepot(`La carte Flux ne s'est pas posée : ${(e as Error).message}`);
+      setAvisDepot(tr("La carte Flux ne s'est pas posée : {message}", { message: (e as Error).message }));
     } finally {
       poseFlux = false;
     }
@@ -729,7 +739,7 @@ export default function Canvas(props: {
   const reseauDuCanevas = () => st.canvases[props.canvasId]?.cardNetwork ?? "";
   const reseauEffectif = () => modeCanevas(st.canvases, props.canvasId, props.reseauDefaut);
   const reglerReseau = (mode: string) =>
-    sync.edit((d) => S.setCardNetwork(d, props.canvasId, mode || null), "réseau des cartes");
+    sync.edit((d) => S.setCardNetwork(d, props.canvasId, mode || null), tr("réseau des cartes"));
 
   // ---- Agrandir, plein écran ----------------------------------------------
 
@@ -804,7 +814,7 @@ export default function Canvas(props: {
     const pris = prendre(e.clipboardData);
     if (images.length > 0) void deposer(images, undefined, nomCollage);
     else if (!pris) return;
-    else if ("copies" in pris) collerCopies(pris.copies, "collage");
+    else if ("copies" in pris) collerCopies(pris.copies, tr("collage"));
     else addNote(undefined, pris.texte);
     e.preventDefault();
   };
@@ -862,35 +872,35 @@ export default function Canvas(props: {
   const [aide, setAide] = createSignal(false);
   const [menu, setMenu] = createSignal<{ x: number; y: number; gestes: Geste[] } | null>(null);
   const gestesDe = (l: string[]): Geste[] => [
-    ...(props.agents.length > 0 ? [{ libelle: "Demander à l'agent", agir: () => props.onAsk(l) }] : []),
-    { libelle: "Zoomer dessus", touches: touchesVues("zoomerChoix"), agir: () => zoomerSur(l) },
-    { libelle: "Dupliquer", touches: touchesVues("dupliquer"), agir: () => dupliquer(l) },
-    { libelle: "Copier", touches: "Ctrl+C", agir: () => document.execCommand("copy") },
+    ...(props.agents.length > 0 ? [{ libelle: tr("Demander à l'agent"), agir: () => props.onAsk(l) }] : []),
+    { libelle: tr("Zoomer dessus"), touches: touchesVues("zoomerChoix"), agir: () => zoomerSur(l) },
+    { libelle: tr("Dupliquer"), touches: touchesVues("dupliquer"), agir: () => dupliquer(l) },
+    { libelle: tr("Copier"), touches: "Ctrl+C", agir: () => document.execCommand("copy") },
     ...(libres(st.elements, l).length > 0
-      ? [{ libelle: "Grouper dans un cadre", touches: touchesVues("grouper"), agir: () => encadrer(l) }]
+      ? [{ libelle: tr("Grouper dans un cadre"), touches: touchesVues("grouper"), agir: () => encadrer(l) }]
       : []),
-    ...(l.length > 1 ? [{ libelle: "Ranger", agir: () => void mettreEnRangs({ elements: l }) }] : []),
-    { libelle: "Mettre devant", agir: () => empiler(l, true) },
-    { libelle: "Mettre derrière", agir: () => empiler(l, false) },
+    ...(l.length > 1 ? [{ libelle: tr("Ranger"), agir: () => void mettreEnRangs({ elements: l }) }] : []),
+    { libelle: tr("Mettre devant"), agir: () => empiler(l, true) },
+    { libelle: tr("Mettre derrière"), agir: () => empiler(l, false) },
     ...(l.length === 1 && estCadre(st.elements[l[0]])
       ? gestesCadre(l[0])
-      : [{ libelle: l.length > 1 ? `Supprimer les ${l.length} éléments` : "Supprimer", touches: touchesVues("supprimer"), agir: () => supprimer(l) }]),
+      : [{ libelle: l.length > 1 ? tr("Supprimer les {n} éléments", { n: l.length }) : tr("Supprimer"), touches: touchesVues("supprimer"), agir: () => supprimer(l) }]),
   ];
   const gestesDuFond = (p: Point): Geste[] => [
-    { libelle: "Nouvelle note ici", touches: "Double-clic", agir: () => addNote({ x: p.x - 110, y: p.y - 20 }) },
-    { libelle: "Nouveau cadre ici", agir: () => poserCadre(p) },
+    { libelle: tr("Nouvelle note ici"), touches: dite("Double-clic"), agir: () => addNote({ x: p.x - 110, y: p.y - 20 }) },
+    { libelle: tr("Nouveau cadre ici"), agir: () => poserCadre(p) },
     ...(derniers().length > 0
-      ? [{ libelle: "Coller", touches: "Ctrl+V", agir: () => collerCopies(derniers(), "collage", p) }]
+      ? [{ libelle: tr("Coller"), touches: "Ctrl+V", agir: () => collerCopies(derniers(), tr("collage"), p) }]
       : []),
     ...(ids().length > 0
       ? [
-          { libelle: "Tout choisir", touches: touchesVues("toutChoisir"), agir: () => choisir(visibles()) },
-          { libelle: "Tout ranger", agir: () => void mettreEnRangs({ canevas: props.canvasId }) },
-          { libelle: "Tout voir", touches: touchesVues("toutVoir"), agir: () => setCam(ensemble()) },
+          { libelle: tr("Tout choisir"), touches: touchesVues("toutChoisir"), agir: () => choisir(visibles()) },
+          { libelle: tr("Tout ranger"), agir: () => void mettreEnRangs({ canevas: props.canvasId }) },
+          { libelle: tr("Tout voir"), touches: touchesVues("toutVoir"), agir: () => setCam(ensemble()) },
         ]
       : []),
-    { libelle: "Revenir à 100 %", touches: touchesVues("taille"), agir: () => centPourCent() },
-    ...(sync.readOnly() ? [] : [{ libelle: "Ajouter au projet…", agir: () => setAjout(true) }]),
+    { libelle: tr("Revenir à 100 %"), touches: touchesVues("taille"), agir: () => centPourCent() },
+    ...(sync.readOnly() ? [] : [{ libelle: tr("Ajouter au projet…"), agir: () => setAjout(true) }]),
   ];
   /** Ce qui avait le focus avant d'appuyer : le clic droit le donne au champ visé. */
   let champAvant: Element | null = null;
@@ -959,9 +969,9 @@ export default function Canvas(props: {
         ? []
         : (modeles.latest ?? []).map((m) => ({
             cle: `modele:${m.niveau}/${m.id}`,
-            nom: `Poser : ${m.nom}`,
+            nom: tr("Poser : {nom}", { nom: m.nom }),
             icone: iconeModele(m),
-            detail: "Modèle",
+            detail: tr("Modèle"),
             mots: m.description,
             agir: () => void poserModele(m).catch((e: Error) => setAvisDepot(e.message)),
           })),
@@ -1013,14 +1023,14 @@ export default function Canvas(props: {
   const demandable = () => (
     <button
       class="ask-agent"
-      aria-label="Demander à l'agent"
-      title="Demander à l'agent"
+      aria-label={tr("Demander à l'agent")}
+      title={tr("Demander à l'agent")}
       disabled={!choisie()}
       onClick={() => props.onAsk(choisis())}
     >
       <Icone nom="agent" />
-      <span class="long">Demander à l'agent</span>
-      <span class="court">Demander</span>
+      <span class="long">{tr("Demander à l'agent")}</span>
+      <span class="court">{tr("Demander")}</span>
     </button>
   );
   const Outil = (p: { nom: NomIcone; libelle: string; court?: string; action: () => void }) => (
@@ -1031,11 +1041,11 @@ export default function Canvas(props: {
     </button>
   );
   const Historique = () => (
-    <div class="commandes" role="group" aria-label="Historique">
-      <button class="icon" aria-label="Annuler" title={avecTouches("Annuler", "annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
+    <div class="commandes" role="group" aria-label={tr("Historique")}>
+      <button class="icon" aria-label={tr("Annuler||un geste")} title={avecTouches(tr("Annuler||un geste"), "annuler")} disabled={!sync.undo.canUndo()} onClick={() => sync.undo.undo()}>
         <Icone nom="annuler" />
       </button>
-      <button class="icon" aria-label="Rétablir" title={avecTouches("Rétablir", "retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()}>
+      <button class="icon" aria-label={tr("Rétablir")} title={avecTouches(tr("Rétablir"), "retablir")} disabled={!sync.undo.canRedo()} onClick={() => sync.undo.redo()}>
         <Icone nom="retablir" />
       </button>
     </div>
@@ -1051,42 +1061,40 @@ export default function Canvas(props: {
             <Temoin
               nom="oeil"
               libelle={observe()
-                .map(([, o]) => `Canevas ${libelleObservation(o, props.agents)}`)
+                .map(([, o]) => tr("Canevas {libelleObservation}", { libelleObservation: libelleObservation(o, props.agents) }))
                 .join(", ")}
             />
           </Show>
           <Show when={reseauEffectif() === "all"}>
-            <Temoin nom="reseau" libelle="Réseau des cartes : libre" />
+            <Temoin nom="reseau" libelle={tr("Réseau des cartes : libre")} />
           </Show>
           <Show when={!etroite()}>
             <Historique />
           </Show>
           <NotifierAgent sync={sync} agents={props.agents} />
-          <MenuBouton icone="points" libelle="Options du canevas">
+          <MenuBouton icone="points" libelle={tr("Options du canevas")}>
             {(fermer) => (
               <>
                 <Show when={!sync.readOnly()}>
-                  <GesteMenu nom="Ajouter au projet…" fermer={fermer} agir={() => setAjout(true)} />
+                  <GesteMenu nom={tr("Ajouter au projet…")} fermer={fermer} agir={() => setAjout(true)} />
                 </Show>
-                <GesteMenu nom="Revoir" fermer={fermer} agir={ouvrirTemps} />
+                <GesteMenu nom={tr("Revoir")} fermer={fermer} agir={ouvrirTemps} />
                 <Show when={!doigt()}>
-                  <button class="menu-ligne" onClick={() => (fermer(), setAide(true))}>
-                    Raccourcis clavier
-                  </button>
+                  <button class="menu-ligne" onClick={() => (fermer(), setAide(true))}>{tr("Raccourcis clavier")}</button>
                 </Show>
                 <Show when={!sync.readOnly()}>
-                  <GesteMenu nom="Garder cette vue…" fermer={fermer} agir={() => setAGarder(true)} />
+                  <GesteMenu nom={tr("Garder cette vue…")} fermer={fermer} agir={() => setAGarder(true)} />
                   <Show when={ids().length > 1}>
-                    <GesteMenu nom="Tout ranger" fermer={fermer} agir={() => void mettreEnRangs({ canevas: props.canvasId })} />
+                    <GesteMenu nom={tr("Tout ranger")} fermer={fermer} agir={() => void mettreEnRangs({ canevas: props.canvasId })} />
                   </Show>
                 </Show>
                 <label class="menu-ligne">
                   <input type="checkbox" checked={tousLesLiens()} onChange={(e) => setTousLesLiens(e.currentTarget.checked)} />
-                  Montrer tous les liens
+                  {tr("Montrer tous les liens")}
                 </label>
                 <fieldset class="reseau-cartes">
-                  <legend class="etiquette">Réseau des cartes</legend>
-                  <For each={[{ valeur: "", libelle: "hérité" }, ...MODES_RESEAU_CARTES]}>
+                  <legend class="etiquette">{tr("Réseau des cartes")}</legend>
+                  <For each={[{ valeur: "", libelle: tr("hérité") }, ...MODES_RESEAU_CARTES]}>
                     {(m) => (
                       <label class="menu-ligne">
                         <input
@@ -1102,12 +1110,12 @@ export default function Canvas(props: {
                 </fieldset>
                 <Show when={observe().length > 0}>
                   <div class="menu-observations">
-                    <span class="etiquette">Observations</span>
+                    <span class="etiquette">{tr("Observations")}</span>
                     <Observations
                       sync={sync}
                       cible={{ canvas: props.canvasId }}
                       agents={props.agents}
-                      prefixe="canevas "
+                      dire={(libelle) => tr("canevas {libelle}", { libelle })}
                     />
                   </div>
                 </Show>
@@ -1258,29 +1266,29 @@ export default function Canvas(props: {
             </Show>
             <Show when={ids().length === 0}>
               <div class="empty-hint">
-                <h2>Ce canevas est vide</h2>
+                <h2>{tr("Ce canevas est vide")}</h2>
                 <div class="premiers-pas">
                   <PremierPas
                     nom="note"
-                    titre="Écrire une note"
-                    detail="Une idée, une question"
+                    titre={tr("Écrire une note")}
+                    detail={tr("Une idée, une question")}
                     action={() => addNote()}
                   />
                   <PremierPas
                     nom="modele"
-                    titre="Choisir un modèle"
-                    detail="Kanban, tableau, idées"
+                    titre={tr("Choisir un modèle")}
+                    detail={tr("Kanban, tableau, idées")}
                     action={() => setBibliotheque(true)}
                   />
                   <PremierPas
                     nom="carte"
-                    titre="Créer une carte"
-                    detail="En HTML, CSS et JavaScript"
+                    titre={tr("Créer une carte")}
+                    detail={tr("En HTML, CSS et JavaScript")}
                     action={addCarte}
                   />
                 </div>
                 <Show when={!doigt()}>
-                  <p class="mono small">Double-clic : une note · Fichier déposé : une carte</p>
+                  <p class="mono small">{tr("Double-clic : une note · Fichier déposé : une carte")}</p>
                 </Show>
               </div>
             </Show>
@@ -1306,45 +1314,45 @@ export default function Canvas(props: {
                 <AvisAccord sync={sync} agents={props.agents} onVoir={props.onVoirDemande} />
               </Show>
               <Show when={horsVue()}>
-                <Avis texte="Le contenu est hors de la vue.">
-                  <button class="small" onClick={() => setCam(ensemble())}>Tout voir</button>
+                <Avis texte={tr("Le contenu est hors de la vue.")}>
+                  <button class="small" onClick={() => setCam(ensemble())}>{tr("Tout voir")}</button>
                 </Avis>
               </Show>
               <Show when={agent()}>
                 {(a) => (
                   <Avis texte={`${a().nom} : ${ditAgent(a().ecritures)}`} onFermer={() => setAgent(null)}>
                     <Show when={touchesAgent().length > 0}>
-                      <button class="small" onClick={voirAgent}>Voir</button>
+                      <button class="small" onClick={voirAgent}>{tr("Voir")}</button>
                     </Show>
-                    <button class="small" onClick={annulerAgent}>Annuler</button>
+                    <button class="small" onClick={annulerAgent}>{tr("Annuler||un geste")}</button>
                   </Avis>
                 )}
               </Show>
               <Show when={avisGeste()}>
                 {(t) => (
                   <Avis texte={t()} onFermer={() => setAvisGeste(null)}>
-                    <button class="small" onClick={() => (setAvisGeste(null), sync.undo.undo())}>Annuler</button>
+                    <button class="small" onClick={() => (setAvisGeste(null), sync.undo.undo())}>{tr("Annuler||un geste")}</button>
                   </Avis>
                 )}
               </Show>
               <Show when={avisDit()}>{(t) => <Avis texte={t()} onFermer={() => setAvisDit(null)} />}</Show>
               <Show when={liensEnTrop() > 0}>
-                <Avis texte={`${LIENS_MAX} liens sont montrés, ${liensEnTrop()} de plus ne le sont pas.`} />
+                <Avis texte={tr("{LIENS_MAX} liens sont montrés, {liensEnTrop} de plus ne le sont pas.", { LIENS_MAX, liensEnTrop: liensEnTrop() })} />
               </Show>
               <Show when={avisDepot()}>{(t) => <Avis erreur texte={t()} onFermer={() => setAvisDepot(null)} />}</Show>
             </div>
             {/* Flottante : la vue ne bouge pas quand elle paraît. */}
             <Show when={(etroite() || doigt()) && choisie()}>
-              <div class="gestes-element" role="group" aria-label="Élément choisi">
+              <div class="gestes-element" role="group" aria-label={tr("Élément choisi")}>
                 <Show when={etroite()}>
                   <button onClick={() => props.onOuvrir(selected()!)}>
                     <Icone nom="agrandir" />
-                    Ouvrir
+                    {tr("Ouvrir")}
                   </button>
                 </Show>
                 <button aria-pressed={deplacer()} onClick={() => setDeplacer((d) => !d)}>
                   <Icone nom="deplacer" />
-                  Déplacer
+                  {tr("Déplacer")}
                 </button>
               </div>
             </Show>
@@ -1362,29 +1370,29 @@ export default function Canvas(props: {
               />
             </Show>
             <div class="canevas-bas">
-              <div class="dock" role="toolbar" aria-label="Ajouter au canevas">
-                <Outil nom="note" libelle="Note" action={() => addNote()} />
-                <Outil nom="carte" libelle="Carte" action={addCarte} />
-                <Outil nom="modele" libelle="Modèle" action={() => setBibliotheque(true)} />
-                <Outil nom="sousCanevas" libelle="Sous-canevas" court="Canevas" action={addSubcanvas} />
+              <div class="dock" role="toolbar" aria-label={tr("Ajouter au canevas")}>
+                <Outil nom="note" libelle={tr("Note")} action={() => addNote()} />
+                <Outil nom="carte" libelle={tr("Carte")} action={addCarte} />
+                <Outil nom="modele" libelle={tr("Modèle")} action={() => setBibliotheque(true)} />
+                <Outil nom="sousCanevas" libelle={tr("Sous-canevas")} court={tr("Canevas")} action={addSubcanvas} />
                 <Show when={livre("code")}>
-                  {(m) => <Outil nom="code" libelle="Code" action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
+                  {(m) => <Outil nom="code" libelle={tr("Code")} action={() => void voir(carteCode(st.elements, props.canvasId), m())} />}
                 </Show>
                 <Show when={livre("connaissances")}>
-                  {(m) => <Outil nom="recherche" libelle="Chercher" court="Trouver" action={() => void chercher(m())} />}
+                  {(m) => <Outil nom="recherche" libelle={tr("Chercher")} court={tr("Trouver")} action={() => void chercher(m())} />}
                 </Show>
-                <Outil nom="flux" libelle="Flux" action={ouvrirFlux} />
+                <Outil nom="flux" libelle={tr("Flux")} action={ouvrirFlux} />
                 {demandable()}
               </div>
               <Show when={etroite()}>
                 <Historique />
               </Show>
-              <div class="commandes zoom" role="group" aria-label="Vue">
+              <div class="commandes zoom" role="group" aria-label={tr("Vue")}>
                 <Show when={!etroite()}>
                   <button
                     class="icon"
-                    aria-label="Minicarte"
-                    title={deborde() ? "Minicarte" : "Minicarte : tout est déjà à l'écran"}
+                    aria-label={tr("Minicarte")}
+                    title={deborde() ? tr("Minicarte") : tr("Minicarte : tout est déjà à l'écran")}
                     aria-pressed={minicarte()}
                     disabled={!deborde() && !minicarteTenue()}
                     onClick={() => setMinicarte(!minicarte())}
@@ -1394,29 +1402,29 @@ export default function Canvas(props: {
                 </Show>
                 <button
                   class="icon"
-                  aria-label="Réduire la vue"
-                  title="Réduire la vue"
+                  aria-label={tr("Réduire la vue")}
+                  title={tr("Réduire la vue")}
                   onClick={() => zoomerAuCentre(1 / 1.25)}
                 >
                   <Icone nom="moins" />
                 </button>
                 <button
                   class="zoom-taux mono"
-                  aria-label="Revenir à 100 %"
-                  title={avecTouches("Revenir à 100 %", "taille")}
+                  aria-label={tr("Revenir à 100 %")}
+                  title={avecTouches(tr("Revenir à 100 %"), "taille")}
                   onClick={centPourCent}
                 >
                   {Math.round(cam().z * 100)} %
                 </button>
                 <button
                   class="icon"
-                  aria-label="Agrandir la vue"
-                  title="Agrandir la vue"
+                  aria-label={tr("Agrandir la vue")}
+                  title={tr("Agrandir la vue")}
                   onClick={() => zoomerAuCentre(1.25)}
                 >
                   <Icone nom="plus" />
                 </button>
-                <button class="icon" aria-label="Tout voir" title={avecTouches("Tout voir", "toutVoir")} onClick={() => setCam(ensemble())}>
+                <button class="icon" aria-label={tr("Tout voir")} title={avecTouches(tr("Tout voir"), "toutVoir")} onClick={() => setCam(ensemble())}>
                   <Icone nom="plein" />
                 </button>
               </div>
@@ -1432,7 +1440,7 @@ export default function Canvas(props: {
       </Show>
       <Show when={aGarder()}>
         <GarderVue
-          onGarder={(nom) => sync.edit((d) => garderSignet(d, nom, props.canvasId, vue()), "vue gardée")}
+          onGarder={(nom) => sync.edit((d) => garderSignet(d, nom, props.canvasId, vue()), tr("vue gardée"))}
           onClose={() => setAGarder(false)}
         />
       </Show>
@@ -1489,7 +1497,7 @@ function Avis(props: { texte: string; erreur?: boolean; onFermer?: () => void; c
       <span>{props.texte}</span>
       {props.children}
       <Show when={props.onFermer}>
-        <button class="icon" aria-label="Fermer" onClick={() => props.onFermer?.()}>
+        <button class="icon" aria-label={tr("Fermer")} onClick={() => props.onFermer?.()}>
           <Icone nom="fermer" taille={14} />
         </button>
       </Show>
@@ -1579,9 +1587,9 @@ function Element(props: {
       <Show when={el().kind === "carte"} fallback={<span class="etiquette">{TYPES[el().kind] ?? TYPES.note}</span>}>
         <input
           class="carte-titre"
-          aria-label="Titre de la carte"
+          aria-label={tr("Titre de la carte")}
           title={el().text}
-          placeholder="Sans titre"
+          placeholder={tr("Sans titre")}
           value={el().text}
           onInput={(e) => setText(e.currentTarget.value)}
         />
@@ -1634,7 +1642,7 @@ function Element(props: {
         }}
       >
         <Marques remote={props.remote} agents={props.auTravail} />
-        <Observations sync={sync} cible={{ element: props.id }} agents={props.agents} prefixe="" />
+        <Observations sync={sync} cible={{ element: props.id }} agents={props.agents} dire={(libelle) => libelle} />
         <Show
           when={el().kind !== "carte"}
           fallback={
@@ -1907,7 +1915,7 @@ function Element(props: {
               <textarea
                 ref={(e) => (champ = e)}
                 value={el().text}
-                placeholder="Écris une idée, une question, une hypothèse…"
+                placeholder={tr("Écris une idée, une question, une hypothèse…")}
                 onInput={(e) => setText(e.currentTarget.value)}
                 // Relue, une note longue se montre par son début.
                 onBlur={(e) => (e.currentTarget.scrollTop = 0)}
@@ -1917,8 +1925,8 @@ function Element(props: {
             <div class="portal-body">
               <input
                 ref={(e) => (champ = e)}
-                aria-label="Nom du sous-canevas"
-                placeholder="Sans nom"
+                aria-label={tr("Nom du sous-canevas")}
+                placeholder={tr("Sans nom")}
                 value={el().text}
                 onInput={(e) => {
                   const v = e.currentTarget.value;
@@ -1930,9 +1938,9 @@ function Element(props: {
                 }}
               />
               <span class="portal-pied">
-                <span class="muted small mono">{compter(inside(), "élément")}</span>
+                <span class="muted small mono">{trn(inside(), "{n} élément", "{n} éléments")}</span>
                 <button onClick={() => el().target && props.onEnter(el().target!)}>
-                  Entrer
+                  {tr("Entrer")}
                   <Icone nom="chevron" taille={14} />
                 </button>
               </span>
@@ -1953,7 +1961,7 @@ function Observations(props: {
   sync: ProjectSync;
   cible: { element?: string; canvas?: string };
   agents: ProjectAgent[];
-  prefixe: string;
+  dire: (libelle: string) => string;
 }) {
   const liste = () => observationsDe(props.sync.state.observations, props.cible);
   return (
@@ -1961,15 +1969,15 @@ function Observations(props: {
       <div class="observed-tags">
         <For each={liste()}>
           {([id, o]) => {
-            const libelle = () => `${props.prefixe}${libelleObservation(o, props.agents)}`;
+            const libelle = () => props.dire(libelleObservation(o, props.agents));
             return (
               <span class="observed-tag">
                 {libelle()}
                 <button
                   class="icon"
-                  aria-label={`Retirer l'observation : ${libelle()}`}
-                  title="Retirer l'observation"
-                  onClick={() => props.sync.edit((d) => S.removeObservation(d, id), "observation retirée")}
+                  aria-label={tr("Retirer l'observation : {libelle}", { libelle: libelle() })}
+                  title={tr("Retirer l'observation")}
+                  onClick={() => props.sync.edit((d) => S.removeObservation(d, id), tr("observation retirée"))}
                 >
                   <Icone nom="fermer" taille={12} />
                 </button>

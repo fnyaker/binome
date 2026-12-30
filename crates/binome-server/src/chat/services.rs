@@ -9,6 +9,7 @@ use binome_agents::acp::AcpCommand;
 use binome_agents::container::{self, Runtime as Engine, RuntimeChoice};
 use binome_core::compose::Cadre;
 use binome_core::recettes::Recettes;
+use binome_langue::tr;
 use binome_machines::{Genre, Vie};
 use binome_store::coffre;
 use binome_store::reseau::{NetworkMode, Rules};
@@ -54,7 +55,7 @@ impl Chat {
         container::pick(&vus, choix)
             .ok()
             .flatten()
-            .ok_or_else(|| "Les services demandent Podman ou Docker, et ce PC n'a pas celui que le projet attend.".into())
+            .ok_or_else(|| tr!("Les services demandent Podman ou Docker, et ce PC n'a pas celui que le projet attend.").into())
     }
 
     /// D'où partent les services.
@@ -74,7 +75,7 @@ impl Chat {
     pub(crate) fn noms_des_secrets(&self, agent: Option<&Instance>) -> Result<Vec<String>, String> {
         let (project, _, _) = self.droits(agent)?;
         let settings = self.inner.store.settings();
-        let settings = settings.map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let settings = settings.map_err(|e| tr!("Réglages illisibles : {e}"))?;
         let siens = coffre::sources(
             &settings.secrets,
             &project.secrets,
@@ -98,10 +99,10 @@ impl Chat {
         let inner = &self.inner;
         let (project, _, effective) = self.droits(agent)?;
         if effective.strong_barrier {
-            return Err("Les services ne partent pas encore derrière « Barrière renforcée » : coupe ce réglage pour ce projet, ou lance-les autrement.".into());
+            return Err(tr!("Les services ne partent pas encore derrière « Barrière renforcée » : coupe ce réglage pour ce projet, ou lance-les autrement.").into());
         }
         let settings = inner.store.settings();
-        let settings = settings.map_err(|e| format!("Réglages illisibles : {e}"))?;
+        let settings = settings.map_err(|e| tr!("Réglages illisibles : {e}"))?;
         let values = inner.project_secrets(&settings, &project).await?;
         let secrets = inner.received_secrets(
             &settings,
@@ -124,7 +125,7 @@ impl Chat {
         let image =
             container::ensure_recettes_image(chez.machine(), recettes, imbrique, &etape).await?;
         chez.apporter(&image, &etape).await?;
-        let rate = |e: std::io::Error| format!("Services : {e}.");
+        let rate = |e: std::io::Error| tr!("Services : {e}.");
         montage::verifier(&plan.compose, &moteur, &programme, &debut).await?;
         plan.creer_les_dossiers().map_err(rate)?;
         let copie = plan
@@ -136,7 +137,9 @@ impl Chat {
         std::fs::create_dir(&sockets).map_err(rate)?;
         let filtre = effective.network != NetworkMode::Unlimited;
         if !filtre && chez.filtre(false) {
-            etape("Dans le conteneur du projet, les services ne sortent pas sur Internet.");
+            etape(tr!(
+                "Dans le conteneur du projet, les services ne sortent pas sur Internet."
+            ));
         }
         let limites = match chez.limites() {
             true => resources(&effective),
@@ -210,11 +213,11 @@ impl Chat {
             ..Default::default()
         };
         let demande = ensemble.demande(Genre::Service, None, "compose", Vie::Ouverte);
-        let attendre = |raison: &str| etape(&format!("En attente d'une place : {raison}"));
+        let attendre = |raison: &str| etape(&tr!("En attente d'une place : {raison}"));
         let place = inner.agents.places().prendre(demande, attendre).await?;
         let (marche, pris) = EnMarche::ouvrir(moteur, compose.clone(), plan, &sockets).await;
         for port in pris {
-            etape(&format!(
+            etape(&tr!(
                 "Le port {port} de ce PC est déjà pris : le service n'y répond pas, l'aperçu le montre quand même."
             ));
         }

@@ -157,7 +157,7 @@ pub(crate) fn reponse(message: &Value, id: &Value) -> Option<Result<Value, Strin
     Some(match message.get("error") {
         Some(e) => Err(tr!(
             "Le serveur refuse : {}",
-            e["message"].as_str().unwrap_or("sans raison")
+            e["message"].as_str().unwrap_or(tr!("sans raison"))
         )),
         None => Ok(message["result"].clone()),
     })

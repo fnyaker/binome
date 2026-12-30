@@ -29,6 +29,7 @@ describe("les phrases", () => {
     expect(direBilan(importe({ elements: 3, documents: 1, flux: 2, messages: 1, fichiers: 12 }))).toBe(
       "Arrivés : 3 éléments, 1 document, 2 flux, 1 message, 12 fichiers.",
     );
+    expect(direBilan(importe({ documents: 2, messages: 4, fichiers: 1 }))).toBe("Arrivés : 2 documents, 4 messages, 1 fichier.");
   });
 
   test("ce qui est déjà ici, et le genre", () => {

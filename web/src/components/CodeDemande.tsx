@@ -120,7 +120,7 @@ export default function CodeDemande(props: { ctx: ContexteCode; d: Detail; git: 
     });
   const fermer = () =>
     faire(() => g.depot().fermer(n, true), tr("La demande {n} est fermée, sans être fusionnée.", { n }), {
-      libelle: tr("Annuler"),
+      libelle: tr("Annuler||un geste"),
       agir: () => void faire(() => g.depot().fermer(n, false)),
     });
 
@@ -511,7 +511,7 @@ function EnAttente(props: { ctx: ContexteCode; r: Remarque; onAller?: () => void
     const { r } = props;
     const avant = g.relecture()!;
     g.poserRelecture(sansRemarque(avant, r));
-    props.ctx.dire(tr("Remarque retirée."), { libelle: tr("Annuler"), agir: () => g.poserRelecture(avecRemarque(g.relecture(), avant, r)) });
+    props.ctx.dire(tr("Remarque retirée."), { libelle: tr("Annuler||un geste"), agir: () => g.poserRelecture(avecRemarque(g.relecture(), avant, r)) });
   };
   return (
     <div class="gh-fil attente">

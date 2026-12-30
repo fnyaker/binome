@@ -14,10 +14,9 @@ import { noterTravail } from "../cartes/travail";
 import type { ErreurCarte } from "../cartes/pont-carte";
 import { urlTunnel } from "../cartes/tunnels";
 import { lancerDeCarte } from "../flux/lancer";
-import { tr } from "../langues/langue";
+import { tr, trn } from "../langues/langue";
 import { marqueModele } from "../modeles";
 import { depuisCadre } from "../molette";
-import { compter } from "../mots";
 import { combinaisonsPour } from "../raccourcis";
 import { OUVRIR_PLUGINS, type PluginDeCarte, direManquant, pluginsApi, signalerPlugins, surPlugins } from "../plugins";
 import { type EtatRust, marqueRust, rechargeRust } from "../rust";
@@ -136,7 +135,7 @@ export default function CarteVue(props: PropsCarte) {
     if (isolable && !voisinage.geler(membre)) return;
     setFige(true);
     pont.nouveauChargement();
-    hote.erreur({ message: "La carte ne répondait plus.", champ: "page" });
+    hote.erreur({ message: tr("La carte ne répondait plus."), champ: "page" });
   };
 
   /** Le moteur range lui-même un refus du bus (champ bus) : l'en-tête le montre. */
@@ -147,11 +146,11 @@ export default function CarteVue(props: PropsCarte) {
   const hote: Hote = {
     manifeste: () => manifesteDe(el() ?? {}),
     relierTunnel: (nom) => new WebSocket(urlTunnel(sync.projectId, props.id, nom)),
-    ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), "état de la carte", props.id),
+    ecrireEtat: (cle, valeur) => sync.edit((d) => S.ecrireEtatCarte(d, props.id, cle, valeur), tr("état de la carte"), props.id),
     lireElement: (id) => lireElement(sync, id),
     reglages: () => props.onReglages(),
     taille: (largeur, hauteur) =>
-      sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), "taille de la carte", props.id),
+      sync.edit((d) => S.resizeElement(d, props.id, largeur, hauteur), tr("taille de la carte"), props.id),
     modifier: (element, champs) => api.carte.modifier(sync.projectId, props.id, element, champs),
     demander: (question, agent) => api.carte.demander(sync.projectId, props.id, question, agent),
     retenir: (note) => api.carte.retenir(sync.projectId, props.id, note),
@@ -342,7 +341,7 @@ export default function CarteVue(props: PropsCarte) {
 
   const marqueReseau = () => libelleReseau(reseau());
   const couleurs = () => el()?.couleursPropres ?? [];
-  const accorder = () => sync.edit((d) => S.accorderReseau(d, props.id, reseau().origines), "réseau accordé");
+  const accorder = () => sync.edit((d) => S.accorderReseau(d, props.id, reseau().origines), tr("réseau accordé"));
 
   const demandeReseau = () => reseau().sorte === "demande" || reseau().sorte === "refuse";
   const marque = () => marqueModele(el()?.modele, props.modeles);
@@ -381,13 +380,13 @@ export default function CarteVue(props: PropsCarte) {
         when={fige() || indisponible()}
         fallback={
           <>
-            <p>Cette carte est vide. Écris son code, ou choisis-la et demande à un agent de la construire.</p>
-            <button onClick={props.onCode}>Écrire son code</button>
+            <p>{tr("Cette carte est vide. Écris son code, ou choisis-la et demande à un agent de la construire.")}</p>
+            <button onClick={props.onCode}>{tr("Écrire son code")}</button>
           </>
         }
       >
-        <p>{indisponible() ?? "Carte figée : elle ne répondait plus."}</p>
-        <button onClick={recharger}>Recharger</button>
+        <p>{indisponible() ?? tr("Carte figée : elle ne répondait plus.")}</p>
+        <button onClick={recharger}>{tr("Recharger")}</button>
       </Show>
     </div>
   );
@@ -415,14 +414,10 @@ export default function CarteVue(props: PropsCarte) {
               </span>
             </Show>
             <Show when={demandeReseau()}>
-              <button class="carte-marque" onClick={accorder}>
-                Autoriser le réseau
-              </button>
+              <button class="carte-marque" onClick={accorder}>{tr("Autoriser le réseau")}</button>
             </Show>
             <Show when={couleurs().length > 0}>
-              <span class="carte-marque attention" title={`Couleurs écrites en dur : ${couleurs().join(", ")}`}>
-                Couleurs propres
-              </span>
+              <span class="carte-marque attention" title={tr("Couleurs écrites en dur : {couleurs}", { couleurs: couleurs().join(", ") })}>{tr("Couleurs propres")}</span>
             </Show>
             <Show when={marque()}>
               <button class="carte-marque" onClick={props.onReglages}>
@@ -459,7 +454,7 @@ export default function CarteVue(props: PropsCarte) {
                 aria-expanded={voirErreurs() ? "true" : "false"}
                 onClick={() => setVoirErreurs(!voirErreurs())}
               >
-                {compter(erreurs().length, "erreur")}
+                {trn(erreurs().length, "{n} erreur", "{n} erreurs")}
               </button>
             </Show>
           </div>
@@ -483,8 +478,9 @@ export default function CarteVue(props: PropsCarte) {
             <For each={erreurs()}>
               {(e) => (
                 <li class="mono small">
-                  {e.champ}
-                  {e.ligne ? ` ligne ${e.ligne}` : ""} : {e.message}
+                  {e.ligne
+                    ? tr("{champ} ligne {ligne} : {message}", { champ: e.champ, ligne: e.ligne, message: e.message })
+                    : tr("{champ} : {message}", { champ: e.champ, message: e.message })}
                 </li>
               )}
             </For>
@@ -505,7 +501,7 @@ export default function CarteVue(props: PropsCarte) {
               <iframe
                 ref={cadre}
                 class="carte-cadre"
-                title={el()?.text || "Carte"}
+                title={el()?.text || tr("Carte")}
                 sandbox="allow-scripts allow-forms"
                 referrerpolicy="no-referrer"
                 src={src}

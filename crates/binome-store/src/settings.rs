@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use binome_langue::tr;
 use binome_machines::Choix;
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +19,7 @@ pub const MAX_JOURNAL_SIZE: u32 = 100;
 /// Vérifie la place du journal technique.
 pub fn validate_journal(s: &Settings) -> Result<(), String> {
     if s.journal_size > MAX_JOURNAL_SIZE {
-        return Err(format!(
+        return Err(tr!(
             "Le journal technique garde au plus {MAX_JOURNAL_SIZE} Mo."
         ));
     }
@@ -33,7 +34,7 @@ pub const MAX_SHORTCUT_LENGTH: usize = 60;
 /// sait (`web/src/touches.ts`).
 pub fn validate_shortcuts(s: &Settings) -> Result<(), String> {
     if s.shortcuts.len() > MAX_SHORTCUTS {
-        return Err(format!("Au plus {MAX_SHORTCUTS} raccourcis se règlent."));
+        return Err(tr!("Au plus {MAX_SHORTCUTS} raccourcis se règlent."));
     }
     let bon = |t: &str| {
         !t.trim().is_empty()
@@ -41,7 +42,7 @@ pub fn validate_shortcuts(s: &Settings) -> Result<(), String> {
             && !t.chars().any(char::is_control)
     };
     match s.shortcuts.iter().find(|(a, t)| !bon(a) || !bon(t)) {
-        Some((a, _)) => Err(format!(
+        Some((a, _)) => Err(tr!(
             "Le raccourci de « {} » est vide ou trop long.",
             a.escape_debug()
         )),
@@ -87,7 +88,7 @@ pub fn validate_accent(accent: Option<&str>) -> Result<(), String> {
         {
             Ok(())
         }
-        Some(a) => Err(format!("l'accent « {a} » n'est pas une couleur #rrggbb")),
+        Some(a) => Err(tr!("l'accent « {a} » n'est pas une couleur #rrggbb")),
     }
 }
 
@@ -195,7 +196,7 @@ pub fn validate_speech_speed(n: u32) -> Result<(), String> {
     if (50..=200).contains(&n) {
         return Ok(());
     }
-    Err("la vitesse de lecture va de 50 à 200 %".into())
+    Err(tr!("la vitesse de lecture va de 50 à 200 %").into())
 }
 
 /// À quel point le micro ouvert retient un son pour de la voix.
@@ -224,8 +225,11 @@ impl Default for VoiceWords {
     fn default() -> Self {
         let liste = |m: &[&str]| m.iter().map(|m| m.to_string()).collect();
         Self {
+            // pas-un-texte : des mots reconnus ; binome-voix y ajoute ceux des autres langues.
             stop: liste(&["arrête", "arrête tout", "arrête-toi", "stop"]),
+            // pas-un-texte : des mots reconnus.
             wait: liste(&["attends", "je continue", "une seconde"]),
+            // pas-un-texte : des mots reconnus.
             cancel: liste(&["annule", "annule ça", "oublie", "oublie ça"]),
         }
     }
@@ -242,14 +246,14 @@ pub fn validate_voice_pause(ms: u32) -> Result<(), String> {
     if (300..=10_000).contains(&ms) {
         return Ok(());
     }
-    Err("la pause qui finit une demande va de 300 à 10000 ms".into())
+    Err(tr!("la pause qui finit une demande va de 300 à 10000 ms").into())
 }
 
 pub fn validate_voice_delay(ms: u32) -> Result<(), String> {
     if ms <= 10_000 {
         return Ok(());
     }
-    Err("le délai avant l'envoi va de 0 à 10000 ms".into())
+    Err(tr!("le délai avant l'envoi va de 0 à 10000 ms").into())
 }
 
 /// Vide (pas de condenseur), ou `<serveur local>/<modèle>`.
@@ -260,7 +264,7 @@ pub fn validate_condenser(c: &str) -> Result<(), String> {
     if c.is_empty() || (nomme && c.len() <= 200 && !c.chars().any(char::is_control)) {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "condenseur invalide : « {c} » (un modèle d'un serveur local de ce PC)"
     ))
 }
@@ -269,7 +273,7 @@ fn validate_voice_words(w: &VoiceWords) -> Result<(), String> {
     for liste in [&w.stop, &w.wait, &w.cancel] {
         let mots = liste.iter().map(|m| m.trim().chars().count());
         if liste.len() > 20 || mots.clone().any(|n| n == 0 || n > 40) {
-            return Err("vingt phrases par commande au plus, de 1 à 40 caractères".into());
+            return Err(tr!("vingt phrases par commande au plus, de 1 à 40 caractères").into());
         }
     }
     Ok(())
@@ -285,7 +289,7 @@ pub fn validate_language(language: &str) -> Result<(), String> {
     if language == "auto" || code {
         Ok(())
     } else {
-        Err(format!(
+        Err(tr!(
             "langue inconnue : « {language} » (auto, ou un code comme fr)"
         ))
     }
@@ -301,7 +305,7 @@ pub fn validate_voice_model(model: &str) -> Result<(), String> {
     if id && !model.contains("..") {
         Ok(())
     } else {
-        Err(format!("modèle invalide : « {model} »"))
+        Err(tr!("modèle invalide : « {model} »"))
     }
 }
 
@@ -309,7 +313,7 @@ pub fn validate_voice_model(model: &str) -> Result<(), String> {
 pub fn validate_models_dir(dir: Option<&str>) -> Result<(), String> {
     match dir {
         Some(d) if !std::path::Path::new(d).is_absolute() => {
-            Err("le dossier des modèles doit être un chemin absolu".into())
+            Err(tr!("le dossier des modèles doit être un chemin absolu").into())
         }
         _ => Ok(()),
     }
@@ -634,10 +638,10 @@ impl GitIdentity {
                 && !t.chars().any(|c| c.is_control() || "<>".contains(c))
         };
         if !propre(name) {
-            return Err("Le nom de l'auteur est vide ou contient un caractère refusé.".into());
+            return Err(tr!("Le nom de l'auteur est vide ou contient un caractère refusé.").into());
         }
         if !propre(email) || !email.contains('@') || email.contains(char::is_whitespace) {
-            return Err(format!("« {email} » n'est pas une adresse e-mail."));
+            return Err(tr!("« {email} » n'est pas une adresse e-mail."));
         }
         Ok(Self {
             name: name.into(),
@@ -668,7 +672,7 @@ pub fn validate_backup_every(hours: u32) -> Result<(), String> {
     if hours <= MAX_BACKUP_EVERY {
         return Ok(());
     }
-    Err(format!(
+    Err(tr!(
         "une sauvegarde automatique se fait au plus toutes les {MAX_BACKUP_EVERY} heures (un an), ou jamais (0)"
     ))
 }
@@ -679,7 +683,7 @@ pub fn validate_backup_every(hours: u32) -> Result<(), String> {
 pub fn validate_backups(s: &Settings, projects: &std::path::Path) -> Result<(), String> {
     validate_backup_every(s.backup_every)?;
     if !(1..=MAX_BACKUP_DAYS).contains(&s.backup_days) || s.backup_weeks > MAX_BACKUP_WEEKS {
-        return Err(format!(
+        return Err(tr!(
             "les sauvegardes se gardent de 1 à {MAX_BACKUP_DAYS} jours, puis jusqu'à {MAX_BACKUP_WEEKS} semaines"
         ));
     }
@@ -688,16 +692,16 @@ pub fn validate_backups(s: &Settings, projects: &std::path::Path) -> Result<(), 
         .iter()
         .find(|n| n.trim().is_empty() || n.contains('/') || n.as_str() == "espace-agents")
     {
-        return Err(format!(
+        return Err(tr!(
             "« {nom} » n'est pas un nom de fichier ou de dossier à exclure des sauvegardes"
         ));
     }
     match &s.backup_dir {
         Some(d) if !std::path::Path::new(d).is_absolute() || d.contains("..") => {
-            Err("le dossier des sauvegardes doit être un chemin absolu".into())
+            Err(tr!("le dossier des sauvegardes doit être un chemin absolu").into())
         }
         Some(d) if crate::folders::is_inside(std::path::Path::new(d), projects) => {
-            Err("les sauvegardes ne peuvent pas être dans le dossier des projets".into())
+            Err(tr!("les sauvegardes ne peuvent pas être dans le dossier des projets").into())
         }
         _ => Ok(()),
     }
@@ -987,25 +991,25 @@ pub fn validate_agents(agents: &[ProjectAgent]) -> Result<(), String> {
     for a in agents {
         let name = a.name.trim().to_lowercase();
         if name.is_empty() {
-            return Err("un agent doit avoir un nom".into());
+            return Err(tr!("un agent doit avoir un nom").into());
         }
         if a.id.is_empty() {
-            return Err("un agent doit avoir un identifiant".into());
+            return Err(tr!("un agent doit avoir un identifiant").into());
         }
         if a.harness.is_empty() {
-            return Err(format!("l'agent « {} » doit avoir un harness", a.name));
+            return Err(tr!("l'agent « {} » doit avoir un harness", a.name));
         }
         if a.max_instances == Some(0) {
-            return Err(format!(
+            return Err(tr!(
                 "l'agent « {} » doit pouvoir travailler dans un fil",
                 a.name
             ));
         }
         if !ids.insert(a.id.as_str()) {
-            return Err("deux agents ont le même identifiant".into());
+            return Err(tr!("deux agents ont le même identifiant").into());
         }
         if !names.insert(name.clone()) {
-            return Err(format!("deux agents s'appellent « {name} »"));
+            return Err(tr!("deux agents s'appellent « {name} »"));
         }
     }
     Ok(())

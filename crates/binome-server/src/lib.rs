@@ -75,6 +75,7 @@ mod documents;
 mod echange;
 mod entretien;
 mod historique;
+use binome_langue::tr;
 pub use entretien::journal::Journal;
 pub use entretien::maj::{Construction, Sources};
 mod fichiers;
@@ -568,7 +569,7 @@ impl AppState {
             r.fermer_navigateurs();
             r.terminaux.arreter();
             r.langages.arreter();
-            r.retouches.arreter_tout(r, "Arrêt d'urgence.");
+            r.retouches.arreter_tout(r, tr!("Arrêt d'urgence."));
         }
         let containers = chat::securite::sweep_containers(self.agents(), project).await;
         tracing::warn!(?project, agents, containers, "arrêt d'urgence");
@@ -1162,7 +1163,7 @@ async fn mcp_endpoint(
         Err(e) => Some(mcp::failure(
             serde_json::Value::Null,
             -32700,
-            &format!("JSON illisible : {e}"),
+            &tr!("JSON illisible : {e}"),
         )),
     };
     Ok(match answer {
@@ -1336,12 +1337,12 @@ async fn delete_project(
 ) -> Result<StatusCode, ApiError> {
     let info = s.store().project(&id)?;
     if !binome_store::settings::confirms_delete(&info.name, &body.confirm) {
-        return Err(ApiError::BadRequest(format!(
+        return Err(ApiError::BadRequest(tr!(
             "tapez « {} » pour confirmer",
             binome_store::settings::delete_phrase(&info.name)
         )));
     }
-    s.close_room(&id, "projet supprimé");
+    s.close_room(&id, tr!("projet supprimé"));
     // L'index se refait : il n'attend pas dans la corbeille.
     if let Ok(index) = s.store().dossier_connaissances(&id) {
         let _ = std::fs::remove_dir_all(index);
@@ -1609,7 +1610,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         match self {
             ApiError::NotFound(id) => {
-                (StatusCode::NOT_FOUND, format!("introuvable : {id}")).into_response()
+                (StatusCode::NOT_FOUND, tr!("introuvable : {id}")).into_response()
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m).into_response(),
             ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m).into_response(),

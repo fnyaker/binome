@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use binome_core::cartes::Carte;
 use binome_core::modeles::{self, Contenu, Lien, Modele, Niveau, Parametre, Sorte};
 use binome_core::{Actor, ops};
-use binome_langue::tr;
+use binome_langue::{dire, tr};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -31,30 +31,30 @@ pub(crate) fn tool_list() -> Vec<Value> {
     vec![
         json!({
             "name": "lister_modeles",
-            "description": "Les modèles de cartes et de canevas disponibles (livrés avec Binome, communs à tous les projets, du projet) : id, version, description et paramètres. À regarder avant d'écrire une carte.",
+            "description": tr!("Les modèles de cartes et de canevas disponibles (livrés avec Binome, communs à tous les projets, du projet) : id, version, description et paramètres. À regarder avant d'écrire une carte."),
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({
             "name": "lire_modele",
-            "description": "Un modèle : ses paramètres, comment s'en servir (l'état, les gestes) et, avec code, son HTML, son CSS et son JavaScript.",
+            "description": tr!("Un modèle : ses paramètres, comment s'en servir (l'état, les gestes) et, avec code, son HTML, son CSS et son JavaScript."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "modele": { "type": "string", "description": "L'id du modèle (voir lister_modeles)." },
-                    "code": { "type": "boolean", "description": "Donne aussi le code (non par défaut)." }
+                    "modele": { "type": "string", "description": tr!("L'id du modèle (voir lister_modeles).") },
+                    "code": { "type": "boolean", "description": tr!("Donne aussi le code (non par défaut).") }
                 },
                 "required": ["modele"]
             }
         }),
         json!({
             "name": "enregistrer_modele",
-            "description": "Garde une carte réussie comme modèle du projet, pour la réutiliser. Le même nom en fait une nouvelle version. Une carte venue d'un modèle garde ses paramètres.",
+            "description": tr!("Garde une carte réussie comme modèle du projet, pour la réutiliser. Le même nom en fait une nouvelle version. Une carte venue d'un modèle garde ses paramètres."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "carte": { "type": "string", "description": "L'id de la carte." },
-                    "nom": { "type": "string", "description": "Le nom du modèle." },
-                    "description": { "type": "string", "description": "À quoi il sert, en une phrase." }
+                    "carte": { "type": "string", "description": tr!("L'id de la carte.") },
+                    "nom": { "type": "string", "description": tr!("Le nom du modèle.") },
+                    "description": { "type": "string", "description": tr!("À quoi il sert, en une phrase.") }
                 },
                 "required": ["carte", "nom"]
             }
@@ -83,9 +83,10 @@ pub(crate) fn call(
                 niveau: Niveau::Projet,
             };
             let m = garder(room, &a, &m)?;
-            Ok(format!(
+            Ok(tr!(
                 "Modèle {} enregistré dans le projet (version {}).",
-                m.id, m.version
+                m.id,
+                m.version
             ))
         }),
         _ => return None,
@@ -137,7 +138,7 @@ impl Room {
 }
 
 fn introuvable(id: &str) -> String {
-    format!("Modèle introuvable : « {id} ». Utilise lister_modeles pour voir les modèles.")
+    tr!("Modèle introuvable : « {id} ». Utilise lister_modeles pour voir les modèles.")
 }
 
 fn trouver(room: &Room, id: &str) -> Result<(Niveau, Modele), String> {
@@ -159,7 +160,7 @@ fn decrire_liste(liste: &[(Niveau, Modele)]) -> String {
             let parametres = if noms.is_empty() {
                 String::new()
             } else {
-                format!(" Paramètres : {}.", noms.join(", "))
+                tr!(" Paramètres : {}.", noms.join(", "))
             };
             format!(
                 "- {} ({sorte}, {}, version {}) : {}{parametres}",
@@ -179,20 +180,20 @@ fn decrire_liste(liste: &[(Niveau, Modele)]) -> String {
 
 fn sorte(p: &Parametre) -> String {
     match p.sorte {
-        Sorte::Texte => "texte".into(),
-        Sorte::Nombre => "nombre".into(),
-        Sorte::Case => "vrai ou faux".into(),
+        Sorte::Texte => tr!("texte").into(),
+        Sorte::Nombre => tr!("nombre").into(),
+        Sorte::Case => tr!("vrai ou faux").into(),
         Sorte::Choix => p
             .choix
             .iter()
             .map(|c| c.valeur.as_str())
             .collect::<Vec<_>>()
             .join(" | "),
-        Sorte::Fichier => "chemin de fichier".into(),
-        Sorte::Sujet => "sujet du bus".into(),
-        Sorte::Agent => "nom d'agent".into(),
-        Sorte::Role => "nom de rôle".into(),
-        Sorte::Liste => "liste".into(),
+        Sorte::Fichier => tr!("chemin de fichier").into(),
+        Sorte::Sujet => tr!("sujet du bus").into(),
+        Sorte::Agent => tr!("nom d'agent").into(),
+        Sorte::Role => tr!("nom de rôle").into(),
+        Sorte::Liste => tr!("liste").into(),
     }
 }
 
@@ -206,7 +207,7 @@ fn decrire_parametres(parametres: &[Parametre], retrait: &str) -> String {
             p.libelle
         ));
         if let Some(d) = &p.defaut {
-            texte.push_str(&format!(", par défaut {d}"));
+            texte.push_str(&tr!(", par défaut {d}"));
         }
         if !p.aide.is_empty() {
             texte.push_str(&format!(". {}", p.aide));
@@ -219,7 +220,7 @@ fn decrire_parametres(parametres: &[Parametre], retrait: &str) -> String {
 
 fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
     let (niveau, m) = trouver(room, text_arg(args, "modele")?)?;
-    let mut texte = format!(
+    let mut texte = tr!(
         "Modèle « {} » ({}, {}, version {}).\n",
         m.nom,
         m.id,
@@ -232,14 +233,14 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
         }
     }
     if let Some(c) = &m.canevas {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "Pose avec creer_carte (modele, canevas) :\n{}",
             decrire_contenu(c, "")
         ));
         return Ok(texte);
     }
     if !m.parametres.is_empty() {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "Paramètres :\n{}",
             decrire_parametres(&m.parametres, "")
         ));
@@ -249,9 +250,12 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
         if let Some(langues) = binome_core::cartes::resumer_textes(&mut manifeste) {
             texte.push_str(&tr!("Textes traduits : {langues}\n"));
         }
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "Manifeste : {}\n--- html ---\n{}\n--- css ---\n{}\n--- js ---\n{}",
-            manifeste, m.html, m.css, m.js
+            manifeste,
+            m.html,
+            m.css,
+            m.js
         ));
         if !m.rust.is_empty() {
             texte.push_str(&format!("\n--- rust ---\n{}", m.rust));
@@ -266,20 +270,21 @@ fn lire_modele(room: &Room, args: &Value) -> Result<String, String> {
 pub(crate) fn decrire_contenu(c: &Contenu, retrait: &str) -> String {
     let mut texte = String::new();
     for n in &c.notes {
-        texte.push_str(&format!("{retrait}- note : {n}\n"));
+        texte.push_str(&tr!("{retrait}- note : {n}\n"));
     }
     for carte in &c.cartes {
-        texte.push_str(&format!(
+        texte.push_str(&tr!(
             "{retrait}- carte « {} » ({})\n",
-            carte.titre, carte.modele
+            carte.titre,
+            carte.modele
         ));
     }
     for s in &c.canevas {
-        texte.push_str(&format!("{retrait}- sous-canevas « {} »\n", s.nom));
+        texte.push_str(&tr!("{retrait}- sous-canevas « {} »\n", s.nom));
         texte.push_str(&decrire_contenu(&s.contenu, &format!("{retrait}  ")));
     }
     for cadre in &c.cadres {
-        texte.push_str(&format!("{retrait}- cadre « {} »\n", cadre.titre));
+        texte.push_str(&tr!("{retrait}- cadre « {} »\n", cadre.titre));
         texte.push_str(&decrire_contenu(&cadre.contenu, &format!("{retrait}  ")));
     }
     texte
@@ -290,7 +295,9 @@ fn parametres_arg(args: &Value) -> Result<Map<String, Value>, String> {
     match args.get("parametres") {
         None | Some(Value::Null) => Ok(Map::new()),
         Some(Value::Object(m)) => Ok(m.clone()),
-        Some(_) => Err("Argument « parametres » invalide (objet { nom: valeur } attendu).".into()),
+        Some(_) => {
+            Err(tr!("Argument « parametres » invalide (objet {{ nom: valeur }} attendu).").into())
+        }
     }
 }
 
@@ -321,9 +328,9 @@ fn poser_modele(
     let mut refus = None;
     let r = if let Some(contenu) = &modele.1.canevas {
         if !pose.parametres.is_empty() {
-            return Err("Un modèle de canevas n'a pas de paramètres.".into());
+            return Err(tr!("Un modèle de canevas n'a pas de paramètres.").into());
         }
-        room.edit(actor, "modèle de canevas posé", |doc| {
+        room.edit(actor, tr!("modèle de canevas posé"), |doc| {
             modeles::creer_canevas(doc, pose.canevas, pose.place, contenu, &tous, pose.createur)
                 .map_err(|e| {
                     refus = Some(e.clone());
@@ -339,12 +346,12 @@ fn poser_modele(
             w.unwrap_or(modele.1.largeur),
             h.unwrap_or(modele.1.hauteur),
         );
-        room.edit(actor, "carte créée d'après un modèle", |doc| {
+        room.edit(actor, tr!("carte créée d'après un modèle"), |doc| {
             modeles::creer_carte(doc, pose.canevas, cadre, titre, &copie, pose.createur)
                 .map(|id| vec![id])
         })
     };
-    r.map_err(|e| refus.unwrap_or_else(|| format!("Création impossible : {e}")))
+    r.map_err(|e| refus.unwrap_or_else(|| tr!("Création impossible : {e}")))
 }
 
 /// Note une idée dite à voix haute dans la carte Idées du projet : la première
@@ -356,7 +363,7 @@ pub(crate) fn noter_idee(
     brut: &str,
 ) -> Result<String, String> {
     if room.lecture_seule() || room.chat().is_archived() {
-        return Err(ARCHIVED_TOOL_TEXT.into());
+        return Err(dire(ARCHIVED_TOOL_TEXT).into());
     }
     const MODELE: &str = "idees";
     let existante = room.read(|doc| {
@@ -391,10 +398,10 @@ pub(crate) fn noter_idee(
         idee["brut"] = json!(brut);
     }
     let cle = format!("idee:{}", binome_core::new_id());
-    room.edit(actor, "idée notée", |doc| {
+    room.edit(actor, tr!("idée notée"), |doc| {
         binome_core::cartes::ecrire_etat(doc, &carte, &cle, Some(&idee))
     })
-    .map_err(|e| format!("Idée non notée : {e}"))?;
+    .map_err(|e| tr!("Idée non notée : {e}"))?;
     Ok(carte)
 }
 
@@ -428,7 +435,7 @@ fn poser_au_principal(
     poser_modele(room, actor, &modele, &pose)?
         .into_iter()
         .next()
-        .ok_or_else(|| format!("Le modèle « {id} » est vide."))
+        .ok_or_else(|| tr!("Le modèle « {id} » est vide."))
 }
 
 /// Pose une carte Aperçu de la recette `recette`.
@@ -451,16 +458,16 @@ pub(crate) fn poser_rempli(
     etat: &Map<String, Value>,
 ) -> Result<String, String> {
     if trouver(room, id)?.1.canevas.is_some() {
-        return Err(format!(
+        return Err(tr!(
             "« {id} » est un modèle de canevas : il en faut un de carte."
         ));
     }
     let carte = poser_au_principal(room, actor, None, id, Some(titre), Map::new())?;
-    room.edit(actor, "état de la carte", |doc| {
+    room.edit(actor, tr!("état de la carte"), |doc| {
         etat.iter()
             .try_for_each(|(c, v)| binome_core::cartes::ecrire_etat(doc, &carte, c, Some(v)))
     })
-    .map_err(|e| format!("La carte n'a pas pu être remplie : {e}"))?;
+    .map_err(|e| tr!("La carte n'a pas pu être remplie : {e}"))?;
     Ok(carte)
 }
 
@@ -486,7 +493,7 @@ pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String,
         .iter()
         .any(|c| args.get(*c).is_some_and(|v| !v.is_null()))
     {
-        return Err("Avec modele, le code vient du modèle : règle parametres, puis adapte la carte avec modifier_carte.".into());
+        return Err(tr!("Avec modele, le code vient du modèle : règle parametres, puis adapte la carte avec modifier_carte.").into());
     }
     let actor = room.chat().caller(agent_id).map(|(_, a)| a)?;
     let modele = trouver(room, text_arg(args, "modele")?)?;
@@ -516,15 +523,15 @@ pub(crate) fn creer(room: &Room, agent_id: &str, args: &Value) -> Result<String,
             createur: Some(agent_id),
         },
     )?;
-    let ou = format!("sur « {nom} » en ({}, {})", whole(place.0), whole(place.1));
+    let ou = tr!("sur « {nom} » en ({}, {})", whole(place.0), whole(place.1));
     if modele.1.canevas.is_some() {
-        return Ok(format!(
+        return Ok(tr!(
             "Modèle {} posé {ou} : {} éléments (voir lire_canevas).",
             modele.1.id,
             ids.len()
         ));
     }
-    let mut texte = format!(
+    let mut texte = tr!(
         "Carte {} créée {ou} d'après le modèle {}.{}",
         ids[0],
         modele.1.id,
@@ -545,11 +552,11 @@ pub(crate) fn regler_carte(
     parametres: &Map<String, Value>,
     maj: bool,
 ) -> Result<String, String> {
-    let lien = room
-        .read(|doc| modeles::lien(doc, id))
-        .ok_or("Cette carte ne vient pas d'un modèle : elle n'a pas de paramètres.")?;
+    let lien = room.read(|doc| modeles::lien(doc, id)).ok_or(tr!(
+        "Cette carte ne vient pas d'un modèle : elle n'a pas de paramètres."
+    ))?;
     let modele = room.modele_de(&lien).ok_or_else(|| {
-        format!(
+        tr!(
             "Le modèle « {} » n'existe plus : adapte le code de la carte.",
             lien.id
         )
@@ -557,11 +564,11 @@ pub(crate) fn regler_carte(
     if maj {
         room.cartes.annoncer(
             id,
-            &format!("modèle {}, version {}", modele.1.id, modele.1.version),
+            &tr!("modèle {}, version {}", modele.1.id, modele.1.version),
         );
     }
     let mut refus = None;
-    let r = room.edit(actor, "carte et son modèle", |doc| {
+    let r = room.edit(actor, tr!("carte et son modèle"), |doc| {
         modeles::appliquer(doc, id, &modele, parametres, maj).map_err(|e| {
             refus = Some(e.clone());
             binome_core::CoreError::NotFound(e)
@@ -571,12 +578,13 @@ pub(crate) fn regler_carte(
     room.cartes.resume(id);
     r.map_err(|e| refus.unwrap_or_else(|| e.to_string()))?;
     Ok(if maj {
-        format!(
+        tr!(
             "Carte {id} passée à la version {} du modèle {}.",
-            modele.1.version, modele.1.id
+            modele.1.version,
+            modele.1.id
         )
     } else {
-        format!("Carte {id} réglée.")
+        tr!("Carte {id} réglée.")
     })
 }
 
@@ -624,27 +632,30 @@ pub(crate) fn decrire_carte(room: &Room, id: &str) -> Option<(String, bool)> {
     let (lien, valeurs) =
         room.read(|doc| Some((modeles::lien(doc, id)?, modeles::valeurs(doc, id))))?;
     let actuel = room.modele_de(&lien);
-    let mut texte = format!(
-        "Modèle : {} ({}, version {}{})",
-        lien.id,
-        lien.niveau.libelle(),
-        lien.version,
-        if lien.modifiee { ", code modifié" } else { "" }
-    );
+    let niveau = lien.niveau.libelle();
+    let mut texte = if lien.modifiee {
+        tr!(
+            "Modèle : {} ({niveau}, version {}, code modifié)",
+            lien.id,
+            lien.version
+        )
+    } else {
+        tr!("Modèle : {} ({niveau}, version {})", lien.id, lien.version)
+    };
     let derniere = actuel
         .as_ref()
         .is_some_and(|(_, m)| m.version == lien.version);
     match &actuel {
-        None => texte.push_str(", modèle effacé"),
-        Some((_, m)) if !derniere => texte.push_str(&format!(
+        None => texte.push_str(tr!(", modèle effacé")),
+        Some((_, m)) if !derniere => texte.push_str(&tr!(
             ", version {} disponible (modifier_carte avec mettre_a_jour, qui remplace le code)",
             m.version
         )),
         _ => {}
     }
-    texte.push_str(&format!("\nParamètres : {}\n", Value::Object(valeurs)));
+    texte.push_str(&tr!("\nParamètres : {}\n", Value::Object(valeurs)));
     if let Some((_, m)) = actuel.as_ref().filter(|(_, m)| !m.aide.is_empty()) {
-        texte.push_str(&format!("Mode d'emploi : {}\n", m.aide));
+        texte.push_str(&tr!("Mode d'emploi : {}\n", m.aide));
     }
     Some((texte, derniere && !lien.modifiee))
 }
@@ -664,13 +675,13 @@ fn garder(room: &Room, actor: &Actor, d: &Demande) -> Result<Modele, String> {
     let nom = d.nom.trim();
     let id = modeles::identifiant(nom);
     if id.is_empty() || nom.chars().count() > MAX_NOM {
-        return Err(format!(
+        return Err(tr!(
             "Donne au modèle un nom de {MAX_NOM} caractères au plus, avec une lettre ou un chiffre."
         ));
     }
     let description = d.description.trim();
     if description.chars().count() > MAX_DESCRIPTION {
-        return Err(format!(
+        return Err(tr!(
             "La description fait {MAX_DESCRIPTION} caractères au plus."
         ));
     }
@@ -714,7 +725,7 @@ pub(crate) fn remplace(
     match avant {
         Some(m) if m.flux.is_some() != flux => {
             let quoi = if flux { "carte" } else { "flux" };
-            Err(format!(
+            Err(tr!(
                 "« {} » est déjà le nom d'un modèle de {quoi} : choisis-en un autre.",
                 m.nom
             ))
@@ -733,7 +744,7 @@ pub(crate) fn ranger(
     // Relu comme il le sera à la prochaine ouverture.
     let modele = Modele::lire(&json!(modele))?;
     match niveau {
-        Niveau::Livre => return Err("Les modèles livrés ne changent pas.".into()),
+        Niveau::Livre => return Err(tr!("Les modèles livrés ne changent pas.").into()),
         Niveau::Plugin => return Err(tr!("Les modèles d'un plugin ne changent pas.").into()),
         Niveau::Commun => room
             .chat()
@@ -741,12 +752,12 @@ pub(crate) fn ranger(
             .enregistrer_modele(&modele)
             .map_err(|e| e.to_string()),
         Niveau::Projet => room
-            .edit(actor, "modèle enregistré", |doc| {
+            .edit(actor, tr!("modèle enregistré"), |doc| {
                 modeles::enregistrer(doc, &modele)
             })
             .map_err(|e| e.to_string()),
     }
-    .map_err(|e| format!("Enregistrement impossible : {e}"))?;
+    .map_err(|e| tr!("Enregistrement impossible : {e}"))?;
     Ok(modele)
 }
 
@@ -760,7 +771,10 @@ pub(crate) use crate::acteur::humain;
 
 pub(crate) fn ouvert(room: &Room) -> Result<(), Refus> {
     if room.lecture_seule() || room.chat().is_archived() {
-        return Err(Refus(StatusCode::FORBIDDEN, ARCHIVED_TOOL_TEXT.into()));
+        return Err(Refus(
+            StatusCode::FORBIDDEN,
+            dire(ARCHIVED_TOOL_TEXT).into(),
+        ));
     }
     Ok(())
 }
@@ -806,12 +820,7 @@ fn exact(
     liste
         .into_iter()
         .find(|(n, m)| *n == niveau && m.id == id)
-        .ok_or_else(|| {
-            Refus(
-                StatusCode::NOT_FOUND,
-                format!("Modèle introuvable : « {id} »."),
-            )
-        })
+        .ok_or_else(|| Refus(StatusCode::NOT_FOUND, tr!("Modèle introuvable : « {id} ».")))
 }
 
 /// `DELETE /api/projects/{id}/modeles/{niveau}/{modele}` : carte ou flux.
@@ -823,7 +832,7 @@ pub(crate) async fn effacer(
     ouvert(&room)?;
     exact(room.tous_les_modeles(), niveau, &id)?;
     match niveau {
-        Niveau::Livre => return Err(refus("Les modèles livrés ne s'effacent pas.")),
+        Niveau::Livre => return Err(refus(tr!("Les modèles livrés ne s'effacent pas."))),
         Niveau::Plugin => {
             return Err(refus(tr!(
                 "Les modèles d'un plugin partent avec lui : éteins-le."
@@ -834,7 +843,7 @@ pub(crate) async fn effacer(
             .effacer_modele(&id)
             .map_err(|e| refus(e.to_string()))?,
         Niveau::Projet => room
-            .edit(&humain(), "modèle effacé", |doc| {
+            .edit(&humain(), tr!("modèle effacé"), |doc| {
                 modeles::effacer(doc, &id)
             })
             .map_err(|e| refus(e.to_string()))?,
@@ -883,7 +892,7 @@ pub(crate) async fn poser(
 
 /// Les fichiers que l'humain vient de choisir pour cette carte.
 fn confier(room: &Room, carte: &str, modele: &Modele, envoyes: &Map<String, Value>) {
-    let r = room.edit(&humain(), "fichier confié à une carte", |doc| {
+    let r = room.edit(&humain(), tr!("fichier confié à une carte"), |doc| {
         modeles::confier(doc, carte, modele, envoyes)
     });
     if let Err(e) = r {

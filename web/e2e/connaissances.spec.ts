@@ -232,8 +232,8 @@ test.describe("sur un téléphone", () => {
     // Les libellés de la barre tiennent côte à côte, même à 360 px.
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => barre.locator("button span:visible").count()).toBeGreaterThan(6);
       const bords = await barre.locator("button span:visible").evaluateAll((s) => s.map((x) => x.getBoundingClientRect()).map((b) => [b.left, b.right]));
-      expect(bords.length).toBeGreaterThan(6);
       for (const [i, [gauche]] of bords.entries()) expect(gauche, `libellé ${i} à ${width} px`).toBeGreaterThanOrEqual(i ? bords[i - 1][1] : 0);
     }
     await barre.getByRole("button", { name: "Chercher" }).tap();

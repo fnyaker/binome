@@ -11,6 +11,7 @@ mod resultats;
 pub(crate) mod sens;
 mod sources;
 
+use binome_langue::{dire, texte};
 pub use pdf::texte_pdf;
 pub use sens::Charger;
 
@@ -238,7 +239,7 @@ pub(crate) struct Question<'a> {
     pub(crate) limite: usize,
 }
 
-const ETEINTE: &str = "La recherche dans le projet est désactivée dans les réglages.";
+const ETEINTE: &str = texte!("La recherche dans le projet est désactivée dans les réglages.");
 
 /// Les connaissances d'un projet ouvert.
 pub(crate) struct Connaissances {
@@ -321,7 +322,7 @@ impl Connaissances {
             (vu.eteint, vu.sans_modele, vu.compte)
         };
         if eteint {
-            return Err(ETEINTE.into());
+            return Err(dire(ETEINTE).into());
         }
         let vecteur = match p.sens.modele() {
             Modele::Pret(chemin) if !sans_modele && compte.sans_vecteur < compte.passages => {
@@ -347,7 +348,7 @@ impl Connaissances {
     /// Une source, si une de ces portées la permet.
     pub(crate) fn source(&self, cle: &str, portees: &[String]) -> Result<Option<Source>, String> {
         if verrou(&self.partage.vu).eteint {
-            return Err(ETEINTE.into());
+            return Err(dire(ETEINTE).into());
         }
         self.avec(|index| index.source(cle, portees))
             .map(Option::flatten)

@@ -2,7 +2,7 @@ import { For, Show, createSignal } from "solid-js";
 
 import { type Action, type Groupe as Lieu, touchesDe } from "../actions";
 import type { Settings } from "../api";
-import { GROUPES, REGLABLES, conflitDe, regler } from "../raccourcis";
+import { GROUPES, NOM_GROUPE, REGLABLES, conflitDe, regler } from "../raccourcis";
 import { combinaisons } from "../touches";
 import { dite, refusDe } from "../touches-dites";
 import { Confirmer } from "./Champs";
@@ -52,7 +52,7 @@ export default function RaccourcisSection(props: { settings: Settings; save: (s:
       <For each={GROUPES}>
         {(g) => (
           <Show when={REGLABLES.some((a) => a.groupe === g)}>
-            <Groupe titre={g} cle={CLES[g]}>
+            <Groupe titre={NOM_GROUPE[g]} cle={CLES[g]}>
               <For each={REGLABLES.filter((a) => a.groupe === g)}>
                 {(a) => (
                   <Ligne nom={a.nom} refus={refusDeLigne(a)}>

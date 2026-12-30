@@ -13,7 +13,7 @@ use binome_core::{cartes, modeles, ops};
 use binome_flux::gabarit::{self, PRECEDENT};
 use binome_flux::modele::SORTIE;
 use binome_flux::{Champ, Noeud, Sorte, reponse};
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use binome_store::heritage::Workspace;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -98,12 +98,10 @@ pub(super) async fn executer(
 
 /// « 45 secondes », « 10 minutes ».
 fn duree(secondes: u64) -> String {
-    let (nombre, unite) = match secondes {
-        s if s % 60 == 0 => (s / 60, "minute"),
-        s => (s, "seconde"),
-    };
-    let s = if nombre > 1 { "s" } else { "" };
-    format!("{nombre} {unite}{s}")
+    match secondes {
+        s if s % 60 == 0 => trn!(s / 60, "{n} minute", "{n} minutes"),
+        s => trn!(s, "{n} seconde", "{n} secondes"),
+    }
 }
 
 async fn une_fois(

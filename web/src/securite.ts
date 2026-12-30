@@ -2,7 +2,7 @@
 // conteneurs (voir docs/securite.md).
 
 import type { ApprovalKind, Limit, StopReport } from "./api";
-import { tr } from "./langues/langue";
+import { tr, trn } from "./langues/langue";
 
 /** Miroir de `binome_store::settings::DEFAULT_EMERGENCY_SHORTCUT` : aucun
  * navigateur ne s'en sert. */
@@ -71,29 +71,29 @@ export function matchesShortcut(e: KeyLike, text: string): boolean {
 }
 
 export const APPROVAL_KINDS: { kind: ApprovalKind; label: string }[] = [
-  { kind: "permission", label: "Autorisation du harness" },
-  { kind: "delete", label: "Suppression" },
-  { kind: "commit", label: "Commit Git" },
-  { kind: "push", label: "Push Git" },
-  { kind: "pull", label: "Récupération Git" },
-  { kind: "network", label: "Accès réseau nouveau" },
-  { kind: "flow", label: "Flux créé par un agent" },
-  { kind: "card", label: "Écriture d'une carte" },
-  { kind: "merge", label: "Travail d'un agent à reprendre" },
-  { kind: "backend", label: "Droits du back-end d'une carte" },
-  { kind: "image", label: "Image demandée à un service" },
+  { kind: "permission", label: tr("Autorisation du harness") },
+  { kind: "delete", label: tr("Suppression") },
+  { kind: "commit", label: tr("Commit Git") },
+  { kind: "push", label: tr("Push Git") },
+  { kind: "pull", label: tr("Récupération Git") },
+  { kind: "network", label: tr("Accès réseau nouveau") },
+  { kind: "flow", label: tr("Flux créé par un agent") },
+  { kind: "card", label: tr("Écriture d'une carte") },
+  { kind: "merge", label: tr("Travail d'un agent à reprendre") },
+  { kind: "backend", label: tr("Droits du back-end d'une carte") },
+  { kind: "image", label: tr("Image demandée à un service") },
 ];
 
 /** Celles-ci ont leurs propres modes (heritage.ts), et ne sont pas dans la liste. */
 const AUTRES_DEMANDES: Record<string, string> = {
-  projectOptions: "Option ajoutée au projet",
+  projectOptions: tr("Option ajoutée au projet"),
   projectMethod: tr("Méthode du projet"),
   sharedMethod: tr("Méthode de tous les projets"),
 };
 
 /** Le titre de la carte d'une demande (anciennes demandes : celle du harness). */
 export function permissionLabel(kind = "permission"): string {
-  return AUTRES_DEMANDES[kind] ?? APPROVAL_KINDS.find((k) => k.kind === kind)?.label ?? "Demande d'un agent";
+  return AUTRES_DEMANDES[kind] ?? APPROVAL_KINDS.find((k) => k.kind === kind)?.label ?? tr("Demande d'un agent");
 }
 
 /** Le choix d'un champ de limite. */
@@ -107,12 +107,14 @@ export function limitFrom(choice: "auto" | "none" | "value", value: number, min:
   return Number.isFinite(value) ? Math.max(min, Math.floor(value)) : min;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 /** Ce qu'a fait un arrêt d'urgence, en une phrase. */
 export function stopSummary(r: StopReport): string {
-  if (r.agents === 0 && r.containers === 0) return "Rien ne tournait.";
-  return `Arrêté : ${plural(r.agents, "agent")}, ${plural(r.containers, "conteneur")}.`;
+  if (r.agents === 0 && r.containers === 0) return tr("Rien ne tournait.");
+  return tr("Arrêté : {agents}, {conteneurs}.", {
+    agents: trn(r.agents, "{n} agent", "{n} agents"),
+    conteneurs: trn(r.containers, "{n} conteneur", "{n} conteneurs"),
+  });
 }
 
 /** Événement de la fenêtre : les réglages viennent d'être enregistrés

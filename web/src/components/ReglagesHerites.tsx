@@ -18,16 +18,17 @@ import LimitField from "./LimitField";
 import CratesRust, { AIDE_CRATES } from "./CratesRust";
 import { AIDE_DIAGNOSTICS, AIDE_TERMINAL_PC } from "../terminal";
 import { DomainesField, ListesReseau } from "./Reseau";
+import { tr, trn } from "../langues/langue";
 
 const AIDES: Partial<Record<Reglage["sorte"], string>> = {
-  domaines: "Un par ligne.",
+  domaines: tr("Un par ligne."),
   consigne: AIDE_AJOUT,
   motifs: AIDE_MOTIFS,
   secours: AIDE_SECOURS,
   crates: AIDE_CRATES,
   familles: AIDE_FAMILLES,
   identite: AIDE_IDENTITE,
-  budget: `${AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.`,
+  budget: tr("{AIDE_BUDGET} Le projet, ses agents et l'application ont chacun le leur : le premier atteint arrête.", { AIDE_BUDGET }),
 };
 
 /** L'aide d'un seul réglage. */
@@ -58,11 +59,11 @@ export default function ReglagesHerites(props: {
   // "" : le projet ; sinon l'id d'un agent.
   const [niveau, setNiveau] = createSignal("");
   const agent = () => props.agents.find((a) => a.id === niveau()) ?? null;
-  const nom = () => agent()?.name ?? "Projet";
+  const nom = () => agent()?.name ?? tr("Projet");
   const remplaces = () => {
     const n = reglagesDe(agent() ? "agent" : "projet").filter((r) => etat(props.settings, props.projet, agent(), r.cle).remplace).length;
-    if (n === 0) return "Tout est hérité";
-    return n === 1 ? "1 réglage remplacé" : `${n} réglages remplacés`;
+    if (n === 0) return tr("Tout est hérité");
+    return trn(n, "{n} réglage remplacé", "{n} réglages remplacés");
   };
   /** Le dernier refus, montré sur sa ligne. */
   const [refus, setRefus] = createSignal<{ cle: Cle; texte: string } | null>(null);
@@ -158,7 +159,7 @@ export default function ReglagesHerites(props: {
       case "motifs":
         return <Motifs {...commun} valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "commandes":
-        return <Motifs {...commun} exemple="docker *" valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
+        return <Motifs {...commun} exemple={tr("docker *")} valeur={e().valeur as string[]} onChange={(m) => changer(r.cle, m)} />;
       case "familles":
         return <Familles label={commun.label} retirees={e().valeur as string[]} onChange={(f) => changer(r.cle, f)} />;
       case "crates":
@@ -206,12 +207,10 @@ export default function ReglagesHerites(props: {
             <Show when={e().remplace}>
               <button
                 class="petit"
-                title={agent() ? "Reprendre la valeur du projet" : "Reprendre la valeur de l'application"}
-                aria-label={`Hériter : ${r.libelle} (${nom()})`}
+                title={agent() ? tr("Reprendre la valeur du projet") : tr("Reprendre la valeur de l'application")}
+                aria-label={tr("Hériter : {libelle} ({nom})", { libelle: r.libelle, nom: nom() })}
                 onClick={() => changer(r.cle, undefined)}
-              >
-                Hériter
-              </button>
+              >{tr("Hériter")}</button>
             </Show>
           </>
         }
@@ -224,12 +223,12 @@ export default function ReglagesHerites(props: {
   return (
     <section class="reglages-herites">
       <div class="niveau-reglages">
-        <label for="niveau-reglages">Réglages de</label>
+        <label for="niveau-reglages">{tr("Réglages de")}</label>
         <Choix
           id="niveau-reglages"
-          label="Niveau des réglages"
+          label={tr("Niveau des réglages")}
           valeur={niveau()}
-          options={[{ valeur: "", libelle: "Projet, pour tous ses agents" }, ...props.agents.map((a) => ({ valeur: a.id, libelle: `Agent ${a.name}` }))]}
+          options={[{ valeur: "", libelle: tr("Projet, pour tous ses agents") }, ...props.agents.map((a) => ({ valeur: a.id, libelle: tr("Agent {name}", { name: a.name }) }))]}
           onChange={(n) => {
             setNiveau(n);
             setRefus(null);
@@ -245,7 +244,7 @@ export default function ReglagesHerites(props: {
                 {(r) => <Show when={niveau() === "" || r.reglage.agent}>{ligne(r.reglage, r.nom)}</Show>}
               </For>
             </Groupe>
-            <Show when={t.titre === "Approbations"}>
+            <Show when={t.titre === tr("Approbations")}>
               <AccordsRetenus projet={props.projetId} agent={agent()} />
             </Show>
           </Show>

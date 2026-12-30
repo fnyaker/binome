@@ -216,7 +216,7 @@ impl Manifest {
         let objet = match v {
             Value::Null => return Ok(Manifest::default()),
             Value::Object(o) => o,
-            _ => return Err("Le manifeste doit être un objet JSON.".into()),
+            _ => return Err(tr!("Le manifeste doit être un objet JSON.").into()),
         };
         let mut m = Manifest::default();
         for (cle, valeur) in objet {
@@ -235,27 +235,27 @@ impl Manifest {
                 "navigateur" => {
                     m.navigateur = valeur
                         .as_bool()
-                        .ok_or("manifeste.navigateur vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.navigateur vaut true ou false."))?;
                 }
                 "code" => {
                     m.code = valeur
                         .as_bool()
-                        .ok_or("manifeste.code vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.code vaut true ou false."))?;
                 }
                 "terminal" => {
                     m.terminal = valeur
                         .as_bool()
-                        .ok_or("manifeste.terminal vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.terminal vaut true ou false."))?;
                 }
                 "fichier" => {
                     m.fichier = valeur
                         .as_bool()
-                        .ok_or("manifeste.fichier vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.fichier vaut true ou false."))?;
                 }
                 "connaissances" => {
                     m.connaissances = valeur
                         .as_bool()
-                        .ok_or("manifeste.connaissances vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.connaissances vaut true ou false."))?;
                 }
                 "methodes" => {
                     m.methodes = valeur
@@ -265,50 +265,50 @@ impl Manifest {
                 "recherche" => {
                     m.recherche = valeur
                         .as_bool()
-                        .ok_or("manifeste.recherche vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.recherche vaut true ou false."))?;
                 }
                 "qualite" => {
                     m.qualite = valeur
                         .as_bool()
-                        .ok_or("manifeste.qualite vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.qualite vaut true ou false."))?;
                 }
                 "equipe" => {
                     m.equipe = valeur
                         .as_bool()
-                        .ok_or("manifeste.equipe vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.equipe vaut true ou false."))?;
                 }
                 "tournoi" => {
                     m.tournoi = valeur
                         .as_bool()
-                        .ok_or("manifeste.tournoi vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.tournoi vaut true ou false."))?;
                 }
                 "croquis" => {
                     m.croquis = valeur
                         .as_bool()
-                        .ok_or("manifeste.croquis vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.croquis vaut true ou false."))?;
                 }
                 "image" => {
                     m.image = valeur
                         .as_bool()
-                        .ok_or("manifeste.image vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.image vaut true ou false."))?;
                 }
                 "memoire" => {
                     m.memoire = valeur
                         .as_bool()
-                        .ok_or("manifeste.memoire vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.memoire vaut true ou false."))?;
                 }
                 "flux" => m.flux = textes(cle, valeur)?,
                 "editeurFlux" => {
                     m.editeur_flux = valeur
                         .as_bool()
-                        .ok_or("manifeste.editeurFlux vaut true ou false.")?;
+                        .ok_or(tr!("manifeste.editeurFlux vaut true ou false."))?;
                 }
                 "backend" => m.backend = Some(Backend::lire(valeur)?),
                 "demandeFlux" => {
                     let lire = |c: &str| Some(valeur.get(c)?.as_str()?.to_string());
                     let deux = lire("execution").zip(lire("etape"));
                     m.demande_flux =
-                        Some(deux.ok_or("manifeste.demandeFlux nomme execution et etape.")?);
+                        Some(deux.ok_or(tr!("manifeste.demandeFlux nomme execution et etape."))?);
                 }
                 "textes" => m.textes = textes::lire(valeur)?,
                 "plugin" => {
@@ -316,7 +316,7 @@ impl Manifest {
                     m.plugin = Some(nom.ok_or(tr!("manifeste.plugin nomme un plugin."))?.into());
                 }
                 autre => {
-                    return Err(format!(
+                    return Err(tr!(
                         "Clé inconnue dans le manifeste : « {autre} ». Clés possibles : lit, modifie, reseau, bibliotheques, crates, publie, ecoute, tunnels, fichiers, fichiersEcrits, apercu, navigateur, code, terminal, fichier, connaissances, methodes, recherche, qualite, equipe, tournoi, croquis, image, memoire, flux, editeurFlux, textes, backend."
                     ));
                 }
@@ -324,7 +324,7 @@ impl Manifest {
         }
         if m.est_hublot() && m.tunnel(ECRAN).is_none_or(|t| t.mode != Mode::Complet) {
             return Err(
-                "Un bureau Hublot demande son tunnel : ajoute \"tunnels\": { \"ecran\": \"complet\" } au manifeste."
+                tr!("Un bureau Hublot demande son tunnel : ajoute \"tunnels\": {{ \"ecran\": \"complet\" }} au manifeste.")
                     .into(),
             );
         }
@@ -499,21 +499,21 @@ fn recette(v: &Value) -> Result<String, String> {
     v.as_str()
         .filter(|n| recettes::est_nom(n))
         .map(String::from)
-        .ok_or_else(|| "manifeste.apercu doit être le nom d'une recette (« montrer »).".into())
+        .ok_or_else(|| tr!("manifeste.apercu doit être le nom d'une recette (« montrer »).").into())
 }
 
 /// Une liste de textes du manifeste : chaque élément est un texte non vide.
 fn textes(cle: &str, v: &Value) -> Result<Vec<String>, String> {
     let liste = v
         .as_array()
-        .ok_or_else(|| format!("manifeste.{cle} doit être une liste de textes."))?;
+        .ok_or_else(|| tr!("manifeste.{cle} doit être une liste de textes."))?;
     let mut out: Vec<String> = Vec::new();
     for item in liste {
         let t = item
             .as_str()
             .map(str::trim)
             .filter(|t| !t.is_empty())
-            .ok_or_else(|| format!("manifeste.{cle} doit être une liste de textes non vides."))?;
+            .ok_or_else(|| tr!("manifeste.{cle} doit être une liste de textes non vides."))?;
         if !out.iter().any(|o| o == t) {
             out.push(t.to_string());
         }
@@ -524,7 +524,7 @@ fn textes(cle: &str, v: &Value) -> Result<Vec<String>, String> {
 fn ids(cle: &str, v: &Value) -> Result<Vec<String>, String> {
     let out = textes(cle, v)?;
     if out.len() > MAX_IDS {
-        return Err(format!("manifeste.{cle} : {MAX_IDS} ids au plus."));
+        return Err(tr!("manifeste.{cle} : {MAX_IDS} ids au plus."));
     }
     Ok(out)
 }
@@ -539,9 +539,7 @@ fn origines(v: &Value) -> Result<Vec<String>, String> {
         }
     }
     if out.len() > MAX_ORIGINES {
-        return Err(format!(
-            "manifeste.reseau : {MAX_ORIGINES} origines au plus."
-        ));
+        return Err(tr!("manifeste.reseau : {MAX_ORIGINES} origines au plus."));
     }
     Ok(out)
 }
@@ -550,7 +548,7 @@ fn bibliotheques(v: &Value) -> Result<Vec<String>, String> {
     let out = textes("bibliotheques", v)?;
     if let Some(inconnue) = out.iter().find(|b| fichier_bibliotheque(b).is_none()) {
         let connues: Vec<&str> = BIBLIOTHEQUES.iter().map(|(n, _)| *n).collect();
-        return Err(format!(
+        return Err(tr!(
             "Bibliothèque inconnue : « {inconnue} ». Bibliothèques locales : {}.",
             connues.join(", ")
         ));
@@ -565,9 +563,8 @@ pub fn normaliser_origine(brute: &str) -> Result<String, String> {
     if t == "*" {
         return Ok("*".into());
     }
-    let erreur = || {
-        format!("Origine invalide : « {t} » (http://hôte ou https://hôte, port facultatif, ou *).")
-    };
+    let erreur =
+        || tr!("Origine invalide : « {t} » (http://hôte ou https://hôte, port facultatif, ou *).");
     let bas = t.to_lowercase();
     let (schema, reste) = bas
         .split_once("://")
@@ -710,12 +707,12 @@ impl Reseau {
     /// En mots, pour `lire_carte`.
     pub fn decrire(&self) -> String {
         match self {
-            Reseau::Aucun => "aucun".into(),
-            Reseau::Ferme => "fermé sur ce canevas".into(),
-            Reseau::Libre(o) => format!("libre sur ce canevas ({})", o.join(", ")),
-            Reseau::Accorde(o) => format!("accordé ({})", o.join(", ")),
-            Reseau::Demande(o) => format!("demandé ({})", o.join(", ")),
-            Reseau::Refuse(o) => format!("refusé ({})", o.join(", ")),
+            Reseau::Aucun => tr!("aucun").into(),
+            Reseau::Ferme => tr!("fermé sur ce canevas").into(),
+            Reseau::Libre(o) => tr!("libre sur ce canevas ({})", o.join(", ")),
+            Reseau::Accorde(o) => tr!("accordé ({})", o.join(", ")),
+            Reseau::Demande(o) => tr!("demandé ({})", o.join(", ")),
+            Reseau::Refuse(o) => tr!("refusé ({})", o.join(", ")),
         }
     }
 }

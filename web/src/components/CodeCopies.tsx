@@ -74,7 +74,7 @@ export default function CodeCopies(props: { ctx: ContexteCode }) {
         ? tr("{fichier} est repris dans le projet.", { fichier: nomDe(faits[0]) })
         : trn(faits.length, "{n} fichier repris dans le projet.", "{n} fichiers repris dans le projet."),
       version && {
-        libelle: tr("Annuler"),
+        libelle: tr("Annuler||un geste"),
         agir: () =>
           void faire(async () => {
             const { refuses } = await ctx.api.annuler(version.id, null);

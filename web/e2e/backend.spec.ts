@@ -14,10 +14,11 @@ def moyenne(valeurs):
     print("reçu", len(valeurs), "valeurs", flush=True)
     return sum(valeurs) / len(valeurs)
 `;
+// Le bouton s'allume une fois écouté : un clic plus tôt se perdrait.
 const PAGE = {
   titre: "Mesures",
-  html: '<button id="calculer">Calculer</button> <output id="r">…</output>',
-  js: `calculer.onclick = () => binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; });`,
+  html: '<button id="calculer" disabled>Calculer</button> <output id="r">…</output>',
+  js: `calculer.disabled = false; calculer.onclick = () => binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; });`,
   x: 0,
   y: 0,
 };
@@ -37,6 +38,25 @@ async function photo(page: Page, nom: string) {
 /** Rien ne dépasse de la largeur de la fenêtre. */
 const tient = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+// Un échec dit ce que la carte a demandé et reçu, et où en est son back-end :
+// la page seule ne montre pas pourquoi une réponse ne vient pas.
+const faits: string[] = [];
+test.beforeEach(({ page }) => {
+  faits.length = 0;
+  const debut = Date.now();
+  const noter = (quoi: string) => faits.push(`${Date.now() - debut} ms ${quoi}`);
+  page.on("request", (r) => /\/backend|\/adresse/.test(r.url()) && noter(`${r.method()} ${new URL(r.url()).pathname} ${r.postData() ?? ""}`));
+  page.on("response", async (r) => /\/backend|\/adresse/.test(r.url()) && noter(`${r.status()} ${(await r.text().catch(String)).slice(0, 400)}`));
+  page.on("framenavigated", (f) => noter(`page ${f.url().split("#")[0]}`));
+  page.on("console", (m) => noter(`console ${m.text()}`));
+});
+test.afterEach(async ({ page }) => {
+  if (test.info().status === test.info().expectedStatus) return;
+  const adresse = faits.join("\n").match(/\/api\/\S+\/backend/)?.[0];
+  const etat = adresse ? await (await page.request.get(adresse, { headers: entetes })).text() : "aucune demande";
+  console.log(`${faits.join("\n")}\nback-end : ${etat}`);
+});
 
 test.describe("sur un PC", () => {
   test.use({ viewport: { width: 1440, height: 1000 } });
