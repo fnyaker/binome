@@ -1457,7 +1457,7 @@ impl Inner {
         };
         let mut demandeurs = demandeurs;
         let plan = self.en_plan(qui);
-        if status == MessageStatus::Done && attente.is_none() && !plan {
+        if a_suivre(status, attente.is_some(), plan) {
             // Un flux de fin de tour peut le remettre au travail.
             match self
                 .fin_de_tour(qui, &agent, batch, &done, demandeurs, &conflits)
@@ -2675,6 +2675,12 @@ fn folders_report(workdir: &str, folders: &[Checked], container: bool) -> String
     lines.join("\n")
 }
 
+/// Ce tour lance-t-il ce qui suit une réponse ? Pas s'il a échoué, si un flux
+/// attend sa réponse, ou s'il ne rend qu'un plan.
+fn a_suivre(status: MessageStatus, attendu: bool, plan: bool) -> bool {
+    status == MessageStatus::Done && !attendu && !plan
+}
+
 /// Sépare les messages en attente d'un agent : ceux du canal du plus ancien
 /// (dans l'ordre), puis tous les autres (dans l'ordre aussi).
 fn split_first_channel(pending: Vec<ChatMessage>) -> (Vec<ChatMessage>, Vec<ChatMessage>) {
@@ -2816,6 +2822,21 @@ mod tests {
             mcp: None,
 
             overrides: Default::default(),
+        }
+    }
+
+    #[test]
+    fn only_a_finished_answer_has_a_sequel() {
+        use MessageStatus::{Cancelled, Done, Error};
+        assert!(a_suivre(Done, false, false));
+        for (status, attendu, plan) in [
+            (Error, false, false),
+            (Cancelled, false, false),
+            (Done, true, false),
+            (Done, false, true),
+            (Error, true, false),
+        ] {
+            assert!(!a_suivre(status, attendu, plan), "{status:?}");
         }
     }
 

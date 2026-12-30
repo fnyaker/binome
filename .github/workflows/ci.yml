@@ -285,6 +285,10 @@ jobs:
           EVENEMENT: ${{ github.event_name }}
           MACHINE: ${{ matrix.shard }}
           MACHINES: ${{ strategy.job-total }}
+          # rust-cache coupe la compilation incrémentale. Ici, chaque mutant
+          # recompile la même crate : 17 s au lieu de 100 pour binome-server.
+          CARGO_INCREMENTAL: 1
+          CARGO_PROFILE_DEV_DEBUG: 0
         run: |
           # Tout Binome ne tient pas dans une nuit : une part chaque nuit.
           lot=$(.github/mutants.sh nuit "$MACHINE" "$MACHINES" $(($(date +%s) / 86400)))

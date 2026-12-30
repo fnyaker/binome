@@ -1638,6 +1638,14 @@ mod tests {
     }
 
     #[test]
+    fn the_agents_are_those_of_the_engine() {
+        let d = tempfile::tempdir().unwrap();
+        let store = binome_store::Store::open(d.path()).unwrap();
+        let s = super::AppState::new(store, "jeton");
+        assert!(std::ptr::eq(s.agents(), s.agents()));
+    }
+
+    #[test]
     fn random_tokens_are_long_hex_and_distinct() {
         let a = super::random_token();
         assert_eq!(a.len(), 64);
