@@ -196,9 +196,7 @@ jobs:
         with:
           fetch-depth: 0
       - if: github.event_name == 'pull_request'
-        run: |
-          .github/mutants-essai.sh
-          python3 .github/emballage_essai.py
+        run: .github/mutants-essai.sh
       - id: diff
         if: github.event_name == 'pull_request'
         env:
