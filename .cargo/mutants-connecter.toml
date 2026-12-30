@@ -15,6 +15,6 @@ examine_re = [
     'src/chat/ailleurs\.rs:.* Inner::',
     'src/chat\.rs:.* Chat::(donner_machines|rattraper|secrets)( |$)',
     'src/machines\.rs:.* Machines::repondre( |$)',
-    'src/machines/arret\.rs:.* (Arret::vider|arreter)( |$)',
+    'src/machines/arret\.rs:.* (Arret::vider|arreter|libre)( |$)',
 ]
 additional_cargo_test_args = ["--test", "connecter"]

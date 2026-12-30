@@ -31,7 +31,7 @@ exclude_re = [
     'src/chat/ailleurs\.rs:.* Inner::',
     'src/chat\.rs:.* Chat::(donner_machines|rattraper|secrets)( |$)',
     'src/machines\.rs:.* Machines::repondre( |$)',
-    'src/machines/arret\.rs:.* (Arret::vider|arreter)( |$)',
+    'src/machines/arret\.rs:.* (Arret::vider|arreter|libre)( |$)',
 ]
 
 # Les tests de conversation attendent surtout des processus : sous un mutant

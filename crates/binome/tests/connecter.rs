@@ -312,7 +312,7 @@ echo "$*" >> "$d/systemctl.journal"
 u=$HOME/.config/systemd/user/binome-connecteur.service
 cle() { sed -n "s/^$1=-\{0,1\}//p" "$u" | sed "s#%h#$HOME#g"; }
 vit() { [ -s "$d/pid" ] && kill -0 "$(cat "$d/pid")" 2>/dev/null; }
-arreter() { vit || return 0; $(cle ExecStop) > "$d/arret"; kill "$(cat "$d/pid")" 2>/dev/null; while vit; do sleep 0.05; done; }
+arreter() { vit || return 0; timeout -s KILL 25 $(cle ExecStop) > "$d/arret"; kill "$(cat "$d/pid")" 2>/dev/null; while vit; do sleep 0.05; done; }
 lancer() { nohup $(cle ExecStart) > "$d/service.log" 2>&1 < /dev/null & echo $! > "$d/pid"; }
 case "$2" in
 show-environment) [ ! -e "$d/sans-session" ] ;;
@@ -683,7 +683,7 @@ case "$1" in
 image) grep -qx "$3" "$d/chargees" ;;
 load) cat >> "$d/chargees" ;;
 # Un vrai moteur prend son temps ; rien ne doit repartir d'ici là.
-rm) sleep 0.2; kill -9 "$(cat "$d/pid")" ;;
+rm) sleep "$(cat "$d/rm-lent" 2>/dev/null || echo 0.2)"; kill -9 "$(cat "$d/pid")" ;;
 run)
   echo "$*" >> "$d/lances"
   echo $$ > "$d/pid"
@@ -1038,6 +1038,8 @@ async fn un_arret_bloque_laisse_choisir() {
         m.s.machines().await[0]["arret"].clone()
     };
     std::fs::write(m.outils.join("gel-casse"), "").unwrap();
+    // Il écrit jusqu'à son retrait : le dernier échange doit l'attendre.
+    std::fs::write(m.outils.join("rm-lent"), "2").unwrap();
     fil.dire("longtemps").await;
     m.au_travail().await;
     m.s.api("POST", &route, json!({})).await;

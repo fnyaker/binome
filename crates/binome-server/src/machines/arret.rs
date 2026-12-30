@@ -178,7 +178,10 @@ impl Arret {
             match self.obtenir(ordres, || Box::pin(chez.chez.geler())).await {
                 Some(gel) => gels.push(gel),
                 // Faute de les figer, on les arrête avant l'échange.
-                None => arreter(&travaux),
+                None => {
+                    arreter(&travaux);
+                    libre(|| chez.chez.occupe()).await;
+                }
             }
             let echange = || -> BoxFuture<'_, Result<Echange, String>> {
                 Box::pin(async {
@@ -209,12 +212,7 @@ impl Arret {
                 e.restes.extend(restes);
             });
         }
-        let vide = async {
-            while s.machines().comptoir.occupe(&machine.id) {
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        };
-        let _ = tokio::time::timeout(VIDER, vide).await;
+        libre(|| s.machines().comptoir.occupe(&machine.id)).await;
         self.etat.send_modify(|e| e.projet = None);
         self.passer(Etape::Pret);
         gels
@@ -271,6 +269,16 @@ fn arreter(travaux: &[Arc<Distance>]) {
     for t in travaux {
         t.chez.arreter();
     }
+}
+
+/// Attend que des conteneurs arrêtés soient retirés, [`VIDER`] au plus.
+async fn libre(occupe: impl Fn() -> bool) {
+    let vide = async {
+        while occupe() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let _ = tokio::time::timeout(VIDER, vide).await;
 }
 
 /// Ce que ce dernier échange a laissé sur le PC.
