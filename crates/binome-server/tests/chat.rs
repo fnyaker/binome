@@ -2315,8 +2315,11 @@ async fn the_relay_limit_counts_each_thread_apart() {
         .await;
     }
     let h = e.quiet().await;
+    // Les deux fils avancent ensemble : l'un ou l'autre s'arrête le premier.
+    let mut dits = texts(&h, "Binome");
+    dits.sort();
     assert_eq!(
-        texts(&h, "Binome"),
+        dits,
         ["Revue", "Texte"].map(|fil| format!(
             "Les agents ont échangé 3 messages dans « {fil} » sans toi : écris un message pour les relancer."
         ))
