@@ -26,6 +26,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 # Le programme porte les scripts d'installation, le catalogue et les outils des cartes.
 COPY installation installation
+# Les sources de Hublot, que la machine compilera pour son bureau.
+COPY conteneurs/hublot conteneurs/hublot
 COPY plugins/catalogue.json plugins/
 COPY web/src web/src
 COPY --from=interface /src/web/dist web/dist
