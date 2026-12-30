@@ -789,7 +789,9 @@ mod tests {
         assert_eq!(salle.tournoi(&carte).unwrap().etat, Etat::Juge);
         // Remise après une suppression : sa course est partie avec elle.
         salle.accorder_tournoi(&carte, true);
-        assert!(course.await.unwrap_err().is_cancelled());
+        let fin = tokio::time::timeout(std::time::Duration::from_secs(10), course).await;
+        let fin = fin.expect("la course devait être coupée");
+        assert!(fin.unwrap_err().is_cancelled());
         salle.accorder_tournoi(&carte, false);
         let t = salle.tournoi(&carte).unwrap();
         assert_eq!(
