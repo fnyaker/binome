@@ -18,7 +18,7 @@ def moyenne(valeurs):
 const PAGE = {
   titre: "Mesures",
   html: '<button id="calculer" disabled>Calculer</button> <output id="r">…</output>',
-  js: `calculer.disabled = false; calculer.onclick = () => binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; });`,
+  js: `calculer.disabled = false; calculer.onclick = () => { r.value = "en cours"; binome.backend.appeler("moyenne", [2, 4, 9]).then((v) => { r.value = "moyenne " + v; }, (e) => { r.value = e.message; }); };`,
   x: 0,
   y: 0,
 };
@@ -30,6 +30,16 @@ async function nouveauProjet(page: Page, nom: string) {
   await page.locator(".new-project input").fill(nom);
   await page.locator(".new-project button").click();
   await expect(page.locator(".agent-pill")).toContainText("Assistant");
+}
+/** Clique jusqu'à ce que la page de la carte l'entende : juste après son
+ * chargement, Chrome donne parfois encore le clic à la page autour. Une réponse
+ * qui ne vient pas, elle, reste un échec. */
+async function calculer(page: Page) {
+  const cadre = page.frameLocator(".element.carte iframe");
+  await expect(async () => {
+    await cadre.locator("#calculer").click();
+    await expect(cadre.locator("#r")).not.toHaveText("…", { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 const creer = (page: Page, args: object) => envoyer(page, `outil:json creer_carte ${JSON.stringify({ ...PAGE, ...args })}`);
 async function photo(page: Page, nom: string) {
@@ -66,7 +76,7 @@ test.describe("sur un PC", () => {
     await creer(page, { backend: PYTHON, manifeste: { backend: { langage: "python" } } });
     const carte = page.locator(".element.carte");
     const cadre = page.frameLocator(".element.carte iframe");
-    await cadre.locator("#calculer").click();
+    await calculer(page);
     // Son conteneur démarre : le premier de la suite prend son temps.
     await expect(cadre.locator("#r")).toHaveText("moyenne 5", { timeout: 20_000 });
     await expect(carte.getByRole("button", { name: /^Back-end/ })).toHaveCount(0);
@@ -126,7 +136,7 @@ test.describe("sur un PC", () => {
     await photo(page, "carte-accord");
     await page.getByRole("button", { name: "Autoriser", exact: true }).first().click();
     await expect(carte.getByRole("button", { name: /^Back-end/ })).toHaveCount(0);
-    await page.frameLocator(".element.carte iframe").locator("#calculer").click();
+    await calculer(page);
     await expect(page.frameLocator(".element.carte iframe").locator("#r")).toHaveText("moyenne 5");
   });
 });
