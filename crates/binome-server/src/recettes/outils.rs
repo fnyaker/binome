@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use binome_core::protocol::ApprovalKind;
 use binome_core::recettes::{DEPLOYER, DONNEES, FICHIER, MONTRER, Recette};
-use binome_langue::{dire, texte, tr};
+use binome_langue::{dire, tr};
 use binome_store::apercus::VersionMontree;
 use serde_json::{Value, json};
 
@@ -19,6 +19,7 @@ use super::{Ailleurs, RELANCES_MAX, api, capture, ecran};
 use crate::AppState;
 use crate::chat::Instance;
 use crate::mcp::{num_arg, opt_text_arg, text_arg};
+use crate::navigateur::lieu::{self, ABSENT};
 use crate::room::Room;
 
 /// Ce qu'un appel attend, par défaut et au plus : au-delà, l'agent reprend
@@ -39,9 +40,6 @@ const TAILLES: [(&str, (u32, u32)); 3] = [
     ("tablette", (820, 1180)),
     ("telephone", (390, 844)),
 ];
-
-const SANS_NAVIGATEUR: &str =
-    texte!("Aucun Chromium, Chrome, Brave ou Edge sur ce PC : la capture est impossible.");
 
 /// Ce que rend un outil : un texte, et parfois une image PNG.
 pub(crate) struct Rendu {
@@ -447,6 +445,7 @@ pub(super) struct Photo {
 pub(super) async fn photographier(
     s: &AppState,
     room: &Room,
+    agent: Option<&Instance>,
     nom: &str,
     chemin: &str,
     voulue: &str,
@@ -477,12 +476,17 @@ pub(super) async fn photographier(
             "« {nom} » n'a rien à montrer ici : elle est sur le bureau de l'humain, ou ses services n'ont pas de page."
         ));
     }
-    let navigateur = capture::navigateur(&s.agents().search_dirs()).ok_or(dire(SANS_NAVIGATEUR))?;
+    let lieu = room.lieu_du_navigateur(s, agent).await?;
     let base =
         api::adresse(s, &room.id, nom).ok_or(tr!("L'origine des cartes n'est pas démarrée."))?;
     let adresse = format!("{}{chemin}", base.trim_end_matches('/'));
     let domaines = montree.domaines();
-    let c = capture::capturer(&navigateur, &adresse, taille, pose, domaines.as_deref()).await?;
+    let photo = lieu::Photo {
+        adresse: &adresse,
+        origine: s.origine().port().unwrap_or_default(),
+        domaines: domaines.as_deref(),
+    };
+    let c = capture::capturer(&lieu, &photo, taille, pose).await?;
     Ok(Photo {
         taille,
         montree: montree.id.clone(),
@@ -494,6 +498,7 @@ pub(super) async fn photographier(
 async fn capturer(
     s: &AppState,
     room: &Room,
+    agent: &Instance,
     ailleurs: Option<&Ailleurs>,
     args: &Value,
 ) -> Result<Rendu, String> {
@@ -502,10 +507,10 @@ async fn capturer(
     let voulue = opt_text_arg(args, "taille")?.unwrap_or("pc");
     let pose =
         num_arg(args, "attendre")?.map_or(POSE, |a| Duration::from_secs_f64(a.clamp(0.0, 30.0)));
-    let photo = photographier(s, room, nom, chemin, voulue, pose)
+    let photo = photographier(s, room, Some(agent), nom, chemin, voulue, pose)
         .await
         .map_err(|e| {
-            if e == dire(SANS_NAVIGATEUR) {
+            if e == dire(ABSENT) {
                 tr!("{e} Demande à l'humain de regarder la carte Aperçu (demander_avis).")
             } else {
                 e
@@ -553,7 +558,7 @@ fn garder_images(s: &AppState, room: &Room, v: &VersionMontree) {
         for (id, chemin) in pages {
             let Some(room) = me.upgrade() else { return };
             // Sans navigateur, ou si l'application s'arrête : pas d'image.
-            if let Ok(p) = photographier(&s, &room, &nom, &chemin, "pc", POSE).await {
+            if let Ok(p) = photographier(&s, &room, None, &nom, &chemin, "pc", POSE).await {
                 room.garder_image(&id, &p.capture.png);
             }
         }
@@ -595,7 +600,7 @@ pub(crate) async fn call(
             }),
         "tester_version" => room.tester_version(agent).await,
         "noter_bug" => room.noter_bug(args),
-        "capturer_apercu" => return Some(capturer(s, room, ailleurs, args).await),
+        "capturer_apercu" => return Some(capturer(s, room, agent, ailleurs, args).await),
         _ => return None,
     };
     Some(texte.map(Rendu::from))

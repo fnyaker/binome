@@ -604,7 +604,7 @@ fn ecouter(
 }
 
 /// Tout Internet, comme le moteur de conteneurs quand il télécharge une image.
-struct Internet;
+pub(crate) struct Internet;
 
 impl Policy for Internet {
     fn decide(&self, _: &str, _: u16) -> Result<(), String> {

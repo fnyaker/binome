@@ -1,5 +1,5 @@
-//! La capture d'un aperçu : le Chromium du PC, sans fenêtre et dans un profil
-//! jetable, charge la page et rend son image et sa console.
+//! La capture d'un aperçu : un Chromium sans fenêtre, dans un profil jetable,
+//! charge la page et rend son image et sa console.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -9,6 +9,8 @@ use std::time::Duration;
 use binome_langue::tr;
 use regex::Regex;
 use tokio::process::Command;
+
+use crate::navigateur::lieu::{Lieu, Photo, photographe};
 
 /// Les navigateurs qui savent le faire, du plus probable au moins probable.
 const NAVIGATEURS: [&str; 8] = [
@@ -94,21 +96,33 @@ fn console(journal: &str) -> Vec<String> {
 }
 
 pub(super) async fn capturer(
-    navigateur: &Path,
-    adresse: &str,
+    lieu: &Lieu,
+    page: &Photo<'_>,
     taille: (u32, u32),
     attente: Duration,
-    domaines: Option<&[String]>,
 ) -> Result<Capture, String> {
     let rate = |e: std::io::Error| tr!("Capture impossible : {e}.");
     let dossier = tempfile::tempdir().map_err(rate)?;
     let image = dossier.path().join("apercu.png");
     let profil = dossier.path().join("profil");
-    let sortie = Command::new(navigateur)
-        .args(options(&profil, &image, taille, attente, domaines))
-        .arg(adresse)
+    let (mut commande, garde) = match lieu {
+        Lieu::Machine(programme) => {
+            let mut c = Command::new(programme);
+            c.args(options(&profil, &image, taille, attente, page.domaines))
+                .arg(page.adresse);
+            (c, None)
+        }
+        Lieu::Conteneur(c) => {
+            // C'est le proxy qui choisit les domaines.
+            let siennes =
+                |profil: &Path, image: &Path| options(profil, image, taille, attente, None);
+            let (c, garde) = photographe(c, page, siennes).await.map_err(rate)?;
+            (c, Some(garde))
+        }
+    };
+    let sortie = commande
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .output();
@@ -117,7 +131,11 @@ pub(super) async fn capturer(
         .map_err(|_| tr!("Capture impossible : le navigateur n'a pas fini à temps.").to_string())?
         .map_err(rate)?;
     let journal = String::from_utf8_lossy(&sortie.stderr);
-    let png = std::fs::read(&image).map_err(|_| {
+    let png = match garde {
+        Some(_) => Some(sortie.stdout).filter(|p| !p.is_empty()),
+        None => std::fs::read(&image).ok(),
+    };
+    let png = png.ok_or_else(|| {
         let fin: Vec<&str> = journal.lines().rev().take(3).collect();
         tr!(
             "Capture impossible : le navigateur n'a pas rendu d'image. {}",

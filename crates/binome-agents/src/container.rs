@@ -332,7 +332,7 @@ pub fn recettes_containerfile(recettes: &Recettes, nested: bool) -> String {
 }
 
 /// `binome-<nom>:<12 chiffres de l'empreinte du Containerfile>`.
-fn tag_of(name: &str, containerfile: &str) -> String {
+pub(crate) fn tag_of(name: &str, containerfile: &str) -> String {
     let hash = format!("{:016x}", fnv1a(containerfile.as_bytes()));
     format!("binome-{name}:{}", &hash[..12])
 }
@@ -493,7 +493,7 @@ pub fn documents_command(
 
 /// Le début d'un `run` où rien de ce qui s'exécute n'est de confiance : ni
 /// réseau, ni droits, ni rien où écrire hors de `/tmp`.
-fn isole(runtime: &Runtime, name: &str, options: &RunOptions) -> Vec<String> {
+pub(crate) fn isole(runtime: &Runtime, name: &str, options: &RunOptions) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--rm", "--init", "--name", name, "--label"]
         .map(String::from)
         .to_vec();
@@ -602,8 +602,22 @@ pub(crate) async fn ensure_built_with(
         return Ok(tag);
     }
     progress(&tr!("Construction de l'image {tag}…"));
-    build_image(runtime, &tag, containerfile, fichiers, timeout).await?;
+    build_image(runtime, &tag, containerfile, fichiers, &[], timeout).await?;
     Ok(tag)
+}
+
+/// Refait une image sans rien reprendre de l'ancienne, qui garde son nom
+/// jusqu'à ce que la neuve soit prête.
+pub(crate) async fn rebuild_image(
+    runtime: &Runtime,
+    tag: &str,
+    containerfile: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let lock = build_lock(tag);
+    let _building = lock.lock().await;
+    let neuve = ["--pull", "--no-cache"];
+    build_image(runtime, tag, containerfile, &[], &neuve, timeout).await
 }
 
 fn cannot_run(runtime: &Runtime, e: &std::io::Error) -> String {
@@ -634,6 +648,7 @@ async fn build_image(
     tag: &str,
     containerfile: &str,
     fichiers: &[(&str, String)],
+    options: &[&str],
     timeout: Duration,
 ) -> Result<(), String> {
     let context = tempfile::tempdir().map_err(|e| tr!("Dossier de construction : {e}"))?;
@@ -653,7 +668,9 @@ async fn build_image(
     let mut command = Command::new(&runtime.path);
     // `-f` : Docker ne cherche pas `Containerfile` tout seul.
     command
-        .args(["build", "-t", tag, "-f"])
+        .arg("build")
+        .args(options)
+        .args(["-t", tag, "-f"])
         .arg(&file)
         .arg(context.path())
         .stdin(Stdio::null())
@@ -993,7 +1010,7 @@ fn limites(runtime: &Runtime, options: &RunOptions) -> Vec<String> {
 }
 
 /// `<moteur> run …`, avec ses limites.
-fn lancement(runtime: &Runtime, args: Vec<String>, options: &RunOptions) -> AcpCommand {
+pub(crate) fn lancement(runtime: &Runtime, args: Vec<String>, options: &RunOptions) -> AcpCommand {
     let commande = runtime.commande(args);
     match &runtime.barriere {
         Some(b) => b.limiter(commande, options),

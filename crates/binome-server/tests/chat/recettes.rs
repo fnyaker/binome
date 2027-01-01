@@ -707,6 +707,48 @@ async fn in_a_container_without_network_the_page_keeps_its_limits() {
     assert!(!page.headers().contains_key("content-security-policy"));
 }
 
+/// Sans navigateur sur la machine, la photo vient du conteneur de Binome.
+#[tokio::test]
+async fn the_application_is_photographed_from_a_container() {
+    let e = sur_le_pc().await;
+    install_engine(e.bin.path(), "podman");
+    std::fs::create_dir(e.bin.path().join("image-navigateur")).unwrap();
+    e.poser_programme(
+        "image-navigateur/chromium",
+        r#"#!/bin/sh
+for a in "$@"; do case "$a" in --screenshot=*) image="${a#--screenshot=}";; esac; done
+echo "$*" > "$image"
+echo '[1:1:1222/1.2:INFO:CONSOLE:9] "raté", source: http://apercu-x.localhost:1/a.js (9)' >&2
+"#
+        .as_bytes(),
+    );
+    let origine = e.origine_des_cartes().await;
+    let origine = origine.rsplit(':').next().unwrap();
+    e.application("1");
+    e.ok("a1", "lancer_recette", json!({ "nom": "montrer" }))
+        .await;
+    let texte = e
+        .ok(
+            "a1",
+            "capturer_apercu",
+            json!({ "taille": "telephone", "attendre": 0 }),
+        )
+        .await;
+    assert_eq!(texte, "/ en 390×844. Console :\nraté (/a.js:9)");
+    let (code, args) = e.recettes_api("POST", "/montrer/capture?taille=pc").await;
+    assert_eq!(code, 200, "{args}");
+    for voulu in [
+        " --screenshot=/tmp/apercu.png ",
+        " --proxy-server=http://127.0.0.1:3128 http://apercu-",
+    ] {
+        assert!(args.contains(voulu), "{voulu} : {args}");
+    }
+    assert!(!args.contains("resolver"), "le proxy filtre : {args}");
+    let runs = e.engine_calls_starting("podman run ");
+    let relais = format!(",{origine}=/run/binome/p{origine}.sock ");
+    assert!(runs.iter().all(|r| r.contains(&relais)), "{runs:?}");
+}
+
 #[tokio::test]
 async fn an_agent_sees_the_application() {
     let e = sur_le_pc().await;
@@ -720,11 +762,11 @@ async fn an_agent_sees_the_application() {
         .await;
     let sans = e.fails("a1", "capturer_apercu", json!({})).await;
     assert!(
-        sans.contains("Aucun Chromium") && sans.contains("demander_avis"),
+        sans.contains("Aucun navigateur") && sans.contains("demander_avis"),
         "{sans}"
     );
     let (code, texte) = e.recettes_api("POST", "/montrer/capture?taille=pc").await;
-    assert_eq!((code, texte.contains("Aucun Chromium")), (409, true));
+    assert_eq!((code, texte.contains("Aucun navigateur")), (409, true));
     assert!(!texte.contains("demander_avis"), "{texte}");
     // Le « navigateur » écrit ses arguments dans l'image, et une erreur.
     let faux = e.bin.path().join("chromium");

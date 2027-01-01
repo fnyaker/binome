@@ -34,6 +34,21 @@ impl Chat {
     /// dans `.git`, et rien de cela ne doit s'exécuter sur le PC. Sans moteur
     /// de conteneurs, c'est une erreur, jamais un repli sur le PC.
     pub(crate) fn conteneur_git(&self) -> Result<Option<Conteneur>, String> {
+        self.conteneur(false)
+    }
+
+    /// Le conteneur du navigateur des agents, sans son image. Il montre des
+    /// pages venues de partout : un moteur installé sert, même quand les agents
+    /// travaillent sur le PC. `None` : il n'y en a pas.
+    pub(crate) fn conteneur_navigateur(&self) -> Result<Option<Conteneur>, String> {
+        if container::find_runtimes(&self.inner.agents.search_dirs()).is_empty() {
+            return Ok(None);
+        }
+        self.conteneur(true)
+    }
+
+    /// `toujours` : même si tout le projet travaille sur le PC.
+    fn conteneur(&self, toujours: bool) -> Result<Option<Conteneur>, String> {
         let inner = &self.inner;
         let project = inner
             .store
@@ -43,11 +58,17 @@ impl Chat {
             .chain(project.agents.iter().map(|a| Some(&a.overrides)))
             .map(|agent| inner.effective(&project, agent))
             .find(|e| e.containers != ContainerPref::Off);
-        let Some(effective) = choix else {
-            return Ok(None);
+        let effective = match choix {
+            Some(e) => e,
+            None if toujours => inner.effective(&project, None),
+            None => return Ok(None),
+        };
+        let pref = match effective.containers {
+            ContainerPref::Off => ContainerPref::Auto,
+            p => p,
         };
         let moteurs = container::find_runtimes(&inner.agents.search_dirs());
-        let moteur = container::pick(&moteurs, runtime_choice(effective.containers))?
+        let moteur = container::pick(&moteurs, runtime_choice(pref))?
             .ok_or(tr!("Aucun moteur de conteneurs."))?;
         let moteur = match effective.strong_barrier {
             true => barriere::dresser(moteur, &inner.agents.search_dirs())?,

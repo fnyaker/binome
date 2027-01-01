@@ -53,6 +53,34 @@ impl Env {
     }
 }
 
+/// Sans navigateur sur la machine : celui de Binome, qui joint l'interface et
+/// l'origine des cartes par ses relais.
+#[tokio::test]
+async fn a_card_is_tried_in_the_browser_of_binome() {
+    let e = env_container(two_agents(), ContainerPref::Off, &["podman"]).await;
+    let origine = e.origine_des_cartes().await;
+    std::fs::create_dir(e.bin.path().join("image-navigateur")).unwrap();
+    e.poser_programme("image-navigateur/chromium", include_bytes!("faux-essai.js"));
+    let a = e.a_essayer("Une").await;
+    let r = e
+        .ok("a1", "essayer_carte", json!({ "id": a, "attendre": 0 }))
+        .await;
+    assert!(r.contains("ouverte pour de vrai"), "{r}");
+    let runs = e.engine_calls_starting("podman run ");
+    let run = runs.last().unwrap();
+    let moteur = e.host.rsplit(':').next().unwrap();
+    let origine = origine.rsplit(':').next().unwrap();
+    for voulu in [
+        format!(
+            "=3128=/run/binome/proxy.sock,{moteur}=/run/binome/p{moteur}.sock,{origine}=/run/binome/p{origine}.sock "
+        ),
+        " --proxy-server=http://127.0.0.1:3128 ".into(),
+    ] {
+        assert!(run.contains(&voulu), "{voulu} : {run}");
+    }
+    assert!(!run.contains("proxy-bypass-list"), "{run}");
+}
+
 /// Un projet dont l'origine des cartes est ouverte.
 async fn pret() -> Env {
     let e = env(two_agents()).await;

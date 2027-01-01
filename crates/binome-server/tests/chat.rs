@@ -247,7 +247,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --rm|-i|-t|--init|--read-only) shift ;;
     --name) nom="$2"; echo "$2" >> "$d/conteneurs"; shift 2 ;;
-    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit) shift 2 ;;
+    --label|--network|--security-opt|--cpus|--memory|--cap-drop|--tmpfs|--device|--pids-limit|--user) shift 2 ;;
     -v)
       echo "$2" >> "$d/montages.log"
       src="${2%%:*}"
@@ -293,6 +293,11 @@ case "$1" in
     sleep 0.05; echo fin >> "$d/documents.log"
     [ -e "$d/document-casse" ] && { echo "Error: illisible" >&2; exit 1; }
     printf '%%PDF-1.7 '; exec cat "$document"/* ;;
+  binome-navigateur*)
+    # Le navigateur des agents (docs/navigateur.md § 6) : le faux Chromium de
+    # l'image, qui joint le proxy par sa socket, sans le relais.
+    shift 2
+    PATH="$d/image-navigateur:$PATH" exec "$@" ;;
   binome-images*)
     # Une retouche (docs/images.md § 3) : le vrai script, sur le PC.
     [ -e "$d/script-lent" ] && { echo $$ > "$d/script.pid"; exec sleep 30; }

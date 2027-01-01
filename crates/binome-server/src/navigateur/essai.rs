@@ -5,19 +5,19 @@
 //! fichiers sont ceux du projet.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use binome_core::Actor;
 use binome_core::cartes::Carte;
-use binome_langue::{dire, tr, trn};
+use binome_langue::{tr, trn};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
+use super::lieu::Lieu;
 use super::page;
 use super::session::{REMPLIR, refus_d_ecrire};
 use crate::AppState;
@@ -761,20 +761,15 @@ async fn mener(
     Ok((texte, faits, image["data"].as_str().map(String::from)))
 }
 
-/// Lance le navigateur du PC pour un essai, puis le ferme quoi qu'il arrive.
+/// Lance un navigateur pour un essai, puis le ferme quoi qu'il arrive.
 async fn dans_un_navigateur(
-    programme: &Path,
+    (lieu, ports): (&Lieu, [u16; 2]),
     demande: &Demande,
     adresse: &str,
 ) -> Result<(Vec<String>, String, Vec<String>, Option<String>), String> {
     let rate = |e: std::io::Error| tr!("Le navigateur ne démarre pas : {e}.");
-    let profil = tempfile::Builder::new()
-        .prefix("binome-essai-")
-        .tempdir()
-        .map_err(rate)?;
-    let mut enfant = super::commande(programme, super::options_communes(profil.path()))
-        .spawn()
-        .map_err(rate)?;
+    let (mut commande, _garde) = lieu.pour_essai(ports).await.map_err(rate)?;
+    let mut enfant = commande.spawn().map_err(rate)?;
     let (Some(ecriture), Some(lecture)) = (enfant.stdin.take(), enfant.stdout.take()) else {
         return Err(tr!("Le navigateur ne démarre pas.").into());
     };
@@ -799,11 +794,11 @@ pub(super) async fn essayer(
 ) -> Result<Rendu, String> {
     let (_, acteur) = room.chat().caller(agent)?;
     let demande = Demande::lire(room, args)?;
-    let programme = crate::recettes::capture::navigateur(&s.agents().search_dirs());
-    let programme = programme.ok_or(dire(super::ABSENT))?;
-    if s.origine().port().is_none() {
-        return Err(tr!("L'origine des cartes n'est pas démarrée.").into());
-    }
+    let lieu = room.lieu_du_navigateur(s, Some(agent)).await?;
+    let origine = s
+        .origine()
+        .port()
+        .ok_or(tr!("L'origine des cartes n'est pas démarrée."))?;
     let _tour = room.essais.tour.lock().await;
     if room.arrete() {
         return Err(tr!("Le projet est arrêté.").into());
@@ -818,7 +813,7 @@ pub(super) async fn essayer(
     let passages = room.tunnels.passages();
     let billet = room.essais.ouvrir(acteur, demande.ids());
     let adresse = demande.adresse(s.port(), &room.id, &billet.1, s.token());
-    let essai = dans_un_navigateur(&programme, &demande, &adresse).await;
+    let essai = dans_un_navigateur((&lieu, [s.port(), origine]), &demande, &adresse).await;
     drop(billet);
     let (console, texte, faits, png) = essai?;
 

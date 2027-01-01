@@ -41,15 +41,19 @@ impl Env {
     /// passerait à ceux que les essais voisins lancent au même instant, et le
     /// système refuserait de l'exécuter (« Text file busy »).
     pub(crate) fn poser_chromium(&self) {
+        self.poser_programme("chromium", include_bytes!("faux-chromium.js"));
+    }
+
+    pub(crate) fn poser_programme(&self, chemin: &str, contenu: &[u8]) {
         use std::io::Write;
         let mut ecrire = std::process::Command::new("sh")
             .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
-            .arg(self.bin.path().join("chromium"))
+            .arg(self.bin.path().join(chemin))
             .stdin(std::process::Stdio::piped())
             .spawn()
             .unwrap();
         let mut texte = ecrire.stdin.take().unwrap();
-        texte.write_all(include_bytes!("faux-chromium.js")).unwrap();
+        texte.write_all(contenu).unwrap();
         drop(texte);
         assert!(ecrire.wait().unwrap().success());
     }
@@ -238,13 +242,76 @@ async fn a_new_site_is_asked_once_and_the_card_appears() {
     );
 }
 
+/// Le Chromium de l'image, pour le faux moteur de conteneurs.
+fn dans_l_image(e: &Env, programme: &[u8]) {
+    std::fs::create_dir(e.bin.path().join("image-navigateur")).unwrap();
+    e.poser_programme("image-navigateur/chromium", programme);
+}
+
+/// Sans navigateur sur la machine, même quand les agents y travaillent.
+#[tokio::test]
+async fn without_a_browser_binome_runs_its_own_in_a_container() {
+    for pref in [ContainerPref::Auto, ContainerPref::Off] {
+        let e = env_container(two_agents(), pref, &["podman"]).await;
+        dans_l_image(&e, include_bytes!("faux-chromium.js"));
+        let port = site(|_| json!({ "/": { "titre": "Accueil" } })).await;
+        let mut c = e.join("Maître").await;
+        let ((texte, erreur), _) = ouvrir(&e, &mut c, &format!("localhost:{port}"), OUI).await;
+        assert!(!erreur && texte.contains("Page « Accueil »"), "{texte}");
+        let runs = e.engine_calls_starting("podman run -i --rm --init --name binome-");
+        let run = runs.iter().find(|r| r.contains(" binome-navigateur:"));
+        let run = run.unwrap_or_else(|| panic!("{runs:?}"));
+        for voulu in [
+            " --network none ",
+            " --cap-drop ALL ",
+            " --read-only ",
+            "=3128=/run/binome/proxy.sock -w /tmp ",
+            " --no-sandbox ",
+            " --proxy-server=http://127.0.0.1:3128 ",
+            " --proxy-bypass-list=<-loopback> ",
+            " --user-data-dir=/tmp/profil ",
+        ] {
+            assert!(run.contains(voulu), "{voulu} : {run}");
+        }
+        assert_eq!(run.matches(" -v ").count(), 1, "rien du projet : {run}");
+        // Le fermer retire son conteneur.
+        let nom = run.split(" --name ").nth(1).unwrap();
+        let nom = nom.split(' ').next().unwrap();
+        e.ok("a1", "fermer_navigateur", json!({})).await;
+        let retrait = format!("podman rm -f {nom}");
+        for _ in 0..100 {
+            if !e.engine_calls_starting(&retrait).is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(e.engine_calls_starting(&retrait).len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_browser_that_cannot_be_prepared_says_why() {
+    let e = env_container(two_agents(), ContainerPref::Off, &["podman"]).await;
+    std::fs::write(e.bin.path().join("build-casse"), "").unwrap();
+    let r = e
+        .fails("a1", "ouvrir_page", json!({ "adresse": "localhost:1" }))
+        .await;
+    assert!(
+        r.contains("n'a pas pu se préparer") && r.contains("paquet introuvable"),
+        "{r}"
+    );
+}
+
 #[tokio::test]
 async fn what_the_browser_never_opens() {
     let e = env(two_agents()).await;
     let sans = e
         .fails("a1", "ouvrir_page", json!({ "adresse": "localhost:1" }))
         .await;
-    assert!(sans.contains("Aucun Chromium"), "{sans}");
+    assert!(
+        sans.contains("Podman ou Docker") && sans.contains("ton propre conteneur"),
+        "{sans}"
+    );
     assert!(
         e.fails("a1", "lire_page", json!({}))
             .await
