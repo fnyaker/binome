@@ -88,6 +88,26 @@ async fn pret() -> Env {
     e
 }
 
+/// Le navigateur de la machine part d'un profil neuf, qui s'en va avec lui.
+#[tokio::test]
+async fn the_profile_of_a_trial_leaves_with_it() {
+    let e = pret().await;
+    e.poser_essai(json!({}));
+    let a = e.a_essayer("Une").await;
+    e.ok("a1", "essayer_carte", json!({ "id": a, "attendre": 0 }))
+        .await;
+    let note = e.note().into_iter().find(|v| !v["demarre"].is_null());
+    let note = note.unwrap();
+    let profil = Path::new(note["profil"].as_str().expect("il existe au départ"));
+    for _ in 0..100 {
+        if !profil.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("le profil reste : {profil:?}");
+}
+
 /// La souris du journal, en mots courts.
 fn souris(e: &Env) -> Vec<String> {
     e.recus("Input.dispatchMouseEvent")
