@@ -265,6 +265,8 @@ async fn without_a_browser_binome_runs_its_own_in_a_container() {
             " --network none ",
             " --cap-drop ALL ",
             " --read-only ",
+            " --cpus ",
+            " --memory ",
             "=3128=/run/binome/proxy.sock -w /tmp ",
             " --no-sandbox ",
             " --proxy-server=http://127.0.0.1:3128 ",
@@ -273,6 +275,8 @@ async fn without_a_browser_binome_runs_its_own_in_a_container() {
         ] {
             assert!(run.contains(voulu), "{voulu} : {run}");
         }
+        let projet = format!(" fr.binome.projet={} ", e.project);
+        assert!(run.contains(&projet), "{run}");
         assert_eq!(run.matches(" -v ").count(), 1, "rien du projet : {run}");
         // Le fermer retire son conteneur.
         let nom = run.split(" --name ").nth(1).unwrap();
@@ -300,6 +304,66 @@ async fn a_browser_that_cannot_be_prepared_says_why() {
         r.contains("n'a pas pu se préparer") && r.contains("paquet introuvable"),
         "{r}"
     );
+}
+
+/// L'agent reprend la main pendant que l'image se prépare ; un seul message
+/// lui dit la suite, même s'il a insisté.
+#[tokio::test]
+async fn an_agent_hears_once_how_a_long_preparation_ended() {
+    for (casse, dit) in [
+        (false, "Le navigateur est prêt"),
+        (true, "n'a pas pu se préparer"),
+    ] {
+        let e = env_container(two_agents(), ContainerPref::Off, &["podman"]).await;
+        if casse {
+            std::fs::write(e.bin.path().join("build-casse"), "").unwrap();
+        }
+        let salle = e.state.room(&e.project).unwrap();
+        salle.regler_l_attente_du_navigateur(Duration::ZERO);
+        let appel = || e.fails("a1", "ouvrir_page", json!({ "adresse": "localhost:1" }));
+        let mut reponses = vec![appel().await];
+        if !casse {
+            reponses.push(appel().await);
+        }
+        for r in reponses {
+            assert!(r.contains("prépare son navigateur"), "{r}");
+        }
+        let recus = || {
+            let tous = e.prompts_of("Assistant").concat().join("\n");
+            tous.matches(dit).count()
+        };
+        for _ in 0..200 {
+            if recus() > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        e.quiet().await;
+        assert_eq!(recus(), 1, "{dit}");
+    }
+}
+
+/// Le profil d'un navigateur de la machine part avec lui.
+#[tokio::test]
+async fn a_profile_leaves_with_its_browser() {
+    let e = env(two_agents()).await;
+    e.poser_chromium();
+    let port = site(|_| json!({ "/": { "titre": "Accueil" } })).await;
+    let mut c = e.join("Maître").await;
+    ouvrir(&e, &mut c, &format!("localhost:{port}"), OUI).await;
+    let journal = std::fs::read_to_string(e.bin.path().join("chromium.journal")).unwrap();
+    let profil = journal.split("--user-data-dir=").nth(1).unwrap();
+    let profil = Path::new(profil.split('"').next().unwrap());
+    assert!(profil.is_dir(), "{profil:?}");
+    e.ok("a1", "fermer_navigateur", json!({})).await;
+    e.chromium_ferme().await;
+    for _ in 0..100 {
+        if !profil.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("le profil reste : {profil:?}");
 }
 
 #[tokio::test]

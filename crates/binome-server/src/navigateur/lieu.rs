@@ -12,6 +12,7 @@ use binome_agents::{container, navigateur as image};
 use binome_core::Actor;
 use binome_langue::{dire, texte, tr};
 use tokio::process::Command;
+use tokio::task::JoinHandle;
 
 use crate::AppState;
 use crate::chat::Instance;
@@ -226,13 +227,25 @@ pub(crate) async fn photographe(
     dans_un_conteneur(c, reseau, &script, options).await
 }
 
-/// Les agents qui attendent l'image du navigateur.
-#[derive(Default)]
-pub(super) struct Attente(Mutex<BTreeSet<String>>);
+/// Les agents qui attendent l'image du navigateur, et ce qu'ils l'attendent
+/// avant de reprendre la main.
+pub(super) struct Attente {
+    agents: Mutex<BTreeSet<String>>,
+    delai: Mutex<Duration>,
+}
+
+impl Default for Attente {
+    fn default() -> Attente {
+        Attente {
+            agents: Mutex::default(),
+            delai: Mutex::new(ATTENTE),
+        }
+    }
+}
 
 /// Ce que dit `construction` si elle finit avant `delai`.
 async fn patienter<T>(
-    construction: &mut tokio::task::JoinHandle<T>,
+    construction: &mut JoinHandle<T>,
     delai: Duration,
 ) -> Option<Result<T, String>> {
     let fin = tokio::time::timeout(delai, construction).await.ok()?;
@@ -258,38 +271,51 @@ impl Room {
             tokio::spawn(async move { image::rafraichir(&moteur).await });
             return Ok(Lieu::Conteneur(Box::new(c)));
         }
-        let (moteur, me) = (c.moteur.clone(), self.me.clone());
-        let mut construction = tokio::spawn(async move {
-            let faite = image::ensure_image(&moteur, |_| {}).await;
-            if let Some(room) = me.upgrade() {
-                room.navigateur_pret(faite.as_ref().err());
+        let moteur = c.moteur.clone();
+        let mut construction =
+            tokio::spawn(async move { image::ensure_image(&moteur, |_| {}).await });
+        let delai = *self.navigateurs.attente.delai.lock().unwrap();
+        let Some(fin) = patienter(&mut construction, delai).await else {
+            if let Some(a) = agent {
+                self.prevenir(a.cle(), construction);
             }
-            faite
-        });
-        let fin = match patienter(&mut construction, ATTENTE).await {
-            Some(fin) => fin?,
-            None => {
-                if let Some(a) = agent {
-                    self.navigateurs.attente.0.lock().unwrap().insert(a.cle());
-                }
-                return Err(tr!("Binome prépare son navigateur, la première fois seulement (quelques minutes). Tu recevras un message quand il sera prêt : refais alors cet appel. N'en installe pas un autre, il ne servirait à rien.").into());
-            }
+            return Err(tr!("Binome prépare son navigateur, la première fois seulement (quelques minutes). Tu recevras un message quand il sera prêt : refais alors cet appel. N'en installe pas un autre, il ne servirait à rien.").into());
         };
-        fin.map_err(|e| tr!("Le navigateur de Binome n'a pas pu se préparer : {e}"))?;
+        fin?.map_err(|e| tr!("Le navigateur de Binome n'a pas pu se préparer : {e}"))?;
         Ok(Lieu::Conteneur(Box::new(c)))
     }
 
-    /// Prévient les agents qui attendaient l'image.
-    fn navigateur_pret(&self, echec: Option<&String>) {
-        let attendent = std::mem::take(&mut *self.navigateurs.attente.0.lock().unwrap());
-        let texte = match echec {
-            None => tr!("Le navigateur est prêt : refais l'appel qui l'attendait.").to_string(),
-            Some(e) => tr!("Le navigateur de Binome n'a pas pu se préparer : {e}"),
-        };
-        for a in attendent {
-            let a = Instance::de_cle(&a);
-            self.chat().deliver(&Actor::system(), &texte, &[a]);
+    /// Dira à `agent`, une seule fois, comment la construction a fini.
+    fn prevenir(&self, agent: String, construction: JoinHandle<Result<String, String>>) {
+        let attente = &self.navigateurs.attente.agents;
+        if !attente.lock().unwrap().insert(agent.clone()) {
+            return;
         }
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            let fin = construction.await.map_err(|e| e.to_string());
+            let Some(room) = me.upgrade() else { return };
+            room.navigateurs
+                .attente
+                .agents
+                .lock()
+                .unwrap()
+                .remove(&agent);
+            let texte = match fin.and_then(|faite| faite) {
+                Ok(_) => {
+                    tr!("Le navigateur est prêt : refais l'appel qui l'attendait.").to_string()
+                }
+                Err(e) => tr!("Le navigateur de Binome n'a pas pu se préparer : {e}"),
+            };
+            let a = Instance::de_cle(&agent);
+            room.chat().deliver(&Actor::system(), &texte, &[a]);
+        });
+    }
+
+    /// Ce qu'un agent attend l'image avant de reprendre la main. Pour les essais.
+    #[doc(hidden)]
+    pub fn regler_l_attente_du_navigateur(&self, delai: Duration) {
+        *self.navigateurs.attente.delai.lock().unwrap() = delai;
     }
 }
 
