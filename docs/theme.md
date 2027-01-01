@@ -127,6 +127,9 @@ d'un jeton pour Chart.js ou D3. Une carte qui écrit ses propres couleurs reste
 possible : le moteur la signale (« Couleurs propres » dans son en-tête, et à
 l'agent). Voir [cartes.md](cartes.md) § 9.
 
+Un agent ne peut pas ouvrir cette feuille : l'outil `guide_theme` lui en donne les
+classes et les jetons, lus dans `jetons.css` (`crates/binome-server/src/cartes/theme.rs`).
+
 ## Tests
 
 - `web/src/couleurs-en-dur.test.ts` refuse, hors de `jetons.css`, toute couleur

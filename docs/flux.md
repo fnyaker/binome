@@ -90,6 +90,12 @@ flux dont un agent n'est pas dans le projet le confie au premier. Un flux
 d'agent pas encore validé ne devient pas un modèle. Un modèle de projet peut en
 proposer un à cocher ([modeles-de-projet.md](modeles-de-projet.md)).
 
+**Les agents changent.** Une étape nomme son agent. Renommé dans les réglages du
+projet, il est suivi partout : étapes et « fin de tour de … ». Une étape sans aucun
+agent reçoit le premier du projet dès qu'il y en a un. Un agent retiré laisse ses
+étapes : Binome le dit dans le fil, la liste marque le flux « Étapes sans agent », et
+l'éditeur propose à qui les confier, d'un clic.
+
 ## 3. L'éditeur
 
 - Un lien se tire d'un port à une étape ; lâché dans le vide, il propose l'étape

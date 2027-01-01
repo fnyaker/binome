@@ -7,6 +7,7 @@ import { api } from "../../api";
 import { partager } from "../../echange";
 import {
   ajouterEtape,
+  confierEtapes,
   creerFlux,
   delier,
   deplacerEtape,
@@ -16,7 +17,7 @@ import {
   supprimerEtape,
   supprimerFlux,
 } from "../../flux/ecrire";
-import { FAMILLES, MORCEAUX, type Fiche, type Flux, type Probleme, SORTES, type Morceau, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsDuMorceau, paramsNeufs } from "../../flux/modele";
+import { FAMILLES, MORCEAUX, type Fiche, type Flux, type Probleme, SORTES, type Morceau, type Sorte, entreeDe, listerFlux, nomLibre, nu, paramsDuMorceau, paramsNeufs, sansAgent } from "../../flux/modele";
 import { enCours } from "../../flux/recits";
 import { libre, placeApres, placeSeule } from "../../flux/trace";
 import type { Point } from "../../gestes";
@@ -85,6 +86,9 @@ export default function EditeurFlux(props: {
   );
   onCleanup(() => passage++);
   const graves = () => (problemes() ?? []).filter((p) => p.grave);
+
+  const noms = () => props.agents.map((a) => a.name);
+  const orphelines = () => (sync.readOnly() || ancienne() ? [] : sansAgent(props.flux, noms()));
 
   const choisie = () => {
     const p = panneau();
@@ -232,6 +236,18 @@ export default function EditeurFlux(props: {
           </span>
           <button class="petit primary" onClick={() => agir(() => api.flux.valider(sync.projectId, id, sync.actor))}>{tr("Valider")}</button>
         </p>
+      </Show>
+      <Show when={props.agents.length > 0 && orphelines().length > 0}>
+        <div class="carte-note flux-sans-agent" role="group" aria-label={tr("Étapes sans agent")}>
+          <span>{trn(orphelines().length, "{n} étape n'a pas d'agent dans ce projet. La confier à :", "{n} étapes n'ont pas d'agent dans ce projet. Les confier à :")}</span>
+          <For each={props.agents}>
+            {(a) => (
+              <button class="petit" onClick={() => sync.edit((d) => confierEtapes(d, props.flux, noms(), a.name), tr("étapes confiées à {nom}", { nom: a.name }))}>
+                {a.name}
+              </button>
+            )}
+          </For>
+        </div>
       </Show>
       <Show when={message()}>
         {(m) => (

@@ -1006,3 +1006,47 @@ async fn a_step_tries_again_as_many_times_as_asked() {
     assert_eq!(r["etat"], "echouee");
     assert_eq!(e.lire_fichier("essais").unwrap(), "x\nx\nx\n");
 }
+
+#[tokio::test]
+async fn a_flow_follows_the_agents_of_the_project() {
+    let e = env(two_agents()).await;
+    let etapes = |f: &str| -> Vec<String> {
+        let f = e.doc(|d| binome_flux::doc::trouver(d, f).unwrap()).flux;
+        f.noeuds
+            .iter()
+            .filter(|n| n.sorte == binome_flux::Sorte::Agent)
+            .map(|n| n.texte("agent").to_string())
+            .collect()
+    };
+    let deux = suite(
+        "Deux",
+        json!({}),
+        vec![
+            demande("Un", "critique", "dis:oui"),
+            etape("Deux", "agent", json!({ "consigne": "dis:non" })),
+        ],
+    );
+    let id = e.flux(deux);
+    // Rien n'a changé : le flux non plus.
+    e.put_project(json!({ "agents": two_agents() })).await;
+    assert_eq!(etapes(&id), ["critique", ""]);
+
+    // Renommé, son agent garde l'étape ; celle qui n'en a pas prend le premier.
+    let apres = [agent("a1", "Assistant"), agent("a2", "Architecte")];
+    assert_eq!(
+        e.put_project(json!({ "agents": apres })).await.status(),
+        200
+    );
+    assert_eq!(etapes(&id), ["Architecte", "Assistant"]);
+    let h = e.quiet().await;
+    assert!(texts(&h, "Binome").is_empty(), "{h}");
+
+    // Parti, il laisse son étape : l'humain le lit, et choisit.
+    e.put_project(json!({ "agents": [agent("a1", "Assistant")] }))
+        .await;
+    assert_eq!(etapes(&id), ["Architecte", "Assistant"]);
+    let h = e.quiet().await;
+    let dits = texts(&h, "Binome");
+    assert_eq!(dits.len(), 1, "{dits:?}");
+    assert!(dits[0].contains("« Deux » (Un)"), "{dits:?}");
+}

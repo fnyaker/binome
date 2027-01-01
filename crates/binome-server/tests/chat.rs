@@ -2575,6 +2575,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "supprimer_canevas",
             "creer_cadre",
             "modifier_cadre",
             "ranger",
@@ -2652,6 +2653,7 @@ async fn the_mcp_server_speaks_json_rpc() {
             "appliquer_option",
             "deployer",
             "remettre_donnees",
+            "guide_theme"
         ]
     );
     assert_eq!(
@@ -3939,6 +3941,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "modifier_element",
             "supprimer_element",
             "creer_sous_canevas",
+            "supprimer_canevas",
             "creer_cadre",
             "modifier_cadre",
             "ranger",
@@ -4016,6 +4019,7 @@ async fn the_node_bridge_speaks_mcp_to_the_engine() {
             "appliquer_option",
             "deployer",
             "remettre_donnees",
+            "guide_theme"
         ]
     );
 
@@ -4603,6 +4607,11 @@ async fn an_agent_creates_subcanvases_and_a_deleted_portal_keeps_its_canvas() {
         e.doc(|d| binome_core::ops::canvas_name(d, &sub).unwrap()),
         "Détails"
     );
+    // Lui se supprime à part, une fois vide, même sans portail.
+    let refus = e
+        .fails("a1", "supprimer_canevas", json!({ "canevas": sub }))
+        .await;
+    assert!(refus.contains("il n'est pas vide"), "{refus}");
     assert!(
         e.ok("a1", "lire_canevas", json!({ "canevas": sub }))
             .await
@@ -4734,6 +4743,7 @@ async fn every_agent_has_the_same_tools_described_in_french() {
         "modifier_element",
         "supprimer_element",
         "creer_sous_canevas",
+        "supprimer_canevas",
         "creer_cadre",
         "modifier_cadre",
         "ranger",
@@ -4811,6 +4821,7 @@ async fn every_agent_has_the_same_tools_described_in_french() {
         "appliquer_option",
         "deployer",
         "remettre_donnees",
+        "guide_theme",
     ];
     for qui in ["a1", "a2"] {
         assert_eq!(list(qui.into()).await, common, "{qui}");

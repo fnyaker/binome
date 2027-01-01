@@ -4,7 +4,7 @@
 //! passer par `Room::edit` côté serveur, qui s'en charge et diffuse le
 //! changement).
 
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use loro::{LoroDoc, LoroMap, LoroText, LoroValue, ValueOrContainer};
 
 use crate::places::Boite;
@@ -224,6 +224,53 @@ pub fn delete_element(doc: &LoroDoc, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ce sous-canevas peut-il se supprimer ? Le canevas principal reste, et un
+/// canevas qui contient quelque chose aussi.
+pub fn check_empty_canvas(doc: &LoroDoc, id: &str) -> Result<()> {
+    if canvas_parent(doc, id)?.is_none() {
+        return Err(CoreError::Refus(
+            tr!("le canevas principal ne se supprime pas").into(),
+        ));
+    }
+    let enfants = canvases(doc)
+        .iter()
+        .filter(|(_, _, parent)| parent.as_deref() == Some(id))
+        .count();
+    match elements_of(doc, id).len() + enfants {
+        0 => Ok(()),
+        reste => Err(CoreError::Refus(trn!(
+            reste,
+            "il n'est pas vide, il reste {n} élément ou sous-canevas à retirer d'abord",
+            "il n'est pas vide, il reste {n} éléments ou sous-canevas à retirer d'abord"
+        ))),
+    }
+}
+
+/// Supprime un sous-canevas vide, et les portails qui y mènent.
+pub fn delete_empty_canvas(doc: &LoroDoc, id: &str) -> Result<()> {
+    check_empty_canvas(doc, id)?;
+    for portail in portals_to(doc, id) {
+        delete_element(doc, &portail)?;
+    }
+    doc.get_map(schema::CANVASES).delete(id)?;
+    Ok(())
+}
+
+/// Les portails qui mènent à un canevas.
+pub fn portals_to(doc: &LoroDoc, canvas: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    doc.get_map(schema::ELEMENTS).for_each(|key, v| {
+        if let ValueOrContainer::Container(c) = v
+            && let Ok(m) = c.into_map()
+            && string_of(&m, "target").as_deref() == Some(canvas)
+        {
+            out.push(key.to_string());
+        }
+    });
+    out.sort();
+    out
+}
+
 /// Ce que Binome a noté sur un élément, hors de ce que l'humain y écrit.
 pub fn marque(doc: &LoroDoc, id: &str, cle: &str) -> Option<String> {
     string_of(&element(doc, id).ok()?, cle)
@@ -359,6 +406,36 @@ mod tests {
         assert_eq!(root, expected);
         assert_eq!(elements_of(&copy, &sub).len(), 1);
         assert_eq!(element_text(&copy, &note).unwrap().to_string(), "Bonjour");
+    }
+
+    #[test]
+    fn only_an_empty_subcanvas_is_deleted_with_every_door_to_it() {
+        let doc = LoroDoc::new();
+        init_project(&doc, "P").unwrap();
+        let (sub, porte) = create_subcanvas(&doc, schema::ROOT_CANVAS, "Essais", 0.0, 0.0).unwrap();
+        let (autre, _) = create_subcanvas(&doc, schema::ROOT_CANVAS, "Autre", 9.0, 0.0).unwrap();
+        let note = create_note(&doc, &sub, 0.0, 0.0, "x").unwrap();
+        let (dedans, _) = create_subcanvas(&doc, &sub, "Dedans", 0.0, 0.0).unwrap();
+        assert_eq!(portals_to(&doc, &sub), [porte.clone()]);
+
+        let refus = |id: &str| check_empty_canvas(&doc, id).unwrap_err().to_string();
+        assert!(refus(schema::ROOT_CANVAS).contains("principal"));
+        assert!(check_empty_canvas(&doc, "absent").is_err());
+        // Une note, un portail et un sous-canevas.
+        assert!(refus(&sub).contains("il reste 3 éléments"));
+        assert!(delete_empty_canvas(&doc, &sub).is_err());
+        delete_element(&doc, &note).unwrap();
+        for p in portals_to(&doc, &dedans) {
+            delete_element(&doc, &p).unwrap();
+        }
+        // Sans portail, le sous-canevas de dedans est toujours là.
+        assert!(refus(&sub).contains("il reste 1 élément "));
+        delete_empty_canvas(&doc, &dedans).unwrap();
+        delete_empty_canvas(&doc, &sub).unwrap();
+        assert!(!elements_of(&doc, schema::ROOT_CANVAS).contains(&porte));
+        let ids: Vec<_> = canvases(&doc).into_iter().map(|(id, _, _)| id).collect();
+        assert!(!ids.contains(&sub) && !ids.contains(&dedans) && ids.contains(&autre));
+        assert_eq!(portals_to(&doc, &autre).len(), 1);
     }
 
     #[test]

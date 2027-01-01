@@ -116,6 +116,30 @@ test.describe("à l'ordinateur", () => {
     await pasPuisRejeu(page, carte);
   });
 
+  test("un agent parti laisse ses étapes, confiées à un autre d'un clic", async ({ page }) => {
+    await nouveauProjet(page, "Relève");
+    const projets: { id: string; name: string }[] = await (await page.request.get("/api/projects", { headers: entetes })).json();
+    const { id } = projets.find((p) => p.name === "Relève")!;
+    await page.getByRole("button", { name: "+ Flux", exact: true }).click();
+    const carte = page.locator(".element.carte").first();
+    await carte.locator(".flux-modele", { hasText: "Juges avant de finir" }).click();
+    await expect(carte.getByText("Prêt", { exact: true })).toBeVisible();
+    await expect(carte.getByRole("group", { name: "Étapes sans agent" })).toHaveCount(0);
+
+    const agents = [{ id: "zoe", name: "Zoé", harness: "opencode" }];
+    expect((await page.request.put(`/api/projects/${id}/settings`, { headers: entetes, data: { agents } })).status()).toBe(200);
+    await expect(page.locator('[data-author-kind="system"]').last()).toContainText("« Juges avant de finir » (Demande tenue");
+    // Le réglage est venu d'ailleurs : la page lit ses agents en s'ouvrant.
+    await page.reload();
+    await expect(page.locator(".agent-pill")).toContainText("Zoé");
+    await carte.getByRole("button", { name: "Étapes sans agent" }).click();
+    const sans = carte.getByRole("group", { name: "Étapes sans agent" });
+    await expect(sans).toContainText("3 étapes n'ont pas d'agent");
+    await sans.getByRole("button", { name: "Zoé" }).click();
+    await expect(sans).toHaveCount(0);
+    await expect(carte.getByText("Prêt", { exact: true })).toBeVisible();
+  });
+
   test("ses versions, son modèle et son adresse", async ({ page }) => {
     await nouveauProjet(page, "Garder");
     const carte = page.locator(".element.carte").first();

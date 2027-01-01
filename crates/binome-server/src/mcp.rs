@@ -222,6 +222,38 @@ fn outils_de(room: &Room, qui: &Instance) -> Value {
     tools
 }
 
+/// Les outils de Binome que `consigne` cite et que cet agent n'a pas : son
+/// rôle, ses réglages ou son dossier les lui retirent.
+fn absents<'a>(consigne: &str, siens: &[&str], tous: &[&'a str]) -> Vec<&'a str> {
+    let mots: std::collections::HashSet<&str> = consigne
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .collect();
+    tous.iter()
+        .copied()
+        .filter(|o| mots.contains(o) && !siens.contains(o))
+        .collect()
+}
+
+/// Ce que la consigne ajoute quand elle cite des outils qu'il n'a pas : elle
+/// est la même pour tous, et il les chercherait.
+pub(crate) fn outils_absents(room: &Room, qui: &Instance, consigne: &str) -> String {
+    let outils = outils_de(room, qui);
+    let siens: Vec<&str> = outils
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    let tous: Vec<&str> = LIBELLES.iter().map(|(nom, _)| *nom).collect();
+    match absents(consigne, &siens, &tous)[..] {
+        [] => String::new(),
+        ref absents => tr!(
+            "\n\nDe tout ce qui précède, tu n'as pas ces outils, et c'est voulu : {}. Ne les cherche pas : si un travail les demande, confie-le à un agent qui les a, ou dis à l'humain ce qu'il faudrait faire.",
+            absents.join(", ")
+        ),
+    }
+}
+
 /// Les outils, avec le schéma JSON de leurs arguments.
 fn tool_list() -> Value {
     let mut tools = channel_tools();
@@ -248,6 +280,7 @@ fn tool_list() -> Value {
     tools.extend(crate::flux::outils::tool_list());
     tools.extend(crate::projets::tool_list());
     tools.extend(recettes::tool_list_services());
+    tools.extend(crate::cartes::theme::tool_list());
     Value::Array(tools)
 }
 
@@ -255,7 +288,7 @@ fn tool_list() -> Value {
 const LANCE_UN_FLUX: &str = texte!("Lance un flux de travail");
 
 /// Ce que fait chaque outil, tel que l'humain le lit dans le fil.
-pub(crate) const LIBELLES: [(&str, &str); 95] = [
+pub(crate) const LIBELLES: [(&str, &str); 97] = [
     ("ecrire", texte!("Écrit un message")),
     ("ouvrir_fil", texte!("Ouvre un fil")),
     ("fermer_fil", texte!("Range un fil")),
@@ -273,6 +306,8 @@ pub(crate) const LIBELLES: [(&str, &str); 95] = [
         texte!("Supprime un élément du canevas"),
     ),
     ("creer_sous_canevas", texte!("Crée un sous-canevas")),
+    ("supprimer_canevas", texte!("Supprime un sous-canevas vide")),
+    ("guide_theme", texte!("Lit le thème des cartes")),
     ("creer_cadre", texte!("Groupe des éléments dans un cadre")),
     ("modifier_cadre", texte!("Modifie un cadre")),
     ("ranger", texte!("Range le canevas")),
@@ -600,6 +635,15 @@ fn canvas_tools() -> Vec<Value> {
                 "required": ["nom"]
             }
         }),
+        json!({
+            "name": "supprimer_canevas",
+            "description": tr!("Supprime un sous-canevas vide, et les portails qui y mènent : même s'il n'a plus de portail. Vide-le d'abord : un canevas qui contient encore quelque chose est refusé."),
+            "inputSchema": {
+                "type": "object",
+                "properties": { "canevas": { "type": "string", "description": tr!("Le sous-canevas : son id ou son nom (voir lister_canevas).") } },
+                "required": ["canevas"]
+            }
+        }),
     ]
 }
 
@@ -685,6 +729,8 @@ async fn call_tool(
         _ if avant.is_some() => Err(avant.unwrap_or_default()),
         "partager" => chat.partager(qui).await,
         "supprimer_element" => canvas::delete(room, qui, args).await,
+        "supprimer_canevas" => canvas::delete_canvas(room, qui, args).await,
+        "guide_theme" => chat.caller(qui).map(|_| crate::cartes::theme::guide()),
         "commiter" => depot::commiter(room, qui, args).await,
         "pousser" => depot::pousser(room, qui, &crate::depot::REGLE, depot::PATIENCE).await,
         "recuperer" => depot::recuperer(room, qui, &crate::depot::REGLE).await,
@@ -1043,9 +1089,9 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(names.len(), 91);
+        assert_eq!(names.len(), 93);
         assert_eq!(
-            names[17..24],
+            names[18..25],
             [
                 "creer_carte",
                 "modifier_carte",
@@ -1056,13 +1102,13 @@ mod tests {
                 "backend_carte"
             ]
         );
-        assert_eq!(names[24], "finir_tache");
+        assert_eq!(names[25], "finir_tache");
         assert_eq!(
-            names[25..28],
+            names[26..29],
             ["lister_modeles", "lire_modele", "enregistrer_modele"]
         );
         assert_eq!(
-            names[28..33],
+            names[29..34],
             [
                 "guide_echanges",
                 "publier_evenement",
@@ -1072,7 +1118,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names[36..],
+            names[37..],
             [
                 "lister_recettes",
                 "lancer_recette",
@@ -1128,12 +1174,13 @@ mod tests {
                 "lister_options",
                 "appliquer_option",
                 "deployer",
-                "remettre_donnees"
+                "remettre_donnees",
+                "guide_theme"
             ]
         );
-        assert_eq!(names[14..17], ["creer_cadre", "modifier_cadre", "ranger"]);
+        assert_eq!(names[15..18], ["creer_cadre", "modifier_cadre", "ranger"]);
         assert_eq!(
-            names[33..36],
+            names[34..37],
             [
                 "observer_element",
                 "ne_plus_observer",
@@ -1144,6 +1191,16 @@ mod tests {
             names[8..11],
             ["lister_canevas", "lire_canevas", "ajouter_note"]
         );
+    }
+
+    #[test]
+    fn only_the_tools_an_agent_is_told_about_and_lacks_are_named() {
+        let tous = ["lire", "creer_carte", "ranger", "pousser"];
+        let dit =
+            "Lis avec lire, puis (creer_carte) ; recreer_carte n'existe pas. Il faut pousser.";
+        assert_eq!(absents(dit, &["lire"], &tous), ["creer_carte", "pousser"]);
+        assert!(absents(dit, &tous, &tous).is_empty());
+        assert!(absents("", &[], &tous).is_empty());
     }
 
     #[test]

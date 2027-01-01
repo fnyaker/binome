@@ -657,6 +657,26 @@ async fn podman_inside_changes_the_image_and_needs_podman() {
 }
 
 #[tokio::test]
+async fn fast_virtual_machines_give_the_device_or_say_why_not() {
+    let e = env_container(two_agents(), ContainerPref::Auto, &["podman"]).await;
+    app_approval(&e, "permission", "auto");
+    e.recettes(json!({ "tester": { "commande": "true" } }));
+    let lancer = || e.ok("a1", "lancer_recette", json!({ "nom": "tester" }));
+    lancer().await;
+    assert!(!e.faux("moteur.log").contains("/dev/kvm"));
+    e.put_project(json!({ "agents": two_agents(), "kvm": true }))
+        .await;
+    let dit = lancer().await;
+    // Selon la machine qui lance l'essai.
+    if binome_agents::container::devices(false, true).is_ok() {
+        assert!(dit.contains("a réussi"), "{dit}");
+        assert!(e.faux("moteur.log").contains("--device /dev/kvm"));
+    } else {
+        assert!(dit.contains("« Machines virtuelles rapides »"), "{dit}");
+    }
+}
+
+#[tokio::test]
 async fn the_human_can_say_that_a_command_opens_a_window() {
     let e = conteneurs().await;
     e.services(COMPOSE);

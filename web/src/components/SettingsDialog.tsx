@@ -476,6 +476,19 @@ export default function SettingsDialog(props: {
             />
           )}
         </Ligne>
+        <Ligne
+          nom={tr("Machines virtuelles rapides")}
+          aide={tr("Pour les projets qui lancent des machines virtuelles (KVM, Proxmox) : les agents et les recettes reçoivent /dev/kvm. Ils parlent alors plus directement au noyau de la machine : allume-le plutôt dans les réglages d'un seul projet.")}
+        >
+          {(l) => (
+            <input
+              {...l}
+              type="checkbox"
+              checked={s().kvm}
+              onChange={(e) => save({ ...s(), kvm: e.currentTarget.checked })}
+            />
+          )}
+        </Ligne>
       </Groupe>
       <Groupe titre={tr("Arrêt d'urgence")}>
         <Ligne nom={tr("Raccourci de l'arrêt d'urgence")} aide={AIDE_RACCOURCI}>

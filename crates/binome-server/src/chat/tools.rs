@@ -5,9 +5,9 @@
 //! Chaque fonction renvoie le texte du résultat, ou le texte de l'erreur
 //! (que l'agent lit, d'où des phrases complètes).
 
-use binome_core::protocol::{Channel, MessageStatus};
+use binome_core::protocol::{Activity, Channel, ChatMessage, MessageStatus};
 use binome_core::{Actor, ActorKind};
-use binome_langue::tr;
+use binome_langue::{tr, trn};
 use binome_store::{ProjectAgent, ProjectInfo};
 
 use super::instance::en_est;
@@ -18,6 +18,28 @@ use super::{CONTAINER_WORKDIR, Chat, Instance, MAIN_CHANNEL, folders_report, new
 /// Nombre de messages lus par défaut, et au plus.
 pub const READ_DEFAULT: usize = 20;
 pub const READ_MAX: usize = 100;
+
+/// Le texte d'un message ; d'un tour fini sans un mot, pourquoi il est vide.
+fn dit_ou_rien(m: &ChatMessage) -> String {
+    if !m.text.trim().is_empty() || !m.images.is_empty() || m.author_kind != ActorKind::Agent {
+        return m.text.clone();
+    }
+    let outils = m
+        .activities
+        .iter()
+        .filter(|a| matches!(a, Activity::Tool { .. }))
+        .count();
+    match m.status {
+        MessageStatus::Cancelled => tr!("(rien écrit : son tour a été interrompu)").into(),
+        MessageStatus::Error => tr!("(rien écrit : son tour a échoué)").into(),
+        _ if outils > 0 => trn!(
+            outils,
+            "(rien écrit : son tour a fini après {n} action, sans réponse)",
+            "(rien écrit : son tour a fini après {n} actions, sans réponse)"
+        ),
+        _ => tr!("(rien écrit : son tour a fini sans réponse)").into(),
+    }
+}
 
 impl Chat {
     /// L'agent publie dans le fil ou dans un canal dont il est membre.
@@ -64,7 +86,7 @@ impl Chat {
             .iter()
             .filter(|m| m.status != MessageStatus::Streaming)
             .map(|m| {
-                let mut ligne = tr!("[{}] {} : {}", clock(&m.at), m.author_name, m.text);
+                let mut ligne = tr!("[{}] {} : {}", clock(&m.at), m.author_name, dit_ou_rien(m));
                 if !m.images.is_empty() {
                     let noms = super::images::noms(&m.images);
                     ligne.push_str(&tr!(" (images jointes : {noms})"));
@@ -292,6 +314,43 @@ fn clock(at: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_answer_says_why_it_is_empty() {
+        let acteur = |kind| Actor {
+            id: "a1".into(),
+            name: "Architecte".into(),
+            kind,
+        };
+        let message =
+            |kind, texte: &str, status| new_message(&acteur(kind), MAIN_CHANNEL, texte, status);
+        let muet = |status| message(ActorKind::Agent, " \n", status);
+        for (status, dit) in [
+            (MessageStatus::Done, "sans réponse"),
+            (MessageStatus::Cancelled, "interrompu"),
+            (MessageStatus::Error, "échoué"),
+        ] {
+            let texte = dit_ou_rien(&muet(status));
+            assert!(
+                texte.starts_with("(rien écrit") && texte.contains(dit),
+                "{texte}"
+            );
+        }
+        let mut agi = muet(MessageStatus::Done);
+        agi.activities = vec![
+            serde_json::from_value(serde_json::json!({ "kind": "plan", "id": "plan", "entries": [] })).unwrap(),
+            serde_json::from_value(
+                serde_json::json!({ "kind": "tool", "id": "1", "title": "t", "category": null, "status": "completed" }),
+            )
+            .unwrap(),
+        ];
+        assert!(dit_ou_rien(&agi).contains("après 1 action,"));
+        // Ce qui n'est pas une réponse vide se lit tel quel.
+        let dit = message(ActorKind::Agent, "oui", MessageStatus::Done);
+        assert_eq!(dit_ou_rien(&dit), "oui");
+        let humain = message(ActorKind::Human, "", MessageStatus::Done);
+        assert_eq!(dit_ou_rien(&humain), "");
+    }
 
     #[test]
     fn the_clock_is_the_hour_and_minute_of_the_date() {

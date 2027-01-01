@@ -4,7 +4,7 @@ use binome_core::modeles::identifiant;
 use binome_langue::donnees::{self, Textes};
 use serde_json::Value;
 
-use crate::modele::{Flux, Sorte};
+use crate::modele::{Flux, Noeud, Sorte};
 
 /// Chaque flux livré : son id et son contenu.
 const LIVRES: [(&str, &str); 17] = [
@@ -230,6 +230,60 @@ pub fn confier(flux: &mut Flux, agents: &[String]) {
     }
 }
 
+/// Donne le premier d'`agents` aux étapes qui n'en nomment aucun.
+pub fn confier_les_vides(flux: &mut Flux, agents: &[String]) {
+    let Some(premier) = agents.first() else {
+        return;
+    };
+    for n in &mut flux.noeuds {
+        let vide = n.texte("agent").is_empty() && n.texte("harness").is_empty();
+        if n.sorte == Sorte::Agent && vide {
+            n.params.insert("agent".into(), premier.as_str().into());
+        }
+    }
+}
+
+/// Suit les agents qui ont changé de nom (ancien, nouveau) : une étape et un
+/// départ nomment leur agent. Rend `true` si le flux a changé.
+pub fn renommer_agents(flux: &mut Flux, noms: &[(String, String)]) -> bool {
+    let nouveau = |vieux: &str| -> Option<Value> {
+        let vieux = vieux.trim().to_lowercase();
+        let (_, apres) = noms
+            .iter()
+            .find(|(a, _)| a.trim().to_lowercase() == vieux)?;
+        Some(apres.as_str().into())
+    };
+    let mut change = false;
+    for n in &mut flux.noeuds {
+        if let Some(nom) = nouveau(n.texte("agent")) {
+            n.params.insert("agent".into(), nom);
+            change = true;
+        }
+        let Some(Value::Array(departs)) = n.params.get_mut("declencheurs") else {
+            continue;
+        };
+        for d in departs {
+            if let Some(nom) = d["agent"].as_str().and_then(nouveau) {
+                d["agent"] = nom;
+                change = true;
+            }
+        }
+    }
+    change
+}
+
+/// Les étapes qui n'ont plus d'agent dans le projet, par leur nom.
+pub fn sans_agent(flux: &Flux, agents: &[String]) -> Vec<String> {
+    let absente = |n: &&Noeud| {
+        let agent = n.texte("agent").to_lowercase();
+        n.sorte == Sorte::Agent
+            && n.texte("harness").is_empty()
+            && !agents.iter().any(|a| a.to_lowercase() == agent)
+    };
+    let noeuds = flux.noeuds.iter().filter(absente);
+    noeuds.map(|n| n.nom.clone()).collect()
+}
+
 /// Retire ce qui ne vaut que dans son projet : les éléments du canevas que des
 /// étapes lisent ou écrivent, et les déclencheurs qui en suivent un.
 pub fn detacher(flux: &mut Flux) {
@@ -311,6 +365,68 @@ mod tests {
                 "liens": [{ "de": "Side A", "vers": "Fin" }]
             })
         );
+    }
+
+    #[test]
+    fn a_flow_follows_an_agent_that_changes_its_name() {
+        let mut f = Flux::lire(&json!({ "nom": "f", "noeuds": [
+            { "nom": "d", "sorte": "depart", "params": { "declencheurs": [
+                { "genre": "fin_de_tour", "agent": "Zoé" }, { "genre": "commande" },
+                { "genre": "fin_de_tour", "agent": "" }] } },
+            { "nom": "a", "sorte": "agent", "params": { "agent": "zoé" } },
+            { "nom": "b", "sorte": "agent", "params": { "agent": "Max" } },
+            { "nom": "c", "sorte": "agent" }] }))
+        .unwrap();
+        let noms = |l: &[(&str, &str)]| -> Vec<(String, String)> {
+            l.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        };
+        let avant = f.clone();
+        assert!(!renommer_agents(&mut f, &noms(&[("Léa", "Luc")])));
+        assert_eq!(f, avant);
+        // Deux agents échangent leurs noms : chacun garde ses étapes.
+        assert!(renommer_agents(
+            &mut f,
+            &noms(&[("Zoé", "Max"), ("Max", "Zoé")])
+        ));
+        let agents: Vec<&str> = f.noeuds.iter().map(|n| n.texte("agent")).collect();
+        assert_eq!(agents, ["", "Max", "Zoé", ""]);
+        let departs = f.noeuds[0].params["declencheurs"].clone();
+        assert_eq!(departs[0]["agent"], "Max");
+        assert_eq!(departs[1], json!({ "genre": "commande" }));
+        assert_eq!(departs[2]["agent"], "");
+        // Un départ seul suffit à le changer.
+        f.noeuds.truncate(1);
+        assert!(renommer_agents(&mut f, &noms(&[("max", "Léa")])));
+        assert_eq!(f.noeuds[0].params["declencheurs"][0]["agent"], "Léa");
+    }
+
+    #[test]
+    fn only_a_step_without_any_agent_gets_the_first_one() {
+        let mut f = Flux::lire(&json!({ "nom": "f", "noeuds": [
+            { "nom": "a", "sorte": "agent", "params": { "agent": "Parti" } },
+            { "nom": "b", "sorte": "agent", "params": { "harness": "opencode" } },
+            { "nom": "c", "sorte": "agent" }, { "nom": "d", "sorte": "script" }] }))
+        .unwrap();
+        let agents = |f: &Flux| -> Vec<String> {
+            f.noeuds.iter().map(|n| n.texte("agent").into()).collect()
+        };
+        confier_les_vides(&mut f, &[]);
+        assert_eq!(agents(&f), ["Parti", "", "", ""]);
+        confier_les_vides(&mut f, &["Zoé".into(), "Max".into()]);
+        assert_eq!(agents(&f), ["Parti", "", "Zoé", ""]);
+    }
+
+    #[test]
+    fn the_steps_without_an_agent_are_named() {
+        let f = Flux::lire(&json!({ "nom": "f", "noeuds": [
+            { "nom": "a", "sorte": "agent", "params": { "agent": "Zoé" } },
+            { "nom": "b", "sorte": "agent", "params": { "harness": "opencode" } },
+            { "nom": "c", "sorte": "agent" }, { "nom": "d", "sorte": "script" }] }))
+        .unwrap();
+        assert_eq!(sans_agent(&f, &["ZOÉ".into()]), ["c"]);
+        assert_eq!(sans_agent(&f, &["Max".into()]), ["a", "c"]);
     }
 
     #[test]

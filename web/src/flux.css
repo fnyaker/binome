@@ -16,6 +16,7 @@
 .flux-titre { flex: 0 1 auto; }
 .flux-etat { display: inline-flex; align-items: center; gap: var(--space-8); white-space: nowrap; }
 .carte-marque.encours { color: var(--text); border-color: var(--accent-ink); background: var(--accent-wash); }
+.flux-sans-agent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .flux-a-valider, .flux-message { display: flex; align-items: center; gap: var(--space-12); }
 .flux-a-valider { background: var(--accent-wash); }
 .flux :is(.flux-a-valider, .flux-message) > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

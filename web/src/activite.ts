@@ -49,6 +49,10 @@ export function etapes(m: Pick<ChatMessage, "text" | "activities">): Etape[] {
 export const texteDe = (e: Etape): string | false => e.t === "texte" && e.texte;
 export const outilsDe = (e: Etape): Outil[] | false => e.t === "outils" && e.outils;
 
+/** Un tour fini sans un mot : sans le dire, sa bulle est vide. */
+export const muet = (m: Pick<ChatMessage, "text" | "status" | "authorKind" | "images">): boolean =>
+  m.authorKind === "agent" && m.status === "done" && !m.text.trim() && !m.images?.length;
+
 /** Le plan d'un message, s'il en a un. */
 export const planDe = (m: Pick<ChatMessage, "activities">): PlanEntry[] =>
   m.activities.flatMap((a) => (a.kind === "plan" ? a.entries : []));

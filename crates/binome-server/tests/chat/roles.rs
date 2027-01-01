@@ -87,3 +87,36 @@ async fn a_read_only_role_sees_the_project_read_only_and_needs_no_copy() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_agent_is_told_which_of_the_tools_it_hears_about_it_lacks() {
+    let e = env_mcp(vec![
+        avec_role("a1", "Relecteur", "relecteur"),
+        agent("a2", "Critique"),
+    ])
+    .await;
+    let mut c = e.join("Maître").await;
+    c.say("@Relecteur @Critique bonjour").await;
+    c.expect("réponse", is_message("Relecteur", "done")).await;
+    e.quiet().await;
+    let dit = |qui: &str| e.prompts_of(qui)[0].join("\n");
+    let prompt = dit("Relecteur");
+    let (_, absents) = prompt
+        .split_once("tu n'as pas ces outils, et c'est voulu : ")
+        .expect(&prompt);
+    let absents = absents.split_once(". ").unwrap().0;
+    let absents: Vec<&str> = absents.split(", ").collect();
+    for outil in [
+        "creer_carte",
+        "modifier_element",
+        "lancer_bureau",
+        "retenir",
+    ] {
+        assert!(absents.contains(&outil), "{outil} : {absents:?}");
+    }
+    for outil in ["ajouter_note", "lire_canevas", "ouvrir_page", "ecrire"] {
+        assert!(!absents.contains(&outil), "{outil} : {absents:?}");
+    }
+    // Celui qui a tout n'en entend pas parler.
+    assert!(!dit("Critique").contains("tu n'as pas ces outils"));
+}

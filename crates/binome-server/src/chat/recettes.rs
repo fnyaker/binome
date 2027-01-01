@@ -315,7 +315,7 @@ impl Chat {
             .collect();
         let limites = resources(&effective);
         let mut volumes = Vec::new();
-        let mut devices = container::nested_devices(imbrique);
+        let mut devices = container::devices(imbrique, effective.kvm)?;
         if bureau {
             let prive = crate::reseau::socket_dir().map_err(rate)?;
             let copie = prive.path().join("cle-x11");

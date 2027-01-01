@@ -21,7 +21,7 @@ import type { AvisAttendu } from "../apercu";
 import { champGarde } from "../brouillons";
 import { etroite } from "../ecran";
 import { PRINCIPAL, agentsDuFil, auTravail, occupesParmi, planPret } from "../fils";
-import { etapes, outilsDe, texteDe } from "../activite";
+import { etapes, muet, outilsDe, texteDe } from "../activite";
 import { extraire } from "../confiance";
 import { lireCitation } from "../code";
 import { lireEtiquette } from "../annotations";
@@ -203,6 +203,9 @@ function Message(props: { m: ChatMessage; agents: Mentionable[]; sync: ProjectSy
             </Switch>
           )}
         </Index>
+      </Show>
+      <Show when={muet(m())}>
+        <p class="muted small">{tr("Tour fini sans réponse écrite.")}</p>
       </Show>
       <Show when={dictee(m())}>
         {(d) => (

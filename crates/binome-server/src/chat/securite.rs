@@ -40,7 +40,7 @@ pub(crate) fn refuse(titre: &str) -> String {
 }
 
 /// Les outils MCP qui écrivent : refusés dans un projet archivé.
-pub(crate) const WRITE_TOOLS: [&str; 52] = [
+pub(crate) const WRITE_TOOLS: [&str; 53] = [
     "deposer_document",
     "retenir",
     "oublier",
@@ -52,6 +52,7 @@ pub(crate) const WRITE_TOOLS: [&str; 52] = [
     "modifier_element",
     "supprimer_element",
     "creer_sous_canevas",
+    "supprimer_canevas",
     "creer_cadre",
     "modifier_cadre",
     "ranger",

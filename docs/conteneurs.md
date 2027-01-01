@@ -181,6 +181,25 @@ donné en plus. Limites :
 Pour une base ou une API, préférer les services du projet, que Binome vérifie et
 montre (voir [services.md](services.md)).
 
+## Machines virtuelles
+
+« Machines virtuelles rapides » (`kvm`, application ou projet, coupé par défaut)
+donne `/dev/kvm` aux conteneurs des agents et des recettes : QEMU y tourne presque
+à la vitesse de la machine, au lieu de tout simuler.
+
+- C'est un appareil du noyau : un conteneur qui le reçoit peut essayer une faille de
+  KVM. Rien d'autre n'est ajouté (ni `--privileged`, ni droit). L'allumer dans les
+  réglages du projet qui en a besoin plutôt que partout ; un agent ne peut pas
+  l'allumer, ni le recevoir seul.
+- Il faut la virtualisation activée dans le BIOS, et que ton compte puisse ouvrir
+  `/dev/kvm` : sinon le lancement est refusé, avec la raison. Avec Podman sans
+  administrateur, le groupe `kvm` ne suit pas dans le conteneur : si le message de
+  QEMU dit « Permission denied », `sudo setfacl -m u:$USER:rw /dev/kvm` donne
+  l'accès à ton compte lui-même, jusqu'au redémarrage.
+- Refusé avec « Barrière renforcée » et « Un conteneur par projet ». Un agent de ce
+  projet reste sur le serveur ([conteneurs-distants.md](conteneurs-distants.md)).
+- Pas encore essayé avec une vraie machine virtuelle.
+
 ## Git
 
 Quand le projet ou un de ses agents tourne en conteneur, Git tourne lui aussi

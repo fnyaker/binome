@@ -280,6 +280,7 @@ describe("réglages et suppression", () => {
   nestedPodman: false,
   projectContainer: false,
   strongBarrier: false,
+  kvm: false,
   terminalPc: false,
   codeDiagnostics: false,
   flowLimit: 3,

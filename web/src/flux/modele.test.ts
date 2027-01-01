@@ -40,6 +40,7 @@ import {
   paramsNeufs,
   questionDe,
   renommerCitations,
+  sansAgent,
   resumeEtape,
   sorties,
   sources,
@@ -385,6 +386,9 @@ describe("un flux neuf", () => {
     // Léo n'est pas dans ce projet.
     expect(agents(["Zoé"])).toEqual([{ agent: "Zoé" }, { agent: "Zoé" }, { harness: "h" }, { code: "c" }]);
     expect(confier(x, [])).toBe(x);
+    const sans = (l: string[]) => sansAgent(x, l).map((e) => e.params);
+    expect(sans(["ZOÉ", "léo"])).toEqual([x.noeuds[0].params]);
+    expect(sans(["Zoé"])).toEqual([x.noeuds[0].params, { agent: "Léo" }]);
   });
 });
 

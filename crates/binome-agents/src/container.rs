@@ -930,7 +930,8 @@ pub struct RunOptions {
     /// n'apparaît jamais dans la ligne de commande (les secrets).
     pub pass_env: Vec<String>,
     /// Les appareils du PC donnés au conteneur : le processeur graphique d'une
-    /// application ouverte sur le bureau, `/dev/fuse` pour Podman.
+    /// application ouverte sur le bureau, `/dev/fuse` pour Podman, `/dev/kvm`
+    /// pour une machine virtuelle.
     pub devices: Vec<String>,
 }
 
@@ -938,6 +939,35 @@ pub struct RunOptions {
 pub fn nested_devices(nested: bool) -> Vec<String> {
     let fuse = nested.then(|| "/dev/fuse".to_string());
     fuse.into_iter().collect()
+}
+
+/// Ce qui fait tourner une machine virtuelle sans la simuler.
+pub const KVM: &str = "/dev/kvm";
+
+/// Les appareils que les réglages donnent à un conteneur. Un appareil demandé
+/// et absent se dit, plutôt que de laisser le moteur échouer sans raison.
+pub fn devices(nested: bool, kvm: bool) -> Result<Vec<String>, String> {
+    let mut out = nested_devices(nested);
+    if kvm {
+        ouvrable(Path::new(KVM))?;
+        out.push(KVM.into());
+    }
+    Ok(out)
+}
+
+/// Binome peut-il se servir de cet appareil de virtualisation ?
+fn ouvrable(kvm: &Path) -> Result<(), String> {
+    match std::fs::File::options().read(true).write(true).open(kvm) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(tr!(
+            "« Machines virtuelles rapides » : ton compte n'a pas le droit d'ouvrir {0}. Lance « sudo setfacl -m u:$USER:rw {0} », ou coupe ce réglage.",
+            kvm.display()
+        )),
+        Err(_) => Err(tr!(
+            "« Machines virtuelles rapides » : cette machine n'a pas {}. Active la virtualisation dans son BIOS (VT-x ou AMD-V), ou coupe ce réglage.",
+            kvm.display()
+        )),
+    }
 }
 
 /// Un programme à lancer dans un conteneur de Binome.
@@ -1458,6 +1488,8 @@ mod tests {
         }
         assert_eq!(nested_devices(true), ["/dev/fuse"]);
         assert!(nested_devices(false).is_empty());
+        assert_eq!(devices(true, false).unwrap(), ["/dev/fuse"]);
+        assert!(devices(false, false).unwrap().is_empty());
         assert_eq!(check_nested(&podman(), true), Ok(()));
         assert_eq!(check_nested(&docker(), false), Ok(()));
         assert!(
@@ -1465,6 +1497,25 @@ mod tests {
                 .unwrap_err()
                 .contains("demande Podman")
         );
+    }
+
+    #[test]
+    fn fast_virtual_machines_need_the_device_of_the_pc() {
+        let d = tempfile::tempdir().unwrap();
+        let kvm = d.path().join("kvm");
+        let refus = ouvrable(&kvm).unwrap_err();
+        assert!(refus.contains("BIOS"), "{refus}");
+        std::fs::write(&kvm, "").unwrap();
+        assert_eq!(ouvrable(&kvm), Ok(()));
+        // Selon la machine qui lance l'essai : l'appareil, ou pourquoi pas.
+        let attendu = ouvrable(Path::new(KVM)).map(|()| vec![KVM.to_string()]);
+        assert_eq!(devices(false, true), attendu);
+        // L'administrateur ouvre tout.
+        std::fs::set_permissions(&kvm, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&kvm).is_err() {
+            let refus = ouvrable(&kvm).unwrap_err();
+            assert!(refus.contains("setfacl"), "{refus}");
+        }
     }
 
     #[tokio::test]

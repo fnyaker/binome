@@ -90,6 +90,7 @@ projet s'il la remplace, sinon celle de l'application. Une valeur absente (ou
 | Podman dans les conteneurs (`nestedPodman`, voir [conteneurs.md](conteneurs.md)) | `false` | oui | non |
 | Un conteneur par projet (`projectContainer`, voir [conteneur-de-projet.md](conteneur-de-projet.md)) : tout part dans le conteneur du projet, réseau toujours filtré | `false` | oui | non |
 | Barrière renforcée (`strongBarrier`, voir [barriere.md](barriere.md)) : les conteneurs tournent dans gVisor, et rien ne part sans lui | `false` | oui | non |
+| Machines virtuelles rapides (`kvm`, voir [conteneurs.md](conteneurs.md)) : `/dev/kvm` est donné aux conteneurs | `false` | oui | non |
 | Te demander avant de retirer ou changer un test (`testsGuard`, voir [qualite.md](qualite.md) § 1) | oui | oui | non |
 | Minutes données à éprouver les tests d'une bonne version (`defectMinutes`, voir [qualite.md](qualite.md) § 4) : du code abîmé tourne, de lui-même en conteneur seulement | 5 | oui | non |
 | Flux de travail (`flowLimit`, `flowStepMinutes`, `flowMinutes`, `flowDepth`, `flowHistory`, `flowVersions`, voir [flux.md](flux.md) § 6) | 3 à la fois, 10 min par étape, 60 min par flux, 3 l'un dans l'autre, 50 exécutions et 30 versions gardées | oui | non |
@@ -129,7 +130,7 @@ Une action sensible d'un agent attend l'accord de l'humain, selon sa catégorie 
 | Catégorie (`ApprovalKind`) | Déclencheur aujourd'hui |
 | --- | --- |
 | `permission` : demande du harness | `session/request_permission` ACP (déjà affichée dans le fil, voir [conversation.md](conversation.md)) |
-| `delete` : suppression | l'outil MCP `supprimer_element` |
+| `delete` : suppression | les outils MCP `supprimer_element` et `supprimer_canevas` |
 | `commit` : commit Git | l'outil MCP `commiter` ; la carte montre les fichiers et le message (voir [code.md](code.md) § 4) |
 | `push` : push Git | l'outil MCP `pousser` (la carte montre l'adresse, la branche et les commits) et la recette `deployer` |
 | `pull` : récupération Git | l'outil MCP `recuperer` ; demandée avant tout accès au réseau |
@@ -364,7 +365,7 @@ défaut) :
   archivé : les agents ne travaillent pas. Désarchive-le dans les réglages du
   projet pour les relancer. » ;
 - les outils MCP d'écriture (`ecrire`, `ouvrir_fil`, `fermer_fil`, `partager`, `ajouter_note`,
-  `modifier_element`, `supprimer_element`, `creer_sous_canevas`, `creer_cadre`,
+  `modifier_element`, `supprimer_element`, `creer_sous_canevas`, `supprimer_canevas`, `creer_cadre`,
   `modifier_cadre`, `ranger`, `observer_element`,
   `ne_plus_observer`, `commiter`, `pousser`, `recuperer`, `retenir`, `oublier`…) répondent en erreur « Le projet est
   archivé : il est en lecture seule pour les agents. » ; les outils de lecture

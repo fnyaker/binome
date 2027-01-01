@@ -250,6 +250,9 @@ pub struct Overrides {
     /// Ses conteneurs tournent dans gVisor (voir `docs/barriere.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strong_barrier: Option<bool>,
+    /// Ses conteneurs reçoivent `/dev/kvm` (voir `docs/conteneurs.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kvm: Option<bool>,
     /// Le dossier du projet, ou une copie à lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Workspace>,
@@ -447,6 +450,7 @@ pub struct Effective {
     pub nested_podman: bool,
     pub project_container: bool,
     pub strong_barrier: bool,
+    pub kvm: bool,
     pub workspace: Workspace,
     pub project_options: ProjectOptions,
     pub model_fallback: Vec<Secours>,
@@ -635,6 +639,7 @@ impl Settings {
             nested_podman: value(&self.nested_podman, &project.nested_podman, None),
             project_container: value(&self.project_container, &project.project_container, None),
             strong_barrier: value(&self.strong_barrier, &project.strong_barrier, None),
+            kvm: value(&self.kvm, &project.kvm, None),
             workspace: value(
                 &self.workspace,
                 &project.workspace,
@@ -858,6 +863,7 @@ pub fn validate_overrides(o: &Overrides, agent: bool) -> Result<(), String> {
         ("nestedPodman", o.nested_podman.is_some()),
         ("projectContainer", o.project_container.is_some()),
         ("strongBarrier", o.strong_barrier.is_some()),
+        ("kvm", o.kvm.is_some()),
         ("gitIdentity", o.git_identity.is_some()),
         ("terminalPc", o.terminal_pc.is_some()),
         ("codeDiagnostics", o.code_diagnostics.is_some()),
@@ -1785,6 +1791,26 @@ mod tests {
         assert_eq!(validate_overrides(&projet(Some(true)), false), Ok(()));
         let refus = validate_overrides(&projet(Some(false)), true).unwrap_err();
         assert!(refus.contains("strongBarrier"), "{refus}");
+    }
+
+    #[test]
+    fn a_project_gets_fast_virtual_machines_only_when_asked() {
+        let projet = |kvm: Option<bool>| Overrides {
+            kvm,
+            ..Default::default()
+        };
+        let choisi = |app: &Settings, v| app.effective(&projet(v), None).kvm;
+        assert!(!choisi(&Settings::default(), None));
+        assert!(choisi(&Settings::default(), Some(true)));
+        let partout = Settings {
+            kvm: true,
+            ..Settings::default()
+        };
+        assert!(choisi(&partout, None) && !choisi(&partout, Some(false)));
+        assert_eq!(validate_overrides(&projet(Some(true)), false), Ok(()));
+        // Un agent seul ne le reçoit pas : c'est au projet.
+        let refus = validate_overrides(&projet(Some(true)), true).unwrap_err();
+        assert!(refus.contains("kvm"), "{refus}");
     }
 
     #[test]

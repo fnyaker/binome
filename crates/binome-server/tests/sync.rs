@@ -500,6 +500,7 @@ async fn settings_are_saved_and_shape_new_projects() {
     assert_eq!(initial["nestedPodman"], false);
     assert_eq!(initial["projectContainer"], false);
     assert_eq!(initial["strongBarrier"], false);
+    assert_eq!(initial["kvm"], false);
     assert_eq!(initial["networkLists"], serde_json::json!(["fournisseur"]));
     assert_eq!(initial["secrets"], serde_json::json!([]));
     assert_eq!(initial["voiceEngine"], "binome");
@@ -582,6 +583,7 @@ async fn settings_are_saved_and_shape_new_projects() {
         "nestedPodman": true,
         "projectContainer": true,
         "strongBarrier": true,
+        "kvm": true,
         "observationDelay": 2500,
         "busRate": 20,
         "agentGuidance": "Sois bref, {humain}.",

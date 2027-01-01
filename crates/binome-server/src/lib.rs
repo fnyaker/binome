@@ -547,6 +547,28 @@ impl AppState {
         }
     }
 
+    /// Le projet dont les flux doivent suivre ce changement d'agents. Fermé, il
+    /// ne s'ouvre que pour un nouveau nom : rien d'autre ne presse.
+    async fn room_des_noms(
+        &self,
+        id: &str,
+        avant: &[ProjectAgent],
+        apres: &[ProjectAgent],
+    ) -> Option<Arc<Room>> {
+        let noms = |l: &[ProjectAgent]| -> Vec<(String, String)> {
+            l.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
+        };
+        let (avant, apres) = (noms(avant), noms(apres));
+        if avant == apres {
+            return None;
+        }
+        let renomme = |(id, nom): &(String, String)| apres.iter().any(|(i, n)| i == id && n != nom);
+        if avant.iter().any(renomme) {
+            return self.room_prete(id).await.ok();
+        }
+        self.inner.rooms.lock().unwrap().get(id).cloned()
+    }
+
     /// Arrêt d'urgence d'un projet (`Some`) ou de toute l'application : les
     /// agents de chaque projet ouvert, puis les conteneurs de Binome. Rend le
     /// nombre d'agents arrêtés et de conteneurs retirés.
@@ -1223,6 +1245,7 @@ async fn project_settings(
         .map_err(ApiError::BadRequest)?;
     let mcp_servers = serveurs_mcp::valider(&body.mcp_servers).map_err(ApiError::BadRequest)?;
     let archiving = body.archived && !current.archived;
+    let avant = current.agents.clone();
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
         p.pauses
@@ -1234,6 +1257,9 @@ async fn project_settings(
         p.workdir = workdir;
         p.mcp_servers = mcp_servers;
     })?;
+    if let Some(room) = s.room_des_noms(&id, &avant, &info.agents).await {
+        room.agents_ont_change(&avant, &info.agents);
+    }
     s.agents_changed(&id, archiving);
     Ok(Json(info))
 }

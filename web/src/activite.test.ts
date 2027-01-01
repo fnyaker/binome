@@ -7,6 +7,7 @@ import {
   phrasePause,
   etapeDuPlan,
   etapes,
+  muet,
   etatOutil,
   faitMaintenant,
   finDePensee,
@@ -272,4 +273,14 @@ describe("en ce moment", () => {
     expect(quoi("thinking", null)).toBe("réfléchit");
     expect(quoi("thinking", "Compactage", [msg({ text: "x" })])).toBe("Compactage");
   });
+});
+
+it("repère une bulle qui serait vide", () => {
+  const m = { text: " \n", status: "done", authorKind: "agent", images: [] } as Parameters<typeof muet>[0];
+  expect(muet(m)).toBe(true);
+  expect(muet({ ...m, images: undefined })).toBe(true);
+  expect(muet({ ...m, text: "oui" })).toBe(false);
+  expect(muet({ ...m, status: "cancelled" })).toBe(false);
+  expect(muet({ ...m, authorKind: "human" })).toBe(false);
+  expect(muet({ ...m, images: [{}] } as typeof m)).toBe(false);
 });

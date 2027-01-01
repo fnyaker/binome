@@ -56,6 +56,7 @@ Sécurité et conteneurs [securite, bouclier]
   Podman dans les conteneurs | docker imbriqué compose
   Un conteneur par projet | docker podman isolé serveur machine
   Barrière renforcée | gvisor sécurité isolation méfiance bac à sable noyau
+  Machines virtuelles rapides | kvm qemu proxmox virtualisation vm
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -219,6 +220,7 @@ Sécurité et conteneurs [securite, bouclier]
   Podman dans les conteneurs | docker imbriqué compose
   Un conteneur par projet | docker podman isolé serveur machine
   Barrière renforcée | gvisor sécurité isolation méfiance bac à sable noyau
+  Machines virtuelles rapides | kvm qemu proxmox virtualisation vm
   Raccourci de l'arrêt d'urgence | clavier touche stop
 Réseau [reseau, reseau]
   Réseau des conteneurs | liste blanche noire illimité internet
@@ -364,6 +366,7 @@ Comportement [comportement, reglages]
   Podman dans les conteneurs | hériter remplacer docker imbriqué compose
   Un conteneur par projet | hériter remplacer docker podman isolé serveur machine
   Barrière renforcée | hériter remplacer gvisor sécurité isolation méfiance bac à sable noyau
+  Machines virtuelles rapides | hériter remplacer kvm qemu proxmox virtualisation vm
   Contexte max (jetons) | hériter remplacer
   Compacter à (% du contexte max) | hériter remplacer
   Délai des observations (ms) | hériter remplacer

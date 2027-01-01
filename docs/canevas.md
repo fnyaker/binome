@@ -66,6 +66,9 @@ Outils (en plus des cinq de la PR 6), descriptions en français :
   portail (200×120) dans `parent` ; placement du portail comme une note.
   Réponse : `Sous-canevas « {nom} » créé (id {canevas}), portail {portail} sur « {nom du parent} » en ({x}, {y}).`
 
+- `supprimer_canevas { canevas }` : supprime un sous-canevas vide et les portails
+  qui y mènent, même s'il n'en a plus ; un canevas qui contient quelque chose, ou le
+  principal, est refusé. Même accord que `supprimer_element`.
 - `creer_cadre { titre, elements?, canevas? }`, `modifier_cadre { id, titre?,
   plie?, ajouter?, retirer? }`, `ranger { cadre? | elements? | canevas? }` : les
   cadres et le rangement ([reperes.md](reperes.md) § 2 et 3). 500 éléments au plus

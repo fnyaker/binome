@@ -1270,6 +1270,9 @@ impl Inner {
             if let Some(salle) = self.salle.get().and_then(std::sync::Weak::upgrade) {
                 text.push_str(&crate::connaissances::outils::consigne(&salle, qui, tools));
                 text.push_str(&crate::methodes::index(&salle, qui, tools));
+                if tools {
+                    text.push_str(&crate::mcp::outils_absents(&salle, qui, &text));
+                }
             }
             handoff = {
                 let mut st = self.state.lock().unwrap();
@@ -1873,7 +1876,8 @@ impl Inner {
             memory: plan.resources.memory.clone(),
             network: container::NetworkPlan::Host,
             pass_env: secrets.iter().map(|(name, _)| name.clone()).collect(),
-            devices: container::nested_devices(nested),
+            devices: container::devices(nested, plan.effective.kvm)
+                .map_err(SessionError::Container)?,
         };
         // La place d'abord : la machine décide d'où viennent l'image et le reste.
         let image = container::image_tag(plan.harness_id, &plan.recipe, nested, &versions);

@@ -5,7 +5,7 @@
 import { type LoroDoc, LoroMap } from "loro-crdt";
 
 import { newId } from "../schema";
-import { type Flux, type FluxJSON, type Noeud, type Params, type Sorte, renommerCitations } from "./modele";
+import { type Fiche, type Flux, type FluxJSON, type Noeud, type Params, type Sorte, renommerCitations, sansAgent } from "./modele";
 import type { Point } from "../gestes";
 import { tr } from "../langues/langue";
 
@@ -108,6 +108,11 @@ export function reglerEtape(doc: LoroDoc, id: string, noeud: string, params: Par
 }
 
 /** Renomme une étape : ce qui la cite suit. */
+/** Confie à `agent` les étapes qui n'en ont pas dans le projet. */
+export function confierEtapes(doc: LoroDoc, f: Fiche, agents: string[], agent: string) {
+  for (const n of sansAgent(f, agents)) reglerEtape(doc, f.id, n.id, { agent });
+}
+
 export function renommerEtape(doc: LoroDoc, id: string, noeud: string, nom: string) {
   const f = flux(doc, id);
   const n = etape(doc, id, noeud);
