@@ -1049,4 +1049,11 @@ async fn a_flow_follows_the_agents_of_the_project() {
     let dits = texts(&h, "Binome");
     assert_eq!(dits.len(), 1, "{dits:?}");
     assert!(dits[0].contains("« Deux » (Un)"), "{dits:?}");
+
+    // Un autre changement, sans départ, ne le répète pas.
+    e.put_project(json!({ "agents": [agent("a1", "Zoé")] }))
+        .await;
+    assert_eq!(etapes(&id), ["Architecte", "Zoé"]);
+    let h = e.quiet().await;
+    assert_eq!(texts(&h, "Binome").len(), 1, "{h}");
 }

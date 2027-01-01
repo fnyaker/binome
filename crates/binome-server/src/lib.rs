@@ -562,8 +562,7 @@ impl AppState {
         if avant == apres {
             return None;
         }
-        let renomme = |(id, nom): &(String, String)| apres.iter().any(|(i, n)| i == id && n != nom);
-        if avant.iter().any(renomme) {
+        if un_renomme(&avant, &apres) {
             return self.room_prete(id).await.ok();
         }
         self.inner.rooms.lock().unwrap().get(id).cloned()
@@ -629,6 +628,12 @@ impl AppState {
             }
         }
     }
+}
+
+/// Un agent a-t-il gardé son id et changé de nom ? Les deux listes : (id, nom).
+fn un_renomme(avant: &[(String, String)], apres: &[(String, String)]) -> bool {
+    let renomme = |(id, nom): &(String, String)| apres.iter().any(|(i, n)| i == id && n != nom);
+    avant.iter().any(renomme)
 }
 
 /// La corbeille est regardée au lancement, puis une fois par jour.
@@ -1661,6 +1666,20 @@ mod tests {
         let mut ecoute = super::aussitot(ecoute);
         let _client = tokio::net::TcpStream::connect(adresse).await.unwrap();
         assert!(ecoute.accept().await.0.nodelay().unwrap());
+    }
+
+    #[test]
+    fn only_an_agent_that_keeps_its_id_is_renamed() {
+        let noms = |l: &[(&str, &str)]| -> Vec<(String, String)> {
+            l.iter().map(|(i, n)| ((*i).into(), (*n).into())).collect()
+        };
+        let avant = noms(&[("a", "Zoé"), ("b", "Max")]);
+        let renomme = |apres| super::un_renomme(&avant, &noms(apres));
+        assert!(renomme(&[("a", "Zoé"), ("b", "Léa")]));
+        // Parti, arrivé, ou remplacé par un autre du même nom : rien à suivre.
+        assert!(!renomme(&[("a", "Zoé")]));
+        assert!(!renomme(&[("a", "Zoé"), ("b", "Max"), ("c", "Léa")]));
+        assert!(!renomme(&[("a", "Zoé"), ("c", "Max")]));
     }
 
     #[test]

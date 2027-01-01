@@ -326,7 +326,7 @@ mod tests {
             |kind, texte: &str, status| new_message(&acteur(kind), MAIN_CHANNEL, texte, status);
         let muet = |status| message(ActorKind::Agent, " \n", status);
         for (status, dit) in [
-            (MessageStatus::Done, "sans réponse"),
+            (MessageStatus::Done, "a fini sans réponse"),
             (MessageStatus::Cancelled, "interrompu"),
             (MessageStatus::Error, "échoué"),
         ] {
