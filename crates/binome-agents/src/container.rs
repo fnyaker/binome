@@ -957,16 +957,22 @@ pub fn devices(nested: bool, kvm: bool) -> Result<Vec<String>, String> {
 
 /// Binome peut-il se servir de cet appareil de virtualisation ?
 fn ouvrable(kvm: &Path) -> Result<(), String> {
-    match std::fs::File::options().read(true).write(true).open(kvm) {
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(tr!(
+    let ouvert = std::fs::File::options().read(true).write(true).open(kvm);
+    ouvert.map(drop).map_err(|e| refus(kvm, e.kind()))
+}
+
+/// Pourquoi l'appareil ne s'ouvre pas, et quoi faire.
+fn refus(kvm: &Path, raison: std::io::ErrorKind) -> String {
+    if raison == std::io::ErrorKind::PermissionDenied {
+        tr!(
             "« Machines virtuelles rapides » : ton compte n'a pas le droit d'ouvrir {0}. Lance « sudo setfacl -m u:$USER:rw {0} », ou coupe ce réglage.",
             kvm.display()
-        )),
-        Err(_) => Err(tr!(
+        )
+    } else {
+        tr!(
             "« Machines virtuelles rapides » : cette machine n'a pas {}. Active la virtualisation dans son BIOS (VT-x ou AMD-V), ou coupe ce réglage.",
             kvm.display()
-        )),
+        )
     }
 }
 
@@ -1503,19 +1509,16 @@ mod tests {
     fn fast_virtual_machines_need_the_device_of_the_pc() {
         let d = tempfile::tempdir().unwrap();
         let kvm = d.path().join("kvm");
-        let refus = ouvrable(&kvm).unwrap_err();
-        assert!(refus.contains("BIOS"), "{refus}");
+        let absent = ouvrable(&kvm).unwrap_err();
+        assert!(absent.contains("BIOS"), "{absent}");
         std::fs::write(&kvm, "").unwrap();
         assert_eq!(ouvrable(&kvm), Ok(()));
         // Selon la machine qui lance l'essai : l'appareil, ou pourquoi pas.
         let attendu = ouvrable(Path::new(KVM)).map(|()| vec![KVM.to_string()]);
         assert_eq!(devices(false, true), attendu);
-        // L'administrateur ouvre tout.
-        std::fs::set_permissions(&kvm, std::fs::Permissions::from_mode(0o000)).unwrap();
-        if std::fs::File::open(&kvm).is_err() {
-            let refus = ouvrable(&kvm).unwrap_err();
-            assert!(refus.contains("setfacl"), "{refus}");
-        }
+        // L'administrateur ouvre tout : la raison se juge sans ouvrir.
+        let interdit = refus(&kvm, std::io::ErrorKind::PermissionDenied);
+        assert!(interdit.contains("setfacl"), "{interdit}");
     }
 
     #[tokio::test]

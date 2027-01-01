@@ -416,7 +416,7 @@ mod tests {
         let (autre, _) = create_subcanvas(&doc, schema::ROOT_CANVAS, "Autre", 9.0, 0.0).unwrap();
         let note = create_note(&doc, &sub, 0.0, 0.0, "x").unwrap();
         let (dedans, _) = create_subcanvas(&doc, &sub, "Dedans", 0.0, 0.0).unwrap();
-        assert_eq!(portals_to(&doc, &sub), [porte.clone()]);
+        assert_eq!(portals_to(&doc, &sub), vec![porte.clone()]);
 
         let refus = |id: &str| check_empty_canvas(&doc, id).unwrap_err().to_string();
         assert!(refus(schema::ROOT_CANVAS).contains("principal"));
