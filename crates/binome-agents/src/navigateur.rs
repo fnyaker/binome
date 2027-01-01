@@ -53,6 +53,11 @@ fn vieille(date: &str, maintenant: OffsetDateTime) -> bool {
     OffsetDateTime::parse(date, &Rfc3339).is_ok_and(|d| maintenant - d > VIEILLE)
 }
 
+/// Le dernier essai est-il trop récent pour en refaire un ?
+fn trop_tot(depuis: Duration) -> bool {
+    depuis < REESSAI
+}
+
 /// Refait l'image si elle est vieille. L'ancienne sert en attendant, et reste
 /// si la neuve ne se construit pas.
 pub async fn rafraichir(runtime: &Runtime) {
@@ -70,7 +75,7 @@ pub async fn rafraichir(runtime: &Runtime) {
     }
     {
         let mut essai = ESSAI.lock().unwrap();
-        if essai.is_some_and(|e| e.elapsed() < REESSAI) {
+        if essai.is_some_and(|e| trop_tot(e.elapsed())) {
             return;
         }
         *essai = Some(Instant::now());
@@ -170,6 +175,12 @@ mod tests {
         // Un moteur qui le dit autrement : on ne refait pas à chaque fois.
         assert!(!vieille("2020-01-01 00:00:00 +0000 UTC", maintenant));
         assert!(!vieille("", maintenant));
+    }
+
+    #[test]
+    fn a_rebuild_is_tried_again_after_a_day() {
+        assert!(trop_tot(REESSAI - Duration::from_nanos(1)));
+        assert!(!trop_tot(REESSAI));
     }
 
     /// Un moteur dont l'image a l'âge écrit dans `date`.
