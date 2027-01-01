@@ -78,6 +78,16 @@ async fn a_secret_address_starts_its_flow_and_nothing_keeps_the_secret() {
         "montrée une seule fois : {vue}"
     );
 
+    // Un appel d'une autre minute se note à son tour.
+    let ancien = "2026-01-02T03:04:05Z";
+    let vieillir = |l: &mut std::collections::BTreeMap<String, binome_store::appels::Adresse>| {
+        l.get_mut(&f).unwrap().dernier = Some(ancien.into());
+    };
+    e.state.store().changer_appels(projet, vieillir).unwrap();
+    assert_eq!(e.appeler(&adresse, r#"{"n": 1}"#).await.0, 202);
+    let vue = e.flux_api("GET", &route, Value::Null).await.1;
+    assert!(vue["dernier"].as_str().unwrap() > ancien, "{vue}");
+
     // Un autre secret, un autre flux, un autre projet : la même réponse.
     assert_eq!(e.appeler(&essai, "{}").await, inconnue);
     let secret = adresse.rsplit('/').next().unwrap().to_string();

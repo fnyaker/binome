@@ -48,6 +48,8 @@ type ServerMsg =
   | { type: "presence"; peer: Peer }
   | { type: "leave"; actorId: string }
   | { type: "error"; message: string }
+  /** Une mise à jour de cette page est arrivée. */
+  | { type: "recu" }
   | { type: "closed"; reason: string }
   | ({ type: "bus" } & MessageBus)
   | { type: "fichiers"; changements: FichiersCarte[] }
@@ -132,6 +134,8 @@ export class ProjectSync {
   private closed = false;
   private retry = 500;
   private unsentOffline = false;
+  /** Les mises à jour envoyées que le moteur n'a pas dit avoir reçues. */
+  private enRoute = 0;
   private presenceTimer: number | undefined;
   private abonnesBus = new Set<(m: MessageBus) => void>();
   private abonnesFichiers = new Set<(changements: FichiersCarte[]) => void>();
@@ -191,7 +195,7 @@ export class ProjectSync {
     this.undo = new Annulation(this.doc);
     this.doc.subscribe(() => this.refresh());
     this.doc.subscribeLocalUpdates((bytes) => {
-      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(frame(TAG_UPDATE, bytes));
+      if (this.ws?.readyState === WebSocket.OPEN) this.envoyer(bytes);
       else this.unsentOffline = true;
     });
     this.connect();
@@ -439,6 +443,11 @@ export class ProjectSync {
     this.ws?.close();
   }
 
+  private envoyer(maj: Uint8Array) {
+    this.enRoute++;
+    this.ws!.send(frame(TAG_UPDATE, maj));
+  }
+
   private refresh() {
     this.setState(reconcile(this.doc.toJSON() as ProjectJSON));
   }
@@ -459,6 +468,10 @@ export class ProjectSync {
     };
     ws.onclose = () => {
       this.ws = null;
+      // Parties avec la liaison, peut-être : sans elles, le moteur mettrait de
+      // côté tout ce que cette page écrit ensuite.
+      if (this.enRoute) this.unsentOffline = true;
+      this.enRoute = 0;
       this.setPeers(() => ({}));
       if (this.closed) return;
       this.setStatus("offline");
@@ -473,12 +486,12 @@ export class ProjectSync {
       this.doc.import(body);
     } else if (bytes[0] === TAG_SNAPSHOT) {
       this.doc.import(body);
-      // Modifications faites hors ligne : on envoie ce que le serveur n'a pas.
+      // Faites hors ligne ou perdues en route : on envoie ce que le serveur n'a pas.
       if (this.unsentOffline && this.ws) {
         // Stryker disable next-line BooleanLiteral: la somme de contrôle ne change pas le résultat.
         const serverVV: VersionVector = decodeImportBlobMeta(body, false).partialEndVersionVector;
-        this.ws.send(frame(TAG_UPDATE, this.doc.export({ mode: "update", from: serverVV })));
         this.unsentOffline = false;
+        if (this.doc.oplogVersion().compare(serverVV) !== 0) this.envoyer(this.doc.export({ mode: "update", from: serverVV }));
       }
       // Le moteur n'annonce rien avant l'instantané quand rien n'a été lancé :
       // ce qu'on savait d'avant la coupure ne vaut plus.
@@ -518,6 +531,9 @@ export class ProjectSync {
           const { [msg.actorId]: _, ...rest } = p;
           return rest;
         });
+        break;
+      case "recu":
+        this.enRoute--;
         break;
       case "error":
         console.error("Binome :", msg.message);

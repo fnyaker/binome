@@ -914,7 +914,8 @@ async fn revoking_or_closing_ends_what_a_device_knew_and_nothing_else() {
     assert!(s_interrompt(telechargement).await);
     assert_eq!(l.reponses(&b).await, ouvert, "l'autre appareil continue");
     assert!(relais_b.repond().await);
-    assert!(le_pc_continue().await && relais_pc.repond().await);
+    assert!(le_pc_continue().await, "les adresses du PC");
+    assert!(relais_pc.repond().await, "l'aperçu ouvert sur le PC");
 
     // Le port de l'aperçu se ferme : seule l'origine des cartes répond encore.
     let ferme = json!({ "actif": false, "mode": "tailscale", "nom": NOM, "apercus": 1 });
@@ -926,7 +927,8 @@ async fn revoking_or_closing_ends_what_a_device_knew_and_nothing_else() {
     let entree = l.depuis("GET", l.cartes + 1, &b.entree).send().await;
     assert!(entree.is_err());
     assert!(relais_b.se_coupe().await);
-    assert!(le_pc_continue().await && relais_pc.repond().await);
+    assert!(le_pc_continue().await, "les adresses du PC");
+    assert!(relais_pc.repond().await, "l'aperçu ouvert sur le PC");
 
     // Rouvert, l'appareil encore associé retrouve ses cartes ; l'autre, rien.
     l.activer().await;

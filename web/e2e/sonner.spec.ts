@@ -121,10 +121,15 @@ test("reçue, elle se montre ; touchée, elle mène à la demande", async ({ pag
   );
   await cdp.send("ServiceWorker.enable");
   const data = JSON.stringify({ titre: "Sonnerie", texte: "Assistant attend ton autorisation.", etiquette: "e1", adresse: ici });
-  await cdp.send("ServiceWorker.deliverPushMessage", { origin: baseURL!, registrationId: await pret, data });
+  const registrationId = await pret;
   const montrees = () =>
     page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.tag]));
-  await expect.poll(montrees).toEqual([["Sonnerie", "Assistant attend ton autorisation.", "e1"]]);
+  // Chromium répond « remis » sans attendre, même quand il n'a pas pu réveiller
+  // le service worker : on remet de nouveau. Même étiquette, même notification.
+  await expect(async () => {
+    await cdp.send("ServiceWorker.deliverPushMessage", { origin: baseURL!, registrationId, data });
+    await expect.poll(montrees, { timeout: 2000 }).toEqual([["Sonnerie", "Assistant attend ton autorisation.", "e1"]]);
+  }).toPass({ timeout: 15_000 });
 
   // Touchée pendant qu'un autre endroit de Binome est ouvert.
   await page.goto("/");

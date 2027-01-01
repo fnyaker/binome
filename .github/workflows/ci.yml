@@ -276,8 +276,10 @@ jobs:
       # round-robin : les mutants lents se suivent dans la liste, les tranches
       # par défaut les mettraient tous dans les mêmes lots.
       # Le délai vaut aussi pour le premier passage, sans mutant : une PR qui
-      # touche toutes les crates y lance tous les tests, jusqu'à quatre minutes
-      # sur une machine lente.
+      # touche toutes les crates y lance tous les tests, jusqu'à six minutes sur
+      # une machine lente. Un mutant qui fait échouer beaucoup de tests est plus
+      # long encore : coupé trop tôt, il compterait comme un délai dépassé alors
+      # que des tests l'ont déjà vu.
       # Compiler a aussi son délai : un mutant d'une macro peut y boucler, et
       # le lot attendrait jusqu'à sa coupure, six heures plus tard.
       - name: Mutation (cargo-mutants)
@@ -293,7 +295,7 @@ jobs:
           # Tout Binome ne tient pas dans une nuit : une part chaque nuit.
           lot=$(.github/mutants.sh nuit "$MACHINE" "$MACHINES" $(($(date +%s) / 86400)))
           if [ "$EVENEMENT" = "pull_request" ]; then lot=$MACHINE/$MACHINES; fi
-          args=(--in-place --no-shuffle -vV --shard "$lot" --sharding round-robin --timeout 360 --build-timeout 900)
+          args=(--in-place --no-shuffle -vV --shard "$lot" --sharding round-robin --timeout 900 --build-timeout 900)
           if [ "$EVENEMENT" = "pull_request" ]; then
             mkdir -p mutants.out
             cp plan/previously_caught.txt mutants.out/

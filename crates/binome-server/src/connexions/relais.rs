@@ -278,6 +278,8 @@ async fn envoyer(s: &AppState, c: &Connexion, cle: &Cle, message: &Value) -> Res
             if la_reponse(&v) {
                 break v;
             }
+            // Un service bavard laisse travailler les autres.
+            tokio::task::yield_now().await;
         }
     } else {
         let corps = recu.bytes().await.map_err(joindre)?;

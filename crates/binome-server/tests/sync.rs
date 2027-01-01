@@ -229,6 +229,81 @@ async fn two_clients_edit_the_same_canvas_live() {
     assert_eq!(reloaded.get_deep_value(), doc_a.get_deep_value());
 }
 
+/// Recharger la page juste après un geste ne le perd pas, même si le moteur
+/// avait encore des choses à lui dire.
+#[tokio::test]
+async fn what_a_page_sent_before_leaving_is_kept() {
+    // Assez peu pour que tout soit déjà chez le moteur quand la page s'en va.
+    const GESTES: usize = 100;
+    let (host, state, _dir) = start().await;
+    let p = create_project(&host, "Départ").await;
+    let (mut a, doc_a) = join(&host, &p.id, "A").await;
+    let (mut b, _doc_b) = join(&host, &p.id, "B").await;
+    for i in 0..GESTES {
+        send_edit(&mut a, &doc_a, |d| {
+            ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, &format!("note {i}")).unwrap();
+        })
+        .await;
+        let bouge = serde_json::json!({ "type": "presence", "state": { "x": i } });
+        b.send(Message::Text(bouge.to_string().into()))
+            .await
+            .unwrap();
+    }
+    // Le moteur, sur ce même fil, ne lit rien pendant que le réseau finit de lui
+    // apporter le tout.
+    std::thread::sleep(Duration::from_millis(500));
+    drop(a);
+
+    let room = state.room(&p.id).unwrap();
+    let notes = || {
+        let v = room.read(|d| d.get_deep_value());
+        let v = binome_core::loro::ToJson::to_json_value(&v);
+        v["elements"].as_object().map_or(0, |e| e.len())
+    };
+    for _ in 0..200 {
+        if notes() == GESTES {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{} gestes gardés sur {GESTES}", notes());
+}
+
+/// La page sait ce qui est arrivé, pour renvoyer le reste après une coupure.
+#[tokio::test]
+async fn each_update_of_a_page_is_acknowledged_to_it_alone() {
+    let (host, _state, _dir) = start().await;
+    let p = create_project(&host, "Reçu").await;
+    let (mut a, doc_a) = join(&host, &p.id, "A").await;
+    for texte in ["un", "deux"] {
+        send_edit(&mut a, &doc_a, |d| {
+            ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, texte).unwrap();
+        })
+        .await;
+    }
+    let mut recus = 0;
+    while recus < 2 {
+        let m = next_json(&mut a).await;
+        recus += usize::from(matches!(m, ServerMsg::Recu));
+    }
+    let (mut b, doc_b) = join(&host, &p.id, "B").await;
+    send_edit(&mut a, &doc_a, |d| {
+        ops::create_note(d, ROOT_CANVAS, 0.0, 0.0, "trois").unwrap();
+    })
+    .await;
+    // Ce qui vient d'un autre n'est pas un accusé.
+    recv_update(&mut b, &doc_b).await;
+    let bouge = r#"{"type":"presence","state":{"x":1}}"#;
+    a.send(Message::Text(bouge.into())).await.unwrap();
+    loop {
+        match next_json(&mut b).await {
+            ServerMsg::Recu => panic!("B n'a rien envoyé"),
+            ServerMsg::Presence { .. } => return,
+            _ => {}
+        }
+    }
+}
+
 #[tokio::test]
 async fn presence_is_relayed() {
     let (host, _state, _dir) = start().await;
