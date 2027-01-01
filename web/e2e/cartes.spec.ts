@@ -172,11 +172,17 @@ test("une carte qui boucle est figée, puis se recharge", async ({ page }) => {
     html: '<p id="p">prête</p>',
     // Elle ne boucle qu'à son premier chargement, une fois touchée : bloquée
     // trop tôt, Playwright ne pourrait pas la lire.
-    js: "if (location.search.endsWith('v=1')) document.getElementById('p').onclick = () => setTimeout(() => { for (;;) {} }, 300);",
+    js: "if (location.search.endsWith('v=1')) document.getElementById('p').onclick = (e) => { e.target.textContent = 'touchée'; setTimeout(() => { for (;;) {} }, 1500); };",
   });
   const carte = page.locator(".element.carte");
   await expect(page.frameLocator(".element.carte iframe").locator("#p")).toHaveText("prête");
-  await page.frameLocator(".element.carte iframe").locator("#p").click();
+  // Chrome perd parfois un clic donné juste après l'apparition d'une carte : la
+  // carte dit qu'elle l'a reçu, et on recommence sinon.
+  await expect(async () => {
+    const p = page.frameLocator(".element.carte iframe").locator("#p");
+    await p.click({ timeout: 2000 });
+    await expect(p).toHaveText("touchée", { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   // L'interface reste utilisable pendant que la carte boucle.
   await expect(carte.locator(".carte-figee")).toContainText("Carte figée : elle ne répondait plus.", { timeout: 15_000 });
   await expect(carte.locator("iframe")).toHaveCount(0);

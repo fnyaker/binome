@@ -504,6 +504,40 @@ async fn the_human_grants_or_refuses_what_a_backend_asks() {
     e.attendre_phase(&id, "arrete").await;
 }
 
+/// Une carte attend la réponse, pas l'agent qui l'a créée : la fin de son tour
+/// n'emporte pas la demande.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_card_asks_outlives_the_turn_of_its_author() {
+    let e = Env::avec_moteur().await;
+    let mut c = e.join("Maître").await;
+    let m = json!({
+        "fichiersEcrits": ["sortie/*.json"],
+        "backend": { "langage": "python", "projet": "lire" },
+    });
+    let id = e.carte_backend(PYTHON, m).await;
+    c.say("raconte lentement").await;
+    c.expect("il commence", |v| v["type"] == "chunk").await;
+    let corps = json!({ "chemin": "sortie/a.json", "texte": "{}" });
+    let ecrire = e.envoyer_backend(&id, "fichiers/ecrire", corps);
+    let repondre = async {
+        e.geste(&id, "vue").await;
+        let mut demandes = Vec::new();
+        for _ in 0..2 {
+            let p = c.expect("demande", |v| v["type"] == "permission").await;
+            demandes.push(p["requestId"].clone());
+        }
+        c.expect("son tour est fini", is_message("Assistant", "done"))
+            .await;
+        for demande in demandes {
+            c.send(json!({ "type": "permit", "requestId": demande, "optionId": "autoriser" }))
+                .await;
+        }
+    };
+    let ((statut, dit), ()) = tokio::join!(ecrire, repondre);
+    assert_eq!(statut, 204, "{dit}");
+    e.attendre_phase(&id, "marche").await;
+}
+
 #[tokio::test]
 async fn preparing_the_container_does_not_count_in_the_delay_of_a_call() {
     // Le faux moteur met 300 ms à construire l'image, puis Python démarre.

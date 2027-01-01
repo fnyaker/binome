@@ -969,11 +969,16 @@ impl Inner {
         self.drop_permissions(st, |p| p.agent_id == qui.agent() && p.thread == qui.fil());
     }
 
-    /// Retire les demandes d'un agent dont le tour est fini, sauf les cartes
-    /// réseau : rien ne les attend, l'humain peut y répondre plus tard.
+    /// Retire les demandes d'un agent dont le tour est fini, sauf celles que ce
+    /// tour n'attendait pas : le réseau, que l'humain peut autoriser plus tard,
+    /// et ce que demande une carte ou son back-end au nom de l'agent qui l'a
+    /// créée.
     fn drop_turn_permissions_of(&self, st: &mut State, qui: &Instance) {
+        use ApprovalKind::{Backend, Card, Network};
         self.drop_permissions(st, |p| {
-            p.agent_id == qui.agent() && p.thread == qui.fil() && p.kind != ApprovalKind::Network
+            p.agent_id == qui.agent()
+                && p.thread == qui.fil()
+                && !matches!(p.kind, Network | Backend | Card)
         });
     }
 
@@ -1433,7 +1438,6 @@ impl Inner {
             self.emit(&ServerMsg::Message {
                 message: done.clone(),
             });
-            // Une carte réseau reste : l'humain peut autoriser le domaine après le tour.
             self.drop_turn_permissions_of(&mut st, qui);
             let written: usize = blocks
                 .iter()
