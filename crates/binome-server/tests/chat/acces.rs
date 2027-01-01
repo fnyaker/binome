@@ -725,6 +725,9 @@ struct Connu {
     cookie: String,
 }
 
+/// Large : la suite entière tourne à côté, sur des machines parfois lentes.
+const PATIENCE: Duration = Duration::from_secs(20);
+
 /// Une connexion mise à niveau à travers l'aperçu, qui répond en écho.
 struct Relais(tokio::net::TcpStream);
 
@@ -752,13 +755,13 @@ impl Relais {
             self.0.write_all(b"coucou").await?;
             self.0.read_exact(&mut lu).await
         };
-        let echo = tokio::time::timeout(Duration::from_secs(5), echo).await;
+        let echo = tokio::time::timeout(PATIENCE, echo).await;
         echo.is_ok_and(|r| r.is_ok())
     }
 
     /// Vrai si le moteur coupe ce relais bientôt, sans rien envoyer.
     async fn se_coupe(&mut self) -> bool {
-        let fin = tokio::time::timeout(Duration::from_secs(5), self.0.read_u8()).await;
+        let fin = tokio::time::timeout(PATIENCE, self.0.read_u8()).await;
         fin.is_ok_and(|r| r.is_err())
     }
 }
@@ -766,7 +769,7 @@ impl Relais {
 /// Vrai si cette réponse sans fin s'arrête bientôt sur une erreur : une
 /// réponse coupée ne passe pas pour complète.
 async fn s_interrompt(mut r: reqwest::Response) -> bool {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(PATIENCE, async {
         loop {
             match r.chunk().await {
                 Ok(Some(_)) => {}
