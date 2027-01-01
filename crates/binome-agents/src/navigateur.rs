@@ -17,11 +17,11 @@ use crate::container::{self, NetworkPlan, RELAY, RunOptions, Runtime, SOCKET_MOU
 pub const PROFIL: &str = "/tmp/profil";
 const NOM: &str = "navigateur";
 /// Chromium et ses polices pèsent près de 500 Mo à télécharger.
-const DELAI: Duration = Duration::from_secs(30 * 60);
+const DELAI: Duration = Duration::from_secs(1_800);
 /// Un navigateur plus vieux a des failles connues : il se refait.
 const VIEILLE: time::Duration = time::Duration::days(30);
 /// Sans Internet, la refaire échoue : on n'insiste pas.
-const REESSAI: Duration = Duration::from_secs(24 * 3600);
+const REESSAI: Duration = Duration::from_secs(86_400);
 
 /// Le `Containerfile` : Chromium, des polices, et le relais du réseau.
 fn containerfile() -> String {
@@ -179,8 +179,10 @@ mod tests {
 
     #[test]
     fn a_rebuild_is_tried_again_after_a_day() {
-        assert!(trop_tot(REESSAI - Duration::from_nanos(1)));
-        assert!(!trop_tot(REESSAI));
+        assert!(trop_tot(
+            Duration::from_secs(86_400) - Duration::from_nanos(1)
+        ));
+        assert!(!trop_tot(Duration::from_secs(86_400)));
     }
 
     /// Un moteur dont l'image a l'âge écrit dans `date`.
@@ -215,6 +217,7 @@ esac
         // Le même jour, elle ne se refait pas une seconde fois.
         rafraichir(&moteur).await;
         assert_eq!(log(), faits);
+        assert_eq!(ensure_image(&moteur, |_| ()).await, Ok(tag()));
     }
 
     #[test]
