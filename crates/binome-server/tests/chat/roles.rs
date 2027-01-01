@@ -117,6 +117,8 @@ async fn an_agent_is_told_which_of_the_tools_it_hears_about_it_lacks() {
     for outil in ["ajouter_note", "lire_canevas", "ouvrir_page", "ecrire"] {
         assert!(!absents.contains(&outil), "{outil} : {absents:?}");
     }
+    let theme = e.ok("a1", "guide_theme", json!({})).await;
+    assert!(theme.contains("var(--text)"), "{theme}");
     // Celui qui a tout n'en entend pas parler.
     assert!(!dit("Critique").contains("tu n'as pas ces outils"));
 }
