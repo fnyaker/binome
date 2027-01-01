@@ -138,8 +138,9 @@ est éteint par défaut ; éteint, tout part de l'ordinateur comme avant. Allum�
 - Une image est gardée deux fois, sur la machine et dans la réserve, et la réserve
   n'est jamais nettoyée. Elle s'efface à la main, Binome fermé : `podman volume rm`
   du volume `binome-maitre-reserve-…`.
-- « Podman dans les conteneurs » (`nestedPodman`) et ce réglage ne vont pas
-  ensemble : le lancement est refusé avec la raison.
+- « Podman dans les conteneurs » (`nestedPodman`) et « Machines virtuelles
+  rapides » (`kvm`) ne vont pas avec ce réglage : le lancement est refusé avec la
+  raison.
 - Les `features` ne sont pas installées ; une variable qui complète celle de
   l'image (`${containerEnv:PATH}:…`) est laissée de côté.
 - Un fichier Compose cité est lu, pas lancé : il passera par la vérification de
