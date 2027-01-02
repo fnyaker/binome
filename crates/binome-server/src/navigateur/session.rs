@@ -2,7 +2,6 @@
 //! l'agent ou de l'humain.
 
 use std::collections::{BTreeSet, VecDeque};
-use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -17,10 +16,11 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use super::cdp::{self, Cdp, Evenement};
+use super::lieu::{Garde, Lieu};
 use super::page::{self, Taille};
 use crate::chat::Instance;
 use crate::chat::navigateur::{PolitiqueNavigateur, cle, retenir};
-use crate::reseau::{Tache, est_le_pc};
+use crate::reseau::est_le_pc;
 use crate::room::Room;
 
 /// Sans geste ni regard pendant ce temps, le navigateur se ferme.
@@ -159,8 +159,7 @@ pub(crate) struct Session {
     /// Un geste à la fois.
     tour: tokio::sync::Mutex<()>,
     fin: tokio::sync::Notify,
-    _proxy: Tache,
-    _profil: tempfile::TempDir,
+    _garde: Garde,
 }
 
 /// Un geste de l'agent ou de l'humain sur la page.
@@ -216,22 +215,14 @@ impl Etat {
 
 impl Session {
     pub(super) async fn ouvrir(
-        programme: &Path,
+        lieu: &Lieu,
         agent: &str,
         politique: Arc<PolitiqueNavigateur>,
         room: Weak<Room>,
     ) -> Result<Arc<Self>, String> {
         let rate = |e: std::io::Error| tr!("Le navigateur ne démarre pas : {e}.");
-        let profil = tempfile::Builder::new()
-            .prefix("binome-navigateur-")
-            .tempdir()
-            .map_err(rate)?;
-        let (port, proxy) = crate::reseau::ouvrir_proxy_local(politique.clone())
-            .await
-            .map_err(rate)?;
-        let mut enfant = super::commande(programme, super::options(profil.path(), port))
-            .spawn()
-            .map_err(rate)?;
+        let (mut commande, garde) = lieu.pour_agent(politique.clone()).await.map_err(rate)?;
+        let mut enfant = commande.spawn().map_err(rate)?;
         let (Some(ecriture), Some(lecture)) = (enfant.stdin.take(), enfant.stdout.take()) else {
             return Err(tr!("Le navigateur ne démarre pas.").into());
         };
@@ -246,8 +237,7 @@ impl Session {
             vues: AtomicUsize::new(0),
             tour: tokio::sync::Mutex::new(()),
             fin: tokio::sync::Notify::new(),
-            _proxy: proxy,
-            _profil: profil,
+            _garde: garde,
         });
         tokio::spawn(Arc::clone(&session).suivre(evenements, enfant, room));
         let pret = session.preparer().await;

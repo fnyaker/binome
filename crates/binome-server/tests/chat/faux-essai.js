@@ -9,7 +9,8 @@ const journal = process.argv[1] + ".journal";
 const noter = (v) => fs.appendFileSync(journal, JSON.stringify(v) + "\n");
 const scenario = fs.existsSync(process.argv[1] + ".scenario")
   ? JSON.parse(fs.readFileSync(process.argv[1] + ".scenario", "utf8")) : {};
-noter({ demarre: process.pid, options: process.argv.slice(2) });
+const profil = process.argv.find((a) => a.startsWith("--user-data-dir=")).split("=")[1];
+noter({ demarre: process.pid, options: process.argv.slice(2), profil: fs.existsSync(profil) && profil });
 
 const dire = (v) => fs.writeSync(4, JSON.stringify(v) + "\0");
 const attacher = (session, type) =>

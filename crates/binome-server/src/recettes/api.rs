@@ -143,7 +143,7 @@ pub(crate) async fn capture(
     Query(q): Query<CaptureQuery>,
 ) -> Result<impl IntoResponse, Refus> {
     let room = s.room(&projet)?;
-    let photo = outils::photographier(&s, &room, &nom, "/", &q.taille, outils::POSE)
+    let photo = outils::photographier(&s, &room, None, &nom, "/", &q.taille, outils::POSE)
         .await
         .map_err(refus)?;
     Ok(([(header::CONTENT_TYPE, "image/png")], photo.capture.png))

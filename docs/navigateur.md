@@ -48,8 +48,9 @@ refusée, sauf si le geste porte `accepter`.
 
 ## 4. Sécurité
 
-- **Un navigateur à part.** Chromium, Chrome, Brave ou Edge du PC, sans fenêtre,
-  avec son propre bac à sable et un profil neuf, effacé à la fermeture. Il ne
+- **Un navigateur à part.** Sans fenêtre, avec un profil neuf, effacé à la
+  fermeture : celui de la machine avec son propre bac à sable, ou celui de Binome
+  dans son conteneur (§ 6). Il ne
   voit ni le profil de l'humain, ni ses mots de passe, ni ses extensions. Un par
   agent : ils ne partagent rien.
 - **Aucun port de pilotage.** Binome lui parle par un tube : aucun autre
@@ -84,16 +85,42 @@ refusée, sauf si le geste porte `accepter`.
 - Un cadre d'un autre site n'est pas lu en texte : l'agent le voit avec
   `voir_page` et clique par coordonnées.
 - Certains sites refusent un navigateur sans fenêtre ; Binome ne le cache pas.
-- Il faut un navigateur de la famille Chromium sur le PC. Un agent en conteneur
-  s'en sert aussi : le navigateur, lui, tourne sur le PC.
+- Il faut, sur la machine de Binome, Podman ou Docker, ou un navigateur de la
+  famille Chromium. Un navigateur qu'un agent installe dans son conteneur ne sert
+  pas à ces outils.
+- La première fois, le navigateur de Binome se télécharge : quelques minutes.
 - Le mot de passe que tape l'humain reste invisible, mais l'agent agit ensuite
   dans la session ouverte.
 
-## 6. Fonctionnement
+## 6. Où il tourne
+
+Un Chromium, Chrome, Brave ou Edge installé sur la machine de Binome sert
+d'abord. Sans lui (un serveur, Docker Compose, un PC avec Firefox), Binome lance
+le sien dans un conteneur, même quand les agents travaillent sur le PC. Cela vaut
+pour `ouvrir_page`, `essayer_carte` et `capturer_apercu`.
+
+- **L'image** (`binome-navigateur`, environ 460 Mo à télécharger) se construit au
+  premier appel. S'il faut plus de 45 secondes, l'agent reprend la main et reçoit
+  un message quand elle est prête. Elle se refait seule après un mois, l'ancienne
+  servant en attendant : un vieux navigateur a des failles connues.
+- **Un conteneur par navigateur**, retiré à la fermeture : aucun réseau, aucun
+  droit, rien où écrire hors de `/tmp`, rien du projet. Il ne voit que les
+  sockets de Binome : le proxy qui filtre et, pour un essai de carte ou une
+  capture, les ports de Binome utiles à la page.
+- Chromium y tourne sans son bac à sable, qui demande des droits que le conteneur
+  n'a pas : le conteneur en tient lieu. Une page qui prendrait Chromium en défaut
+  aurait ce navigateur jetable et les sites ouverts dedans, pas la machine.
+- Ses limites de mémoire et de processeur sont celles des conteneurs du projet. Il
+  ne compte pas dans les places de la machine : l'agent qui l'attend en tient déjà
+  une.
+
+## 7. Fonctionnement
 
 `crates/binome-server/src/navigateur/` : `cdp.rs` (le protocole de Chromium par
 tube), `session.rs` (un navigateur, ses onglets, ses gestes), `page.rs` (la page
-en texte, les touches, les adresses), `outils.rs` (MCP), `vue.rs` (la carte).
+en texte, les touches, les adresses), `outils.rs` (MCP), `vue.rs` (la carte),
+`lieu.rs` (la machine ou le conteneur, dont l'image et la commande sont dans
+`crates/binome-agents/src/navigateur.rs`).
 La politique du réseau est dans `chat/navigateur.rs`, le proxy dans `reseau.rs`.
 
 `GET /ws/navigateur/{projet}` : le moteur envoie l'état en JSON

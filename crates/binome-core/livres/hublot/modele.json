@@ -3,7 +3,7 @@
   "nom": "Hublot",
   "version": 1,
   "description": "Un petit bureau Linux dans son conteneur, sans carte graphique : les agents s'en servent comme d'un PC, l'humain regarde et peut prendre la main.",
-  "aide": "Poser la carte allume un écran à toi : lancer_bureau y ouvre un programme, voir_bureau en donne l'image, agir_bureau y clique et y tape. Pour essayer un logiciel à fenêtres, pas un site (ouvrir_page suffit). Dans manifeste.backend : hublot.paquets ajoute des paquets Debian (gimp, chromium…), hublot.depart est la commande lancée à l'ouverture, projet (lire, ecrire) monte le projet sur /projet, reseau ouvre le réseau filtré ; l'humain donne son accord. Garde manifeste.tunnels. L'état taille (\"1280x800\") règle l'écran. Supprime la carte quand tu as fini.",
+  "aide": "Poser la carte allume un écran à toi : lancer_bureau y ouvre un programme, voir_bureau en donne l'image, agir_bureau y clique et y tape. Pour essayer un logiciel à fenêtres, pas un site (ouvrir_page) ni une carte (essayer_carte) : ces outils ont déjà leur navigateur, et Binome ne se joint pas d'ici. Dans manifeste.backend : hublot.paquets ajoute des paquets Debian (gimp, inkscape…), hublot.depart est la commande lancée à l'ouverture, projet (lire, ecrire) monte le projet sur /projet, reseau ouvre le réseau filtré ; l'humain donne son accord. Garde manifeste.tunnels. L'état taille (\"1280x800\") règle l'écran. Supprime la carte quand tu as fini.",
   "largeur": 860,
   "hauteur": 620,
   "manifeste": {

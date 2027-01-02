@@ -29,10 +29,12 @@ pub struct Image {
 fn reconnaitre(nom: &str) -> Option<(&str, &str)> {
     let court = nom.strip_prefix("localhost/").unwrap_or(nom);
     let (sorte, empreinte) = court.strip_prefix("binome-")?.split_once(':')?;
-    let connue = matches!(sorte, "recettes" | "documents" | "hublot")
-        || CATALOG
-            .iter()
-            .any(|a| a.id == sorte && a.container.is_some());
+    let connue = matches!(
+        sorte,
+        "recettes" | "documents" | "hublot" | "images" | "navigateur"
+    ) || CATALOG
+        .iter()
+        .any(|a| a.id == sorte && a.container.is_some());
     let hexa = |c: char| c.is_ascii_digit() || ('a'..='f').contains(&c);
     (connue && empreinte.len() == 12 && empreinte.chars().all(hexa)).then_some((court, sorte))
 }
@@ -104,7 +106,14 @@ mod tests {
         let court = "binome-opencode:0123456789ab";
         assert_eq!(nom_court(court), Some(court));
         assert_eq!(nom_court(&format!("localhost/{court}")), Some(court));
-        for sorte in ["recettes", "documents", "hublot", "claude-code"] {
+        for sorte in [
+            "recettes",
+            "documents",
+            "hublot",
+            "images",
+            "navigateur",
+            "claude-code",
+        ] {
             assert!(nom_court(&format!("binome-{sorte}:0123456789ab")).is_some());
         }
         for autre in [

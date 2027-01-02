@@ -5,6 +5,7 @@
 
 mod cdp;
 pub(crate) mod essai;
+pub(crate) mod lieu;
 pub(crate) mod outils;
 mod page;
 mod session;
@@ -14,7 +15,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
-use binome_langue::{dire, texte, tr};
+use binome_langue::{dire, tr};
 use tokio::process::Command;
 use tokio::sync::watch;
 
@@ -26,8 +27,6 @@ use session::Session;
 
 /// Un navigateur prend quelques centaines de Mo.
 const OUVERTS_MAX: usize = 4;
-const ABSENT: &str =
-    texte!("Aucun Chromium, Chrome, Brave ou Edge sur ce PC : l'humain doit en installer un.");
 
 /// Les navigateurs ouverts d'un projet, un par agent.
 #[derive(Default)]
@@ -37,6 +36,8 @@ pub(crate) struct Navigateurs {
     ouverture: tokio::sync::Mutex<()>,
     /// Signale un navigateur ouvert ou fermé aux cartes.
     change: watch::Sender<()>,
+    /// Qui attend que le navigateur de Binome soit prêt.
+    attente: lieu::Attente,
 }
 
 /// Les options communes de Chromium. Son propre bac à sable reste en place et
@@ -91,12 +92,17 @@ fn commande(programme: &Path, options: Vec<String>) -> Command {
     let mut c = Command::new("sh");
     c.args(["-c", r#"exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null"#])
         .arg(programme)
-        .args(options)
-        .stdin(Stdio::piped())
+        .args(options);
+    par_tubes(&mut c);
+    c
+}
+
+/// Le moteur parle au navigateur par son entrée et sa sortie.
+fn par_tubes(c: &mut Command) {
+    c.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    c
 }
 
 impl Navigateurs {
@@ -147,12 +153,11 @@ impl Room {
                 "Déjà {OUVERTS_MAX} navigateurs ouverts dans le projet : un agent qui a fini ferme le sien (fermer_navigateur)."
             ));
         }
-        let programme = crate::recettes::capture::navigateur(&s.agents().search_dirs());
-        let programme = programme.ok_or(dire(ABSENT))?;
+        let lieu = self.lieu_du_navigateur(s, Some(agent)).await?;
         let politique = self
             .chat()
             .politique_navigateur(agent, s.port(), s.origine().port());
-        let session = Session::ouvrir(&programme, &agent.cle(), politique, self.me.clone()).await?;
+        let session = Session::ouvrir(&lieu, &agent.cle(), politique, self.me.clone()).await?;
         self.navigateurs
             .sessions
             .lock()

@@ -233,7 +233,7 @@ fn sens(s: &Status) -> Option<Point> {
 }
 
 impl AppState {
-    async fn outils(&self, dossiers: &[PathBuf]) -> Vec<Point> {
+    async fn outils(&self, dossiers: &[PathBuf], conteneurs: bool) -> Vec<Point> {
         let trouve = |noms: &[&str]| noms.iter().find_map(|n| detect::find_command(n, dossiers));
         let git = match trouve(&["git"]) {
             Some(p) => detect::version_of(&p).await,
@@ -260,12 +260,16 @@ impl AppState {
             ),
             regles::outil(
                 tr!("Navigateur des agents"),
-                nom(navigateur).as_deref(),
+                nom(navigateur)
+                    .or_else(|| {
+                        conteneurs.then(|| tr!("Celui de Binome, dans un conteneur").into())
+                    })
+                    .as_deref(),
                 [
+                    tr!("Sans navigateur, un agent ne peut ni ouvrir ni vérifier une page."),
                     tr!(
-                        "Sans Chromium, Chrome, Brave ou Edge, un agent ne peut ni ouvrir ni vérifier une page."
+                        "Installe Podman ou Docker : Binome y lance le sien. Ou installe Chromium avec le gestionnaire de paquets de ton système."
                     ),
-                    tr!("Installe Chromium avec le gestionnaire de paquets de ton système."),
                 ],
             ),
             regles::outil(
@@ -332,7 +336,7 @@ impl AppState {
         let (moteurs, cartes, outils, trousseau) = tokio::join!(
             moteurs,
             graphique(Path::new("/"), &dossiers),
-            self.outils(&dossiers),
+            self.outils(&dossiers, !vu.container_runtimes.is_empty()),
             self.trousseau(),
         );
         let harness: Vec<HarnessVu> = vu

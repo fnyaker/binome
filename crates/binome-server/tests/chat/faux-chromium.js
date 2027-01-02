@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Un faux Chromium : il parle le protocole de pilotage par ses descripteurs 3
 // et 4, et va chercher ses pages, en JSON, par le proxy qu'on lui donne. Il
-// note chaque ordre reçu à côté de lui, dans chromium.journal.
+// note chaque ordre reçu à côté de lui, dans chromium.journal. Dans le faux
+// conteneur, le proxy est la socket BINOME_PROXY_SOCKET.
 //
 // Une page : { titre, noeuds: [[rôle, nom, id]], charge: [adresses],
 //   cadres: { id: noeuds }, muet: vrai si son titre n'est pas annoncé,
@@ -12,7 +13,8 @@ const http = require("http");
 const journal = process.argv[1] + ".journal";
 const proxy = process.argv.find((a) => a.startsWith("--proxy-server=")).split("http://")[1];
 const noter = (v) => fs.appendFileSync(journal, JSON.stringify(v) + "\n");
-noter({ demarre: process.pid, proxy });
+noter({ demarre: process.pid, proxy, options: process.argv.slice(2) });
+const prise = process.env.BINOME_PROXY_SOCKET;
 
 const dire = (v) => fs.writeSync(4, JSON.stringify(v) + "\0");
 const onglets = new Map();
@@ -25,7 +27,7 @@ function chercher(adresse) {
   return new Promise((fin) => {
     const tls = u.protocol === "https:";
     const q = http.request({
-      host, port, agent: false, method: tls ? "CONNECT" : "GET",
+      ...(prise ? { socketPath: prise } : { host, port }), agent: false, method: tls ? "CONNECT" : "GET",
       path: tls ? `${u.hostname}:${u.port || 443}` : adresse, headers: { host: u.host },
     });
     q.on("connect", (r, s) => { s.destroy(); fin(null); });

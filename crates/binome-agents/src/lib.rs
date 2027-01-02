@@ -25,6 +25,7 @@ pub mod hublot;
 pub mod images;
 pub mod installer;
 pub mod local;
+pub mod navigateur;
 pub mod places;
 pub mod session;
 pub mod versions;

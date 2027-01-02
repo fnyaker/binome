@@ -94,9 +94,9 @@ demande. Sur le PC, chaque lancement par un agent passe par l'approbation
 « Push Git » partout. Une relance automatique sur le PC ne reprend que la
 commande acceptée : si la recette a changé, elle attend un nouveau lancement.
 
-`capturer_apercu` se sert du Chromium, Chrome, Brave ou Edge du PC, sans fenêtre
-et avec un profil jetable. Sans navigateur, l'outil le dit et rien d'autre ne
-change.
+`capturer_apercu` se sert du même navigateur que les autres outils
+([navigateur.md](navigateur.md) § 6), sans fenêtre et avec un profil jetable. S'il
+n'y en a aucun, l'outil le dit et rien d'autre ne change.
 
 ## 4. La carte Aperçu
 

@@ -13,6 +13,7 @@ use axum::extract::State;
 use binome_agents::catalog::CATALOG;
 use binome_agents::container::{self, Runtime, RuntimeKind};
 use binome_agents::images::{self, Image};
+use binome_agents::navigateur;
 use binome_agents::versions::Choisies;
 use binome_langue::{dire, texte, tr, trn};
 use binome_store::Speech;
@@ -174,6 +175,7 @@ fn ligne_image(moteur: RuntimeKind, i: &Image, actuelles: &HashSet<String>) -> L
         "documents" => tr!("Documents (LibreOffice)"),
         "hublot" => tr!("Bureaux Hublot"),
         "images" => tr!("Retouche d'images"),
+        "navigateur" => tr!("Navigateur des agents"),
         id => CATALOG.iter().find(|a| a.id == id).map_or(id, |a| a.name),
     };
     let court = images::nom_court(&i.nom).unwrap_or(&i.nom);
@@ -221,7 +223,11 @@ fn images_actuelles(versions: &Choisies) -> HashSet<String> {
     let recettes = CATALOG.iter().filter_map(|a| Some((a.id, a.container?)));
     recettes
         .flat_map(|(id, r)| [false, true].map(|n| container::image_tag(id, &r, n, versions)))
-        .chain([container::documents_tag(), container::images_tag()])
+        .chain([
+            container::documents_tag(),
+            container::images_tag(),
+            navigateur::tag(),
+        ])
         .collect()
 }
 
@@ -724,7 +730,7 @@ mod tests {
     #[test]
     fn an_image_says_whether_it_still_serves() {
         let actuelles = images_actuelles(&Choisies::new());
-        assert_eq!(actuelles.len(), 7 * 2 + 2);
+        assert_eq!(actuelles.len(), 7 * 2 + 3);
         let courante = {
             let r = binome_agents::catalog::agent("opencode").unwrap();
             container::image_tag("opencode", &r.container.unwrap(), false, &Choisies::new())
@@ -763,6 +769,8 @@ mod tests {
         assert_eq!((l.octets, l.rendus), (5, 5));
         let l = dire(&image(&container::images_tag(), "images", false));
         assert!(l.nom == "Retouche d'images" && l.detail.starts_with("la version en cours"));
+        let l = dire(&image(&navigateur::tag(), "navigateur", false));
+        assert!(l.nom == "Navigateur des agents" && l.detail.starts_with("la version en cours"));
     }
 
     fn modele(id: &str, usage: Usage, state: EtatModele, received: u64) -> ModelEntry {

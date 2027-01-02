@@ -448,8 +448,8 @@ Descriptions en français ; erreurs en `isError: true`. Un projet archivé refus
 
   Les gestes changent vraiment l'état, les fichiers et le bus, au nom de
   l'agent. Une erreur survenue pendant l'essai est dans la réponse, sans
-  message de plus dans le fil. Il faut un Chromium sur le PC, comme pour
-  [navigateur.md](navigateur.md) ; il s'ouvre sans fenêtre, avec un profil
+  message de plus dans le fil. Le navigateur est celui de
+  [navigateur.md](navigateur.md) § 6 ; il s'ouvre sans fenêtre, avec un profil
   jetable, et se ferme aussitôt. Sa page (`/?essai=<billet>`) porte un billet
   qui ne vaut que le temps de l'essai (`navigateur/essai.rs`,
   `web/src/components/Essai.tsx`).
