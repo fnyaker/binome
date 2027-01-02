@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "binome"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "binome-agents",
@@ -558,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "binome-agents"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "binome-core",
@@ -579,14 +579,14 @@ dependencies = [
 
 [[package]]
 name = "binome-carte"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "mutants",
 ]
 
 [[package]]
 name = "binome-connaissances"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "candle-core",
@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "binome-connecteur"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "binome-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-carte",
  "binome-langue",
@@ -650,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "binome-distant"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-agents",
  "binome-connecteur",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "binome-flux"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-core",
  "binome-langue",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "binome-hublot"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "binome-images"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "image",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "binome-langue"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue-macro",
  "proc-macro2",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "binome-langue-macro"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "proc-macro2",
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "binome-machines"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "serde",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "binome-maitre"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-agents",
  "binome-langue",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "binome-miroir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "binome-partage",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "binome-partage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-langue",
  "ignore",
@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "binome-prix"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-agents",
  "serde_json",
@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "binome-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "binome-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "binome-core",
  "binome-langue",
@@ -870,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "binome-voix"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "binome-agents",
