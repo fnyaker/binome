@@ -191,6 +191,8 @@ export interface Overrides {
   /** Un conteneur par projet, projet seulement (docs/conteneur-de-projet.md). */
   projectContainer?: boolean | null;
   strongBarrier?: boolean | null;
+  /** `/dev/kvm` donné aux conteneurs. */
+  kvm?: boolean | null;
   /** L'auteur des commits de ce projet. */
   gitIdentity?: AuteurGit | null;
   terminalPc?: boolean | null;
@@ -493,6 +495,7 @@ export interface Settings {
   /** Tout ce qui tourne en conteneur part dans celui du projet. */
   projectContainer: boolean;
   strongBarrier: boolean;
+  kvm: boolean;
   /** L'auteur des commits ; absent : la configuration de Git sur le PC. Un nom et
    * une adresse vides l'oublient. */
   gitIdentity?: AuteurGit;

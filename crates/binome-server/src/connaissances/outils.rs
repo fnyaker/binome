@@ -210,6 +210,13 @@ fn reserves(etat: &Etat) -> String {
         out += tr!(
             "Recherche par les mots seulement (pas par le sens) : essaie aussi des synonymes.\n"
         );
+        out += match etat.sens {
+            "absent" => tr!(
+                "La recherche par le sens demande un petit modèle que l'humain n'a pas installé : il peut le faire dans la carte Connaissances, « Chercher aussi par le sens ».\n"
+            ),
+            "eteint" => tr!("L'humain a coupé la recherche par le sens dans les réglages.\n"),
+            _ => tr!("La recherche par le sens se prépare : elle viendra d'elle-même.\n"),
+        };
     }
     out
 }
@@ -772,7 +779,16 @@ mod tests {
         let en_cours = etat(3, false, "pret");
         assert!(en_cours.contains("(reste 3)") && en_cours.lines().count() == 1);
         assert!(etat(0, true, "pret").starts_with("L'index est plein"));
-        assert!(etat(0, false, "calcul").starts_with("Recherche par les mots seulement"));
+        for (sens, pourquoi) in [
+            ("absent", "carte Connaissances"),
+            ("eteint", "dans les réglages"),
+            ("calcul", "se prépare"),
+            ("installation", "se prépare"),
+        ] {
+            let dit = etat(0, false, sens);
+            assert!(dit.starts_with("Recherche par les mots seulement"), "{dit}");
+            assert!(dit.contains(pourquoi) && dit.lines().count() == 2, "{dit}");
+        }
     }
 
     #[test]

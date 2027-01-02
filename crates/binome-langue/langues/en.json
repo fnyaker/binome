@@ -4,6 +4,7 @@
   "\n\n(Ta réponse est donnée telle quelle à l'étape suivante du flux : finis par le résultat seul.)": "\n\n(Your answer is passed as is to the next step of the flow: finish with the result only.)",
   "\n\nCommandes que l'humain t'interdit : {0}. Ne cherche pas à faire la même chose autrement.": "\n\nCommands the human forbids you to run: {0}. Do not try to do the same thing another way.",
   "\n\nContexte joint :": "\n\nAttached context:",
+  "\n\nDe tout ce qui précède, tu n'as pas ces outils, et c'est voulu : {0}. Ne les cherche pas : si un travail les demande, confie-le à un agent qui les a, ou dis à l'humain ce qu'il faudrait faire.": "\n\nOf everything above, you do not have these tools, and that is on purpose: {0}. Do not look for them: if a task needs them, give it to an agent that has them, or tell the human what should be done.",
   "\n\nL'humain t'a retiré ces outils de Binome : {0}. Fais sans.": "\n\nThe human has taken these Binome tools away from you: {0}. Do without them.",
   "\n\nRésumé de passation de ta session précédente :\n{summary}": "\n\nHandoff summary from your previous session:\n{summary}",
   "\n\nSes fichiers : {0}.": "\n\nIts files: {0}.",
@@ -154,6 +155,10 @@
   "(aucun sujet)": "(no topics)",
   "(aucun événement)": "(no events)",
   "(aucune observation)": "(no observations)",
+  "(rien écrit : son tour a fini après {n} action, sans réponse)": { "one": "(nothing written: its turn ended after {n} action, without an answer)", "other": "(nothing written: its turn ended after {n} actions, without an answer)" },
+  "(rien écrit : son tour a fini sans réponse)": "(nothing written: its turn ended without an answer)",
+  "(rien écrit : son tour a échoué)": "(nothing written: its turn failed)",
+  "(rien écrit : son tour a été interrompu)": "(nothing written: its turn was interrupted)",
   "(seuil de {0} % atteint)": "({0}% threshold reached)",
   ", agent jetable d'un flux": ", disposable agent of a flow",
   ", au travail dans 1 fil": ", working in 1 thread",
@@ -314,8 +319,8 @@
   "Arrêté.": "Stopped.",
   "Arrêtée après {delai} s (« delai » de la recette).": "Stopped after {delai} s (the recipe's “delai”).",
   "Arrêtés à la demande.": "Stopped on request.",
-  "Attend une image": "Waits for an image",
   "Associe un appareil à toi au Binome qui tourne sur cette machine : ouvre l'accès s'il est fermé, puis montre un QR et un code. Lit BINOME_TOKEN et BINOME_PORT ; sur un serveur installé, passe par « sudo binome serveur --associer »": "Pairs a device of yours with the Binome running on this machine: opens access if it is closed, then shows a QR code and a code. Reads BINOME_TOKEN and BINOME_PORT; on an installed server, use “sudo binome serveur --associer”",
+  "Attend une image": "Waits for an image",
   "Attend une image longue à venir, et la rend.": "Waits for an image that takes a while, and returns it.",
   "Attendre la fin, ou l'annuler.": "Wait for it to finish, or cancel it.",
   "Attends la fin du tournoi, ou arrête-le, avant de choisir.": "Wait for the tournament to finish, or stop it, before choosing.",
@@ -582,6 +587,7 @@
   "Certains fournisseurs reviennent sur localhost : choisir alors une clé d'API, ou ouvrir d'abord « ssh -L port:localhost:port serveur » depuis le PC.": "Some providers redirect to localhost: in that case choose an API key, or first open “ssh -L port:localhost:port server” from the PC.",
   "Ces fichiers ont changé entre-temps, ou ne se partagent pas : {0}": "These files have changed in the meantime, or are not shared: {0}",
   "Ces fichiers peuvent faire lancer des commandes, relis-les : {0}.": "These files can cause commands to run, reread them: {0}.",
+  "Ces flux ont des étapes sans agent, et ne partiront plus : {0}. Ouvre-les dans la carte « Flux » pour choisir qui s'en charge.": "These flows have steps without an agent, and will no longer start: {0}. Open them in the “Flow” card to choose who takes them.",
   "Ces mêmes tests ont donné un autre résultat sur ce même code : l'un d'eux est instable. Trouve lequel et répare-le (attente, heure, ordre, hasard), sans le relancer jusqu'à ce qu'il passe ni le mettre de côté.": "These same tests gave a different result on this same code: one of them is flaky. Find which one and fix it (waiting, time, order, randomness), without rerunning it until it passes or setting it aside.",
   "Ces services partagent une partie du projet ({0}), et {nom} {1} ne sait pas la garder fermée : il faut Docker 26, Podman 6, ou podman-compose 1.6 avec Podman 5.4. Sinon, partage le projet entier (« .:/app ») et choisis le dossier avec « working_dir ».": "These services share part of the project ({0}), and {nom} {1} cannot keep it closed: you need Docker 26, Podman 6, or podman-compose 1.6 with Podman 5.4. Otherwise, share the whole project (“.:/app”) and choose the folder with “working_dir”.",
   "Cet agent n'a pas de conteneur en marche.": "This agent has no running container.",
@@ -644,6 +650,7 @@
   "Changé dans ta copie :\n{0}": "Changed in your copy:\n{0}",
   "Changés des deux côtés au même endroit, règle toi-même les conflits marqués dans ces fichiers": "Changed on both sides in the same place, resolve the conflicts marked in these files yourself",
   "Changés des deux côtés sans fusion possible, ta version est gardée et remplacera celle du projet": "Changed on both sides with no possible merge, your version is kept and will replace the project's",
+  "Chaque carte charge déjà /binome.css : n'ajoute pas de <link>. Boutons, champs, listes, tableaux, titres et liens écrits en HTML simple sont déjà dans le thème, en clair comme en sombre. N'écris aucune couleur : prends un jeton, var(--text) en CSS, ou binome.theme.couleur(\"text\") pour un dessin (Chart.js, D3, canvas).\n\nClasses :\n{0}\n\nJetons (leur valeur entre parenthèses quand elle ne dépend pas du thème) :\n{1}": "Every card already loads /binome.css: do not add a <link>. Buttons, fields, lists, tables, headings and links written in plain HTML already follow the theme, light and dark. Write no colour: take a token, var(--text) in CSS, or binome.theme.couleur(\"text\") for a drawing (Chart.js, D3, canvas).\n\nClasses:\n{0}\n\nTokens (with their value in brackets when it does not depend on the theme):\n{1}",
   "Chaque variante a son propre « nom », de {NOM_MAX} caractères au plus.": "Each variant has its own “nom”, {NOM_MAX} characters at most.",
   "Chemin interdit dans le fichier : « {nom} ».": "Path not allowed in the file: “{nom}”.",
   "Cherche dans le projet": "Searches the project",
@@ -854,10 +861,7 @@
   "Effacer les données d'essai de « {nom} », puis relancer": "Erase the trial data of “{nom}”, then restart",
   "Elle est à jour avec le projet.": "It is up to date with the project.",
   "Elle se reconstruira à la prochaine utilisation : quelques minutes, et Internet.": "It will be rebuilt on next use: a few minutes, and the internet.",
-  "En attente : « {nom} » travaille déjà dans {n} fil, son maximum.": {
-    "one": "Waiting: “{nom}” is already working in {n} thread, its maximum.",
-    "other": "Waiting: “{nom}” is already working in {n} threads, its maximum."
-  },
+  "En attente : « {nom} » travaille déjà dans {n} fil, son maximum.": { "one": "Waiting: “{nom}” is already working in {n} thread, its maximum.", "other": "Waiting: “{nom}” is already working in {n} threads, its maximum." },
   "En attente d'une place : {raison}": "Waiting for a slot: {raison}",
   "En crans, 1 à 100.": "In notches, 1 to 100.",
   "En points de l'image entière.": "In points of the whole image.",
@@ -875,14 +879,8 @@
   "Essai : simple": "Trial: simple",
   "Essai : {0}": "Trial: {0}",
   "Essai : {0} avant {nom}": "Trial: {nom} after {0}",
-  "Essai : {n} mot de {nom}": {
-    "one": "Trial: {n} word from {nom}",
-    "other": "Trial: {n} words from {nom}"
-  },
-  "Essai de la carte « {nom} » ({id}) avec {n} autre, ouverte pour de vrai dans le projet.": {
-    "one": "Trial of the card “{nom}” ({id}) with {n} other, opened for real in the project.",
-    "other": "Trial of the card “{nom}” ({id}) with {n} others, opened for real in the project."
-  },
+  "Essai : {n} mot de {nom}": { "one": "Trial: {n} word from {nom}", "other": "Trial: {n} words from {nom}" },
+  "Essai de la carte « {nom} » ({id}) avec {n} autre, ouverte pour de vrai dans le projet.": { "one": "Trial of the card “{nom}” ({id}) with {n} other, opened for real in the project.", "other": "Trial of the card “{nom}” ({id}) with {n} others, opened for real in the project." },
   "Essai de la carte « {nom} » ({id}), ouverte pour de vrai dans le projet.": "Trial of the card “{nom}” ({id}), opened for real in the project.",
   "Essaie d'abord : {0}": "Try first: {0}",
   "Essaie d'abord : {humain} veut chercher avant toi. Devant un choix ou un problème qui apprend quelque chose (une valeur, un composant, un algorithme, la cause d'une panne), demande-lui sa proposition avant de donner la tienne. Pose la question dans la carte « Prédictions » (modèle predictions ; lire_modele dit comment, crée-la si le projet n'en a pas), ou dans le fil si tu ne peux pas écrire dans une carte. Dis-le en une phrase, sans indice, puis finis ton tour. Si {humain} passe, dans la carte ou en écrivant « passe », réponds tout de suite, sans insister. Une tâche simple, urgente ou déjà tranchée se fait sans rien demander.": "Try first: {humain} wants to look for an answer before you do. When a choice or a problem teaches something (a value, a component, an algorithm, the cause of a failure), ask them for their proposal before giving yours. Ask the question in the “Predictions” card (template predictions; lire_modele says how, create it if the project has none), or in the thread if you can’t write in a card. Say so in one sentence, without a hint, then end your turn. If {humain} passes, in the card or by writing “pass”, answer right away, without insisting. A task that is simple, urgent or already settled gets done without asking.",
@@ -943,8 +941,8 @@
   "Fond transparent, si le modèle sait le faire.": "Transparent background, if the model can do it.",
   "Forme introuvable : « {id} ». lire_carte donne leurs ids.": "Shape not found: “{id}”. lire_carte gives their ids.",
   "Fréquence du micro inattendue : {frequence} Hz.": "Unexpected microphone rate: {frequence} Hz.",
-  "Garde une carte réussie comme modèle du projet, pour la réutiliser. Le même nom en fait une nouvelle version. Une carte venue d'un modèle garde ses paramètres.": "Keeps a successful card as a project template, to reuse it. The same name makes a new version of it. A card that came from a template keeps its parameters.",
   "Garde ce PC relié par un service de ta session, relancé à chaque ouverture (Linux). Relancé avec un programme plus récent : le met à jour": "Keeps this PC connected through a service in your session, restarted each time you log in (Linux). Run again with a newer program: updates it",
+  "Garde une carte réussie comme modèle du projet, pour la réutiliser. Le même nom en fait une nouvelle version. Une carte venue d'un modèle garde ses paramètres.": "Keeps a successful card as a project template, to reuse it. The same name makes a new version of it. A card that came from a template keeps its parameters.",
   "Garde une seule variante, puis montre-la avec demander_avis.": "Keep only one variant, then show it with demander_avis.",
   "Geste {0} ({1}) : {e}.": "Action {0} ({1}): {e}.",
   "Gestes": "Actions",
@@ -1112,6 +1110,7 @@
   "L'humain": "The human",
   "L'humain a arrêté ce travail.": "The human stopped this work.",
   "L'humain a coupé la méthode « {nom} » pour ce projet.": "The human turned off the “{nom}” playbook for this project.",
+  "L'humain a coupé la recherche par le sens dans les réglages.\n": "The human turned off search by meaning in the settings.\n",
   "L'humain a déjà trouvé cette version bonne": "The human has already found this version good",
   "L'humain a pris la main sur le navigateur : attends, tu recevras un message quand il la rendra.": "The human has taken over the browser: wait, you will get a message when they give it back.",
   "L'humain a refusé : {title}.": "The human denied: {title}.",
@@ -1293,7 +1292,9 @@
   "La recette « {MONTRER} » existe déjà.": "The recipe “{MONTRER}” already exists.",
   "La recette « {nom} » existe déjà et ne lance pas le fichier Compose : ajoute-en une autre dans {FICHIER}.": "The recipe “{nom}” already exists and doesn't launch the Compose file: add another one in {FICHIER}.",
   "La recherche dans le projet est désactivée dans les réglages.": "Project search is turned off in Settings.",
+  "La recherche par le sens demande un petit modèle que l'humain n'a pas installé : il peut le faire dans la carte Connaissances, « Chercher aussi par le sens ».\n": "Search by meaning needs a small model that the human has not installed: they can do so in the Knowledge card, “Also search by meaning”.\n",
   "La recherche par le sens s'en sert. Pour le retirer quand même : Réglages, Connaissances.": "Semantic search uses it. To remove it anyway: Settings, Knowledge.",
+  "La recherche par le sens se prépare : elle viendra d'elle-même.\n": "Search by meaning is getting ready: it will come by itself.\n",
   "La recherche trouve les mots exacts, pas les idées proches.": "Search finds exact words, not related ideas.",
   "La remise à zéro continue. Tu seras prévenu de la fin.": "The reset is still going. You will be told when it ends.",
   "La remise à zéro s'est interrompue.": "The reset was interrupted.",
@@ -1302,7 +1303,7 @@
   "La réponse de GitHub a été coupée en route : réessaie.": "GitHub’s response was cut off along the way: try again.",
   "La réponse de GitHub est illisible.": "GitHub’s response is unreadable.",
   "La réponse de GitHub est trop longue.": "GitHub’s response is too long.",
-  "La réponse de {0} n'a pas été relue : {texte}": "The reply from {0} wasn't reviewed: {texte}",
+  "La réponse de {0} n'a pas été relue : {texte}\nRègle ce flux dans la carte « Flux », ou décoche son départ automatique.": "The reply from {0} wasn't reviewed: {texte}\nFix this flow in the “Flow” card, or untick its automatic start.",
   "La réponse de {0} n'a pas été relue par le flux « {nom} ». {1}": "The reply from {0} wasn't reviewed by the flow “{nom}”. {1}",
   "La réponse est vide.": "The reply is empty.",
   "La réponse n'a pas la forme demandée : {e}": "The reply doesn't have the requested shape: {e}",
@@ -1451,10 +1452,7 @@
   "Le flux « {nom_du_flux} » n'a pas pu partir : {e}": "The flow “{nom_du_flux}” couldn't start: {e}",
   "Le flux « {nom} » n'a pas pu relire cet envoi. {raison}": "The flow “{nom}” couldn't review this submission. {raison}",
   "Le flux « {nom} » refuse cet envoi. {texte}": "The flow “{nom}” rejects this submission. {texte}",
-  "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprise : à toi de voir. {texte}": {
-    "one": "The flow “{nom}” still rejects the reply from {agent} after {n} retry: it’s up to you. {texte}",
-    "other": "The flow “{nom}” still rejects the reply from {agent} after {n} retries: it’s up to you. {texte}"
-  },
+  "Le flux « {nom} » refuse encore la réponse de {agent} après {n} reprise : à toi de voir. {texte}": { "one": "The flow “{nom}” still rejects the reply from {agent} after {n} retry: it’s up to you. {texte}", "other": "The flow “{nom}” still rejects the reply from {agent} after {n} retries: it’s up to you. {texte}" },
   "Le harness de « {name} » a compacté son contexte.": "The harness of “{name}” compacted its context.",
   "Le harness « {0} » de l'agent « {1} » est désactivé dans les réglages.": "The harness “{0}” of agent “{1}” is turned off in Settings.",
   "Le harness « {0} » de l'agent « {1} » est introuvable sur ce PC.": "The harness “{0}” of agent “{1}” can't be found on this PC.",
@@ -1601,6 +1599,7 @@
   "Le service de notifications est injoignable.": "The notification service can’t be reached.",
   "Le service ne démarre pas ; il est arrêté. {journal}": "The service does not start; it has been stopped. {journal}",
   "Le service « {nom} » ne publie aucun port : donne « port » dans la recette.": "The service “{nom}” publishes no port: give “port” in the recipe.",
+  "Le sous-canevas : son id ou son nom (voir lister_canevas).": "The sub-canvas: its id or its name (see lister_canevas).",
   "Le sujet (projet/brochage, curseur…), sans espace.": "The topic (projet/brochage, curseur…), with no spaces.",
   "Le temps d'attente, en millisecondes ; préparer le conteneur se compte à part.": "How long to wait, in milliseconds; preparing the container is counted separately.",
   "Le temps d'attente, en millisecondes.": "The wait time, in milliseconds.",
@@ -1737,6 +1736,7 @@
   "Lit le canevas": "Reads the canvas",
   "Lit le journal d'une recette": "Reads a recipe's log",
   "Lit le texte d'un PDF, de l'entrée vers la sortie, dans un processus à part : un fichier piégé n'arrête que lui": "Reads the text of a PDF, from input to output, in a separate process: a booby-trapped file only stops that process",
+  "Lit le thème des cartes": "Reads the card theme",
   "Lit les derniers messages d'un fil, une ligne « [heure] auteur : texte » chacun.": "Reads the latest messages of a thread, one line “[time] author: text” each.",
   "Lit les événements des cartes": "Reads card events",
   "Lit tes annotations": "Reads your annotations",
@@ -1762,10 +1762,7 @@
   "Message de Binome : {debut}{0}": "Message from Binome: {debut}{0}",
   "Message de {0}": "Message from {0}",
   "Message non envoyé : l'image « {0} » est introuvable. Joins-la de nouveau.": "Message not sent: the image “{0}” can't be found. Attach it again.",
-  "Message non envoyé : {n} image au plus par message (réglage « Images par message »).": {
-    "one": "Message not sent: at most {n} image per message (“Images per message” setting).",
-    "other": "Message not sent: at most {n} images per message (“Images per message” setting)."
-  },
+  "Message non envoyé : {n} image au plus par message (réglage « Images par message »).": { "one": "Message not sent: at most {n} image per message (“Images per message” setting).", "other": "Message not sent: at most {n} images per message (“Images per message” setting)." },
   "Message non envoyé, le canal n'existe plus : « {texte} »": "Message not sent, the channel no longer exists: “{texte}”",
   "Message publié dans {name}.": "Message published in {name}.",
   "Messages illisibles : {0}": "Unreadable messages: {0}",
@@ -2004,10 +2001,7 @@
   "Range le canevas": "Tidies up the canvas",
   "Range un fil": "Puts a thread away",
   "Range un fil dont tu n'as plus besoin, avec ceux qu'on a ouverts de là : ce qui y tourne s'arrête. Ses messages restent, et y écrire le rouvre.": "Puts away a thread you no longer need, with the ones opened from it: whatever runs there stops. Its messages stay, and writing in it reopens it.",
-  "Rangé : {n} élément déplacé.": {
-    "one": "Tidied: {n} item moved.",
-    "other": "Tidied: {n} items moved."
-  },
+  "Rangé : {n} élément déplacé.": { "one": "Tidied: {n} item moved.", "other": "Tidied: {n} items moved." },
   "Recette introuvable : « {nom} ». Recettes : {0}.": "Recipe not found: “{nom}”. Recipes: {0}.",
   "Recettes des projets": "Project recipes",
   "Recettes et aperçu": "Recipes and preview",
@@ -2089,8 +2083,8 @@
   "Requête invalide.": "Invalid request.",
   "Requête refusée : {why}.": "Request refused: {why}.",
   "Reste sur ce PC : {0}": "Staying on this PC: {0}",
-  "Retient une note pour le projet": "Saves a note for the project",
   "Restent les copies des projets, à effacer si tout est bien arrivé au serveur : {0}": "The project copies remain; delete them once everything has reached the server: {0}",
+  "Retient une note pour le projet": "Saves a note for the project",
   "Retire Binome de cette machine. Ce qui n'est pas parti au serveur reste, sauf avec --effacer-donnees-et-cle": "Removes Binome from this machine. What hasn’t been sent to the server stays, except with --effacer-donnees-et-cle",
   "Retire gVisor": "Removes gVisor",
   "Retire une de tes observations : son id, ou l'id de l'élément ou du canevas que tu observes.": "Removes one of your observations: its id, or the id of the element or canvas you are observing.",
@@ -2218,13 +2212,17 @@
   "Source introuvable : « {0} ». Prends une référence donnée par chercher ; un fichier écarté de l'index se lit avec tes propres outils.": "Source not found: “{0}”. Take a reference given by chercher; read a file left out of the index with your own tools.",
   "Sous-canevas {titre}": "Sub-canvas {titre}",
   "Sous-canevas « {name} » créé (id {canvas}), portail {portal} sur « {parent_name} » en ({0}, {1}).{2}": "Sub-canvas “{name}” created (id {canvas}), portal {portal} on “{parent_name}” at ({0}, {1}).{2}",
+  "Sous-canevas « {nom} » ({id}) supprimé.": "Sub-canvas “{nom}” ({id}) deleted.",
   "Sous-canevas||plusieurs": "Sub-canvases",
   "Structures vers et depuis du texte": "Structures to and from text",
   "Supertonic lit à voix haute, il ne transcrit pas": "Supertonic reads aloud, it doesn’t transcribe",
   "Suppression": "Deletion",
   "Suppression impossible : {e}": "Can’t delete: {e}",
+  "Supprime un sous-canevas vide": "Deletes an empty sub-canvas",
+  "Supprime un sous-canevas vide, et les portails qui y mènent : même s'il n'a plus de portail. Vide-le d'abord : un canevas qui contient encore quelque chose est refusé.": "Deletes an empty sub-canvas, and the portals that lead to it: even if no portal is left. Empty it first: a canvas that still holds something is refused.",
   "Supprime un élément du canevas": "Deletes an item from the canvas",
   "Supprime une note ou un portail (supprimer un portail ne supprime pas son sous-canevas).": "Deletes a note or a portal (deleting a portal doesn’t delete its sub-canvas).",
+  "Supprimer le sous-canevas vide « {nom} » ({id})": "Delete the empty sub-canvas “{nom}” ({id})",
   "Supprimer {0}": "Delete {0}",
   "Sur ce PC": "On this PC",
   "Sur le PC, sans conteneur, ces droits ne sont pas imposés : respecte-les.": "On the PC, without a container, these permissions aren’t enforced: respect them.",
@@ -2267,10 +2265,7 @@
   "Tournoi": "Tournament",
   "Tournoi : {tache}": "Tournament: {tache}",
   "Tournoi « {titre} » : {dit}.{suite}": "Tournament “{titre}”: {dit}.{suite}",
-  "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.": {
-    "one": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card.",
-    "other": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card."
-  },
+  "Tournoi « {titre} » : {n} modèle sur {total} a fini. Compare et choisis dans la carte.": { "one": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card.", "other": "Tournament “{titre}”: {n} of {total} models finished. Compare and choose in the card." },
   "Tout est déjà rangé.": "Everything is already tidy.",
   "Transcription exacte du message {id} :\n{brut}": "Exact transcription of message {id}:\n{brut}",
   "Transformée de Fourier": "Fourier transform",
@@ -2518,6 +2513,7 @@
   "avec Tailscale, donne le nom du PC, pas son adresse": "with Tailscale, give the PC’s name, not its address",
   "avis du juge": "judge’s opinion",
   "bash introuvable": "bash not found",
+  "bouton principal, qui détruit, sans cadre": "main button, destructive button, button without a frame",
   "bureaux": "desktops",
   "c'est Binome lui-même": "it is Binome itself",
   "c'est un lien": "it is a link",
@@ -2653,6 +2649,7 @@
   "donne le moteur de conteneurs du PC, ce qui vaut un accès complet au PC : jamais permis": "gives the PC’s container engine, which amounts to full access to the PC: never allowed",
   "donne « largeur », « hauteur » ou les deux.": "give “largeur”, “hauteur” or both.",
   "donnerait des droits sur la machine": "would give rights over the machine",
+  "données : ids, durées, chiffres de même largeur": "data: ids, durations, digits of equal width",
   "dossier personnel introuvable": "home folder not found",
   "dossier personnel introuvable ; précisez --data": "home folder not found; specify --data",
   "dossier {0} impossible à créer": "can’t create folder {0}",
@@ -2716,6 +2713,7 @@
   "fin du tour de chaque agent": "end of each agent’s turn",
   "fin du tour de {agent}": "end of {agent}'s turn",
   "finie": "finished",
+  "flux confié": "flow given to an agent",
   "flux créé": "flow created",
   "flux modifié": "flow edited",
   "flux validé": "flow validated",
@@ -2759,6 +2757,7 @@
   "il manque « image » ou « build »": "“image” or “build” is missing",
   "il mène à un canevas qui manque": "it leads to a canvas that is missing",
   "il n'a pas de commande": "it has no command",
+  "il n'est pas vide, il reste {n} élément ou sous-canevas à retirer d'abord": { "one": "it is not empty, {n} item or sub-canvas must be removed first", "other": "it is not empty, {n} items or sub-canvases must be removed first" },
   "il n'y a plus la place prévue pour recevoir ce fichier": "there is no longer the space planned to receive this file",
   "il ne contient pas de conversations": "it contains no conversations",
   "il ne peut pas travailler sur « {nom} » : {raison}": "it cannot work on “{nom}”: {raison}",
@@ -2792,10 +2791,7 @@
   "l'adresse n'a pas d'hôte": "the address has no host",
   "l'adresse ne doit contenir qu'un hôte et un port": "the address must only contain a host and a port",
   "l'agent a refusé : {e}": "the agent refused: {e}",
-  "l'agent n'a pas répondu dans les {n} secondes": {
-    "one": "the agent did not answer within {n} second",
-    "other": "the agent did not answer within {n} seconds"
-  },
+  "l'agent n'a pas répondu dans les {n} secondes": { "one": "the agent did not answer within {n} second", "other": "the agent did not answer within {n} seconds" },
   "l'agent n'est plus dans le projet": "the agent is no longer in the project",
   "l'agent s'est arrêté sans répondre{detail}": "the agent stopped without answering{detail}",
   "l'agent « {0} » doit avoir un harness": "the agent “{0}” must have a harness",
@@ -2859,6 +2855,7 @@
   "le cadre": "the frame",
   "le cadre de la carte n'est pas joignable": "the card’s frame can’t be reached",
   "le cadre {id}": "the frame {id}",
+  "le canevas principal ne se supprime pas": "the main canvas cannot be deleted",
   "le canevas « {name} » (id {id})": "the canvas “{name}” (id {id})",
   "le catalogue publié est illisible": "the published catalog is unreadable",
   "le code est faux, périmé ou déjà utilisé": "the code is wrong, expired or already used",
@@ -2879,10 +2876,7 @@
   "le fichier reçu n'est pas celui annoncé": "the file received is not the one announced",
   "le flux est coupé": "the stream was cut",
   "le harness a refusé : {e}": "the harness refused: {e}",
-  "le harness n'a pas répondu dans les {n} secondes": {
-    "one": "the harness did not answer within {n} second",
-    "other": "the harness did not answer within {n} seconds"
-  },
+  "le harness n'a pas répondu dans les {n} secondes": { "one": "the harness did not answer within {n} second", "other": "the harness did not answer within {n} seconds" },
   "le harness s'est arrêté{detail}": "the harness stopped{detail}",
   "le juge compare": "the judge is comparing",
   "le juge garderait « {0} »": "the judge would keep “{0}”",
@@ -3083,6 +3077,7 @@
   "observation retirée": "observation removed",
   "ok": "ok",
   "on attend de 0 à {ATTENTE_MAX} secondes": "the wait is from 0 to {ATTENTE_MAX} seconds",
+  "onglets en pilules, et celui qui est ouvert": "pill tabs, and the open one",
   "options de projet ajoutées": "project options added",
   "origine non locale refusée": "non-local origin refused",
   "outil de dictée introuvable : {id}": "dictation tool not found: {id}",
@@ -3102,6 +3097,7 @@
   "pas à pas": "step by step",
   "pc par défaut.": "pc by default.",
   "permis": "allowed",
+  "petite étiquette en capitales": "small label in capitals",
   "plus de place": "no more room",
   "plus rien n'arrive": "nothing arrives anymore",
   "point en {0}": "point at {0}",
@@ -3118,6 +3114,7 @@
   "projet supprimé": "project deleted",
   "préparation de l'image…": "preparing the image…",
   "prête, attend l'humain": "ready, waiting for the human",
+  "puce, et puce choisie (remplie et cochée)": "chip, and chosen chip (filled and ticked)",
   "pyright ou pylsp": "pyright or pylsp",
   "question d'un flux": "question from a flow",
   "raison inconnue": "unknown reason",
@@ -3193,12 +3190,14 @@
   "sorti de son cadre": "taken out of its frame",
   "sortie de son cadre": "taken out of its frame",
   "sous-canevas créé": "sub-canvas created",
+  "sous-canevas supprimé": "sub-canvas deleted",
   "sudo introuvable": "sudo not found",
   "suivi d'une tâche": "task tracking",
   "sujet du bus": "bus topic",
   "supprimé": "deleted",
   "sur le disque": "on disk",
   "sur « {nom} » en ({0}, {1})": "on “{nom}” at ({0}, {1})",
+  "surfaces posées, de la plus basse à la plus haute": "raised surfaces, from the lowest to the highest",
   "systemctl introuvable": "systemctl not found",
   "ta copie": "your working copy",
   "taille de la carte": "card size",
@@ -3270,10 +3269,7 @@
   "un texte": "a string",
   "un tunnel se nomme avec des lettres sans accent, des chiffres et - _ . /, {MAX_NOM} au plus : « {nom} ».": "a tunnel is named with unaccented letters, digits and - _ . /, {MAX_NOM} at most: “{nom}”.",
   "un volume est de type « bind », « volume » ou « tmpfs »": "a volume is of type “bind”, “volume” or “tmpfs”",
-  "un événement": {
-    "one": "one event",
-    "other": "{n} events"
-  },
+  "un événement": { "one": "one event", "other": "{n} events" },
   "une ancienne version": "an old version",
   "une commande de 1 à {MAX_COMMANDE} caractères est attendue": "a command of 1 to {MAX_COMMANDE} characters is expected",
   "une conversation démesurée": "an oversized conversation",
@@ -3424,14 +3420,8 @@
   "{faute} Paramètres possibles : aucun.": "{faute} Possible parameters: none.",
   "{faute} Paramètres possibles : {0}.": "{faute} Possible parameters: {0}.",
   "{feuille}. Rien n'y est dessiné.": "{feuille}. Nothing is drawn on it.",
-  "{feuille}. {n} forme, du fond au devant :": {
-    "one": "{feuille}. {n} shape, from back to front:",
-    "other": "{feuille}. {n} shapes, from back to front:"
-  },
-  "{fichiers} et {n} autre": {
-    "one": "{fichiers} and {n} other",
-    "other": "{fichiers} and {n} others"
-  },
+  "{feuille}. {n} forme, du fond au devant :": { "one": "{feuille}. {n} shape, from back to front:", "other": "{feuille}. {n} shapes, from back to front:" },
+  "{fichiers} et {n} autre": { "one": "{fichiers} and {n} other", "other": "{fichiers} and {n} others" },
   "{f} est illisible": "{f} is unreadable",
   "{geste} la méthode « {nom} », pour {ou}": "{geste} the “{nom}” playbook, for {ou}",
   "{h} h {m}": "{h} h {m} min",
@@ -3457,88 +3447,28 @@
   "{nom} n'a pas rendu de son": "{nom} returned no sound",
   "{nom} rend son travail : {0}": "{nom} hands in its work: {0}",
   "{nom} t'a rendu la main sur le navigateur : relis la page (lire_page) et continue.": "{nom} has handed the browser back to you: reread the page (lire_page) and continue.",
-  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.": {
-    "one": "{n} old automatic backup. You won’t be able to go back to that date; the latest backup stays.",
-    "other": "{n} old automatic backups. You won’t be able to go back to those dates; the latest backup stays."
-  },
-  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.": {
-    "one": "{n} old automatic backup. You won’t be able to go back to that date; {restent} backups stay, including the latest.",
-    "other": "{n} old automatic backups. You won’t be able to go back to those dates; {restent} backups stay, including the latest."
-  },
-  "{n} carte le reçoit": {
-    "one": "{n} card receives it",
-    "other": "{n} cards receive it"
-  },
-  "{n} changement plus récent sur la branche main.": {
-    "one": "{n} newer change on the main branch.",
-    "other": "{n} newer changes on the main branch."
-  },
-  "{n} commit": {
-    "one": "{n} commit",
-    "other": "{n} commits"
-  },
-  "{n} commit de plus : « {branche} » est au niveau du distant.": {
-    "one": "{n} more commit: “{branche}” is level with the remote.",
-    "other": "{n} more commits: “{branche}” is level with the remote."
-  },
+  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; la dernière copie reste.": { "one": "{n} old automatic backup. You won’t be able to go back to that date; the latest backup stays.", "other": "{n} old automatic backups. You won’t be able to go back to those dates; the latest backup stays." },
+  "{n} ancienne sauvegarde automatique. Tu ne pourras plus revenir à ces dates ; {restent} copies restent, dont la dernière.": { "one": "{n} old automatic backup. You won’t be able to go back to that date; {restent} backups stay, including the latest.", "other": "{n} old automatic backups. You won’t be able to go back to those dates; {restent} backups stay, including the latest." },
+  "{n} carte le reçoit": { "one": "{n} card receives it", "other": "{n} cards receive it" },
+  "{n} changement plus récent sur la branche main.": { "one": "{n} newer change on the main branch.", "other": "{n} newer changes on the main branch." },
+  "{n} commit": { "one": "{n} commit", "other": "{n} commits" },
+  "{n} commit de plus : « {branche} » est au niveau du distant.": { "one": "{n} more commit: “{branche}” is level with the remote.", "other": "{n} more commits: “{branche}” is level with the remote." },
   "{n} du code changé hors de Binome": "{n} of code changed outside Binome",
-  "{n} erreur": {
-    "one": "{n} error",
-    "other": "{n} errors"
-  },
-  "{n} fichier": {
-    "one": "{n} file",
-    "other": "{n} files"
-  },
-  "{n} fil à la fois": {
-    "one": "{n} thread at a time",
-    "other": "{n} threads at a time"
-  },
-  "{n} forme dessinée": {
-    "one": "{n} shape drawn",
-    "other": "{n} shapes drawn"
-  },
-  "{n} forme effacée": {
-    "one": "{n} shape erased",
-    "other": "{n} shapes erased"
-  },
-  "{n} geste": {
-    "one": "{n} edit",
-    "other": "{n} edits"
-  },
-  "{n} message ({taille})": {
-    "one": "{n} message ({taille})",
-    "other": "{n} messages ({taille})"
-  },
-  "{n} minute": {
-    "one": "{n} minute",
-    "other": "{n} minutes"
-  },
-  "{n} modèle||d'IA": {
-    "one": "{n} model",
-    "other": "{n} models"
-  },
+  "{n} erreur": { "one": "{n} error", "other": "{n} errors" },
+  "{n} fichier": { "one": "{n} file", "other": "{n} files" },
+  "{n} fil à la fois": { "one": "{n} thread at a time", "other": "{n} threads at a time" },
+  "{n} forme dessinée": { "one": "{n} shape drawn", "other": "{n} shapes drawn" },
+  "{n} forme effacée": { "one": "{n} shape erased", "other": "{n} shapes erased" },
+  "{n} geste": { "one": "{n} edit", "other": "{n} edits" },
+  "{n} message ({taille})": { "one": "{n} message ({taille})", "other": "{n} messages ({taille})" },
+  "{n} minute": { "one": "{n} minute", "other": "{n} minutes" },
+  "{n} modèle||d'IA": { "one": "{n} model", "other": "{n} models" },
   "{n} octets": "{n} bytes",
-  "{n} passage pour « {question} ». {donnee}\n": {
-    "one": "{n} passage for “{question}”. {donnee}\n",
-    "other": "{n} passages for “{question}”. {donnee}\n"
-  },
-  "{n} sauvegarde": {
-    "one": "{n} backup",
-    "other": "{n} backups"
-  },
-  "{n} seconde": {
-    "one": "{n} second",
-    "other": "{n} seconds"
-  },
-  "{n} version": {
-    "one": "{n} version",
-    "other": "{n} versions"
-  },
-  "{n} élément": {
-    "one": "{n} item",
-    "other": "{n} items"
-  },
+  "{n} passage pour « {question} ». {donnee}\n": { "one": "{n} passage for “{question}”. {donnee}\n", "other": "{n} passages for “{question}”. {donnee}\n" },
+  "{n} sauvegarde": { "one": "{n} backup", "other": "{n} backups" },
+  "{n} seconde": { "one": "{n} second", "other": "{n} seconds" },
+  "{n} version": { "one": "{n} version", "other": "{n} versions" },
+  "{n} élément": { "one": "{n} item", "other": "{n} items" },
   "{ou} : « {cle} » est laissé de côté.": "{ou}: “{cle}” is left out.",
   "{ou} est illisible : {e}": "{ou} is unreadable: {e}",
   "{qui} a besoin que tu te connectes à son compte.": "{qui} needs you to sign in to its account.",
@@ -3577,6 +3507,10 @@
   "« Barrière renforcée » demande un conteneur, et le réglage « Conteneurs » dit « Sur le PC » : change l'un des deux.": "“Reinforced barrier” requires a container, and the “Containers” setting says “On the PC”: change one of the two.",
   "« Barrière renforcée » n'y marche pas encore": "“Reinforced barrier” doesn’t work there yet",
   "« Barrière renforcée » ne marche ni avec « Podman dans les conteneurs » ni avec « Un conteneur par projet » : coupe l'un des deux dans les réglages.": "“Reinforced barrier” works neither with “Podman in containers” nor with “One container per project”: turn one of them off in the settings.",
+  "« Machines virtuelles rapides » : cette machine n'a pas {0}. Active la virtualisation dans son BIOS (VT-x ou AMD-V), ou coupe ce réglage.": "“Fast virtual machines”: this machine has no {0}. Turn on virtualization in its BIOS (VT-x or AMD-V), or turn this setting off.",
+  "« Machines virtuelles rapides » : ton compte n'a pas le droit d'ouvrir {0}. Lance « sudo setfacl -m u:$USER:rw {0} », ou coupe ce réglage.": "“Fast virtual machines”: your account may not open {0}. Run “sudo setfacl -m u:$USER:rw {0}”, or turn this setting off.",
+  "« Machines virtuelles rapides » n'y marche pas": "“Fast virtual machines” does not work there",
+  "« Machines virtuelles rapides » ne marche ni avec « Barrière renforcée » ni avec « Un conteneur par projet » : coupe l'un des deux dans les réglages.": "“Fast virtual machines” works neither with “Reinforced barrier” nor with “One container per project”: turn one of them off in the settings.",
   "« Podman dans les conteneurs » demande Podman comme moteur : change-le, ou coupe ce réglage.": "“Podman in containers” requires Podman as the engine: change it, or turn off this setting.",
   "« Podman dans les conteneurs » n'y marche pas": "“Podman in containers” does not work there",
   "« Podman dans les conteneurs » ne marche pas avec « Un conteneur par projet » : coupe l'un des deux dans les réglages.": "“Podman in containers” does not work with “One container per project”: turn one of them off in the settings.",
@@ -3841,6 +3775,7 @@
   "À corriger": "To fix",
   "À la place des opérations. Lit l'image dans $ENTREE (un PNG), écrit dans $SORTIE. Conteneur sans réseau : ImageMagick (convert), Python avec Pillow, NumPy et scikit-image.": "Instead of the operations. Reads the image from $ENTREE (a PNG), writes to $SORTIE. Container without network: ImageMagick (convert), Python with Pillow, NumPy and scikit-image.",
   "À lire avant d'écrire des cartes qui communiquent : la façon standard d'échanger en temps réel entre cartes (canal partagé, événements, question et réponse), les types de données, et les sujets déjà utilisés dans le projet.": "To read before writing cards that communicate: the standard way to exchange in real time between cards (shared channel, events, question and answer), the data types, and the topics already used in the project.",
+  "À lire avant d'écrire le style d'une carte : les classes et les jetons (couleurs, tailles, espacements) de /binome.css, que chaque carte charge déjà.": "Read this before styling a card: the classes and tokens (colours, sizes, spacing) of /binome.css, which every card already loads.",
   "À quoi elle sert et quand s'en servir, en une phrase.": "What it’s for and when to use it, in one sentence.",
   "À quoi il sert, en une phrase.": "What it is for, in one sentence.",
   "À regarder": "To look at",
@@ -3895,8 +3830,10 @@
   "étape « {0} » ajoutée": "step “{0}” added",
   "étape « {0} » retirée": "step “{0}” removed",
   "état d'avant": "previous state",
+  "état d'erreur : un titre, un <p> pour la cause, un bouton": "error state: a title, a <p> for the cause, a button",
   "état de la carte": "card state",
   "état de {id}": "state of {id}",
+  "état vide": "empty state",
   "éteint": "off",
   "éteintes": "off",
   "étiquette inconnue {t}": "unknown tag {t}",

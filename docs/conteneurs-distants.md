@@ -77,8 +77,8 @@ sait pas séparer le jeton court (tous sauf Claude Code) reste au serveur, et le
 dit si l'humain a demandé un PC.
 
 Restent aussi au serveur : un agent avec une copie de travail, des dossiers
-supplémentaires ou « Podman dans les conteneurs », et l'étape « modèle » d'un
-flux. Recettes, services et compilations n'y vont jamais.
+supplémentaires, « Podman dans les conteneurs » ou « Machines virtuelles
+rapides », et l'étape « modèle » d'un flux. Recettes, services et compilations n'y vont jamais.
 
 **Limites d'un agent là-bas** : celles fixées dans les réglages, sans dépasser
 l'offre du PC ; en automatique, un quart de l'offre (au moins un demi-cœur et

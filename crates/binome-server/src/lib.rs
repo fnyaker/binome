@@ -547,6 +547,27 @@ impl AppState {
         }
     }
 
+    /// Le projet dont les flux doivent suivre ce changement d'agents. Fermé, il
+    /// ne s'ouvre que pour un nouveau nom : rien d'autre ne presse.
+    async fn room_des_noms(
+        &self,
+        id: &str,
+        avant: &[ProjectAgent],
+        apres: &[ProjectAgent],
+    ) -> Option<Arc<Room>> {
+        let noms = |l: &[ProjectAgent]| -> Vec<(String, String)> {
+            l.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
+        };
+        let (avant, apres) = (noms(avant), noms(apres));
+        if avant == apres {
+            return None;
+        }
+        if un_renomme(&avant, &apres) {
+            return self.room_prete(id).await.ok();
+        }
+        self.inner.rooms.lock().unwrap().get(id).cloned()
+    }
+
     /// Arrêt d'urgence d'un projet (`Some`) ou de toute l'application : les
     /// agents de chaque projet ouvert, puis les conteneurs de Binome. Rend le
     /// nombre d'agents arrêtés et de conteneurs retirés.
@@ -607,6 +628,12 @@ impl AppState {
             }
         }
     }
+}
+
+/// Un agent a-t-il gardé son id et changé de nom ? Les deux listes : (id, nom).
+fn un_renomme(avant: &[(String, String)], apres: &[(String, String)]) -> bool {
+    let renomme = |(id, nom): &(String, String)| apres.iter().any(|(i, n)| i == id && n != nom);
+    avant.iter().any(renomme)
 }
 
 /// La corbeille est regardée au lancement, puis une fois par jour.
@@ -1223,6 +1250,7 @@ async fn project_settings(
         .map_err(ApiError::BadRequest)?;
     let mcp_servers = serveurs_mcp::valider(&body.mcp_servers).map_err(ApiError::BadRequest)?;
     let archiving = body.archived && !current.archived;
+    let avant = current.agents.clone();
     let info = s.store().update_project(&id, |p| {
         p.agents = body.agents;
         p.pauses
@@ -1234,6 +1262,9 @@ async fn project_settings(
         p.workdir = workdir;
         p.mcp_servers = mcp_servers;
     })?;
+    if let Some(room) = s.room_des_noms(&id, &avant, &info.agents).await {
+        room.agents_ont_change(&avant, &info.agents);
+    }
     s.agents_changed(&id, archiving);
     Ok(Json(info))
 }
@@ -1635,6 +1666,20 @@ mod tests {
         let mut ecoute = super::aussitot(ecoute);
         let _client = tokio::net::TcpStream::connect(adresse).await.unwrap();
         assert!(ecoute.accept().await.0.nodelay().unwrap());
+    }
+
+    #[test]
+    fn only_an_agent_that_keeps_its_id_is_renamed() {
+        let noms = |l: &[(&str, &str)]| -> Vec<(String, String)> {
+            l.iter().map(|(i, n)| ((*i).into(), (*n).into())).collect()
+        };
+        let avant = noms(&[("a", "Zoé"), ("b", "Max")]);
+        let renomme = |apres| super::un_renomme(&avant, &noms(apres));
+        assert!(renomme(&[("a", "Zoé"), ("b", "Léa")]));
+        // Parti, arrivé, ou remplacé par un autre du même nom : rien à suivre.
+        assert!(!renomme(&[("a", "Zoé")]));
+        assert!(!renomme(&[("a", "Zoé"), ("b", "Max"), ("c", "Léa")]));
+        assert!(!renomme(&[("a", "Zoé"), ("c", "Max")]));
     }
 
     #[test]

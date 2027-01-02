@@ -24,7 +24,9 @@ Un rôle en lecture seule lit, discute, observe, pose des notes et regarde des
 pages. Il peut ouvrir et ranger des fils. Il ne change ni les fichiers, ni les
 cartes, ni Git, et ne lance ni recette ni flux.
 
-- Ses outils Binome qui écrivent ne lui sont pas proposés, et sont refusés.
+- Ses outils Binome qui écrivent ne lui sont pas proposés, et sont refusés. La consigne
+  générale, la même pour tous, en cite ; elle finit donc par nommer ceux que cet agent
+  n'a pas (rôle, familles retirées, dossier à lui), pour qu'il ne les cherche pas.
   Pour retirer d'autres outils ou interdire des commandes à un seul agent, sans
   rôle, voir [securite.md](securite.md) § 2, « Droits des agents ».
 - Dans un conteneur, le dossier du projet et les dossiers partagés sont montés en

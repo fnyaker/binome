@@ -87,6 +87,7 @@ const APPLICATION: Rubrique[] = [
       { nom: tr("Podman dans les conteneurs"), mots: tr("docker imbriqué compose") },
       { nom: tr("Un conteneur par projet"), mots: tr("docker podman isolé serveur machine") },
       { nom: tr("Barrière renforcée"), mots: tr("gvisor sécurité isolation méfiance bac à sable noyau") },
+      { nom: tr("Machines virtuelles rapides"), mots: tr("kvm qemu proxmox virtualisation vm") },
       { nom: tr("Raccourci de l'arrêt d'urgence"), mots: tr("clavier touche stop") },
     ],
   },

@@ -27,6 +27,7 @@ const settings = (): Settings => ({
   nestedPodman: false,
   projectContainer: false,
   strongBarrier: false,
+  kvm: false,
   terminalPc: false,
   codeDiagnostics: false,
   secrets: [],

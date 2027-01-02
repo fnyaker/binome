@@ -25,6 +25,7 @@ use binome_flux::modele::{Lien, SORTIE, lire_champs};
 use binome_flux::verifier::{self, Projet};
 use binome_flux::{Flux, Noeud, Sorte, declencheurs, livres};
 use binome_langue::tr;
+use binome_store::ProjectAgent;
 use binome_store::flux::ESSAI;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -129,6 +130,11 @@ impl Lancement {
     }
 }
 
+/// Les agents que l'humain a mis dans le projet.
+fn vrais(agents: &[ProjectAgent]) -> impl Iterator<Item = &ProjectAgent> {
+    agents.iter().filter(|a| !a.de_passage())
+}
+
 impl Room {
     pub(crate) fn fiches_flux(&self) -> Vec<Fiche> {
         self.read(doc::lister)
@@ -164,6 +170,47 @@ impl Room {
         Projet {
             agents: agents.into_iter().map(|a| a.name).collect(),
             flux: self.fiches_flux().into_iter().map(|f| f.flux.nom).collect(),
+        }
+    }
+
+    /// Les agents du projet ont changé : les flux suivent un agent renommé, et
+    /// une étape qui n'en avait pas reçoit le premier. Ceux dont l'agent est
+    /// parti se disent, une fois : à l'humain de choisir qui le remplace.
+    pub(crate) fn agents_ont_change(&self, avant: &[ProjectAgent], apres: &[ProjectAgent]) {
+        let noms: Vec<String> = vrais(apres).map(|a| a.name.clone()).collect();
+        let renommes: Vec<(String, String)> = avant
+            .iter()
+            .filter_map(|a| {
+                let b = apres.iter().find(|b| b.id == a.id && b.name != a.name)?;
+                Some((a.name.clone(), b.name.clone()))
+            })
+            .collect();
+        let partis: Vec<&ProjectAgent> = vrais(avant)
+            .filter(|a| !apres.iter().any(|b| b.id == a.id))
+            .collect();
+        let mut orphelins = Vec::new();
+        for f in self.fiches_flux() {
+            let mut flux = f.flux.clone();
+            livres::renommer_agents(&mut flux, &renommes);
+            livres::confier_les_vides(&mut flux, &noms);
+            if flux != f.flux {
+                let fait = self.edit(&Actor::system(), tr!("flux confié"), |d| {
+                    doc::remplacer(d, &f.id, &flux)
+                });
+                if let Err(e) = fait {
+                    tracing::warn!("flux non confié : {e}");
+                }
+            }
+            let sans = livres::sans_agent(&flux, &noms);
+            if !partis.is_empty() && !sans.is_empty() {
+                orphelins.push(format!("« {} » ({})", flux.nom, sans.join(", ")));
+            }
+        }
+        if !orphelins.is_empty() {
+            self.chat().say_system(&tr!(
+                "Ces flux ont des étapes sans agent, et ne partiront plus : {}. Ouvre-les dans la carte « Flux » pour choisir qui s'en charge.",
+                orphelins.join(", ")
+            ));
         }
     }
 

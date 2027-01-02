@@ -40,8 +40,8 @@ Il faut Podman, systemd, et un processeur x86_64 ou aarch64.
 
 ## Limites
 
-- Refusé, avec la raison : Docker, « Podman dans les conteneurs », « Un conteneur par
-  projet », « Sur le PC, sans conteneur », les services Compose, une application
+- Refusé, avec la raison : Docker, « Podman dans les conteneurs », « Machines
+  virtuelles rapides », « Un conteneur par projet », « Sur le PC, sans conteneur », les services Compose, une application
   ouverte sur le bureau du PC.
 - Un agent dont le projet a la barrière reste sur le serveur : un PC relié ou un
   worker ne la connaît pas encore.

@@ -139,6 +139,35 @@ pub(crate) async fn delete(
     Ok(tr!("Élément {id} supprimé."))
 }
 
+/// `supprimer_canevas` : un sous-canevas vide, avec le même accord.
+pub(crate) async fn delete_canvas(
+    room: &Room,
+    agent_id: &super::Instance,
+    args: &Value,
+) -> Result<String, String> {
+    let voulu = text_arg(args, "canevas")?;
+    let actor = caller(room, agent_id)?;
+    let (id, nom) = room.read(|doc| {
+        let id = resolve_canvas(doc, Some(voulu))?;
+        // Refusé d'avance : l'humain n'a pas à répondre pour rien.
+        ops::check_empty_canvas(doc, &id).map_err(|e| tr!("Suppression impossible : {e}"))?;
+        let nom = ops::canvas_name(doc, &id).unwrap_or_default();
+        Ok::<_, String>((id, nom))
+    })?;
+    room.chat()
+        .approve(
+            agent_id,
+            ApprovalKind::Delete,
+            &tr!("Supprimer le sous-canevas vide « {nom} » ({id})"),
+        )
+        .await?;
+    room.edit(&actor, tr!("sous-canevas supprimé"), |doc| {
+        ops::delete_empty_canvas(doc, &id)
+    })
+    .map_err(|e| tr!("Suppression impossible : {e}"))?;
+    Ok(tr!("Sous-canevas « {nom} » ({id}) supprimé."))
+}
+
 /// Le titre de la demande de suppression d'un élément.
 fn deletion_title(e: &ElementInfo) -> String {
     tr!("Supprimer {}", designation(e))

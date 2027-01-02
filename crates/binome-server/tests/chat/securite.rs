@@ -134,6 +134,48 @@ async fn the_first_approval_is_remembered_for_the_project_and_the_agent() {
 // --- Approbation des suppressions --------------------------------------------
 
 #[tokio::test]
+async fn an_empty_subcanvas_is_deleted_once_the_human_agrees() {
+    let e = env(two_agents()).await;
+    let dit = e
+        .ok("a1", "creer_sous_canevas", json!({ "nom": "Essais" }))
+        .await;
+    let id = dit
+        .split_once("(id ")
+        .unwrap()
+        .1
+        .split_once(')')
+        .unwrap()
+        .0
+        .to_string();
+    let mut c = e.join("Maître").await;
+    let args = json!({ "canevas": "Essais" });
+    let (fait, ()) = tokio::join!(e.ok("a1", "supprimer_canevas", args.clone()), async {
+        let p = c.expect("demande de suppression", is_permission).await;
+        assert_eq!(p["kind"], "delete");
+        assert_eq!(
+            p["title"],
+            format!("Supprimer le sous-canevas vide « Essais » ({id})")
+        );
+        c.send(json!({ "type": "permit", "requestId": p["requestId"], "optionId": "autoriser" }))
+            .await;
+    });
+    assert_eq!(fait, format!("Sous-canevas « Essais » ({id}) supprimé."));
+    assert_eq!(
+        e.ok("a1", "lister_canevas", json!({})).await,
+        "- Canevas principal (id root) : 0 élément"
+    );
+    assert!(
+        e.fails("a1", "supprimer_canevas", args)
+            .await
+            .contains("introuvable")
+    );
+    let racine = e
+        .fails("a1", "supprimer_canevas", json!({ "canevas": "root" }))
+        .await;
+    assert!(racine.contains("principal ne se supprime pas"), "{racine}");
+}
+
+#[tokio::test]
 async fn a_deletion_waits_for_the_human_and_a_refusal_keeps_the_element() {
     let e = env(two_agents()).await;
     let id = note(&e, "à garder").await;

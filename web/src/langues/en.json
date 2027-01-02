@@ -1981,6 +1981,7 @@
   "Machine de {name}": "{name}’s machine",
   "Machines": "Machines",
   "Machines reliées": "Connected machines",
+  "Machines virtuelles rapides": "Fast virtual machines",
   "Maintenant": "Now",
   "Maintenir pour parler": "Hold to talk",
   "Maj+Échap te rend le clavier sans rendre la main": "Shift+Esc gives you back the keyboard without giving up control",
@@ -2407,6 +2408,7 @@
   "Pour créer une image ou la redessiner, dans la carte Image. Un modèle en ligne reçoit ta description, et l'image à changer ; un agent te demande avant de s'en servir.": "To create or redraw an image, in the Image card. An online model receives your description, and the image to change; an agent asks you before using one.",
   "Pour essayer un plugin que tu écris : son dossier, avec plugin.json.": "To try a plugin you’re writing: its folder, with plugin.json.",
   "Pour l'éviter, dans « Comportement » de cet agent : {gestes}. Ou ne lui donne plus ces dossiers ni ces secrets.": "To prevent this, in this agent's “Behavior”: {gestes}. Or stop giving it these folders and secrets.",
+  "Pour les projets qui lancent des machines virtuelles (KVM, Proxmox) : les agents et les recettes reçoivent /dev/kvm. Ils parlent alors plus directement au noyau de la machine : allume-le plutôt dans les réglages d'un seul projet.": "For projects that run virtual machines (KVM, Proxmox): agents and recipes get /dev/kvm. They then talk more directly to the kernel of this machine: it is better to turn this on in the settings of a single project.",
   "Pour lire à voix haute, il manque une voix": "A voice is needed to read aloud",
   "Pour quel agent": "For which agent",
   "Pour qui": "For whom",
@@ -3094,6 +3096,7 @@
   "Toucher la notification ouvre ce qui t'attend. Elle est chiffrée, et passe par Google, Apple, Mozilla ou Microsoft, selon ton navigateur.": "Tapping the notification opens what’s waiting for you. It’s encrypted, and goes through Google, Apple, Mozilla or Microsoft, depending on your browser.",
   "Touches du terminal": "Terminal keys",
   "Toujours, même projet fermé": "Always, even with the project closed",
+  "Tour fini sans réponse écrite.": "Turn finished without a written answer.",
   "Tourner": "Rotate",
   "Tournoi": "Tournament",
   "Tours": "Turns",
@@ -3733,6 +3736,7 @@
   "jeté le {date}": "trashed {date}",
   "jeudi": "Thursday",
   "joindre message élément": "attach message item",
+  "kvm qemu proxmox virtualisation vm": "kvm qemu proxmox virtualization vm",
   "l'instant {instant}": "the moment {instant}",
   "l'interrompre": "interrupt it",
   "l'ordre ou les délais": "order or timing",
@@ -4460,6 +4464,10 @@
     "other": "{n} more elements, not shown"
   },
   "{n} éléments supprimés": "{n} elements deleted",
+  "{n} étape n'a pas d'agent dans ce projet. La confier à :": {
+    "one": "{n} step has no agent in this project. Give it to:",
+    "other": "{n} steps have no agent in this project. Give them to:"
+  },
   "{n}<mot> élément</mot>": {
     "one": "{n}<mot> item</mot>",
     "other": "{n}<mot> items</mot>"
@@ -4639,6 +4647,7 @@
   "Étape": "Step",
   "Étape prête : {nom}": "Step ready: {nom}",
   "Étape {valeur} sur {length} : {content}": "Step {valeur} of {length}: {content}",
+  "Étapes sans agent": "Steps without an agent",
   "Éteint dans ce projet": "Off in this project",
   "Éteint, il ne part plus tout seul ; « Lancer » marche toujours": "When off, it no longer starts on its own; “Run” still works",
   "Éteint, rien ne change et rien ne coûte. Un projet ou un agent peut avoir son propre choix.": "When off, nothing changes and nothing costs. A project or an agent can have its own choice.",
@@ -4668,6 +4677,7 @@
   "étape déplacée": "step moved",
   "étape renommée": "step renamed",
   "étape {nom} retirée": "step {nom} removed",
+  "étapes confiées à {nom}": "steps given to {nom}",
   "étapes déliées": "steps unlinked",
   "étapes rangées": "steps tidied",
   "étapes reliées": "steps linked",

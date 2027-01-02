@@ -35,6 +35,7 @@ export type Cle =
   | "nestedPodman"
   | "projectContainer"
   | "strongBarrier"
+  | "kvm"
   | "gitIdentity"
   | "terminalPc"
   | "codeDiagnostics"
@@ -274,6 +275,7 @@ export const REGLAGES: Reglage[] = [
   { cle: "nestedPodman", libelle: tr("Podman dans les conteneurs"), agent: false, sorte: "case" },
   { cle: "projectContainer", libelle: tr("Un conteneur par projet"), agent: false, sorte: "case" },
   { cle: "strongBarrier", libelle: tr("Barrière renforcée"), agent: false, sorte: "case" },
+  { cle: "kvm", libelle: tr("Machines virtuelles rapides"), agent: false, sorte: "case" },
   { cle: "contextMax", libelle: tr("Contexte max (jetons)"), agent: true, sorte: "facultatif", min: 1000 },
   { cle: "compactAt", libelle: tr("Compacter à (% du contexte max)"), agent: true, sorte: "facultatif", min: 0 },
   { cle: "observationDelay", libelle: tr("Délai des observations (ms)"), agent: true, sorte: "nombre", min: 100 },
@@ -360,7 +362,7 @@ const THEMES: { titre: string; prefixe?: string; cles: Cle[] }[] = [
   },
   { titre: tr("Quand un agent tombe en panne"), cles: ["harnessRestarts", "modelFallback", "fallbackReturn"] },
   { titre: tr("Coûts"), cles: ["budget", "economyAt", "economyResume"] },
-  { titre: tr("Conteneurs"), cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman", "projectContainer", "strongBarrier"] },
+  { titre: tr("Conteneurs"), cles: ["containers", "cpus", "memory", "graphicApps", "nestedPodman", "projectContainer", "strongBarrier", "kvm"] },
   { titre: tr("Droits des agents"), cles: ["toolsOff", "commandBlock", "commandAsk"] },
   { titre: tr("Approbations"), prefixe: tr("Approbation : "), cles: [...APPROBATIONS.map((a): Cle => `approvals.${a.kind}`), "projectOptions", "projectMethods", "sharedMethods"] },
   { titre: tr("Réseau"), prefixe: tr("Réseau : "), cles: ["network", "networkLists", "networkAllow", "networkBlock", "browser"] },
@@ -499,6 +501,7 @@ const CHAMPS = [
   "nestedPodman",
   "projectContainer",
   "strongBarrier",
+  "kvm",
   "gitIdentity",
   "terminalPc",
   "codeDiagnostics",

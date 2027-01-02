@@ -53,7 +53,7 @@ Crate `binome-connaissances`, sans rien savoir du serveur : découper, indexer, 
 
 - `chercher { question, types?, dossier?, limite? }` : 8 passages par défaut, 20 au plus, chacun avec sa
   référence, son titre, son extrait et, pour un message, son auteur et sa date. La réponse dit si l'index
-  est encore en cours, et si la recherche par sens est absente.
+  est encore en cours, et si la recherche par sens est absente, pourquoi, et où l'humain l'installe.
 - `lire_source { ref, autour? }` : le passage et `autour` passages de chaque côté (2 par défaut, 50 au plus),
   20 000 caractères au plus. Sans ligne ni page, la source depuis le début. Il lit l'index, pas le disque : ce qui
   en est écarté, ou que l'agent ne peut pas lire, répond « Source introuvable ».

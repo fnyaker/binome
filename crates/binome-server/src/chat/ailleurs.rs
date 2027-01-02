@@ -43,6 +43,8 @@ fn empechement(plan: &ContainerPlan, place: &Place, externes: &Externes) -> Opti
     }
     let raison = if plan.effective.nested_podman {
         tr!("« Podman dans les conteneurs » n'y marche pas")
+    } else if plan.effective.kvm {
+        tr!("« Machines virtuelles rapides » n'y marche pas")
     } else if plan.effective.strong_barrier {
         tr!("« Barrière renforcée » n'y marche pas encore")
     } else if place.copie.is_some() {
@@ -367,6 +369,8 @@ mod tests {
         assert!(dit(&plan, &place).contains("dossiers supplémentaires"));
         place.copie = Some("c".into());
         assert!(dit(&plan, &place).contains("copie de travail"));
+        plan.effective.kvm = true;
+        assert!(dit(&plan, &place).contains("Machines virtuelles"));
         plan.effective.nested_podman = true;
         assert!(dit(&plan, &place).contains("Podman"));
         plan.recipe.login = None;

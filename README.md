@@ -181,7 +181,7 @@ Fils (voir [docs/fils.md](docs/fils.md)) : un fil est un travail avec son contex
 
 Chaque session reçoit le serveur MCP Binome (pont stdio `binome mcp --url … --token …` sur le PC, `binome-mcp <url> <jeton>`, un petit script Node de l'image, dans un conteneur), avec entre autres les outils `ecrire`, `ouvrir_fil`, `fermer_fil`, `lire_fil`, `lister_fils`, `lister_agents`, `lister_dossiers` et `partager`. « Demander à l'agent » joint la sélection du canevas au message.
 
-Canevas (voir [docs/canevas.md](docs/canevas.md)) : les agents lisent et modifient le canevas par les outils MCP `lister_canevas`, `lire_canevas`, `ajouter_note`, `modifier_element`, `supprimer_element` et `creer_sous_canevas`, et leur consigne explique comment s'en servir.
+Canevas (voir [docs/canevas.md](docs/canevas.md)) : les agents lisent et modifient le canevas par les outils MCP `lister_canevas`, `lire_canevas`, `ajouter_note`, `modifier_element`, `supprimer_element`, `creer_sous_canevas` et `supprimer_canevas`, et leur consigne explique comment s'en servir.
 
 Conteneurs : chaque session ACP d'agent tourne dans un conteneur Podman ou Docker (réglage « Conteneurs », automatique par défaut), où l'agent est root, avec le dossier de travail de son projet sur `/projet` (`espace-agents` par défaut, ou un dossier choisi par l'humain), ou le dossier de son fil. L'image de chaque harness se construit au premier lancement et se reconstruit quand sa recette change ; la configuration du harness (comptes, réglages, modèles) est copiée du PC, jamais montée. Le réseau du conteneur est filtré par défaut (voir la Sécurité ci-dessous). Voir [docs/conteneurs.md](docs/conteneurs.md).
 

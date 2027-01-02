@@ -49,6 +49,17 @@ describe("écrire un flux", () => {
     expect(nomme("Seul")).toMatchObject({ x: 7, y: 8 });
   });
 
+  it("confie les étapes sans agent, et elles seules", () => {
+    const { id: agent } = nomme("Travail");
+    const seule = E.ajouterEtape(doc, id, { sorte: "agent", nom: "Seule", params: { consigne: "Va" }, x: 0, y: 0 });
+    E.confierEtapes(doc, lire(), ["Zoé", "Max"], "Max");
+    expect(nomme("Travail").params.agent).toBe("Zoé");
+    expect(nomme("Seule")).toMatchObject({ id: seule, params: { consigne: "Va", agent: "Max" } });
+    // Zoé est partie : son étape change de mains.
+    E.confierEtapes(doc, lire(), ["Max"], "Max");
+    expect(lire().noeuds.find((n) => n.id === agent)!.params.agent).toBe("Max");
+  });
+
   it("règle une étape ; vide, un réglage s'en va", () => {
     const { id: agent } = nomme("Travail");
     E.reglerEtape(doc, id, agent, { neuf: true, delai: 0, consigne: "Va", agent: "" });

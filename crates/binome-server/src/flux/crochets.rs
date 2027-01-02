@@ -601,7 +601,7 @@ impl Room {
                 Ok(e) => e,
                 Err(texte) => {
                     self.chat().say_system(&tr!(
-                        "La réponse de {} n'a pas été relue : {texte}",
+                        "La réponse de {} n'a pas été relue : {texte}\nRègle ce flux dans la carte « Flux », ou décoche son départ automatique.",
                         agent.name
                     ));
                     continue;

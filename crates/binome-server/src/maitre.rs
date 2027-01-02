@@ -33,11 +33,17 @@ const PAS_DERRIERE: &str = texte!(
     "« Barrière renforcée » ne marche ni avec « Podman dans les conteneurs » ni avec « Un conteneur par projet » : coupe l'un des deux dans les réglages."
 );
 
+/// gVisor n'a pas `/dev/kvm`, et le conteneur de projet n'a aucun appareil.
+const PAS_DE_MACHINES: &str = texte!(
+    "« Machines virtuelles rapides » ne marche ni avec « Barrière renforcée » ni avec « Un conteneur par projet » : coupe l'un des deux dans les réglages."
+);
+
 /// Ces réglages vont-ils ensemble ?
 pub(crate) fn verifier(e: &Effective) -> Result<(), String> {
     match (e.strong_barrier, e.project_container, e.nested_podman) {
         (true, true, _) | (true, _, true) => Err(dire(PAS_DERRIERE).into()),
         (_, true, true) => Err(dire(PAS_IMBRIQUE).into()),
+        (true, _, _) | (_, true, _) if e.kvm => Err(dire(PAS_DE_MACHINES).into()),
         _ => Ok(()),
     }
 }
@@ -247,6 +253,28 @@ mod tests {
         assert_eq!(juger(false, true, true).as_deref(), Some(PAS_IMBRIQUE));
         for avec in [(true, false), (false, true), (true, true)] {
             assert_eq!(juger(true, avec.0, avec.1).as_deref(), Some(PAS_DERRIERE));
+        }
+    }
+
+    #[test]
+    fn fast_virtual_machines_need_the_plain_engine_of_the_machine() {
+        let juger = |strong_barrier, project_container, nested_podman| {
+            let app = binome_store::Settings {
+                kvm: true,
+                strong_barrier,
+                project_container,
+                nested_podman,
+                ..Default::default()
+            };
+            verifier(&app.effective(&Default::default(), None)).err()
+        };
+        assert_eq!(juger(false, false, false), None);
+        assert_eq!(juger(false, false, true), None);
+        for avec in [(true, false), (false, true)] {
+            assert_eq!(
+                juger(avec.0, avec.1, false).as_deref(),
+                Some(PAS_DE_MACHINES)
+            );
         }
     }
 

@@ -6,7 +6,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createResource, cre
 
 import { api } from "../../api";
 import { creerFlux, reglerFlux } from "../../flux/ecrire";
-import { type Fiche, type Flux, confier, declencheursDe, direDeclencheur, entreeDe, estCarteFlux, fluxDe, fluxNeuf, listerFlux, nomLibre } from "../../flux/modele";
+import { type Fiche, type Flux, confier, declencheursDe, direDeclencheur, entreeDe, estCarteFlux, fluxDe, fluxNeuf, listerFlux, nomLibre, sansAgent } from "../../flux/modele";
 import { type Recit, dernieres, direOrigine, enCours, questions } from "../../flux/recits";
 import { prendreFlux } from "../../flux/voulu";
 import { aToi, parNiveau } from "../../modeles";
@@ -193,6 +193,9 @@ function FluxVue(props: PropsNative & { agents: AgentNomme[] }) {
         <div class="flux-fiche-pied">
           <Show when={f().aValider}>
             <span class="carte-marque attention">{tr("À valider")}</span>
+          </Show>
+          <Show when={sansAgent(f(), props.agents.map((a) => a.name)).length > 0}>
+            <button class="carte-marque danger" onClick={() => ouvrir(p.id)}>{tr("Étapes sans agent")}</button>
           </Show>
           <Show when={f().auteurNom}>
             <span class="muted small">{tr("Écrit par {auteurNom}", { auteurNom: f().auteurNom })}</span>
