@@ -5,7 +5,8 @@
 //!
 //! Déroulé : le client envoie `hello`, le serveur répond par `welcome` puis par
 //! un instantané binaire ; ensuite chaque côté envoie ses mises à jour Loro au
-//! fil de l'eau.
+//! fil de l'eau. Le serveur dit `recu` pour chaque mise à jour du client : ce
+//! qui était encore en route quand la liaison se coupe est renvoyé au retour.
 
 use binome_langue::tr;
 use serde::{Deserialize, Serialize};
@@ -244,6 +245,8 @@ pub enum ServerMsg {
     Error {
         message: String,
     },
+    /// Une mise à jour de ce client est dans le projet.
+    Recu,
     /// Le projet n'est plus disponible (supprimé) : le client se déconnecte.
     Closed {
         reason: String,

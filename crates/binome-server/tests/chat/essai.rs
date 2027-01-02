@@ -417,6 +417,11 @@ async fn a_wrong_request_is_refused_before_any_browser_starts() {
             json!({ "id": a, "gestes": vec![json!({ "action": "attendre" }); 31] }),
             "Au plus 30 gestes par essai.".into(),
         ),
+        // Trente passent : c'est le thème qui est refusé.
+        (
+            json!({ "id": a, "theme": "rose", "gestes": vec![json!({ "action": "attendre" }); 30] }),
+            "« theme » vaut encre ou papier.".into(),
+        ),
         (
             json!({ "id": a, "taille": "montre" }),
             "« taille » vaut carte ou telephone.".into(),

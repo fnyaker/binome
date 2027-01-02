@@ -262,6 +262,32 @@ async fn a_thread_has_its_effort_its_role_and_its_copy() {
     assert_eq!(e.history().await["channels"].as_array().unwrap().len(), 1);
 }
 
+/// Ouvrir un fil ne rend pas à un agent des droits que son rôle lui retire.
+#[tokio::test]
+async fn a_read_only_agent_takes_no_role_that_writes() {
+    let mut agents = two_agents();
+    agents[1]["role"] = json!("r1");
+    let e = env(agents).await;
+    let mut settings = e.state.store().settings().unwrap();
+    settings.roles = serde_json::from_value(json!([
+        { "id": "r1", "name": "Relecteur", "prompt": "", "readOnly": true },
+        { "id": "r2", "name": "Auditeur", "prompt": "", "readOnly": true },
+        { "id": "r3", "name": "Codeur", "prompt": "", "readOnly": false }
+    ]))
+    .unwrap();
+    e.state.store().save_settings(&settings).unwrap();
+    let voulu = |agent: &str, role: &str| json!({ "agents": [agent], "mission": "dis:x", "nom": role, "role": role });
+    assert_eq!(
+        e.fails("a1", "ouvrir_fil", voulu("Critique", "Codeur"))
+            .await,
+        "« Critique » est en lecture seule : il ne peut pas être « Codeur », qui écrit."
+    );
+    e.ok("a1", "ouvrir_fil", voulu("Critique", "Auditeur"))
+        .await;
+    e.ok("a1", "ouvrir_fil", voulu("moi", "Codeur")).await;
+    e.quiet().await;
+}
+
 #[tokio::test]
 async fn a_thread_without_a_name_takes_those_of_its_agents() {
     let e = env(two_agents()).await;

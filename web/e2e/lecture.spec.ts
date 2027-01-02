@@ -11,8 +11,9 @@ import { reglages, reglagesProjet } from "./rubriques";
 // la) et le faux harness. `dis:` fait dire une phrase à l'agent.
 
 const MICRO = join(mkdtempSync(join(tmpdir(), "binome-e2e-lecture-")), "micro.wav");
-// La parole vient tard : la lecture a le temps de commencer.
-writeFileSync(MICRO, son(48_000, [[1, false], [1.2, true], [12, false]]));
+// La parole vient tard : même sur une machine lente, la lecture a le temps de
+// commencer. Coupée avant sa première phrase, le moteur n'en saurait rien.
+writeFileSync(MICRO, son(48_000, [[5, false], [1.2, true], [12, false]]));
 test.use({ viewport: { width: 1440, height: 900 }, launchOptions: { executablePath: process.env.PW_CHROMIUM || undefined, args: options(MICRO) } });
 
 const entetes = { "x-binome-token": "e2e" };

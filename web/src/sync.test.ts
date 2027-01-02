@@ -231,6 +231,62 @@ describe("connexion", () => {
     expect(last().binary()).toHaveLength(0);
   });
 
+  it("renvoie ce qui était en route quand la liaison s'est coupée", () => {
+    const { sync, ws, remote } = connected();
+    const noter = (texte: string) => sync.edit((d) => S.createNote(d, "root", 0, 0, texte));
+    noter("arrivée");
+    noter("perdue");
+    // Le moteur a dit avoir reçu la première ; l'autre est partie avec la liaison.
+    remote.import(ws.binary()[0].subarray(1));
+    ws.receive(JSON.stringify({ type: "recu" }));
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(last().binary()).toHaveLength(1);
+    remote.import(last().binary()[0].subarray(1));
+    const textes = Object.values((remote.toJSON() as S.ProjectJSON).elements).map((e) => e.text);
+    expect(textes.sort()).toEqual(["arrivée", "perdue"]);
+
+    // Ce renvoi aussi peut se perdre.
+    last().close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(server()));
+    expect(last().binary()).toHaveLength(1);
+
+    // Arrivé, il ne part plus.
+    last().receive(JSON.stringify({ type: "recu" }));
+    last().close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(server()));
+    expect(last().binary()).toHaveLength(0);
+  });
+
+  it("ne renvoie pas ce que le moteur a reçu, même sans avoir pu le dire", () => {
+    const { sync, ws, remote } = connected();
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "Arrivée"));
+    remote.import(ws.binary()[0].subarray(1));
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(remote));
+    expect(last().binary()).toHaveLength(0);
+  });
+
+  it("tout reçu, un moteur revenu en arrière n'est pas remis en avant", () => {
+    // Un projet restauré pendant que cette page était coupée.
+    const { sync, ws } = connected();
+    sync.edit((d) => S.createNote(d, "root", 0, 0, "Défaite par la restauration"));
+    ws.receive(JSON.stringify({ type: "recu" }));
+    ws.close();
+    vi.advanceTimersByTime(500);
+    last().open();
+    last().receive(snapshot(server()));
+    expect(last().binary()).toHaveLength(0);
+  });
+
   it("espace les tentatives de reconnexion jusqu'à 5 secondes", () => {
     const sync = new ProjectSync("p1", actor);
     const delays: number[] = [];

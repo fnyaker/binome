@@ -10,13 +10,14 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::response::Response;
 use binome_core::Actor;
 use binome_core::protocol::{ClientMsg, Frame, Peer, ServerMsg, StopScope};
+use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::acces::Associe;
 use crate::chat::Facon;
 use crate::recettes::avis::Reponse;
-use crate::room::{ConnId, Room};
+use crate::room::{ConnId, Outgoing, Room};
 use crate::security::refus_jeton;
 use crate::{ApiError, AppState};
 
@@ -126,6 +127,9 @@ async fn session(
     tracing::info!(projet = %room.id, acteur = %actor.name, "connexion");
 
     // 3. Boucle : messages du client d'un côté, diffusion de la salle de l'autre.
+    //    La page fermée ne reçoit plus rien, mais ce qu'elle a envoyé avant de
+    //    partir reste à lire : s'arrêter au premier envoi refusé le perdrait.
+    let mut partie = false;
     let result = async {
         loop {
             tokio::select! {
@@ -134,7 +138,10 @@ async fn session(
                     let Some(msg) = incoming else { break };
                     match msg? {
                         Message::Binary(b) => match Frame::decode(&b)? {
-                            Frame::Update(u) => room.apply_remote(conn, &actor, &u)?,
+                            Frame::Update(u) => {
+                                room.apply_remote(conn, &actor, &u)?;
+                                partie = partie || send_json(&mut tx, &ServerMsg::Recu).await.is_err();
+                            }
                             Frame::Snapshot(_) => anyhow::bail!("{}", tr!("un client n'envoie pas d'instantané")),
                         },
                         Message::Text(t) => match serde_json::from_str::<ClientMsg>(&t)? {
@@ -189,34 +196,14 @@ async fn session(
                         _ => {}
                     }
                 }
-                event = events.recv() => match event {
-                    Ok(out) if out.from != conn => {
-                        let fin = matches!(out.msg, Message::Close(_));
-                        tx.send(out.msg).await?;
-                        if fin {
-                            break;
-                        }
+                event = events.recv(), if !partie => {
+                    match diffuser(&mut tx, &room, conn, event).await {
+                        Ok(true) => {}
+                        Ok(false) => break,
+                        Err(e) if e.is::<axum::Error>() => partie = true,
+                        Err(e) => return Err(e),
                     }
-                    Ok(_) => {}
-                    // Le client a pris du retard : on lui renvoie l'état complet.
-                    Err(RecvError::Lagged(_)) => {
-                        tx.send(Message::Binary(Frame::Snapshot(room.snapshot()?).encode().into())).await?;
-                        send_json(&mut tx, &room.chat().history()).await?;
-                        if let Some(captures) = room.captures_msg() {
-                            send_json(&mut tx, &captures).await?;
-                        }
-                        if let Some(recettes) = room.recettes_msg() {
-                            send_json(&mut tx, &recettes).await?;
-                        }
-                        if let Some(montrees) = room.montrees_msg() {
-                            send_json(&mut tx, &montrees).await?;
-                        }
-                        if let Some(flux) = room.flux_msg() {
-                            send_json(&mut tx, &flux).await?;
-                        }
-                    }
-                    Err(RecvError::Closed) => break,
-                },
+                }
             }
         }
         anyhow::Ok(())
@@ -226,6 +213,45 @@ async fn session(
     room.remove_peer(conn);
     tracing::info!(projet = %room.id, acteur = %actor.name, "déconnexion");
     result
+}
+
+/// Dit à la page ce qui vient d'arriver dans la salle ; `false` : c'est fini.
+async fn diffuser(
+    tx: &mut SplitSink<WebSocket, Message>,
+    room: &Room,
+    conn: ConnId,
+    event: Result<Outgoing, RecvError>,
+) -> anyhow::Result<bool> {
+    match event {
+        Ok(out) if out.from != conn => {
+            let fin = matches!(out.msg, Message::Close(_));
+            tx.send(out.msg).await?;
+            return Ok(!fin);
+        }
+        Ok(_) => {}
+        // Le client a pris du retard : on lui renvoie l'état complet.
+        Err(RecvError::Lagged(_)) => {
+            tx.send(Message::Binary(
+                Frame::Snapshot(room.snapshot()?).encode().into(),
+            ))
+            .await?;
+            send_json(tx, &room.chat().history()).await?;
+            if let Some(captures) = room.captures_msg() {
+                send_json(tx, &captures).await?;
+            }
+            if let Some(recettes) = room.recettes_msg() {
+                send_json(tx, &recettes).await?;
+            }
+            if let Some(montrees) = room.montrees_msg() {
+                send_json(tx, &montrees).await?;
+            }
+            if let Some(flux) = room.flux_msg() {
+                send_json(tx, &flux).await?;
+            }
+        }
+        Err(RecvError::Closed) => return Ok(false),
+    }
+    Ok(true)
 }
 
 /// Un navigateur ne peut pas se déclarer agent ou système.

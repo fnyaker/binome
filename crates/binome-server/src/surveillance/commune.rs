@@ -279,6 +279,8 @@ mod tests {
         fs::create_dir(&a).unwrap();
         let (c, rx) = surveiller(&[&a]);
         fs::remove_dir(&a).unwrap();
+        // L'effacement se dit d'abord : en retard, il passerait pour la suite.
+        vu(&rx, &a);
         while rx.recv_timeout(400 * MS).is_ok() {}
         fs::create_dir(&a).unwrap();
         c.regler(&[a.clone()].into());

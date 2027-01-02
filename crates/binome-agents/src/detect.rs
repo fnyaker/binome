@@ -96,11 +96,11 @@ pub async fn version_of(path: &Path) -> Option<String> {
         .map(|l| l.chars().take(80).collect())
 }
 
-/// Lance un processus. Réessaie brièvement sur « Text file busy » (ETXTBSY),
+/// Lance un processus. Réessaie, deux secondes au plus, sur « Text file busy » (ETXTBSY),
 /// qui survient quand un exécutable vient d'être écrit (mise à jour d'un
 /// agent en cours, ou tests).
 pub async fn spawn(cmd: &mut Command) -> std::io::Result<tokio::process::Child> {
-    for _ in 0..10 {
+    for _ in 0..100 {
         match cmd.spawn() {
             Err(e) if is_busy(&e) => tokio::time::sleep(Duration::from_millis(20)).await,
             other => return other,
